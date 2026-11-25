@@ -456,6 +456,70 @@ test('an ask heard on the brief puts this machine own question up, and no reply 
   assert.strictEqual(raised.length, 2);
 });
 
+// #2862: the listener moves itself to a newer plugin release, never mid-request, and keeps listening when it cannot.
+const update = require('../listen-update');
+const release = (root, v) => {
+  const d = path.join(root, v);
+  fs.mkdirSync(path.join(d, '.claude-plugin'), { recursive: true });
+  fs.mkdirSync(path.join(d, 'console'), { recursive: true });
+  fs.writeFileSync(path.join(d, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'sipnship', version: v }));
+  fs.writeFileSync(path.join(d, 'console', 'cli.js'), '');
+  return d;
+};
+
+test('a newer release beside the running one is found, and the newest wins; an older or half-unpacked one is not', () => {
+  const root = home();
+  const old = release(root, '0.43.98');
+  release(root, '0.43.99');
+  const newest = release(root, '0.43.121');
+  fs.mkdirSync(path.join(root, '0.43.130', 'console'), { recursive: true }); // half unpacked: no manifest
+  assert.deepStrictEqual(update.newerBeside(old), { version: '0.43.121', dir: newest });
+  assert.strictEqual(update.newerBeside(newest), undefined);
+});
+
+test('it starts the newer release with no window, leaves a note the new copy reads once, and says Now on', () => {
+  const root = home();
+  const env = { SIPNSHIP_HOME: home() };
+  const old = release(root, '0.43.98');
+  const next = release(root, '0.43.121');
+  const started = [];
+  const mv = update.move({ dir: old, env, start: (d) => { started.push(d); return true; } });
+  assert.deepStrictEqual(mv, { moved: '0.43.121' });
+  assert.deepStrictEqual(started, [next]);
+  assert.strictEqual(update.takeNote('0.43.98', env), undefined);
+  assert.strictEqual(update.takeNote('0.43.121', env), 'Now on 0.43.121');
+  assert.strictEqual(update.takeNote('0.43.121', env), undefined);
+  let opts;
+  update.startFrom(next, { env, execPath: 'node', spawnFn: (c, a, o) => { opts = o; return { pid: 7, unref() {} }; } });
+  assert.strictEqual(opts.detached, true);
+  assert.strictEqual(opts.windowsHide, true);
+  assert.strictEqual(opts.stdio, 'ignore');
+});
+
+test('a start that fails leaves it listening on the old release, and says why once', async () => {
+  const root = home();
+  const env = { SIPNSHIP_HOME: home() };
+  const old = release(root, '0.43.98');
+  release(root, '0.43.121');
+  assert.match(update.move({ dir: old, env, start: () => false }).failed, /0\.43\.121 could not be started.*0\.43\.98/);
+  listen.writeState({ on: true, roots: {}, can: [] }, env);
+  const out = sink();
+  let polls = 0;
+  await assert.rejects(listen.listen({ env, out, io: { noWake: true, update: { takeNote: () => undefined, move: () => ({ failed: 'a file is in use' }) } }, sleep: async () => { if (++polls === 3) throw new Error('stop'); } }), /stop/);
+  assert.strictEqual(out.text.match(/Could not move to the newer release: a file is in use/g).length, 1);
+});
+
+test('the loop ends and hands over when the newer release started; with nothing newer it keeps going', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: [] }, env);
+  const out = sink();
+  assert.strictEqual(await listen.listen({ env, out, io: { noWake: true, update: { takeNote: () => undefined, move: () => ({ moved: '0.43.121' }) } }, sleep: async () => { throw new Error('slept'); } }), 0);
+  assert.match(out.text, /moving to it\. Nothing you said Yes to is asked again/);
+  const out2 = sink();
+  await assert.rejects(listen.listen({ env, out: out2, io: { noWake: true, update: { takeNote: () => 'Now on 0.43.121', move: () => ({}) } }, sleep: async () => { throw new Error('slept'); } }), /slept/);
+  assert.match(out2.text, /^Now on 0\.43\.121/);
+});
+
 test('the brief carries the release the listener runs only while it is on and seen alive (#2862)', () => {
   const env = { SIPNSHIP_HOME: home() };
   const at = new Date(NOW).toISOString();

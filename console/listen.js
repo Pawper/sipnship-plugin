@@ -156,9 +156,14 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   const state = readState(env);
   if (!state.on) { out.write('The listener is off. Turn it on here, on this machine: npx sipnship listen on\n'); return 1; }
   const say = (s) => out.write(`${s}\n`);
+  const update = io.update || require('./listen-update');
+  const own = ownRelease();
   // The release this listener runs and since when, kept in its state so `listen status` and the dashboard can say it (#2862).
-  const release = ownRelease();
-  if (release) writeState({ ...readState(env), release, since: new Date().toISOString() }, env);
+  if (own) writeState({ ...readState(env), release: own, since: new Date().toISOString() }, env);
+  // A listener that moved itself says which release it is now on (#2862).
+  const arrived = own && update.takeNote(own, env);
+  if (arrived) say(arrived);
+  let stuck = '';
   // What this machine found is looked up again every ten minutes, not at every poll.
   const memo = new Map();
   const make = {
@@ -191,6 +196,12 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
     // The listener the builder said Yes to also holds the wake for every project it serves, with no session open (#2791).
     if (reachedAny && !once && !io.noWake) { try { require('./wake').startAll({ env, out }); } catch { /* the next poll tries again */ } }
     if (once) return 0;
+    // The quiet moment, after every repository's approved requests are done: a newer plugin release beside this copy takes over (#2862).
+    if (!io.noUpdate) {
+      const mv = update.move({ env });
+      if (mv.moved) { say(`A newer plugin release, ${mv.moved}, is installed: moving to it. Nothing you said Yes to is asked again.`); return 0; }
+      if (mv.failed && mv.failed !== stuck) { stuck = mv.failed; say(`Could not move to the newer release: ${mv.failed}.`); }
+    }
     await sleep(down ? SLOW_POLL_MS : POLL_MS);
   }
 }
