@@ -24,6 +24,7 @@ root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 # Sourced again by their blocks; here too, so each part has them.
 . "$root/templates/scripts/ci/batch-lib.sh"
 . "$root/templates/scripts/ci/run-lib.sh"
+. "$root/templates/scripts/ci/drain-unmatched-lib.sh"
 . "$root/hooks/scripts/session-brief-lib.sh"
 . "$root/hooks/scripts/session-brief-fast.sh"
 . "$root/hooks/scripts/subscribed-lib.sh"
@@ -1243,6 +1244,12 @@ eq "more registered than the cores allow" "3 of 3 online; 4 cores allow 2 (one p
 eq "none registered" "no runner registered" "$(runner_status "" 16)"
 eq "an old runners key is named once" "1" "$(runner_key_note '{ "runners": 4 }' | grep -c 'no longer read')"
 eq "a file without it says nothing" "" "$(runner_key_note '{ "_comment": "x" }')"
+# #2817: a queued drain job whose label matches no registered runner, whether QUEUE_RUNS_ON was a plain label or a list written as text.
+eq "a label no runner has is named" "maya-desktop-9" "$(drain_unmatched_label "self-hosted,maya-desktop-9" "self-hosted,windows,self-hosted,windows")"
+eq "a runner that has the label matches" "" "$(drain_unmatched_label "self-hosted,maya-desktop-9" "self-hosted,windows,maya-desktop-9")"
+eq "only default labels asks nothing" "" "$(drain_unmatched_label "self-hosted,windows" "self-hosted,windows")"
+eq "the one sentence names the machine" "This drain asks for a machine named maya-desktop-9; none of your machines has that name." "$(drain_unmatched_line "maya-desktop-9")"
+eq "an empty label says nothing" "" "$(drain_unmatched_line "")"
 eq "the doctor and the watch hold no count" "0" "$(cat "$root/templates/scripts/ci/runner-doctor.sh" "$root/templates/scripts/ci/runner-watch.sh" | grep -c 'runner_count')"
 eq "the template file has no runners key" "0" "$(grep -c '"runners"[[:space:]]*:' "$root/templates/.claude/runners.json")"
 eq "the doctor checks every runner folder's scan exclusion, named by hand too" "1" "$(grep -c 'exclusion_lines "\$excl"' "$root/templates/scripts/ci/runner-doctor.sh")"
@@ -8603,6 +8610,38 @@ eq "a look that finds no ready work at all still publishes that it looked" "publ
 mkdir -p "$pp_dir/nobin"; printf '#!/bin/sh\nexit 0\n' > "$pp_dir/nobin/gh"; chmod +x "$pp_dir/nobin/gh"
 eq "a publish that cannot go through is said, never passed over" "not published: The round was not published: no open issue is labeled drive. Pass --issue N to name the drive issue." "$(cd "$pp_dir/work" && here="$root/scripts/drive" PATH="$pp_dir/nobin:$PATH" publish_proposal "$pp_round" "$pp_units" "$pp_areas" "$pp_facts" "")"
 eq "plan.sh publishes at its end, a dry run skips it, and a stopped run says it did not" "1 1 2" "$(grep -c '^publish_proposal "\$round" "\$units" "\$areas_text" "\$facts" "\$sized_said"' "$root/scripts/drive/plan.sh") $(grep -c -- '--dry-run) PLAN_PUBLISH=no' "$root/scripts/drive/plan.sh") $(grep -c 'echo "not published: ' "$root/scripts/drive/plan.sh")"
+# A guess can place a unit in an area its own area_units check never saw (its files resolve to more, or
+# fewer, areas once read back the way publish-round.sh reads them): the unit publish-round.sh would refuse
+# for a running unit's area still reached round_file as a plain dispatch, and the whole round was refused for
+# it, including the units free of any conflict (#2820). round_areas_safe reads the round back through the
+# same round_areas and area_problem publish-round.sh itself calls, and holds that one unit behind the
+# running unit instead, in the shape area_problem already suggests, so the rest of the round still goes out.
+rs_list=$(printf 'watering src/water/\nbeds src/beds/\n')
+rs_round=$(printf 'dispatch 402\tWater the beds on a timer\ndispatch 500\tFix everything\nstop: proposal ready for approval\n')
+rs_units=$(printf 'unit\t402\tWater the beds on a timer\t\tsrc/beds/tint.ts\nunit\t500\tFix everything\t\tsrc/water/timer.ts\n')
+rs_running=$(printf '301\twatering\n')
+rs_titles=$(printf '301\tWater the beds\n')
+eq "without the fix, the plain round names an area a running unit owns and is refused" "1" "$(area_problem "$(round_areas "$rs_list" "$(round_file "$rs_round" "$rs_units" "$rs_list" "$(printf '402\n500\n')" "")")" "$rs_running" | grep -c 'is in the area watering, which the running unit')"
+eq "a unit a running unit owns becomes a hold behind it; the free unit keeps its own dispatch line" "dispatch 402${pp_t}Water the beds on a timer
+hold 500${pp_t}Fix everything${pp_t}After: Water the beds [area: watering] (after: 301)
+stop: proposal ready for approval" "$(round_areas_safe "$rs_round" "$rs_units" "$rs_list" "$rs_running" "$rs_titles")"
+eq "the round round_areas_safe built passes the very check that refused the plain one" "" "$(area_problem "$(round_areas "$rs_list" "$(round_file "$(round_areas_safe "$rs_round" "$rs_units" "$rs_list" "$rs_running" "$rs_titles")" "$rs_units" "$rs_list" "$(printf '402\n500\n')" "")")" "$rs_running")"
+eq "with nothing running, or no areas list, the round passes unchanged" "$rs_round|$rs_round" "$(round_areas_safe "$rs_round" "$rs_units" "$rs_list" '' "$rs_titles")|$(round_areas_safe "$rs_round" "$rs_units" '' "$rs_running" "$rs_titles")"
+rs_dir=$(mktemp -d); mkdir -p "$rs_dir/bin" "$rs_dir/work/.claude"
+printf '%s\n' "$rs_list" > "$rs_dir/work/.claude/areas.txt"
+cat > "$rs_dir/bin/gh" <<'FAKE'
+#!/bin/sh
+case "$*" in
+  *labels=drive*) printf '77\t0\n' ;;
+  *-X\ POST*comments*) for a in "$@"; do case "$a" in body=@*) cp "${a#body=@}" "$RS_DIR/comment" ;; esac; done ;;
+esac
+exit 0
+FAKE
+chmod +x "$rs_dir/bin/gh"
+rs_pub() { (cd "$rs_dir/work" && here="$root/scripts/drive" RS_DIR="$rs_dir" PATH="$rs_dir/bin:$PATH" publish_proposal "$@"); }
+eq "given the round's running units, publish_proposal still publishes the free unit" "published: Published the round on #77: 1 agent, proposed." "$(rs_pub "$rs_round" "$rs_units" "$rs_list" "$(printf 'issue\t402\nissue\t500\n')" "" "" "$rs_running" "$rs_titles")"
+eq "the published marker starts only the free issue, and holds the other behind the running one" "1 1" "$(grep -c '\"units\":\[{\"issues\":\[402\],\"areas\":\[\"beds\"\]}\]' "$rs_dir/comment") $(grep -c '\"held\":\[{\"issues\":\[500\],\"waitsOn\":\[301\]' "$rs_dir/comment")"
+eq "plan.sh hands the round's own running units and titles to publish_proposal (#2820)" "1" "$(grep -c 'publish_proposal "\$round" "\$units" "\$areas_text" "\$facts" "\$sized_said" "\$stall_said" "\${run_units:-}" "\${issue_titles:-}"' "$root/scripts/drive/plan.sh")"
 # A start asked for by name reshapes the proposal before anything starts.
 pp_c=$(printf '2026-11-20T21:00:00Z\tmaya\tQueue request: start-now #233 by maya\n2026-11-20T21:01:00Z\tmaya\tQueue request: start-now #217 by maya\n2026-11-20T21:02:00Z\tsipnship[bot]\tQueue answer: start-now #217: started-now\n2026-11-20T21:03:00Z\tmallory\tQueue request: start-now #9 by maya\n')
 eq "a Start now on one issue still owed leads the plan; an answered one and one in another's name do not" "233" "$(asked_now "$pp_c")"
@@ -9181,9 +9220,11 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) n=${url#*issues/}; n=${n%%/*}; cat "$FAKE/comments-$n" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/actions/runs/"*) rid=${url##*/}; awk -F'\t' -v r="$rid" '$1 == r { print $2 }' "$FAKE/runs" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/labels") n=${url#*issues/}; n=${n%%/*}; cat "$FAKE/labels-$n" 2>/dev/null ;;
-  "POST repos/{owner}/{repo}/issues/"[0-9]*"/comments") n=${url#*issues/}; n=${n%%/*}; printf '%s\t%s\n' "$n" "$(printf '%s' "$args" | sed -n 's/^body=//p' | head -n 1)" >> "$FAKE/posted" ;;
+  "POST repos/{owner}/{repo}/issues/"[0-9]*"/comments") n=${url#*issues/}; n=${n%%/*}; printf '%s\t%s\n' "$n" "$(printf '%s' "$args" | sed -n 's/^body=//p' | head -n 1)" >> "$FAKE/posted"; printf '%s\t%s\n' "$n" "$(printf '%s' "$args" | tr '\n' ' ')" >> "$FAKE/bodies" ;;
   "DELETE repos/{owner}/{repo}/issues/"[0-9]*"/labels/"*) echo "delete $url" >> "$FAKE/posted" ;;
   "POST repos/{owner}/{repo}/issues/"[0-9]*"/labels") n=${url#*issues/}; n=${n%%/*}; printf '%s\tlabel\t%s\n' "$n" "$(printf '%s' "$args" | sed -n 's/^labels\[\]=//p')" >> "$FAKE/posted" ;;
+  "GET repos/{owner}/{repo}/issues/comments?"*) echo "$url" >> "$FAKE/asked"; cat "$FAKE/claimed" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"[0-9]*) n=${url##*/}; cat "$FAKE/issue-$n" 2>/dev/null ;;
 esac
 CSGHEOF
 chmod +x "$cs_dir/bin/gh"
@@ -9192,7 +9233,7 @@ cs_now=$(date +%s)
 printf '317\n' > "$cs_dir/inprog"; : > "$cs_dir/closes"; : > "$cs_dir/runs"; : > "$cs_dir/posted"
 printf '901\t%s\tClaim: drive-5\t555\n' "$((cs_now - 60))" > "$cs_dir/comments-317"
 echo "state:in-progress" > "$cs_dir/labels-317"
-eq "its run still going: not reported, and nothing is written" "claim-stale: every In progress issue either has an open pull request, a live claim, or no claim naming a run." "$(cs_run)"
+eq "its run still going: not reported, and nothing is written" "claim-stale: no claim is held by a run that has ended." "$(cs_run)"
 eq "nothing posted while the run has not ended" "" "$(cat "$cs_dir/posted")"
 printf '555\tcompleted\n' > "$cs_dir/runs"
 eq "its run has ended: the dry run says it would be freed" "claim-stale: issue #317 is In progress under a claim (drive-5) whose run has ended, with no open pull request; it would be freed, back to Ready." "$(cs_run)"
@@ -9207,11 +9248,11 @@ echo "state:in-progress" > "$cs_dir/labels-318"
 printf '555\tcompleted\n556\tin_progress\n' > "$cs_dir/runs"
 eq "an issue whose claim's run is still going is left alone" "0" "$(cs_run --apply >/dev/null; grep -c '^318' "$cs_dir/posted")"
 printf '317\n' > "$cs_dir/inprog"; : > "$cs_dir/posted"
-printf '55,317\n' > "$cs_dir/closes"
-eq "an issue an open pull request already closes is left alone, whatever its claim" "claim-stale: every In progress issue either has an open pull request, a live claim, or no claim naming a run." "$(cs_run)"
+printf '40\t55,317\n' > "$cs_dir/closes"
+eq "an issue an open pull request already closes keeps its State, though its ended run's claim is released" "claim-stale: issue #317 holds a claim (drive-5) whose run has ended; it would be released (its open pull request #40 carries it, so its State stays as it is)." "$(cs_run)"
 : > "$cs_dir/closes"
 printf '903\t%s\tClaim: maya\n' "$((cs_now - 60))" > "$cs_dir/comments-317"
-eq "a claim naming no run (a person's or the desktop app's own) is never called stale here" "claim-stale: every In progress issue either has an open pull request, a live claim, or no claim naming a run." "$(cs_run)"
+eq "a claim naming no run (a person's or the desktop app's own) is never called stale here" "claim-stale: no claim is held by a run that has ended." "$(cs_run)"
 # The same job, right after the step that dispatched the agent (drive-wake.yml, "Free any agent this tick
 # left running"): its own run has not completed yet, so nothing asks GitHub about it; CLAIM_STALE_OWN_RUN
 # names it directly.
@@ -9227,7 +9268,38 @@ cs_three=$(cd "$cs_dir" && FAKE="$cs_dir" CLAIM_STALE_OWN_RUN=888 GITHUB_STEP_SU
 eq "a tick that claimed three and built nothing frees all three before it ends" "3" "$(printf '%s\n' "$cs_three" | grep -c '^claim-stale: freed issue #40[123] ')"
 eq "each is back to Ready and says plainly that nothing was built" "3 3" "$(grep -c '^40[123]	label	state:ready$' "$cs_dir/posted") $(grep -c 'ended before any work was pushed, so nothing was built' "$cs_dir/posted")"
 eq "the run's summary names what it claimed and that it built nothing, and the log carries the same line" "1 1" "$(grep -c 'This tick claimed #401 #402 #403 and built nothing' "$cs_sum") $(printf '%s\n' "$cs_three" | grep -c '^claim-stale: This tick claimed #401 #402 #403 and built nothing')"
-eq "a run that is not this one still needs the real read" "claim-stale: every In progress issue either has an open pull request, a live claim, or no claim naming a run." "$(cs_dir2=$cs_dir; printf '317\n' > "$cs_dir2/inprog"; : > "$cs_dir2/posted"; printf '905\t%s\tClaim: drive-9\t778\n' "$cs_now" > "$cs_dir2/comments-317"; cd "$cs_dir2" && FAKE="$cs_dir2" CLAIM_STALE_OWN_RUN=777 PATH="$cs_dir2/bin:$PATH" sh "$root/scripts/drive/claim-stale.sh" --apply)"
+eq "a run that is not this one still needs the real read" "claim-stale: no claim is held by a run that has ended." "$(cs_dir2=$cs_dir; printf '317\n' > "$cs_dir2/inprog"; : > "$cs_dir2/posted"; printf '905\t%s\tClaim: drive-9\t778\n' "$cs_now" > "$cs_dir2/comments-317"; cd "$cs_dir2" && FAKE="$cs_dir2" CLAIM_STALE_OWN_RUN=777 PATH="$cs_dir2/bin:$PATH" sh "$root/scripts/drive/claim-stale.sh" --apply)"
+# #2716, from the day's own state kept as a fixture: a drive run claimed an issue in Ready, bundled it with two others,
+# landed that bundle's change (which closed the two) and ended, never releasing the claim on the one it left open. Its
+# State was Ready, not In progress, so no look ever read it, and the round waited an hour on an issue "nobody is on".
+: > "$cs_dir/inprog"; : > "$cs_dir/posted"; : > "$cs_dir/bodies"; : > "$cs_dir/closes"; : > "$cs_dir/asked"
+printf '620\n' > "$cs_dir/claimed"
+printf 'open\tstate:ready\n' > "$cs_dir/issue-620"; echo "state:ready" > "$cs_dir/labels-620"
+printf '920\t%s\tClaim: drive-620\t45592277483\n' "$((cs_now - 3600))" > "$cs_dir/comments-620"
+printf '45592277483\tcompleted\n' > "$cs_dir/runs"
+eq "an issue in Ready under a claim whose run has ended is found by a later look, not only one In progress" "claim-stale: released the claim on #620 (claim drive-620, its run ended); it was already in Ready, so the next round can start it." "$(cs_run --apply)"
+eq "a look reads every claim made within the claim's four hours, whatever the State" "1" "$(grep -c 'issues/comments?since=' "$cs_dir/asked")"
+eq "the claim is released by name and its State is not touched" "1 0" "$(grep -c '^620	Claim released: drive-620$' "$cs_dir/posted") $(grep -c 'label\|delete' "$cs_dir/posted")"
+eq "the release says plainly what happened" "1" "$(grep -c 'The run that made this claim has ended, with nothing pushed for this issue' "$cs_dir/bodies")"
+: > "$cs_dir/posted"; : > "$cs_dir/bodies"; printf '45592277483\tin_progress\n' > "$cs_dir/runs"
+eq "a claim in Ready whose run is still going is left alone" "0" "$(cs_run --apply >/dev/null; wc -l < "$cs_dir/posted" | tr -d ' ')"
+# The same run's own last step: it releases every claim it made, whatever happened to each issue.
+: > "$cs_dir/posted"; : > "$cs_dir/bodies"; : > "$cs_dir/runs"; cs_sum2="$cs_dir/summary2"; : > "$cs_sum2"
+printf '620\n621\n622\n' > "$cs_dir/claimed"
+for cs_i in 620 621 622; do printf '9%s\t%s\tClaim: drive-%s\t999\n' "$cs_i" "$((cs_now - 3600))" "$cs_i" > "$cs_dir/comments-$cs_i"; done
+printf 'closed\t\n' > "$cs_dir/issue-621"; printf 'closed\t\n' > "$cs_dir/issue-622"
+cs_end=$(cd "$cs_dir" && FAKE="$cs_dir" CLAIM_STALE_OWN_RUN=999 GITHUB_STEP_SUMMARY="$cs_sum2" PATH="$cs_dir/bin:$PATH" sh "$root/scripts/drive/claim-stale.sh" --apply)
+eq "a run that ends releases every claim it made, on the issues its change closed too" "3" "$(grep -c '^62[012]	Claim released: drive-62[012]$' "$cs_dir/posted")"
+eq "each says what was done: the closed ones that nothing is left, the open one that nothing was pushed for it" "2 1" "$(grep -c 'the issue is closed, so nothing is left on it' "$cs_dir/bodies") $(grep -c 'This drive run claimed the issue and ended with nothing pushed for it' "$cs_dir/bodies")"
+eq "no State is touched, and a run whose change landed is not called one that built nothing" "0 0" "$(grep -c 'label\|delete' "$cs_dir/posted") $(printf '%s\n' "$cs_end" | grep -c 'built nothing')"
+eq "the run's summary names the issue it left open" "1" "$(grep -c 'left #620 open with nothing pushed for it' "$cs_sum2")"
+# Any other State (here waiting on the builder) is left as it is; only the claim goes.
+: > "$cs_dir/posted"; : > "$cs_dir/bodies"; printf '623\n' > "$cs_dir/claimed"; printf '999\tcompleted\n' > "$cs_dir/runs"
+printf 'open\tstate:waiting-on-owner\n' > "$cs_dir/issue-623"; echo "state:waiting-on-owner" > "$cs_dir/labels-623"
+printf '9623\t%s\tClaim: drive-623\t999\n' "$((cs_now - 3600))" > "$cs_dir/comments-623"
+eq "an issue waiting on the builder keeps its State; the ended run's claim is released" "claim-stale: released the claim on #623 (claim drive-623, its run ended); its State stays as it is." "$(cs_run --apply)"
+eq "and nothing but the release is written" "1 0" "$(grep -c '^623	Claim released: drive-623$' "$cs_dir/posted") $(grep -c 'label\|delete' "$cs_dir/posted")"
+: > "$cs_dir/claimed"
 
 # #2336, left over from #2328: real work a freed issue's agent already made is rescued to a side branch
 # before it is lost, named in the claim's release comment.
