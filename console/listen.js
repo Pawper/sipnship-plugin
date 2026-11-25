@@ -33,7 +33,7 @@ const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.jso
 function readState(env = process.env) {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
-    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt };
+    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, release: s.release, since: s.since };
   } catch {
     return { on: false, roots: {}, can: [] };
   }
@@ -112,6 +112,9 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   const state = readState(env);
   if (!state.on) { out.write('The listener is off. Turn it on here, on this machine: npx sipnship listen on\n'); return 1; }
   const say = (s) => out.write(`${s}\n`);
+  // The release this listener runs and since when, kept in its state so `listen status` and the dashboard can say it (#2862).
+  const release = ownRelease();
+  if (release) writeState({ ...readState(env), release, since: new Date().toISOString() }, env);
   // What this machine found is looked up again every ten minutes, not at every poll.
   const memo = new Map();
   const make = {
@@ -180,9 +183,13 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
   return 0;
 }
 
+// The plugin release this copy of the listener was started from, or undefined when it cannot be read.
+function ownRelease() { return require('./plugin-versions').versionOf(path.join(__dirname, '..', '.claude-plugin', 'plugin.json')); }
+
 function status({ env = process.env, out = process.stdout } = {}) {
   const s = readState(env);
   out.write(`The listener is ${s.on ? 'on' : 'off'}${s.on && briefCan(env) ? ' and running' : s.on ? ', but not running now' : ''}.\n`);
+  if (s.on && s.release) out.write(`It is running release ${s.release}${s.since ? ` since ${s.since}` : ''}.\n`);
   out.write('What this machine did for you:\n');
   const rows = requestLog.recent(20, env);
   if (!rows.length) out.write('  Nothing yet.\n');
@@ -199,4 +206,4 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   return turn(true, { env, out, cwd, repo, register }) === 0;
 }
 
-module.exports = { listen, serveRepo, turn, status, offerOn, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS };
+module.exports = { listen, serveRepo, turn, status, ownRelease, offerOn, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS };
