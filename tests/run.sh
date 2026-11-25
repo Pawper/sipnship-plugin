@@ -645,6 +645,12 @@ eq "any other command is nobody's here" "" "$(gh_script_caller 'git status')"
 eq "no spend sentence while REST is plentiful" "" "$(budget_spend_line "$bh_log" 3500 0)"
 eq "the audit names the hour REST reached zero" "1" "$(NOW=4000 SIPNSHIP_BUDGET_LOG=$bh_log sh "$root/templates/scripts/ci/rest-zero-audit.sh" | grep -c 'reached zero.*3 of them reads made by this machine.s agents (agent 2, checks 1)')"
 eq "the audit says nothing when REST never reached zero" "" "$(NOW=5000 SIPNSHIP_BUDGET_LOG=$bh_log SINCE_HOURS=0 sh "$root/templates/scripts/ci/rest-zero-audit.sh")"
+# Every caller counted, not only the service (#2863): this machine's own tally summed by kind, for the
+# drive's own send to the service (spend-send.sh) to post beside the app's own count.
+eq "every caller is counted, summed by kind" "agent	2
+checks	1" "$(budget_spend_by_kind "$bh_log" 0 | sort)"
+eq "since cuts out what was already sent" "agent	1" "$(budget_spend_by_kind "$bh_log" 1600 | sort)"
+eq "a missing file counts nothing" "" "$(budget_spend_by_kind "$bh_log.none" 0)"
 # issue-open.sh passes each label as one argument, spaces and all.
 io_dir=$(mktemp -d)
 mkdir -p "$io_dir/bin"
@@ -1578,6 +1584,7 @@ eq "places counted" "2 2" "$(worktree_places "$pairs" | cut -f1 | tr '\n' ' ' | 
 section 'project drive'
 . "$root/scripts/drive/drive-lib.sh"
 . "$root/scripts/drive/auto-lib.sh"
+. "$root/scripts/drive/round-lib.sh"
 snap=$(cat "$fx/drive-snapshot.tsv")
 eq "a full proposal, in order" "merge-batch 41 42 45 46
 fix-pr 47	Broken build
@@ -1662,6 +1669,40 @@ eq "the snapshot says yes for a titled decision" "yes" "$(owner_issue_fields 165
 eq "an empty owner phrase is never found and never loops" "no" "$(timeout 20 sh -c '. "$0/scripts/drive/owner-lib.sh"; if owner_phrase_in_open "Pick the planter? Yes." "" body || owner_phrase_in_open "Pick the planter" "" title; then echo yes; else echo no; fi' "$root")"
 od_bound=$(mktemp -d); mkdir -p "$od_bound/bin"; printf '#!/bin/sh\nsleep 30\n' > "$od_bound/bin/gh"; chmod +x "$od_bound/bin/gh"
 eq "a plan that does not finish is stopped with one plain line" "stop: plan did not finish" "$(cd "$od_bound" && PATH="$od_bound/bin:$PATH" PLAN_SECONDS=2 timeout 60 sh "$root/scripts/drive/plan.sh" 2>/dev/null | grep '^stop:')"
+# The floor a look keeps for itself (#2863): the hook that refuses a single gh call never sees the many a
+# look's own process makes once it has started, so the look checks the same floor before it reads anything.
+eq "under the GraphQL floor, the floor waits" "GitHub's hourly budget is nearly spent; the drive is waiting until 09:19Z (in 23 min) before it reads again." "$(budget_floor_wait "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
+eq "under the REST floor too" "GitHub's hourly budget is nearly spent; the drive is waiting until 09:19Z (in 23 min) before it reads again." "$(budget_floor_wait "4120	5000	1760001540	90	5000	1760001540" 1760000200)"
+eq "plenty of either, nothing" "" "$(budget_floor_wait "4120	5000	1760000000	3469	5000	1760000000" 1760000000)"
+eq "no reading taken, never block on what could not be read" "" "$(budget_floor_wait '' 1760000200)"
+eq "a custom floor is honoured" "GitHub's hourly budget is nearly spent; the drive is waiting until 09:19Z (in 23 min) before it reads again." "$(budget_floor_wait "600	5000	1760001540	3469	5000	1760001540" 1760000200 700)"
+eq "the plan keeps that floor before its board read, and the wake check reads the same word" "1 yes" "$(awk '/budget_floor_stop "\$\(budget_read_logged/ { a = NR } /^  facts=\$\(sh "\$here/ { if (!b) b = NR } END { print (a && b && a < b) ? 1 : 0 }' "$root/scripts/drive/plan.sh") $(grep -q 'nearly spent' "$root/scripts/drive/wake-check.sh" && echo yes)"
+eq "the drive, the wake check and claim.sh take a token of their own where the owner set one, as the queue does" "1 1 1" "$(grep -c 'SIPNSHIP_DRIVE_TOKEN' "$root/scripts/drive/plan.sh") $(grep -c 'SIPNSHIP_DRIVE_TOKEN' "$root/scripts/drive/wake-check.sh") $(grep -c 'SIPNSHIP_DRIVE_TOKEN' "$root/scripts/drive/claim.sh")"
+pf_dir=$(mktemp -d); mkdir -p "$pf_dir/.scratch" "$pf_dir/bin"
+printf '#!/bin/sh\necho called >> "%s/gh-calls"\n' "$pf_dir" > "$pf_dir/bin/gh"; chmod +x "$pf_dir/bin/gh"
+printf '%s\t90\t5000\t1760001540\t4000\t5000\t1760001540\n' "$(date +%s)" > "$pf_dir/.scratch/gh-budget.txt"
+pf_out=$(cd "$pf_dir" && PATH="$pf_dir/bin:$PATH" timeout 30 sh "$root/scripts/drive/plan.sh" --fast 2>&1)
+eq "a look below the floor says so and stops before the board read" "yes" "$(printf '%s\n' "$pf_out" | grep -q 'nearly spent' && echo yes || echo no)"
+eq "...and makes no gh call at all, since the board's own read is the one it skipped" "no" "$([ -f "$pf_dir/gh-calls" ] && echo yes || echo no)"
+eq "...and still says not published, so the Work tab is not left silent about why" "1" "$(printf '%s\n' "$pf_out" | grep -c '^not published: ')"
+# spend-send.sh: this machine's own count, by kind, posted once to the service, never a gate (#2863).
+ss_dir=$(mktemp -d); mkdir -p "$ss_dir/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/curl.log"\n' "$ss_dir" > "$ss_dir/bin/curl"; chmod +x "$ss_dir/bin/curl"
+ss_log="$ss_dir/gh-budget-history.txt"
+printf 'C\t1000\tdrive\nC\t1001\tdrive\nC\t1002\tchecks\nC\t1003\n' > "$ss_log"
+ss_run() { (cd "$ss_dir" && SIPNSHIP_BUDGET_LOG="$ss_log" SIPNSHIP_REPO_TOKEN=tok123 SIPNSHIP_REPO_ID=4242 PATH="$ss_dir/bin:$PATH" sh "$root/scripts/drive/spend-send.sh" "$@") }
+ss_run
+eq "it posts one send per kind this machine saw" "3" "$(wc -l < "$ss_dir/curl.log" | tr -d ' ')"
+eq "each send names the repository and the kind it counted" "yes" "$(grep -q '{"caller":"drive","calls":2}' "$ss_dir/curl.log" && grep -q "/v1/repos/4242/spend/github" "$ss_dir/curl.log" && echo yes)"
+: > "$ss_dir/curl.log"; ss_run
+eq "a second run with nothing new since the last send sends nothing" "0" "$(wc -l < "$ss_dir/curl.log" | tr -d ' ')"
+ss_dir2=$(mktemp -d); mkdir -p "$ss_dir2/bin"
+printf '#!/bin/sh\necho called >> "%s/curl.log"\n' "$ss_dir2" > "$ss_dir2/bin/curl"; chmod +x "$ss_dir2/bin/curl"
+# Unset here too (ACTIONS_ID_TOKEN_REQUEST_URL is set when this suite itself runs inside a workflow job):
+# this case is for no identity at all, which service_sign_in's own OIDC branch would otherwise try first.
+ss_rc=$(cd "$ss_dir2" && unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN; SIPNSHIP_HOME="$ss_dir2/no-such-home" SIPNSHIP_BUDGET_LOG="$ss_log" PATH="$ss_dir2/bin:$PATH" sh "$root/scripts/drive/spend-send.sh" >/dev/null 2>&1; echo $?)
+eq "with no identity to sign in under, it exits quietly and sends nothing: never a gate on the tick" "0 no" "$ss_rc $([ -f "$ss_dir2/curl.log" ] && echo yes || echo no)"
+eq "the wake check posts this machine's own count, and never blocks on it" "1" "$(grep -c 'sh "\${WAKE_SPEND:-\$here/spend-send.sh}" >/dev/null 2>&1 || true' "$root/scripts/drive/wake-check.sh")"
 eq "report trimmed per section" "Merged:
 #1
 #2
@@ -2174,7 +2215,7 @@ eq "and for a hold, why the green one is held" "One pull request is green and 2 
 mq_tpl="$root/templates/scripts/ci/merge-queue.sh"
 eq "the drain loop takes its step from drain_wait_step and ends on end-hold and end-wait" "1 2" "$(grep -c 'step=\$(drain_wait_step ' "$mq_tpl") $(grep -c 'end-hold)\|end-wait)' "$mq_tpl")"
 eq "the step is read before the round merges, never while its batch runs" "yes" "$(awk '/drain_wait_step /{ s = NR } /sh "\$0" --batch/{ b = NR } END { print (s && b && s < b) ? "yes" : "no" }' "$mq_tpl")"
-eq "the batch still waits for its own full run" "1" "$(grep -c '^if wait_for_run "\$batch_pr" "\$branch" && wait_required "\$batch_sha"; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh")"
+eq "the batch still waits for its own full run" "11" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh")$(grep -c 'wait_for_run "\$batch_pr" "\$branch" || bw_code' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "a batch an earlier run left open is settled by the next drain" "1 1" "$(grep -c 'merged batch #\$bp, left green by an earlier run' "$mq_tpl") $(grep -c 'is still running CI; its members' "$mq_tpl")"
 eq "a batch left green by an earlier run tidies its members' worktrees too" "1" "$(sed -n '/left green by an earlier run/,/elif .\$bstate. = failed/p' "$mq_tpl" | grep -c 'tidy_worktree')"
 eq "the drain loads its waits" "1" "$(grep -c '\. "\$here/queue/wait.sh"' "$mq_tpl")"
@@ -2585,6 +2626,29 @@ eq "main red: the fix's line never says it waits for the next round" "0" "$(prin
 eq "main red: the line says the fix lands first, alone" "1" "$(printf '%s\n' "$rm_out" | grep -c 'landing #1816, which closes it, first and alone')"
 rm_red= rm_out=$(rm_round)
 eq "main green: a green change outside the round still waits for the next round, and is said" "1" "$(printf '%s\n' "$rm_out" | grep -c '#1816 is green but not in the round the drive named, so it waits for the next round')"
+# #2871: a red-main issue whose run link lives only in the issue's body, never
+# as a comment. The old redmain_found read comments alone, and its last pipe
+# command ("grep -o '[0-9]*\$'") found nothing and exited 1; under set -e that
+# silently killed the whole drain for 45 minutes, nothing landing, because
+# nobody added the link as a comment. redmain_found now reads the body too,
+# and the same search finding nothing returns cleanly rather than aborting.
+rf_out=$(
+  gh() {
+    case "$*" in
+      *"issues/1900/comments"*) printf '' ;;
+      *"issues/1900 --jq"*) printf 'Main is red. The run: https://github.com/o/r/actions/runs/555222\n' ;;
+      *"run view 555222"*) printf 'FAIL packages/core/src/watering.test.ts > schedules\n' ;;
+      *"pulls/1820/files"*) printf 'packages/core/src/watering.test.ts' ;;
+    esac
+  }
+  redmain_found 1900 1820
+)
+eq "redmain_found reads the run's link from the issue's body, not only its comments" "1820" "$rf_out"
+rf_empty=$(
+  gh() { printf '' ; }
+  (set -e; redmain_found 1900 1820; echo survived)
+)
+eq "a run link found nowhere returns cleanly rather than aborting the drain under set -e" "survived" "$(printf '%s\n' "$rf_empty" | tail -n 1)"
 # A whole part runs one at a time on a machine, and never beside a runner's job (tests/turn-lib.sh).
 tn_dir=$(mktemp -d)/turn
 eq "the first whole run takes the turn; the second, started beside it, ends with the reason" "0 1 yes" "$(
@@ -2697,13 +2761,31 @@ eq "a runner added without the label gets it; the kept one stays kept" "add	14	g
 eq "the kept runner went offline: the oldest online is kept and it gets the label back" "add	11	garden-1
 remove	12	garden-2" "$(runner_label_plan "$(cat "$rl_dir/kept-offline.tsv")")"
 eq "with one runner online none is kept, so pull requests never wait for an offline one" "add	12	garden-2" "$(runner_label_plan "$(cat "$rl_dir/one-online.tsv")")"
-eq "no change waiting green: one machine kept; one waiting: two; four: three" "1 2 3" "$(keep_count 6 0) $(keep_count 6 1) $(keep_count 6 5)"
+eq "nothing waiting green and no batch in its checks: one machine kept" "1" "$(keep_count 6 0 0)"
+# The kept machines carry "kept" too, so a batch's jobs ask for them by name and never land on an ordinary machine (#2856).
+eq "the kept machine is given the kept label, and the others have none" "add	11	garden-1" "$(kept_label_plan "$(cat "$rl_dir/right.tsv")" | head -n 1)"
+eq "six online with three kept: the plan after the pr labels move gives kept to exactly those three" "add	11	garden-1
+add	12	garden-2
+add	13	garden-3" "$(kept_label_plan "$(plan_applied "$(cat "$rl_dir/six-online.tsv")" "$(runner_label_plan "$(cat "$rl_dir/six-online.tsv")" 3)")")"
+eq "a runner that went back to carrying pr loses kept" "remove	11	g1" "$(kept_label_plan "$(printf '11\tg1\tonline\tself-hosted,pr,kept\n12\tg2\tonline\tself-hosted,pr')")"
+eq "labels already right: no call for the kept label either" "" "$(kept_label_plan "$(printf '11\tg1\tonline\tself-hosted,kept\n12\tg2\tonline\tself-hosted,pr')")"
+eq "each round of a drain keeps the labels again, saying only what changed" "1 2" "$(grep -c '\[ "\$round" -le 1 \] || runner_labels_keep' "$qs_mq") $(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_last_why')"
+eq "a change waiting green: half the online machines, at least two" "3 3 2 4" "$(keep_count 6 1) $(keep_count 6 5) $(keep_count 4 1) $(keep_count 9 1)"
+eq "a batch in its checks keeps half too, with nothing else waiting green" "3" "$(keep_count 6 0 1)"
 eq "never the last machine, and none with fewer than two online" "2 0 1" "$(keep_count 3 9) $(keep_count 1 9) $(keep_count 2 9)"
+eq "six online, two waiting green: three are kept, the oldest first" "remove	12	garden-2
+remove	13	garden-3" "$(runner_label_plan "$(cat "$rl_dir/six-online.tsv")" "$(keep_count 6 2 0)")"
+eq "the line clear again: back to one kept" "" "$(runner_label_plan "$(cat "$rl_dir/six-online.tsv")" "$(keep_count 6 0 0)")"
+eq "a batch in its checks is an open batch or rush test head, never a draft" "2" "$(landing_now "$(printf '1\tfalse\taaa\tbatch-2026-11-24-192140\n2\tfalse\tbbb\tissue-12\n3\tfalse\tccc\trush-52-on-48\n4\ttrue\tddd\tbatch-x')")"
+eq "the drain's line says how many are kept and why" "3 of 6 machines kept for landing: 2 changes wait green.|3 of 6 machines kept for landing: a batch is in its checks.|3 of 6 machines kept for landing: 1 change waits green and a batch is in its checks.|1 of 6 machines kept for landing: nothing waits green.|none kept for landing: fewer than two machines online." "$(keep_why 6 2 0)|$(keep_why 6 0 1)|$(keep_why 6 1 1)|$(keep_why 6 0 0)|$(keep_why 1 3 0)"
+eq "each drain says it in the queue's log" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'say "runners: \$rk_why"')"
+eq "the audit takes half the machines kept as right" "" "$(runner_label_problem "$(sed 's/,pr$//' "$rl_dir/six-online.tsv" | awk -F'\t' 'NR > 3 { $4 = $4 ",pr" } { print }' OFS='\t')")"
+eq "and says so when more than half are kept" "1" "$(runner_label_problem "$(sed 's/,pr$//' "$rl_dir/six-online.tsv" | awk -F'\t' 'NR > 4 { $4 = $4 ",pr" } { print }' OFS='\t')" | grep -c 'More than half')"
 eq "green changes are counted by their open, non-draft head with a green run" "2" "$(green_waiting "$(printf '1\tfalse\taaa\n2\ttrue\tbbb\n3\tfalse\tccc\n4\tfalse\tddd')" "$(printf 'aaa\nbbb\nccc\nccc')")"
 eq "the Queue says how many machines are kept for landing" "3 machines kept for landing|1 machine kept for landing|" "$(kept_say 3)|$(kept_say 1)|$(kept_say 0)"
 eq "asking for two kept leaves the next runner bare too" "remove	12	garden-2" "$(runner_label_plan "$(cat "$rl_dir/right.tsv")" 2)"
 eq "asking for one again puts the label back on the second" "add	12	garden-2" "$(runner_label_plan "$(printf '11\tgarden-1\tonline\tself-hosted\n12\tgarden-2\tonline\tself-hosted\n13\tgarden-3\tonline\tself-hosted,pr')" 1)"
-eq "each drain reads how many wait green and keeps that many" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_want=\$(keep_count')"
+eq "each drain reads how many wait green and keeps that many" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_want=\$(keep_count "\$rk_online" "\$rk_green" "\$rk_landing")')"
 eq "the variable turns on once the labels are right, and is left alone when it is" "on " "$(keep_runner_var yes off) $(keep_runner_var yes on)"
 eq "a token without the right turns it off, so pull requests take any runner" "off" "$(keep_runner_var no on)"
 eq "and the Queue says so in what needs a person" "Nothing waits.
@@ -2720,7 +2802,7 @@ Nothing is open.
 Nothing needs you." "$(say_with_kept "$(printf 'Draining.\nNothing is open.\nNothing needs you.')" "")"
 rl_fn=$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq")
 eq "it acts only where ci.yml keeps a runner, and reads the runners with the queue's token" "1 1" "$(printf '%s\n' "$rl_fn" | grep -c "grep -q 'vars.CI_KEEP_RUNNER' .github/workflows/ci.yml") $(printf '%s\n' "$rl_fn" | grep -c 'gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100"')"
-eq "a refused label write or read turns it off and leaves the note for the Queue" "2 1" "$(printf '%s\n' "$rl_fn" | grep -c '>/dev/null 2>&1 || rk_ok=no') $(printf '%s\n' "$rl_fn" | grep -c "printf 'cannot")"
+eq "a refused label write or read turns it off and leaves the note for the Queue" "4 1" "$(printf '%s\n' "$rl_fn" | grep -c '>/dev/null 2>&1 || rk_ok=no') $(printf '%s\n' "$rl_fn" | grep -c "printf 'cannot")"
 eq "each drain keeps the labels at its start" "1" "$(grep -c '; runner_labels_keep # one runner kept for the batch and main$' "$qs_mq")"
 eq "the Queue's needs line carries the note" "1" "$(grep -c 'say=\$(say_with_need "\$say" "\$(head -n 1 "\$flaky_dir/runner-labels"' "$root/templates/scripts/ci/publish-state.sh")"
 eq "the Queue's doing-now line reads how many machines are kept, from what the drain just wrote" "1" "$(grep -c 'say=\$(say_with_kept "\$say" "\$(head -n 1 "\$flaky_dir/runner-kept"' "$root/templates/scripts/ci/publish-state.sh")"
@@ -4035,6 +4117,14 @@ eq "worktrees.sh never stops without a word" "1" "$(grep -c 'stopped with exit \
 eq "no loop in worktrees.sh ends on a bare test" "0" "$(grep -c '^ *\[ [^]]*\] && printf' "$root/templates/scripts/worktrees.sh")"
 eq "close says a pull request was already closed" "1" "$(grep -c 'was already closed; added the reason' "$root/templates/scripts/worktrees.sh")"
 eq "close reads and closes over REST" "0" "$(grep -c 'gh pr view\|gh pr close' "$root/templates/scripts/worktrees.sh")"
+# #2871's audit of every function in halve.sh for the same shape (a pipe
+# ending in grep -c or grep -o that returns nonzero on an empty, legitimate
+# answer): the two more it found, beside redmain_found's own run-link read
+# (tested with its block, above).
+eq "batch_red's member count never aborts the batch when none are carried" "1" "$(sed -n '/^batch_red()/,/^}/p' "$root/templates/scripts/ci/queue/halve.sh" | grep -c 'grep -c \.) || true')"
+eq "batch_suspect's main-commit lookup never aborts when the base ref is not fetched" "1" "$(sed -n '/^batch_suspect()/,/^}/p' "$root/templates/scripts/ci/queue/halve.sh" | grep -c "rev-parse.*|| true")"
+eq "the project's halve.sh and the plugin's shipped copy still match" "0" "$(diff "$root/templates/scripts/ci/queue/halve.sh" "$root/../scripts/ci/queue/halve.sh" | wc -l | tr -d ' ')"
+
 
 
 section 'what an agent did after a refusal'
@@ -5390,20 +5480,26 @@ eq "a size failure beside cancelled jobs reads as the file and its count, never 
 eq "a new file over its limit reads the same way" "checks: a file grew past its size limit: lib/beds.ts, 90 of 40 lines" "$(pr_red_say checks 'size' 'lib/beds.ts is new and has 90 lines, over the limit of 40. Split before you add.')"
 eq "any other failed step is named with its line" "checks: Fail when STATUS.md is stale failed: STATUS.md is out of date" "$(pr_red_say checks 'Fail when STATUS.md is stale' 'STATUS.md is out of date')"
 eq "pr-checks reads the annotations through REST only" "0 1" "$(grep -c '^[^#]*\(gh pr \|gh project\|graphql\)' "$root/templates/scripts/pr-checks.sh") $(grep -c 'check-runs/\$id/annotations' "$root/templates/scripts/pr-checks.sh")"
+eq "pr-checks never calls the check-runs list a token without Checks access is refused" "0" "$(grep -c 'commits/[^ ]*check-runs' "$root/templates/scripts/pr-checks.sh")"
 pc_dir=$(mktemp -d); mkdir -p "$pc_dir/bin"
 cat > "$pc_dir/bin/gh" <<'GH'
 #!/bin/sh
 case "$*" in
   *pulls/*) echo abc123 ;;
-  *check-runs/11/annotations*) printf 'checks failed at Fail when a change grows a source file past its size limit\tpackages/service/src/picture.ts has 703 lines, over the limit of 400, and this change adds to it (it had 702). Split before you add.\n' ;;
+  *check-runs/11/annotations*) [ -z "$NO_CHECKS" ] || { echo "HTTP 403" >&2; exit 1; }; printf 'checks failed at Fail when a change grows a source file past its size limit\tpackages/service/src/picture.ts has 703 lines, over the limit of 400, and this change adds to it (it had 702). Split before you add.\n' ;;
   *annotations*) ;;
-  *check-runs*) printf 'checks\tcancelled\t11\ntests\tcancelled\t12\nCI passed\tfailure\t13\n' ;;
+  *actions/jobs/13*) echo 'Fail when STATUS.md is stale' ;;
+  *actions/runs/900/jobs*) printf 'checks\tcancelled\t11\ntests\tcancelled\t12\nCI passed\tfailure\t13\n' ;;
+  *actions/runs\?head_sha*) echo 900 ;;
+  *commits/*/check-runs*) echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1 ;;
 esac
 GH
 chmod +x "$pc_dir/bin/gh"
 pc_out=$(cd "$pc_dir" && PATH="$pc_dir/bin:$PATH" sh "$root/templates/scripts/pr-checks.sh" 7 2>&1)
 eq "a checks job cancelled with an error annotation reads as that failure, with the rule and file" "checks: a file grew past its size limit: packages/service/src/picture.ts, 703 of 400 lines" "$(printf '%s\n' "$pc_out" | grep '^checks: ')"
 eq "and the rollup is red, with checks shown failed and a bare cancel still cancelled" "red 1 1" "$(printf '%s\n' "$pc_out" | tail -n 1) $(printf '%s\n' "$pc_out" | grep -c '^  checks  *failure$') $(printf '%s\n' "$pc_out" | grep -c '^  tests  *cancelled$')"
+pc_out=$(cd "$pc_dir" && NO_CHECKS=1 PATH="$pc_dir/bin:$PATH" sh "$root/templates/scripts/pr-checks.sh" 7 2>&1)
+eq "a token with no checks access still gets the run names, the failing step and a plain note" "1 1 red" "$(printf '%s\n' "$pc_out" | grep -c "^CI passed: .*can't read check-run annotations") $(printf '%s\n' "$pc_out" | grep -c '^  CI passed  *failure$') $(printf '%s\n' "$pc_out" | tail -n 1)"
 eq "the failing job finds itself by its runner" "102" "$(own_job "$(cat "$fr_fx/jobs-running.tsv")" garden-2 | cut -f1)"
 fr_lines=$(tail -n 3 "$fr_fx/part.txt")
 fr_sum=$(failure_summary 'tests (watering)' 'Run the watering part' "$fr_lines")
@@ -5731,7 +5827,7 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   eq "the web part installs the packages first, then runs the type-check and the tests as named steps" "1" "$(class_parts all "$pj_rc" | awk -F'\t' '$1 == "web" && index($2, "install-packages.sh && ")' | grep -c .)"
   pj_ci_repo="$root/../.github/workflows/ci.yml"
   pj_pr_on=$(for pj_j in checks app tests screens ci-passed; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done)
-  eq "every pull-request job asks for the kept-runner label by one expression, and batch, rush and main take any runner" "5 1 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && '\[\"self-hosted\",\"windows\",\"pr\"\]' || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && !startsWith(github.head_ref, 'batch-') && !startsWith(github.head_ref, 'rush-')")"
+  eq "every pull-request job asks for the machines by one expression: a batch or rush test head for the kept ones, a change for the ordinary ones, any machine when none is kept" "5 1 1 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && ((startsWith(github.head_ref, 'batch-') || startsWith(github.head_ref, 'rush-')) && '\[\"self-hosted\",\"windows\",\"kept\"\]' || '\[\"self-hosted\",\"windows\",\"pr\"\]') || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && vars.CI_KEEP_RUNNER == 'on'") $(grep -c "'\[\"self-hosted\",\"windows\",\"kept\"\]'" "$root/templates/scripts/ci/RUNNERS.md")"
   eq "the gate, classify and main's jobs take any runner" "0" "$(for pj_j in gate classify full report-red report-green; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done | grep -c 'CI_KEEP_RUNNER')"
   # A run started by hand on a branch other than main (to check it fully
   # before merging) is never read as main going red or green: report-red
@@ -7128,6 +7224,14 @@ eq "a refusal is noted for an hour, beside another place's still inside its hour
 eq "an older refusal is dropped" "refused.tenki=1793000000" "$(rescue_skip 'refused.github=1792990000' tenki 1793000000)"
 eq "the rescue's line for a machine that went off" "Your machine went offline while this build waited for it, so it was started again to find another place." "$(rescue_words own offline)"
 eq "the rescue's line for a hosted place that left a build waiting" "Tenki left this build waiting past your wait limit, so it was started again elsewhere, and Tenki is passed over for an hour." "$(rescue_words tenki stuck)"
+# A batch whose jobs ask for a machine label none of Maya's online machines carries is noticed.
+us_runners=$(printf 'online\tfalse\tself-hosted,windows\nonline\ttrue\tself-hosted,windows,pr\noffline\tfalse\tself-hosted,windows,batch')
+eq "a queued job asking for a label no online machine has is named" "self-hosted,windows,batch" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows,batch\napp\tqueued\tself-hosted,windows')" "$us_runners")"
+eq "a queued job an online machine can take is not named" "" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows,pr')" "$us_runners")"
+eq "a batch with a job already running has machines, so nothing is named" "" "$(unserved_labels "$(printf 'checks\tin_progress\tself-hosted,windows\napp\tqueued\tself-hosted,windows,batch')" "$us_runners")"
+eq "a hosted job is never named" "" "$(unserved_labels "$(printf 'site\tqueued\tubuntu-latest')" "$us_runners")"
+eq "the line for a batch asking for a missing machine" "This batch asks for a kind of machine none of yours is (self-hosted,windows,batch), so its checks could never start. It was taken apart, and the changes in it are tried again one at a time." "$(unserved_words self-hosted,windows,batch)"
+eq "the batch takes itself apart on that answer" "1" "$(grep -c 'bw_code" -eq 4' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "the order with more than one place and a wait limit is rescued" "yes" "$(rescue_on 'order=own,tenki wait=10')"
 # The drain calls the rescue every round, and the place job's scripts read the rules.
 eq "the drain calls the rescue each round" "1" "$(grep -c '^    drain_rescue' "$root/templates/scripts/ci/merge-queue.sh")"
@@ -8697,6 +8801,14 @@ eq "the wake runs the plan first and says what it published, then reads the appr
 nothing: gh is not available or not signed in|proposal for Friday" "$(cd "$pw_dir" && WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pw_dir/plan.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")|$(sed -n 1p "$pw_dir/.scratch/drive/plan.txt")"
 printf '#!/bin/sh\necho "stop: rate-limited"\n' > "$pw_dir/plan.sh"
 eq "a plan that printed no publish line is said as not published" "1" "$(cd "$pw_dir" && WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pw_dir/plan.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -c '^not published: ')"
+# When the plan's own floor (round-lib.sh, budget_floor_wait) already stopped it reading anything, the rest of
+# the tick waits for the same reason too, rather than reading the drive issue and the approval afresh (#2863).
+printf '#!/bin/sh\necho "not published: GitHub'"'"'s hourly budget is nearly spent, so this look read nothing fresh; the Work tab still shows the last round it was given."\n' > "$pw_dir/plan.sh"
+: > "$pw_dir/approval-called"; rm -f "$pw_dir/approval-called"
+printf '#!/bin/sh\necho called >> "%s/approval-called"\n' "$pw_dir" > "$pw_dir/approval.sh"
+pw_out=$(cd "$pw_dir" && WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pw_dir/plan.sh" WAKE_APPROVAL="$pw_dir/approval.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")
+eq "a tick whose plan found the floor low says so too and reads no further" "nothing: GitHub's hourly budget is nearly spent; waiting for it to reset before reading anything else" "$(printf '%s\n' "$pw_out" | tail -n 1)"
+eq "...and never reads the approval, since the plan already stopped before reading anything" "no" "$([ -f "$pw_dir/approval-called" ] && echo yes || echo no)"
 # The installed copy is brought up by script first thing, whoever started the tick, and a release is prepared by script (#2052).
 uf_dir=$(mktemp -d)
 uf_list() { printf '{\n "plugins": {\n  "sipnship@sipnship": [\n   { "scope": "user", "version": "%s" }\n  ]\n }\n}\n' "$1" > "$uf_dir/list.json"; }
@@ -9223,6 +9335,7 @@ $2"; shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues?state=open"*) cat "$FAKE/inprog" ;;
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/closes" ;;
+  "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*"note=1") n=${url#*issues/}; n=${n%%/*}; cat "$FAKE/note-$n" 2>/dev/null || echo 0 ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) n=${url#*issues/}; n=${n%%/*}; cat "$FAKE/comments-$n" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/actions/runs/"*) rid=${url##*/}; awk -F'\t' -v r="$rid" '$1 == r { print $2 }' "$FAKE/runs" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/labels") n=${url#*issues/}; n=${n%%/*}; cat "$FAKE/labels-$n" 2>/dev/null ;;
@@ -9259,6 +9372,21 @@ eq "an issue an open pull request already closes keeps its State, though its end
 : > "$cs_dir/closes"
 printf '903\t%s\tClaim: maya\n' "$((cs_now - 60))" > "$cs_dir/comments-317"
 eq "a claim naming no run (a person's or the desktop app's own) is never called stale here" "claim-stale: no claim is held by a run that has ended." "$(cs_run)"
+# A claim naming no run, left idle (#2847): released by itself after CLAIM_IDLE_MINUTES, only when nothing else shows anyone on the issue.
+eq "claim_idle: a no-run claim older than the idle time is named, a younger one and a run's are not" "maya	$((cs_now - 7200)) |  | " "$(claim_idle "$(printf '903\t%s\tClaim: maya\t' "$((cs_now - 7200))")" "$cs_now" 14400 5400) | $(claim_idle "$(printf '903\t%s\tClaim: maya\t' "$((cs_now - 60))")" "$cs_now" 14400 5400) | $(claim_idle "$(printf '903\t%s\tClaim: drive-1\t55' "$((cs_now - 7200))")" "$cs_now" 14400 5400)"
+printf '' > "$cs_dir/inprog"; printf '317\n' > "$cs_dir/claimed"; printf 'open\tstate:ready\n' > "$cs_dir/issue-317"; : > "$cs_dir/posted"; : > "$cs_dir/bodies"
+printf '903\t%s\tClaim: maya\n' "$((cs_now - 7200))" > "$cs_dir/comments-317"; echo 0 > "$cs_dir/note-317"
+eq "an idle claim naming no run, with no agent, branch, pull request or note, is released and said on the issue" "claim-stale: released the claim on #317 (claim maya, its run ended); it was already in Ready, so the next round can start it." "$(cs_run --apply 2>&1 | head -n 1)"
+eq "the release says why, in plain words" "1" "$(grep -c 'This claim named no run, and for more than 90 minutes' "$cs_dir/bodies")"
+: > "$cs_dir/posted"; : > "$cs_dir/bodies"; echo "$((cs_now - 3600))" > "$cs_dir/note-317"
+eq "a note left on the issue since the claim keeps it" "claim-stale: no claim is held by a run that has ended." "$(cs_run --apply)"
+echo 0 > "$cs_dir/note-317"; printf '40\t317\n' > "$cs_dir/closes"
+eq "an open pull request carrying the issue keeps it" "claim-stale: no claim is held by a run that has ended." "$(cs_run --apply)"
+: > "$cs_dir/closes"
+printf '903\t%s\tClaim: maya\n' "$((cs_now - 3600))" > "$cs_dir/comments-317"
+eq "a claim younger than the idle time is left alone" "claim-stale: no claim is held by a run that has ended." "$(cs_run --apply)"
+rm -f "$cs_dir/claimed" "$cs_dir/issue-317"; printf '317\n' > "$cs_dir/inprog"
+eq "the idle time is set by CLAIM_IDLE_MINUTES, ninety by default" "1 1" "$(grep -c 'CLAIM_IDLE_MINUTES:-90' "$root/scripts/drive/claim-stale.sh" | sed 's/^[2-9].*/1/') $(grep -c '^claim_idle()' "$root/scripts/drive/claim-lib.sh")"
 # The same job, right after the step that dispatched the agent (drive-wake.yml, "Free any agent this tick
 # left running"): its own run has not completed yet, so nothing asks GitHub about it; CLAIM_STALE_OWN_RUN
 # names it directly.
