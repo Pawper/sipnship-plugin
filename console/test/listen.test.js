@@ -323,6 +323,19 @@ test('the local log is one tab line per request, never any text from a command, 
   assert.match(out.text, /What this machine did for you:/);
 });
 
+test('the listener records the release it runs and `listen status` says it (#2862)', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: [] }, env);
+  assert.match(listen.ownRelease(), /^\d+\.\d+\.\d+$/);
+  await listen.listen({ env, out: sink(), once: true, io: { noWake: true } });
+  const state = listen.readState(env);
+  assert.strictEqual(state.release, listen.ownRelease());
+  assert.ok(Date.parse(state.since) > 0);
+  const out = sink();
+  listen.status({ env, out });
+  assert.match(out.text, new RegExp(`It is running release ${state.release.replace(/\./g, '\\.')} since `));
+});
+
 test('a read that cannot reach SipNShip runs nothing and says it was not reached', async () => {
   const r = await listen.serveRepo({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN }, { env: { SIPNSHIP_URL: 'http://127.0.0.1:1' }, say: () => {}, facts: () => ({}), ctxFor: () => ({}) });
   assert.strictEqual(r.reached, false);
