@@ -9,6 +9,8 @@
 #   job NAME MINUTES      the usual time a CI job may take
 #   shrink-job NAME       a job already over, with its split issue filed
 exempt */node_modules/* */test/* */tests/* *.test.* *.spec.* *.d.ts *.min.js *.generated.* */generated/*
+# The plugin's own shared helpers ship over the shell limit; a project never exempts what it was given.
+exempt scripts/ci/lib.sh scripts/ci/publish-lib.sh scripts/ci/run-lib.sh
 limit 400 *.ts *.tsx *.js *.mjs *.cjs *.py *.go *.rs *.swift *.kt
 limit 300 *.css *.scss *.sh
 warn-at 80
