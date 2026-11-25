@@ -41,11 +41,13 @@ function releasedFrom(home) {
 }
 
 /**
- * How many of this project's shipped files the last sync report found older than the plugin's, and how many the builder
- * changed (#2703). Read from what that report kept inside .git, and only while it still holds: the same plugin version and
- * the same commit. Nothing is run beyond one git call; when it cannot tell, nothing is said. "beyondList" carries through
- * unchanged: the sync set it when the installed plugin had no known-hash list to judge by at all, so older and edited are
- * not a count to trust, only the plain fact that the project is behind.
+ * How many of this project's shipped files the last sync report found older than the plugin's, how many the builder
+ * changed (#2703), and, beside them, how many it left out for want of what they apply to, and how many it kept
+ * whole as a family (#2767). Read from what that report kept inside .git, and only while it still holds: the same
+ * plugin version and the same commit. Nothing is run beyond one git call; when it cannot tell, nothing is said.
+ * "beyondList" carries through unchanged: the sync set it when the installed plugin had no known-hash list to
+ * judge by at all, so older and edited are not a count to trust, only the plain fact that the project is behind;
+ * on that path missing, leftOut and keptFamily are never in the report, so they are left out here too.
  */
 function shippedFrom(root, installed) {
   try {
@@ -55,7 +57,12 @@ function shippedFrom(root, installed) {
     if (!head || kept.head !== head) return undefined;
     const whole = (n) => Number.isInteger(n) && n >= 0 && n < 100000;
     if (!whole(kept.older) || !whole(kept.edited)) return undefined;
-    return kept.beyondList === true ? { older: kept.older, edited: kept.edited, beyondList: true } : { older: kept.older, edited: kept.edited };
+    if (kept.beyondList === true) return { older: kept.older, edited: kept.edited, beyondList: true };
+    const extra = {};
+    if (whole(kept.missing)) extra.missing = kept.missing;
+    if (whole(kept.leftOut)) extra.leftOut = kept.leftOut;
+    if (whole(kept.keptFamily)) extra.keptFamily = kept.keptFamily;
+    return { older: kept.older, edited: kept.edited, ...extra };
   } catch { return undefined; }
 }
 

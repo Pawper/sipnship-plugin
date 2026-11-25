@@ -69,3 +69,18 @@ test('beyond the list carries through; a normal count does not carry a flag it w
   keep({ older: 14, edited: 2 });
   assert.deepStrictEqual(versions.shippedFrom(root, '0.43.1'), { older: 14, edited: 2 });
 });
+
+// #2767: missing, left out and kept-as-a-family ride beside older and edited, from a sync new enough to report
+// them; an older report that never set them leaves them out rather than guessing zero.
+test('missing, left out and kept as a family ride beside older and edited', () => {
+  const { execFileSync } = require('child_process');
+  const root = folder();
+  const git = (...a) => execFileSync('git', ['-c', 'user.email=maya@example.com', '-c', 'user.name=Maya', ...a], { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'Start the rooftop-garden app');
+  const keep = (over) => fs.writeFileSync(path.join(root, '.git', 'sipnship-shipped.json'), JSON.stringify({ head: git('rev-parse', 'HEAD'), version: '0.43.1', older: 14, edited: 2, ...over }));
+  keep({ missing: 3, leftOut: 1, keptFamily: 5 });
+  assert.deepStrictEqual(versions.shippedFrom(root, '0.43.1'), { older: 14, edited: 2, missing: 3, leftOut: 1, keptFamily: 5 });
+  keep({});
+  assert.deepStrictEqual(versions.shippedFrom(root, '0.43.1'), { older: 14, edited: 2 });
+});
