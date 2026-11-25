@@ -33,7 +33,7 @@ const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.jso
 function readState(env = process.env) {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
-    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, release: s.release, since: s.since };
+    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, release: s.release, since: s.since, moveFailed: s.moveFailed };
   } catch {
     return { on: false, roots: {}, can: [] };
   }
@@ -147,8 +147,42 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
     // The listener the builder said Yes to also holds the wake for every project it serves, with no session open (#2791).
     if (reachedAny && !once && !io.noWake) { try { require('./wake').startAll({ env, out }); } catch { /* the next poll tries again */ } }
     if (once) return 0;
+    // A quiet moment (nothing is being carried out between polls): move to a newer installed release, if there is one (#2862).
+    const newer = (io.newerRelease || newerRelease)(path.join(__dirname, '..'), release);
+    if (newer) {
+      const moved = (io.relaunch || relaunch)(newer, env);
+      if (moved) { say(`Now on ${newer.version}`); writeState({ ...readState(env), release: newer.version, since: new Date().toISOString(), moveFailed: undefined }, env); return 0; }
+      writeState({ ...readState(env), moveFailed: `Could not start on ${newer.version}; still running ${release}, and still listening.` }, env);
+    }
     await sleep(down ? SLOW_POLL_MS : POLL_MS);
   }
+}
+
+const cmpVersion = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+
+// The newest release installed beside this one ({ version, root }) when it is newer than `own`; undefined otherwise.
+// Releases sit as sibling folders named for their version, each with its own plugin.json.
+function newerRelease(pluginRoot, own, fsys = fs) {
+  if (!own) return undefined;
+  const parent = path.dirname(pluginRoot);
+  let best;
+  try {
+    for (const name of fsys.readdirSync(parent)) {
+      const root = path.join(parent, name);
+      const version = require('./plugin-versions').versionOf(path.join(root, '.claude-plugin', 'plugin.json'));
+      if (version && cmpVersion(version, own) > 0 && (!best || cmpVersion(version, best.version) > 0) && fsys.existsSync(path.join(root, 'console', 'cli.js'))) best = { version, root };
+    }
+  } catch { return undefined; }
+  return best;
+}
+
+// Starts the listener again from the newer release, in the background with no window; true once it is started.
+function relaunch(newer, env = process.env) {
+  try {
+    const child = require('child_process').spawn(process.execPath, [path.join(newer.root, 'console', 'cli.js'), 'listen'], { detached: true, stdio: 'ignore', windowsHide: true, env });
+    child.unref();
+    return !!child.pid;
+  } catch { return false; }
 }
 
 const TASK = 'SipNShip listener';
@@ -206,4 +240,4 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   return turn(true, { env, out, cwd, repo, register }) === 0;
 }
 
-module.exports = { listen, serveRepo, turn, status, ownRelease, offerOn, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS };
+module.exports = { newerRelease, relaunch, cmpVersion, listen, serveRepo, turn, status, ownRelease, offerOn, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS };

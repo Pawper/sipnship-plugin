@@ -336,6 +336,45 @@ test('the listener records the release it runs and `listen status` says it (#286
   assert.match(out.text, new RegExp(`It is running release ${state.release.replace(/\./g, '\\.')} since `));
 });
 
+test('a listener started on one release moves to a newer one installed beside it, and says so (#2862)', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: [] }, env);
+  const own = listen.ownRelease();
+  const [a, b, c] = own.split('.').map(Number);
+  const newer = { version: `${a}.${b}.${c + 1}`, root: '/x/newer' };
+  const out = sink(), started = [];
+  const code = await listen.listen({ env, out, io: { noWake: true, newerRelease: () => newer, relaunch: (n) => { started.push(n.version); return true; } }, sleep: async () => { throw new Error('must not sleep after moving'); } });
+  assert.strictEqual(code, 0);
+  assert.deepStrictEqual(started, [newer.version]);
+  assert.match(out.text, new RegExp(`Now on ${newer.version.replace(/\./g, '\\.')}`));
+  assert.strictEqual(listen.readState(env).release, newer.version);
+});
+
+test('a listener that cannot move keeps listening on the old release and says why (#2862)', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: [] }, env);
+  const own = listen.ownRelease();
+  const [a, b, c] = own.split('.').map(Number);
+  let slept = 0;
+  await assert.rejects(listen.listen({ env, out: sink(), io: { noWake: true, newerRelease: () => ({ version: `${a}.${b}.${c + 1}`, root: '/x' }), relaunch: () => false }, sleep: async () => { slept++; throw new Error('stop'); } }), /stop/);
+  assert.strictEqual(slept, 1);
+  const s = listen.readState(env);
+  assert.strictEqual(s.release, own);
+  assert.match(s.moveFailed, /still running/);
+});
+
+test('the newest installed release beside this one is found, and only when newer (#2862)', () => {
+  const root = path.join(home(), 'cache');
+  for (const v of ['0.43.1', '0.43.9', '0.43.12']) {
+    fs.mkdirSync(path.join(root, v, '.claude-plugin'), { recursive: true });
+    fs.mkdirSync(path.join(root, v, 'console'), { recursive: true });
+    fs.writeFileSync(path.join(root, v, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: v }));
+    fs.writeFileSync(path.join(root, v, 'console', 'cli.js'), '');
+  }
+  assert.strictEqual(listen.newerRelease(path.join(root, '0.43.9'), '0.43.9').version, '0.43.12');
+  assert.strictEqual(listen.newerRelease(path.join(root, '0.43.12'), '0.43.12'), undefined);
+});
+
 test('a read that cannot reach SipNShip runs nothing and says it was not reached', async () => {
   const r = await listen.serveRepo({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN }, { env: { SIPNSHIP_URL: 'http://127.0.0.1:1' }, say: () => {}, facts: () => ({}), ctxFor: () => ({}) });
   assert.strictEqual(r.reached, false);
