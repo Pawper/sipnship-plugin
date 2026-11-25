@@ -47,7 +47,7 @@ function writeState(s, env = process.env) {
 // The question's own window waits this long for an answer (ask-window.js); one left unanswered that long is closed,
 // never still asking. The states are the dashboard's own (core setup-types.ts).
 const ASK_WAIT_MS = 10 * 60000;
-const ASK_WINDOWS = ['never', 'open', 'no', 'closed'];
+const ASK_WINDOWS = ['never', 'open', 'no', 'closed', 'on'];
 
 /**
  * Where the listener's own question stands on this machine's screen for one
@@ -61,6 +61,7 @@ function askOf(repoId, env = process.env, now = Date.now()) {
   if (!a || !ASK_WINDOWS.includes(a.window)) return undefined;
   const at = Date.parse(a.at || '');
   const stale = Number.isNaN(at) || now - at >= ASK_WAIT_MS;
+  if (a.window === 'on' && stale) return undefined;
   const window = a.window === 'open' && stale ? 'closed' : a.window;
   return { window, ...(a.at ? { at: a.at } : {}) };
 }
@@ -194,7 +195,17 @@ function registerTask(on, cli = path.join(__dirname, 'cli.js'), run = exec, plat
 }
 
 // turn(on, { root, repo }): the person's switch, here on the machine. `on` remembers this folder for the repository.
-function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd(), repo, register = registerTask } = {}) {
+// The listener, started now and left running without a terminal window: a run of its own, apart from this one (#2753).
+function startApart(env = process.env, cli = path.join(__dirname, 'cli.js')) {
+  const child = spawn(process.execPath, [cli, 'listen'], { env, detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+  return true;
+}
+
+// The command that starts it by hand, as it works on a machine that has only the plugin: this very node and this very file.
+const startLine = (cli = path.join(__dirname, 'cli.js')) => `"${process.execPath}" "${cli}" listen`;
+
+function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd(), repo, register = registerTask, start } = {}) {
   const s = readState(env);
   if (on) {
     const { remoteRepo } = require('./connect');
@@ -205,7 +216,10 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
     writeState(s, env);
     const task = register(true);
     out.write(`This machine now carries out what you ask from the dashboard for ${entry.fullName}, once you approve it there. Windows still asks you before anything runs as administrator.\n`);
-    out.write(task ? 'It starts when you sign in. Start it now with: npx sipnship listen\n' : 'Start it with: npx sipnship listen (it could not be set to start at sign-in here).\n');
+    let started = false;
+    if (start) { try { started = start(env) === true; } catch { started = false; } }
+    if (started) out.write(task ? 'It is starting now, and starts again whenever you sign in.\n' : 'It is starting now (it could not be set to start at sign-in here).\n');
+    else out.write(task ? `It starts when you sign in. Start it now with: ${startLine()}\n` : `Start it with: ${startLine()} (it could not be set to start at sign-in here).\n`);
     return 0;
   }
   s.on = false;
@@ -228,16 +242,18 @@ function status({ env = process.env, out = process.stdout } = {}) {
 
 // offerOn: the one question at the end of `connect --repo` and behind `listen on`, asked in a window on
 // the machine's own screen, No by default (spec 012). `ask` and `window` are injected so tests show nothing.
-async function offerOn({ env = process.env, out = process.stdout, cwd = process.cwd(), repo, ask, register, window: show = askWindow, now = Date.now } = {}) {
+async function offerOn({ env = process.env, out = process.stdout, cwd = process.cwd(), repo, ask, register, window: show = askWindow, now = Date.now, start } = {}) {
+  // A Yes starts the listener at once, unless a caller supplied its own pieces (a test), which then start nothing.
+  if (start === undefined && !ask && !register) start = startApart;
   const entry = tokens.find(repo || require('./connect').remoteRepo(cwd), env);
   // The window goes up here and is answered here; the dashboard is told where it stands, never asked to answer it.
   if (entry) markAsk(entry.repoId, 'open', env, now());
   const answer = ask ? await ask() : show({ machine: entry && entry.machine, env }) ? 'yes' : 'no';
   const yes = /^y/i.test(String(answer).trim());
   // No is the default, and a window closed or failed means No; a Yes is told by the listener itself from then on.
-  if (entry) markAsk(entry.repoId, yes ? null : 'no', env, now());
+  if (entry) markAsk(entry.repoId, yes ? 'on' : 'no', env, now());
   if (!yes) return false;
-  return turn(true, { env, out, cwd, repo, register }) === 0;
+  return turn(true, { env, out, cwd, repo, register, start }) === 0;
 }
 
 /**
@@ -267,7 +283,7 @@ function raiseApart(entry, cwd, env) {
   child.unref();
 }
 
-module.exports = { listen, serveRepo, turn, status, offerOn, hearAsk, askOf, briefAsk, markAsk, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
+module.exports = { startApart, startLine, listen, serveRepo, turn, status, offerOn, hearAsk, askOf, briefAsk, markAsk, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
 
 // `node listen.js --ask --repo OWNER/NAME`: put this machine's own question up on its own screen, and nothing else.
 // The run that heard the ask starts this one and does not wait for it; a failure says nothing and ends quietly.
