@@ -112,7 +112,7 @@ export TMPDIR SUITE_TMP_ROOT GIT_CEILING_DIRECTORIES
 # Blocks that read its text read these two files: the libraries in sourcing
 # order, then the main script (so a function is defined before its call).
 mq_all=$SUITE_TMP_ROOT/merge-queue.all.sh
-cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
+cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/quiet-main.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
 bl_all=$SUITE_TMP_ROOT/batch-lib.all.sh
 cat "$root"/templates/scripts/ci/batch-lib.sh "$root"/templates/scripts/ci/queue/rules-*.sh > "$bl_all"
 
@@ -3870,6 +3870,126 @@ eq "older (one changed, one missing) splits from edited, with the head and versi
 eq "no known list on this machine: beyond the list, not a guessed count" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":0,\"edited\":0,\"beyondList\":true}" "$(ks_json '')"
 rm -rf "$ks_d"
 
+section 'the sync knows what applies, and keeps an edited file with its whole family'
+. "$root/scripts/sync/sync-lib.sh"; . "$root/scripts/sync/sync-deps.sh"; . "$root/scripts/sync/known-lib.sh"; . "$root/scripts/sync/sync-applies.sh"; . "$root/scripts/sync/sync-family.sh"
+fa_tpl="$root/templates"
+fa_at=$(applies_table "$fa_tpl")
+# Applies-when is the rules list's own rule, read here for shipped files
+# too: a rule's check script applies exactly when its rule does.
+aw_rules='id: design
+words: The look has one source
+applies-when: design/tokens.json
+check: scripts/ci/design-check.sh
+
+id: never-delete
+words: Never delete
+check: scripts/ci/delete-check.sh
+'
+eq "a rule with an applies-when file lends it to its check script" "scripts/ci/design-check.sh	design/tokens.json" "$(applies_rules "$aw_rules")"
+eq "a rule without one lends nothing" "0" "$(applies_rules "$aw_rules" | grep -c delete-check)"
+eq "the shipped rules list answers for the design and mock checks" "design/tokens.json scripts/ci/mocks.txt" "$(printf '%s %s' "$(applies_marker "$fa_at" scripts/ci/design-check.sh)" "$(applies_marker "$fa_at" scripts/ci/mock-check.sh)")"
+eq "the Deploy workflow is declared to need a deploy" ".claude/deploy.json" "$(applies_marker "$fa_at" .github/workflows/deploy.yml)"
+eq "the file that sets a deploy up is always offered, or none could be set up" "" "$(applies_marker "$fa_at" scripts/deploy-setup.sh)"
+eq "a marker is named in the builder's words" "deploy" "$(applies_words "$(applies_needs)" .claude/deploy.json)"
+eq "a marker with no words is named by its path" "scripts/ci/x.txt" "$(applies_words "$(applies_needs)" scripts/ci/x.txt)"
+aw_d=$(mktemp -d); mkdir -p "$aw_d/design"; : > "$aw_d/design/tokens.json"
+aw_lo=$(cd "$aw_d" && applies_left_out "$fa_at" "$(applies_needs)" ".github/workflows/deploy.yml scripts/ci/design-check.sh scripts/ci/lib.sh")
+eq "only the file whose need is not here is left out" ".github/workflows/deploy.yml	.claude/deploy.json	deploy" "$aw_lo"
+eq "and it is dropped from what would be added" "scripts/ci/design-check.sh scripts/ci/lib.sh" "$(applies_drop ".github/workflows/deploy.yml scripts/ci/design-check.sh scripts/ci/lib.sh" "$aw_lo")"
+eq "the report says what it needs and when it is offered again" "1" "$(applies_said "$aw_lo" | grep -c 'left out: .github/workflows/deploy.yml is not added: this project has no deploy (.claude/deploy.json is not here).*offered again once .claude/deploy.json is here')"
+eq "the counts are the five the setup item shows" "2 current, 1 older, 1 edited here, 1 missing, 1 left out, 2 kept as a family." "$(sync_counts 2 "a.sh b.sh" "b.sh" "c.sh" "$aw_lo" "q.sh r.sh")"
+eq "and all of them are nought in a project with nothing to do" "7 current, 0 older, 0 edited here, 0 missing, 0 left out, 0 kept as a family." "$(sync_counts 7 "" "" "" "" "")"
+
+# Shipped files come in families: the queue script only works with its own
+# generation of helpers, so one of them changed keeps them all.
+fa_ft=$(family_table)
+eq "the queue script is in the queue family" "queue" "$(family_name "$fa_ft" scripts/ci/merge-queue.sh)"
+eq "so is a file under the queue's own folder, listed or not" "queue" "$(family_name "$fa_ft" scripts/ci/queue/round.sh)"
+eq "a script of no family is in none" "" "$(family_name "$fa_ft" scripts/ci/lib.sh)"
+eq "a family's files are the ones in play, in the order given" "scripts/ci/merge-queue.sh scripts/ci/queue/round.sh scripts/ci/batch-lib.sh" "$(family_members "$fa_ft" queue "scripts/ci/merge-queue.sh scripts/ci/lib.sh scripts/ci/queue/round.sh scripts/ci/batch-lib.sh")"
+fa_kept=$(family_kept "$fa_ft" "scripts/ci/merge-queue.sh" "scripts/ci/merge-queue.sh scripts/ci/queue/round.sh scripts/ci/lib.sh")
+eq "one file the builder changed keeps its whole family" "queue	scripts/ci/merge-queue.sh scripts/ci/queue/round.sh" "$fa_kept"
+eq "nothing is kept when no family was touched" "" "$(family_kept "$fa_ft" "scripts/ci/lib.sh" "scripts/ci/lib.sh scripts/ci/merge-queue.sh")"
+eq "and the rest of the sync still goes on" "scripts/ci/lib.sh" "$(family_drop "scripts/ci/merge-queue.sh scripts/ci/lib.sh scripts/ci/queue/round.sh" "$fa_kept")"
+eq "what the builder's copy lacks is said in plain words" "1 line of it, among them the option --drain" "$(family_lacks "$(printf 'usage: q --batch\nq --drain\n')" "$(printf 'usage: q --batch\n')")"
+eq "two copies that read the same lack nothing" "nothing: the two read the same" "$(family_lacks "a --x" "a --x")"
+eq "the queue is proved by the read-only check it already has" "sh scripts/ci/merge-queue.sh --status" "$(family_smoke scripts/ci/merge-queue.sh)"
+eq "a file with no check of its own is not made one up" "" "$(family_smoke scripts/ci/lib.sh)"
+
+# A kept file is proved after the sync. The queue the trial found exited
+# without a word, which is a failure, not a pass.
+fp_d=$(mktemp -d); mkdir -p "$fp_d/scripts/ci"
+printf '#!/bin/sh\necho "queue idle"\n' > "$fp_d/scripts/ci/merge-queue.sh"
+fp_o=$(cd "$fp_d" && family_prove scripts/ci/merge-queue.sh 2>&1); fp_rc=$?
+eq "a kept script that answers is proved, and the sync goes on" "1 0" "$(printf '%s\n' "$fp_o" | grep -c 'proved:   scripts/ci/merge-queue.sh was kept at your version and still works') $fp_rc"
+printf '#!/bin/sh\nexit 0\n' > "$fp_d/scripts/ci/merge-queue.sh"
+fp_o=$(cd "$fp_d" && family_prove scripts/ci/merge-queue.sh 2>&1); fp_rc=$?
+eq "a kept script that exits without a word is broken, never passed" "1 1" "$(printf '%s\n' "$fp_o" | grep -c 'BROKEN:   scripts/ci/merge-queue.sh was kept at your version and says nothing when it runs') $fp_rc"
+printf '#!/bin/sh\necho "cannot copy its helpers" >&2\nexit 1\n' > "$fp_d/scripts/ci/merge-queue.sh"
+fp_o=$(cd "$fp_d" && family_prove scripts/ci/merge-queue.sh 2>&1); fp_rc=$?
+eq "one that fails says what it said" "1 1" "$(printf '%s\n' "$fp_o" | grep -c 'BROKEN:.*no longer works.*cannot copy its helpers') $fp_rc"
+
+# The sync on a throwaway project: a rooftop-garden app, set up a month ago.
+fa_new() {
+  fa_d=$(mktemp -d)
+  git -C "$fa_d" init -q -b main
+  git -C "$fa_d" config user.email t@example.com; git -C "$fa_d" config user.name t
+  mkdir -p "$fa_d/scripts/ci" "$fa_d/.github/workflows"
+  printf 'jobs:\n  checks:\n    runs-on: [self-hosted, windows]\n    defaults:\n      run:\n        shell: bash\n' > "$fa_d/.github/workflows/ci.yml"
+  printf '%s\n' "$fa_d"
+}
+# It has the deploy scripts but no deploy of its own: the Deploy workflow
+# would run hourly and fail for want of a hosting key, so it is not added.
+fa_d=$(fa_new)
+cp "$fa_tpl/scripts/ci/deploy-lib.sh" "$fa_d/scripts/ci/deploy-lib.sh"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+fa_dry=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --only deploy 2>&1)
+eq "the Deploy workflow is not added to a project with no deploy, and the report says why" "0 1" "$(printf '%s\n' "$fa_dry" | grep -c 'missing:  .github/workflows/deploy.yml') $(printf '%s\n' "$fa_dry" | grep -c 'left out: .github/workflows/deploy.yml is not added: this project has no deploy')"
+(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit --only deploy >/dev/null 2>&1)
+eq "--apply leaves it out and brings the rest of the feature" "no yes" "$([ -f "$fa_d/.github/workflows/deploy.yml" ] && echo yes || echo no) $([ -f "$fa_d/scripts/ci/deploy-health.sh" ] && echo yes || echo no)"
+git -C "$fa_d" reset -q --hard; git -C "$fa_d" checkout -q main
+mkdir -p "$fa_d/.claude"; printf '{ "path": "runner", "appRoot": "." }\n' > "$fa_d/.claude/deploy.json"
+fa_dry=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --only deploy 2>&1)
+eq "once the project has a deploy, the workflow is offered again" "1 0" "$(printf '%s\n' "$fa_dry" | grep -c 'missing:  .github/workflows/deploy.yml') $(printf '%s\n' "$fa_dry" | grep -c 'left out: .github/workflows/deploy.yml')"
+
+# The builder has changed the merge queue. The plugin's queue loads its
+# helpers from a folder of its own now, so the changed script kept beside
+# newer helpers would be broken: the whole family stays at their
+# generation, and everything else is still synced.
+fa_d=$(fa_new)
+mkdir -p "$fa_d/scripts/ci/queue"
+cp "$fa_tpl/scripts/ci/merge-queue.sh" "$fa_d/scripts/ci/merge-queue.sh"
+cp "$fa_tpl/scripts/ci/lib.sh" "$fa_d/scripts/ci/lib.sh"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+printf '\n# our own step\n' >> "$fa_d/scripts/ci/merge-queue.sh"
+git -C "$fa_d" commit -q -a -m "our own step in the queue"
+fa_dry=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
+eq "the family is kept whole, said once, and its count is in the first line" "1 1" "$(printf '%s\n' "$fa_dry" | grep -c 'family:   the queue files only work together') $(printf '%s\n' "$fa_dry" | grep -c 'kept as a family\.')"
+eq "no file of the family is offered on its own" "0" "$(printf '%s\n' "$fa_dry" | grep -c 'missing:  scripts/ci/queue/\|missing:  scripts/ci/batch-lib.sh\|differs:  scripts/ci/merge-queue.sh')"
+eq "the report says which file is theirs, what it lacks and how to take the plugin's" "1" "$(printf '%s\n' "$fa_dry" | grep -c "yours:    scripts/ci/merge-queue.sh is the one you changed.*lacks.*--take-plugin-copy scripts/ci/merge-queue.sh")"
+eq "and the rest of the project is still synced" "1" "$(printf '%s\n' "$fa_dry" | grep -c 'missing:  scripts/ci/classify.sh')"
+fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1); fa_rc=$?
+eq "--apply writes no file of the kept family, and the rest arrives" "1 no no yes" "$(grep -c 'our own step' "$fa_d/scripts/ci/merge-queue.sh") $([ -f "$fa_d/scripts/ci/batch-lib.sh" ] && echo yes || echo no) $([ -f "$fa_d/scripts/ci/queue/round.sh" ] && echo yes || echo no) $([ -f "$fa_d/scripts/ci/classify.sh" ] && echo yes || echo no)"
+eq "a kept queue that cannot run is said plainly, and nothing is committed" "1 1 1" "$(printf '%s\n' "$fa_out" | grep -c 'BROKEN:   scripts/ci/merge-queue.sh was kept at your version') $(printf '%s\n' "$fa_out" | grep -c 'Nothing was committed') $fa_rc"
+eq "the kept file is still theirs after the refusal" "1" "$(grep -c 'our own step' "$fa_d/scripts/ci/merge-queue.sh")"
+# Taking the plugin's copy with their change carried over.
+git -C "$fa_d" reset -q --hard; git -C "$fa_d" checkout -q main
+fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --take-plugin-copy scripts/ci/merge-queue.sh 2>&1); fa_rc=$?
+eq "the plugin's copy is taken with the builder's change carried over" "1 1 0" "$(printf '%s\n' "$fa_out" | grep -c "took:     scripts/ci/merge-queue.sh is the plugin's copy") $(grep -c 'our own step' "$fa_d/scripts/ci/merge-queue.sh") $fa_rc"
+eq "and the merged file is whole, not a fragment" "1" "$(grep -c '^# The merge queue. Two modes:' "$fa_d/scripts/ci/merge-queue.sh")"
+
+# A copy the sync cannot make stops it with a word, never half a set: the
+# copy was unchecked, and a sync that could not write a helper went on to
+# stage and commit the rest, leaving scripts that failed later with
+# nothing to point at.
+fa_q=$(mktemp -d); cp -R "$root/scripts" "$root/templates" "$root/.claude-plugin" "$fa_q/"
+mv "$fa_q/templates/scripts/ci/classify.sh" "$fa_q/templates/scripts/ci/classify-moved-aside.sh"
+fa_d=$(fa_new)
+cp "$fa_tpl/scripts/ci/lib.sh" "$fa_d/scripts/ci/lib.sh"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+fa_out=$(cd "$fa_d" && sh "$fa_q/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1); fa_rc=$?
+eq "a copy that cannot be made stops the sync, says so, and commits nothing" "1 1 0" "$(printf '%s\n' "$fa_out" | grep -c 'The sync could not copy .*scripts/ci/classify.sh to scripts/ci/classify.sh') $fa_rc $(git -C "$fa_d" log --format=%s -1 | grep -c 'Sync the plugin')"
+
 section 'the CI template is three jobs on a pull request, and the screens job where mocks have routes'
 . "$root/scripts/sync/sync-lib.sh"
 ciy=$(cat "$root/templates/.github/workflows/ci.yml")
@@ -6547,6 +6667,11 @@ eq "two asked issues in another area start in the running round as one unit; the
 held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 2300 2301\tA | B\tWhy together: both change the web\ndispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop")")"
 eq "a unit of the proposed round whose areas are unknown never joins a running round blind" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 7\n')" 1434 "$ja_ru" "$(printf '7\t\n')")"
 eq "a goal naming an issue already running is never started twice" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 "$ja_ru" "$(printf '1434\tother\n')")"
+# A running round with no unit anyone is at work in is waiting, not running: it holds no new work back, so an
+# issue asked to start next joins the round that is running rather than only the one after it (#2723).
+eq "a dispatch joins a running round nobody is on, in the same look, its areas known or not" "dispatch 7" "$(join_dispatch "$(printf 'dispatch 7\n')" 1434 '' "$(printf '7\t\n')")"
+eq "and so does one the proposed round does not name at all" "dispatch 2400 2401${hr_t}A | B" "$(join_dispatch "$(printf 'dispatch 2400 2401\tA | B\n')" 1434 '' "$(proposed_units "$ja_prop")")"
+eq "an issue the round already took is still never started a second time, nobody on it or not" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 '' "$(printf '1434\twork\n')")"
 # A proposed unit published "listed": true (every one of its issues lists its own files) joins the
 # running round at once instead of waiting for sharing an area alone (#2452): proposed_units' third
 # column carries it from the marker, the same rule publish-round's area check holds unit-for-unit.
@@ -9357,6 +9482,74 @@ if [ -f "$tl_yml" ]; then
   eq "the work starts only when the look says so, with no group of its own" "1 0" "$(grep -c "needs.look.outputs.start == 'yes'" "$tl_yml") $(sed -n '/^  drive:/,$p' "$tl_yml" | grep -c 'concurrency')"
 fi
 eq "the skill says a look never waits and what ends an agent that outlives it" "1" "$(grep -c 'A look never waits behind an agent' "$root/skills/project-drive/SKILL.md")"
+block_end
+
+# A run's own status reads "queued" both while a machine works through the
+# line and while GitHub has simply never handed the run over. The second is
+# not a run in flight: a drain whose one job sat queued for twenty hours
+# held every landing for a day, while the queue's log said only "a run on
+# main is in flight". How busy the machines are cannot tell the two apart —
+# in the report they were busy with the very change that wanted to land —
+# so the run's own jobs are asked (#2772).
+section 'a run that never started is not a run in flight (#2772)'
+nq_sh="$root/templates/scripts/ci/queue/quiet-main.sh"
+nq_runs_sh="$root/templates/scripts/ci/queue/runs.sh"
+nq_now=1793430000
+nq_runs=$(printf '901\tmain\tqueued\tschedule\t%s\tQueue drain\n902\tmain\tin_progress\tpush\t%s\tCI\n' $((nq_now - 72000)) $((nq_now - 300)))
+eq "a drain queued for twenty hours is a run to look into" "901|schedule|Queue drain|1200" "$(. "$nq_sh"; queued_past "$nq_runs" "$nq_now" | tr '\t' '|')"
+eq "a run queued five minutes is not" "" "$(. "$nq_sh"; queued_past "$(printf '903\tmain\tqueued\tpush\t%s\tCI\n' $((nq_now - 300)))" "$nq_now")"
+eq "the threshold is the ten minutes the brief and the audit already name" "904|push|CI|11" "$(. "$nq_sh"; queued_past "$(printf '904\tmain\tqueued\tpush\t%s\tCI\n' $((nq_now - 660)))" "$nq_now" | tr '\t' '|')"
+eq "a run on a machine is not waiting for one, however long it has run" "" "$(. "$nq_sh"; queued_past "$(printf '905\tmain\tin_progress\tpush\t%s\tCI\n' $((nq_now - 72000)))" "$nq_now")"
+eq "the longest wait comes first" "901 906" "$(. "$nq_sh"; queued_past "$(printf '906\tmain\tqueued\tpush\t%s\tCI\n%s' $((nq_now - 1200)) "$nq_runs")" "$nq_now" | cut -f1 | paste -sd ' ' -)"
+eq "nothing has started while every job still sits queued" "no" "$(. "$nq_sh"; jobs_started "$(printf 'checks\tqueued\t\ntests (core)\tqueued\t\n')")"
+eq "a job on a machine means the run is working" "yes" "$(. "$nq_sh"; jobs_started "$(printf 'checks\tqueued\t\ntests (core)\tin_progress\t1793429000\n')")"
+eq "a job that already finished counts as started" "yes" "$(. "$nq_sh"; jobs_started "$(printf 'checks\tcompleted\t1793428000\n')")"
+eq "jobs nobody could read start nothing by guess" "no" "$(. "$nq_sh"; jobs_started '')"
+eq "a drain on its timer is the queue's own run to cancel" "yes" "$(. "$nq_sh"; queue_own_run schedule 'Queue drain')"
+eq "so is one a person woke" "yes" "$(. "$nq_sh"; queue_own_run workflow_dispatch 'Queue wake')"
+eq "a push run of the checks is never the queue's to cancel" "no" "$(. "$nq_sh"; queue_own_run push CI)"
+eq "nor is another workflow on a timer" "no" "$(. "$nq_sh"; queue_own_run schedule Audit)"
+nq_held=$(printf '901\tmain\tqueued\tpush\t%s\tCI\n' $((nq_now - 72000)))
+eq "the run GitHub never started would hold the merge while the machines are busy" "yes" "$(. "$root/templates/scripts/ci/run-lib.sh"; main_in_flight "$nq_held" "$nq_now" no)"
+eq "left out, it holds nothing" "no" "$(. "$root/templates/scripts/ci/run-lib.sh"; . "$nq_sh"; main_in_flight "$(runs_without "$nq_held" 901)" "$nq_now" no)"
+eq "the run that is working stays in" "902" "$(. "$nq_sh"; runs_without "$nq_runs" 901 | cut -f1)"
+eq "no id, nothing dropped" "2" "$(. "$nq_sh"; runs_without "$nq_runs" '' | grep -c .)"
+# Two functions of one name in one file left the queue's own reading of the
+# machines dead: the drain's wait asked for yes or no and was handed a count.
+eq "the queue has one name for each reading of the machines" "1 1" "$(grep -c '^idle_runners()' "$nq_runs_sh") $(grep -c '^idle_runner_count()' "$nq_runs_sh")"
+eq "the wait on main reads yes or no" "1" "$(sed -n '/^wait_quiet_main()/,/^}/p' "$nq_sh" | grep -c 'q_idle=$(idle_runners)')"
+eq "a run's diagnosis counts the idle machines" "1" "$(sed -n '/^diagnose()/,/^}/p' "$nq_runs_sh" | grep -c 'idle_runner_count')"
+# What a builder reads, in their own words.
+eq "the builder reads why a drain never started, and that it was cancelled" "A drain has waited for a machine since 12:23 AM; your machines are online, so GitHub has not handed it over. Cancelled and started again." "$(. "$nq_sh"; stale_queued_said 'A drain' '12:23 AM' 3 cancelled)"
+eq "with no machine online the line says that instead" "A drain has waited for a machine since 12:23 AM; no machine of yours is online to take it." "$(. "$nq_sh"; stale_queued_said 'A drain' '12:23 AM' 0)"
+eq "a run that is not the queue's own is named, never cancelled" "A run has waited for a machine since 7:00 AM; your machines are online, so GitHub has not handed it over." "$(. "$nq_sh"; stale_queued_said "$(run_kind CI)" '7:00 AM' 2 seen)"
+eq "machines nobody could read are not spoken for" "A drain has waited for a machine since 12:23 AM." "$(. "$nq_sh"; stale_queued_said 'A drain' '12:23 AM' unknown)"
+eq "nothing waited, nothing said" "" "$(. "$nq_sh"; stale_queued_said 'A drain' '' 3)"
+eq "a drain is named a drain, anything else a run" "A drain|A drain|A run" "$(. "$nq_sh"; printf '%s|%s|%s\n' "$(run_kind 'Queue drain')" "$(run_kind 'Queue wake')" "$(run_kind CI)")"
+eq "the time a wait began reads as a clock, with no leading zero" "7:00 AM" "$(. "$nq_sh"; TZ=UTC; export TZ; clock_at "$nq_now")"
+# Counted as their own thing, so a machine that keeps losing its connection
+# to GitHub reads as a pattern rather than as clutter.
+nq_rows=$(printf '1762800000\t2026-11-11 00:40\t801\tQueue drain\t1200\tcancelled\n1793430000\t2026-10-31 07:00\t901\tCI\t60\tseen\n')
+eq "the runs GitHub never handed over are counted, with how many and since when" "2 runs have waited for a machine and never started since 2026-11-11, 1 cancelled and started again." "$(. "$nq_sh"; stale_queued_tally "$nq_rows")"
+eq "one alone reads as one" "1 run has waited for a machine and never started since 2026-10-31, none cancelled and started again." "$(. "$nq_sh"; stale_queued_tally "$(printf '1793430000\t2026-10-31 07:00\t901\tCI\t60\tseen\n')")"
+eq "none, nothing counted" "" "$(. "$nq_sh"; stale_queued_tally '')"
+nq_file=$SUITE_TMP_ROOT/stale-runs-2772.tsv
+(. "$nq_sh"; stale_queued_append "$nq_file" "$nq_now" 901 'Queue drain' 1200 cancelled; stale_queued_append "$nq_file" "$nq_now" 902 CI 61 seen)
+eq "each one is kept as a row, newest last" "901 902" "$(cut -f3 "$nq_file" | paste -sd ' ' -)"
+eq "and a row from over a month before is dropped on the next write" "901" "$(. "$nq_sh"; printf '%s\t%s\t%s\t%s\t%s\t%s\n' $((nq_now - 40 * 86400)) 'old' 700 CI 90 seen > "$nq_file"; stale_queued_append "$nq_file" "$nq_now" 901 'Queue drain' 1200 cancelled; cut -f3 "$nq_file" | paste -sd ' ' -)"
+# The drain itself: it reads each run's workflow, says what it found, cancels
+# its own and carries on, and never cancels a run with a job on a machine.
+eq "the drain reads each run's workflow, to tell its own from a builder's" "1" "$(sed -n '/^wait_quiet_main()/,/^}/p' "$nq_sh" | grep -c 'workflowName')"
+eq "a run is only ever judged by its jobs" "1" "$(sed -n '/^run_never_started()/,/^}/p' "$nq_sh" | grep -c 'jobs_started')"
+eq "jobs that could not be read judge nothing" "1" "$(sed -n '/^run_never_started()/,/^}/p' "$nq_sh" | grep -c '\[ -n "\$rn" \] || return 0')"
+eq "only the queue's own run is cancelled, and the drain carries on" "1 1" "$(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'queue_own_run "\$up_ev" "\$up_wf"') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'run cancel "\$up_id"')"
+eq "each one is said in the log and counted" "1 1 1" "$(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'stale_queued_said') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'stale_queued_append') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'stale_queued_tally')"
+eq "the lines go to the log, never to the caller reading the ids" "1 1" "$(sed -n '/^wait_quiet_main()/,/^}/p' "$nq_sh" | grep -c 'unstarted_pass "\$runs" "\$q_now" "\$q_judged"; q_judged=\$unstarted_judged') $(sed -n '/^wait_quiet_main()/,/^}/p' "$nq_sh" | grep -c 'runs_without "\$runs" "\$q_judged"')"
+eq "a run already judged has its jobs read once, not every half minute" "1 1" "$(sed -n '/^never_started()/,/^}/p' "$nq_sh" | grep -c 'case "\$ns_skip" in') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'never_started "\$1" "\$2" "\$unstarted_judged"')"
+# For every builder: the shipped copy and this project's own, the same file,
+# and the plugin owns it, so a project's sync brings it along.
+eq "the project's own copy is the one that ships" "" "$(diff "$nq_sh" "$root/../scripts/ci/queue/quiet-main.sh" 2>/dev/null || echo differs)$(diff "$nq_runs_sh" "$root/../scripts/ci/queue/runs.sh" 2>/dev/null || echo differs)"
+eq "the plugin owns the file and the queue sources it" "1 1" "$(grep -cx 'scripts/ci/queue/quiet-main.sh' "$root/templates/OWNED.txt") $(grep -c 'queue/quiet-main.sh"' "$root/templates/scripts/ci/merge-queue.sh")"
 block_end
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"

@@ -9,8 +9,8 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/sync/sync-templates.sh"          report only
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/sync/sync-templates.sh" --apply  update, on a new branch
 #   ... --apply --force   also replace plugin-owned files the project edited
-#   ... --apply --no-commit   write and stage, but leave the commit to the
-#                             agent, so it carries the session's attribution
+#   ... --apply --no-commit   write and stage, leaving the commit to the agent
+#   ... --take-plugin-copy PATH   this project's change three-way merged onto the plugin's copy of one file
 # A path in .claude/project-owned.txt (one per line) is the project's from
 # then on: listed, never compared or written. A generator that outgrew the
 # template (scripts/design/generate.mjs with blocks of its own) goes there.
@@ -48,12 +48,13 @@
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-family.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
-apply=no; force=no; only=""; no_commit=no
+apply=no; force=no; only=""; no_commit=no; take=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --take-plugin-copy) shift; take=$1 ;;
     --apply) apply=yes ;;
     --force) force=yes ;;
     --no-commit) no_commit=yes ;;
@@ -79,6 +80,9 @@ if [ -f .github/workflows/ci.yml ]; then
   runs_on=$(ci_runs_on "$(cat .github/workflows/ci.yml)")
   run_shell=$(ci_shell "$(cat .github/workflows/ci.yml)")
 fi
+# --take-plugin-copy PATH: the plugin's copy of one file with this
+# project's change carried over, three-way merged. Nothing else is read.
+if [ -n "$take" ]; then family_take "$take" "$tpl" "$known" "$runs_on" "$run_shell"; exit $?; fi
 
 # Features: refresh and complete the ones this project uses; report, never
 # add, the ones it has none of, since it may have its own tools for them.
@@ -154,6 +158,18 @@ $p
   esac
   if [ "$(same_text "$(cat "$p")" "$want")" = yes ]; then current=$((current + 1)); else changed="$changed $p"; fi
 done
+# What applies: a shipped file that belongs to something this project does
+# not have is not added, by the same "applies-when" rule the rules list
+# uses. Asked before the dependency walk, so a file left out does not
+# bring its helpers either.
+left_out=$(applies_left_out "$(applies_table "$tpl")" "$(applies_needs)" "$missing")
+[ -z "$left_out" ] || missing=$(applies_drop "$missing" "$left_out")
+# Families: when the builder has changed one file of a family, the whole
+# family stays at their generation, since one of them beside newer helpers
+# would be broken. The rest of the sync goes on.
+kept_family=$(family_kept "$(family_table)" "$edited" "$changed $missing")
+kept_all=$(family_all "$kept_family")
+[ -z "$kept_family" ] || { changed=$(family_drop "$changed" "$kept_family"); missing=$(family_drop "$missing" "$kept_family"); }
 # Template files OWNED.txt does not list are new: never compared, so a
 # script added in a later version never arrived. One goes to a project that
 # has its folder (scripts/ci/ for a check script) and not the file.
@@ -171,6 +187,7 @@ $p
 "*) continue ;; esac
     newfiles="$newfiles $p"
   done
+  [ -z "$kept_family" ] || newfiles=$(family_drop "$newfiles" "$kept_family")
 fi
 # A filled workflow (ci.yml, or a plugin workflow edited here) is not kept
 # whole: a named template step its copy lacks is carried in, by step name.
@@ -199,46 +216,12 @@ $p
     echo "  step:     $p job $c_j lacks the template's step \"$c_n\"; carried in with --apply, the rest of the file kept"
   done
 done
-# A project on the guard path (vercel.json guards Git deploys from main)
-# needs no Deploy workflow: under the guard it has nothing to do, but its
-# scheduled plan job still starts, on a hosted machine, and in a private
-# repository with no hosted minutes that was a failed run on every
-# schedule. One project was offered deploy.yml on every sync. It is not
-# offered, and a plugin version of it here is removed with --apply (an
-# edited one is kept unless --force, like any edited file).
-deploy_wf=.github/workflows/deploy.yml
+# Two more things that do not apply to every project: the Deploy workflow
+# on the guard path, and the retired hosted runner watch. Both read and set
+# the lists above; sync-applies.sh says why each goes.
 remove=""
-if [ "$(deploy_path_of "$(cat .claude/deploy.json 2>/dev/null)")" = guard ]; then
-  dw_said=no
-  case " $changed $missing " in *" $deploy_wf "*)
-    changed=$(printf '%s' "$changed" | sed "s# $deploy_wf##"); missing=$(printf '%s' "$missing" | sed "s# $deploy_wf##")
-    [ -f "$deploy_wf" ] || { echo "  deploy:   $deploy_wf is not offered: .claude/deploy.json says the guard path, where Deploy has nothing to do and its scheduled plan would still start, on a hosted machine"; dw_said=yes; } ;;
-  esac
-  if [ -f "$deploy_wf" ]; then
-    case "$(printf '%s\n' "$present")" in *"$deploy_wf"*)
-      present=$(printf '%s\n' "$present" | grep -vxF "$deploy_wf" || true)
-      case " $edited " in
-        *" $deploy_wf "*) [ "$force" = yes ] && remove=$deploy_wf || echo "  deploy:   $deploy_wf is edited here and has nothing to do on the guard path; its scheduled plan still starts on a hosted machine. Remove it, or pass --force" ;;
-        *) remove=$deploy_wf ;;
-      esac ;;
-    esac
-    [ -z "$remove" ] || echo "  deploy:   $deploy_wf goes: .claude/deploy.json says the guard path, where Deploy has nothing to do and its scheduled plan still starts, on a hosted machine. Removed with --apply"
-  fi
-fi
-# Runner watch is retired. It ran hosted so it could speak when every
-# runner was off, and in a private repository whose hosted minutes are used
-# up it failed at every schedule and emailed the owner. The nightly audit
-# and the session brief say what it said. A plugin copy goes with --apply;
-# an edited one is kept unless --force, like any edited file.
-rw_wf=.github/workflows/runner-watch.yml
-if [ -f "$rw_wf" ] && [ ! -f "$tpl/$rw_wf" ]; then
-  if [ "$force" = yes ] || [ "$(known_match "$known" "$rw_wf" "$(cat "$rw_wf")" "$runs_on" "$run_shell")" = yes ]; then
-    remove="${remove:+$remove }$rw_wf"
-    echo "  watch:    $rw_wf goes: the nightly audit and the session brief now say when a runner is offline or a run sits queued, from this project's own runners. Removed with --apply"
-  else
-    echo "  watch:    $rw_wf is edited here and no longer in the templates; on a hosted runner it fails at every schedule once hosted minutes are used up. Remove it, or pass --force"
-  fi
-fi
+applies_deploy_guard
+applies_runner_watch
 defaults=""
 # A feature's config defaults go to a project that uses the feature; one
 # that does not use it does not need its config.
@@ -277,6 +260,10 @@ $p	"}; deps=${deps%%"
       [ -f "$d" ] && continue
       case "$owned_list" in *" $d "*) ;; *) continue ;; esac
       case " $missing " in *" $d "*) continue ;; esac
+      # A helper of a family kept at the builder's generation is never
+      # brought in: the newer helper beside their older script is exactly
+      # what breaks it.
+      case " $kept_all " in *" $d "*) continue ;; esac
       case "
 $project_owned
 " in *"
@@ -320,7 +307,7 @@ for p in $changed $missing; do
   case "$p" in .github/workflows/*.yml) why=$(refusal_of "$p") ;; *) why="" ;; esac
   if [ -n "$why" ]; then refused="$refused $p"; fi
 done
-keep_shipped; echo "Plugin $version. Plugin-owned files here: $current current, $(printf '%s' "$changed" | wc -w | tr -d ' ') older or edited, $(printf '%s' "$missing" | wc -w | tr -d ' ') missing."
+keep_shipped; echo "Plugin $version. Plugin-owned files here: $(sync_counts "$current" "$changed" "$edited" "$missing" "$left_out" "$kept_all")"
 for p in $changed; do
   case " $edited " in
     *" $p "*)
@@ -330,6 +317,8 @@ for p in $changed; do
   esac
 done
 for p in $missing; do echo "  missing:  $p"; done
+[ -z "$left_out" ] || applies_said "$left_out"
+[ -z "$kept_family" ] || family_said "$kept_family" "$edited" "$tpl" "$self"
 for p in $newfiles; do echo "  new:      $p (a template file OWNED.txt does not list; added with --apply)"; done
 for p in $refused; do echo "  refused:  $p $(refusal_of "$p")"; done
 if [ -n "$unadopted" ] && [ -z "$only" ]; then
@@ -410,7 +399,7 @@ if [ -f "$tpl/scripts/ci/deploy-lib.sh" ]; then
 fi
 
 work=$(printf '%s%s%s%s%s' "$changed" "$missing" "$defaults" "$newfiles" "$carry" | tr -d ' ')
-if [ -z "$work" ]; then echo "Everything the plugin owns is current."; exit 0; fi
+if [ -z "$work" ]; then echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."; exit 0; fi
 # A project that still passes --deploy (gone in 0.16.0) wanted a deploy
 # after every landing: intervalMinutes 0 is that, unless another pull
 # request is green.
@@ -492,8 +481,12 @@ for p in $changed $missing $defaults $newfiles; do
       needs=$(workflow_needs "$w_text")
       [ -n "$needs" ] && echo "  needs:    $p reads $needs; set them in the repository before its first run" ;;
     *)
-      dir_of "$p"; [ -d "$do_d" ] || mkdir -p "$do_d"
-      cp "$tpl/$p" "$p"
+      # A copy that cannot be made stops the sync and says so. It used to
+      # be unchecked, and a sync that could not write a helper went on to
+      # stage and commit the rest, leaving a half-written set of scripts
+      # that failed later with nothing to point at.
+      dir_of "$p"; [ -d "$do_d" ] || mkdir -p "$do_d" || { echo "The sync could not make the folder $do_d for $p, so it stops here rather than write part of a set. Check that the path is writable, then run it again." >&2; exit 1; }
+      cp "$tpl/$p" "$p" || { echo "The sync could not copy $tpl/$p to $p, so it stops here rather than write part of a set: a script left behind while its helpers were refreshed fails later with nothing to point at. Check that $p is writable and not held open, then run it again." >&2; exit 1; }
       case "$p" in *.sh) w_exec="$w_exec $p" ;; esac
       if [ "$p" = .claude/numbering.txt ]; then
         . "$tpl/scripts/ci/numbering-lib.sh"
@@ -526,6 +519,13 @@ if [ -n "$lf_add" ]; then
   echo "  pinned:   $lf_add to LF in .gitattributes, since this repository checks out CRLF"
 fi
 [ -z "$written" ] || git add -- $written
+# What was kept is proved before anything is committed: each kept file's
+# own smoke check is run, and a failure (a word of complaint, or nothing
+# said at all) stops the sync with the writes staged, never committed.
+if [ -n "$kept_family" ] && ! family_prove "$kept_all"; then
+  echo "Nothing was committed. The writes are staged on branch $branch; settle the kept family first, or take the plugin's copy of its files." >&2
+  exit 1
+fi
 if [ "$no_commit" = yes ]; then
   echo "Staged on branch $branch, not committed (--no-commit). Commit it yourself, with your session's attribution; then push and open a pull request. Secrets and variables named above must exist before the added workflows run."
 else

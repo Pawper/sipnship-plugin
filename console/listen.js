@@ -15,7 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const tokens = require('./tokens');
 const requestLog = require('./request-log');
 const rules = require('./request-rules');
@@ -33,15 +33,51 @@ const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.jso
 function readState(env = process.env) {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
-    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt };
+    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, asks: s.asks && typeof s.asks === 'object' ? s.asks : {} };
   } catch {
-    return { on: false, roots: {}, can: [] };
+    return { on: false, roots: {}, can: [], asks: {} };
   }
 }
 
 function writeState(s, env = process.env) {
   fs.mkdirSync(tokens.home(env), { recursive: true, mode: 0o700 });
   fs.writeFileSync(stateFile(env), JSON.stringify(s, null, 2) + '\n');
+}
+
+// The question's own window waits this long for an answer (ask-window.js); one left unanswered that long is closed,
+// never still asking. The states are the dashboard's own (core setup-types.ts).
+const ASK_WAIT_MS = 10 * 60000;
+const ASK_WINDOWS = ['never', 'open', 'no', 'closed'];
+
+/**
+ * Where the listener's own question stands on this machine's screen for one
+ * project (#2753), kept per project since a machine joins several: never
+ * raised, raised and waiting for the person here, answered No, or closed with
+ * no answer. The dashboard says what this reports and nothing more, so it never
+ * tells a builder to answer a window that is not there.
+ */
+function askOf(repoId, env = process.env, now = Date.now()) {
+  const a = readState(env).asks[String(repoId)];
+  if (!a || !ASK_WINDOWS.includes(a.window)) return undefined;
+  const at = Date.parse(a.at || '');
+  const stale = Number.isNaN(at) || now - at >= ASK_WAIT_MS;
+  const window = a.window === 'open' && stale ? 'closed' : a.window;
+  return { window, ...(a.at ? { at: a.at } : {}) };
+}
+
+/** What the brief carries of that question, for the one project the brief is about. */
+function briefAsk(repo, env = process.env, now = Date.now()) {
+  const entry = repo ? tokens.find(repo, env) : undefined;
+  return entry ? askOf(entry.repoId, env, now) : undefined;
+}
+
+/** Keeps where the window stands for one project; `null` forgets it, as a Yes does, since the listener then says it itself. */
+function markAsk(repoId, window, env = process.env, now = Date.now()) {
+  const s = readState(env);
+  const asks = { ...s.asks };
+  if (window === null) delete asks[String(repoId)];
+  else asks[String(repoId)] = { window, at: new Date(now).toISOString() };
+  writeState({ ...s, asks }, env);
 }
 
 // What the brief says of the listener: the kinds it carries out while it is on and seen alive, otherwise nothing.
@@ -192,11 +228,53 @@ function status({ env = process.env, out = process.stdout } = {}) {
 
 // offerOn: the one question at the end of `connect --repo` and behind `listen on`, asked in a window on
 // the machine's own screen, No by default (spec 012). `ask` and `window` are injected so tests show nothing.
-async function offerOn({ env = process.env, out = process.stdout, cwd = process.cwd(), repo, ask, register, window: show = askWindow } = {}) {
+async function offerOn({ env = process.env, out = process.stdout, cwd = process.cwd(), repo, ask, register, window: show = askWindow, now = Date.now } = {}) {
   const entry = tokens.find(repo || require('./connect').remoteRepo(cwd), env);
+  // The window goes up here and is answered here; the dashboard is told where it stands, never asked to answer it.
+  if (entry) markAsk(entry.repoId, 'open', env, now());
   const answer = ask ? await ask() : show({ machine: entry && entry.machine, env }) ? 'yes' : 'no';
-  if (!/^y/i.test(String(answer).trim())) return false;
+  const yes = /^y/i.test(String(answer).trim());
+  // No is the default, and a window closed or failed means No; a Yes is told by the listener itself from then on.
+  if (entry) markAsk(entry.repoId, yes ? null : 'no', env, now());
+  if (!yes) return false;
   return turn(true, { env, out, cwd, repo, register }) === 0;
 }
 
-module.exports = { listen, serveRepo, turn, status, offerOn, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS };
+/**
+ * The ask from the dashboard, heard on the reply to this machine's brief
+ * (#2753). The service never reaches in: it only says an ask waits, and this
+ * machine puts its own question up on its own screen. The answer is a person's
+ * there, No by default; nothing here and nothing on the dashboard answers it.
+ * Raising it must not hold a session up, so it is handed to a run of its own.
+ * Returns true when the window was sent up.
+ */
+async function hearAsk({ env = process.env, cwd = process.cwd(), repo, reply, raise = raiseApart } = {}) {
+  if (!reply || reply.askListen !== true) return false;
+  let entry;
+  try { entry = tokens.find(repo || require('./connect').remoteRepo(cwd), env); } catch { return false; }
+  if (!entry) return false;
+  // Already carrying out requests for this project: the question was answered Yes, so there is nothing to ask.
+  const s = readState(env);
+  if (s.on && s.roots[String(entry.repoId)]) return false;
+  try { await raise(entry, cwd, env); } catch { return false; }
+  return true;
+}
+
+// The window waits ten minutes for the person at the screen, which no session may wait for: this file is run again
+// on its own, with nothing to say to this session's output, and the session carries on at once.
+function raiseApart(entry, cwd, env) {
+  const child = spawn(process.execPath, [__filename, '--ask', '--repo', entry.fullName], { cwd, env, detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+}
+
+module.exports = { listen, serveRepo, turn, status, offerOn, hearAsk, askOf, briefAsk, markAsk, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
+
+// `node listen.js --ask --repo OWNER/NAME`: put this machine's own question up on its own screen, and nothing else.
+// The run that heard the ask starts this one and does not wait for it; a failure says nothing and ends quietly.
+if (require.main === module && process.argv.includes('--ask')) {
+  const argv = process.argv.slice(2);
+  const i = argv.indexOf('--repo');
+  offerOn({ repo: i >= 0 ? argv[i + 1] : undefined, out: { write: () => {} } })
+    .catch(() => {})
+    .finally(() => { process.exitCode = 0; });
+}

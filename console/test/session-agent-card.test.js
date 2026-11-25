@@ -8,6 +8,30 @@ test('a number the brief says to leave alone is not the agent\'s work', () => {
   assert.deepStrictEqual(sessions.issuesIn(brief), [1774, 1752]);
 });
 
+test('a session card names the issues its branch works, every one of a bundle, not only the first (#2723)', () => {
+  assert.deepStrictEqual(sessions.issuesInBranch('issue-214-215-220-231'), [214, 215, 220, 231]);
+  assert.deepStrictEqual(sessions.issuesInBranch('issue-214-215-watering'), [214, 215]);
+  // One issue, a bare number and no issue at all read as they always did.
+  assert.deepStrictEqual(sessions.issuesInBranch('issue-214-watering'), [214]);
+  assert.deepStrictEqual(sessions.issuesInBranch('214-watering'), [214]);
+  assert.deepStrictEqual(sessions.issuesInBranch('frost-alerts-208'), [208]);
+  assert.deepStrictEqual(sessions.issuesInBranch('batch-2026-11-25-000202'), []);
+  assert.deepStrictEqual(sessions.issuesInBranch('worktree-agent-a5e249'), []);
+});
+
+test('so the card shows what it works, never a number its brief only mentioned (#2723)', () => {
+  // The brief for a bundle of the rooftop garden's work says where the work came from; the branch is what the session works.
+  const brief = 'Finish the watering reminders (#214, #215, #220), left from #180 and #176.';
+  const log = [
+    { type: 'user', timestamp: '2026-11-25T00:10:00Z', gitBranch: 'issue-214-215-220', cwd: '/w/rooftop-garden/issue-214-215-220', message: { content: brief } },
+    { type: 'assistant', timestamp: '2026-11-25T00:11:00Z', message: { model: 'claude-opus-5', content: [{ type: 'text', text: 'Checking the rain gauge' }] } },
+  ].map((e) => JSON.stringify(e)).join('\n');
+  const s = sessions.readSession(log, 'a5e249');
+  const worked = sessions.issuesInBranch(s.branch);
+  assert.deepStrictEqual(worked, [214, 215, 220]);
+  for (const only of [180, 176]) assert.ok(!worked.includes(only), `#${only} was only mentioned`);
+});
+
 test('the issues its pull request closes still come first', () => {
   assert.deepStrictEqual(sessions.issuesIn('Closes #12. Also see #9, and hands off #7.'), [12]);
 });

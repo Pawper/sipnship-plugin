@@ -58,7 +58,12 @@ keep_running_units() {
 # own files) never waits for sharing an area alone: its own file list is the
 # literal truth the plan already checked, the same rule area_units and
 # publish-round.sh's area check hold to (#2452). A goal that went First goes
-# ahead as before. Every other goal goes ahead. Prints the goals left, then one
+# ahead as before. A running round with no unit anyone is at work in (RUN_UNITS
+# empty) is waiting, not running: it shares no area with anything and holds
+# nothing back, so a goal joins it in this same look whether or not the proposed
+# round names its areas (#2723). Either way a goal naming an issue the round
+# already took is never started a second time. Every other goal goes ahead.
+# Prints the goals left, then one
 # "held:" line when a dispatch waited. Without PROPOSED (no round on the tab to
 # read areas from) every dispatch waits, as hold_dispatch says.
 join_dispatch() {
@@ -71,6 +76,8 @@ join_dispatch() {
       return 0
     }
     BEGIN {
+      n = split(r, a, " ")
+      for (i = 1; i <= n; i++) if (a[i] != "") inround[a[i]] = 1
       n = split(run, a, "\n")
       for (i = 1; i <= n; i++) { gsub(/\r/, "", a[i]); if (a[i] == "") continue; split(a[i], f, "\t"); nr++; ri[nr] = f[1]; ra[nr] = f[2]; k = split(f[1], t, ","); for (j = 1; j <= k; j++) on[t[j]] = 1 }
       n = split(prop, a, "\n")
@@ -78,8 +85,10 @@ join_dispatch() {
     }
     /^dispatch / {
       if (index($0, "	First: ")) { print; next }
-      split(substr($0, 10), w, /[ \t]+/); first = w[1]; ok = (first in pa) && pa[first] != ""
-      for (j = 1; ok && w[j] ~ /^[0-9]+$/; j++) if (w[j] in on) ok = 0
+      split(substr($0, 10), w, /[ \t]+/); first = w[1]
+      # Nothing of the running round is being worked: it waits, so it conflicts with nothing and a goal joins it now (#2723).
+      ok = (nr == 0) || ((first in pa) && pa[first] != "")
+      for (j = 1; ok && w[j] ~ /^[0-9]+$/; j++) if ((w[j] in on) || (w[j] in inround)) ok = 0
       for (q = 1; ok && q <= nr; q++) if (ra[q] == "" || (pl[first] != "yes" && share(pa[first], ra[q]))) ok = 0
       if (ok) print; else held++
       next

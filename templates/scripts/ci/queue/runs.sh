@@ -110,7 +110,13 @@ RKPLAN
   return 0
 }
 
-idle_runners() { gh api 'repos/{owner}/{repo}/actions/runners' --jq '[.runners[] | select(.status == "online" and .busy == false)] | length' 2>/dev/null || echo 0; }
+# idle_runner_count: how many self-hosted runners are online and free, 0
+# when they cannot be read. run_verdict counts them ("queued while 2 of our
+# runners were idle"); idle_runners above answers yes or no. One name for
+# both readings left the second definition shadowing the first, so every
+# caller that asked for yes or no was handed a count and never matched: the
+# wait on main held a merge for a run GitHub had never handed over (#2772).
+idle_runner_count() { gh api 'repos/{owner}/{repo}/actions/runners' --jq '[.runners[] | select(.status == "online" and .busy == false)] | length' 2>/dev/null || echo 0; }
 
 github_status() { # one line when GitHub says Actions is degraded, else nothing
   githubstatus_verdict "$(curl -s --max-time 5 https://www.githubstatus.com/api/v2/components.json 2>/dev/null)"
@@ -120,7 +126,7 @@ github_status() { # one line when GitHub says Actions is degraded, else nothing
 # 0 green, 1 failed, 2 pending, 3 outage, 4 canceled
 diagnose() {
   d_jobs=$(jobs_of "$1")
-  d_verdict=$(run_verdict "$d_jobs" "$(date +%s)" "$(idle_runners)")
+  d_verdict=$(run_verdict "$d_jobs" "$(date +%s)" "$(idle_runner_count)")
   case "$d_verdict" in
     green) return 0 ;;
     pending) return 2 ;;
@@ -255,28 +261,6 @@ wait_for_run() {
           return 3
         fi ;;
     esac
-    sleep 30
-  done
-}
-
-# wait_quiet_main: do not merge while a run on main is in flight, so a
-# proof run on main is never canceled by the queue, and a manual run on
-# main can expect a quiet main.
-wait_quiet_main() {
-  q_start=$(date +%s); q_said=""
-  while :; do
-    runs=$(gh run list --branch "$base" --limit 10 --json databaseId,headBranch,status,event,createdAt --jq '.[] | [.databaseId, .headBranch, .status, .event, .createdAt] | @tsv' 2>/dev/null | sed "s/\t$base\t/\tmain\t/" | tr -d '\r' \
-      | while IFS="$tab" read -r q_id q_br q_st q_ev q_at; do printf '%s\t%s\t%s\t%s\t%s\n' "$q_id" "$q_br" "$q_st" "$q_ev" "$(iso_epoch "$q_at")"; done)
-    q_now=$(date +%s); q_idle=no
-    # Only a queued run needs the runners read.
-    case "$runs" in *"	queued	"*|*"	waiting	"*|*"	requested	"*) q_idle=$(idle_runners) ;; esac
-    q_unassigned=$(main_unassigned "$runs" "$q_now" "$q_idle")
-    if [ -n "$q_unassigned" ] && [ -z "${q_said:-}" ]; then
-      q_said=1; echo "A run on $base has waited $(printf '%s' "$q_unassigned" | head -n 1 | cut -f2) minutes with every runner idle: waiting on GitHub, not on a machine. Not holding the merge for it."
-    fi
-    [ "$(main_in_flight "$runs" "$q_now" "$q_idle")" = yes ] || return 0
-    [ $(( $(date +%s) - q_start )) -lt 1200 ] || { echo "A run on $base has been in flight for twenty minutes; merging anyway."; return 0; }
-    echo "Holding the merge: a run on $base is in flight."
     sleep 30
   done
 }
