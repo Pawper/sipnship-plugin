@@ -103,6 +103,12 @@ const clip = (s) => String(s).trim().slice(0, TEXT_MAX);
  * the machine's name, one card per kind of line with its sentences as the
  * brief said them, and the runner watch's latest sample when there is one.
  */
+// The plugin's versions with the release the listener runs beside them (#2862); nothing is added when the listener has not said.
+function withListener(versions, listener) {
+  if (!listener) return versions;
+  return { ...(versions || {}), listener };
+}
+
 function briefBody(text, opts = {}) {
   const cards = new Map();
   let current;
@@ -318,7 +324,7 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
   if (same && mem.said === 'not_connected') return '';
   const answers = questions.pendingAnswers(env, entry.repoId);
   const can = require('./listen').briefCan(env, now.getTime());
-  const built = briefBody(text, { now, machine: entry.machine, runners, sessions: agents, ownerSteps: steps, localModels, answers, can, design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: require('./plugin-versions').read({ root, env }) });
+  const built = briefBody(text, { now, machine: entry.machine, runners, sessions: agents, ownerSteps: steps, localModels, answers, can, design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
   // Rule reports not yet acknowledged ride along (spec 013), fewer when the whole would pass the limit.
   const sent = refusals.attach(built, { root, repoId: entry.repoId, env, now: now.getTime(), maxBytes: SEND_MAX_BYTES });
   const body = fit(built);
