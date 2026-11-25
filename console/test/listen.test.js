@@ -388,3 +388,13 @@ test('the question at the end of connect defaults to No', async () => {
   // The window is the question: shown only on a screen, No when closed, and never answered by a shell.
   assert.strictEqual(await listen.offerOn({ env, out, cwd: scratch, window: () => false }), false);
 });
+
+test('the brief carries the release the listener runs only while it is on and seen alive (#2862)', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const at = new Date(NOW).toISOString();
+  listen.writeState({ on: true, roots: {}, can: ['deploy'], aliveAt: at, release: '0.43.121', since: '2026-11-02T20:00:00Z' }, env);
+  assert.deepStrictEqual(listen.briefListener(env, NOW + 60000), { release: '0.43.121', since: '2026-11-02T20:00:00Z' });
+  assert.strictEqual(listen.briefListener(env, NOW + 7 * 60000), undefined);
+  listen.writeState({ on: false, roots: {}, can: [], aliveAt: at, release: '0.43.121' }, env);
+  assert.strictEqual(listen.briefListener(env, NOW + 60000), undefined);
+});
