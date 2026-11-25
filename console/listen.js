@@ -87,6 +87,14 @@ function briefCan(env = process.env, now = Date.now()) {
   return s.on && !Number.isNaN(t) && now - t < ALIVE_MS && s.can.length ? s.can : undefined;
 }
 
+// The release the listener runs and since when, only while it is on and seen alive (#2862); the brief carries it so the dashboard can say it.
+function briefListener(env = process.env, now = Date.now()) {
+  const s = readState(env);
+  const t = Date.parse(s.aliveAt || '');
+  if (!s.on || Number.isNaN(t) || now - t >= ALIVE_MS || !s.release) return undefined;
+  return s.since ? { release: s.release, since: s.since } : { release: s.release };
+}
+
 const exec = (cmd, args, { cwd, timeoutMs = 60000 } = {}) => {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   return { status: r.status === null ? -1 : r.status, stdout: r.stdout || '' };
@@ -274,7 +282,7 @@ function raiseApart(entry, cwd, env) {
   child.unref();
 }
 
-module.exports = { listen, serveRepo, turn, status, ownRelease, offerOn, hearAsk, askOf, briefAsk, markAsk, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
+module.exports = { listen, serveRepo, turn, status, ownRelease, offerOn, briefListener, hearAsk, askOf, briefAsk, markAsk, briefCan, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
 
 // `node listen.js --ask --repo OWNER/NAME`: put this machine's own question up on its own screen, and nothing else.
 // The run that heard the ask starts this one and does not wait for it; a failure says nothing and ends quietly.
