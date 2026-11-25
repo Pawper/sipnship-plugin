@@ -86,12 +86,18 @@ runner_labels_keep() {
   # No runner registered: nothing to keep, and nothing to say.
   [ "$rk_ok" = no ] || [ -n "$rk_list" ] || return 0
   if [ "$rk_ok" = yes ]; then
-    # How many are kept follows how many changes wait green, read now from
-    # the open pull requests and CI's green runs; a failed read counts none.
+    # How many are kept follows how many changes wait green and whether a
+    # batch is in its checks, read now from the open pull requests and CI's
+    # green runs; a failed read counts none.
     rk_online=$(printf '%s\n' "$rk_list" | awk -F'\t' '$3 == "online" { c++ } END { print c + 0 }')
-    rk_pulls=$(gh_write api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha] | @tsv' 2>/dev/null | tr -d '\r') || rk_pulls=""
+    rk_pulls=$(gh_write api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .head.ref] | @tsv' 2>/dev/null | tr -d '\r') || rk_pulls=""
     rk_runs=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" --jq '.workflow_runs[].head_sha' 2>/dev/null | tr -d '\r') || rk_runs=""
-    rk_want=$(keep_count "$rk_online" "$(green_waiting "$rk_pulls" "$rk_runs")")
+    rk_green=$(green_waiting "$rk_pulls" "$rk_runs"); rk_landing=$(landing_now "$rk_pulls")
+    rk_want=$(keep_count "$rk_online" "$rk_green" "$rk_landing")
+    rk_why=$(keep_why "$rk_online" "$rk_green" "$rk_landing")
+    # Called again at each round of a drain, so the labels follow the line (#2856): the reason is said only when it changed.
+    [ "$rk_why" = "${rk_last_why:-}" ] || say "runners: $rk_why"
+    rk_last_why=$rk_why
     rk_plan=$(runner_label_plan "$rk_list" "$rk_want")
     kept_say "$rk_want" > "$flaky_dir/runner-kept" 2>/dev/null || true
     while IFS="$tab" read -r rk_do rk_id rk_name; do
@@ -102,6 +108,15 @@ runner_labels_keep() {
     done <<RKPLAN
 $rk_plan
 RKPLAN
+    # The kept machines also carry "kept", so a batch's jobs ask for them by name; planned from the labels just set.
+    rk_kplan=$(kept_label_plan "$(plan_applied "$rk_list" "$rk_plan")")
+    while IFS="$tab" read -r rk_do rk_id rk_name; do
+      [ -n "$rk_do" ] || continue
+      if [ "$rk_do" = add ]; then gh_write api -X POST "repos/{owner}/{repo}/actions/runners/$rk_id/labels" -f "labels[]=$KEPT_LABEL" >/dev/null 2>&1 || rk_ok=no
+      else gh_write api -X DELETE "repos/{owner}/{repo}/actions/runners/$rk_id/labels/$KEPT_LABEL" >/dev/null 2>&1 || rk_ok=no; fi
+    done <<RKKPLAN
+$rk_kplan
+RKKPLAN
   fi
   rk_set=$(keep_runner_var "$rk_ok" "$rk_var")
   if [ -n "$rk_set" ] && ! set_repo_var CI_KEEP_RUNNER "$rk_set"; then rk_set="$rk_set (could not set it)"; fi
@@ -201,7 +216,7 @@ wait_seen_end() {
 }
 
 # wait_for_run PR BRANCH: wait for the branch's latest run, saying plainly
-# what is happening. Returns 0 green, 1 red, 3 gave up.
+# what is happening. Returns 0 green, 1 red, 3 gave up, 4 a batch whose jobs ask for a machine none carries.
 wait_for_run() {
   w_start=$(date +%s); outage_on=no; w_seen=""
   while :; do
@@ -251,6 +266,8 @@ wait_for_run() {
         wait_seen_end
       fi
     fi
+    # A batch asking for a label no online machine carries will never start: say so in minutes (rescue.sh).
+    if [ "$2" = "${branch:-}" ] && [ $(( $(date +%s) - w_start )) -gt 180 ] && [ $(( ${w_tick:-0} % 4 )) -eq 0 ] && batch_unserved "$run_id"; then wait_seen_end; return 4; fi
     # A run still queued after five minutes with no runner online will not
     # start: say so and stop rather than wait out the hour.
     case "$run" in
