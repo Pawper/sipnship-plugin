@@ -6173,6 +6173,16 @@ eq "the same round looked at again updates its comment in place" "Updated the ro
 eq "a round that changed is posted as a new comment" "1|0" "$(pr_run "$pr_dir/nothing.txt" > /dev/null; grep -c -- '-X POST' "$pr_dir/log")|$(grep -c -- '-X PATCH' "$pr_dir/log")"
 : > "$pr_dir/comments"
 
+printf 'status: proposed
+sized: 5 runners online, 4 free for agents
+unit: 214 | areas: watering
+hold: 16 | why: The limit of 4 agents a round is reached | areas: frost
+' > "$pr_dir/sized.txt"
+rd_out=$(pr_run --dry-run --issue 12 "$pr_dir/sized.txt")
+eq "the marker carries the sized words and the hold with its reason" "1 1" "$(printf '%s
+' "$rd_out" | grep -c '"sized":"5 runners online, 4 free for agents"') $(printf '%s
+' "$rd_out" | grep -c '"why":"The limit of 4 agents a round is reached"')"
+
 section 'drive reads Auto Drive'
 . "$root/scripts/drive/drive-lib.sh"
 . "$root/scripts/drive/auto-lib.sh"
@@ -6280,6 +6290,38 @@ fix-pr 232: its check is red
 dispatch 226 223 241
 approved by Auto Drive" "$(sed -i 's/echo 214/true/' "$sr_dir/bin/gh"; sr_run "$sr_two$sr_two_round")"
 sed -i 's/\*labels=state:in-progress\*) true/*labels=state:in-progress*) echo 214/' "$sr_dir/bin/gh"
+
+eq "Auto Drive on with a round running: the dispatches wait" "nothing: 1 dispatch goal(s) wait for the running round (#214) to land" "$(cat > "$ad_dir/bin/gh" <<'FAKE'
+#!/bin/sh
+case "$*" in
+  "auth status") exit 0 ;;
+  *labels=drive*) printf '99\tdrive,drive:auto\t2\n' ;;
+  "api user --jq .login") echo maya-drive ;;
+  *labels=state:in-progress*) echo 214 ;;
+  *matching-refs/heads/issue-*) echo refs/heads/issue-214-seed-packets ;;
+  *issues/99/comments*)
+    printf '2026-10-31T07:30:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":[]}],"held":[]} -->\n'
+    printf '2026-10-31T07:40:00Z\tmaya-drive\tProposal for Friday\\n1. dispatch 223 Seed packets\\nstop: proposal ready for approval\n' ;;
+esac
+exit 0
+FAKE
+ad_run 'unused' '')"
+eq "the same started round published again after a proposal naming its issue spends no proposal" "dispatch 214 Seed packets
+approved by Auto Drive" "$(cat > "$ad_dir/bin/gh" <<'FAKE'
+#!/bin/sh
+case "$*" in
+  "auth status") exit 0 ;;
+  *labels=drive*) printf '99\tdrive,drive:auto\t3\n' ;;
+  "api user --jq .login") echo maya-drive ;;
+  *labels=state:in-progress*) ;;
+  *issues/99/comments*)
+    printf '2026-10-31T07:30:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":[]}],"held":[]} -->\n'
+    printf '2026-10-31T07:40:00Z\tmaya-drive\tProposal for Friday\\n1. dispatch 214 Seed packets\\nstop: proposal ready for approval\n'
+    printf '2026-10-31T07:50:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":[],"pr":531}],"held":[]} -->\n' ;;
+esac
+exit 0
+FAKE
+ad_run 'unused' '')"
 
 section 'drive sets right an In progress issue nobody works'
 . "$root/scripts/drive/drive-lib.sh"
@@ -6439,15 +6481,6 @@ hold 31	Watering plan	Waits on your answer; not offered to an agent while it is 
 eq "with nothing put to the owner the round is unchanged" "$ow_round" "$(owner_waiting_holds "$ow_round" 'drain 5')"
 eq "plan.sh keeps an issue it asks the owner about out of its dispatches" "1" "$(grep -c 'add_owner_goals "\$round" "\$extra"' "$root/scripts/drive/plan.sh")"
 eq "plan.sh checks the ask before it proposes mark-waiting" "1" "$(grep -c 'mark_waiting_goals "\$extra"' "$root/scripts/drive/plan.sh")"
-printf 'status: proposed
-sized: 5 runners online, 4 free for agents
-unit: 214 | areas: watering
-hold: 16 | why: The limit of 4 agents a round is reached | areas: frost
-' > "$pr_dir/sized.txt"
-rd_out=$(pr_run --dry-run --issue 12 "$pr_dir/sized.txt")
-eq "the marker carries the sized words and the hold with its reason" "1 1" "$(printf '%s
-' "$rd_out" | grep -c '"sized":"5 runners online, 4 free for agents"') $(printf '%s
-' "$rd_out" | grep -c '"why":"The limit of 4 agents a round is reached"')"
 eq "plugin and CI issues go in one bundle, even with no file in common" "unit	31 32	Hook fix | Queue fix	both are plugin or CI work, which shares one test suite	plugin/hooks/a.sh,scripts/ci/b.sh" "$(plan_units "$(printf '31\tHook fix\tplugin/hooks/a.sh\n32\tQueue fix\tscripts/ci/b.sh\n')" "" | sed -n 1p)"
 eq "plugin work waits on a running plugin unit" "hold	33	Brief fix	After: Hook fix [tooling]" "$(plan_units "$(printf '33\tBrief fix\tplugin/brief.sh\n')" "$(printf 'Hook fix\tplugin/hooks/a.sh\n')")"
 rd_snap=$(printf 'pr\t51\tBeds page\tgreen\tmergeable\tapp\npr\t52\tFrost alert\tpending\tmergeable\tapp\npr\t53\tSeed list\tred\tmergeable\tapp\npr\t54\tWatering copy\tgreen\tmergeable\tapp\nissue\t9\tReady thing\tready\tno\n')
@@ -6632,37 +6665,6 @@ eq "a start-round answer spends the start-round request" "start-now 301 by maya
 start-next 302 by maya" "$(work_requests "$wq_n
 2026-11-11T20:05:00Z${wq_t}sipnship[bot]${wq_t}Queue answer: start-round #0: started-round" 2026-11-11T00:00:00Z 2026-11-11T19:00:00Z)"
 eq "the skill says to replan and bundle a rush on the tick it is read, and to answer every request" "1 1 1" "$(grep -m1 -c 'start-now N by LOGIN' "$root/skills/project-drive/SKILL.md") $(grep -c 'bundle a rush on the tick' "$root/skills/project-drive/SKILL.md") $(grep -c 'Every request is answered' "$root/skills/project-drive/SKILL.md")"
-eq "Auto Drive on with a round running: the dispatches wait" "nothing: 1 dispatch goal(s) wait for the running round (#214) to land" "$(cat > "$ad_dir/bin/gh" <<'FAKE'
-#!/bin/sh
-case "$*" in
-  "auth status") exit 0 ;;
-  *labels=drive*) printf '99\tdrive,drive:auto\t2\n' ;;
-  "api user --jq .login") echo maya-drive ;;
-  *labels=state:in-progress*) echo 214 ;;
-  *matching-refs/heads/issue-*) echo refs/heads/issue-214-seed-packets ;;
-  *issues/99/comments*)
-    printf '2026-10-31T07:30:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":[]}],"held":[]} -->\n'
-    printf '2026-10-31T07:40:00Z\tmaya-drive\tProposal for Friday\\n1. dispatch 223 Seed packets\\nstop: proposal ready for approval\n' ;;
-esac
-exit 0
-FAKE
-ad_run 'unused' '')"
-eq "the same started round published again after a proposal naming its issue spends no proposal" "dispatch 214 Seed packets
-approved by Auto Drive" "$(cat > "$ad_dir/bin/gh" <<'FAKE'
-#!/bin/sh
-case "$*" in
-  "auth status") exit 0 ;;
-  *labels=drive*) printf '99\tdrive,drive:auto\t3\n' ;;
-  "api user --jq .login") echo maya-drive ;;
-  *labels=state:in-progress*) ;;
-  *issues/99/comments*)
-    printf '2026-10-31T07:30:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":[]}],"held":[]} -->\n'
-    printf '2026-10-31T07:40:00Z\tmaya-drive\tProposal for Friday\\n1. dispatch 214 Seed packets\\nstop: proposal ready for approval\n'
-    printf '2026-10-31T07:50:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":[],"pr":531}],"held":[]} -->\n' ;;
-esac
-exit 0
-FAKE
-ad_run 'unused' '')"
 eq "the skill keeps every open pull request moving" "yes" "$(grep -q 'merge-main N' "$root/skills/project-drive/SKILL.md" && grep -q 'merge-main' "$root/scripts/drive/drive-lib.sh" && echo yes)"
 # A started unit is running while its pull request is open, whatever State its issues show.
 sr_comments=$(printf '2026-11-12T18:00:00Z\tmaya-drive\tRound started.\\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[301,302,303],"areas":[],"pr":531},{"issues":[310],"areas":[],"pr":532}],"held":[]} -->\n')
