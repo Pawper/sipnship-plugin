@@ -1814,6 +1814,78 @@ eq "main unchanged merges" "no" "$(needs_rerun 'app' '')"
 eq "an unclassified file on the PR merges when main has not moved" "no" "$(needs_rerun 'ci docs other' '')"
 eq "blank main classes count as unmoved" "no" "$(needs_rerun 'other' ' ')"
 
+section 'diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)'
+eq "a release's version bump and known-template refresh alone are both left out" "" "$(. "$root/templates/scripts/ci/queue/choose.sh"; diff_names_quiet_filter "$(printf 'plugin/package.json\nplugin/templates/KNOWN.txt')")"
+eq "a real code change riding with the release still counts" "plugin/scripts/sync/known-hashes.sh" "$(. "$root/templates/scripts/ci/queue/choose.sh"; diff_names_quiet_filter "$(printf 'plugin/package.json\nplugin/scripts/sync/known-hashes.sh')")"
+eq "an unrelated change is untouched" "src/a.ts" "$(. "$root/templates/scripts/ci/queue/choose.sh"; diff_names_quiet_filter 'src/a.ts')"
+eq "a release that only bumps its version and refreshes the known list never forces another green change to re-run" "no" "$(
+  . "$root/templates/scripts/ci/queue/choose.sh"
+  needs_rerun 'app' "$(classify_paths "$(diff_names_quiet_filter "$(printf 'plugin/package.json\nplugin/templates/KNOWN.txt')")" "$rules")" "$(rerun_free_classes "$rules")"
+)"
+
+section 'update_inflight_block/update_inflight_record (#2915: at most one update at a time)'
+eq "another pull request's own update still in flight (its head has not moved yet) blocks this one" "yes" "$(
+  uib_dir=$(mktemp -d)
+  out=$(flaky_dir=$uib_dir; . "$root/templates/scripts/ci/queue/choose.sh"
+    pr_field() { echo oldsha; }
+    update_inflight_record 70 oldsha
+    update_inflight_block 71)
+  rm -rf "$uib_dir"
+  [ -n "$out" ] && echo yes || echo no
+)"
+eq "its own record never blocks itself" "" "$(
+  uib_dir=$(mktemp -d)
+  out=$(flaky_dir=$uib_dir; . "$root/templates/scripts/ci/queue/choose.sh"
+    pr_field() { echo oldsha; }
+    update_inflight_record 70 oldsha
+    update_inflight_block 70)
+  rm -rf "$uib_dir"
+  printf '%s' "$out"
+)"
+eq "once the head has moved and its run is no longer pending, nothing is blocked" "" "$(
+  uib_dir=$(mktemp -d)
+  out=$(flaky_dir=$uib_dir; . "$root/templates/scripts/ci/queue/choose.sh"
+    pr_field() { echo newsha; }
+    pr_rollup() { echo green; }
+    update_inflight_record 70 oldsha
+    update_inflight_block 71)
+  rm -rf "$uib_dir"
+  printf '%s' "$out"
+)"
+eq "the head moved and its fresh run is still pending: still blocked" "yes" "$(
+  uib_dir=$(mktemp -d)
+  out=$(flaky_dir=$uib_dir; . "$root/templates/scripts/ci/queue/choose.sh"
+    pr_field() { echo newsha; }
+    pr_rollup() { echo pending; }
+    update_inflight_record 70 oldsha
+    update_inflight_block 71)
+  rm -rf "$uib_dir"
+  [ -n "$out" ] && echo yes || echo no
+)"
+eq "nothing recorded blocks nothing" "" "$(
+  uib_dir=$(mktemp -d)
+  out=$(flaky_dir=$uib_dir; . "$root/templates/scripts/ci/queue/choose.sh"; update_inflight_block 71)
+  rm -rf "$uib_dir"
+  printf '%s' "$out"
+)"
+eq "a record past the timeout is given up on, even while it still looks pending" "" "$(
+  uib_dir=$(mktemp -d)
+  out=$(flaky_dir=$uib_dir; . "$root/templates/scripts/ci/queue/choose.sh"
+    pr_field() { echo oldsha; }
+    QUEUE_UPDATE_TIMEOUT_SECONDS=0
+    update_inflight_record 70 oldsha
+    sleep 1
+    update_inflight_block 71)
+  rm -rf "$uib_dir"
+  printf '%s' "$out"
+)"
+
+section 'runs_on_diff_changed (#2937: a change that moves which machines a build asks for)'
+eq "an added runs-on line is a change" "yes" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '+    runs-on: [self-hosted, gpu]')"
+eq "a removed runs-on line is a change" "yes" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '-    runs-on: [self-hosted, windows]')"
+eq "an unrelated line in the same workflow is not" "no" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '+    timeout-minutes: 30')"
+eq "no diff at all is not a change" "no" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '')"
+
 section 'state_label_from_body'
 body="### State
 
@@ -2919,6 +2991,19 @@ eq "a serial run on a merged change says it is already on main" "already on main
 eq "serial.sh computes whether its own run must prove its parts, fresh, and checks them before merging" "1 1 1 1" \
   "$(grep -c 'pr_own=\$(own_run_decide "\$pr_classes" "\$rules")' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'pr_full=\$(full_run_decide "\$hb" "\$(pr_field "\$pr" 8)" "\$pr_classes")' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'rp_miss=\$(required_parts_say "\$pr_classes" "\$rules"' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'Green with a needed part skipped is not green' "$root/templates/scripts/ci/queue/serial.sh")"
 eq "the plugin's and the project's copies of serial.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/serial.sh" "$root/../scripts/ci/queue/serial.sh" && echo same || echo differ)"
+eq "the plugin's and the project's copies of choose.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/choose.sh" "$root/../scripts/ci/queue/choose.sh" && echo same || echo differ)"
+eq "the plugin's and the project's copies of batch.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/batch.sh" "$root/../scripts/ci/queue/batch.sh" && echo same || echo differ)"
+# #2915: main's classes for the rerun decision leave a release's own quiet
+# files out, and the update step is throttled to one in flight at a time,
+# recording what it started.
+eq "serial.sh's main_classes leaves a release's own quiet files out, and the update step is throttled to one at a time" "1 1 1" \
+  "$(grep -c 'main_classes=\$(classify_paths "\$(diff_names_quiet_filter' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ib=\$(update_inflight_block "\$pr")' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'update_inflight_record "\$pr" "\$head"' "$root/templates/scripts/ci/queue/serial.sh")"
+# #2937: a batch member that moves which machines a build asks for is
+# refused, not grouped with the rest, only when it would otherwise be
+# grouped (more than one member), so a label none of your runners
+# carries yet never stalls a batch of unrelated changes.
+eq "batch.sh refuses a runs-on-changing member when it would otherwise be grouped with others" "1" \
+  "$(grep -c '\[ "\$b_total" -le 1 \] || why=\$(runs_on_blocks "\$pr" "\$wt")' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "a pull request's labels reach full_run_decide with no extra call: the one pull request read already carries them" "1" "$(grep -c "join(\",\")" "$root/templates/scripts/ci/queue/state.sh")"
 eq "the queue asks what ships before starting Deploy" "1 1" "$(grep -c 'deploy-gate.sh" --ships' "$mq_all") $(grep -c 'deploy: skipped, nothing that ships changed' "$mq_all")"
 eq "the drain's deploy function is defined before the drain calls it" "yes" "$(awk '/^deploy_if_due\(\) \{/ && !d { d = NR } /^  deploy_if_due "\$d_begin"/ && !c { c = NR } END { print (d && c && d < c) ? "yes" : "no" }' "$mq_all")"

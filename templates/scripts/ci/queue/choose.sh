@@ -82,6 +82,50 @@ migration_blocks() {
   printf '%s\n' "$mb_pending" | head -n 1 | awk -F'\t' -v m="$mb_manual" '{ printf "it adds migration %s, which is %s in %s; run it, mark it Done in the manual on this branch, then queue it again\n", $1, $2, m }'
 }
 
+# release_quiet_paths: a plugin release's own files; main moving only in
+# them is not main moving at all (#2915).
+release_quiet_paths() { printf '%s\n' "plugin/package.json" "plugin/templates/KNOWN.txt"; }
+
+# diff_names_quiet_filter NAMES: NAMES (one changed path a line) with
+# release_quiet_paths left out, so classify_paths never reads a release's
+# own files as main having moved (#2915). Pure.
+diff_names_quiet_filter() {
+  dqf_quiet=" $(release_quiet_paths | tr '\n' ' ') "
+  printf '%s\n' "$1" | tr -d '\r' | while IFS= read -r dqf_f; do [ -n "$dqf_f" ] || continue; case "$dqf_quiet" in *" $dqf_f "*) continue ;; esac; printf '%s\n' "$dqf_f"; done
+}
+
+# update_inflight_block PR: why PR's own "bring main in" update may not
+# start now: another pull request's is recorded and not yet resolved (its
+# head still the one before its update, or its new head's checks still
+# pending). At most one runs at a time (#2915). A record past
+# QUEUE_UPDATE_TIMEOUT_SECONDS (40 minutes) is given up on.
+update_inflight_block() {
+  uib_rec=$(tail -n 1 "$flaky_dir/update-inflight.tsv" 2>/dev/null)
+  [ -n "$uib_rec" ] || return 0
+  uib_pr=$(printf '%s' "$uib_rec" | cut -f1); uib_oldhead=$(printf '%s' "$uib_rec" | cut -f2); uib_at=$(printf '%s' "$uib_rec" | cut -f3)
+  [ -n "$uib_pr" ] && [ "$uib_pr" != "$1" ] || return 0
+  [ $(( $(date +%s) - ${uib_at:-0} )) -lt "${QUEUE_UPDATE_TIMEOUT_SECONDS:-2400}" ] || return 0
+  rm -f "$flaky_dir/pr-$uib_pr.tsv" 2>/dev/null
+  uib_newhead=$(pr_field "$uib_pr" 2)
+  [ "$uib_newhead" = "$uib_oldhead" ] || [ "$(pr_rollup "$uib_newhead")" = pending ] || return 0
+  printf 'another change (#%s) is already being brought up to date with main; at most one runs at a time, so this one waits for the next round\n' "$uib_pr"
+}
+
+# update_inflight_record PR OLDHEAD: records PR's update from OLDHEAD, read by update_inflight_block.
+update_inflight_record() { mkdir -p "$flaky_dir" 2>/dev/null || true; printf '%s\t%s\t%s\n' "$1" "$2" "$(date +%s)" > "$flaky_dir/update-inflight.tsv" 2>/dev/null || true; }
+
+# runs_on_diff_changed DIFFTEXT: "yes" when a workflow diff adds or removes
+# a "runs-on:" line (#2937). Pure.
+runs_on_diff_changed() { if printf '%s\n' "$1" | grep -qE '^[+-][[:space:]]*runs-on:'; then echo yes; else echo no; fi; }
+
+# runs_on_blocks PR [WT]: why PR may not join a multi-member batch: its own
+# diff moves a runs-on line, risking a label none of your runners carries
+# yet stalling the whole batch (#2937).
+runs_on_blocks() {
+  [ "$(runs_on_diff_changed "$(gitb -C "${2:-.}" diff "origin/$base" "refs/queue/pr-$1" -- .github/workflows/ 2>/dev/null)")" = yes ] || return 0
+  printf 'it changes which machines a build asks for; it runs alone first, not grouped with others, so a label none of your runners carries yet never stalls the rest\n'
+}
+
 # serial_one PR: today's behavior for one PR.
 # pr_held PR: why this pull request is held, or nothing.
 pr_held() {

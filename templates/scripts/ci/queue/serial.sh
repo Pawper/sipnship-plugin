@@ -32,7 +32,10 @@ serial_one() {
   hb=$(pr_field "$pr" 1)
   merge_base=$(gitb merge-base "origin/$base" "$head")
   pr_classes=$(classify_paths "$(gitb diff --name-only "$merge_base" "$head")" "$rules")
-  main_classes=$(classify_paths "$(gitb diff --name-only "$merge_base" "origin/$base")" "$rules")
+  # A release's own quiet files (release_quiet_paths) are left out: main
+  # moving only for them is not main moving at all, so a plugin release
+  # never sends a green pull request through a second full run (#2915).
+  main_classes=$(classify_paths "$(diff_names_quiet_filter "$(gitb diff --name-only "$merge_base" "origin/$base")")" "$rules")
   # Whether this pull request's own run must prove its test parts, read
   # fresh from its current files and labels rather than trusted from any
   # one CI run's own say-so (#2318): a later run for the same commit, after
@@ -97,6 +100,10 @@ serial_one() {
   # A rush one tested on main plus those ahead, now landed: that run is its result.
   if [ "${QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no; merged_why="tested on main plus the rush change ahead of it, which has landed; it merges on that result"; fi
   if [ "$(rerun_decision "$nr" "$ms" "${QUEUE_RERUN:-green-main}")" = update ]; then
+    if [ -n "$QUEUE_IN_DRAIN" ]; then
+      ib=$(update_inflight_block "$pr")
+      if [ -n "$ib" ]; then batch_line "$pr" "waiting" "$ib"; return 0; fi
+    fi
     if ! gh_write api -X PUT "repos/{owner}/{repo}/pulls/$pr/update-branch" >/dev/null 2>"$gh_err"; then
       rate_stop
       case "$(cat "$gh_err" 2>/dev/null)" in
@@ -115,6 +122,7 @@ serial_one() {
         if git -C "$kr_path" push -q origin "HEAD:$hb" >/dev/null 2>&1; then kr_note="; $kr_line"; else kr_note="; $kr_line, but the push was refused, so push it from its worktree"; fi
       fi
     fi
+    update_inflight_record "$pr" "$head"
     batch_line "$pr" "updated" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and main is ${ms:-not known to be green}, so CI runs again$kr_note"
     # Run by hand, --serial waits for that run and merges, rather than
     # leaving its caller to loop; once only, so a main that keeps moving

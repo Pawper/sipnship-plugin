@@ -20,6 +20,9 @@ queue drain
 queue unsticking a pull request at a drain's end
 queue held steps, recorded on the pull request
 queue check-runs and mergeable_state through REST
+queue diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)
+queue update_inflight_block/update_inflight_record (#2915: at most one update at a time)
+queue runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
 queue batches and the drain, sharing pull requests
 queue a batch anchored on the earliest pull request
 queue when a green pull request needs a second run
