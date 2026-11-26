@@ -5301,7 +5301,7 @@ cp "$root/templates/scripts/rules.sh" "$rp/scripts/rules.sh"
 printf '%s\n' '# a comment' '' 'id: never-delete' 'words: Never delete; move aside' 'locked: yes' 'hook: block-delete' 'row: Never delete | The hook refuses rm' 'row: Never delete, on the pull request | The check fails a delete' '' \
   'id: watch-brief' 'kind: watch' 'words: A session starts from facts' 'row: A session starts from facts | The brief prints the facts' '' \
   'id: design' 'words: The look has one source' 'applies-when: design/tokens.json' 'check: scripts/ci/design-check.sh' 'row: The look has one source | The design step fails a raw colour' '' \
-  'id: generated-pages' 'words: Generated pages are rebuilt, never edited' 'check: status/check.sh' 'row: Nothing appended to a generated page | The status check fails a stale page' > "$rp/.claude/rules.txt"
+  'id: generated-pages' 'words: Generated pages are rebuilt, never edited' 'check: status/check.sh' 'row: Nothing appended to a generated page | The status check fails a stale page' ''   'id: tests-pass' 'words: The tests pass' 'job: tests' 'row: The tests pass | The tests job fails a red test' > "$rp/.claude/rules.txt"
 printf '%s\n' 'id: own-payment-test' 'words: The payment page changes with a test' 'check: scripts/ci/payment-check.sh' 'row: The payment page changes with a test | The payment step fails a change without a test' '' \
   'id: own-kind-words' 'words: Plant names are written in full' > "$rp/.claude/rules-own.txt"
 printf '# Maya'"'"'s rooftop garden\n\n## What enforces each rule\n\nIntro kept by hand.\n\n<!-- rules: begin. Built by sh scripts/rules.sh build; do not edit by hand. -->\nold table\n<!-- rules: end -->\n\nTwo rules are reviewed by hand.\n' > "$rp/AGENTS.md"
@@ -5326,6 +5326,7 @@ Intro kept by hand.
 | Never delete, on the pull request | The check fails a delete |
 | A session starts from facts | The brief prints the facts |
 | Nothing appended to a generated page | The status check fails a stale page |
+| The tests pass | The tests job fails a red test |
 
 ### This project's own
 
