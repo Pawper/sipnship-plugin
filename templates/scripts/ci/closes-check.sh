@@ -20,6 +20,15 @@
 #   the number it is given.
 #   ISSUE_BODY_CMD (tests) names a command that prints an issue's body for
 #   the number it is given.
+#   ISSUE_CLOSED_CMD (tests) names a command that prints, for the number it
+#   is given, "<closed_at> <state_reason> <pr|issue>" of a closed one.
+#   PR_OPENED_AT (tests) is when this pull request opened; in CI it is read
+#   from the pull request named by GITHUB_REF (refs/pull/N/merge).
+# A leftover that was open when the change opened and has since been built
+# and closed as completed (by another change, while this one waited to land)
+# is the rule's purpose met, not a failure (#3018). It costs one more read,
+# made only for a closed leftover; if it cannot be read, the check fails as
+# before.
 rules_lib="$(dirname "$0")/rules-lib.sh"
 if [ -f "$rules_lib" ]; then . "$rules_lib"; if rule_skip one-change-closes-its-issue; then exit 0; fi; fi
 body=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r')
@@ -51,6 +60,27 @@ what_done_lines() {
     grab { print }'
 }
 
+# When this pull request opened, read only when a leftover is closed.
+pr_opened_at() {
+  if [ -n "${PR_OPENED_AT:-}" ]; then echo "$PR_OPENED_AT"; return; fi
+  no_credential && return
+  pr_num=${GITHUB_REF#refs/pull/}; pr_num=${pr_num%%/*}
+  case "$pr_num" in ''|*[!0-9]*) return ;; esac
+  gh api "repos/${GITHUB_REPOSITORY:-{owner\}/{repo\}}/pulls/$pr_num" --jq .created_at 2>/dev/null
+}
+issue_closed_info() {
+  if [ -n "${ISSUE_CLOSED_CMD:-}" ]; then $ISSUE_CLOSED_CMD "$1"; return; fi
+  no_credential && return
+  gh api "repos/${GITHUB_REPOSITORY:-{owner\}/{repo\}}/issues/$1" --jq '"\(.closed_at) \(.state_reason) \(if .pull_request then "pr" else "issue" end)"' 2>/dev/null
+}
+# Succeeds when leftover $1 was closed as completed after this change opened.
+built_since_opened() {
+  info=$(issue_closed_info "$1"); opened=$(pr_opened_at)
+  [ -n "$info" ] && [ -n "$opened" ] || return 1
+  set -- $info
+  [ "$3" = issue ] && [ "$2" = completed ] && [ "$1" \> "$opened" ]
+}
+
 fail=0
 closes_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*\(closes\|fixes\|resolves\)[[:space:]]\+#\([0-9][0-9]*\).*/\2/Ip')
 if [ -z "$closes_list" ]; then
@@ -62,6 +92,9 @@ for n in $(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Leftover: *#\([0-9][0-
   state=$(issue_state "$n")
   if [ "$state" = unverified ]; then
     echo "Leftover: #$n not checked here (no credential for a network call); CI checks it on the pull request."
+    continue
+  elif [ "$state" = closed ] && built_since_opened "$n"; then
+    echo "Leftover: #$n has been built since this change opened, so what it left undone is done."
     continue
   elif [ "$state" != open ]; then
     echo "Leftover: #$n is not an open issue (${state:-not found}). File the issue for what this change leaves undone before the pull request lands, then name it on the line Leftover: #M." >&2

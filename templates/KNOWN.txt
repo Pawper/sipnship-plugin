@@ -317,6 +317,7 @@ scripts/ci/closed-state-audit.sh b6329c61c018a3a25dfc100c156b55d7e187f34d
 scripts/ci/closes-check-audit.sh 830f22e6d2d7b38f561aaab29293bcd336016a2b
 scripts/ci/closes-check.sh 015db8af1ba20172c01b56415fda9f53aab33ff5
 scripts/ci/closes-check.sh 0fc20a3039647c840599f989caedde234c1d3694
+scripts/ci/closes-check.sh 72967c7bc5614f603307f6987fce70e89ce6c5a4
 scripts/ci/closes-check.sh a779503411e34e106cd42434b7c095c3d641926d
 scripts/ci/closes-check.sh c4810d5369ef3c708b8e4f6d3d45ece9df22da98
 scripts/ci/delete-check.sh 1c178aca4caf68a99969bc7da7c9a84ddf7e0cad

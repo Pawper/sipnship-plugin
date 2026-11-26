@@ -9271,6 +9271,25 @@ cs_built_empty=$(PR_BODY=$(printf 'Closes #5\nRefs #214\nBuilt #214:\n') sh "$ro
 eq "a Built line naming no text fails, saying to quote the line word for word" "1" "$(printf '%s\n' "$cs_built_empty" | grep -c 'Built #214: names no line')"
 cs_built_bad=$(PR_BODY=$(printf 'Closes #5\nRefs #214\nBuilt #214: Not a real line\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
 eq "a Built line matching none of #214's own lines fails, naming it" "1" "$(printf '%s\n' "$cs_built_bad" | grep -c 'Built #214: "Not a real line" matches none')"
+# A leftover that was open when the change opened and was closed as completed after is built, not
+# missing (#3018); one closed before, closed as not planned, or that is a pull request still fails.
+cs_closed() { case "$1" in 7) echo '2026-11-26T20:00:00Z completed issue' ;; 8) echo '2026-11-24T20:00:00Z completed issue' ;; 9) echo '2026-11-26T20:00:00Z not_planned issue' ;; 10) echo '2026-11-26T20:00:00Z completed pr' ;; *) echo '' ;; esac; }
+export -f cs_closed
+ISSUE_CLOSED_CMD=cs_closed PR_OPENED_AT=2026-11-26T10:00:00Z; export ISSUE_CLOSED_CMD PR_OPENED_AT
+cs_since=$(PR_BODY=$(printf 'Closes #5\nLeftover: #7\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "a leftover closed as completed after the change opened passes and says it has been built" "Leftover: #7 has been built since this change opened, so what it left undone is done.
+Closes check passed." "$cs_since"
+cs_before=$(PR_BODY=$(printf 'Closes #5\nLeftover: #8\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "a leftover closed before the change opened still fails" "1" "$(printf '%s\n' "$cs_before" | grep -c 'Leftover: #8 is not an open issue (closed)')"
+cs_np=$(PR_BODY=$(printf 'Closes #5\nLeftover: #9\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "a leftover closed as not planned still fails" "1" "$(printf '%s\n' "$cs_np" | grep -c 'Leftover: #9 is not an open issue (closed)')"
+cs_pr=$(PR_BODY=$(printf 'Closes #5\nLeftover: #10\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "a leftover that is a pull request still fails" "1" "$(printf '%s\n' "$cs_pr" | grep -c 'Leftover: #10 is not an open issue (closed)')"
+cs_gone=$(PR_BODY=$(printf 'Closes #5\nLeftover: #11\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "a leftover whose close cannot be read fails as before" "1" "$(printf '%s\n' "$cs_gone" | grep -c 'Leftover: #11 is not an open issue (closed)')"
+PR_OPENED_AT=; cs_noopen=$(PR_BODY=$(printf 'Closes #5\nLeftover: #7\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "with no opening time to read, a closed leftover fails as before" "1" "$(printf '%s\n' "$cs_noopen" | grep -c 'Leftover: #7 is not an open issue (closed)')"
+unset ISSUE_CLOSED_CMD PR_OPENED_AT
 unset ISSUE_STATE_CMD ISSUE_TITLE_CMD ISSUE_BODY_CMD
 cl_prs=$(printf '201%sspec-bed-map%sy%s%s%s\n' "$cl_us" "$cl_us" "$cl_us" "$cl_us" "")
 eq "the plan says a change the check would fail, before the owner meets it" "closes: pull request #201 “Show the bed map” would fail the closes check: it names no issue it closes. Your agent gives it one; nothing is needed from you." "$(closes_notes "$(printf 'pr\t201\tShow the bed map\tSUCCESS\tMERGEABLE\tspec-bed-map\t\t\n')" "$cl_prs")"
