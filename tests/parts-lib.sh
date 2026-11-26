@@ -111,6 +111,20 @@ block_limit() {
     END { if (!found) print 60 }'
 }
 
+# console_crash_only LOG: yes when a node test run's TAP log (the owner
+# console block's own run) failed only because a test file crashed the
+# process outright — Windows' STATUS_ACCESS_VIOLATION and kin, reported as
+# the whole file with no assertion of its own (`code: 'ERR_TEST_FAILURE'`,
+# never `'ERR_ASSERTION'`) — and never when a real assertion failed too.
+# The crash moves between files under load and is rare alone, so the block
+# retries the whole run once on this shape before it fails (#2897).
+console_crash_only() {
+  if grep -q "code: 'ERR_ASSERTION'" "$1"; then echo no
+  elif grep -q "code: 'ERR_TEST_FAILURE'" "$1"; then echo yes
+  else echo no
+  fi
+}
+
 # block_pid: the process number a fresh subshell gets, read by a builtin from
 # the shell's own record, so the call is one fork and no exec. Processes are
 # numbered one after another, so the difference between two readings is how many

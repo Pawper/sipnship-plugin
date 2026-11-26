@@ -2669,6 +2669,16 @@ eq "CI's own run never takes a turn" "0" "$(GITHUB_ACTIONS=true SUITE_RUNNER_BUS
 eq "a whole part takes the turn before it runs" "1" "$(grep -c "^  turn_take || exit 3" "$root/tests/run.sh")"
 eq "a block's starts are the difference of two readings, less the reading" "6 " "$(block_starts 100 107) $(block_starts 107 100)"
 eq "every block says how many processes it started" "1" "$(grep -c "starts  %s: %s processes" "$root/tests/parts-lib.sh")"
+cc_crash=$(mktemp); cc_assert=$(mktemp); cc_mixed=$(mktemp); cc_clean=$(mktemp)
+printf "not ok 11 - console\\\\\\\\test\\\\\\\\listen.test.js\n  ---\n  failureType: 'testCodeFailure'\n  exitCode: 3221226505\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n" > "$cc_crash"
+printf "not ok 250 - a machine with no connection sends nothing and keeps no mark\n  ---\n  failureType: 'testCodeFailure'\n  error: expected\n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  ...\n" > "$cc_assert"
+cat "$cc_crash" "$cc_assert" > "$cc_mixed"
+printf "ok 1 - everything fine\n" > "$cc_clean"
+eq "a test file that crashed the process outright, alone, is a crash to retry" "yes" "$(console_crash_only "$cc_crash")"
+eq "a real assertion failure is never retried" "no" "$(console_crash_only "$cc_assert")"
+eq "a crash alongside a real assertion failure is never retried" "no" "$(console_crash_only "$cc_mixed")"
+eq "a clean log is not a crash" "no" "$(console_crash_only "$cc_clean")"
+rm -f "$cc_crash" "$cc_assert" "$cc_mixed" "$cc_clean"
 eq "one block can be run by name" "1" "$(printf "x=1\nsection 'a'\nA=1\nsection 'b'\nB=1\n# --- end of blocks\nE=1\n" | block_script b | grep -c '^B=1')"
 eq "the pause line says it stops only the scheduled drain" "1" "$(grep -c 'stops only the two-hourly scheduled drain' "$mq_all")"
 eq "the drain, a batch and --serial all honour a hold" "3" "$(grep -c 'held_reason\|pr_held "\$pr"' "$mq_all" | awk '{print ($1 >= 3) ? 3 : $1}')"
@@ -4620,7 +4630,17 @@ mv "$dt" "$dt.done" 2>/dev/null || true
 
 section 'owner console (node)'
 if command -v node >/dev/null 2>&1; then
-  if node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1; then
+  node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+  console_rc=$?
+  if [ "$console_rc" -ne 0 ] && [ "$(console_crash_only "$root/tests/console.log")" = yes ]; then
+    # A file crashed the process outright, not an assertion of its own: rare,
+    # and which file it lands on moves around under load (Windows
+    # STATUS_ACCESS_VIOLATION, #2897). Retried once before the block fails.
+    printf 'retry  a test file crashed the process outright, not an assertion: retrying once\n'
+    node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+    console_rc=$?
+  fi
+  if [ "$console_rc" -eq 0 ]; then
     node_count=$(sed -n 's/^# pass \([0-9]*\).*/\1/p' "$root/tests/console.log" | tr -d '\r')
     pass=$((pass + ${node_count:-0}))
     printf 'ok    %s console tests\n' "${node_count:-0}"
