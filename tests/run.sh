@@ -1058,13 +1058,13 @@ tab=\$(printf '\t'); flaky_dir="\$RN_DIR/q"; log_file="\$RN_DIR/q/log"; base=mai
 say() { printf '%s\n' "\$*" >> "\$RN_LOG"; }
 gh_write() { gh "\$@"; }
 service_sign_in() { sv_token=t; sv_id=77; return 0; }
-pr_rollup() { echo green; }
+pr_rollup() { echo "\${RN_ROLLUP:-green}"; }
 QUEUE_SERVICE_AUTH_LOADED=1
 if [ -n "\$RN_BREAK" ]; then rush_order() { return 3; }; fi
 requests_tick drain
 echo carried-on >> "\$RN_LOG"
 RNS
-rn_run() { : > "$rn/log"; rm -f "$rn/q/batch.members" "$rn/q/requests.done"; ( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; export RN_LOG RN_DIR; sh "$rn/tick.sh" ) >/dev/null 2>&1; }
+rn_run() { : > "$rn/log"; rm -f "$rn/q/batch.members" "$rn/q/requests.done" "$rn/q/requests.after"; ( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; export RN_LOG RN_DIR RN_ROLLUP; sh "$rn/tick.sh" ) >/dev/null 2>&1; }
 rn_run
 eq "a land-now open on the service road lands the change" "1" "$(grep -c '^serial --serial.* 1336' "$rn/log")"
 eq "the landed request is answered" "1" "$(grep -c 'requests/r9/outcome' "$rn/log")"
@@ -1109,6 +1109,13 @@ CURL
 chmod +x "$rn/bin/curl"
 rn_run
 eq "one land-next alone is a single serial merge, not a batch" "1 0" "$(grep -c '^serial --serial.* 48' "$rn/log") $(grep -c '^batch ' "$rn/log")"
+# A land-next not yet green when the queue looks says why instead of staying
+# silent, and nothing lands for it; it is not the end, so it is read fresh
+# again next tick rather than closed out (#2757).
+RN_ROLLUP=pending rn_run
+eq "not green yet says why instead of silence" "1" "$(grep -c 'requests/r1/outcome' "$rn/log")"
+eq "the outcome recorded is not-green, never a silent nothing" "1" "$(grep -c '{\"outcome\":\"not-green\"}' "$rn/log")"
+eq "nothing lands for it while it is not green" "0 0" "$(grep -c '^serial ' "$rn/log") $(grep -c '^batch ' "$rn/log")"
 RN_BREAK=yes rn_run
 eq "a step that fails inside the tick is named, with its command" "1" "$(grep -c "^Requests could not be read through: reading the rush order (rush_order" "$rn/log")"
 eq "a failed step still lets the drain carry on" "1" "$(grep -c '^carried-on' "$rn/log")"

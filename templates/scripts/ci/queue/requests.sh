@@ -45,10 +45,10 @@ requests_open() {
 }
 
 # requests_answer ID KIND PR OUTCOME: record what the queue did, on the
-# road the request came by. "next-after-batch" and "after-drain" are steps,
-# not the end.
+# road the request came by. "next-after-batch", "after-drain" and
+# "not-green" are steps, not the end.
 requests_answer() {
-  if [ "$4" = next-after-batch ] || [ "$4" = after-drain ] || [ "$4" = deploying ]; then
+  if [ "$4" = next-after-batch ] || [ "$4" = after-drain ] || [ "$4" = not-green ] || [ "$4" = deploying ]; then
     grep -qx "$1" "$flaky_dir/requests.after" 2>/dev/null && return 0
     printf '%s\n' "$1" >> "$flaky_dir/requests.after"
   else
@@ -241,6 +241,10 @@ requests_tick_body() {
           red) requests_answer "$rq_id" "$rq_kind" "$rq_pr" red ;;
           conflicts) requests_answer "$rq_id" "$rq_kind" "$rq_pr" conflicts ;;
           after-batch) requests_answer "$rq_id" "$rq_kind" "$rq_pr" next-after-batch ;;
+          # Not green when the queue looked: left out this tick, never silently
+          # (#2757). A step, not an end: still open, it is read fresh next tick
+          # and lands on its own once its checks pass.
+          wait) requests_answer "$rq_id" "$rq_kind" "$rq_pr" not-green ;;
           serial-now)
             if [ "$rq_kind" = land-next ]; then
               # Land next is a list, not one slot: every one this tick finds ready
