@@ -121,7 +121,17 @@ RKKPLAN
   rk_set=$(keep_runner_var "$rk_ok" "$rk_var")
   if [ -n "$rk_set" ] && ! set_repo_var CI_KEEP_RUNNER "$rk_set"; then rk_set="$rk_set (could not set it)"; fi
   [ -z "$rk_set" ] || say "runners: CI_KEEP_RUNNER is $rk_set."
-  [ "$rk_ok" = yes ] || printf 'cannot\t%s\n' "The queue's token cannot manage this repository's runners, so no runner is kept for the batch and main and pull requests take any runner; give the token Administration: write to keep one." > "$flaky_dir/runner-labels"
+  if [ "$rk_ok" = no ]; then
+    # The labels stay wherever they were last left, and a variable that could not be set keeps asking for them,
+    # so the drain says in plain words what that costs and how the queue is given the right (#3003).
+    rk_on=$(printf '%s\n' "$rk_list" | awk -F'\t' '$3 == "online" { c++ } END { print c + 0 }')
+    rk_kn=$(printf '%s\n' "$rk_list" | awk -F'\t' -v k="$KEPT_LABEL" '$3 == "online" && index("," $4 ",", "," k ",") > 0 { c++ } END { print c + 0 }')
+    [ -n "$rk_list" ] || { rk_on=""; rk_kn=""; }
+    rk_words=$(keep_cannot_words "$rk_on" "$rk_kn")
+    printf 'cannot\t%s\n' "$rk_words" > "$flaky_dir/runner-labels"
+    [ "${rk_cannot_said:-}" = "$rk_words" ] || say "runners: $rk_words"
+    rk_cannot_said=$rk_words
+  fi
   return 0
 }
 
@@ -256,6 +266,8 @@ wait_for_run() {
       jq_counts=${jq_info%%	*}; [ -n "$jq_counts" ] || jq_counts=0
       rinfo=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" gh api 'repos/{owner}/{repo}/actions/runners' --jq '"\([.runners[] | select(.status == "online")] | length)\t\([.runners[] | select(.busy)] | length)"' 2>/dev/null || true)
       [ -n "$rinfo" ] && queue_eta "$jq_counts" "${rinfo#*	}" "${rinfo%%	*}" "${QUEUE_JOB_MINUTES:-4}"
+      # A batch whose jobs have waited ten minutes for a machine says which label it waits for (#3003): on the drain and on its card.
+      if [ "$2" = "${branch:-}" ] && [ "$jq_counts" -gt 0 ] 2>/dev/null; then batch_label_wait "$run_id"; fi
       # A batch's full run is a tick too: a request takes effect within two minutes.
       if [ -s "$flaky_dir/batch.members" ]; then requests_tick batch; fi
       # Keep each wait in the local log: when it began, which job, how busy.

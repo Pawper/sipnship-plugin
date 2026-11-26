@@ -42,10 +42,14 @@
 # one. Where ci.yml keeps one runner for the batch and main, the merge
 # queue takes "pr" off exactly one online runner and keeps the rest
 # labelled (scripts/ci/RUNNERS.md); nobody sets the labels by hand.
+# It carries "kept" too, from the start: a batch's jobs ask for "kept", so
+# while the queue cannot move labels (its token lacks the right) a batch can
+# still run on any machine; the queue, when able, takes "kept" off the
+# machines that are not kept (#3003).
 param(
   [string]$Name = "",
   [ValidateRange(0, 20)][int]$Count = 0,
-  [string]$Labels = "self-hosted,windows,x64,pr",
+  [string]$Labels = "self-hosted,windows,x64,pr,kept",
   [string]$Root = "",
   [switch]$GrantWorktreesOnly,
   [string]$WorktreesDir = "",

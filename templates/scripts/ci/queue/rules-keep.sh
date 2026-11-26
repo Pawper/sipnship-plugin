@@ -105,6 +105,39 @@ kept_json_add() {
   printf '%s' "$1" | sed "s/^{/{\"keptMachines\":[$(printf '%s' "$kj_rows" | sed 's/[&|\\]/\\&/g')],/"
 }
 
+# --- A queue that cannot move the labels, and a batch that waits on them (#3003) ---
+
+# label_wait_line JOBS RUNNERS NOW [SECONDS]: the one calm line for a batch whose
+# checks have waited SECONDS (default ten minutes) or more for a machine, nothing
+# otherwise. JOBS is "name<TAB>status<TAB>created epoch<TAB>labels" a line (the
+# run's jobs); RUNNERS is "status<TAB>busy<TAB>labels" a line. It names the label
+# the job asks for beyond the ordinary ones and how many online machines carry it,
+# so a batch stuck on one machine beside free ones says so instead of sitting silent.
+label_wait_line() {
+  { printf '%s\n' "$1" | sed 's/^/J\t/'; printf '%s\n' "$2" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' -v now="$3" -v secs="${4:-600}" '
+    function has(list, w) { return index("," list ",", "," w ",") > 0 }
+    $1 == "R" && NF >= 4 { nr++; rs[nr] = $2; rl[nr] = $4; next }
+    $1 == "J" && NF >= 5 && $3 == "queued" && $4 ~ /^[0-9]+$/ && now - $4 >= secs && now - $4 > oldest { oldest = now - $4; jl = $5 }
+    END {
+      if (jl == "") exit
+      n = split(jl, w, ","); want = ""
+      for (i = 1; i <= n; i++) if (w[i] != "self-hosted" && w[i] != "windows" && w[i] != "x64" && want == "") want = w[i]
+      if (want == "") exit
+      on = 0; has_n = 0
+      for (j = 1; j <= nr; j++) if (rs[j] == "online") { on++; if (has(rl[j], want)) has_n++ }
+      printf "A batch'"'"'s checks have waited %d minutes for a machine labelled %s; %d of %d online machines carry it.\n", int(oldest / 60), want, has_n, on }'
+}
+
+# keep_cannot_words ONLINE KEPT: the note for the Queue tab and the drain when the
+# queue's token cannot manage this repository's runners, in a builder's words: what
+# it means and how it is given the right. ONLINE and KEPT count the machines read
+# (KEPT those carrying the kept label), or are empty when they could not be read.
+keep_cannot_words() {
+  kc_now="The queue cannot manage which machines are kept for landing"
+  if [ -n "$1" ] && [ -n "$2" ]; then kc_now="$kc_now ($2 of $1 online machines carry the kept label as they stand)"; fi
+  printf '%s, so a batch may wait on one machine while others stand free. Give the queue'"'"'s own App the repository permission Administration: read and write.\n' "$kc_now"
+}
+
 # runner_labels_json_add JSON NOTE: JSON with "runnerLabels" added when NOTE is not empty (runs.sh,
 # runner_labels_keep, $flaky_dir/runner-labels's second field): the Machines list says, in the same words as the
 # Queue's own needs line, that the queue's token cannot manage this repository's runners and what that costs;

@@ -2929,7 +2929,17 @@ eq "the audit says when none is kept" "1" "$(runner_label_problem "$(printf '11\
 eq "or none carries the label" "1" "$(runner_label_problem "$(printf '11\tgarden-1\tonline\t\n12\tgarden-2\tonline\tx64')" | grep -c '^No online runner carries the pr label')"
 eq "and nothing when one is kept" "" "$(runner_label_problem "$(cat "$rl_dir/right.tsv")")"
 eq "the audit reads the labels and the variable where ci.yml keeps a runner" "1 1 1" "$(grep -c 'KEEP_RUNNER: \${{ vars.CI_KEEP_RUNNER }}' "$root/templates/.github/workflows/audit.yml") $(grep -c 'kept=\$(runner_label_problem' "$root/templates/.github/workflows/audit.yml") $(grep -c '\[ "\$KEEP_RUNNER" != off \]' "$root/templates/.github/workflows/audit.yml")"
-eq "a new runner carries the label from its first job" "1" "$(grep -c '\[string\]\$Labels = "self-hosted,windows,x64,pr"' "$root/templates/scripts/ci/add-runner.ps1")"
+eq "a new runner carries both labels from its first job, so a batch is never confined to one machine while the queue cannot move labels (#3003)" "1" "$(grep -c '\[string\]\$Labels = "self-hosted,windows,x64,pr,kept"' "$root/templates/scripts/ci/add-runner.ps1")"
+# A drain whose token cannot manage machines, one machine labelled kept, a batch waiting (#3003).
+wl_jobs=$(printf 'checks\tqueued\t1000\tself-hosted,windows,kept\napp\tqueued\t1100\tself-hosted,windows,kept')
+wl_runners=$(printf 'online\ttrue\tself-hosted,windows,kept\nonline\tfalse\tself-hosted,windows,pr\nonline\tfalse\tself-hosted,windows,pr\noffline\tfalse\tself-hosted,windows,pr')
+eq "a batch that has waited sixteen minutes says which label it waits for and how many machines carry it" "A batch's checks have waited 16 minutes for a machine labelled kept; 1 of 3 online machines carry it." "$(label_wait_line "$wl_jobs" "$wl_runners" 1960)"
+eq "a batch that has waited under ten minutes says nothing" "" "$(label_wait_line "$wl_jobs" "$wl_runners" 1500)"
+eq "a job running or asking for ordinary labels only says nothing" "" "$(label_wait_line "$(printf 'checks\trunning\t1000\tself-hosted,windows,kept\nx\tqueued\t1000\tself-hosted,windows')" "$wl_runners" 3000)"
+eq "the note when the queue cannot move labels says what it costs and how it is given the right" "The queue cannot manage which machines are kept for landing (1 of 5 online machines carry the kept label as they stand), so a batch may wait on one machine while others stand free. Give the queue's own App the repository permission Administration: read and write." "$(keep_cannot_words 5 1)"
+eq "unread machines leave the count out" "The queue cannot manage which machines are kept for landing, so a batch may wait on one machine while others stand free. Give the queue's own App the repository permission Administration: read and write." "$(keep_cannot_words "" "")"
+eq "the labels step writes the note and says it once" "1 2" "$(printf '%s\n' "$rl_fn" | grep -c 'rk_words=\$(keep_cannot_words') $(printf '%s\n' "$rl_fn" | grep -c 'rk_cannot_said')"
+eq "the wait for a batch's run says the wait on a label, on the drain and on the Queue tab" "1 1" "$(grep -c 'lw_line=\$(label_wait_line' "$qs_mq") $(grep -c 'queue_notice "\$lw_line"' "$qs_mq")"
 # The stop line names the reason, and the Queue tab says it while idle.
 qs_why=$(cat "$qs_dir/batch-why.txt")
 eq "the stop line names the reason" "The queue stopped at 3:29 AM: the batch folder could not be made." "$(drain_stop_line '3:29 AM' "$qs_why")"

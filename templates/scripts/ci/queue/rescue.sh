@@ -89,6 +89,17 @@ batch_unserved() {
   unserved_said=$(unserved_words "$bu_labels"); echo "$unserved_said"
 }
 
+# batch_label_wait RUN_ID: when the batch's jobs have waited ten minutes for a machine, say which label they wait for
+# and how many online machines carry it, on the drain and as a notice on the Queue tab, once for each wording (#3003).
+batch_label_wait() {
+  lw_jobs=$(gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100" --jq '.jobs[] | [.name, .status, (.created_at | fromdateiso8601), (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r' || true)
+  lw_runners=$(GH_TOKEN="${ADMIN_TOKEN:-${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}}" gh api 'repos/{owner}/{repo}/actions/runners?per_page=100' --jq '.runners[] | [.status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r' || true)
+  lw_line=$(label_wait_line "$lw_jobs" "$lw_runners" "$(date +%s)")
+  [ -z "$lw_line" ] || echo "$lw_line"
+  if [ -n "$lw_line" ] && [ "${lw_said:-}" != "$lw_line" ]; then queue_notice "$lw_line"; lw_said=$lw_line; fi
+  return 0
+}
+
 # batch_first_wait: wait for the batch's run and its required check (0 green). A batch asking for a machine none of
 # yours is (wait_for_run returns 4) is closed at once and its changes land one at a time; the script ends there.
 batch_first_wait() {
