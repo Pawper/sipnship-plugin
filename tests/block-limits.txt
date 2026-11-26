@@ -13,3 +13,4 @@
 150 template refresh
 150 template refresh, the sync in a throwaway project
 400 hooks in node: the same verdicts and words
+150 the sync knows what applies, and keeps an edited file with its whole family

@@ -79,6 +79,7 @@ scripts/ci/queue/settle.sh
 scripts/ci/queue/tc-cache.sh
 scripts/ci/queue/rush.sh
 scripts/ci/queue/runs.sh
+scripts/ci/queue/quiet-main.sh
 scripts/ci/queue/choose.sh
 scripts/ci/queue/held.sh
 scripts/ci/queue/serial.sh

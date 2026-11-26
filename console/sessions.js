@@ -130,12 +130,12 @@ function issuesIn(rawText) {
 }
 
 /**
- * The issue a branch names: "issue-214-watering", "214-watering" or
- * "frost-alerts-208". A runtime's own branch ("worktree-agent-a5e249…") and
- * the queue's dated batch branches name none.
+ * The issues a branch names: "issue-214-watering", "214-watering", "frost-alerts-208", and every issue of a branch
+ * made for a bundle of them, "issue-214-215-220", so a card shows the issues its session works rather than the first
+ * of them (#2723). A runtime's own branch ("worktree-agent-a5e249…") and the queue's dated batch branches name none.
  */
 function issuesInBranch(branch) {
-  const b = String(branch || '');
+  const b = String(branch || '').replace(/(issue[-_/]?\d{1,6})((?:[-_]\d{1,6})+)(?![^-_/])/i, (all, head, rest) => head + rest.replace(/[-_](\d{1,6})/g, ' issue-$1'));
   if (!b || /^batch-/.test(b) || /(?:^|\/)worktree-agent-/.test(b)) return [];
   const named = numbersBy(b, /issue[-_/]?(\d{1,6})\b/gi);
   if (named.length) return named;

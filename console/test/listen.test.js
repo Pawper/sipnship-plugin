@@ -389,6 +389,97 @@ test('the question at the end of connect defaults to No', async () => {
   assert.strictEqual(await listen.offerOn({ env, out, cwd: scratch, window: () => false }), false);
 });
 
+test('where the question stands is kept for each project, and an unanswered window reads as closed', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  tokens.put({ repoId: 77, fullName: 'maya/porch-planter', token: TOKEN, machine: 'maya-desktop' }, env);
+  assert.strictEqual(listen.askOf(4242, env, NOW), undefined);
+  listen.writeState({ on: true, roots: { 4242: scratch }, can: ['deploy'] }, env);
+  listen.markAsk(4242, 'open', env, NOW);
+  // Keeping the question does not disturb what else the listener holds.
+  assert.strictEqual(listen.readState(env).on, true);
+  assert.strictEqual(listen.readState(env).roots['4242'], scratch);
+  assert.deepStrictEqual(listen.askOf(4242, env, NOW + 60000), { window: 'open', at: new Date(NOW).toISOString() });
+  // Ten minutes with nobody answering: the window is closed, never still asking.
+  assert.strictEqual(listen.askOf(4242, env, NOW + listen.ASK_WAIT_MS).window, 'closed');
+  // The other project this machine joined keeps its own, and says nothing of this one's.
+  assert.strictEqual(listen.askOf(77, env, NOW), undefined);
+  listen.markAsk(4242, 'no', env, NOW);
+  assert.strictEqual(listen.askOf(4242, env, NOW + 60 * 60000).window, 'no');
+  listen.markAsk(4242, null, env, NOW);
+  assert.strictEqual(listen.askOf(4242, env, NOW), undefined);
+});
+
+test('the window going up and its answer are both kept, and a Yes leaves it to the listener to say', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  const out = sink();
+  const of = (over) => ({ env, out, cwd: scratch, repo: 'maya/rooftop-garden', now: () => NOW, ...over });
+  assert.strictEqual(await listen.offerOn(of({ window: () => false })), false);
+  assert.deepStrictEqual(listen.askOf(4242, env, NOW), { window: 'no', at: new Date(NOW).toISOString() });
+  assert.strictEqual(await listen.offerOn(of({ window: () => true, register: () => true })), true);
+  assert.deepStrictEqual(listen.askOf(4242, env, NOW), { window: 'on', at: new Date(NOW).toISOString() });
+  // Not reported within the wait, it is no longer 'starting': the listener says itself, or nothing.
+  assert.strictEqual(listen.askOf(4242, env, NOW + listen.ASK_WAIT_MS), undefined);
+  assert.strictEqual(listen.readState(env).on, true);
+});
+
+test('the brief says where the question stands for the project it is about, and nothing when none was raised', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  assert.strictEqual(listen.briefAsk('maya/rooftop-garden', env, NOW), undefined);
+  assert.strictEqual('ask' in briefBody('Main: green', { now: new Date(NOW) }), false);
+  listen.markAsk(4242, 'open', env, NOW);
+  const said = listen.briefAsk('maya/rooftop-garden', env, NOW + 60000);
+  assert.deepStrictEqual(said, { window: 'open', at: new Date(NOW).toISOString() });
+  assert.deepStrictEqual(briefBody('Main: green', { now: new Date(NOW), ask: said }).ask, said);
+  // A project this machine holds no token for, and no project at all, say nothing.
+  assert.strictEqual(listen.briefAsk('maya/window-box', env, NOW), undefined);
+  assert.strictEqual(listen.briefAsk(undefined, env, NOW), undefined);
+});
+
+test('an ask heard on the brief puts this machine own question up, and no reply can ever answer it', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  const raised = [];
+  const raise = (entry) => { raised.push(entry.fullName); };
+  const heard = (reply) => listen.hearAsk({ env, cwd: scratch, repo: 'maya/rooftop-garden', reply, raise });
+  assert.strictEqual(await heard(undefined), false);
+  assert.strictEqual(await heard({ questions: [] }), false);
+  assert.deepStrictEqual(raised, []);
+  assert.strictEqual(await heard({ askListen: true }), true);
+  assert.deepStrictEqual(raised, ['maya/rooftop-garden']);
+  // A reply only ever asks: it cannot turn the listener on, whatever else it carries.
+  assert.strictEqual(await heard({ askListen: true, answer: 'yes', on: true }), true);
+  assert.strictEqual(listen.readState(env).on, false);
+  // Already carrying out requests for this project: there is nothing left to ask.
+  listen.writeState({ on: true, roots: { 4242: scratch }, can: ['deploy'] }, env);
+  assert.strictEqual(await heard({ askListen: true }), false);
+  assert.strictEqual(raised.length, 2);
+});
+
+test('a Yes starts the listener at once and the line names a command that works as printed (#2753)', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  const out = sink();
+  let started = 0;
+  assert.strictEqual(await listen.offerOn({ env, out, cwd: scratch, repo: 'maya/rooftop-garden', ask: async () => 'yes', register: () => true, start: () => { started += 1; return true; } }), true);
+  assert.strictEqual(started, 1);
+  assert.match(out.text, /It is starting now, and starts again whenever you sign in\./);
+  assert.doesNotMatch(out.text, /npx sipnship listen\n/);
+  // Until the listener's first report the dashboard reads "on, starting", never "is asking".
+  assert.strictEqual(listen.askOf(4242, env).window, 'on');
+});
+
+test('when it cannot be started the line gives the command that works on a machine with only the plugin (#2753)', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  const out = sink();
+  listen.turn(true, { env, out, cwd: scratch, repo: 'maya/rooftop-garden', register: () => true, start: () => false });
+  assert.ok(out.text.includes(`Start it now with: ${listen.startLine()}`));
+  assert.ok(listen.startLine().includes(process.execPath));
+});
+
 // #2862: the listener moves itself to a newer plugin release, never mid-request, and keeps listening when it cannot.
 const update = require('../listen-update');
 const release = (root, v) => {
