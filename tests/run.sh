@@ -8999,6 +8999,14 @@ eq "a request stands after its answer, until the builder cancels it" "212" "$(as
 eq "a new press after a cancel asks again" "212 217" "$(asked_cancelled "$pp_k
 2026-11-20T15:00:00Z${pp_t}sipnship[bot]${pp_t}Queue request: start-next #217 by maya" "212 217")"
 eq "plan.sh reads cancels and owed Start now requests" "1 2" "$(grep -c 'asked=$(asked_cancelled "$drive_comments"' "$root/scripts/drive/plan.sh") $(grep -c 'asked_now "$drive_comments"' "$root/scripts/drive/plan.sh")"
+# A Start this next for an issue outside the round the plan already proposed joins that very round, not only the
+# one after it (#2944): the comment is read fresh every look (asked_issues, asked_cancelled), leads the units
+# (rush_first) and takes a slot ahead of a bundle nobody asked for (apply_units), the same chain plan.sh runs.
+pn_units="unit${pp_t}3 4${pp_t}Water | Tint${pp_t}both change the beds${pp_t}src/beds/
+unit${pp_t}5${pp_t}Map${pp_t}${pp_t}src/map/"
+pn_comments=$(printf '2026-11-20T21:00:00Z\tmaya\tQueue request: start-next #5 by maya\n')
+pn_asked=$(asked_cancelled "$pn_comments" "$(asked_issues "$pn_comments")")
+eq "a Start next for an issue outside the round already proposed leads this same round" "dispatch 5${pp_t}Map" "$(apply_units "$(printf 'dispatch 1\ndispatch 2\nstop: x\n')" "$(rush_first "$pn_units" "$pn_asked")" 1 "" "" "$pn_asked" | sed -n 1p)"
 # What starts is what the tab shows: the latest proposed round's units are the dispatches, whatever a numbered proposal said.
 pa_dir=$(mktemp -d); mkdir -p "$pa_dir/bin"
 cat > "$pa_dir/bin/gh" <<'FAKE'
