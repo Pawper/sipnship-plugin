@@ -33,7 +33,7 @@ const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.jso
 function readState(env = process.env) {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
-    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, release: s.release, since: s.since, moveFailed: s.moveFailed };
+    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, release: s.release, since: s.since };
   } catch {
     return { on: false, roots: {}, can: [] };
   }
