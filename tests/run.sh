@@ -7783,6 +7783,42 @@ eq "a machine with no token starts nothing and says nothing" "0:" "$(printf '{"h
 rm -rf "$pw_home"
 
 # The service's side, that its reading then falls back to the timed drive's words, is packages/core/test/work-wake.test.ts.
+section 'wake-report-lib: which word started each round, and how long it ran (#2957)'
+. "$root/scripts/drive/wake-report-lib.sh"
+wr_nl="
+"
+wr_c1='2026-11-26T10:00:00Z	drive-bot	Round started: 1 agent at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[10],"areas":["x"]}],"held":[]} -->\n<!-- sipnship-started-by timed-drive -->'
+wr_c2='2026-11-26T11:30:00Z	drive-bot	Proposed next round: 1 agent.\n\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[11],"areas":["y"]}],"looked":"2026-11-26T11:30:00Z","held":[]} -->\n<!-- sipnship-started-by wake -->'
+wr_c3='2026-11-26T12:00:00Z	drive-bot	Round started: 1 agent at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[11],"areas":["y"]}],"held":[]} -->\n<!-- sipnship-started-by wake -->'
+wr_c4='2026-11-26T13:15:00Z	drive-bot	Round started: 1 agent at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[12],"areas":["z"]}],"held":[]} -->\n<!-- sipnship-started-by runner-wake -->'
+wr_c5='2026-11-26T09:00:00Z	drive-bot	Round started: 1 agent at work.'
+wr_fixture="$wr_c1$wr_nl$wr_c2$wr_nl$wr_c3$wr_nl$wr_c4"
+wr_now=$(date -u -d "2026-11-26T14:00:00Z" +%s)
+eq "a comment with no marker at all is skipped" "" "$(wake_report_rows "$wr_c5")"
+eq "each marked comment reads its word and whether its round started" "1795687200	2026-11-26T10:00:00Z	timed-drive	started
+1795692600	2026-11-26T11:30:00Z	wake	looked
+1795694400	2026-11-26T12:00:00Z	wake	started
+1795698900	2026-11-26T13:15:00Z	runner-wake	started" "$(wake_report_rows "$wr_fixture")"
+eq "the full report: each round's word, roughly how long it ran, totals, and the one count it cannot build yet" "4 event(s) carry the sipnship-started-by marker in this window:
+  2026-11-26T10:00:00Z  started  by: timed-drive  (ran 2h 0m, until wake started)
+  2026-11-26T11:30:00Z  looked  by: wake
+  2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
+  2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
+Totals (started / looked but nothing started):
+  timed-drive: 1 started, 0 looked
+  wake: 1 started, 1 looked
+  runner-wake: 1 started, 0 looked
+Plugin wake available but did not take the start: cannot be told from these records yet (nothing here records a connected machine that passed on a start)." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" 0 "$wr_now")"
+wr_since=$(date -u -d "2026-11-26T12:00:00Z" +%s)
+eq "--since drops events strictly before the cutoff, keeping the cutoff instant itself" "2 event(s) carry the sipnship-started-by marker in this window:
+  2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
+  2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
+Totals (started / looked but nothing started):
+  wake: 1 started, 0 looked
+  runner-wake: 1 started, 0 looked
+Plugin wake available but did not take the start: cannot be told from these records yet (nothing here records a connected machine that passed on a start)." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" "$wr_since" "$wr_now")"
+eq "nothing to report says so plainly, not a blank line dressed as an event" "0 events: no comment in this window carries the sipnship-started-by marker." "$(wake_report_lines "$(wake_report_rows "$wr_c5")" 0 "$wr_now")"
+
 section 'nothing connected'
 . "$root/tests/node-cases-lib.sh"
 node_cases "the plugin offline sends no heartbeat and ends once no session is seen" "$root/console/test/wake.test.js" 'nothing connected'

@@ -123,6 +123,7 @@ shell-5 the drive reads answers
 shell-5 a timed round runs on a model that fits it
 shell-5 a landing wakes the drive
 shell-5 a press wakes the drive on the builder machine
+shell-5 wake-report-lib: which word started each round, and how long it ran (#2957)
 shell-5 nothing connected
 shell-5 the drive checks it can make a worktree before it starts an agent (drive)
 shell-5 the worktrees and batch folders stay out of the Windows search index (drive)
