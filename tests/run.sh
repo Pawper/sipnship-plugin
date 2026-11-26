@@ -2390,7 +2390,7 @@ eq "and not again on the same head" "skip a runner went away mid-step and the jo
 eq "a failed test is not re-run for it" "rerun one retry of a failure on a new commit" "$(red_rerun "$(cat "$sl_fx/jobs-test-failed.tsv")" "$tr_none" aaa111 100 no)"
 qd_live=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
 eq "a round-mate going red starts a drain, so the green ones are released at once" "2" "$(printf '%s\n' "$qd_live" | grep -c "github.event.workflow_run.conclusion == 'failure' || (startsWith")"
-eq "the frequent schedule asks whether a drain is owed, and the steps after it follow the answer" "1 1 4" "$(printf '%s\n' "$qd_live" | grep -c 'cron: "3,13,23,33,43,53 \* \* \* \*"') $(printf '%s\n' "$qd_live" | grep -c 'run: sh scripts/ci/queue/due.sh') $(printf '%s\n' "$qd_live" | grep -c "steps.due.outputs.skip != 'yes'")"
+eq "the frequent schedule asks whether a drain is owed, and the steps after it follow the answer, the kept-machines step beside them" "1 1 3" "$(printf '%s\n' "$qd_live" | grep -c 'cron: "3,13,23,33,43,53 \* \* \* \*"') $(printf '%s\n' "$qd_live" | grep -c 'run: sh scripts/ci/queue/due.sh') $(printf '%s\n' "$qd_live" | grep -c "steps.due.outputs.skip != 'yes'")"
 
 section 'releases land in order (queue)'
 # One evening two release changes were open at once and landed out of order:
