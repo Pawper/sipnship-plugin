@@ -9039,6 +9039,18 @@ eq "plan.sh hands the round's own running units and titles to publish_proposal (
 # A start asked for by name reshapes the proposal before anything starts.
 pp_c=$(printf '2026-11-20T21:00:00Z\tmaya\tQueue request: start-now #233 by maya\n2026-11-20T21:01:00Z\tmaya\tQueue request: start-now #217 by maya\n2026-11-20T21:02:00Z\tsipnship[bot]\tQueue answer: start-now #217: started-now\n2026-11-20T21:03:00Z\tmallory\tQueue request: start-now #9 by maya\n')
 eq "a Start now on one issue still owed leads the plan; an answered one and one in another's name do not" "233" "$(asked_now "$pp_c")"
+# Several issues asked for after a Start round add up, each owed its own answer; an answer with its plain reason spends only its own (#3022).
+pp_m=$(printf '2026-11-26T20:47:00Z\tsipnship[bot]\tQueue request: start-round by maya\n2026-11-26T20:48:00Z\tsipnship[bot]\tQueue request: start-now #214 by maya\n2026-11-26T20:48:10Z\tsipnship[bot]\tQueue request: start-now #223 by maya\n2026-11-26T20:48:20Z\tsipnship[bot]\tQueue request: start-now #230 by maya\n')
+eq "three Start now presses for three issues are all led, in the order asked" "214 223 230" "$(asked_now "$pp_m")"
+eq "and all owed beside the round's own press" "start-round by maya
+start-now 214 by maya
+start-now 223 by maya
+start-now 230 by maya" "$(work_requests "$pp_m" 2026-11-26T00:00:00Z 2026-11-26T00:00:00Z)"
+eq "a not-started answer with its reason spends only that issue's request" "start-round by maya
+start-now 214 by maya
+start-now 230 by maya" "$(work_requests "$pp_m
+2026-11-26T21:00:00Z$(printf "	")sipnship[bot]$(printf "	")Queue answer: start-now #223: not-started: it shares the shed list with work in progress" 2026-11-26T00:00:00Z 2026-11-26T00:00:00Z)"
+eq "the skill says a Start now that cannot start answers with its reason in plain words" "1" "$(grep -c 'start-now #N: not-started: WORDS' "$root/skills/project-drive/SKILL.md")"
 eq "a rushed issue's unit comes first in the plan, so in the published round" "unit	217	Compost bins		src/compost/bins.ts" "$(rush_first "$pp_units" "$(asked_now "$(printf '2026-11-20T21:00:00Z\tmaya\tQueue request: start-now #217 by maya\n')")" | sed -n 1p)"
 pp_k=$(printf '2026-11-20T13:00:00Z\tsipnship[bot]\tQueue request: start-next #212 by maya\n2026-11-20T13:05:00Z\tsipnship[bot]\tQueue answer: start-next #212: started-next\n2026-11-20T14:00:00Z\tsipnship[bot]\tQueue request: start-next #217 by maya\n2026-11-20T14:10:00Z\tsipnship[bot]\tQueue answer: start-next #217: cancelled\n')
 eq "a request stands after its answer, until the builder cancels it" "212" "$(asked_cancelled "$pp_k" "$(asked_issues "$pp_k")")"

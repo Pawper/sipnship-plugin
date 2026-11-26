@@ -447,8 +447,11 @@ The goal lines and what each means:
   the units this tick already dispatched, start nothing new for it and answer `Queue answer: start-now #N:
   started-now` at once, since it already is. Otherwise, start the published round's unit that
   holds it (the plan has already led the round with it), at once, when it shares no area with a running unit or
-  an open pull request. Never answer it with a new proposal. Answer `Queue answer: start-now #N: started-now`, or, when it waits, say what for (the running
-  unit and area it shares) in that same answer.
+  an open pull request. Never answer it with a new proposal. Answer `Queue answer: start-now #N: started-now` once
+  its agent has claimed it; the dashboard says started only when the issue shows that claim. Each issue asked for is
+  its own request with its own answer: several add up, and none replaces another. When it cannot start this tick,
+  answer `Queue answer: start-now #N: not-started: WORDS`, WORDS the reason in plain words for the builder (it shares
+  the watering schedule with work in progress, no agent was free, it waits on another change), never an issue number.
 - **`start-now 0 by LOGIN`.** Dispatch every unit of the proposed round that shares no area with a pull request
   still landing, this tick; the rest wait for what they share. Answer it as below, or say what it waits on.
   The dashboard's round-wide button leaves `Queue request: start-now by LOGIN` with no
