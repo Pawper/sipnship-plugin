@@ -6310,6 +6310,18 @@ sr_text='2026-11-04T01:40:00Z	maya-drive	Proposal for Tuesday\n1. merge 51\n2. d
 '
 eq "a published round that repeats the numbered proposal keeps that proposal's numbers" "dispatch 223 240 Seed list
 approved by maya" "$(printf '%s' "$sr_text$sr_proposed" > "$sr_dir/comments"; printf '2026-11-04T02:00:00Z\tmaya\t3\n' >> "$sr_dir/comments"; sed -i 's/drive,drive:auto/drive/' "$sr_dir/bin/gh"; SR_DIR="$sr_dir" PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1)"
+# A press is about the work, not the proposal's comment (#2928): with Auto Drive off, the look the press wakes proposes the same work again, numbered and published, and still starts it.
+sr_again_num='2026-11-04T02:06:00Z	maya-drive	Proposal for Tuesday\n1. dispatch 226: Land now and Land next\n2. dispatch 223 240: Seed list\nstop: proposal ready for approval
+'
+sr_again=$(printf '%s' "$sr_proposed" | sed 's/T01:50:00Z/T02:07:00Z/')
+eq "the look a press wakes proposes the same work again and starts it in that look" "dispatch 226: Land now and Land next
+dispatch 223 240: Seed list
+approved by maya, with Start this round" "$(sr_run "$sr_proposed$sr_ask$sr_again_num$sr_again
+")"
+eq "a newer proposal holding none of the pressed work ends the press" "nothing: the latest proposal on issue 99 has no reply yet" "$(sr_run "$sr_proposed$sr_ask$(printf '%s' "$sr_again" | sed 's/\[{"issues":\[226\],"areas":\["queue"\]},{"issues":\[223,240\],"whyTogether":"both change the seed list","areas":\["seeds"\]}\]/[{"issues":[251],"areas":["compost"]}]/')
+")"
+eq "a plain reply does not carry over to a newer proposal" "nothing: the latest proposal on issue 99 has no reply yet" "$(sr_run "$sr_proposed$(printf '2026-11-04T02:05:00Z\tmaya\tall')
+$sr_again_num")"
 # Under Auto Drive the published next round restates the numbered proposal's dispatches (its lines name the issue with a colon); the drain stays approved.
 sed -i 's/\(99.t\)drive\(.t3\)/\1drive,drive:auto\2/' "$sr_dir/bin/gh"
 sr_drain='2026-11-04T03:00:00Z	maya-drive	Proposal for Tuesday\n\n1. drain 231: the running round'"'"'s change is green\n2. dispatch 226: Land now and Land next\n3. dispatch 223 240: Seed list\nstop: proposal ready for approval

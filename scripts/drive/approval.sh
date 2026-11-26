@@ -14,7 +14,8 @@
 # one REST call.
 #
 # "Start this round": a reply "Queue request: start-round by LOGIN" (the
-# dashboard's button) approves the latest proposal whole, at once.
+# dashboard's button) approves the latest proposal whole, at once. A newer
+# proposal that still holds some of the work pressed for carries it (#2928).
 #
 # One round, taking new units (#2122): a dispatch whose unit shares no area with a unit
 # running in the started round joins it at once (join-round-lib.sh). While the latest
@@ -117,6 +118,8 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" '
   }
   function shares(a, b,   n, x, i) { n = split(a, x, " "); for (i = 1; i <= n; i++) if (index(b, " " x[i] " ")) return 1; return 0 }
   function within(a, b,   n, x, i) { n = split(a, x, " "); if (n == 0) return 0; for (i = 1; i <= n; i++) if (!index(b, " " x[i] " ")) return 0; return 1 }
+  # A newer proposal ends the reply, except a Start press while the newer one still holds some of the work pressed for: the same round, looked at again (#2928).
+  function drop(n) { if (!(pressed != "" && by != "" && shares(n, pressed))) { reply = ""; by = ""; pressed = "" } }
   {
     body = $3
     gsub(/\\n/, "\n", body)
@@ -125,30 +128,30 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" '
       if (index(body, "\"status\":\"started\"")) {
         # The same round published as started again (a pull request number filled in) is a refresh, not a newer start: it spends no later proposal.
         refresh = (named in seenstart); seenstart[named] = 1
-        if (!refresh && proposal != "" && shares(named, pissues)) { proposal = ""; pissues = " "; reply = ""; by = "" }
+        if (!refresh && proposal != "" && shares(named, pissues)) { proposal = ""; pissues = " "; reply = ""; by = ""; pressed = "" }
         if (!refresh && mk && shares(named, mknamed)) { mk = 0; mkgoals = ""; mknamed = " " }
         next
       }
       # The latest proposed round on the Work tab: whatever is approved, its units are the dispatches, no other (#2101).
       mk = 1; mkgoals = goals; mknamed = named
       if (goals != "" && proposal != "" && !frommarker && !within(named, pissues)) {
-        proposal = merge_round(proposal, goals); pissues = named; at = $1; reply = ""; by = ""
+        proposal = merge_round(proposal, goals); pissues = named; at = $1; drop(named)
         next
       }
       if (goals != "" && !(proposal != "" && within(named, pissues))) {
         frommarker = 1
         proposal = "Proposal: the round published on the drive issue"; c = 0
         n = split(goals, g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") proposal = proposal "\n" (++c) ". " g[i]
-        pissues = named; at = $1; reply = ""; by = ""
+        pissues = named; at = $1; drop(named)
       }
       next
     }
-    if (body ~ /^Proposal/) { frommarker = 0; proposal = body; pissues = dispatched(body); at = $1; reply = ""; by = ""; next }
-    # The round-wide Start now (no issue number, with or without words) starts the round as Start this round does.
-    if (proposal != "" && $2 != me && body ~ /^Queue request: start-now( #0)? by /) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; next }
+    if (body ~ /^Proposal/) { frommarker = 0; proposal = body; pissues = dispatched(body); at = $1; drop(pissues); next }
+    # The round-wide Start now (no issue number, with or without words) starts the round as Start this round does; the work it was pressed for is kept.
+    if (proposal != "" && $2 != me && (body ~ /^Queue request: start-now( #0)? by / || body ~ /^Queue request: start-round( #0)? by /)) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = pissues; next }
     # The other requests and answers left here are not a reply to the proposal (work-requests.sh reads them).
     if (body ~ /^Queue (request: (start-next|start-now|hold-agent|send-agent|land-next|land-now|deploy-now) ?|answer: )/) next
-    if (proposal != "" && $2 != me) { first = body; sub(/\n.*/, "", first); reply = first; by = $2 }
+    if (proposal != "" && $2 != me) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = "" }
   }
   END {
     if (proposal == "") { print "noproposal"; exit }
