@@ -88,7 +88,6 @@ while [ $# -gt 0 ]; do
     --resume) mode=resume ;;
     --status) mode=status ;;
     --release) mode=release ;;
-    --keep) mode=keep ;;
     --serial) mode=serial ;;
     --drain) mode=drain ;;
     --drain-then-deploy) mode=drain; echo "There is no --deploy any more: the queue deploys from state after a landing (scripts/ci/deploy-gate.sh)." ;;
@@ -129,7 +128,7 @@ case "$mode" in
 esac
 
 prs=$(batch_order $prs)
-[ -n "$prs" ] || [ "$mode" = drain ] || [ "$mode" = keep ] || { echo "Usage: sh scripts/ci/merge-queue.sh [--batch | --serial | --drain] [--base BRANCH] PR..." >&2; exit 2; }
+[ -n "$prs" ] || [ "$mode" = drain ] || { echo "Usage: sh scripts/ci/merge-queue.sh [--batch | --serial | --drain] [--base BRANCH] PR..." >&2; exit 2; }
 count=$(printf '%s\n' "$prs" | wc -l | tr -d ' ')
 if [ -z "$mode" ]; then
   if [ "$count" -gt 2 ]; then
@@ -188,13 +187,6 @@ log_file=$flaky_dir/log
 lock_file=$flaky_dir/lock
 have_lock=no
 queue_step="starting"
-# --keep: only the kept machines follow the need now (#2906), run every ten minutes by the frequent schedule
-# when no drain is owed. A drain that is running does it itself each round, so this leaves it alone.
-if [ "$mode" = keep ]; then
-  if gh api "repos/{owner}/{repo}/git/ref/queue/lock" >/dev/null 2>&1; then echo "A drain is running; it keeps the machines itself."; exit 0; fi
-  runner_labels_keep; sh "$here/publish-state.sh" >/dev/null 2>&1 || true
-  exit 0
-fi
 # Drain: merge everything that is green, round after round, so nobody
 # writes their own loop. Each round reads every open pull request in one
 # call and lands every green one at once (as a batch whenever two or more are

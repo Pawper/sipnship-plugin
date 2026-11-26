@@ -216,7 +216,7 @@ jobs:
         run: |
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
-          sh scripts/ci/merge-queue.sh --keep
+          sh scripts/ci/queue/keep.sh
 
   drain-windows:
     if: ${{ (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion))))) }}
