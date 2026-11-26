@@ -147,6 +147,8 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" '
       next
     }
     if (body ~ /^Proposal/) { frommarker = 0; proposal = body; pissues = dispatched(body); at = $1; drop(pissues); next }
+    # The plugin wake record that it heard a press and did not take it (#3017) is no reply, so it never ends the press it records.
+    if (index(body, "sipnship-wake-passed {")) next
     # The round-wide Start now (no issue number, with or without words) starts the round as Start this round does; the work it was pressed for is kept.
     if (proposal != "" && $2 != me && (body ~ /^Queue request: start-now( #0)? by / || body ~ /^Queue request: start-round( #0)? by /)) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = pissues; next }
     # The other requests and answers left here are not a reply to the proposal (work-requests.sh reads them).

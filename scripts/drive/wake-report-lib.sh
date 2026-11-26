@@ -16,15 +16,34 @@
 # or carried no proposal marker at all. EPOCH is empty when the comment's
 # time cannot be read; the row is kept anyway, just unable to anchor a
 # duration.
+#
+# A comment carrying the sipnship-wake-passed marker instead (wake-lib.sh's
+# wake_passed_comment, #3013) is a start a connected plugin wake heard and
+# did not take: its row's STATUS is "passed", WORD the marker's "by", and a
+# fifth field says why in the marker's own word (runner-wake-busy,
+# check-failed, agent-not-started, other) and, after a space and "on ", the
+# machine's name when the marker carries one.
 wake_report_rows() {
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$(printf '\t')" read -r wr_iso wr_login wr_body; do
     [ -n "$wr_iso" ] || continue
-    printf '%s' "$wr_body" | grep -qF 'sipnship-started-by' || continue
-    wr_word=$(printf '%s' "$wr_body" | sed 's/.*sipnship-started-by //; s/ -->.*//')
-    wr_status=looked
-    printf '%s' "$wr_body" | grep -qF 'sipnship-proposal {"status":"started"' && wr_status=started
+    wr_detail=""
+    if printf '%s' "$wr_body" | grep -qF 'sipnship-wake-passed {'; then
+      wr_m=$(printf '%s' "$wr_body" | grep -o 'sipnship-wake-passed {[^}]*}' | tail -n 1)
+      wr_word=$(printf '%s' "$wr_m" | sed -n 's/.*"by":"\([^"]*\)".*/\1/p')
+      wr_why=$(printf '%s' "$wr_m" | sed -n 's/.*"why":"\([^"]*\)".*/\1/p')
+      wr_mach=$(printf '%s' "$wr_m" | sed -n 's/.*"machine":"\([^"]*\)".*/\1/p')
+      wr_status=passed; wr_detail=${wr_why:-other}
+      [ -n "$wr_mach" ] && wr_detail="$wr_detail on $wr_mach"
+      [ -n "$wr_word" ] || wr_word=wake
+    else
+      printf '%s' "$wr_body" | grep -qF 'sipnship-started-by' || continue
+      wr_word=$(printf '%s' "$wr_body" | sed 's/.*sipnship-started-by //; s/ -->.*//')
+      wr_status=looked
+      printf '%s' "$wr_body" | grep -qF 'sipnship-proposal {"status":"started"' && wr_status=started
+    fi
     wr_epoch=$(date -u -d "$wr_iso" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$wr_iso" +%s 2>/dev/null || true)
-    printf '%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status"
+    if [ -n "$wr_detail" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status" "$wr_detail"
+    else printf '%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status"; fi
   done
 }
 
@@ -37,10 +56,10 @@ wake_report_rows() {
 # Prints the whole report as plain text: one line per kept event, in order,
 # a started one followed by roughly how long it ran (to the next started
 # row, or "still running" against NOW_EPOCH, or that it cannot be told);
-# then totals by word, started and looked counted apart; then one line
-# always saying the one count this report cannot yet build from these
-# records (no case exists today of a plugin machine connected but not
-# taking a start, #2957).
+# a passed one followed by why and on which machine; then totals by word,
+# started, looked and passed counted apart; then the count of starts a
+# connected plugin wake heard and did not take, by reason (#3013), or that
+# none is recorded in this window.
 wake_report_lines() {
   printf '%s\n' "$1" | awk -F'\t' -v since="${2:-0}" -v now="${3:-0}" '
     function fmtdur(s,   h, m) {
@@ -53,15 +72,29 @@ wake_report_lines() {
     NF == 0 || $2 == "" { next }
     {
       if (since > 0 && $1 != "" && ($1 + 0) < since) next
-      n++; ep[n] = $1; iso[n] = $2; word[n] = $3; status[n] = $4
+      n++; ep[n] = $1; iso[n] = $2; word[n] = $3; status[n] = $4; detail[n] = $5
+    }
+    function because(d,   w, rest) {
+      w = d; rest = ""
+      if (index(d, " on ")) { w = substr(d, 1, index(d, " on ") - 1); rest = "," substr(d, index(d, " on ")) }
+      if (w == "runner-wake-busy") w = "the runner wake was already on it"
+      else if (w == "check-failed") w = "the check could not run there"
+      else if (w == "agent-not-started") w = "the coding agent could not be started there"
+      else w = "not taken there"
+      return w rest
     }
     END {
-      if (n == 0) { print "0 events: no comment in this window carries the sipnship-started-by marker."; exit }
-      print n " event(s) carry the sipnship-started-by marker in this window:"
+      if (n == 0) { print "0 events: no comment in this window carries the sipnship-started-by or sipnship-wake-passed marker."; exit }
+      print n " event(s) on record in this window:"
+      passes = 0
       for (i = 1; i <= n; i++) {
         line = "  " iso[i] "  " status[i] "  by: " word[i]
         tot[word[i], status[i]]++
         words[word[i]] = 1
+        if (status[i] == "passed") {
+          passes++; r = because(detail[i]); sub(/, on .*/, "", r); if (!(r in why)) order[++nr] = r; why[r]++
+          line = line "  (" because(detail[i]) ")"
+        }
         if (status[i] == "started") {
           nxt = ""; nxtword = ""
           for (j = i + 1; j <= n; j++) { if (status[j] == "started") { nxt = ep[j]; nxtword = word[j]; break } }
@@ -71,8 +104,10 @@ wake_report_lines() {
         }
         print line
       }
-      print "Totals (started / looked but nothing started):"
-      for (w in words) printf "  %s: %d started, %d looked\n", w, tot[w, "started"] + 0, tot[w, "looked"] + 0
-      print "Plugin wake available but did not take the start: cannot be told from these records yet (nothing here records a connected machine that passed on a start)."
+      print "Totals (started / looked but nothing started / heard a press and did not take it):"
+      for (w in words) printf "  %s: %d started, %d looked, %d passed\n", w, tot[w, "started"] + 0, tot[w, "looked"] + 0, tot[w, "passed"] + 0
+      if (passes == 0) { print "Plugin wake connected but did not take the start: none recorded in this window."; exit }
+      print "Plugin wake connected but did not take the start: " passes " time" (passes == 1 ? "" : "s") ", because:"
+      for (k = 1; k <= nr; k++) printf "  %s: %d\n", order[k], why[order[k]]
     }'
 }

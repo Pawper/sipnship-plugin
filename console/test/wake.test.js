@@ -114,11 +114,46 @@ test("with the project's own runner wake already on it, the look leaves it to th
   fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
   fs.writeFileSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'), 'name: Drive wake\n');
   const calls = [];
-  const run = async (cmd, args) => { calls.push(cmd); return { status: 0, stdout: cmd === 'gh' ? '1\n' : 'start: 1 goal\n' }; };
-  const r = await runTick({ root, plugin: '/plugin', run });
-  assert.deepStrictEqual(calls, ['gh']);
+  const run = async (cmd, args, o) => { calls.push([cmd, args, o]); return { status: 0, stdout: cmd === 'gh' ? '1\n' : 'Recorded on #90\n' }; };
+  const r = await runTick({ root, plugin: '/plugin', run, machine: "Maya's laptop" });
+  // The only script run is the one that records the pass on the drive issue (#3017): no check, no tick.
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['gh', 'sh']);
+  assert.deepStrictEqual(calls[1][1], [path.join('/plugin', 'scripts', 'drive', 'wake-passed.sh'), 'runner-wake-busy', "Maya's laptop"]);
+  assert.strictEqual(calls[1][2].env.SIPNSHIP_WAKE_KIND, 'wake');
+  assert.strictEqual(r.recorded, true);
   assert.strictEqual(r.model, false);
   assert.match(r.outcome, /own wake/);
+});
+
+test("with the runner wake on it and the record refused by GitHub, the look still leaves it to that run, with no model", async () => {
+  const root = home();
+  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'), 'name: Drive wake\n');
+  const calls = [];
+  const run = async (cmd) => { calls.push(cmd); return cmd === 'gh' ? { status: 0, stdout: '1\n' } : { status: 1, stdout: '' }; };
+  const r = await runTick({ root, plugin: '/plugin', run });
+  assert.deepStrictEqual(calls, ['gh', 'sh']);
+  assert.strictEqual(r.recorded, false);
+  assert.match(r.outcome, /own wake/);
+  assert.strictEqual(r.model, false);
+});
+
+test('the check a wake runs carries its kind, so the round it publishes is not counted as by hand (no model yet)', async () => {
+  const calls = [];
+  const run = async (cmd, args, o) => { calls.push(o); return { status: 0, stdout: 'nothing: the latest proposal on issue 90 has no reply yet\n' }; };
+  await runTick({ root: home(), plugin: '/plugin', run });
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].env.SIPNSHIP_WAKE_KIND, 'wake');
+});
+
+test('a coding agent that cannot be started is recorded as a start the wake did not take, with no model', async () => {
+  const calls = [];
+  const run = async (cmd, args) => { calls.push([cmd, args]); if (cmd === 'claude') return { status: -1, stdout: '' }; return { status: 0, stdout: args[0].endsWith('wake-check.sh') ? 'start: 1 goal\n' : '' }; };
+  const r = await runTick({ root: home(), plugin: '/plugin', run, machine: "Maya's laptop" });
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['sh', 'claude', 'sh']);
+  assert.deepStrictEqual(calls[2][1].slice(1), ['agent-not-started', "Maya's laptop"]);
+  assert.strictEqual(r.failed, true);
+  assert.strictEqual(r.model, false);
 });
 
 test('the lock keeps a second process out while a live look holds it, and takes over a stale one', () => {

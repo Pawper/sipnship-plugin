@@ -2,7 +2,9 @@
 # Reports which word started each round on the drive issue, and roughly
 # how long it ran, from the sipnship-started-by and sipnship-proposal
 # markers publish-round.sh writes on every comment it posts (#2984,
-# #2957). The pure parsing lives in wake-report-lib.sh (wake_report_rows,
+# #2957), and each start a connected plugin wake heard and did not take,
+# with why, from the sipnship-wake-passed marker wake-passed.sh leaves
+# (#3013). The pure parsing lives in wake-report-lib.sh (wake_report_rows,
 # wake_report_lines), tested against a fixture by tests/run.sh, not the
 # live issue; this script only reads the drive issue over REST and prints
 # what the lib returns.
