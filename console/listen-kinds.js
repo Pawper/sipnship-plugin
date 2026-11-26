@@ -200,7 +200,18 @@ async function restartRunners(ctx) {
   return { outcome: r.status === 0 ? 'done' : 'failed', facts: {} };
 }
 
+// The listener tries its move to the newer release beside it again at once, instead of waiting for its next quiet moment.
+// The loop that holds this context ends the old copy after the answer is sent. When it cannot, the answer says why in one of two fixed words.
+async function restartListener(ctx) {
+  await ctx.step('running');
+  if (typeof ctx.moveListener !== 'function') return { outcome: 'failed', facts: {} };
+  const mv = ctx.moveListener();
+  if (mv && mv.moved) return { outcome: 'done', facts: {} };
+  return { outcome: 'failed', facts: { why: mv && mv.failed ? 'not-started' : 'nothing-newer' } };
+}
+
 const KIND_RUNNERS = {
+  'restart-listener': (c) => restartListener(c),
   'land-here': (c) => landHere(c),
   'deploy-here': (c) => deployHere(c),
   'restart-runners': (c) => restartRunners(c),

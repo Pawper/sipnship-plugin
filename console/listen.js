@@ -33,7 +33,7 @@ const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.jso
 function readState(env = process.env) {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
-    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, asks: s.asks && typeof s.asks === 'object' ? s.asks : {}, release: s.release, since: s.since };
+    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, asks: s.asks && typeof s.asks === 'object' ? s.asks : {}, release: s.release, since: s.since, behindSince: s.behindSince };
   } catch {
     return { on: false, roots: {}, can: [], asks: {} };
   }
@@ -93,7 +93,17 @@ function briefListener(env = process.env, now = Date.now()) {
   const s = readState(env);
   const t = Date.parse(s.aliveAt || '');
   if (!s.on || Number.isNaN(t) || now - t >= ALIVE_MS || !s.release) return undefined;
-  return s.since ? { release: s.release, since: s.since } : { release: s.release };
+  const out = s.since ? { release: s.release, since: s.since } : { release: s.release };
+  // When it first could not move to the newer release installed beside it: the dashboard offers a restart once this has lasted long enough.
+  if (s.behindSince) out.behindSince = s.behindSince;
+  return out;
+}
+
+// Remember when this listener first found a newer release it could not move to, and forget it once there is none.
+function markBehind(env, behind, now = Date.now()) {
+  const s = readState(env);
+  if (behind && !s.behindSince) writeState({ ...s, behindSince: new Date(now).toISOString() }, env);
+  else if (!behind && s.behindSince) { const { behindSince, ...rest } = s; writeState(rest, env); }
 }
 
 const exec = (cmd, args, { cwd, timeoutMs = 60000 } = {}) => {
@@ -177,10 +187,18 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
       memo.set(full, { at: Date.now(), f });
       return f;
     },
-    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, exec, elevated, step, sleep, now: Date.now, home: tokens.home(env) }),
+    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, exec, elevated, step, sleep, now: Date.now, home: tokens.home(env), moveListener: moveNow }),
     ...io,
   };
   let down = false;
+  // A restart the builder asked for tries the move at once; the listener then ends after its answer is sent (spec 012).
+  let movedTo;
+  const moveNow = () => {
+    const mv = update.move({ env });
+    if (mv.moved) movedTo = mv.moved;
+    markBehind(env, !!mv.failed);
+    return mv;
+  };
   for (;;) {
     const s = readState(env);
     if (!s.on) { say('The listener was turned off, so it stopped.'); return 0; }
@@ -196,10 +214,12 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
     if (reachedAny) writeState({ ...readState(env), can, aliveAt: new Date().toISOString() }, env);
     // The listener the builder said Yes to also holds the wake for every project it serves, with no session open (#2791).
     if (reachedAny && !once && !io.noWake) { try { require('./wake').startAll({ env, out }); } catch { /* the next poll tries again */ } }
+    if (movedTo) { say(`A newer plugin release, ${movedTo}, is installed: moving to it. Nothing you said Yes to is asked again.`); return 0; }
     if (once) return 0;
     // The quiet moment, after every repository's approved requests are done: a newer plugin release beside this copy takes over (#2862).
     if (!io.noUpdate) {
       const mv = update.move({ env });
+      markBehind(env, !!mv.failed);
       if (mv.moved) { say(`A newer plugin release, ${mv.moved}, is installed: moving to it. Nothing you said Yes to is asked again.`); return 0; }
       if (mv.failed && mv.failed !== stuck) { stuck = mv.failed; say(`Could not move to the newer release: ${mv.failed}.`); }
     }

@@ -8,9 +8,9 @@
 
 const { RULES } = require('./permissions');
 
-const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'land-here', 'deploy-here', 'restart-runners', 'record-antivirus'];
+const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus'];
 // The kinds that go around GitHub's runs (spec 012, "When GitHub is not starting runs"): offered only by a listener that carries them out.
-const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners'];
+const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners', 'restart-listener'];
 // Kinds that end in Windows' own administrator prompt, and the kinds that only change a Windows machine.
 const ELEVATED = ['add-runner', 'remove-runner', 'scan-skip', 'scan-again', 'record-antivirus'];
 const WINDOWS_ONLY = ELEVATED;
@@ -100,6 +100,8 @@ function stepFacts(kind, f) {
     const ids = t('folders').split(',').filter((i) => SCAN_FOLDERS.includes(i));
     if (ids.length) out.folders = ids.join(',');
   }
+  // Why a listener could not move to the newer release: one of two fixed words, never text from the machine.
+  if (kind === 'restart-listener' && ['nothing-newer', 'not-started'].includes(t('why'))) out.why = t('why');
   if (kind === 'record-antivirus' && /^[1-9]\d{0,2}$/.test(t('seconds'))) out.seconds = t('seconds');
   if (kind === 'record-antivirus' && /^\d{1,3}$/.test(t('share'))) out.share = t('share');
   if (kind === 'record-antivirus' && /^[1-9]\d{0,3}$/.test(t('programs'))) out.programs = t('programs');
