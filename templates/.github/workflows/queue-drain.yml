@@ -149,7 +149,7 @@ jobs:
       # workflow's own token.
       - name: Sign in as the queue
         id: app
-        if: steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'
+        if: steps.recent.outputs.skip != 'yes'
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
@@ -201,6 +201,22 @@ jobs:
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
           sh scripts/ci/merge-queue.sh --drain
+      # When no drain is owed, the machines kept for landing still follow the
+      # need, at this schedule's ten-minute pace: all but one go back to pull
+      # requests' checks while nothing waits green and no batch runs, and a
+      # kept machine free for ten minutes takes a waiting job (#2906).
+      - name: Let the kept machines follow the need
+        if: steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip == 'yes'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_MERGE_TOKEN: ${{ steps.app.outputs.token }}
+          QUEUE_OWN_TOKEN: ${{ steps.app.outputs.token == '' && 'yes' || 'no' }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git config user.name "merge-queue"
+          git config user.email "merge-queue@users.noreply.github.com"
+          sh scripts/ci/merge-queue.sh --keep
 
   drain-windows:
     if: ${{ (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion))))) }}

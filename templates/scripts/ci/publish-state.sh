@@ -215,7 +215,9 @@ say=$(say_with_kept "$say" "$(head -n 1 "$flaky_dir/runner-kept" 2>/dev/null | t
 # A line the queue left for the Queue tab (queue_notice in queue/lock.sh: a takeover, a serial landing as a batch) leads for fifteen minutes.
 nt=$(awk -F'\t' -v now="$now_epoch" 'NF >= 2 && now - $1 < 900 { l = $2 } END { print l }' "$flaky_dir/notice.tsv" 2>/dev/null); [ -z "$nt" ] || say="$nt $say"
 now_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-json=$(publish_json "$open_tsv" "$batch_tsv" "$building" "$clashes_tsv" "$landed_tsv" "$runners_tsv" "$attention_tsv" "$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$main_sha" "$main_state" "$main_checked" "$main_waiting" "$main_failing" "$main_why")" "$deploy_line" "$mode" "$paused_until" "$checking" "$say" "$now_iso" "$rush_tsv" "$waits_tsv")
+# The free kept machines and since when (runs.sh, runner_labels_keep), for the Machines list.
+PJ_KEPT=$(tr -d '\r' < "$flaky_dir/kept.machines" 2>/dev/null); export PJ_KEPT
+json=$(publish_json"$open_tsv" "$batch_tsv" "$building" "$clashes_tsv" "$landed_tsv" "$runners_tsv" "$attention_tsv" "$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$main_sha" "$main_state" "$main_checked" "$main_waiting" "$main_failing" "$main_why")" "$deploy_line" "$mode" "$paused_until" "$checking" "$say" "$now_iso" "$rush_tsv" "$waits_tsv")
 json=$(hold_json_add "$json" "$(hold_json "$open_tsv" "$hold_tsv")")
 
 # 5. Only a change worth a write: the time stamp and the two numbers that

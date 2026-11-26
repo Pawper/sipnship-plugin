@@ -236,6 +236,52 @@ green_waiting() {
     END { print c + 0 }'
 }
 
+# --- Kept machines follow the need (#2906; decided at each keep tick in
+# queue/runs.sh: every drain round, and every ten minutes when no drain is owed) ---
+
+# kept_idle_update RUNNERS PREV NOW: the kept machines that are free, one
+# "id<TAB>name<TAB>since" a line. RUNNERS is "id<TAB>name<TAB>status<TAB>labels<TAB>busy";
+# a kept machine is an online one without the pr label. PREV is this output
+# as the last tick left it: a machine already free keeps its since, a newly
+# free one is since NOW, a busy, offline or no longer kept one is dropped.
+kept_idle_update() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lab="$KEEP_LABEL" -v prev="$2" -v now="$3" '
+    BEGIN { n = split(prev, rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], f, "\t"); if (f[1] != "") was[f[1]] = f[3] } }
+    NF >= 3 && $1 != "" && $3 == "online" && $5 != "true" && index("," $4 ",", "," lab ",") == 0 { printf "%s\t%s\t%s\n", $1, $2, ($1 in was) ? was[$1] : now }'
+}
+
+# kept_idle_marked RUNNERS IDLE NOW [SECONDS]: RUNNERS with a sixth field
+# "release" on each kept machine that has been free SECONDS (default ten
+# minutes) or more, per IDLE (kept_idle_update's lines); the plan gives those
+# places up first. Other lines keep their five fields and an empty sixth.
+kept_idle_marked() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v idle="$2" -v now="$3" -v secs="${4:-600}" '
+    BEGIN { n = split(idle, rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], f, "\t"); if (f[1] != "" && now - f[3] >= secs) over[f[1]] = 1 } }
+    NF >= 3 && $1 != "" { printf "%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, $5, ($1 in over) ? "release" : "" }'
+}
+
+# kept_idle_over IDLE NOW [SECONDS]: how many kept machines have been free
+# SECONDS (default ten minutes) or more.
+kept_idle_over() {
+  printf '%s\n' "$1" | awk -F'\t' -v now="$2" -v secs="${3:-600}" 'NF >= 3 && $1 != "" && now - $3 >= secs { c++ } END { print c + 0 }'
+}
+
+# keep_after_idle WANT RELEASED WAITING LANDING: how many to keep once the
+# machines free for ten minutes go back to the pull requests whose jobs
+# wait (WAITING queued runs of CI). Only while no batch is in its checks
+# (LANDING 0) and something waits; never fewer than one while any is kept.
+keep_after_idle() {
+  awk -v w="${1:-0}" -v r="${2:-0}" -v q="${3:-0}" -v l="${4:-0}" 'BEGIN { k = w
+    if (l + 0 == 0 && q + 0 > 0 && r + 0 > 0) { k = w - r; if (k < 1) k = (w >= 1) ? 1 : 0 }
+    print k }'
+}
+
+# kept_machines_tsv IDLE: the rows for the Machines list, one
+# "name<TAB>since (UTC)<TAB>Kept for landing" a line, from kept_idle_update's.
+kept_machines_tsv() {
+  printf '%s\n' "$1" | awk -F'\t' 'NF >= 3 && $1 != "" { printf "%s\t%s\tKept for landing\n", $2, $3 }'
+}
+
 # kept_say KEPT: the Queue's line about the machines kept for landing.
 kept_say() {
   case "$1" in 0|"") return 0 ;; 1) echo "1 machine kept for landing" ;; *) echo "$1 machines kept for landing" ;; esac
@@ -248,13 +294,14 @@ kept_say() {
 # (comma-joined). The kept ones are the online runners already without the
 # label, the oldest by id first, then the oldest online ones, so a role
 # moves only when its runner goes offline. With fewer than two online,
-# none is kept: all carry it.
+# none is kept: all carry it. A kept runner whose sixth field says "release"
+# (idle ten minutes, kept_idle_marked) is the first to give its place up.
 runner_label_plan() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lab="$KEEP_LABEL" -v want="${2:-1}" '
-    NF >= 3 && $1 != "" { n++; id[n] = $1 + 0; nm[n] = $2; on[n] = ($3 == "online"); has[n] = (index("," $4 ",", "," lab ",") > 0) ? 1 : 0; if (on[n]) online++ }
+    NF >= 3 && $1 != "" { n++; id[n] = $1 + 0; nm[n] = $2; on[n] = ($3 == "online"); has[n] = (index("," $4 ",", "," lab ",") > 0) ? 1 : 0; rel[n] = ($6 == "release") ? 1 : 0; if (on[n]) online++ }
     END { if (online < 2) want = 0; if (want > online - 1) want = online - 1
       for (i = 1; i <= n; i++) if (on[i]) { r = 1
-        for (j = 1; j <= n; j++) if (on[j] && j != i && (has[j] < has[i] || (has[j] == has[i] && id[j] < id[i]))) r++
+        for (j = 1; j <= n; j++) if (on[j] && j != i && (has[j] < has[i] || (has[j] == has[i] && (rel[j] < rel[i] || (rel[j] == rel[i] && id[j] < id[i]))))) r++
         rank[i] = r }
       for (i = 1; i <= n; i++) {
         if (on[i] && rank[i] <= want) { if (has[i]) printf "remove\t%s\t%s\n", id[i], nm[i] }

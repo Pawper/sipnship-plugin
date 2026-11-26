@@ -209,6 +209,10 @@ publish_json() {
       "$(printf '%s\n' "$pj_rush" | awk -F'\t' '$1 == "paused" { printf "%s{\"number\":%s,\"say\":\"Paused for a rush change\",\"role\":\"muted\",\"badge\":\"agent\"}", c, $2; c = "," }')" \
       "$(printf '%s\n' "$pj_rush" | awk -F'\t' '$1 == "machine"' | while IFS="$(printf '\t')" read -r _ mn ms msay; do printf '{"name":%s,"state":%s,"say":%s},' "$(json_str "$mn")" "$(json_str "$ms")" "$( [ -n "$msay" ] && json_str "$msay" || printf null)"; done | sed 's/,$//')"
   else printf '"rush":null,'; fi
+  # Kept machines that are free (PJ_KEPT: "name<TAB>since epoch<TAB>words" a line, from the queue's keep tick, #2906):
+  # the Machines list says "Kept for landing" and since when, so a builder sees why a machine is free while builds wait.
+  printf '"keptMachines":[%s],' "$(printf '%s\n' "${PJ_KEPT:-}" | awk -F'\t' 'NF >= 3 && $1 != "" && $2 ~ /^[0-9]+$/' | while IFS="$(printf '\t')" read -r kn ks kw; do
+    printf '{"name":%s,"state":"kept","since":"%s","say":%s},' "$(json_str "$kn")" "$(date -u -d "@$ks" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$ks" +%Y-%m-%dT%H:%M:%SZ)" "$(json_str "$kw")"; done | sed 's/,$//')"
   printf '"deploy":%s}\n' "$( [ -n "$pj_deploy" ] && json_str "$pj_deploy" || printf null)"
 }
 
