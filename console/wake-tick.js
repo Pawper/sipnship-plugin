@@ -104,6 +104,48 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
 }
 
 /**
+ * What this computer's GitHub sign-in has used of the hour so far, from GitHub's own rate_limit reading, which
+ * counts against neither budget: GraphQL points and REST calls, each with when its hour resets. None when gh
+ * cannot say.
+ */
+async function budgetUsed(root, run = exec) {
+  const jq = '[.resources.graphql.used, .resources.graphql.reset, .resources.core.used, .resources.core.reset] | @tsv';
+  const r = await run('gh', ['api', 'rate_limit', '--jq', jq], { cwd: root, timeoutMs: 20000 });
+  if (!r || r.status !== 0) return undefined;
+  const [graphql, graphqlReset, rest, restReset] = String(r.stdout).trim().split(/\s+/).map(Number);
+  return [graphql, graphqlReset, rest, restReset].every(Number.isFinite) ? { graphql, graphqlReset, rest, restReset } : undefined;
+}
+
+/** What was spent between two readings; a budget whose hour reset between them is left out, never guessed. */
+function spentBetween(before, after) {
+  if (!before || !after) return undefined;
+  const out = {};
+  if (before.graphqlReset === after.graphqlReset) out.graphql = Math.max(0, after.graphql - before.graphql);
+  if (before.restReset === after.restReset) out.rest = Math.max(0, after.rest - before.rest);
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * One look, with what it spent of GitHub's hourly budgets measured (#2949): the budget read just before and just
+ * after, so a look that runs the drive and fails partway is known by its real cost, not a bound. The reading is
+ * the sign-in's, so anything else using it in the same minutes counts too; on a computer where only the drive uses
+ * GitHub, it is the look's own. `github` is absent when either reading could not be had.
+ */
+async function measuredTick(opts, budget = (root) => budgetUsed(root, opts.run || exec)) {
+  const before = await budget(opts.root).catch(() => undefined);
+  const result = await runTick(opts);
+  const github = spentBetween(before, await budget(opts.root).catch(() => undefined));
+  return github ? { ...result, github } : result;
+}
+
+/** The log's words for what a look spent, or nothing when it was not measured. */
+const spentWords = (g) => {
+  if (!g) return '';
+  const parts = [...(g.graphql !== undefined ? [`${g.graphql} GraphQL ${g.graphql === 1 ? 'point' : 'points'}`] : []), ...(g.rest !== undefined ? [`${g.rest} REST ${g.rest === 1 ? 'call' : 'calls'}`] : [])];
+  return `; GitHub spent: ${parts.join(', ')}`;
+};
+
+/**
  * The one-at-a-time rule. `tick()` runs one look (async, resolving to its result); `report(fact)` tells the
  * service; `lockPath` is the project's lock. wake() is called for each wake heard.
  */
@@ -147,4 +189,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { ticker, runTick, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { ticker, runTick, measuredTick, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };

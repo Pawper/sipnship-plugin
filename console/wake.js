@@ -22,7 +22,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
-const { ticker, runTick } = require('./wake-tick');
+const { ticker, measuredTick, spentWords } = require('./wake-tick');
 
 const BEAT_MS = 30000;
 /** How long after the last sign of a session the connection is kept: a little over the timed drive's twenty minutes. */
@@ -198,7 +198,7 @@ function launchRun({ env, repoId, root }) {
  */
 function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {}, update = require('./listen-update') } = {}) {
   const note = (line) => writeLog(env, `[${repoId}] ${line}`, now());
-  const logTick = (r) => { note(`look ended: ${r && r.outcome ? r.outcome : 'no word'}`); log(r); };
+  const logTick = (r) => { note(`look ended: ${r && r.outcome ? r.outcome : 'no word'}${spentWords(r && r.github)}`); log(r); };
   const entry = tokens.find(String(repoId), env);
   if (!entry || typeof Socket !== 'function') return Promise.resolve('none');
   ensureDir(env);
@@ -214,7 +214,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let finish;
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
-  const looks = ticker({ tick: tick || ((kind) => runTick({ root, plugin, env, look: kind === 'look' })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look' })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
 
   const end = (why) => {
     if (ended) return;
