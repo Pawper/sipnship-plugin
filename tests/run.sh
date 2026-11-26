@@ -3724,6 +3724,27 @@ if [ -f "$root/../scripts/ci/known-hashes-check.sh" ]; then
   eq "and says which template, and the command as bump.sh runs it" "1 1" "$(printf '%s\n' "$kc_stale" | grep -c "water.sh") $(printf '%s\n' "$kc_stale" | grep -c "cat plugin/templates/KNOWN.txt.new > plugin/templates/KNOWN.txt")"
   eq "a template changed with KNOWN.txt refreshed passes" "rc=0" "$(kc_run fresh | tail -n 1)"
   eq "a change touching no template passes without a word" "Quick checks passed:" "$(kc_run quiet | head -n 1 | cut -c1-20)"
+  # A branch and main each change the rooftop-garden app's watering script,
+  # each with its list refreshed; main merges into the branch cleanly. The
+  # merged file is in neither list, and that clean merge passes; a hand edit
+  # made in the merge or after it still fails. (Main's version is listed
+  # first, so the two lists never touch the same lines and merge cleanly.)
+  (
+    cd "$kc" && git checkout -q main
+    kc_kn() { sh plugin/scripts/sync/known-hashes.sh "$1" > .scratch-known && cp .scratch-known plugin/templates/KNOWN.txt && rm .scratch-known; }
+    kc_noon='echo water the tomatoes at six\necho mulch the beds\necho check the hoses at noon\n'
+    printf "$kc_noon" > plugin/templates/water.sh && kc_kn HEAD..HEAD && git commit -qam "noon listed"
+    printf 'echo water the tomatoes at six\necho mulch the beds\necho check the hoses\n' > plugin/templates/water.sh && kc_kn HEAD..HEAD && git commit -qam "three lines"
+    git checkout -q -b mine && sed -i 's/at six/at seven/' plugin/templates/water.sh && kc_kn main..HEAD && git commit -qam seven
+    git checkout -q main && printf "$kc_noon" > plugin/templates/water.sh && git commit -qam noon
+    git checkout -q -b merged mine && git merge -q --no-edit main
+    git checkout -q -b edited && sed -i 's/mulch/weed/' plugin/templates/water.sh && git commit -qam weed
+    git checkout -q -b evil mine && git merge -q --no-commit main && sed -i 's/mulch/weed/' plugin/templates/water.sh && git commit -qam "merge and weed"
+  ) >/dev/null 2>&1
+  eq "the merge with main is clean and its file is in neither list" "1 0" "$(git -C "$kc" rev-list --merges main..merged | grep -c .) $(git -C "$kc" show merged:plugin/templates/KNOWN.txt | grep -c "^water.sh $(norm_hash "$(git -C "$kc" show merged:plugin/templates/water.sh)")\$")"
+  eq "a clean merge with main of two listed versions passes" "rc=0" "$(kc_run merged | tail -n 1)"
+  eq "a hand edit after that merge still fails, naming the template" "1 rc=1" "$(kc_run edited | grep -c 'water.sh$') $(kc_run edited | tail -n 1)"
+  eq "a hand edit made inside the merge still fails, naming the template" "1 rc=1" "$(kc_run evil | grep -c 'water.sh$') $(kc_run evil | tail -n 1)"
   rm -rf "$kc"
 fi
 
@@ -3767,6 +3788,28 @@ git -C "$kr" merge -q --no-ff --no-edit water
 known_refresh "$kr" "$kr_before" >/dev/null
 eq "both versions in the range are known" "2" "$(grep -c -e "^a/x.sh $(norm_hash 'water the tomatoes at six')\$" -e "^a/x.sh $(norm_hash 'water the tomatoes at seven')\$" "$kr/plugin/templates/KNOWN.txt")"
 eq "two changes in the range match the full rebuild" "same" "$( (cd "$kr" && sh plugin/scripts/sync/known-hashes.sh --all) | cmp -s - "$kr/plugin/templates/KNOWN.txt" && echo same)"
+# Before a change lands alone, the queue adds the version main would hold
+# when the list lacks it: a branch and main each changed the watering
+# script, and git joins them cleanly. Behind main, it pushes one merge
+# commit; current with main, one plain commit; a whole list, nothing.
+kh_o=$(mktemp -d); git init -q --bare "$kh_o"; git -C "$kr" remote add origin "$kh_o"
+kh_kn() { (cd "$kr" && sh plugin/scripts/sync/known-hashes.sh "$1") > "$kr/.kn" && cp "$kr/.kn" "$kr/plugin/templates/KNOWN.txt" && rm -f "$kr/.kn"; }
+kh_noon='water at six\nmulch the beds\ncheck the hoses at noon\n'
+git -C "$kr" checkout -q -b kh-main batch; printf "$kh_noon" > "$kr/plugin/templates/a/x.sh"; kh_kn HEAD..HEAD; git -C "$kr" commit -q -am "noon listed"
+printf 'water at six\nmulch the beds\ncheck the hoses\n' > "$kr/plugin/templates/a/x.sh"; kh_kn HEAD..HEAD; git -C "$kr" commit -q -am three
+git -C "$kr" checkout -q -b kh-mine; sed -i 's/six/seven/' "$kr/plugin/templates/a/x.sh"; kh_kn kh-main..HEAD; git -C "$kr" commit -q -am seven
+git -C "$kr" checkout -q kh-main; printf "$kh_noon" > "$kr/plugin/templates/a/x.sh"; git -C "$kr" commit -q -am noon
+git -C "$kr" push -q origin kh-mine kh-main
+kh_joined=$(norm_hash "$(printf 'water at seven\nmulch the beds\ncheck the hoses at noon')")
+kh_out=$(cd "$kr" && known_heal kh-mine kh-main kh-mine)
+eq "behind main, the queue says it added the joined version" "1" "$(printf '%s\n' "$kh_out" | grep -c 'lacked the version main would hold of a/x.sh; the queue added it on the branch')"
+eq "and pushed a merge with main whose list holds it" "2 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-mine | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-mine:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
+eq "with the merged file, never a hand-made one" "$kh_joined" "$(norm_hash "$(git -C "$kh_o" show kh-mine:plugin/templates/a/x.sh)")"
+git -C "$kr" checkout -q -b kh-cur kh-mine; git -C "$kr" merge -q --no-edit kh-main; git -C "$kr" push -q origin kh-cur
+kh_out=$(cd "$kr" && known_heal kh-cur kh-main kh-cur)
+eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-cur | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-cur:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
+eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
+eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
 
 # Release bump: one script sets the version everywhere
 rb_pv=$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json")

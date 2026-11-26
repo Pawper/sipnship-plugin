@@ -732,6 +732,7 @@ scripts/ci/queue/rules-batch.sh a31d3fe468610454c7b888568b5d54e9db65575f
 scripts/ci/queue/rules-checkout.sh 42919dbc967de9f203ab7d925d9ed0d18bda86f0
 scripts/ci/queue/rules-checkout.sh 87f65d8cda06e63d753c5cf15f3006be606b1dbd
 scripts/ci/queue/rules-checkout.sh bac9a722f601aa2d41909a50e5f588fd7118237f
+scripts/ci/queue/rules-checkout.sh e5169368a231123bdfc82a06f014437557e4ed6a
 scripts/ci/queue/rules-checkout.sh ec0d3af86c16d373f8c032ef06b16f1ee2918910
 scripts/ci/queue/rules-deploy.sh 6cab6ff9d7e012a932a6b84887ecfec624e4e9c5
 scripts/ci/queue/rules-deploy.sh 6d577237872904ae992d5721022530773731c972
@@ -805,6 +806,7 @@ scripts/ci/queue/serial.sh 0bd0cbef1d18b39eb1f103b98af3dc113a0ed45e
 scripts/ci/queue/serial.sh 309361e6465f70ac565635eaf5b2be2b5c985bd3
 scripts/ci/queue/serial.sh 3f5bddf79f407d7f1e787b02eea0cefa0737b8ed
 scripts/ci/queue/serial.sh 4b1d23eed1c907582150b9fb9497cd6629198a4b
+scripts/ci/queue/serial.sh 5fa6a88b3a550b2fb9d6a3cdc5bea5255ce74bf6
 scripts/ci/queue/serial.sh 7b10792845014f6ea61f6876264457920e292089
 scripts/ci/queue/serial.sh 87e72347dacfdab43be8481dc44f096c09b895dc
 scripts/ci/queue/serial.sh 8f245d0706dc77dddc66873fca3b1f0f5e145dc0

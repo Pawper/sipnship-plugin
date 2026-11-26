@@ -198,3 +198,39 @@ known_refresh() {
   git -C "$kr_dir" commit -q -m "Refresh the known template hashes" >/dev/null 2>&1 || return 0
   echo "refreshed the known template hashes ($kr_n template(s) changed in the merge)"
 }
+
+# known_heal HEAD BASE BRANCH: before a change lands alone, the version
+# each template will have on BASE once HEAD merges (git's merge of the two,
+# HEAD itself when it is current) is checked against that tree's
+# known-hashes list. One missing, as after a clean merge of two changes to
+# one template, is added by the queue in one commit on BRANCH (a merge with
+# BASE when HEAD is behind it), pushed without force, so no change waits on
+# a hand fix and main never holds a template its list lacks. Prints one line
+# when it pushed or could not, nothing when the list is whole or the
+# checkout has no list. Run from the queue's checkout; needs no worktree.
+known_heal() {
+  kh_tree=$(gitb merge-tree --write-tree "$2" "$1" 2>/dev/null) || return 0
+  kh_tree=$(printf '%s\n' "$kh_tree" | head -n 1)
+  gitb cat-file -e "$kh_tree:plugin/templates/KNOWN.txt" 2>/dev/null || return 0
+  kh_list=$(gitb cat-file blob "$kh_tree:plugin/templates/KNOWN.txt" | tr -d '\r'); kh_add=""; kh_names=""
+  for kh_f in $(gitb diff --name-only "$2" "$kh_tree" -- plugin/templates/ 2>/dev/null | grep -vx 'plugin/templates/KNOWN.txt'); do
+    kh_p=${kh_f#plugin/templates/}
+    printf '%s\n' "$kh_list" | awk -v p="$kh_p" '$1 == p { f = 1 } END { exit !f }' || continue
+    kh_line="$kh_p $(gitb cat-file blob "$kh_tree:$kh_f" | tr -d '\r' | git hash-object --stdin)"
+    printf '%s\n' "$kh_list" | grep -qxF "$kh_line" && continue
+    kh_add=$(printf '%s\n%s' "$kh_add" "$kh_line"); kh_names="$kh_names $kh_p"
+  done
+  [ -n "$kh_add" ] || return 0
+  kh_why="the list of known template hashes lacked the version main would hold of$kh_names"; kh_new=""
+  kh_idx=$(mktemp -d) && kh_blob=$(printf '%s\n%s\n' "$kh_list" "$kh_add" | sed '/^$/d' | sort -u | git hash-object -w --stdin) \
+    && GIT_INDEX_FILE=$kh_idx/i git read-tree "$kh_tree" && GIT_INDEX_FILE=$kh_idx/i git update-index --cacheinfo "100644,$kh_blob,plugin/templates/KNOWN.txt" \
+    && kh_new=$(GIT_INDEX_FILE=$kh_idx/i git write-tree)
+  [ -z "$kh_idx" ] || rm -rf "$kh_idx"; kh_c=""; kh_msg="Refresh the known template hashes"
+  if [ -n "$kh_new" ] && gitb merge-base --is-ancestor "$2" "$1"; then kh_c=$(git commit-tree "$kh_new" -p "$1" -m "$kh_msg" 2>/dev/null)
+  elif [ -n "$kh_new" ]; then kh_c=$(git commit-tree "$kh_new" -p "$1" -p "$2" -m "Merge $2 and refresh the known template hashes" 2>/dev/null); fi
+  if [ -n "$kh_c" ] && gitb push -q origin "$kh_c:refs/heads/$3" >/dev/null 2>&1; then
+    echo "$kh_why; the queue added it on the branch, and CI runs again before it lands"
+  else
+    echo "$kh_why, and the queue could not add it; not merged, so main stays whole"
+  fi
+}
