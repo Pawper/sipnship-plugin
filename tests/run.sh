@@ -2397,7 +2397,7 @@ eq "and not again on the same head" "skip a runner went away mid-step and the jo
 eq "a failed test is not re-run for it" "rerun one retry of a failure on a new commit" "$(red_rerun "$(cat "$sl_fx/jobs-test-failed.tsv")" "$tr_none" aaa111 100 no)"
 qd_live=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
 eq "a round-mate going red starts a drain, so the green ones are released at once" "2" "$(printf '%s\n' "$qd_live" | grep -c "github.event.workflow_run.conclusion == 'failure' || (startsWith")"
-eq "the frequent schedule asks whether a drain is owed, and the steps after it follow the answer" "1 1 4" "$(printf '%s\n' "$qd_live" | grep -c 'cron: "3,13,23,33,43,53 \* \* \* \*"') $(printf '%s\n' "$qd_live" | grep -c 'run: sh scripts/ci/queue/due.sh') $(printf '%s\n' "$qd_live" | grep -c "steps.due.outputs.skip != 'yes'")"
+eq "the frequent schedule asks whether a drain is owed, and the steps after it follow the answer, the kept-machines step beside them" "1 1 3" "$(printf '%s\n' "$qd_live" | grep -c 'cron: "3,13,23,33,43,53 \* \* \* \*"') $(printf '%s\n' "$qd_live" | grep -c 'run: sh scripts/ci/queue/due.sh') $(printf '%s\n' "$qd_live" | grep -c "steps.due.outputs.skip != 'yes'")"
 
 section 'releases land in order (queue)'
 # One evening two release changes were open at once and landed out of order:
@@ -2805,6 +2805,22 @@ eq "asking for one again puts the label back on the second" "add	12	garden-2" "$
 eq "each drain reads how many wait green and keeps that many" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_want=\$(keep_count "\$rk_online" "\$rk_green" "\$rk_landing")')"
 eq "the variable turns on once the labels are right, and is left alone when it is" "on " "$(keep_runner_var yes off) $(keep_runner_var yes on)"
 eq "a token without the right turns it off, so pull requests take any runner" "off" "$(keep_runner_var no on)"
+# Kept machines follow the need between drains, and a free one goes back to waiting checks (#2906).
+ki_r=$(printf '11\tg1\tonline\tself-hosted,kept\tfalse\n12\tg2\tonline\tself-hosted,kept\ttrue\n13\tg3\tonline\tself-hosted,pr\tfalse\n14\tg4\toffline\tself-hosted,kept\tfalse')
+eq "five machines, three kept, nothing waits green and no batch runs: one kept, not half" "1 2" "$(keep_count 5 0 0) $(keep_count 5 1 0)"
+eq "a free kept machine is since now the first time it is seen; busy, pr-labelled and offline ones are not listed" "11	g1	1000" "$(kept_idle_update "$ki_r" "" 1000)"
+eq "and keeps its earlier since when it stayed free" "11	g1	400" "$(kept_idle_update "$ki_r" "$(printf '11\tg1\t400\n12\tg2\t300')" 1000)"
+eq "free for ten minutes is marked for release, a newer one is not" "release||" "$(kept_idle_marked "$(printf '11\tg1\tonline\tkept\tfalse\n12\tg2\tonline\tkept\tfalse')" "$(printf '11\tg1\t400\n12\tg2\t900')" 1000 | awk -F'\t' '{ printf "%s%s", $6, (NR == 1 ? "|" : "") }')|"
+eq "how many have been free ten minutes" "1" "$(kept_idle_over "$(printf '11\tg1\t400\n12\tg2\t900')" 1000)"
+eq "jobs wait and none is landing: the machines free ten minutes go back, never leaving fewer than one" "2 1 3 3 0" "$(keep_after_idle 3 1 4 0) $(keep_after_idle 2 5 4 0) $(keep_after_idle 3 1 0 0) $(keep_after_idle 3 1 4 1) $(keep_after_idle 0 1 4 0)"
+eq "the Machines list says Kept for landing and since when" "g1	1000	Kept for landing" "$(kept_machines_tsv "$(printf '11\tg1\t1000')")"
+eq "the published state lists each free kept machine with its since" '"keptMachines":[{"name":"g1","state":"kept","since":"1970-01-01T00:16:40Z","say":"Kept for landing"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "$(printf 'g1\t1000\tKept for landing')" | grep -o '"keptMachines":\[[^]]*\]')"
+eq "no free kept machine: an empty list, and the rest of the state untouched" '{"keptMachines":[],"version":1}' "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "")"
+eq "a keep-only script leaves a running drain alone, and the queue's state publishes after it" "1 1" "$(grep -c 'A drain is running; it keeps the machines itself' "$root/templates/scripts/ci/queue/keep.sh") $(grep -c 'publish-state.sh' "$root/templates/scripts/ci/queue/keep.sh")"
+eq "the frequent schedule runs it when no drain is owed, in both copies of the workflow" "1 1" "$(grep -c 'queue/keep.sh' "$root/../.github/workflows/queue-drain.yml") $(grep -c 'queue/keep.sh' "$root/templates/.github/workflows/queue-drain.yml")"
+eq "each tick weighs the idle machines with the queued checks" "1" "$(sed -n '/^keep_idle_apply()/,/^}/p' "$root/templates/scripts/ci/queue/rules-keep.sh" | grep -c 'ka_after=\$(keep_after_idle')"
+eq "the labels step calls it after the counts are read" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c '^    keep_idle_apply')"
+eq "a kept machine marked for release gives its place up first, though it is the older" "add	11	g1" "$(runner_label_plan "$(printf '11\tg1\tonline\tself-hosted\tfalse\trelease\n12\tg2\tonline\tself-hosted\tfalse\t\n13\tg3\tonline\tself-hosted,pr\tfalse\t\n14\tg4\tonline\tself-hosted,pr\tfalse\t')" 1)"
 eq "and the Queue says so in what needs a person" "Nothing waits.
 Nothing is open.
 The token cannot manage runners." "$(say_with_need "$(printf 'Nothing waits.\nNothing is open.\nNothing needs you.')" "The token cannot manage runners.")"
@@ -3087,8 +3103,8 @@ mv "$ap_dir" "$ap_dir.done" 2>/dev/null || true
 section 'the drain reads with its own token and merges with the queue token'
 qt_mq="$mq_all"
 eq "the workflow may read checks and statuses" "1 1" "$(printf '%s\n' "$qd_live" | grep -c '^  checks: read$') $(printf '%s\n' "$qd_live" | grep -c '^  statuses: read$')"
-eq "the drain steps (and the ask whether one is owed) read with the workflow's token and pass the queue token apart" "3 1" "$(printf '%s\n' "$qd_live" | grep -c '^          GH_TOKEN: \${{ github.token }}$') $(printf '%s\n' "$qd_live" | grep -c '^          QUEUE_MERGE_TOKEN: \${{ steps.app.outputs.token }}$')"
-eq "with no queue token the drain no longer stops; it lands with its own token" "0 1" "$(printf '%s\n' "$qd_live" | grep -c 'if \[ -z "\$QUEUE_MERGE_TOKEN" \]') $(printf '%s\n' "$qd_live" | grep -c "QUEUE_OWN_TOKEN:")"
+eq "the drain steps (and the ask whether one is owed, and the kept machines following the need) read with the workflow's token and pass the queue token apart" "4 2" "$(printf '%s\n' "$qd_live" | grep -c '^          GH_TOKEN: \${{ github.token }}$') $(printf '%s\n' "$qd_live" | grep -c '^          QUEUE_MERGE_TOKEN: \${{ steps.app.outputs.token }}$')"
+eq "with no queue token the drain no longer stops; it lands with its own token" "0 2" "$(printf '%s\n' "$qd_live" | grep -c 'if \[ -z "\$QUEUE_MERGE_TOKEN" \]') $(printf '%s\n' "$qd_live" | grep -c "QUEUE_OWN_TOKEN:")"
 eq "the drain signs in as the queue App, then QUEUE_TOKEN, and asks for an identity token" "1 1 1" "$(printf '%s\n' "$qd_live" | grep -c 'queue-app-token.sh') $(printf '%s\n' "$qd_live" | grep -c '\[ -n "\$t" \] || t=\$QUEUE_TOKEN') $(printf '%s\n' "$qd_live" | grep -c '^  id-token: write$')"
 qt_dir=".scratch/qt-stub.$$"
 mkdir -p "$qt_dir"
