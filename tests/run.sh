@@ -2176,7 +2176,13 @@ eq "a first failed try says when it tries again" "51	Could not land: still pendi
 eq "the third failed try asks for a fix agent or an ask, with the minutes" "51	Could not land after 3 tries: still pending; it needs a fix agent or an ask, and the tries cost about 9 runner minutes" "$(passed_could_not "$(printf '51\tstill pending\n')" "$(printf '51\t3\t9\n')" '4:10 PM')"
 eq "a change never tried keeps its reason" "53	it conflicts with main" "$(passed_could_not "$(printf '53\tit conflicts with main\n')" "$(printf '51\t3\t9\n')" '4:10 PM')"
 eq "the Queue tab shows a could-not-land line as it is" "51	Pots	green	Could not land: still pending; trying again at 4:10 PM" "$(passed_open_say "$(printf '51\tPots\tgreen\tgreen and waiting to merge\n')" "$(printf '51\tCould not land: still pending; trying again at 4:10 PM\n')")"
-eq "the published mode draining counts as a drain running" "" "$(drain_due_reason "$(printf 'no\t0\tsuccess\t600\tdraining\t0\t1\t5000\t1000000\t2')")"
+# The fallback case's reason (tried-why.tsv) reaches the Queue tab card too (#2953); passed.tsv wins where both name a change.
+eq "the publisher reads tried-why.tsv beside passed.tsv, in both copies" "1 1" "$(grep -c 'tried-why.tsv' "$root/templates/scripts/ci/publish-state.sh" | tr -d ' ') $(grep -c 'tried-why.tsv' "$root/../scripts/ci/publish-state.sh" | tr -d ' ')"
+pa_dir=$SUITE_TMP_ROOT/passed3; mkdir -p "$pa_dir"; printf '53\tit conflicts with main\n' > "$pa_dir/passed.tsv"; printf '51\tits run is queued\n53\tstale reason\n' > "$pa_dir/tried-why.tsv"
+pa_all=$({ cat "$pa_dir/passed.tsv" 2>/dev/null; awk -F'\t' 'NF >= 2 && $2 != "" { print $1 "\tCould not land: " $2 }' "$pa_dir/tried-why.tsv" 2>/dev/null; } | tr -d '\r' | awk -F'\t' '!s[$1]++')
+eq "a change only the fallback case named carries its reason on its card" "51	Pots	green	Could not land: its run is queued" "$(passed_open_say "$(printf '51\tPots\tgreen\tgreen and waiting to merge\n')" "$pa_all")"
+eq "passed.tsv's reason wins for a change both name" "it conflicts with main" "$(printf '%s\n' "$pa_all" | awk -F'\t' '$1 == 53 { print $2 }')"
+eq "the published mode draining counts as a drain running""" "$(drain_due_reason "$(printf 'no\t0\tsuccess\t600\tdraining\t0\t1\t5000\t1000000\t2')")"
 QUEUE_HOLD_MINUTES=10; export QUEUE_HOLD_MINUTES
 eq "one green with others running: hold" "yes" "$(drain_hold 1 3)"
 eq "two green: batch now, never one then the other" "no" "$(drain_hold 2 1)"
