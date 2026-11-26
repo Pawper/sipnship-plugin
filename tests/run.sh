@@ -6128,6 +6128,9 @@ eq "the skill tells the drive to publish its rounds" "yes" "$(grep -q 'publish-r
 printf 'status: proposed\nunit: 240 | areas: seeds\nwaits: the seed catalog to "open", about 9 AM\n' > "$pr_dir/waits.txt"
 pr_waits=$(pr_run --dry-run "$pr_dir/waits.txt")
 eq "what a proposed round waits for is a plain line and a field in the marker" "- Waits on: the seed catalog to \"open\", about 9 AM|1" "$(printf '%s\n' "$pr_waits" | grep '^- Waits on' )|$(printf '%s\n' "$pr_waits" | grep -cF '"held":[],"waits":"the seed catalog to \"open\", about 9 AM"} -->')"
+printf 'status: proposed\nunit: 240 | areas: seeds\nwaits: the bed map design to be read\nwaits-after: 223, 224\n' > "$pr_dir/waitsafter.txt"
+eq "the issues a round's waiting words name are a field of the marker, so the tab reads them afresh (#2898)" "1" "$(pr_run --dry-run "$pr_dir/waitsafter.txt" | grep -cF '"waits":"the bed map design to be read","waitsAfter":[223,224]}')"
+eq "waits-after names issue numbers only" "The round was not published: waits-after names issue numbers: waits-after: garden." "$(printf 'unit: 1 | areas: seeds\nwaits: x\nwaits-after: garden\n' > "$pr_dir/wa2.txt"; pr_run --dry-run "$pr_dir/wa2.txt")"
 # A run that starts nothing says why: each held issue carries its reason and what it names, and the round when the drive looked.
 printf 'unit: 214 | areas: watering\nhold: 223 | after: 240 | why: Waits on your read of the bed map design | pr: 560 | areas: seeds\nlooked: 2026-11-06T19:00:00-08:00\n' > "$pr_dir/why.txt"
 pr_why=$(pr_run --dry-run "$pr_dir/why.txt")
