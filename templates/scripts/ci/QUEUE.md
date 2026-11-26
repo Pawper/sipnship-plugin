@@ -167,6 +167,8 @@ A green pull request that merges cleanly onto main also merges without a second 
 
 While main is red, the drain lands first, alone, the green pull request that closes the red-main issue (`Closes #N` in its body). When none does, it reads the failed test from the run the red-main issue names and looks for a green pull request whose diff changes the file that test names (`redmain_found` in `queue/halve.sh`); that one lands first the same way, with no Closes line written by hand, and the queue says so once as a comment on the red-main issue. With neither, no batch is built and no run is spent.
 
+A plugin release's own files (its version, and the known-template hashes list a merge refreshes) are left out of what makes a green pull request's main-moved classes count: `diff_names_quiet_filter`/`release_quiet_paths` in `queue/choose.sh`. Without that, a release landing every forty minutes sent every other green, behind-main pull request through its own `update-branch`-and-rerun, one at a time, and none of them was ever green at the same moment as another, so none of them ever made a batch (#2915). At most one such update runs at a time, drain-wide, until its head has moved and its fresh run is no longer pending (`update_inflight_block`/`update_inflight_record`), so a real move of main cannot do the same thing a release's churn used to.
+
 ## Release channels follow Deploy
 
 What the releases are and when the queue starts them are two settings. `"releases"` in `.claude/deploy.json` lists them; `"releaseOn"` says when: `"deploy"` (the default) starts each once after a landing that deploys, where no Deploy run starts them; `"ask"` never starts them after a landing, and `sh scripts/ci/merge-queue.sh --release` starts each once, on request. A release workflow that is turned off in Actions is never started: the queue prints `release held: <file> (it is turned off)`, because a project that holds releases until its owner says go turns them off on purpose. With `"ask"`, a release on `workflow_run` of Deploy still follows Deploy; take that trigger off and keep `workflow_dispatch`.
@@ -253,6 +255,10 @@ sh scripts/ci/merge-queue.sh --serial 48
 ```
 
 A `--serial` with no reason while other green pull requests are ready to land with it is not refused and dropped (one afternoon that refusal reached only the terminal that ran it, and nothing landed): they land together at once, as one batch, and the queue says so in its log and on the Queue tab ("Asked to land #48 alone, but 2 other green pull request(s) are ready to land with it (#50 #51); so they land together now, as one batch"). Give `--because` to land it alone. Two or fewer pull requests with no flag also run serially. More than two with no flag are refused, by the script and by the `require-batch-merge` hook, until you name the mode.
+
+## A change that moves runs-on
+
+A batch's jobs can ask for a kind of machine none of yours is, when a member changes the `runs-on` expression itself (#2881, #2937): the batch stalls until the queue notices and takes it apart. Rather than give the new label to the machines in advance (which needs a person, before any CI has proven the change wants it), such a change goes alone: with more than one member, `runs_on_blocks` in `queue/choose.sh` refuses one whose own diff against `origin/$base` touches a workflow's `runs-on` line, before it is merged into the batch. Alone, it is unguarded (the batch-of-one-is-serial conversion tests it on its own run, which is the safe path anyway). Add the label to a runner first if you want it to batch with others from the start.
 
 ## Runners
 
