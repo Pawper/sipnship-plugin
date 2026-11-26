@@ -248,13 +248,13 @@ kept_say() {
 # (comma-joined). The kept ones are the online runners already without the
 # label, the oldest by id first, then the oldest online ones, so a role
 # moves only when its runner goes offline. With fewer than two online,
-# none is kept: all carry it.
+# none is kept: all carry it. A sixth field "release" (kept_idle_marked) gives a place up first.
 runner_label_plan() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lab="$KEEP_LABEL" -v want="${2:-1}" '
-    NF >= 3 && $1 != "" { n++; id[n] = $1 + 0; nm[n] = $2; on[n] = ($3 == "online"); has[n] = (index("," $4 ",", "," lab ",") > 0) ? 1 : 0; if (on[n]) online++ }
+    NF >= 3 && $1 != "" { n++; id[n] = $1 + 0; nm[n] = $2; on[n] = ($3 == "online"); has[n] = (index("," $4 ",", "," lab ",") > 0) ? 1 : 0; rel[n] = ($6 == "release") ? 1 : 0; if (on[n]) online++ }
     END { if (online < 2) want = 0; if (want > online - 1) want = online - 1
       for (i = 1; i <= n; i++) if (on[i]) { r = 1
-        for (j = 1; j <= n; j++) if (on[j] && j != i && (has[j] < has[i] || (has[j] == has[i] && id[j] < id[i]))) r++
+        for (j = 1; j <= n; j++) if (on[j] && j != i && (has[j] < has[i] || (has[j] == has[i] && (rel[j] < rel[i] || (rel[j] == rel[i] && id[j] < id[i]))))) r++
         rank[i] = r }
       for (i = 1; i <= n; i++) {
         if (on[i] && rank[i] <= want) { if (has[i]) printf "remove\t%s\t%s\n", id[i], nm[i] }
