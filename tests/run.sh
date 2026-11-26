@@ -7783,7 +7783,7 @@ eq "an unknown start time says nothing" "" "$(dead_round_issues 2400 '' "$dr_bra
 # is checked, and freed, moments after the round started, not twenty minutes later.
 eq "MINUTES of 0 checks a round for evidence moments after it started, not after twenty minutes" "301 302" "$(dead_round_issues 1010 1000 "$dr_branches" "$dr_units" 0)"
 eq "approval.sh's dead-round check reads DEAD_ROUND_MINUTES from the environment, 20 by default" "1" "$(grep -c 'dead_round_issues .*DEAD_ROUND_MINUTES:-20' "$root/scripts/drive/approval.sh")"
-eq "the wake check sets it to 0 once a round has gone two looks running with nothing started" "1" "$(grep -c 'export DEAD_ROUND_MINUTES=0' "$root/scripts/drive/wake-check.sh")"
+eq "the wake check sets it to 0 once a round has gone two looks running with nothing started, or fifteen minutes idle" "2" "$(grep -c 'export DEAD_ROUND_MINUTES=0' "$root/scripts/drive/wake-check.sh")"
 eq "the dead round's restart is said in one line" "1" "$(dead_round_comment | wc -l | tr -d ' ')"
 eq "the tick says how many agents it left running" "Left running when this tick ended: no agents.|Left running when this tick ended: 1 agent.|Left running when this tick ended: 3 agents." "$(wake_agents_left 0)|$(wake_agents_left 1)|$(wake_agents_left 3)"
 wk_yml="$root/../.github/workflows/drive-wake.yml"
@@ -7811,6 +7811,13 @@ eq "the tracking comment carries the round's key and its count, read back the sa
 eq "the newest tracking comment wins over an older one" "16${wk_tab}1" "$(wake_repeat_read "$(printf '1\t%s\n2\t%s\n' "$(wake_repeat_comment '12 14' 2)" "$(wake_repeat_comment 16 1)")")"
 eq "no tracking comment yet reads as an empty key with a count of zero" "${wk_tab}0" "$(wake_repeat_read '')"
 eq "the wake check tracks the round proposed and the start decided, on the drive issue, and says the stall in its own log" "1 1 1" "$(grep -c 'wake_round_key' "$root/scripts/drive/wake-check.sh") $(grep -c 'wake_repeat_count' "$root/scripts/drive/wake-check.sh") $(grep -c 'wake_repeat_note' "$root/scripts/drive/wake-check.sh")"
+# #3030: an idle drive (Ready work, the same round left unstarted for fifteen minutes) checks its round's evidence now.
+eq "the tracking comment carries when the round was first left unstarted, and reads back the same key and count" "12 14${wk_tab}3 1000" "$(c=$(wake_repeat_comment '12 14' 3 1000); printf '%s%s%s' "$(wake_repeat_read "$c")" ' ' "$(wake_repeat_since "$c")")"
+eq "a comment without a time reads as none" "" "$(wake_repeat_since "$(wake_repeat_comment '12 14' 3)")"
+eq "an idle drive: the same round fifteen minutes unstarted is long" "yes" "$(wake_idle_long 1000 1900)"
+eq "fourteen minutes is not" "no" "$(wake_idle_long 1000 1840)"
+eq "no time known is never idle" "no" "$(wake_idle_long '' 1900)"
+eq "the wake check reads that time and sets the evidence check at once when the drive is idle" "1 1" "$(grep -c 'wake_idle_long' "$root/scripts/drive/wake-check.sh") $(grep -c 'sat unstarted for fifteen minutes' "$root/scripts/drive/wake-check.sh")"
 
 # #2984: which of the four things started this tick, in one word.
 eq "the desktop app's timed drive wins first, whatever else is set" "timed-drive" "$(wake_started_by 1 look 1)"
