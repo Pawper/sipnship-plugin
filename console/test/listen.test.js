@@ -72,7 +72,7 @@ test('what a machine can do follows what it found', () => {
   // The kinds that go around GitHub's runs are offered only by a listener that says it carries them out.
   assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k)));
   assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true }), rules.KINDS);
-  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', around: true }).filter((k) => rules.AROUND_KINDS.includes(k)), ['land-here', 'deploy-here', 'restart-runners']);
+  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', around: true }).filter((k) => rules.AROUND_KINDS.includes(k)), ['land-here', 'deploy-here', 'restart-runners', 'restart-listener']);
   assert.strictEqual(listen.findFacts('maya/rooftop-garden', () => ({ status: 0, stdout: 'maya\n' }), 'linux').around, true);
 });
 
@@ -552,4 +552,45 @@ test('the brief carries the release the listener runs only while it is on and se
   assert.strictEqual(listen.briefListener(env, NOW + 7 * 60000), undefined);
   listen.writeState({ on: false, roots: {}, can: [], aliveAt: at, release: '0.43.121' }, env);
   assert.strictEqual(listen.briefListener(env, NOW + 60000), undefined);
+});
+
+test('a restart of the listener tries the move at once, and says why in a fixed word when it cannot', async () => {
+  const { ctx } = recorder();
+  assert.deepStrictEqual(await perform('restart-listener', '', { ...ctx, moveListener: () => ({ moved: '0.43.121' }) }), { outcome: 'done', facts: {} });
+  assert.deepStrictEqual(await perform('restart-listener', '', { ...ctx, moveListener: () => ({ failed: 'release 0.43.121 could not be started' }) }), { outcome: 'failed', facts: { why: 'not-started' } });
+  assert.deepStrictEqual(await perform('restart-listener', '', { ...ctx, moveListener: () => ({}) }), { outcome: 'failed', facts: { why: 'nothing-newer' } });
+  assert.strictEqual((await perform('restart-listener', '', ctx)).outcome, 'failed');
+  assert.deepStrictEqual(rules.stepFacts('restart-listener', { why: 'not-started', log: 'token=abc' }), { why: 'not-started' });
+  assert.deepStrictEqual(rules.stepFacts('restart-listener', { why: 'a path C:\\x' }), {});
+  const can = rules.canKinds({ windows: true, ghAs: 'maya', around: true });
+  assert.strictEqual(rules.refusal({ ...GOOD, kind: 'restart-listener' }, { ghAs: 'maya', can, now: NOW }), null);
+  assert.strictEqual(rules.refusal({ ...GOOD, kind: 'restart-listener', param: 'x' }, { ghAs: 'maya', can, now: NOW }), 'refused');
+});
+
+test('the listener notes when it first could not move, tells the brief, and forgets it once nothing newer waits', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: ['deploy'], aliveAt: new Date().toISOString(), release: '0.43.98', since: '2026-11-02T20:00:00Z' }, env);
+  const out = sink();
+  let polls = 0;
+  await assert.rejects(listen.listen({ env, out, io: { noWake: true, update: { takeNote: () => undefined, move: () => ({ failed: 'a file is in use' }) } }, sleep: async () => { if (++polls === 2) throw new Error('stop'); } }), /stop/);
+  const first = listen.readState(env).behindSince;
+  assert.ok(first);
+  assert.strictEqual(listen.briefListener(env, Date.now()).behindSince, first);
+  polls = 0;
+  await assert.rejects(listen.listen({ env, out, io: { noWake: true, update: { takeNote: () => undefined, move: () => ({}) } }, sleep: async () => { if (++polls === 2) throw new Error('stop'); } }), /stop/);
+  assert.strictEqual(listen.readState(env).behindSince, undefined);
+});
+
+test('a restart asked through the connection moves the listener once, answers first, then ends the old copy', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  listen.turn(true, { env, out: sink(), cwd: scratch, repo: 'maya/rooftop-garden', register: () => true });
+  const svc = await service('r-9\trestart-listener\t\tmaya\tmaya\t2026-11-02T22:10:00Z\n');
+  let moves = 0;
+  try {
+    const code = await listen.listen({ env: { ...env, SIPNSHIP_URL: svc.url }, out: sink(), io: { noWake: true, now: () => NOW, facts: () => ({ ghAs: 'maya', around: true }), update: { takeNote: () => undefined, move: () => { moves++; return { moved: '0.43.121' }; } } }, sleep: async () => { throw new Error('slept'); } });
+    assert.strictEqual(code, 0);
+  } finally { svc.server.close(); }
+  assert.strictEqual(moves, 1);
+  assert.deepStrictEqual(svc.seen.filter((s) => s.post).map((p) => p.body), [{ step: 'picked-up' }, { step: 'running' }, { outcome: 'done', facts: {} }]);
 });
