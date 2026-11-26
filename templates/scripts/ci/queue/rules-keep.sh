@@ -104,3 +104,12 @@ kept_json_add() {
     printf '{"name":%s,"state":"kept","since":"%s","say":%s},' "$(json_str "$kn")" "$(date -u -d "@$ks" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$ks" +%Y-%m-%dT%H:%M:%SZ)" "$(json_str "$kw")"; done | sed 's/,$//')
   printf '%s' "$1" | sed "s/^{/{\"keptMachines\":[$(printf '%s' "$kj_rows" | sed 's/[&|\\]/\\&/g')],/"
 }
+
+# runner_labels_json_add JSON NOTE: JSON with "runnerLabels" added when NOTE is not empty (runs.sh,
+# runner_labels_keep, $flaky_dir/runner-labels's second field): the Machines list says, in the same words as the
+# Queue's own needs line, that the queue's token cannot manage this repository's runners and what that costs;
+# JSON as it was with no NOTE, so a project whose token can manage its runners never carries the field (#3005).
+runner_labels_json_add() {
+  [ -n "$2" ] || { printf '%s' "$1"; return 0; }
+  printf '%s' "$1" | sed "s/^{/{\"runnerLabels\":{\"managed\":false,\"note\":$(json_str "$2" | sed 's/[&|\\]/\\&/g')},/"
+}
