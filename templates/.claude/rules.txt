@@ -20,6 +20,9 @@
 #   hook          the hook that refuses an agent inside a session
 #   refusals      which of the hook's refusals, when one hook holds two rules
 #   check         the script of the checks job's step that holds it
+#   job           the name of a whole CI job (tests, app, screens) that holds
+#                 the rule with no script of its own; a block with a job and
+#                 no hook or check is still checked, not guidance
 #   counterpart   PATH | REASON: the hook's row in the plugin's
 #                 hooks/COUNTERPARTS.txt (PATH under the templates, or
 #                 session-only, or repository-setting)

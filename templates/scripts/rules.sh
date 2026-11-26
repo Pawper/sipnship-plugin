@@ -11,7 +11,7 @@
 # A rule whose "applies-when" file is missing is left out. A rule named in
 # .claude/rules-off.txt (one "ID YYYY-MM-DD" per line) leaves the table and
 # is listed under "Switched off in this project"; a project rule with no
-# hook and no check is listed under "Guidance from this project, not
+# hook, no check and no job is listed under "Guidance from this project, not
 # checked", never in the table. In a project that develops the plugin
 # itself (plugin/templates/.claude/rules.txt is there), the template's
 # AGENTS.md and CLAUDE.md are built from the plugin's list alone, and the
@@ -51,7 +51,7 @@ rules_render() {
         if (kind != "watch" && (id in off)) {
           k = day(off[id])
           offl[++noff] = "- " words ": off" (k == "" ? "" : " since " k) ". Nothing holds it now; do not count on it."
-        } else if (kind != "watch" && hook == "" && check == "") {
+        } else if (kind != "watch" && hook == "" && check == "" && job == "") {
           guide[++nguide] = "- " words
         } else {
           for (i = 1; i <= nrow; i++) {
@@ -63,7 +63,7 @@ rules_render() {
       }
       reset()
     }
-    function reset() { id = ""; kind = "rule"; when = ""; hook = ""; check = ""; words = ""; nrow = 0 }
+    function reset() { id = ""; kind = "rule"; when = ""; hook = ""; check = ""; job = ""; words = ""; nrow = 0 }
     FNR == 1 { flush(); group = (FILENAME ~ /rules-own\.txt$/) ? "own" : "sipnship" }
     { sub(/\r$/, "") }
     /^#/ { next }
@@ -75,6 +75,7 @@ rules_render() {
       else if (key == "applies-when") when = val
       else if (key == "hook") hook = val
       else if (key == "check") check = val
+      else if (key == "job") job = val
       else if (key == "words") words = val
       else if (key == "row") row[++nrow] = val
     }
