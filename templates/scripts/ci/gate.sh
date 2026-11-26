@@ -12,18 +12,23 @@
 #       failed: "part: test" per line, at most five, read from the failed
 #       jobs' annotations; nothing when it passed or named none
 # The last gated head is read from GitHub, never kept in a file: the
-# newest completed scheduled runs of ci.yml, and of those the first whose
-# tests job ran. Needs GH_TOKEN; REST only.
+# newest completed runs of ci.yml on main (the hourly schedule, or a
+# landing's own dispatched check, which a workflow_dispatch run always
+# runs in full too, #2973), and of those the first whose tests job ran.
+# Needs GH_TOKEN; REST only.
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
 wf=${QUEUE_CI_WORKFLOW:-ci.yml}
 to_epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s 2>/dev/null; }
 # runs_tsv [HEAD]: with HEAD, the scan ends at the first run on another head
 # (the decision only asks whether HEAD was gated), so it costs one call a run
-# on main's own head, never one for every run of the day.
+# on main's own head, never one for every run of the day. branch=main already
+# excludes an ordinary pull request's own run (its branch is its head
+# branch, not main); no event filter, so a landing's own dispatched check on
+# main counts exactly as the hourly schedule does.
 runs_tsv() {
   only=${1:-}
-  gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&event=schedule&status=completed&per_page=24" \
+  gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=24" \
     --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at] | @tsv' 2>/dev/null | tr -d '\r' \
     | while IFS="	" read -r id sha conc at; do
         [ -z "$only" ] || [ "$sha" = "$only" ] || break

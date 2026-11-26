@@ -94,12 +94,20 @@ serial_one() {
     return 0
   fi
   nr=$(needs_rerun "$pr_classes" "$main_classes" "$(rerun_free_classes "$rules")")
-  ms=""; [ "$nr" = yes ] && ms=$(main_state)
+  ms=""; [ "$nr" = yes ] && ms=$(main_wait_state "$(gitb rev-parse origin/"$base" 2>/dev/null)")
   merged_why="main moved only outside its classes"
   [ "$nr" = yes ] && merged_why="main moved in its classes, but it merges cleanly and main is green; the full run on main is the gate"
   # A rush one tested on main plus those ahead, now landed: that run is its result.
   if [ "${QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no; merged_why="tested on main plus the rush change ahead of it, which has landed; it merges on that result"; fi
-  if [ "$(rerun_decision "$nr" "$ms" "${QUEUE_RERUN:-green-main}")" = update ]; then
+  rerun_say=$(rerun_decision "$nr" "$ms" "${QUEUE_RERUN:-green-main}")
+  # Main's own check is in flight, or was just started for it: wait for it
+  # instead of running this pull request through CI again, so a green
+  # change is never sent back through its checks for main's sake (#2973).
+  if [ "$rerun_say" = wait ]; then
+    batch_line "$pr" "waiting" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and its own check is ${ms:-starting}; waiting for it instead of running this one again"
+    return 0
+  fi
+  if [ "$rerun_say" = update ]; then
     if [ -n "$QUEUE_IN_DRAIN" ]; then
       ib=$(update_inflight_block "$pr")
       if [ -n "$ib" ]; then batch_line "$pr" "waiting" "$ib"; return 0; fi

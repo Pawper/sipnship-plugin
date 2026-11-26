@@ -65,7 +65,7 @@ here=$(dirname "$0")
 . "$here/round-lib.sh"
 . "$here/areas-lib.sh"
 . "$here/join-round-lib.sh"
-. "$here/publish-round-lib.sh"
+. "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"
 
 issue=""; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt
 while [ $# -gt 0 ]; do
@@ -219,6 +219,7 @@ body_file="${TMPDIR:-/tmp}/publish-round.$$.md"
 {
   printf '%s\n\n%s\n\n' "$head" "$list"
   printf '<!-- sipnship-proposal %s -->\n' "$json"
+  printf '<!-- sipnship-started-by %s -->\n' "$(wake_started_by "${CLAUDE_CODE_HOST_SCHEDULED_RUN:-}" "${SIPNSHIP_WAKE_KIND:-}" "${SIPNSHIP_RUNNER_WAKE:-}")"
 } > "$body_file"
 
 if [ "$dry" = yes ]; then

@@ -3184,9 +3184,30 @@ chmod +x "$ap_dir/bin/gh"
 ( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=yes QUEUE_MERGE_TOKEN= ci_dispatch batch-2026-11-03 ) >/dev/null
 eq "with the workflow's own token the queue dispatches CI on the ref" "1" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=batch-2026-11-03' "$ap_dir/gh.log")"
 : > "$ap_dir/gh.log"
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch main ) >/dev/null
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN= QUEUE_MERGE_TOKEN= ci_dispatch main ) >/dev/null
-eq "with an App or QUEUE_TOKEN, whose pushes start CI, it dispatches nothing" "0" "$(wc -l < "$ap_dir/gh.log" | tr -d ' ')"
+( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch main ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN= QUEUE_MERGE_TOKEN= ci_dispatch main ) >/dev/null
+eq "landing on main always starts its check, whatever token landed it: ci.yml has no push trigger to catch it otherwise (#2973)" "2" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=main' "$ap_dir/gh.log")"
+: > "$ap_dir/gh.log"
+( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch batch-2026-11-03 ) >/dev/null
+eq "a fresh batch branch is not dispatched with a real token: opening its pull request already starts CI" "0" "$(wc -l < "$ap_dir/gh.log" | tr -d ' ')"
+# main_wait_state: a live read of main's own current head, starting its check when none is running (#2973).
+cat > "$ap_dir/bin/gh" <<'GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/gh.log"
+case "$*" in
+  *"commits/abc123/check-runs"*) printf 'CI passed\tsuccess\t1\n' ;;
+  *"commits/def456/check-runs"*) printf 'CI passed\tin_progress\t2\n' ;;
+  *"check-runs"*) : ;;
+  *) exit 0 ;;
+esac
+GH
+chmod +x "$ap_dir/bin/gh"
+eq "a finished check on main's own head reads straight through" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state abc123 )"
+eq "a check already running on main's own head is pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state def456 )"
+: > "$ap_dir/gh.log"
+eq "nothing has checked main's own head yet: it reads as pending once started" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state ghi789 )"
+eq "starting it dispatches CI on the branch (a workflow_dispatch's ref is a branch, not a sha)" "1" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=main' "$ap_dir/gh.log")"
+eq "with no head to ask about there is nothing to wait for" "" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state )"
 printf 'refusing to allow an integration to create or update workflow without workflows permission\n' > "$ap_dir/err"
 eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
 eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
@@ -3305,9 +3326,10 @@ section 'when a green pull request needs a second run'
 eq "main moved outside its classes: merge" "merge" "$(rerun_decision no red)"
 eq "main moved in its classes and main is green: merge, main's run is the gate" "merge" "$(rerun_decision yes green)"
 eq "main is red: re-run" "update" "$(rerun_decision yes red)"
-eq "main's newest commit has not finished its run: re-run" "update" "$(rerun_decision yes pending)"
-eq "main unreadable: re-run" "update" "$(rerun_decision yes unknown)"
+eq "main's own check is running: wait for it, never a second run for the same proof" "wait" "$(rerun_decision yes pending)"
+eq "main's state is anything else (unknown, or just started): wait for it too" "wait" "$(rerun_decision yes unknown)"
 eq "the old rule on request" "update" "$(rerun_decision yes green classes)"
+eq "serial.sh reads main live, and waits rather than re-running CI when the decision says so, instead of updating the branch" "1 1 1" "$(grep -c 'ms=\$(main_wait_state' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c '"\$rerun_say" = wait' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'batch_line "\$pr" "waiting".*instead of running this one again' "$root/templates/scripts/ci/queue/serial.sh")"
 
 section 'labels over REST, and waiting on a machine'
 eq "the state label replaces the old one and keeps the rest" '{"labels":["bug","task","state:in-progress"]}' "$(state_labels_json 'bug
@@ -7770,6 +7792,17 @@ eq "the tracking comment carries the round's key and its count, read back the sa
 eq "the newest tracking comment wins over an older one" "16${wk_tab}1" "$(wake_repeat_read "$(printf '1\t%s\n2\t%s\n' "$(wake_repeat_comment '12 14' 2)" "$(wake_repeat_comment 16 1)")")"
 eq "no tracking comment yet reads as an empty key with a count of zero" "${wk_tab}0" "$(wake_repeat_read '')"
 eq "the wake check tracks the round proposed and the start decided, on the drive issue, and says the stall in its own log" "1 1 1" "$(grep -c 'wake_round_key' "$root/scripts/drive/wake-check.sh") $(grep -c 'wake_repeat_count' "$root/scripts/drive/wake-check.sh") $(grep -c 'wake_repeat_note' "$root/scripts/drive/wake-check.sh")"
+
+# #2984: which of the four things started this tick, in one word.
+eq "the desktop app's timed drive wins first, whatever else is set" "timed-drive" "$(wake_started_by 1 look 1)"
+eq "the plugin wake's own kind, taking a wake" "wake" "$(wake_started_by '' wake '')"
+eq "the plugin wake's own kind, taking a look" "look" "$(wake_started_by '' look '')"
+eq "the runner-wake workflow's own marker, with no plugin wake kind" "runner-wake" "$(wake_started_by '' '' 1)"
+eq "none of the three is an open session, run by hand" "by-hand" "$(wake_started_by '' '' '')"
+eq "an unrecognised wake kind is not trusted as one" "by-hand" "$(wake_started_by '' bogus '')"
+eq "the word travels with publish-round.sh's own comment, hidden the way the proposal marker is" "1" "$(grep -c '^  printf .<!-- sipnship-started-by %s -->' "$root/scripts/drive/publish-round.sh")"
+eq "wake-tick.js carries the plugin wake's own kind to the tick it spawns" "1" "$(grep -c 'SIPNSHIP_WAKE_KIND:' "$root/console/wake-tick.js")"
+eq "the runner-wake workflow sets its own marker on the tick it runs" "1" "$(grep -c 'SIPNSHIP_RUNNER_WAKE: \"1\"' "$root/../.github/workflows/drive-wake.yml")"
 
 # specs/030-plugin-wake: the plugin's own connection. The cases run in console/test/wake.test.js
 # (node); each block runs its own cases by name, and checks the hook that starts the connection.

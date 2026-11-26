@@ -95,7 +95,9 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   }
   // The agents the look starts outlive its own turn, as on the runner; the hundred minutes still bound it.
   // On Windows the shell finds claude whether it is installed as a program or as an npm command; the arguments are fixed.
-  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' } });
+  // SIPNSHIP_WAKE_KIND carries which of the two the plugin wake took, "wake" or "look", so the tick's own
+  // report can say which started it (#2984, plugin/scripts/drive/wake-lib.sh's wake_started_by).
+  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: look ? 'look' : 'wake' } });
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   if (r.status === -1 && !r.stdout) return { outcome: 'the coding agent could not be started in the project folder; the timed drive takes it next', model: false, failed: true };
   return { outcome: r.status === 0 ? `started: ${v.why}` : 'the drive did not finish its look; the timed drive takes it next', model: true };
