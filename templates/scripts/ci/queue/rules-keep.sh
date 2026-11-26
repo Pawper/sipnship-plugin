@@ -32,3 +32,75 @@ plan_applied() {
       else if (($1 in act) && act[$1] == "remove") { t = "," l ","; sub("," pr ",", ",", t); gsub(/^,|,$/, "", t); l = t }
       printf "%s\t%s\t%s\t%s\n", $1, $2, $3, l }'
 }
+# --- Kept machines follow the need (#2906; decided at each keep tick in
+# queue/runs.sh: every drain round, and every ten minutes when no drain is owed) ---
+
+# kept_idle_update RUNNERS PREV NOW: the kept machines that are free, one
+# "id<TAB>name<TAB>since" a line. RUNNERS is "id<TAB>name<TAB>status<TAB>labels<TAB>busy";
+# a kept machine is an online one without the pr label. PREV is this output
+# as the last tick left it: a machine already free keeps its since, a newly
+# free one is since NOW, a busy, offline or no longer kept one is dropped.
+kept_idle_update() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lab="$KEEP_LABEL" -v prev="$2" -v now="$3" '
+    BEGIN { n = split(prev, rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], f, "\t"); if (f[1] != "") was[f[1]] = f[3] } }
+    NF >= 3 && $1 != "" && $3 == "online" && $5 != "true" && index("," $4 ",", "," lab ",") == 0 { printf "%s\t%s\t%s\n", $1, $2, ($1 in was) ? was[$1] : now }'
+}
+
+# kept_idle_marked RUNNERS IDLE NOW [SECONDS]: RUNNERS with a sixth field
+# "release" on each kept machine that has been free SECONDS (default ten
+# minutes) or more, per IDLE (kept_idle_update's lines); the plan gives those
+# places up first. Other lines keep their five fields and an empty sixth.
+kept_idle_marked() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v idle="$2" -v now="$3" -v secs="${4:-600}" '
+    BEGIN { n = split(idle, rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], f, "\t"); if (f[1] != "" && now - f[3] >= secs) over[f[1]] = 1 } }
+    NF >= 3 && $1 != "" { printf "%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, $5, ($1 in over) ? "release" : "" }'
+}
+
+# kept_idle_over IDLE NOW [SECONDS]: how many kept machines have been free
+# SECONDS (default ten minutes) or more.
+kept_idle_over() {
+  printf '%s\n' "$1" | awk -F'\t' -v now="$2" -v secs="${3:-600}" 'NF >= 3 && $1 != "" && now - $3 >= secs { c++ } END { print c + 0 }'
+}
+
+# keep_after_idle WANT RELEASED WAITING LANDING: how many to keep once the
+# machines free for ten minutes go back to the pull requests whose jobs
+# wait (WAITING queued runs of CI). Only while no batch is in its checks
+# (LANDING 0) and something waits; never fewer than one while any is kept.
+keep_after_idle() {
+  awk -v w="${1:-0}" -v r="${2:-0}" -v q="${3:-0}" -v l="${4:-0}" 'BEGIN { k = w
+    if (l + 0 == 0 && q + 0 > 0 && r + 0 > 0) { k = w - r; if (k < 1) k = (w >= 1) ? 1 : 0 }
+    print k }'
+}
+
+# kept_machines_tsv IDLE: the rows for the Machines list, one
+# "name<TAB>since (UTC)<TAB>Kept for landing" a line, from kept_idle_update's.
+kept_machines_tsv() {
+  printf '%s\n' "$1" | awk -F'\t' 'NF >= 3 && $1 != "" { printf "%s\t%s\tKept for landing\n", $2, $3 }'
+}
+
+
+# keep_idle_apply: runner_labels_keep's step for the kept machines that are free (#2906). Reads and sets its
+# variables (rk_list, rk_want, rk_why, rk_landing, rk_online, flaky_dir). A kept machine free for ten minutes
+# while pull requests' jobs wait goes back to them; when each was first seen free is kept in the user's own
+# folder (the checkout is cleaned between runs), and the free ones are written for the Machines list.
+keep_idle_apply() {
+  ka_now=$(date +%s); ka_dir=${SIPNSHIP_QUEUE_STATE:-${HOME:-.}/.sipnship/queue}; mkdir -p "$ka_dir" 2>/dev/null || true
+  ka_idle=$(kept_idle_update "$rk_list" "$(cat "$ka_dir/kept-idle" 2>/dev/null)" "$ka_now")
+  ka_over=$(kept_idle_over "$ka_idle" "$ka_now"); ka_queued=0
+  [ "$ka_over" -eq 0 ] || ka_queued=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?status=queued&per_page=1" --jq .total_count 2>/dev/null | tr -d '\r') || ka_queued=0
+  ka_after=$(keep_after_idle "$rk_want" "$ka_over" "${ka_queued:-0}" "$rk_landing")
+  if [ "$ka_after" != "$rk_want" ]; then
+    rk_why="$ka_after of $rk_online machines kept for landing: $ka_over free for ten minutes went back to the changes whose checks wait."
+    rk_want=$ka_after; rk_list=$(kept_idle_marked "$rk_list" "$ka_idle" "$ka_now")
+  fi
+  printf '%s\n' "$ka_idle" | sed '/^$/d' > "$ka_dir/kept-idle" 2>/dev/null || true
+  kept_machines_tsv "$ka_idle" | sed '/^$/d' > "$flaky_dir/kept.machines" 2>/dev/null || true
+}
+
+# kept_json_add JSON ROWS: JSON with "keptMachines" added, one object for each row of
+# "name<TAB>since epoch<TAB>words" (kept_machines_tsv's): the Machines list says why a free machine is free.
+kept_json_add() {
+  kj_rows=$(printf '%s\n' "$2" | awk -F'\t' 'NF >= 3 && $1 != "" && $2 ~ /^[0-9]+$/' | while IFS="$(printf '\t')" read -r kn ks kw; do
+    printf '{"name":%s,"state":"kept","since":"%s","say":%s},' "$(json_str "$kn")" "$(date -u -d "@$ks" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$ks" +%Y-%m-%dT%H:%M:%SZ)" "$(json_str "$kw")"; done | sed 's/,$//')
+  printf '%s' "$1" | sed "s/^{/{\"keptMachines\":[$(printf '%s' "$kj_rows" | sed 's/[&|\\]/\\&/g')],/"
+}

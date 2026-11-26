@@ -81,7 +81,7 @@ runner_labels_keep() {
   grep -q 'vars.CI_KEEP_RUNNER' .github/workflows/ci.yml 2>/dev/null || return 0
   rk_var=$(gh_write api "repos/{owner}/{repo}/actions/variables/CI_KEEP_RUNNER" --jq .value 2>/dev/null | tr -d '\r') || rk_var=""
   rk_ok=yes; : > "$flaky_dir/runner-labels" 2>/dev/null || true
-  rk_list=$(gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null) || rk_ok=no
+  rk_list=$(gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(",")), (.busy | tostring)] | @tsv' 2>/dev/null) || rk_ok=no
   rk_list=$(printf '%s' "$rk_list" | tr -d '\r')
   # No runner registered: nothing to keep, and nothing to say.
   [ "$rk_ok" = no ] || [ -n "$rk_list" ] || return 0
@@ -93,8 +93,8 @@ runner_labels_keep() {
     rk_pulls=$(gh_write api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .head.ref] | @tsv' 2>/dev/null | tr -d '\r') || rk_pulls=""
     rk_runs=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" --jq '.workflow_runs[].head_sha' 2>/dev/null | tr -d '\r') || rk_runs=""
     rk_green=$(green_waiting "$rk_pulls" "$rk_runs"); rk_landing=$(landing_now "$rk_pulls")
-    rk_want=$(keep_count "$rk_online" "$rk_green" "$rk_landing")
-    rk_why=$(keep_why "$rk_online" "$rk_green" "$rk_landing")
+    rk_want=$(keep_count "$rk_online" "$rk_green" "$rk_landing"); rk_why=$(keep_why "$rk_online" "$rk_green" "$rk_landing")
+    keep_idle_apply # a kept machine free ten minutes while checks wait goes back to them (#2906)
     # Called again at each round of a drain, so the labels follow the line (#2856): the reason is said only when it changed.
     [ "$rk_why" = "${rk_last_why:-}" ] || say "runners: $rk_why"
     rk_last_why=$rk_why
