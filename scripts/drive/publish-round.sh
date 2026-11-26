@@ -31,25 +31,23 @@
 #                             landed or closed. A proposed round may be holds only,
 #                             or nothing at all: then it says only that it looked
 #   looked: 2026-11-06T19:00:00-08:00
-#                             when the drive looked (default: now); a proposed
-#                             round the same as the one on the drive issue but
-#                             for this is updated in place, so the tab shows
-#                             the last look apart from when the round changed
+#                             when the drive looked (default: now); a proposed round
+#                             the same but for this is updated in place, so the tab
+#                             shows the last look apart from when the round changed
 #   apart: 12 18 | why: 18 only renames the screen's title | areas: watering
-#                             two issues in one area that run apart anyway, and
-#                             why; the Work tab shows the reason
+#                             two issues in one area that run apart anyway, and why
 #   waits: the usage saving to end, about 1 AM Thursday
-#                             what the whole proposed round waits for, in
-#                             plain words; the Work tab says it waits, and on
-#                             what, instead of saying it starts on its own
+#                             what the whole proposed round waits for, in plain
+#                             words; the Work tab says it waits, and on what
+#   waits-after: 12 14
+#                             the issues those words wait on; once none is open
+#                             the tab drops the words and reads the round afresh
 #   sized: 5 runners online, 4 free for agents
-#                             how the plan sized the round, in its words (the
-#                             plan prints it as its "sized:" line); the Work
-#                             band's "Why this many" tip says it
+#                             how the plan sized the round, in its words (its
+#                             "sized:" line); the Work band's tip says it
 #   stall: every ready issue is held (2), and nothing in it waits on you
 #                             the plan's words when it holds every ready issue
-#                             with runners free; the Work tab says it in place
-#                             of "nothing proposed", never as a quiet round
+#                             with runners free; the Work tab says it, not a quiet round
 # No two units may share an issue, and no two may share an area of the list the project keeps
 # (.claude/areas.txt, or --areas FILE; scripts/drive/areas-lib.sh gives its form) unless an apart
 # line says why, or one side is `listed: yes` (#2452): bundle them or hold one behind the other,
@@ -140,6 +138,7 @@ BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; size
   next
 }
 /^waits:/ { waits = substr(trim(substr($0, 7)), 1, 200); next }
+/^waits-after:/ { waitsafter = ""; n = split(substr($0, 13), wa, /[ ,\t]+/); for (i = 1; i <= n; i++) { if (wa[i] == "") continue; if (wa[i] !~ /^[0-9]+$/) bad("waits-after names issue numbers: " $0); waitsafter = waitsafter (waitsafter == "" ? "" : ",") wa[i] }; next }
 /^stall:/ { stall = substr(trim(substr($0, 7)), 1, 200); next }
 /^sized:/ { sized = substr(trim(substr($0, 7)), 1, 160); next }
 /^status:/ { v = trim(substr($0, 8)); if (v != "proposed" && v != "started") bad("status is proposed or started, not " v); status = v; next }
@@ -194,7 +193,7 @@ END {
   if (waits != "") lines = lines "- Waits on: " waits "\n"
   if (stall != "") lines = lines "- Stalled: " stall "\n"
   if (looked == "") looked = now
-  print "json\t{\"status\":\"" status "\",\"units\":[" units "]" (status == "proposed" ? ",\"looked\":\"" esc(looked) "\"" : "") ",\"held\":[" held "]" (apart != "" ? ",\"apart\":[" apart "]" : "") (waits != "" ? ",\"waits\":\"" esc(waits) "\"" : "") (sized != "" ? ",\"sized\":\"" esc(sized) "\"" : "") (stall != "" ? ",\"stall\":\"" esc(stall) "\"" : "") "}"
+  print "json\t{\"status\":\"" status "\",\"units\":[" units "]" (status == "proposed" ? ",\"looked\":\"" esc(looked) "\"" : "") ",\"held\":[" held "]" (apart != "" ? ",\"apart\":[" apart "]" : "") (waits != "" ? ",\"waits\":\"" esc(waits) "\"" : "") (waits != "" && waitsafter != "" ? ",\"waitsAfter\":[" waitsafter "]" : "") (sized != "" ? ",\"sized\":\"" esc(sized) "\"" : "") (stall != "" ? ",\"stall\":\"" esc(stall) "\"" : "") "}"
   print "open\t" open
   print "status\t" status
   print "count\t" nu
