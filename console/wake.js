@@ -259,6 +259,10 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
       ws = null;
       if (ended) return;
       if (!opened && (await refusedNow())) return;
+      // A connection that never opened, and was not a refused token, is most often another connection for this
+      // same computer already answering (#2936): the wait before trying again grows each time, so two of them
+      // never settle into a tight loop. `tries` is never reset for an attempt that did not open.
+      if (!opened) note(`could not connect; trying again in about ${Math.round(retryMs(tries) / 1000)}s`);
       schedule();
     };
   };
