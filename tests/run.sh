@@ -6423,6 +6423,11 @@ sr_ask='2026-11-04T02:05:00Z	sipnship[bot]	Queue request: start-round by maya
 eq "Start this round starts a round published only for the dashboard, even while one runs" "dispatch 226
 dispatch 223 240
 approved by maya, with Start this round" "$(sr_run "$sr_started$sr_proposed$sr_ask")"
+sr_passed='2026-11-04T02:05:30Z	maya	Maya'"'"'s laptop, connected to this project, heard a press and did not start the round: it was left to the project'"'"'s own wake, which was already on it.\n\n<!-- sipnship-wake-passed {"by":"wake","why":"runner-wake-busy","machine":"Maya'"'"'s laptop"} -->
+'
+eq "a plugin wake's record that it left a press to the runner wake is no reply, so the press still starts the round (#3017)" "dispatch 226
+dispatch 223 240
+approved by maya, with Start this round" "$(sr_run "$sr_started$sr_proposed$sr_ask$sr_passed")"
 sr_started_q=$(printf '%s' "$sr_started" | sed 's/"areas":\["schedule"\]/"areas":["queue"]/')
 sr_started_s=$(printf '%s' "$sr_started" | sed 's/"areas":\["schedule"\]/"areas":["seeds"]/')
 eq "a proposed unit that shares an area with no running unit joins the running round at once; one that shares the running unit's area waits for it alone (#2122)" "dispatch 223 240
@@ -7814,8 +7819,22 @@ eq "the runner-wake workflow's own marker, with no plugin wake kind" "runner-wak
 eq "none of the three is an open session, run by hand" "by-hand" "$(wake_started_by '' '' '')"
 eq "an unrecognised wake kind is not trusted as one" "by-hand" "$(wake_started_by '' bogus '')"
 eq "the word travels with publish-round.sh's own comment, hidden the way the proposal marker is" "1" "$(grep -c '^  printf .<!-- sipnship-started-by %s -->' "$root/scripts/drive/publish-round.sh")"
-eq "wake-tick.js carries the plugin wake's own kind to the tick it spawns" "1" "$(grep -c 'SIPNSHIP_WAKE_KIND:' "$root/console/wake-tick.js")"
-eq "the runner-wake workflow sets its own marker on the tick it runs" "1" "$(grep -c 'SIPNSHIP_RUNNER_WAKE: \"1\"' "$root/../.github/workflows/drive-wake.yml")"
+eq "wake-tick.js carries the plugin wake's own kind to the check it runs, the tick it spawns and the record of a pass (#3016)" "3" "$(grep -c 'SIPNSHIP_WAKE_KIND: kind' "$root/console/wake-tick.js")"
+eq "the runner-wake workflow sets its own marker on the look and on the tick, so its quiet looks are not counted as by hand (#3016)" "2" "$(grep -c 'SIPNSHIP_RUNNER_WAKE: \"1\"' "$root/../.github/workflows/drive-wake.yml")"
+eq "the look job's own env carries the marker, which its plan and stalled-round publishes inherit (#3016)" "1" "$(awk '/^  look:/ { l = 1 } /^  drive:/ { l = 0 } l && /SIPNSHIP_RUNNER_WAKE: "1"/ { n++ } END { print n + 0 }' "$root/../.github/workflows/drive-wake.yml")"
+# #3013, #3017: a start a connected plugin wake heard and did not take, recorded with why.
+wk_pass=$(wake_passed_comment wake runner-wake-busy "Maya's laptop")
+eq "a pass is said in plain words and carries its marker: who heard it, why, and which machine" "Maya's laptop, connected to this project, heard a press and did not start the round: it was left to the project's own wake, which was already on it.
+
+<!-- sipnship-wake-passed {\"by\":\"wake\",\"why\":\"runner-wake-busy\",\"machine\":\"Maya's laptop\"} -->" "$wk_pass"
+eq "an unknown kind reads as a wake, an unknown reason as other, and a machine name cannot break the marker" '<!-- sipnship-wake-passed {"by":"wake","why":"other","machine":"Mayas laptop"} -->' "$(wake_passed_comment bogus nope 'Maya"s <laptop>' | tail -n 1)"
+eq "with no machine name the comment still says a connected computer heard it" "A computer connected to this project heard a press and did not start the round: the coding agent could not be started on that computer, so your drive's next look takes it." "$(wake_passed_comment look agent-not-started '' | head -n 1)"
+wk_pdir=$(mktemp -d); mkdir -p "$wk_pdir/bin"
+printf '#!/bin/sh\ncase "$*" in *labels=drive*) echo 99 ;; *issues/99/comments*) printf "%%s\\n" "$*" > "$WK_PDIR/posted"; for a in "$@"; do case "$a" in body=@*) cp "${a#body=@}" "$WK_PDIR/body" ;; esac; done ;; esac\nexit 0\n' > "$wk_pdir/bin/gh"; chmod +x "$wk_pdir/bin/gh"
+eq "wake-passed.sh posts the comment on the open drive issue, as the kind that heard it" "Recorded on #99: the plugin wake did not take this start (check-failed).|look" "$(WK_PDIR="$wk_pdir" SIPNSHIP_WAKE_KIND=look PATH="$wk_pdir/bin:$PATH" sh "$root/scripts/drive/wake-passed.sh" check-failed "Maya's laptop")|$(sed -n 's/.*"by":"\([^"]*\)".*/\1/p' "$wk_pdir/body")"
+printf '#!/bin/sh\nexit 0\n' > "$wk_pdir/bin/gh"
+eq "with no drive issue open, nothing is posted and it says why" "1" "$(PATH="$wk_pdir/bin:$PATH" sh "$root/scripts/drive/wake-passed.sh" runner-wake-busy 2>/dev/null; echo $?)"
+rm -rf "$wk_pdir"
 
 # specs/030-plugin-wake: the plugin's own connection. The cases run in console/test/wake.test.js
 # (node); each block runs its own cases by name, and checks the hook that starts the connection.
@@ -7845,25 +7864,44 @@ eq "each marked comment reads its word and whether its round started" "179568720
 1795692600	2026-11-26T11:30:00Z	wake	looked
 1795694400	2026-11-26T12:00:00Z	wake	started
 1795698900	2026-11-26T13:15:00Z	runner-wake	started" "$(wake_report_rows "$wr_fixture")"
-eq "the full report: each round's word, roughly how long it ran, totals, and the one count it cannot build yet" "4 event(s) carry the sipnship-started-by marker in this window:
+eq "the full report: each round's word, roughly how long it ran, totals, and that no pass is recorded" "4 event(s) on record in this window:
   2026-11-26T10:00:00Z  started  by: timed-drive  (ran 2h 0m, until wake started)
   2026-11-26T11:30:00Z  looked  by: wake
   2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
   2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
-Totals (started / looked but nothing started):
-  timed-drive: 1 started, 0 looked
-  wake: 1 started, 1 looked
-  runner-wake: 1 started, 0 looked
-Plugin wake available but did not take the start: cannot be told from these records yet (nothing here records a connected machine that passed on a start)." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" 0 "$wr_now")"
+Totals (started / looked but nothing started / heard a press and did not take it):
+  timed-drive: 1 started, 0 looked, 0 passed
+  wake: 1 started, 1 looked, 0 passed
+  runner-wake: 1 started, 0 looked, 0 passed
+Plugin wake connected but did not take the start: none recorded in this window." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" 0 "$wr_now")"
 wr_since=$(date -u -d "2026-11-26T12:00:00Z" +%s)
-eq "--since drops events strictly before the cutoff, keeping the cutoff instant itself" "2 event(s) carry the sipnship-started-by marker in this window:
+eq "--since drops events strictly before the cutoff, keeping the cutoff instant itself" "2 event(s) on record in this window:
   2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
   2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
-Totals (started / looked but nothing started):
-  wake: 1 started, 0 looked
-  runner-wake: 1 started, 0 looked
-Plugin wake available but did not take the start: cannot be told from these records yet (nothing here records a connected machine that passed on a start)." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" "$wr_since" "$wr_now")"
-eq "nothing to report says so plainly, not a blank line dressed as an event" "0 events: no comment in this window carries the sipnship-started-by marker." "$(wake_report_lines "$(wake_report_rows "$wr_c5")" 0 "$wr_now")"
+Totals (started / looked but nothing started / heard a press and did not take it):
+  wake: 1 started, 0 looked, 0 passed
+  runner-wake: 1 started, 0 looked, 0 passed
+Plugin wake connected but did not take the start: none recorded in this window." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" "$wr_since" "$wr_now")"
+eq "nothing to report says so plainly, not a blank line dressed as an event" "0 events: no comment in this window carries the sipnship-started-by or sipnship-wake-passed marker." "$(wake_report_lines "$(wake_report_rows "$wr_c5")" 0 "$wr_now")"
+# #3013: the three cases told apart, a start, a quiet look, and a connected plugin wake that passed.
+wr_p1="2026-11-26T13:14:00Z	maya	$(wake_passed_comment wake runner-wake-busy "Maya's laptop" | tr '\n' '~' | sed 's/~/\\n/g')"
+wr_p2="2026-11-26T13:40:00Z	maya	$(wake_passed_comment wake agent-not-started '' | tr '\n' '~' | sed 's/~/\\n/g')"
+wr_rl="$wr_c3$wr_nl$wr_p1$wr_nl$wr_c4$wr_nl$wr_p2"
+eq "a pass reads as its own row: who heard it, and why, with the machine" "1795694400	2026-11-26T12:00:00Z	wake	started
+1795698840	2026-11-26T13:14:00Z	wake	passed	runner-wake-busy on Maya's laptop
+1795698900	2026-11-26T13:15:00Z	runner-wake	started
+1795700400	2026-11-26T13:40:00Z	wake	passed	agent-not-started" "$(wake_report_rows "$wr_rl")"
+eq "the report lists each pass beside the starts, never as a start, and counts them by reason" "4 event(s) on record in this window:
+  2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
+  2026-11-26T13:14:00Z  passed  by: wake  (the runner wake was already on it, on Maya's laptop)
+  2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
+  2026-11-26T13:40:00Z  passed  by: wake  (the coding agent could not be started there)
+Totals (started / looked but nothing started / heard a press and did not take it):
+  wake: 1 started, 0 looked, 2 passed
+  runner-wake: 1 started, 0 looked, 0 passed
+Plugin wake connected but did not take the start: 2 times, because:
+  the runner wake was already on it: 1
+  the coding agent could not be started there: 1" "$(wake_report_lines "$(wake_report_rows "$wr_rl")" 0 "$wr_now")"
 
 section 'nothing connected'
 . "$root/tests/node-cases-lib.sh"

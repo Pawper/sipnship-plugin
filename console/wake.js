@@ -214,7 +214,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let finish;
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
-  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look' })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
 
   const end = (why) => {
     if (ended) return;

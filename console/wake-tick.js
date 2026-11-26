@@ -83,23 +83,33 @@ function verdictOf(text) {
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
-async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false }) {
-  if (!look && await runnerWakeBusy(root, run)) return { outcome: "the project's own wake is already on it", model: false };
+async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '' }) {
+  const kind = look ? 'look' : 'wake';
+  // A start this computer heard and did not take is left on the drive issue, with why, so the wake report can
+  // count it beside the starts (#3013, #3017). Recording it never holds up or changes the wake's own outcome.
+  const passed = async (why) => {
+    try {
+      const r = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-passed.sh'), why, machine || ''], { cwd: root, timeoutMs: 30000, env: { ...env, SIPNSHIP_WAKE_KIND: kind } });
+      return !!(r && r.status === 0);
+    } catch { return false; }
+  };
+  if (!look && await runnerWakeBusy(root, run)) return { outcome: "the project's own wake is already on it", model: false, recorded: await passed('runner-wake-busy') };
   // Look now asks the drive to look whether or not anything is approved, so the approval check is not asked.
   let v = { start: true, why: 'a look was asked for' };
   if (!look) {
-    const check = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-check.sh')], { cwd: root, timeoutMs: 5 * 60000 });
+    // The check publishes the round it plans; the kind travels with it, so that comment says the plugin wake looked (#3016).
+    const check = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-check.sh')], { cwd: root, timeoutMs: 5 * 60000, env: { ...env, SIPNSHIP_WAKE_KIND: kind } });
     v = verdictOf(check.stdout);
-    if (check.status === -1 && !v.start) return { outcome: 'the check could not run on this computer', model: false, failed: true };
+    if (check.status === -1 && !v.start) return { outcome: 'the check could not run on this computer', model: false, failed: true, recorded: await passed('check-failed') };
     if (!v.start) return { outcome: `nothing to start: ${v.why}`, model: false };
   }
   // The agents the look starts outlive its own turn, as on the runner; the hundred minutes still bound it.
   // On Windows the shell finds claude whether it is installed as a program or as an npm command; the arguments are fixed.
   // SIPNSHIP_WAKE_KIND carries which of the two the plugin wake took, "wake" or "look", so the tick's own
   // report can say which started it (#2984, plugin/scripts/drive/wake-lib.sh's wake_started_by).
-  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: look ? 'look' : 'wake' } });
+  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
-  if (r.status === -1 && !r.stdout) return { outcome: 'the coding agent could not be started in the project folder; the timed drive takes it next', model: false, failed: true };
+  if (r.status === -1 && !r.stdout) return { outcome: 'the coding agent could not be started in the project folder; the timed drive takes it next', model: false, failed: true, recorded: await passed('agent-not-started') };
   return { outcome: r.status === 0 ? `started: ${v.why}` : 'the drive did not finish its look; the timed drive takes it next', model: true };
 }
 
