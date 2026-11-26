@@ -196,7 +196,7 @@ function launchRun({ env, repoId, root }) {
  * The connection itself. Everything it touches is handed in, so the suite runs it with a stand-in socket, clock
  * and drive look. Resolves when it ends: no session for a while, the token refused, or `stop()`.
  */
-function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {} } = {}) {
+function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {}, update = require('./listen-update') } = {}) {
   const note = (line) => writeLog(env, `[${repoId}] ${line}`, now());
   const logTick = (r) => { note(`look ended: ${r && r.outcome ? r.outcome : 'no word'}`); log(r); };
   const entry = tokens.find(String(repoId), env);
@@ -264,6 +264,25 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   };
   const schedule = () => { if (!ended && !again) again = timers.setTimeout(connect, retryMs(tries++)); };
 
+  // A newer plugin release beside this one takes over at this connection's own quiet moment too, never
+  // in the middle of a look, the same rule as the listener's (#2862): a fix to the wake reaches this
+  // machine without anyone restarting it by hand. A copy that cannot move keeps the connection open and
+  // says why once, never stopping to try again.
+  let staleRelease = '';
+  const startNewer = (dir) => {
+    try {
+      const child = spawn(process.execPath, [path.join(dir, 'console', 'cli.js'), 'wake', 'run', '--repo', String(repoId), '--root', root], { cwd: tokens.home(env), env, detached: true, stdio: 'ignore', windowsHide: true });
+      if (child && typeof child.unref === 'function') child.unref();
+      return !!child && child.pid !== undefined;
+    } catch { return false; }
+  };
+  const checkRelease = () => {
+    if (looks.running) return;
+    const mv = update.move({ dir: plugin, env, start: (dir) => startNewer(dir) });
+    if (mv.moved) { note(`moving to the newer release ${mv.moved}`); end('moved'); return; }
+    if (mv.failed && mv.failed !== staleRelease) { staleRelease = mv.failed; note(`could not move to the newer release: ${mv.failed}`); }
+  };
+
   // Each half minute: a heartbeat while connected, a held wake tried again, and an end once no session is seen.
   // Every ten minutes the token is checked once, so one rotated or disconnected on the dashboard ends it.
   let beats = 0;
@@ -274,11 +293,11 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     looks.retry();
     // Held by the listener alone (no session), the connection looks on the usual beat, as a timed drive would.
     if (++beats % LOOK_EVERY === 0 && !sessionsAlive(env, now()) && listenerAlive(env, now())) looks.wake();
-    if (beats % CHECK_EVERY === 0) await refusedNow();
+    if (beats % CHECK_EVERY === 0) { await refusedNow(); if (!ended) checkRelease(); }
   }, BEAT_MS);
 
   connect();
-  return Object.assign(done, { stop: () => end('stopped'), looks });
+  return Object.assign(done, { stop: () => end('stopped'), looks, checkRelease });
 }
 
 /** What this machine's connection is doing, for a person asking. */

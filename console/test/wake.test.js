@@ -169,6 +169,40 @@ test('a refused token closes the connection, and the next session start says so 
   assert.strictEqual(wake.start({ env, out: sink(), repoOf, rootOf: (d) => d, launch: (x) => launched.push(x), Socket }), 'started');
 });
 
+test('the connection also moves itself to a newer plugin release at its own quiet moment, the same rule as the listener (#2862)', async () => {
+  const env = connected();
+  const { Socket } = sockets();
+  const t = timers();
+  const calls = [];
+  const update = { move: (o) => { calls.push(o); return { moved: '0.44.0' }; } };
+  const conn = wake.run({ env, repoId: REPO, root: home(), Socket, timers: t, alive: () => true, tick: async () => ({}), update });
+  for (let i = 0; i < 19; i++) await t.beat();
+  assert.strictEqual(calls.length, 0);
+  await t.beat();
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(await conn, 'moved');
+  assert.ok(wake.readLog(env, 50).some((l) => l.includes('moving to the newer release 0.44.0')));
+});
+
+test('never in the middle of a look, and a connection that cannot move keeps running and says why once', async () => {
+  const env = connected();
+  const { Socket } = sockets();
+  const t = timers();
+  const calls = [];
+  const update = { move: (o) => { calls.push(o); return { failed: 'release 0.44.0 could not be started' }; } };
+  const conn = wake.run({ env, repoId: REPO, root: home(), Socket, timers: t, alive: () => true, tick: async () => ({}), update });
+  conn.looks.running = true;
+  for (let i = 0; i < 20; i++) await t.beat();
+  assert.strictEqual(calls.length, 0, 'never checked while a look ran');
+  conn.looks.running = false;
+  for (let i = 0; i < 40; i++) await t.beat();
+  assert.strictEqual(calls.length, 2, 'checked again ten minutes later');
+  const said = wake.readLog(env, 50).filter((l) => l.includes('could not move to the newer release'));
+  assert.strictEqual(said.length, 1, 'the same failure is said once, not every ten minutes');
+  conn.stop();
+  assert.strictEqual(await conn, 'stopped');
+});
+
 test('starts the connection once per repository, and not without a token or a session', () => {
   const env = connected();
   const repoOf = () => 'maya/rooftop-garden';
