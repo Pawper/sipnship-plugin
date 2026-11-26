@@ -64,13 +64,37 @@ tries_merge() {
     END { for (k in t) printf "%s\t%d\t%d\n", k, t[k], m[k] }' | sort -n
 }
 
-# tried_why_record ROUND_OUT [SECONDS]: ROUND_OUT is one merge attempt's own stdout
+# round_fates PICK ROUND_OUT: what became of each change a round picked as
+# green, one line each (#2915): "1 green" followed by silence let a change
+# be found, tried and dropped with nobody told. A change the attempt named
+# gets its own outcome; one it never named is said to go back for the next
+# round.
+round_fates() {
+  rf_seen=$(tried_why_of "$2")
+  for rf_n in $1; do
+    rf_row=$(printf '%s\n' "$rf_seen" | awk -F'\t' -v n="$rf_n" '$1 == n { print "seen\t" $2; f = 1 } END { if (!f) print "none\t" }')
+    case "$rf_row" in
+      "seen	") printf '  #%s landed.\n' "$rf_n" ;;
+      seen*) printf '  #%s did not land: %s\n' "$rf_n" "${rf_row#seen	}" ;;
+      *) printf '  #%s was green and picked, but the attempt said nothing of it; it is put back for the next round.\n' "$rf_n" ;;
+    esac
+  done
+}
+
+# round_fates_say PICK ROUND_OUT: round_fates, said in the drain's log.
+round_fates_say() {
+  [ -n "$(printf '%s' "$1" | tr -d ' \n')" ] || return 0
+  round_fates "$1" "$2" | while IFS= read -r rfs_line; do say "$rfs_line"; done
+}
+
+# tried_why_record ROUND_OUT [SECONDS] [PICK]:ROUND_OUT is one merge attempt's own stdout
 # (merge-queue.sh's $round_out); merges its reasons over what tried-why.tsv
 # already kept, in $flaky_dir, so a later round that finds the same pull
 # request still green and already tried can say why instead of a placeholder
 # that promised a reason and gave none (#2398); counts each failed try and its
 # minutes in tries.tsv (#2412).
 tried_why_record() {
+  round_fates_say "${3:-}" "$1"
   tries_merge "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$(tried_why_of "$1")" "${2:-0}" > "$flaky_dir/tries.tsv.next" 2>/dev/null && mv "$flaky_dir/tries.tsv.next" "$flaky_dir/tries.tsv" 2>/dev/null
   tried_why_merge "$(cat "$flaky_dir/tried-why.tsv" 2>/dev/null)" "$(tried_why_of "$1")" > "$flaky_dir/tried-why.tsv.next" 2>/dev/null && mv "$flaky_dir/tried-why.tsv.next" "$flaky_dir/tried-why.tsv" 2>/dev/null
 }

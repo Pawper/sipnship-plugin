@@ -2142,7 +2142,12 @@ tw_log=$(printf '#51 waiting: its checks are still running; waiting for them (up
 eq "the last line for a pull request is kept, and one that landed carries an empty reason (cleared)" "51	the required check \"CI passed\" is pending on its head commit; GitHub refuses the merge until it passes
 52	" "$(tried_why_of "$tw_log")"
 eq "a pull request an attempt never mentions keeps its old reason; one it says landed clears it" "51	still red" "$(tried_why_merge "$(printf '51\tstill red\n52\tan old reason\n')" "$(printf '52\t\n')")"
-eq "a draft, another base and a change in its checks are not named" "" "$(drain_passed_over "$po_open" main "$(printf '51\n52\n53')" '' '' '' | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
+# #2915: a drain found one green change and the next round said "Nothing is green yet", with no word of the first.
+eq "a green change the attempt never named is said to go back, never left in silence" "  #2836 was green and picked, but the attempt said nothing of it; it is put back for the next round." "$(round_fates 2836 '')"
+eq "one that landed says so, and one that did not says why" "  #51 did not land: GitHub refused the merge
+  #52 landed." "$(round_fates '51 52' "$(printf '#51 not merged: GitHub refused the merge\n#52 merged serially: alone\n')")"
+eq "and it reaches the drain's log through tried_why_record" "1" "$(say() { printf '%s\n' "$*"; }; flaky_dir=$SUITE_TMP_ROOT/fates; mkdir -p "$flaky_dir"; tried_why_record '' 5 2899 | grep -c '#2899 was green and picked')"
+eq "a draft, another base and a change in its checks are not named" """$(drain_passed_over "$po_open" main "$(printf '51\n52\n53')" '' '' '' | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 eq "with main red, the green changes not landing say the fix lands first" "51	main is red (issue #60); the change that fixes it lands first" "$(drain_passed_over "$po_open" main '' '52 53' '' 60 | sed -n 1p)"
 eq "with a rush standing, they say it lands first" "51	a rush change (#57) lands first, and this one right after" "$(drain_passed_over "$po_open" main '' '52 53' 57 '' | sed -n 1p)"
 eq "a green change with no reason to stay has an empty reason" "51	" "$(drain_passed_over "$po_open" main '' '52 53' '' '' | sed -n 1p)"
@@ -7336,6 +7341,7 @@ eq "a queued job an online machine can take is not named" "" "$(unserved_labels 
 eq "a batch with a job already running has machines, so nothing is named" "" "$(unserved_labels "$(printf 'checks\tin_progress\tself-hosted,windows\napp\tqueued\tself-hosted,windows,batch')" "$us_runners")"
 eq "a hosted job is never named" "" "$(unserved_labels "$(printf 'site\tqueued\tubuntu-latest')" "$us_runners")"
 eq "the line for a batch asking for a missing machine" "This batch asks for a kind of machine none of yours is (self-hosted,windows,batch), so its checks could never start. It was taken apart, and the changes in it are tried again one at a time." "$(unserved_words self-hosted,windows,batch)"
+eq "taking such a batch apart is said on the Queue tab as well as in the log (#2881)" "1" "$(grep -c '^    queue_notice "${unserved_said:-' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "the batch takes itself apart on that answer" "1" "$(grep -c 'bw_code" -eq 4' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "the order with more than one place and a wait limit is rescued" "yes" "$(rescue_on 'order=own,tenki wait=10')"
 # The drain calls the rescue every round, and the place job's scripts read the rules.

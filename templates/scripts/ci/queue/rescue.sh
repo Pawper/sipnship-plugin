@@ -94,6 +94,8 @@ batch_unserved() {
 batch_first_wait() {
   bw_code=0; wait_for_run "$batch_pr" "$branch" || bw_code=$?
   if [ "$bw_code" -eq 4 ]; then
+    # The Queue tab says it too, in the builder's words (#2881), not only the log.
+    queue_notice "${unserved_said:-This batch asks for a kind of machine none of yours is, so it was taken apart.}"
     close_pr "$batch_pr" "${unserved_said:-This batch asks for a kind of machine none of yours is, so it was taken apart.}"
     for pr in $(printf '%s' "$carried" | cut -f1) $dropped; do serial_one "$pr"; done
     exit 0

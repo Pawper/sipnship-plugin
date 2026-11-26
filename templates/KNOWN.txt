@@ -551,6 +551,7 @@ scripts/ci/merge-queue.sh d5faa797895f9331a9126096b5425dfaa8eff7f4
 scripts/ci/merge-queue.sh d6d2c98369b977a4282db21f2b4faf6b07fbd468
 scripts/ci/merge-queue.sh e1cb502cbb3fa5c39d13506ca492128ab3d76e88
 scripts/ci/merge-queue.sh e5eac307db9c7fd1cefdee82d8adf92f47725e64
+scripts/ci/merge-queue.sh e7d6c9be0b7585d5b80fb389892c6118f52b61c7
 scripts/ci/merge-queue.sh e947bcfc3123f65d6a202a6bd2ad7f8d372b3e8e
 scripts/ci/merge-queue.sh ea72af6883353138f50b5ae06dcf6fb6072da859
 scripts/ci/merge-queue.sh ec438df3966d0266bd8a173fdefe76776cb520c8
@@ -691,6 +692,7 @@ scripts/ci/queue/log-post.sh acdd6d78c501c1a12991d5bea30b660948263b4a
 scripts/ci/queue/overlaps.sh 08515e29a12df47f524644e926f75dc156a6ea9e
 scripts/ci/queue/overlaps.sh 7530b0c2b389cce044b4bee47f5308cd3dbd65e8
 scripts/ci/queue/overlaps.sh 92add3c9b6b1f8eeec41d56c761a1c04ea654138
+scripts/ci/queue/passed.sh 15324c220996766440cdd9b2b49338c06f74b0bc
 scripts/ci/queue/passed.sh 2a519ac879049ce7e4e49dd640eb2483673f9b50
 scripts/ci/queue/passed.sh 9220b02a89a799d43d3093d074e902e323a66a09
 scripts/ci/queue/passed.sh 9fd0ec52cd593d044c021e0bb6afddd9f87e2a98
@@ -717,6 +719,7 @@ scripts/ci/queue/requests.sh f73fabdf22193bd75131df060663bd46ccefa4a8
 scripts/ci/queue/requests.sh fdcfb4b7324a1be5f8d92984a7aa497d62eb54a1
 scripts/ci/queue/rerun.sh 0061016aad77b0ac0b94004eeb23d2da0731d1ba
 scripts/ci/queue/rerun.sh dc892744448e0c6423a637ce1ce3aeadc12a0962
+scripts/ci/queue/rescue.sh 2d11d8bbdcaec2cca1db1c2d1e6bc2de5475441d
 scripts/ci/queue/rescue.sh 7fce44e1e4b6af2e18ecdf0b6f7f117c1759d21e
 scripts/ci/queue/rescue.sh d09f82e8d2885b27b3cc5c30fa8579f39b122afd
 scripts/ci/queue/round.sh 4cce79aeeb3a31365a234f5c0ed6ff25dd9bdb6c
