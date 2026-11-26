@@ -75,9 +75,14 @@ fi
 prev=$(wake_repeat_read "$wc_rows")
 pk=$(printf '%s' "$prev" | cut -f1); pc=$(printf '%s' "$prev" | cut -f2)
 case "$pc" in ''|*[!0-9]*) pc=0 ;; esac
+psince=$(wake_repeat_since "$wc_rows"); now_s=$(date -u +%s)
+idle_long=no; [ -z "$rk" ] || [ "$rk" != "$pk" ] || idle_long=$(wake_idle_long "$psince" "$now_s")  # the same round left unstarted for fifteen minutes is an idle drive with Ready work waiting (#3030)
 if [ -n "$rk" ] && [ "$rk" = "$pk" ] && [ "$pc" -ge 2 ]; then
   export DEAD_ROUND_MINUTES=0
   echo "the round named $(printf '%s' "$rk" | sed 's/ /, #/g; s/^/#/') was proposed with nothing started $((pc + 1)) times running; its evidence is checked now, not after twenty minutes"
+elif [ "$idle_long" = yes ]; then
+  export DEAD_ROUND_MINUTES=0
+  echo "the round named $(printf '%s' "$rk" | sed 's/ /, #/g; s/^/#/') has sat unstarted for fifteen minutes with Ready work waiting; the drive is idle, so its evidence is checked now and the round starts"
 fi
 out=$(sh "${WAKE_APPROVAL:-$here/approval.sh}" 2>&1)
 # Goals approved from an older posted proposal that the plan no longer prints start nothing, and the tick says so (#2104).
@@ -104,7 +109,7 @@ if [ -n "$wc_issue" ]; then
   started=no; [ "$kind" = start ] && started=yes
   newcount=$(wake_repeat_count "$pk" "$pc" "$rk" "$started")
   if [ "$newcount" != "$pc" ] || [ "$rk" != "$pk" ]; then
-    gh api -X POST "repos/{owner}/{repo}/issues/$wc_issue/comments" -f "body=$(wake_repeat_comment "$rk" "$newcount")" >/dev/null 2>&1
+    gh api -X POST "repos/{owner}/{repo}/issues/$wc_issue/comments" -f "body=$(wake_repeat_comment "$rk" "$newcount" "$( [ "$rk" = "$pk" ] && [ "$started" = no ] && [ -n "$psince" ] && echo "$psince" || echo "$now_s")")" >/dev/null 2>&1
   fi
   note=$(wake_repeat_note "$newcount" "$why")
   if [ -n "$note" ]; then

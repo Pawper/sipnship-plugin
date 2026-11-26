@@ -220,7 +220,25 @@ wake_repeat_note() {
 # uses to keep a pull request's own state between runs, here carrying the
 # round's key and how many times running it was proposed with nothing started.
 wake_repeat_comment() {
-  printf '<!-- sipnship-wake-repeat {"key":"%s","count":%s} -->\n' "$1" "${2:-0}"
+  if [ -n "${3:-}" ]; then printf '<!-- sipnship-wake-repeat {"key":"%s","since":%s,"count":%s} -->\n' "$1" "$3" "${2:-0}"
+  else printf '<!-- sipnship-wake-repeat {"key":"%s","count":%s} -->\n' "$1" "${2:-0}"; fi
+}
+
+# wake_repeat_since COMMENTS
+# The epoch seconds the newest tracking comment says its round was first proposed with nothing started (the optional
+# third argument of wake_repeat_comment), or empty when it says none (#3030).
+wake_repeat_since() {
+  printf '%s\n' "$1" | tr -d '\r' | grep -o 'sipnship-wake-repeat {[^}]*}' | tail -n 1 | sed -n 's/.*"since":\([0-9][0-9]*\).*/\1/p'
+}
+
+# wake_idle_long SINCE NOW [SECONDS]
+# "yes" when SINCE (epoch, empty for none) is at least SECONDS (default 900, fifteen minutes) before NOW: a round proposed
+# and left unstarted that long, with Ready work waiting, is an idle drive, so the tick checks the round's evidence at once
+# rather than wait for a third look (#3030). Anything else, or no time known, is "no".
+wake_idle_long() {
+  case "${1:-}" in ''|*[!0-9]*) echo no; return 0 ;; esac
+  case "${2:-}" in ''|*[!0-9]*) echo no; return 0 ;; esac
+  if [ $(($2 - $1)) -ge "${3:-900}" ]; then echo yes; else echo no; fi
 }
 
 # wake_repeat_read COMMENTS
