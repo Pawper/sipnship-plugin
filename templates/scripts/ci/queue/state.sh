@@ -216,20 +216,43 @@ iso_epoch() { # ISO 8601 -> epoch seconds, GNU or BSD date
   date -u -d "$1" +%s 2>/dev/null || date -u -j -f "%Y-%m-%dT%H:%M:%SZ" "$1" +%s 2>/dev/null || echo 0
 }
 
-# With no queue App and no QUEUE_TOKEN the drain works with the workflow's
-# own token (QUEUE_OWN_TOKEN=yes). A push, a pull request or a merge by that
-# token starts no run by itself, but a dispatched run does (GitHub's
-# documented exception), so the queue starts CI on the ref itself: the batch's
-# branch once its pull request is open, and the base after a landing. The run
-# is reported on that commit like any other, so the batch's required check
-# counts it (scripts/ci/QUEUE.md, "With no queue App").
+# ci.yml has no push trigger (main gets no run from a landing's own push,
+# whichever token made it), so a landing on $base always starts one itself
+# here, or main would stay unproven until the hourly gate (#2973). A fresh
+# batch branch is different: with no queue App and no QUEUE_TOKEN the drain
+# works with the workflow's own token (QUEUE_OWN_TOKEN=yes), under which a
+# pull request opened by that token starts no run by itself, but a
+# dispatched run does (GitHub's documented exception), so the queue starts
+# CI there itself too; with a real token, opening the pull request already
+# starts it. The run is reported on that commit like any other, so the
+# batch's required check counts it (scripts/ci/QUEUE.md, "With no queue App").
 ci_dispatch() {
-  [ "${QUEUE_OWN_TOKEN:-}" = yes ] && [ -z "${QUEUE_MERGE_TOKEN:-}" ] || return 0
+  if [ "$1" != "$base" ]; then
+    [ "${QUEUE_OWN_TOKEN:-}" = yes ] && [ -z "${QUEUE_MERGE_TOKEN:-}" ] || return 0
+  fi
   if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches" -f ref="$1" >/dev/null 2>&1; then
-    say "Started CI on $1 with the workflow's own token."
+    say "Started CI on $1."
   else
     say "Could not start CI on $1; start it from the Actions page."
   fi
+}
+
+# main_wait_state HEAD: "pending" while a check on HEAD (main's current
+# commit) is queued or running, starting one first when none is or the last
+# was only cancelled, so a wait for main's own check is never silent and
+# never left to the hourly gate alone (#2973); "green" or "red" once HEAD's
+# check has a result; "" with no HEAD to ask about. Read live (check-runs on
+# HEAD itself), not from the last hourly gate (main_state, runs.sh), because
+# that gate's own record never includes a run still in flight.
+main_wait_state() {
+  [ -n "${1:-}" ] || { echo ""; return 0; }
+  mw_r=$(pr_rollup "$1")
+  case "$mw_r" in
+    green|red|pending) echo "$mw_r" ;;
+    # Dispatched on the branch, not the sha: a workflow_dispatch's ref is a
+    # branch or tag, and $base's own head is this same commit.
+    *) ci_dispatch "$base"; say "Started main's own check on $1: it had none running yet."; echo pending ;;
+  esac
 }
 
 # A change that lands one at a time lands on its pull request checks, which do

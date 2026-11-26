@@ -94,6 +94,13 @@ test('an approved round starts one headless look of the drive, with this machine
   assert.strictEqual(r.model, true);
 });
 
+test('a wake (not a look) carries its own kind to the tick it spawns, for the report (#2984)', async () => {
+  const calls = [];
+  const run = async (cmd, args, o) => { calls.push(o); return { status: 0, stdout: cmd === 'sh' ? 'start: 1 goal\n' : '' }; };
+  await runTick({ root: home(), plugin: '/plugin', run });
+  assert.strictEqual(calls[1].env.SIPNSHIP_WAKE_KIND, 'wake');
+});
+
 test('a wake the timed drive already handled is a no-op: the round is started, and no model runs', async () => {
   const calls = [];
   const run = async (cmd) => { calls.push(cmd); return { status: 0, stdout: 'nothing: the round is already started\n' }; };
@@ -325,6 +332,13 @@ test('a look runs the drive with no approval check', async () => {
   const r = await runTick({ root: home(), plugin: '/plugin', run, look: true });
   assert.deepStrictEqual(calls, ['claude']);
   assert.strictEqual(r.model, true);
+});
+
+test('a look carries its own kind to the tick it spawns, apart from an ordinary wake (#2984)', async () => {
+  const calls = [];
+  const run = async (cmd, args, o) => { calls.push(o); return { status: 0, stdout: '' }; };
+  await runTick({ root: home(), plugin: '/plugin', run, look: true });
+  assert.strictEqual(calls[0].env.SIPNSHIP_WAKE_KIND, 'look');
 });
 
 test('a look that could not start the coding agent is said as a failure, not as an ended look', async () => {

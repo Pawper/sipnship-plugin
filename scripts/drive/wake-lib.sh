@@ -235,3 +235,20 @@ wake_repeat_read() {
   wrr_c=$(printf '%s' "$wrr_line" | sed 's/.*"count"://; s/}.*//')
   printf '%s\t%s\n' "$wrr_k" "$wrr_c"
 }
+
+# wake_started_by SCHEDULED WAKE_KIND RUNNER_WAKE
+# Which of the four things started this tick, in one word, written by the
+# tick itself (#2984): SCHEDULED is CLAUDE_CODE_HOST_SCHEDULED_RUN ("1" for
+# the desktop app's timed drive, specs/025-drive-wake); WAKE_KIND is
+# SIPNSHIP_WAKE_KIND (wake-tick.js's own "wake" or "look", set on the child
+# it spawns); RUNNER_WAKE is SIPNSHIP_RUNNER_WAKE ("1", the runner-wake
+# workflow's own marker on its "Run one drive tick" step). None of them:
+# "by-hand", an open session run directly. The word travels with
+# publish-round.sh's own comment, so a repeat of #2957's count can be built
+# later from the drive issue's own comments, whichever path posts it.
+wake_started_by() {
+  [ "${1:-}" = 1 ] && { echo timed-drive; return 0; }
+  case "${2:-}" in wake|look) echo "$2"; return 0 ;; esac
+  [ "${3:-}" = 1 ] && { echo runner-wake; return 0; }
+  echo by-hand
+}
