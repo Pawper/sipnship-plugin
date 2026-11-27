@@ -57,10 +57,18 @@ permissions:
   pull-requests: read
 
 # A new push to a pull request cancels its older run, which would
-# otherwise hold a runner for a commit nobody will merge. Gate runs share
-# one group and wait for each other, so a gate is never cut short.
+# otherwise hold a runner for a commit nobody will merge. The hourly
+# schedule shares one group and waits for its own kind, so a gate is never
+# cut short by another gate starting. A workflow_dispatch run proves one
+# commit (the queue's own dispatch after a landing or a batch's proof,
+# scripts/ci/queue/state.sh's ci_dispatch, and a person running the gate by
+# hand) and gets its own group keyed by that commit, so proving a fresh
+# landing never waits behind, or is cancelled by, an earlier gate that is
+# still running or has hung (#3092): before this, every dispatched run
+# shared the schedule's own group, so a hung hourly gate held every later
+# landing's own proof run cancelled unrun for as long as it ran.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'gate' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
@@ -368,6 +376,12 @@ jobs:
     # A part that never ends frees its runner. Set from this machine's slow
     # nights, when a part takes 20 to 60 minutes: three times the slowest,
     # never the healthy few minutes, or a part that is only slow is killed.
+    # This is the last-resort backstop, the same for every part; on main's
+    # own check the merge queue's own rescue ends a hung part far sooner,
+    # from that part's own usual length (scripts/ci/queue/rescue.sh,
+    # main_overrun_rescue, #3092), so this limit is reached only when the
+    # queue itself could not read or act (GitHub unreachable, no drain
+    # running).
     timeout-minutes: 180
     runs-on: RUNS_ON
     permissions:

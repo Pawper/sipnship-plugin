@@ -126,3 +126,61 @@ unserved_labels() {
 unserved_words() {
   printf 'This batch asks for a kind of machine none of yours is (%s), so its checks could never start. It was taken apart, and the changes in it are tried again one at a time.\n' "$1"
 }
+
+# A part of main's own check runs for hours and nobody is told (#3092).
+# Friday 2026-11-27, 1:07 AM: one matrix job of the hourly gate hung and ran
+# to its 180-minute job limit; the suite's own timings (tests/parts-lib.sh,
+# plugin's own suite) only ever warn once a block *returns*, so a block that
+# hangs inside its own body trips nothing until that outer limit, the same
+# one every part shares alike however long it usually takes. Three hours on
+# one of five machines, said nowhere a builder looks, ended by nothing
+# sooner. The rules below give each part its own limit instead: three times
+# its own measured length, from classes.txt's "!length" line (main's own
+# recent run, kept current by hand, scripts/ci/parts-order-check.sh), never
+# one fixed number a slow machine would trip. queue/rescue.sh's
+# main_overrun_rescue reads these and acts on the answer.
+
+# part_minutes NAME RULES: the measured length of test part NAME, in whole
+# minutes (rounded up), from classes.txt's own "!length" line. Nothing for a
+# name classes.txt does not measure (main's "gate" and "full" jobs, which
+# have no part of their own to compare against).
+part_minutes() {
+  pm_s=$(printf '%s\n' "$2" | tr -d '\r' | awk -v p="$1" '
+    { sub(/#.*/, "") } $1 == "!length" {
+      for (i = 2; i <= NF; i++) { e = index($i, "="); if (e > 0 && substr($i, 1, e - 1) == p) print substr($i, e + 1) }
+    }')
+  case "$pm_s" in ''|*[!0-9]*) return 0 ;; esac
+  echo $(( (pm_s + 59) / 60 ))
+}
+
+# overrun_part NAME: the classes.txt part name inside a matrix job's own
+# display name ("tests (queue-console)" -> "queue-console"), or nothing for
+# a job with no matrix part of its own.
+overrun_part() {
+  case "$1" in *" ("*")") printf '%s\n' "$1" | sed -n 's/.*(\(.*\))$/\1/p' ;; esac
+}
+
+# overrun_candidates JOBS NOW RULES
+# JOBS is one job still running on main's own check, a line each: "run<TAB>
+# job<TAB>name<TAB>started_epoch". Print "run<TAB>job<TAB>name<TAB>minutes
+# <TAB>usual" for a job that has run more than three times its own measured
+# length (part_minutes); a job classes.txt does not measure is left alone.
+overrun_candidates() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v now="$2" 'NF >= 4 && $4 + 0 > 0 { printf "%s\t%s\t%s\t%d\n", $1, $2, $3, int((now - $4) / 60) }' \
+  | while IFS="$(printf '\t')" read -r oc_run oc_job oc_name oc_min; do
+      [ -n "$oc_run" ] || continue
+      oc_part=$(overrun_part "$oc_name")
+      [ -n "$oc_part" ] || continue
+      oc_usual=$(part_minutes "$oc_part" "$3")
+      [ -n "$oc_usual" ] || continue
+      [ "$oc_min" -gt $(( oc_usual * 3 )) ] || continue
+      printf '%s\t%s\t%s\t%s\t%s\n' "$oc_run" "$oc_job" "$oc_name" "$oc_min" "$oc_usual"
+    done
+}
+
+# overrun_say NAME MINUTES USUAL: the one line said, on the drain and the
+# Queue tab, when a part of main's own check is cancelled and started again
+# for running past three times its usual length.
+overrun_say() {
+  printf 'The %s part of the check on main has run %s minutes, more than three times its usual %s; cancelled and started again, so it does not hold the check on main for hours.\n' "$1" "$2" "$3"
+}

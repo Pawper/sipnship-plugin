@@ -730,6 +730,7 @@ scripts/ci/queue/passed.sh e693188b3e00e7f4f38817bad4af8ca9e5a3b6c6
 scripts/ci/queue/passed.sh f9d9f4dfce193dc37721bad5f57551c3df3b5a7b
 scripts/ci/queue/quiet-main.sh 7de25a99c4ef810b1839e7a8a7376ff57d70222f
 scripts/ci/queue/quiet-main.sh 9ed5c7099b0cf18344285d343257ab21ff8fb19b
+scripts/ci/queue/quiet-main.sh c706cdf0767abd3ec998818dadd83ccff7833e0e
 scripts/ci/queue/quiet-main.sh e7039430ed1674f123624217b996cfffb035527f
 scripts/ci/queue/quiet-main.sh eff57291a3ab3d959d2a719b267ae2f927aeba01
 scripts/ci/queue/rate-lib.sh 5b5309bf52ff81a0497ed6cbd704246018da8289
@@ -757,6 +758,7 @@ scripts/ci/queue/rerun.sh dc892744448e0c6423a637ce1ce3aeadc12a0962
 scripts/ci/queue/rescue.sh 2d11d8bbdcaec2cca1db1c2d1e6bc2de5475441d
 scripts/ci/queue/rescue.sh 5bb634f817c6eb6fd618e97322b2d474d8d09eb2
 scripts/ci/queue/rescue.sh 7fce44e1e4b6af2e18ecdf0b6f7f117c1759d21e
+scripts/ci/queue/rescue.sh b095631ddd28c90017b914fc81833f1693fa1d75
 scripts/ci/queue/rescue.sh d09f82e8d2885b27b3cc5c30fa8579f39b122afd
 scripts/ci/queue/round.sh 4cce79aeeb3a31365a234f5c0ed6ff25dd9bdb6c
 scripts/ci/queue/round.sh 83464ebf86b30b4b05c596fe8cba6531c939df1f
@@ -818,6 +820,7 @@ scripts/ci/queue/rules-rerun.sh 59b89571b61ec380d780ff559dd4fe24cc35099a
 scripts/ci/queue/rules-rerun.sh 96164b3e155ec2ed3a5f1a93385452c1ca11d872
 scripts/ci/queue/rules-rescue.sh 2553d53ddef38ca0ee458a1e066c72a55f6c3f46
 scripts/ci/queue/rules-rescue.sh 276ad68cc976e0448c606be67b630b3b2543e0c5
+scripts/ci/queue/rules-rescue.sh 5d4eeea700481f7de06fa31c022e4acc5bdd9f54
 scripts/ci/queue/rules-said.sh 6640c1704fe0fa698ce83cf90dd3d6e2767227f1
 scripts/ci/queue/rules-said.sh c8ebfb00b0e58cf7b2affcc7d05a7fca9c31bb07
 scripts/ci/queue/rules-serial.sh 367d29dc3143c91ce1d0f4fcb7a5ffa410769f0c

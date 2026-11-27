@@ -4494,7 +4494,7 @@ report-green" "$(workflow_jobs "$ciy")"
 eq "CI passed waits on checks, classify, app, tests and screens" "1" "$(printf '%s\n' "$ciy" | grep -c 'needs: \[checks, classify, app, tests, screens]')"
 eq "one checkout in gate, checks, classify, app, tests, screens, CI passed, full and report-red and report-green" "10" "$(printf '%s\n' "$ciy" | grep -c 'uses: actions/checkout@v4')"
 eq "a newer push cancels an older pull request run, never a gate" "1" "$(printf '%s\n' "$ciy" | grep -c "cancel-in-progress: \${{ github.event_name == 'pull_request' }}")"
-eq "gate runs share one group" "1" "$(printf '%s\n' "$ciy" | grep -c "pull_request.number || 'gate'")"
+eq "gate runs share one group" "1" "$(printf '%s\n' "$ciy" | grep -c "|| 'gate' }}")"
 eq "every rule script still runs" "8" "$(for f in classify.sh line-endings.sh status/check.sh numbering-check.sh spec-check.sh setup-check.sh shared-check.sh delete-check.sh; do printf '%s\n' "$ciy" | grep -q "$f" && echo x; done | grep -c x)"
 eq "the env check still runs" "1" "$(printf '%s\n' "$ciy" | grep -c 'client-env-check.sh')"
 
@@ -7669,6 +7669,60 @@ eq "the order with more than one place and a wait limit is rescued" "yes" "$(res
 eq "the drain calls the rescue each round" "1" "$(grep -c '^    drain_rescue' "$root/templates/scripts/ci/merge-queue.sh")"
 eq "the place workflow runs the place job's script" "1" "$(grep -c 'sh scripts/ci/place.sh' "$root/templates/.github/workflows/place.yml")"
 eq "the rescue workflow is skipped with My machines only" "1" "$(grep -c "if: \${{ vars.SIPNSHIP_PLACE_RUNS_ON != '' }}" "$root/templates/.github/workflows/place-rescue.yml")"
+
+section 'a part of main'"'"'s own check that overruns is ended and tried again (#3092)'
+. "$root/templates/scripts/ci/queue/rescue.sh"
+mo_rules="!length shell-2=234 queue-console=212 shell-5=191 shell-3=176 shell-1-4=155 packages=95 web=56"
+eq "a measured part's usual length is its classes.txt minutes, rounded up" "4" "$(part_minutes queue-console "$mo_rules")"
+eq "a part classes.txt does not measure has no usual length" "" "$(part_minutes gate "$mo_rules")"
+eq "a matrix job's own part name comes out of its display name" "queue-console" "$(overrun_part 'tests (queue-console)')"
+eq "a job with no matrix part of its own has none" "" "$(overrun_part gate)"
+mo_now=1793430000
+mo_jobs=$(printf '901\t9001\ttests (queue-console)\t%s\n901\t9002\ttests (shell-2)\t%s\n' $((mo_now - 2160)) $((mo_now - 400)))
+eq "a part running more than three times its usual length is a candidate; one still inside it is not" "901|9001|tests (queue-console)|36|4" "$(overrun_candidates "$mo_jobs" "$mo_now" "$mo_rules" | tr '\t' '|')"
+eq "main's gate and full jobs, which classes.txt does not measure, are never candidates however long they run" "" "$(overrun_candidates "$(printf '901\t9003\tgate\t%s\n' $((mo_now - 10800)))" "$mo_now" "$mo_rules")"
+eq "the one line said on the drain and the Queue tab" "The tests (queue-console) part of the check on main has run 36 minutes, more than three times its usual 4; cancelled and started again, so it does not hold the check on main for hours." "$(overrun_say 'tests (queue-console)' 36 4)"
+mo_dir=$(mktemp -d)
+mo_run() {
+  (
+    say() { printf 'said: %s\n' "$*" >> "$mo_dir/said"; }
+    queue_notice() { printf '%s\n' "$*" >> "$mo_dir/notice"; }
+    gh_write() { printf '%s\n' "$*" >> "$mo_dir/calls"; gh "$@"; }
+    gh() {
+      case "$*" in
+        *"ci.yml/runs?branch=main&status=in_progress"*) printf '9001\n' ;;
+        *"actions/runs/9001/jobs?per_page=100"*) printf '9001\t90011\ttests (queue-console)\t%s\n' "$((mo_now - 2160))" ;;
+        *"-X POST repos/{owner}/{repo}/actions/jobs/90011/cancel"*) : ;;
+        *"actions/jobs/90011 --jq .status"*) echo completed ;;
+        *"-X POST repos/{owner}/{repo}/actions/jobs/90011/rerun"*) : ;;
+      esac
+    }
+    base=main
+    QUEUE_OVERRUN_DONE="$mo_dir/overrun.tsv"; export QUEUE_OVERRUN_DONE
+    main_overrun_rescue "$mo_rules" "$mo_now"
+  )
+}
+mo_run
+eq "a part hung past three times its own length is cancelled" "1" "$(grep -c 'jobs/90011/cancel' "$mo_dir/calls")"
+eq "and, once the cancel has ended, started again, once" "1" "$(grep -c 'jobs/90011/rerun' "$mo_dir/calls")"
+eq "the drain says so" "1" "$(grep -c 'queue-console) part of the check on main has run 36 minutes' "$mo_dir/said")"
+eq "and the Queue tab too, for a builder who never reads the log" "1" "$(grep -c 'queue-console) part' "$mo_dir/notice")"
+eq "the run and part are kept, so a second hang in the same run is left for a person" "1" "$(grep -c '^9001	tests (queue-console)' "$mo_dir/overrun.tsv")"
+mo_run
+eq "a part already started again once is never rescued twice in the same run" "1 1" "$(grep -c 'jobs/90011/cancel' "$mo_dir/calls") $(grep -c 'jobs/90011/rerun' "$mo_dir/calls")"
+# overrun_finish on its own: a cancel still ending is tried again at the next call, never dropped.
+of_dir=$(mktemp -d); of_status=in_progress
+( gh() { case "$*" in *"--jq .status"*) echo "$of_status" ;; *"/rerun"*) echo rerun >> "$of_dir/calls" ;; esac; }
+  gh_write() { gh "$@"; echo "$*" >> "$of_dir/calls"; }; say() { :; }
+  overrun_pending=' 777'; overrun_finish; echo "$overrun_pending" > "$of_dir/pending-1"
+  of_status=completed; overrun_finish; echo "$overrun_pending" > "$of_dir/pending-2" )
+eq "a cancel still ending is left pending, not dropped" " 777" "$(cat "$of_dir/pending-1")"
+eq "once it has ended, the job starts again and is no longer pending" "1 " "$(grep -c 'jobs/777/rerun' "$of_dir/calls") $(cat "$of_dir/pending-2")"
+eq "the drain's own rescue checks main's overrun every round, before the place order's gate" "1" "$(grep -c '^  main_overrun_rescue "\$rules"' "$root/templates/scripts/ci/queue/rescue.sh")"
+eq "the wait for a quiet main checks it too, at every poll" "1" "$(sed -n '/^wait_quiet_main()/,/^}/p' "$root/templates/scripts/ci/queue/quiet-main.sh" | grep -c 'main_overrun_rescue "\$rules" "\$q_now"')"
+eq "ci.yml gives a workflow_dispatch run (a landing's or a batch's own proof) its own concurrency group, so a hung hourly gate never holds it unrun (#3092)" "1 1" "$(grep -c "format('gate-{0}', github.sha)" "$root/../.github/workflows/ci.yml") $(grep -c "format('gate-{0}', github.sha)" "$root/templates/.github/workflows/ci.yml")"
+eq "pull requests still cancel their own older run; nothing else does" "2" "$(grep -c "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$root/../.github/workflows/ci.yml" "$root/templates/.github/workflows/ci.yml" | awk -F: '{ s += $2 } END { print s }')"
+eq "the plugin's own copies of the rescue and the wait for a quiet main match the project's" "same same" "$(cmp -s "$root/templates/scripts/ci/queue/rescue.sh" "$root/../scripts/ci/queue/rescue.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/queue/quiet-main.sh" "$root/../scripts/ci/queue/quiet-main.sh" && echo same || echo differ)"
 
 section 'an ask with choices recommends one'
 . "$root/templates/scripts/ci/ask-lib.sh"

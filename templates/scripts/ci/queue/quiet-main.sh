@@ -221,6 +221,11 @@ wait_quiet_main() {
     # is cancelled; then it is left out of what holds the merge.
     unstarted_pass "$runs" "$q_now" "$q_judged"; q_judged=$unstarted_judged
     runs=$(runs_without "$runs" "$q_judged")
+    # A part of main's own check that has run far past its usual length is
+    # ended and tried again here too, not only once a drain round starts, so
+    # an active wait on a quiet main is never the three hours a job's own
+    # outer limit would otherwise take (#3092, queue/rescue.sh).
+    main_overrun_rescue "$rules" "$q_now"
     q_unassigned=$(main_unassigned "$runs" "$q_now" "$q_idle")
     if [ -n "$q_unassigned" ] && [ -z "${q_said:-}" ]; then
       q_said=1; echo "A run on $base has waited $(printf '%s' "$q_unassigned" | head -n 1 | cut -f2) minutes with every runner idle: waiting on GitHub, not on a machine. Not holding the merge for it."

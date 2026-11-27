@@ -38,6 +38,10 @@ rescue_finish() {
 # job waited past the wait limit with nowhere to run (rescue_runs), and
 # start it again once the cancel has ended, so its place job chooses afresh.
 drain_rescue() {
+  # A part of main's own check that has hung is ended and tried again
+  # before the place rescue above, which needs an order of more than one
+  # place: a build on a single machine can still hang for hours (#3092).
+  main_overrun_rescue "$rules"
   if [ "${rescue_read:-}" != yes ]; then
     rescue_order=$(rescue_var SIPNSHIP_PLACES)
     rescue_refused=$(rescue_var SIPNSHIP_PLACE_REFUSED)
@@ -112,4 +116,81 @@ batch_first_wait() {
     exit 0
   fi
   [ "$bw_code" -eq 0 ] && wait_required "$batch_sha"
+}
+
+# A part of main's own check runs for hours and nobody is told (#3092).
+# Friday 2026-11-27, 1:07 AM: one matrix job of the hourly gate hung and ran
+# to its 180-minute job limit; the suite's own timings (tests/parts-lib.sh,
+# plugin's own suite) only ever warn once a block *returns*, so a block that
+# hangs inside its own body trips nothing until that outer limit, the same
+# one every part shares alike however long it usually takes. Three hours on
+# one of five machines, said nowhere a builder looks, ended by nothing
+# sooner. The rules below (queue/rules-rescue.sh, overrun_candidates) give
+# each part its own limit instead: three times its own measured length,
+# from classes.txt's "!length" line, main's own recent run, never one fixed
+# number a slow machine would trip.
+
+# main_overrun_rescue RULES [NOW]: the one drain check for a part of main's
+# own check overrunning (#3092), run every round, never only while a --place
+# order of more than one machine is set: a build on a single machine can
+# still hang for hours. Reads the still-running jobs of main's own check
+# (the hourly gate, or the queue's own dispatch after a landing or a batch's
+# own proof, scripts/ci/queue/state.sh's ci_dispatch), cancels and, once the
+# cancel has ended, starts again each one overrun_candidates finds, once per
+# run and part (OVERRUN_DONE keeps the ones already started again, so a part
+# that hangs a second time in the same run is left for a person, never
+# retried forever). Says so in the drain's log and, with queue_notice, on
+# the Queue tab, since nothing said this before.
+main_overrun_rescue() {
+  mo_now=${2:-$(date +%s)}
+  mo_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?branch=${base:-main}&status=in_progress&per_page=5" --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | .id' 2>/dev/null | tr -d '\r') || return 0
+  [ -n "$mo_runs" ] || return 0
+  mo_jobs=$(printf '%s\n' "$mo_runs" | while IFS= read -r mo_id; do
+    [ -n "$mo_id" ] || continue
+    gh api "repos/{owner}/{repo}/actions/runs/$mo_id/jobs?per_page=100" --jq ".jobs[] | select(.status == \"in_progress\") | [\"$mo_id\", (.id | tostring), .name, (.started_at | fromdateiso8601 | tostring)] | @tsv" 2>/dev/null
+  done | tr -d '\r')
+  [ -n "$mo_jobs" ] || return 0
+  mo_found=$(overrun_candidates "$mo_jobs" "$mo_now" "$1")
+  [ -n "$mo_found" ] || return 0
+  mo_file=${QUEUE_OVERRUN_DONE:-.scratch/queue/overrun.tsv}
+  mo_tab=$(printf '\t')
+  # A job's own display name can hold a space ("tests (queue-console)"), so
+  # the done list is joined on tabs, never spaces, to tell one entry from
+  # the next.
+  mo_done="$mo_tab$(awk -F'\t' -v t="$mo_tab" 'NF >= 2 { print $1 "." $2 }' "$mo_file" 2>/dev/null | tr '\n' "$mo_tab")"
+  # A heredoc, never a pipe into this loop: a pipe's right side runs in a
+  # subshell, where overrun_pending set below would never reach the call to
+  # overrun_finish after the loop (the same reason unstarted_pass's loop
+  # above reads its candidates from a heredoc too).
+  while IFS="$mo_tab" read -r mo_run mo_job mo_name mo_min mo_usual; do
+    [ -n "$mo_run" ] || continue
+    case "$mo_done" in *"$mo_tab$mo_run.$mo_name$mo_tab"*) continue ;; esac
+    mkdir -p "$(dirname "$mo_file")" 2>/dev/null
+    printf '%s\t%s\t%s\n' "$mo_run" "$mo_name" "$mo_now" >> "$mo_file" 2>/dev/null || true
+    gh_write api -X POST "repos/{owner}/{repo}/actions/jobs/$mo_job/cancel" >/dev/null 2>&1 || continue
+    mo_line=$(overrun_say "$mo_name" "$mo_min" "$mo_usual")
+    say "$mo_line"; queue_notice "$mo_line"
+    overrun_pending="${overrun_pending:-} $mo_job"
+  done <<MOFOUND
+$mo_found
+MOFOUND
+  overrun_finish
+}
+
+# overrun_finish: start again, once the cancel has ended, each job
+# main_overrun_rescue cancelled this round for running past its usual
+# length (a run still ending is tried again at the next call, the same
+# pattern rescue_finish already uses for a build moved off a machine that
+# went offline).
+overrun_finish() {
+  of_left=""
+  for of_job in ${overrun_pending:-}; do
+    of_status=$(gh api "repos/{owner}/{repo}/actions/jobs/$of_job" --jq .status 2>/dev/null | tr -d '\r') || of_status=""
+    if [ "$of_status" = completed ]; then
+      gh_write api -X POST "repos/{owner}/{repo}/actions/jobs/$of_job/rerun" >/dev/null 2>&1 || say "job $of_job could not be started again; use Run it again on it."
+    else
+      of_left="$of_left $of_job"
+    fi
+  done
+  overrun_pending=$of_left
 }
