@@ -9,17 +9,13 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" [--issue N] [--areas FILE] [--dry-run] [--no-labels] ROUND_FILE
 #
 # ROUND_FILE is plain lines. Blank lines and lines starting with # are ignored.
-#   status: proposed          proposed (the default) waits for a go-ahead and
-#                             draws as "Proposed next round"; started means the
-#                             round was dispatched and draws as Working cards
+#   status: proposed          proposed (the default) waits for a go-ahead and draws as
+#                             "Proposed next round"; started means the round was dispatched and draws as Working cards
 #   unit: 12 14 | why: both change the watering schedule | areas: watering | pr: 531 | listed: yes
-#                             one agent's work: its issues, then its fields;
-#                             "why" is for a bundle, "areas" (required) are
-#                             the areas it changes, by name from the project's
-#                             list or by a path inside one ("files" is the
-#                             older word for it), "pr" is the pull request once
-#                             the agent opens it (the unit then belongs to the
-#                             Queue and leaves Work)
+#                             one agent's work: its issues, then its fields; "why" is for a bundle, "areas"
+#                             (required) are the areas it changes, by name from the project's list or by a
+#                             path inside one ("files" is the older word for it), "pr" is the pull request
+#                             once the agent opens it (the unit then belongs to the Queue and leaves Work)
 #   hold: 16 | after: 12 14 | why: Waits on your read of the bed map design | pr: 560 | areas: beds
 #                             work held back: "after" names the issues it waits
 #                             on (a running unit's, a held design's, an issue
@@ -66,11 +62,12 @@ here=$(dirname "$0")
 . "$here/areas-lib.sh"
 . "$here/join-round-lib.sh"
 . "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"
+. "$here/rollover-lib.sh"
 
-issue=""; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt
+issue=""; issue_given=no; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt
 while [ $# -gt 0 ]; do
   case "$1" in
-    --issue) shift; issue=$1 ;;
+    --issue) shift; issue=$1; issue_given=yes ;;
     --dry-run) dry=yes ;;
     --no-labels) labels=no ;;
     --areas) shift; areas_file=$1 ;;
@@ -93,6 +90,9 @@ if [ -z "$issue" ]; then
   found=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.comments | tostring)] | @tsv' 2>/dev/null | tr -d '\r' | head -n 1)
   issue=$(printf '%s' "$found" | cut -f1); count=$(printf '%s' "$found" | cut -f2)
 fi
+# The drive rolls over itself before GitHub's 2,500-comment cap, rather than wait to be caught by it
+# (#3107, #3103); --issue (a caller or a test asking for one by number) is left alone.
+ri=$(rollover_if_due "$issue_given" "$issue" "$count" drive "$here"); issue=$(printf '%s' "$ri" | cut -f1); count=$(printf '%s' "$ri" | cut -f2)
 running=""
 if [ -n "$issue" ]; then
   [ -n "$count" ] || count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')

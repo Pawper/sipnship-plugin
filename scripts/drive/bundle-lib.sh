@@ -157,7 +157,12 @@ plan_units() {
         for (k = 1; k <= r; k++) { s = ov(files[i], rfiles[k], 0, listed(num[i]) && listed(rnum[k])); if (s != "") { held[i] = rtitle[k] (s == "@tooling" ? " [tooling]" : " [shares: " s "]"); heldn[i] = rnum[k]; break } }
       }
       for (i = 1; i <= n; i++) if (held[i] == "") for (j = i + 1; j <= n; j++) if (held[j] == "" && reads(i) == reads(j)) {
-        s = ov(files[i], files[j], 1)
+        # A listed issue (its own Touches line) is never merged with an unlisted one on the tooling
+        # tag alone (#3104): unlike the hold pass above, which only drops the tag when both sides
+        # list their files (#2444), either side listing is enough to require a real shared path here,
+        # since a merge (unlike a hold) lets one member stand in for a member that plainly named its
+        # own files, with a broad guess that was never that members own.
+        s = ov(files[i], files[j], 1, listed(num[i]) || listed(num[j]))
         if (s != "") {
           a = find(i); b = find(j)
           if (a != b && sz[a] + sz[b] <= cap) { par[b] = a; sz[a] += sz[b] } else s = ""

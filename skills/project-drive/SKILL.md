@@ -939,3 +939,12 @@ first round finds the reply and pursues it.
 The drive issue is created once by hand or by the bootstrap skill: one open issue labeled `drive`, titled
 "Drive". `scripts/labels.sh` creates the label. The plugin's templates have a commented config example at
 `templates/.claude/project-drive.json`.
+
+**It moves itself before GitHub's 2,500-comment cap, not after.** `publish-round.sh` calls `rollover.sh`
+(`scripts/drive/rollover-lib.sh` for the pure part) before it reads or posts anything, whenever the issue it
+found by the `drive` label (never one named with `--issue`) is at or past 2,200 comments: a fresh issue
+opens with the same labels, the latest round and any request still waiting on a reply carry across as fresh
+comments, the old issue's body gains one line pointing at the new one, loses its labels and closes. Nothing
+is deleted, and no other script needs to know: every reader already finds the drive issue by its label
+fresh on each call, never by a stored number, so the very next look already reads the new one. The same
+mechanism covers the merge queue's issue (found by title) and the audit's (found by its own label).
