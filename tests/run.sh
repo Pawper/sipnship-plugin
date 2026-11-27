@@ -2278,6 +2278,10 @@ eq "a green change the attempt never named is said to go back, never left in sil
 eq "one that landed says so, and one that did not says why" "  #51 did not land: GitHub refused the merge
   #52 landed." "$(round_fates '51 52' "$(printf '#51 not merged: GitHub refused the merge\n#52 merged serially: alone\n')")"
 eq "and it reaches the drain's log through tried_why_record" "1" "$(say() { printf '%s\n' "$*"; }; flaky_dir=$SUITE_TMP_ROOT/fates; mkdir -p "$flaky_dir"; tried_why_record '' 5 2899 | grep -c '#2899 was green and picked')"
+# #2865: a Land next the queue refused was never answered, so it read "Landing next" for hours.
+eq "a refusal's reason is read from the attempt's own output" "it adds migration 0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again" "$(request_refused "$(printf '#187 merged serially: alone\n#188 refused: it adds migration 0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again\n')" 188)"
+eq "a change that landed, or another's refusal, is no refusal" "|" "$(request_refused '#188 merged serially: alone' 188)|$(request_refused '#1880 refused: it releases 1.4.0' 188)"
+eq "every Land next and Land now path answers a refusal, in both copies" "3 3" "$(grep -c 'request_refused "$rq_out"' "$root/templates/scripts/ci/queue/requests.sh" | tr -d ' ') $(grep -c 'request_refused "$rq_out"' "$root/../scripts/ci/queue/requests.sh" | tr -d ' ')"
 eq "a draft, another base and a change in its checks are not named" """$(drain_passed_over "$po_open" main "$(printf '51\n52\n53')" '' '' '' | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 eq "with main red, the green changes not landing say the fix lands first" "51	main is red (issue #60); the change that fixes it lands first" "$(drain_passed_over "$po_open" main '' '52 53' '' 60 | sed -n 1p)"
 eq "with a rush standing, they say it lands first" "51	a rush change (#57) lands first, and this one right after" "$(drain_passed_over "$po_open" main '' '52 53' 57 '' | sed -n 1p)"

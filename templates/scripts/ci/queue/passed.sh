@@ -18,6 +18,14 @@
 # "#NUMBER OUTCOME: WHY" or "#NUMBER OUTCOME"), so a later round can say it
 # instead of pointing at a blank.
 
+# request_refused TEXT PR: the queue's reason when one merge attempt's own
+# stdout (TEXT) refused PR (a "#PR refused: WHY" line), else nothing. A Land
+# next or Land now the queue refuses is answered "refused" with that reason on
+# the change's card, never left open to read "Landing next" (#2865).
+request_refused() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -v n="#$2 refused: " 'index($0, n) == 1 { print substr($0, length(n) + 1); exit }'
+}
+
 # tried_why_of TEXT: TEXT is one merge attempt's own stdout (batch or serial;
 # queue/rules-batch.sh's batch_line, queue/batch.sh's batch_out). One
 # "NUMBER<TAB>WHY" for every pull request TEXT mentions, its last line in TEXT

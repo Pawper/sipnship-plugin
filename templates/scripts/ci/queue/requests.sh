@@ -228,9 +228,9 @@ requests_tick_body() {
           chain) continue ;;
           proven)
             say "request: landing #$rq_pr next on its test head's green run, as $rq_by asked${rq_why:+ ($rq_why)}"
-            QUEUE_CHAIN_PROVEN=yes QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing next at the request of $rq_by" "$rq_pr" 2>&1 | tee -a "$log_file" || true
+            rq_out=$(QUEUE_CHAIN_PROVEN=yes QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing next at the request of $rq_by" "$rq_pr" 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
             rm -f "$flaky_dir/pr-$rq_pr.tsv" 2>/dev/null
-            if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; fi
+            if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; elif [ -n "$(request_refused "$rq_out" "$rq_pr")" ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused; fi
             continue ;;
         esac
         if [ "$1" = batch ] && [ -n "$(printf '%s' "$rt_members" | tr -d ' ')" ]; then
@@ -255,9 +255,9 @@ requests_tick_body() {
               printf '%s\t%s\t%s\n' "$rq_id" "$rq_pr" "$rq_by" >> "$flaky_dir/requests.land-next-ready"
             else
               say "request: landing #$rq_pr now, as $rq_by asked${rq_why:+ ($rq_why)}"
-              QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing now at the request of $rq_by" "$rq_pr" 2>&1 | tee -a "$log_file" || true
+              rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing now at the request of $rq_by" "$rq_pr" 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
               rm -f "$flaky_dir/pr-$rq_pr.tsv" 2>/dev/null
-              if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; fi
+              if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; elif [ -n "$(request_refused "$rq_out" "$rq_pr")" ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused; fi
             fi ;;
           *) : ;;
         esac ;;
@@ -281,15 +281,15 @@ requests_land_next_ready() {
   rl_n=$(printf '%s\n' "$rl_rows" | grep -c .)
   if [ "$rl_n" -gt 1 ]; then
     say "request: landing next, together:$(printf ' #%s' $rl_prs)"
-    QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --batch --base "$base" $rl_prs 2>&1 | tee -a "$log_file" || true
+    rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --batch --base "$base" $rl_prs 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
   else
     rl_by=$(printf '%s\n' "$rl_rows" | cut -f3)
     say "request: landing #$rl_prs next, as $rl_by asked"
-    QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing next at the request of $rl_by" $rl_prs 2>&1 | tee -a "$log_file" || true
+    rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing next at the request of $rl_by" $rl_prs 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
   fi
   printf '%s\n' "$rl_rows" | while IFS="$tab" read -r rl_id rl_pr rl_by2; do
     rm -f "$flaky_dir/pr-$rl_pr.tsv" 2>/dev/null
-    if [ "$(gh api "repos/{owner}/{repo}/pulls/$rl_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rl_id" land-next "$rl_pr" landed; fi
+    if [ "$(gh api "repos/{owner}/{repo}/pulls/$rl_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rl_id" land-next "$rl_pr" landed; elif [ -n "$(request_refused "$rq_out" "$rl_pr")" ]; then requests_answer "$rl_id" land-next "$rl_pr" refused; fi
   done
   return 0
 }
