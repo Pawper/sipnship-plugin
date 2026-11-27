@@ -93,8 +93,11 @@ if [ -n "$stale" ]; then
 $out"
 fi
 req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)
-[ -n "$fix" ] && { echo "fix agents owed: $(printf '%s' "$fix" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"; req="$fix
-$req"; }
+fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
+[ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
+printf '%s\n' "$fix" | grep -E '^(fix-refused|refused-ask) '  # a change the queue will not land, with the queue's words as the brief or the ask (refused-lib.sh, #3064)
+[ -n "$fix" ] && req="$fix
+$req"
 d=$(wake_decision "$out" "$req")
 kind=$(printf '%s' "$d" | cut -f1)
 why=$(printf '%s' "$d" | cut -f2)

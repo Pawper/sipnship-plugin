@@ -199,6 +199,18 @@ pull request that has one), then leave one comment on that pull request with the
 `wake_fix_owed`'s companion `wake_fix_asked_comment` (in `scripts/drive/wake-lib.sh`) prints, so the next look reads it as
 asked until a new push lands. The plan and the rest of the tick follow.
 
+**A green change the queue will not land comes first too (#3064).** The queue leaves one note on a change it refuses,
+for each head commit ("The queue will not land this: ...", with the reason and the one step that fixes it), and the
+same look prints a `fix-refused N: WORDS` line for one whose step an agent can take (files left uncommitted, a release
+number to raise, the migration pattern to fix) with nobody sent since that note. Dispatch one agent to that pull
+request's branch with WORDS as its brief: take that one step on the branch and push, nothing else. Then leave one
+comment on the pull request with the line `refused_asked_comment "WORDS"` prints (in `scripts/drive/refused-lib.sh`;
+it starts `Fix agent asked`), so the next look reads it as sent and the dashboard shows the agent on it; the queue
+looks again after the push. A `refused-ask N: WORDS` line means two agents were sent and the queue still refuses: send
+nobody, leave the ask `refused_ask_body "TITLE" "WORDS"` prints on the issue the change closes (on the pull request
+when it closes none), and set that issue to `state:waiting-on-owner`. A database change to run and a release already
+out are the builder's own steps, so the look prints nothing for them and the change's card already says so.
+
 **Answers to what was asked.** A choice pressed on a Needs you card is written on the issue (or on its pull
 request, when the question was asked there) as two lines, the second in a fixed form: `Builder answer: #N
 choice K by LOGIN`, ending `changes <comment id>` when it replaces an earlier answer. A person may write the

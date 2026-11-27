@@ -10062,6 +10062,63 @@ eq "a change nothing waits on keeps its five minutes, and a held one is never ow
 65${rw_t}yes${rw_t}yes${rw_t}$((rw_now - 400))${rw_t}${rw_t}9")"
 eq "fix-owed.sh reads the last round's holds and the failed check while others run, and plan.sh leads with the fix agent and names the stall" "1 1 1 1" "$(grep -c 'red_waiters' "$root/scripts/drive/fix-owed.sh") $(grep -c 'any_failed' "$root/scripts/drive/fix-owed.sh") $(grep -c 'red_wait_lead' "$root/scripts/drive/plan.sh") $(grep -c 'red_wait_stall' "$root/scripts/drive/plan.sh")"
 block_end
+section 'a change the queue will not land sends an agent with the queue'"'"'s reason, or asks the builder (#3064)'
+# The case: Wednesday morning, "Frost alerts" in Maya's rooftop-garden app was green from 3:43 AM and every drain refused it
+# until 7:28 AM, and nobody was sent, because the drive's look read only red checks.
+. "$root/templates/scripts/ci/queue/passed.sh"; . "$root/scripts/drive/refused-lib.sh"; . "$root/templates/scripts/ci/ask-lib.sh"
+rf_t=$(printf '\t')
+eq "the queue's reasons read as the dashboard's words, with whose step each is" "migration release-out release worktree migration-pattern none" "$(for w in 'it adds migration packages/service/migrations/0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it' 'it releases 1.4.1, but main is already at 1.4.0 and the newest release tag is 1.4.1; make it 1.4.2, one above' 'it releases 1.4.1, but main is already at 1.4.2 and the newest release tag is 1.4.0; make it 1.4.3, one above' 'its worktree has 2 uncommitted file(s) outside .scratch/, first: src/beds/frost.ts' 'it adds db/m/0001.sql under a migrations folder that the migration glob in x' 'its run is queued'; do k=$(refusal_plain "$w" | cut -f1); printf '%s ' "${k:-none}"; done | sed 's/ $//')"
+eq "the note says the row's words and carries the head commit's mark" "The queue will not land this: its worktree has 2 files not yet committed. Commit them, or move them aside; the queue tries it again on its own.|<!-- queue-refused worktree abc188 -->" "$(refused_note "$(refusal_plain 'its worktree has 2 uncommitted file(s) outside .scratch/, first: x')" abc188 | sed '/^$/d' | tr '\n' '|' | sed 's/|$//')"
+rf_dir=$SUITE_TMP_ROOT/refused; mkdir -p "$rf_dir/bin" "$rf_dir/q"
+cat > "$rf_dir/bin/gh" <<'RFGHEOF'
+#!/bin/sh
+# A stand-in for gh api: pulls in $FAKE/pulls, each head's checks in $FAKE/checks, comments in $FAKE/comments-N, an issue's labels in $FAKE/labels-N.
+[ "$1" = auth ] && exit 0
+shift; method=GET; url=; body=
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; repos/*) url=$1 ;; esac; shift; done
+case "$method $url" in
+  "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
+  "GET repos/{owner}/{repo}/pulls/"*) printf 'abc188\n' ;;
+  "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
+  "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;
+  "POST repos/{owner}/{repo}/issues/"*"/comments") n=${url#*issues/}; printf '%s\n' "$body" >> "$FAKE/posted-${n%%/*}" ;;
+esac
+RFGHEOF
+chmod +x "$rf_dir/bin/gh"
+rf_out=$(printf '#187 merged serially: alone\n#188 refused: its worktree has 2 uncommitted file(s) outside .scratch/, first: src/beds/frost.ts\n#189 refused: its run is queued\n')
+(flaky_dir=$rf_dir/q; export FAKE="$rf_dir"; PATH="$rf_dir/bin:$PATH"; refused_tell "$rf_out"; refused_tell "$rf_out")
+eq "the queue leaves one note on the change it refused, once for its head commit, and none for a wait" "1 0" "$(grep -c '^<!-- queue-refused worktree abc188 -->' "$rf_dir/posted-188") $(cat "$rf_dir/posted-189" 2>/dev/null | wc -l | tr -d ' ')"
+eq "the drain leaves it from the same record it keeps the reason in" "1 1" "$(sed -n '/^tried_why_record()/,/^}/p' "$root/templates/scripts/ci/queue/passed.sh" | grep -c 'refused_tell "\$1"') $(diff "$root/templates/scripts/ci/queue/passed.sh" "$root/../scripts/ci/queue/passed.sh" >/dev/null 2>&1 && echo 1 || echo differs)"
+rf_note="1764084480${rf_t}$(refused_note "$(refusal_plain 'its worktree has 2 uncommitted file(s) outside .scratch/, first: x')" abc188 | tr '\n' ' ')"
+rf_words="The queue will not land this: its worktree has 2 files not yet committed. Commit them, or move them aside; the queue tries it again on its own."
+eq "the refusal of this head commit is read, and an older head's is not" "worktree${rf_t}1764084480${rf_t}${rf_words}|" "$(refused_of "$rf_note" abc188)|$(refused_of "$rf_note" def999)"
+# The reproduction: green, refused, nobody on it, and the look read only red changes.
+printf '188\037abc188\037\037\03761\n' > "$rf_dir/pulls"; printf 'completed\tsuccess\n' > "$rf_dir/checks"; printf '%s\n' "$rf_note" > "$rf_dir/comments-188"; printf 'state:in-progress\n' > "$rf_dir/labels-61"
+rf_look() { (cd "$rf_dir" && FAKE="$rf_dir" PATH="$rf_dir/bin:$PATH" sh "$root/scripts/drive/fix-owed.sh"); }
+eq "a green change the queue refuses, with nobody on it, is owed an agent, with the queue's words as its brief" "fix-refused 188: $rf_words" "$(rf_look)"
+printf '%s\n%s\n' "$rf_note" "1764084600${rf_t}$(refused_asked_comment "$rf_words")" > "$rf_dir/comments-188"
+eq "never a second while the first is sent: an ask after the refusal is read as somebody on it" "" "$(rf_look)"
+printf '%s\n%s\n%s\n' "1764000000${rf_t}$(refused_asked_comment x)" "1764040000${rf_t}$(refused_asked_comment x)" "$rf_note" > "$rf_dir/comments-188"
+eq "a refusal that outlived two agents becomes the builder's ask" "refused-ask 188: $rf_words" "$(rf_look)"
+printf 'state:waiting-on-owner\n' > "$rf_dir/labels-61"
+eq "and once its issue waits on the builder nothing more is printed" "" "$(rf_look)"
+printf 'state:in-progress\n' > "$rf_dir/labels-61"
+printf '%s\n' "1764084480${rf_t}$(refused_note "$(refusal_plain 'it adds migration m/0026_frost_alerts.sql, which is not yet run in SETUP.md; run it')" abc188 | tr '\n' ' ')" > "$rf_dir/comments-188"
+eq "a database change only a person runs sends nobody" "" "$(rf_look)"
+printf 'in_progress\t\n' > "$rf_dir/checks"; printf '%s\n' "$rf_note" > "$rf_dir/comments-188"
+eq "a change whose checks still run is not read for a refusal" "" "$(rf_look)"
+printf '188\037abc188\037queue:hold\037\03761\n' > "$rf_dir/pulls"; printf 'completed\tsuccess\n' > "$rf_dir/checks"
+eq "a held change is the builder's, and sends nobody" "" "$(rf_look)"
+eq "the sent comment is counted by the service as a try, and by the look as this refusal's" "1 1" "$(refused_asked_comment x | grep -c '^Fix agent asked') $(refused_asks "1${rf_t}$(refused_asked_comment x)" 1 | cut -f1)"
+eq "the ask is shaped as every ask is, one choice recommended" "one" "$(refused_ask_body 'Frost alerts for each bed' "$rf_words" | ask_check)"
+printf '#!/bin/sh\necho "fix-agent 51"\necho "fix-refused 188: the words"\n' > "$rf_dir/fix.sh"; printf '#!/bin/sh\nexit 0\n' > "$rf_dir/none.sh"
+printf '#!/bin/sh\nexit 1\n' > "$rf_dir/bin/gh"
+eq "the wake check names the red ones and prints the refused one with its brief, and starts a tick" "fix agents owed: 51
+fix-refused 188: the words
+start: 2 requests" "$(cd "$rf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$rf_dir/fix.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$rf_dir/none.sh" WAKE_REQUESTS="$rf_dir/none.sh" PATH="$rf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -v '^not published')"
+eq "the drive skill dispatches it with the queue's words and asks the builder after two" "1 1" "$(grep -c 'fix-refused N: WORDS' "$root/skills/project-drive/SKILL.md") $(grep -c 'refused-ask N: WORDS' "$root/skills/project-drive/SKILL.md")"
+block_end
 section 'an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)'
 . "$root/scripts/drive/claim-lib.sh"
 eq "checks still running on the change keeps the release, naming the change" "1" "$(claim_release_hold 560 yes | grep -c '^kept: the checks on pull request #560 have not finished')"

@@ -105,6 +105,63 @@ tried_why_record() {
   round_fates_say "${3:-}" "$1"
   tries_merge "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$(tried_why_of "$1")" "${2:-0}" > "$flaky_dir/tries.tsv.next" 2>/dev/null && mv "$flaky_dir/tries.tsv.next" "$flaky_dir/tries.tsv" 2>/dev/null
   tried_why_merge "$(cat "$flaky_dir/tried-why.tsv" 2>/dev/null)" "$(tried_why_of "$1")" > "$flaky_dir/tried-why.tsv.next" 2>/dev/null && mv "$flaky_dir/tried-why.tsv.next" "$flaky_dir/tried-why.tsv" 2>/dev/null
+  refused_tell "$1"
+}
+
+# refusal_plain WHY: a reason the queue refuses a green change for every drain
+# until someone acts (#3064), in the plain words its row on the dashboard
+# gives: "KIND<TAB>REASON<TAB>STEP", or nothing for a wait that heals on its
+# own. KIND is migration (a database change only a person runs), release-out
+# (a release already out), release, worktree or migration-pattern.
+refusal_plain() {
+  rp=$(printf '%s' "$1" | tr -d '\r' | tr '\n' ' '); rp_t=$(printf '\t'); rp_again="the queue tries it again on its own."
+  rp_m=$(printf '%s' "$rp" | sed -nE 's/.*it adds migration ([^ ]+), which is (not in the manual|not yet run) in [^ ;]+;.*/\1|\2/p')
+  if [ -n "$rp_m" ]; then
+    rp_w="which the manual does not list yet"; case "$rp_m" in *"|not yet run") rp_w="which the manual does not mark as run yet" ;; esac
+    rp_f=${rp_m%%|*}; printf 'migration%sIt adds the database change %s, %s.%sRun it and mark it Done in the manual on this branch; %s\n' "$rp_t" "${rp_f##*/}" "$rp_w" "$rp_t" "$rp_again"; return 0
+  fi
+  rp_r=$(printf '%s' "$rp" | sed -nE 's/.*it releases ([^ ,]+), but main is already at ([^ ;]+)( and the newest release tag is ([^ ;]+))?; make it ([^ ,]+),.*/\1|\2|\4|\5/p')
+  if [ -n "$rp_r" ]; then
+    IFS='|' read -r rp_v rp_main rp_tag rp_to <<EOF_RP
+$rp_r
+EOF_RP
+    rp_k=release; rp_also=""
+    if [ -n "$rp_tag" ] && [ "$rp_tag" != "$rp_main" ]; then rp_also=" and the newest release is $rp_tag"; fi
+    [ -z "$rp_tag" ] || [ "$(printf '%s\n%s\n' "$rp_v" "$rp_tag" | awk -F. 'NR == 1 { for (i = 1; i <= 3; i++) a[i] = $i } NR == 2 { for (i = 1; i <= 3; i++) { if (a[i] + 0 > $i + 0) { print "above"; exit } if (a[i] + 0 < $i + 0) exit } }')" = above ] || rp_k=release-out
+    printf '%s%sIt releases version %s, but main is already at %s%s.%sMake it %s, or close it if that release is already out; %s\n' "$rp_k" "$rp_t" "$rp_v" "$rp_main" "$rp_also" "$rp_t" "$rp_to" "$rp_again"; return 0
+  fi
+  rp_n=$(printf '%s' "$rp" | sed -nE 's/.*its worktree has ([0-9]+) uncommitted file\(s\) outside \.scratch\/.*/\1/p')
+  if [ -n "$rp_n" ]; then
+    rp_files="$rp_n files"; [ "$rp_n" != 1 ] || rp_files="one file"
+    printf 'worktree%sIts worktree has %s not yet committed.%sCommit them, or move them aside; %s\n' "$rp_t" "$rp_files" "$rp_t" "$rp_again"; return 0
+  fi
+  rp_p=$(printf '%s' "$rp" | sed -nE 's/.*it adds ([^ ]+) under a migrations folder that the migration glob.*/\1/p')
+  [ -z "$rp_p" ] || printf 'migration-pattern%sIt adds %s in a migrations folder the queue'"'"'s migration pattern does not match, so the queue cannot check it.%sFix the migration pattern in the project'"'"'s numbering settings; %s\n' "$rp_t" "${rp_p##*/}" "$rp_t" "$rp_again"
+}
+
+# refused_note PLAIN SHA: the one comment the queue leaves on a change it
+# refused (refusal_plain's line), for that head commit: the words its row
+# says, then a mark the drive reads to send an agent, or not.
+refused_note() {
+  printf '%s\n' "$1" | awk -F'\t' -v sha="$2" '{ printf "The queue will not land this: %s%s %s%s\n\n<!-- queue-refused %s %s -->\n", tolower(substr($2, 1, 1)), substr($2, 2), toupper(substr($3, 1, 1)), substr($3, 2), $1, sha }'
+}
+
+# refused_tell ROUND_OUT: for each change ROUND_OUT says was refused for a
+# reason refusal_plain reads, one comment on it per head commit (refused_note),
+# so a drive with no service learns of it from GitHub, as the service does.
+# Kept in refused-told.tsv; a comment already carrying the mark (another
+# machine's) is never left twice. Two reads, only for a refused change.
+refused_tell() {
+  printf '%s\n' "$1" | tr -d '\r' | sed -nE 's/^#([0-9]+) refused: (.+)$/\1|\2/p' | while IFS='|' read -r rt_n rt_why; do
+    rt_p=$(refusal_plain "$rt_why"); [ -n "$rt_p" ] || continue
+    rt_sha=$(gh api "repos/{owner}/{repo}/pulls/$rt_n" --jq .head.sha 2>/dev/null | tr -d '\r'); [ -n "$rt_sha" ] || continue
+    grep -qx "$rt_n	$rt_sha" "$flaky_dir/refused-told.tsv" 2>/dev/null && continue
+    if ! gh api "repos/{owner}/{repo}/issues/$rt_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -q "<!-- queue-refused [a-z-]* $rt_sha -->"; then
+      command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
+      gh_write api -X POST "repos/{owner}/{repo}/issues/$rt_n/comments" -f body="$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>&1 || continue
+    fi
+    printf '%s\t%s\n' "$rt_n" "$rt_sha" >> "$flaky_dir/refused-told.tsv" 2>/dev/null || true
+  done
 }
 
 # passed_could_not PASSED TRIES AT: PASSED is "number<TAB>why" lines, TRIES
