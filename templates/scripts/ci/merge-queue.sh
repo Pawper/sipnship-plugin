@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"
-. "$here/queue/halve.sh"; . "$here/queue/round.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"
+. "$here/queue/halve.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -339,7 +339,7 @@ if [ "$mode" = drain ]; then
     QUEUE_IN_DRAIN=1; export QUEUE_IN_DRAIN
     : > "$flaky_dir/untried" 2>/dev/null || true
     : > "$flaky_dir/batch.why" 2>/dev/null || true
-    r_start=$(date +%s); if [ "$n" -ge 2 ]; then round_out=$(sh "$0" --batch --base "$base" $pick 2>&1 | tee -a "$log_file") || true; else round_out=$(sh "$0" --serial --base "$base" $pick 2>&1 | tee -a "$log_file") || true; fi; tried_why_record "$round_out" "$(( $(date +%s) - r_start ))" "$pick"  # the real reason a pull request did not land outlives this round, so the next one can say it (queue/passed.sh, #2398)
+    r_start=$(date +%s); round_land "$n" "$pick"; tried_why_record "$round_out" "$(( $(date +%s) - r_start ))" "$pick"  # the real reason a pull request did not land outlives this round, so the next one can say it (queue/passed.sh, #2398)
     # A pull request the round could not even try (main would not fetch)
     # is not tried: it stays in for the next round.
     untried=$(tr -d '\r' < "$flaky_dir/untried" 2>/dev/null | tr '\n' ' ')

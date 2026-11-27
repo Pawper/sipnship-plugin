@@ -54,18 +54,18 @@ batch_head() { printf '%s\n' "$1" | sed -n 1p; }
 
 # batch_from_state STATE DONE TOTAL MINUTES RUNNER: the BATCH record from
 # the queue's batch.state lines ("stage\tS", "pr\tN", "run\tID",
-# "member\tN\tTITLE\tSTATE", "dropped\tN\tTITLE\tWHY"), with the run's
-# progress as publish-state.sh read it. Nothing when STATE has no member.
+# "member\tN\tTITLE\tSTATE", "dropped\tN\tTITLE\tWHY", "wait\tFOR\tSINCE"),
+# with the run's progress. Nothing when STATE has no member.
 batch_from_state() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v done="$2" -v total="$3" -v min="$4" -v runner="$5" '
-    $1 == "stage" { stage = $2 } $1 == "pr" { pr = $2 } $1 == "run" { run = $2 }
+    $1 == "stage" { stage = $2 } $1 == "pr" { pr = $2 } $1 == "run" { run = $2 } $1 == "wait" { wf = $2; ws = (wf == "" ? "" : $3) }
     $1 == "member" { if (!($2 in seen)) { seen[$2] = 1; m[++n] = $2; t[$2] = $3; st[$2] = ($4 == "" ? "planned" : $4) } else if ($4 != "") st[$2] = $4 }
     $1 == "dropped" { d[++k] = $2 "\t" $3 "\t" $4; gone[$2] = 1 }
     END {
       list = ""; anchor = ""
       for (i = 1; i <= n; i++) if (!(m[i] in gone)) { list = list (list == "" ? "" : " ") m[i]; if (anchor == "") anchor = m[i] }
-      if (list == "") exit
-      printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", pr, list, anchor, done, total, min, stage, run, runner
+      if (list == "") exit; if (stage == "landed") { wf = ""; ws = "" }
+      printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", pr, list, anchor, done, total, min, stage, run, runner, wf, ws
       for (i = 1; i <= n; i++) if (!(m[i] in gone)) printf "pull\t%s\t%s\t%s\n", m[i], t[m[i]], st[m[i]]
       for (i = 1; i <= k; i++) printf "dropped\t%s\n", d[i]
     }'
@@ -186,7 +186,7 @@ publish_json() {
     pj_opt() { if [ -n "$1" ]; then json_str "$1"; else printf null; fi; }
     pj_pulls=$(printf '%s\n' "$pj_batch" | awk -F'\t' '$1 == "pull"' | while IFS= read -r l; do printf '{"number":%s,"title":%s,"state":%s},' "$(json_num "$(printf '%s' "$l" | cut -f2)")" "$(json_str "$(printf '%s' "$l" | cut -f3)")" "$(json_str "$(printf '%s' "$l" | cut -f4)")"; done | sed 's/,$//')
     pj_drop=$(printf '%s\n' "$pj_batch" | awk -F'\t' '$1 == "dropped"' | while IFS= read -r l; do printf '{"number":%s,"title":%s,"why":%s},' "$(json_num "$(printf '%s' "$l" | cut -f2)")" "$(json_str "$(printf '%s' "$l" | cut -f3)")" "$(json_str "$(printf '%s' "$l" | cut -f4)")"; done | sed 's/,$//')
-    printf '"batch":{"number":%s,"stage":%s,"members":%s,"pulls":[%s],"anchor":%s,"run":%s,"runner":%s,"done":%s,"total":%s,"minutesLeft":%s,"dropped":[%s]},' "$(json_num "$(pj_f 1)")" "$(pj_opt "$(pj_f 7)")" "$(json_list "$(pj_f 2)")" "$pj_pulls" "$(json_num "$(pj_f 3)")" "$(json_num "$(pj_f 8)")" "$(pj_opt "$(pj_f 9)")" "$(json_num "$(pj_f 4)")" "$(json_num "$(pj_f 5)")" "$(json_num "$(pj_f 6)")" "$pj_drop"
+    printf '"batch":{"number":%s,"stage":%s,"members":%s,"pulls":[%s],"anchor":%s,"run":%s,"runner":%s,"done":%s,"total":%s,"minutesLeft":%s,"dropped":[%s],"waiting":%s},' "$(json_num "$(pj_f 1)")" "$(pj_opt "$(pj_f 7)")" "$(json_list "$(pj_f 2)")" "$pj_pulls" "$(json_num "$(pj_f 3)")" "$(json_num "$(pj_f 8)")" "$(pj_opt "$(pj_f 9)")" "$(json_num "$(pj_f 4)")" "$(json_num "$(pj_f 5)")" "$(json_num "$(pj_f 6)")" "$pj_drop" "$(if [ -n "$(pj_f 10)" ]; then printf '{"for":%s,"since":%s}' "$(json_str "$(pj_f 10)")" "$(pj_opt "$(pj_f 11)")"; else printf null; fi)"
   else printf '"batch":null,'; fi
   printf '"clashes":[%s],' "$(printf '%s\n' "$pj_clashes" | sed '/^$/d' | while IFS= read -r l; do
     a=$(printf '%s' "$l" | cut -f1); b=$(printf '%s' "$l" | cut -f2); bt=$(printf '%s' "$l" | cut -f3); f=$(printf '%s' "$l" | cut -f4); why=$(printf '%s' "$l" | cut -f5); told=$(printf '%s' "$l" | cut -f6)

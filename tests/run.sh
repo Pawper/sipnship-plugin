@@ -113,7 +113,7 @@ export TMPDIR SUITE_TMP_ROOT GIT_CEILING_DIRECTORIES
 # Blocks that read its text read these two files: the libraries in sourcing
 # order, then the main script (so a function is defined before its call).
 mq_all=$SUITE_TMP_ROOT/merge-queue.all.sh
-cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/quiet-main.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
+cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/quiet-main.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/queue/lone.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
 bl_all=$SUITE_TMP_ROOT/batch-lib.all.sh
 cat "$root"/templates/scripts/ci/batch-lib.sh "$root"/templates/scripts/ci/queue/rules-*.sh > "$bl_all"
 
@@ -930,6 +930,13 @@ eq "testing: the builder reads how far through, on which runner" "Testing a batc
 eq "testing: the body lists the members with their titles" "  - #250 Show frost warnings (merged)" "$(publish_body "a" "" "$bm_test" "" "{}" no | grep '^  - #250')"
 bm_land=$(batch_from_state "$(cat "$bm_dir/landed.state")" "" "" "" "")
 eq "landed: the batch says it landed" "A batch of 3 pull requests (#249, #250 and #253) landed on main." "$(publish_say "" "$bm_land" "" "" "" "" "" batch "" | sed -n 1p)"
+# #2868: what a waiting batch waits for and since when, from its own batch.state.
+eq "waiting: the batch says what it waits for and since when" "the checks on main to finish|2026-10-29T19:40:00Z" "$(bm_json "$(batch_from_state "$(cat "$bm_dir/waiting.state")" 5 8 12 runner-2)" | bm_q '[j.batch.waiting.for, j.batch.waiting.since].join("|")')"
+eq "a wait that ended is cleared, and a batch with none says none" "null null" "$(bm_json "$(batch_from_state "$(cat "$bm_dir/waited.state")" "" "" "" "")" | bm_q 'String(j.batch.waiting)') $(bm_json "$bm_test" | bm_q 'String(j.batch.waiting)')"
+eq "a landed batch never says it waits" "null" "$(bm_json "$(batch_from_state "$(cat "$bm_dir/waiting.state"; printf 'stage\tlanded\n')" "" "" "" "")" | bm_q 'String(j.batch.waiting)')"
+eq "the wait for a quiet main is noted for a batch only, with when, and cleared again" "wait|the checks on main to finish|yes|published
+wait|||published" "$(. "$root/templates/scripts/ci/queue/quiet-main.sh"; batch_note() { printf '%s|%s|%s|' "$1" "$2" "$(case "$3" in 20*Z) echo yes ;; esac)"; }; publish_now() { printf 'published\n'; }; quiet_note batch ""; quiet_note batch 1; quiet_note "" "")"
+eq "the batch's wait for a quiet main is noted as its own" "1" "$(grep -c 'wait_quiet_main batch; batch_members_open' "$root/templates/scripts/ci/queue/batch.sh")"
 bm_cl=$(awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\t%s\t%s\tyes\n", $1, $2, $3, $4, $5 }' "$bm_dir/clashes")
 eq "a clash record names the files, the other change and why, never a flag" "dates.ts|2|Water the beds on a schedule|249|conflicts with #249, which goes in this batch|true" "$(bm_json "$bm_land" "$bm_cl" | bm_q '[j.clashes[0].file.split("/").pop(), j.clashes[0].fileCount, j.clashes[0].withTitle, j.clashes[0].with, j.clashes[0].why, j.clashes[0].told].join("|")')"
 eq "the queue publishes at each moment of a batch" "5" "$(grep -c 'batch_moment cut\|batch_moment building\|batch_moment testing\|batch_moment landed' "$mq_all")"
@@ -1886,6 +1893,58 @@ eq "a removed runs-on line is a change" "yes" "$(. "$root/templates/scripts/ci/q
 eq "an unrelated line in the same workflow is not" "no" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '+    timeout-minutes: 30')"
 eq "no diff at all is not a change" "no" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '')"
 
+# #2868: a change that must land alone (it moves runs-on) was refused from a
+# round of several and left for a drain in which it was the only green one.
+# Now it goes first, alone, and the rest go straight after it in the same
+# round, without waiting for its checks, when their classes stay clear of its.
+section 'lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)'
+ls_tab=$(printf '\t')
+ls_lib="$root/templates/scripts/ci/queue/lone.sh"
+eq "a round with no lone change stays as it was" "" "$(. "$ls_lib"; lone_split "71${ls_tab}no${ls_tab}web
+72${ls_tab}no${ls_tab}core" "docs specs status")"
+eq "a lone change whose classes stay clear of the rest's goes first, and the rest straight after" "alone 70
+rest 71 72" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}web
+72${ls_tab}no${ls_tab}core" "docs specs status")"
+eq "when the rest touch the CI too, the round stays as it was" "" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}ci web" "docs specs status")"
+eq "a rest of only rerun-free classes never holds it back" "alone 70
+rest 71" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}docs" "docs specs status")"
+eq "a rest with a change of no known class keeps the round as it was" "" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}other" "docs specs status")"
+eq "nothing else to land: nothing to split" "" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+71${ls_tab}yes${ls_tab}ci" "docs specs status")"
+eq "a second lone change is left for a later round, never put in the rest" "alone 70
+rest 72" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+71${ls_tab}yes${ls_tab}ci
+72${ls_tab}no${ls_tab}web" "docs specs status")"
+eq "the drain's line names the lone change and the rest, in plain words" "#70 changes which machines a build asks for, so it lands alone first; the other 2 (#71 #72) go straight after it, without waiting for its checks, since they touch different parts." "$(. "$ls_lib"; lone_split_said 70 "71 72")"
+eq "with one other, it names that one" "#70 changes which machines a build asks for, so it lands alone first; #71 goes straight after it, without waiting for its checks, since they touch different parts." "$(. "$ls_lib"; lone_split_said 70 "71")"
+# round_land: what the drain runs for a round, with git and the queue stubbed.
+ls_log="$SUITE_TMP_ROOT/lone.log"
+ls_land() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; round=3; say() { printf 'say %s\n' "$*"; }; sh() { shift; printf '%s\n' "$*"; }; lone_rows() { printf '%s\n' "$ls_rows"; }; round_land "$1" "$2"; printf '%s\n' "$round_out"); }
+eq "one green change lands serially, as before" "--serial --base main 70" "$(ls_rows=""; ls_land 1 "70")"
+eq "several with no lone change land as one batch, as before" "--batch --base main 71 72 73" "$(ls_rows="71${ls_tab}no${ls_tab}web"; ls_land 3 "71
+72
+73")"
+eq "a lone change goes first, alone, with its reason, and the rest as a batch in the same round" "say round 3: #70 changes which machines a build asks for, so it lands alone first; the other 2 (#71 #72) go straight after it, without waiting for its checks, since they touch different parts.
+--serial --base main --because must-land-alone 70
+--batch --base main 71 72" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}web
+72${ls_tab}no${ls_tab}core"; ls_land 3 "70
+71
+72" | sed '/^$/d')"
+eq "with one other, that one lands serially after it" "--serial --base main --because must-land-alone 70
+--serial --base main 71" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}web"; ls_land 2 "70
+71" | grep -v '^say' | sed '/^$/d')"
+eq "when their classes meet, the lone change stays in the batch, which refuses it as before" "--batch --base main 70 71" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}ci"; ls_land 2 "70
+71")"
+eq "the drain lands each round through round_land" "1 1" "$(grep -c 'round_land "\$n" "\$pick"; tried_why_record' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c '\. "\$here/queue/lone.sh"' "$root/templates/scripts/ci/merge-queue.sh")"
+eq "the plugin's and the project's copies of lone.sh agree" "same" "$(cmp -s "$ls_lib" "$root/../scripts/ci/queue/lone.sh" && echo same || echo differ)"
+
 section 'state_label_from_body'
 body="### State
 
@@ -2304,7 +2363,7 @@ eq "and for a hold, why the green one is held" "One pull request is green and 2 
 # opened is waited for inside the batch, never left to a later drain.
 mq_tpl="$root/templates/scripts/ci/merge-queue.sh"
 eq "the drain loop takes its step from drain_wait_step and ends on end-hold and end-wait" "1 2" "$(grep -c 'step=\$(drain_wait_step ' "$mq_tpl") $(grep -c 'end-hold)\|end-wait)' "$mq_tpl")"
-eq "the step is read before the round merges, never while its batch runs" "yes" "$(awk '/drain_wait_step /{ s = NR } /sh "\$0" --batch/{ b = NR } END { print (s && b && s < b) ? "yes" : "no" }' "$mq_tpl")"
+eq "the step is read before the round merges, never while its batch runs" "yes" "$(awk '/drain_wait_step /{ s = NR } /round_land "\$n" "\$pick"/{ b = NR } END { print (s && b && s < b) ? "yes" : "no" }' "$mq_tpl")"
 eq "the batch still waits for its own full run" "11" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh")$(grep -c 'wait_for_run "\$batch_pr" "\$branch" || bw_code' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "a batch an earlier run left open is settled by the next drain" "1 1" "$(grep -c 'merged batch #\$bp, left green by an earlier run' "$mq_tpl") $(grep -c 'is still running CI; its members' "$mq_tpl")"
 eq "a batch left green by an earlier run tidies its members' worktrees too" "1" "$(sed -n '/left green by an earlier run/,/elif .\$bstate. = failed/p' "$mq_tpl" | grep -c 'tidy_worktree')"
@@ -2968,7 +3027,7 @@ eq "a member that changes dependencies is installed for" "1" "$(grep -c 'package
 eq "the project's install command can be named" "1" "$(grep -c 'QUEUE_INSTALL_COMMAND:-npm ci' "$mq_all")"
 eq "a lagging pull ref falls back to the branch" "1" "$(grep -c 'fetch -q origin "+refs/heads/$fph_branch:refs/queue/pr-$1"' "$mq_all")"
 eq "and is said as lagging, never 'try again'" "0" "$(grep -v '^[[:space:]]*#' "$mq_all" | grep -c 'try again')"
-eq "the gate and the batch use the same fetch, and the rush test head and the drain's end too" "5" "$(grep -c 'fetch_pr_head "' "$mq_all")"
+eq "the gate and the batch use the same fetch, and the rush test head, the drain's end and the lone change's split too" "6" "$(grep -c 'fetch_pr_head "' "$mq_all")"
 # A loop whose last command is "[ test ] && cmd" returns 1 when the test is
 # false; inside $(...) under set -e that ends the script without a word.
 # It did, three times (worktrees.sh close, --serial, the hold scan).
@@ -3588,7 +3647,7 @@ esac
 GH
 chmod +x "$bm_dir/bin/gh"
 eq "a batch whose members are all open goes on" "0" "$(. "$root/templates/scripts/ci/queue/lock.sh"; close_pr() { echo "closed $1"; }; PATH="$bm_dir/bin:$PATH"; batch_members_open 9 "$(printf '41\tbeds\n')"; echo $?)"
-eq "the batch checks its members just before it merges" "1" "$(grep -c 'wait_quiet_main; batch_members_open' "$root/templates/scripts/ci/queue/batch.sh")"
+eq "the batch checks its members just before it merges" "1" "$(grep -c 'wait_quiet_main batch; batch_members_open' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "the drain reads a pull request's labels and body with a separator that is not whitespace, so no labels never hides a hold line" "1 0" "$(grep -cF 'printf '"'"'\037'"'"')" read -r h_num h_labels h_body' "$root/templates/scripts/ci/queue/held.sh") $(grep -cF 'IFS="$tab" read -r h_num' "$root/templates/scripts/ci/queue/held.sh")"
 rm -f "$rl/ref"; ( cd "$rl/b" && git update-ref -d refs/remotes/origin/main )
 eq "a queue with nothing to anchor the lock on goes on with its own lock" "yes" "$(rl_c=$(rl_take b); case "$rl_c" in *"going on with this machine's lock alone"*"took the lock") echo yes ;; *) echo "no: $rl_c" ;; esac)"
