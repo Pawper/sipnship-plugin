@@ -10127,6 +10127,12 @@ eq "only the queue's own run is cancelled, and the drain carries on" "1 1" "$(se
 eq "each one is said in the log and counted" "1 1 1" "$(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'stale_queued_said') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'stale_queued_append') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'stale_queued_tally')"
 eq "the lines go to the log, never to the caller reading the ids" "1 1" "$(sed -n '/^wait_quiet_main()/,/^}/p' "$nq_sh" | grep -c 'unstarted_pass "\$runs" "\$q_now" "\$q_judged"; q_judged=\$unstarted_judged') $(sed -n '/^wait_quiet_main()/,/^}/p' "$nq_sh" | grep -c 'runs_without "\$runs" "\$q_judged"')"
 eq "a run already judged has its jobs read once, not every half minute" "1 1" "$(sed -n '/^never_started()/,/^}/p' "$nq_sh" | grep -c 'case "\$ns_skip" in') $(sed -n '/^unstarted_pass()/,/^}/p' "$nq_sh" | grep -c 'never_started "\$1" "\$2" "\$unstarted_judged"')"
+# The count leaves the machine in the queue's own published state, so the
+# Queue tab's band and the notifications say it, not only the log.
+eq "the count rides the published state: how many, started again, first, latest, latest not started again" '{"neverStarted":{"count":2,"cancelled":1,"since":"2025-11-10T18:40:00Z","last":"2026-10-31T07:00:00Z","lastStuck":"2026-10-31T07:00:00Z"},"version":1}' "$(. "$nq_sh"; stale_queued_json_add '{"version":1}' "$nq_rows")"
+eq "every one started again leaves nothing stuck" '"lastStuck":null' "$(. "$nq_sh"; stale_queued_json_add '{"version":1}' "$(printf '1762800000\tx\t801\tQueue drain\t1200\tcancelled\n')" | grep -o '"lastStuck":null')"
+eq "none, the state carries no such field" '{"version":1}' "$(. "$nq_sh"; stale_queued_json_add '{"version":1}' '')"
+eq "the published state reads the queue's own record" "1 1" "$(grep -c 'queue/quiet-main.sh"' "$root/templates/scripts/ci/publish-state.sh") $(grep -c 'stale_queued_json_add "\$json" "\$(cat "\${QUEUE_STALE_RUNS:-\$flaky_dir/stale-runs.tsv}"' "$root/templates/scripts/ci/publish-state.sh")"
 # For every builder: the shipped copy and this project's own, the same file,
 # and the plugin owns it, so a project's sync brings it along.
 eq "the project's own copy is the one that ships" "" "$(diff "$nq_sh" "$root/../scripts/ci/queue/quiet-main.sh" 2>/dev/null || echo differs)$(diff "$nq_runs_sh" "$root/../scripts/ci/queue/runs.sh" 2>/dev/null || echo differs)"

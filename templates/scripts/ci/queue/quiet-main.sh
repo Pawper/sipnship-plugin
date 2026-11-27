@@ -124,6 +124,27 @@ stale_queued_tally() {
     }'
 }
 
+# stale_queued_json_add JSON ROWS: JSON with "neverStarted" added from
+# stale_queued_append's rows, so the count rides the queue's own published
+# state to the Queue tab's band and the notifications (publish-state.sh,
+# #2827): how many, how many the queue started again, the first and the
+# latest (UTC), and the latest it could not start again itself (null when
+# it started every one). JSON as it was with no rows, so a queue that never
+# met one never carries the field.
+stale_queued_json_add() {
+  sj=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' '
+    NF >= 6 && $1 ~ /^[0-9]+$/ {
+      n++; if (first == "" || $1 + 0 < first + 0) first = $1; if ($1 + 0 > last + 0) last = $1
+      if ($6 == "cancelled") c++; else if ($1 + 0 > stuck + 0) stuck = $1
+    }
+    END { if (n) printf "%d %d %s %s %s\n", n, c, first, last, (stuck == "" ? "-" : stuck) }')
+  [ -n "$sj" ] || { printf '%s' "$1"; return 0; }
+  set -- "$1" $sj
+  sj_iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
+  sj_stuck=null; [ "$6" = - ] || sj_stuck="\"$(sj_iso "$6")\""
+  printf '%s' "$1" | sed "s/^{/{\"neverStarted\":{\"count\":$2,\"cancelled\":$3,\"since\":\"$(sj_iso "$4")\",\"last\":\"$(sj_iso "$5")\",\"lastStuck\":$sj_stuck},/"
+}
+
 # never_started RUNS NOW [JUDGED]
 # The runs on the lines that have waited past the threshold and whose jobs
 # no machine has taken up: "id<TAB>event<TAB>workflow<TAB>minutes". A run

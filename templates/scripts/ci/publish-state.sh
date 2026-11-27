@@ -17,7 +17,7 @@
 here=$(dirname "$0")
 . "$here/publish-lib.sh"
 . "$here/batch-lib.sh"
-. "$here/gate-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh" # the hold's words and fields (functions only)
+. "$here/gate-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh" # the hold's words and fields, the runs GitHub never started (functions only)
 mode=idle; open_file=""; print_only=no
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -218,7 +218,7 @@ now_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 json=$(publish_json "$open_tsv" "$batch_tsv" "$building" "$clashes_tsv" "$landed_tsv" "$runners_tsv" "$attention_tsv" "$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$main_sha" "$main_state" "$main_checked" "$main_waiting" "$main_failing" "$main_why")" "$deploy_line" "$mode" "$paused_until" "$checking" "$say" "$now_iso" "$rush_tsv" "$waits_tsv")
 json=$(hold_json_add "$json" "$(hold_json "$open_tsv" "$hold_tsv")")
 json=$(kept_json_add "$json" "$(tr -d '\r' < "$flaky_dir/kept.machines" 2>/dev/null)") # the free kept machines, for the Machines list (#2906)
-json=$(runner_labels_json_add "$json" "$(head -n 1 "$flaky_dir/runner-labels" 2>/dev/null | cut -f2)") # the Machines list says when the queue cannot manage which machines are kept (#3005)
+json=$(runner_labels_json_add "$json" "$(head -n 1 "$flaky_dir/runner-labels" 2>/dev/null | cut -f2)"); json=$(stale_queued_json_add "$json" "$(cat "${QUEUE_STALE_RUNS:-$flaky_dir/stale-runs.tsv}" 2>/dev/null)") # the Machines list says when the queue cannot manage which machines are kept (#3005); the Queue tab's band, the runs GitHub never started (#2827)
 
 # 5. Only a change worth a write: the time stamp and the two numbers that
 # tick with time (how long a queued run has waited, a batch's minutes left)
