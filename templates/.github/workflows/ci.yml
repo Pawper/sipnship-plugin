@@ -592,8 +592,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          for n in $(gh issue list --label ci-red --state open --json number -q '.[].number'); do
-            gh issue close "$n" --comment "Main is green again: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Closed by CI."
-            echo "closed #$n"
-          done
+        run: sh scripts/ci/report-green.sh "${{ github.run_id }}" "${{ github.sha }}"

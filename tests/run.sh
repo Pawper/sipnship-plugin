@@ -516,6 +516,23 @@ rr_out=$(PATH="$rr_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooft
 eq "a run on main is read as before" "Run 1 was not red." "$rr_out"
 eq "the report jobs name main's ref" "2 2" "$(grep -c "github.ref == 'refs/heads/main'" "$root/templates/.github/workflows/ci.yml" | tr -d ' ') $(grep -c "github.ref == 'refs/heads/main'" "$root/../.github/workflows/ci.yml" | tr -d ' ')"
 rm -rf "$rr_stub"
+# #3117: two full checks of one commit, a minute apart, can finish in
+# either order; when the twin that passed finishes first, a later red run
+# for the same commit must not open or add to the red-main issue.
+rr2_stub=$(mktemp -d); mkdir -p "$rr2_stub/bin"
+cat > "$rr2_stub/bin/gh" <<'RR2GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/calls"
+case "$*" in
+  *"runs?head_sha=deadbeef"*) echo true ;;
+  *) exit 0 ;;
+esac
+RR2GH
+chmod +x "$rr2_stub/bin/gh"
+: > "$rr2_stub/calls"
+rr2_out=$(AP_DIR="$rr2_stub" PATH="$rr2_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success failure success 9 deadbeef 2>&1)
+eq "a red run is not reported when the same commit already has a passing full check" "yes 0" "$(printf '%s' "$rr2_out" | grep -q 'already has a passing full check' && echo yes || echo no) $(grep -c 'issue create\|issues?labels=ci-red' "$rr2_stub/calls")"
+rm -rf "$rr2_stub"
 
 eq "the words a green pull request on its rule checks is told" "Its rule checks passed; it lands with the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
@@ -3296,6 +3313,15 @@ eq "landing on main always starts its check, whatever token landed it: ci.yml ha
 : > "$ap_dir/gh.log"
 ( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch batch-2026-11-03 ) >/dev/null
 eq "a fresh batch branch is not dispatched with a real token: opening its pull request already starts CI" "0" "$(wc -l < "$ap_dir/gh.log" | tr -d ' ')"
+# #3117: a dispatch for main itself marks it, so a second place does not
+# start another full check for the same landing (main_gate_now, below).
+md_dir=$(mktemp -d)
+( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; flaky_dir="$md_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" ci_dispatch main ) >/dev/null
+eq "dispatching main's own check marks it dispatched" "yes" "$([ -f "$md_dir/main-dispatched" ] && echo yes || echo no)"
+rm -rf "$md_dir"; md_dir=$(mktemp -d)
+( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; flaky_dir="$md_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" ci_dispatch batch-2026-11-03 ) >/dev/null
+eq "dispatching a batch branch marks nothing for main" "no" "$([ -f "$md_dir/main-dispatched" ] && echo yes || echo no)"
+rm -rf "$md_dir"
 # main_wait_state: a live read of main's own current head, starting its check when none is running (#2973).
 cat > "$ap_dir/bin/gh" <<'GH'
 #!/bin/sh
@@ -6063,6 +6089,18 @@ eq "the mark is spent once the run is started" "no" "$([ -f "$mg_dir/serial-land
 mg_run serial_landed_note > /dev/null
 eq "with the workflow's own token each landing already started one, so no second run" "" "$(QUEUE_OWN_TOKEN=yes mg_run main_gate_now)"
 eq "the serial path marks its landing, and both the serial run and the drain's end start main's run" "1 1 1" "$(grep -c 'serial_landed_note' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'main_gate_now' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'main_gate_now' "$root/templates/scripts/ci/merge-queue.sh")"
+# #3117: serial.sh calls ci_dispatch "$base" directly on every landing
+# (serial_one) and then, at the end of a non-drain run, main_gate_now too;
+# with a real token both used to dispatch, a minute apart, for the same
+# commit, and the red one that finished first held every green change
+# behind a stale issue for over an hour. main_gate_now now stands down when
+# ci_dispatch already started main's own check for this landing.
+mg_calls_before=$(wc -l < "$mg_dir/calls" | tr -d ' ')
+mg_run ci_dispatch main > /dev/null
+mg_run serial_landed_note > /dev/null
+mg_out=$(mg_run main_gate_now)
+mg_calls_after=$(wc -l < "$mg_dir/calls" | tr -d ' ')
+eq "one landing starts one full check of main, never two for the same commit" "yes" "$(printf '%s' "$mg_out" | grep -q 'already started directly' && [ "$mg_calls_after" = "$((mg_calls_before + 1))" ] && echo yes)"
 eq "a half that is one change in a red batch gets its own full run, not the batch-of-one serial merge" "yes" "$(grep -q 'QUEUE_HALVING:-' "$root/templates/scripts/ci/queue/batch.sh" && echo yes)"
 eq "the failing test is named in the queue's words" "yes" "$(printf '%s' "$hv_two" | grep -q 'failed at: watering.test.ts > waters the beds' && echo yes)"
 hv_one=$(
@@ -6083,6 +6121,33 @@ tests (web)${bc_tab}cancelled
 CI passed${bc_tab}failure")
 eq "a batch whose checks were only stopped is never called not green" "yes" "$(printf '%s' "$bc_stopped" | grep -q 'were stopped' && ! printf '%s' "$bc_stopped" | grep -qi 'not green' && echo yes)"
 eq "the queue loads the halving module and the batch's red path calls it" "1 1" "$(grep -c 'queue/halve.sh' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'batch_red "\$branch" "\$carried" "\$dropped"' "$root/templates/scripts/ci/queue/batch.sh")"
+# #3117: the queue's real main_red_issue (not the mocks above) does not
+# treat main as red when the newest commit's newest finished full check
+# already passed, even while an open ci-red issue still names it: two full
+# checks of one commit finished in either order, and the one that opened
+# the issue was not always the one that finished last.
+mri_dir=$(mktemp -d); mkdir -p "$mri_dir/bin"
+cat > "$mri_dir/bin/git" <<'MRIGIT'
+#!/bin/sh
+case "$*" in
+  *"rev-parse -q --verify origin/main"*) echo "${MRI_SHA:-c0ffee1}" ;;
+  *) exit 1 ;;
+esac
+MRIGIT
+chmod +x "$mri_dir/bin/git"
+cat > "$mri_dir/bin/gh" <<'MRIGH'
+#!/bin/sh
+case "$*" in
+  *"issues?labels=ci-red&state=open"*) printf '%s\n' "${MRI_ISSUE:-}" ;;
+  *"runs?head_sha=${MRI_SHA:-c0ffee1}"*) printf '%s\n' "${MRI_GREEN:-false}" ;;
+esac
+MRIGH
+chmod +x "$mri_dir/bin/gh"
+mri_run() { ( . "$root/templates/scripts/ci/queue/halve.sh"; base=main; PATH="$mri_dir/bin:$PATH" main_red_issue ); }
+eq "no open issue: not red" "" "$(MRI_ISSUE= mri_run)"
+eq "an open issue, and the newest commit's newest full check has not passed: still red" "88" "$(MRI_ISSUE=88 MRI_GREEN=false mri_run)"
+eq "an open issue, but the newest commit already has a passing full check: not red, though the label is still open" "" "$(MRI_ISSUE=88 MRI_GREEN=true mri_run)"
+rm -rf "$mri_dir"
 eq "the plugin's template copies of the gate match the project's" "same same" "$(cmp -s "$root/templates/scripts/ci/gate-lib.sh" "$root/../scripts/ci/gate-lib.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/gate.sh" "$root/../scripts/ci/gate.sh" && echo same || echo differ)"
 
 section 'a hook that runs out of time is named, bounded and logged'
@@ -9865,9 +9930,44 @@ eq "the flake note says the very next run cleared it, and names the test" "1 1" 
 eq "an issue already holding a flake note is not noted twice" "no" "$(flake_decision "$(printf '%s\n%s\n' "$fk_red" "$fk_note")")"
 eq "a flake whose run kept no test name says so" "1" "$(flake_note "x" https://x/actions/runs/1 | grep -c '^Flaky test: not named')"
 eq "the audit lists a test that flaked more than once in a week, and not one that flaked once" "watering.test.ts > waters the north bed flaked 2 times in the last week" "$(flaky_report "$(printf '%s\n%s\n%s\n' "$fk_note" "$fk_note" "Flaky test: harvest.test.ts > logs a harvest")")"
-eq "report-green records the flake before it closes the issue" "1 1" "$(grep -c 'report-flake.sh' "$root/templates/.github/workflows/ci.yml") $(awk '/report-flake.sh/ { a = NR } /gh issue close/ { b = NR } END { print (a > 0 && a < b) ? 1 : 0 }' "$root/templates/.github/workflows/ci.yml")"
+eq "report-green records the flake before it closes the issue, through the one script" "1 1 1" "$(grep -c 'report-flake.sh' "$root/templates/.github/workflows/ci.yml") $(awk '/report-flake.sh/ { a = NR } /report-green.sh/ { b = NR } END { print (a > 0 && a < b) ? 1 : 0 }' "$root/templates/.github/workflows/ci.yml") $(grep -c 'sh scripts/ci/report-green.sh' "$root/templates/.github/workflows/ci.yml")"
 eq "the nightly audit runs the flaky-test check" "2" "$(grep -c 'flaky-audit.sh' "$root/templates/.github/workflows/audit.yml")"
 eq "the red report reads the failed tests from the run's annotations" "2" "$(grep -c "annotations" "$root/templates/scripts/ci/report-red.sh")"
+# #3117: "for n in $(gh issue list ...); do gh issue close ...; done" once hid
+# a transient network error from the list call inside a step that still
+# reported green, leaving a red-main issue open with no comment for over an
+# hour. report-green.sh reads with REST, retries a failed list, and never
+# silently does nothing: a read that fails three times fails the step.
+rg_stub=$(mktemp -d); mkdir -p "$rg_stub/bin"
+cat > "$rg_stub/bin/gh" <<'RGGH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/calls"
+case "$*" in
+  *"issues?labels=ci-red"*) printf '%s\n' "${RG_OPEN:-}" ;;
+  *"issues/42/comments?per_page"*) printf '%s' "${RG_BODY:-}" ;;
+  *"issues/42 --jq"*) printf '%s' "${RG_BODY:-}" ;;
+  *) exit 0 ;;
+esac
+RGGH
+chmod +x "$rg_stub/bin/gh"
+: > "$rg_stub/calls"
+rg_out=$(AP_DIR="$rg_stub" RG_OPEN=42 RG_BODY="Main's check on cafed00d was red" PATH="$rg_stub/bin:$PATH" GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-green.sh" 900 cafed00d 2>&1)
+eq "a green run closes the open red-main issue and names the same commit passing" "yes yes" "$(printf '%s' "$rg_out" | grep -q 'closed #42' && echo yes) $(grep -q 'state=closed' "$rg_stub/calls" && echo yes)"
+rg_note=$(grep 'issues/42/comments -f body=' "$rg_stub/calls" | head -n 1)
+eq "the closing note says the same commit passed, since the issue named it" "1" "$(printf '%s' "$rg_note" | grep -c 'the same commit passed')"
+rm -rf "$rg_stub"
+rg2_stub=$(mktemp -d); mkdir -p "$rg2_stub/bin"
+cat > "$rg2_stub/bin/gh" <<'RG2GH'
+#!/bin/sh
+case "$*" in
+  *"issues?labels=ci-red"*) echo "network error" >&2; exit 1 ;;
+esac
+RG2GH
+chmod +x "$rg2_stub/bin/gh"
+rg2_out=$(PATH="$rg2_stub/bin:$PATH" GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-green.sh" 901 cafed00d 2>&1); rg2_rc=$?
+eq "a read that keeps failing fails the step, rather than silently closing nothing" "1 yes" "$rg2_rc $(printf '%s' "$rg2_out" | grep -q 'after three tries' && echo yes)"
+rm -rf "$rg2_stub"
+eq "the plugin's template copy of report-green.sh matches the project's" "same" "$(cmp -s "$root/templates/scripts/ci/report-green.sh" "$root/../scripts/ci/report-green.sh" && echo same || echo differ)"
 block_end
 section 'a draft held for the builder'"'"'s read is never bundled with fixes that need no read (drive)'
 . "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"

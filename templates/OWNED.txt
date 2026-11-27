@@ -27,6 +27,7 @@ scripts/ci/gate.sh
 scripts/ci/gate-lib.sh
 scripts/ci/required-parts-lib.sh
 scripts/ci/report-red.sh
+scripts/ci/report-green.sh
 scripts/ci/report-flake.sh
 scripts/ci/flake-lib.sh
 scripts/ci/flaky-audit.sh

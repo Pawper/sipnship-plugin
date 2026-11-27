@@ -232,6 +232,11 @@ ci_dispatch() {
   fi
   if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches" -f ref="$1" >/dev/null 2>&1; then
     say "Started CI on $1."
+    # Marked only for $base: a second place that would start main's own
+    # check again for the same landing (main_gate_now) stands down instead
+    # (#3117: two full checks a minute apart, for one commit, held every
+    # green change behind a stale red-main issue for over an hour).
+    [ "$1" != "$base" ] || { [ -z "${flaky_dir:-}" ] || { mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$flaky_dir/main-dispatched" 2>/dev/null || true; }; }
   else
     say "Could not start CI on $1; start it from the Actions page."
   fi
@@ -261,13 +266,21 @@ main_wait_state() {
 # last serial landing (not waiting for the hourly gate and its quiet time), so
 # a red main opens the red-main issue within one run instead of an hour and a
 # half later. serial_landed_note marks a landing; main_gate_now starts the run
-# once, and only when a landing was marked. With the workflow's own token
-# ci_dispatch already started one for each landing, so nothing more is started.
+# once, and only when a landing was marked. With the workflow's own token, or
+# when serial_one's own ci_dispatch already started one for this landing
+# (marked in ci_dispatch itself, read and spent here), nothing more is
+# started: two full checks for the same commit, a minute apart, once held
+# every green change behind a stale red-main issue for over an hour (#3117).
 serial_landed_note() { : > "$flaky_dir/serial-landed" 2>/dev/null || true; }
 main_gate_now() {
   [ -f "$flaky_dir/serial-landed" ] || return 0
   rm -f "$flaky_dir/serial-landed" 2>/dev/null || true
   [ "${QUEUE_OWN_TOKEN:-}" = yes ] && [ -z "${QUEUE_MERGE_TOKEN:-}" ] && return 0
+  if [ -f "$flaky_dir/main-dispatched" ]; then
+    rm -f "$flaky_dir/main-dispatched" 2>/dev/null || true
+    say "Main's own check for this landing was already started directly; nothing more started."
+    return 0
+  fi
   if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches" -f ref="$base" >/dev/null 2>&1; then
     say "Started main's full run now: a change landed on its pull request checks alone, and a red main should be seen within one run."
   else

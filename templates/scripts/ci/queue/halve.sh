@@ -90,9 +90,22 @@ batch_half_run() {
 # main_red_issue: the number of the open issue labeled ci-red, or nothing. A
 # batch that goes red while main is already red is red for main's reasons: no
 # member is blamed and none is landed on its pull request checks, which do not
-# run the tests.
+# run the tests. Stale even with an open issue: the newest commit on main
+# already has a finished full check that passed (any run of the ci workflow
+# on that sha with conclusion "success"), whatever the label still says. Two
+# full checks for one commit, started a minute apart, once finished in
+# either order; main is not red when the newest commit's newest finished
+# full check is green, even while the older, slower twin's own failure is
+# still the only thing that reported (#3117).
 main_red_issue() {
-  gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r'
+  mri_issue=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')
+  [ -n "$mri_issue" ] || { echo ""; return 0; }
+  mri_sha=$(git rev-parse -q --verify "origin/${base:-main}" 2>/dev/null) || mri_sha=""
+  if [ -n "$mri_sha" ]; then
+    mri_passed=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$mri_sha&per_page=10" --jq '[.[] | select(.conclusion == "success")] | length > 0' 2>/dev/null | tr -d '\r')
+    [ "$mri_passed" != true ] || { echo ""; return 0; }
+  fi
+  echo "$mri_issue"
 }
 
 # batch_red BRANCH CARRIED DROPPED: the batch's run is not green. With two or

@@ -27,8 +27,23 @@ red_tests() {
   done | sort -u | head -n 5
 }
 
+# already_passed SHA: "yes" when SHA already has a separate, completed run
+# of the ci workflow that passed. Two full checks for one commit, started a
+# minute apart, once finished in either order: when the twin that passed
+# finishes first, a later red run for the same commit must not open or add
+# to the red-main issue as if main just went red (#3117).
+already_passed() {
+  [ -n "$1" ] || { echo no; return 0; }
+  ap_ok=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$1&per_page=10" --jq '[.[] | select(.conclusion == "success")] | length > 0' 2>/dev/null | tr -d '\r')
+  [ "$ap_ok" = true ] && echo yes || echo no
+}
+
 # say KIND RUN_ID SHA SECOND: open the issue or comment, once for a run.
 say() {
+  if [ "$(already_passed "$3")" = yes ]; then
+    echo "Run $2 was red, but the same commit $3 already has a passing full check; not reported as a new red main."
+    return
+  fi
   url="$server/$repo/actions/runs/$2"
   tests=
   [ "$1" != test ] || tests=$(red_tests "$2")
