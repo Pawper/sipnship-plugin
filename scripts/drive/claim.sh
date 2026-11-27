@@ -49,7 +49,7 @@ claim_busy() {
   branches=$( { gitb ls-remote --heads origin "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's#.*refs/heads/##'; git branch --list "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's/^[*+ ]*//'; } )
   # Every pull request of this branch, any state (a squash merge leaves no commit of the branch's own that main lacks,
   # so a branch whose only pull requests ended is free of its claim, whatever it is named, #2259).
-  pr_branches=$(gh api "repos/{owner}/{repo}/pulls?state=all&per_page=100" --jq '.[] | [.head.ref, .state] | @tsv' 2>/dev/null)
+  pr_branches=$(gh api "repos/{owner}/{repo}/pulls?state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
   claim_busy_reason "$issue" "$pulls" "$branches" "$pr_branches"
 }
 

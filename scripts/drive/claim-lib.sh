@@ -17,14 +17,18 @@
 # named for the issue is a real claim only while a pull request on it is still open: once its only
 # pull requests have all ended (merged or closed with no squash commit main lacks), the branch is
 # free, whatever it is named, since a squash merge leaves main with every commit the branch had.
+# PR_BRANCHES may carry a third column, the issue numbers (comma separated) the pull request closes: an
+# open pull request that closes other issues and not this one does not hold the branch for this issue
+# (a split issue whose old branch name is reused by the change that took the other half, #3052); one that
+# names no issue still holds it, as before.
 # Prints one plain line, or nothing when the issue is free.
 claim_busy_reason() {
   cb_pr=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v n="$1" '{ k = split($2, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1; exit } }')
   [ -z "$cb_pr" ] || { printf 'an open pull request (#%s) already carries it\n' "$cb_pr"; return 0; }
   cb_br=$(printf '%s\n' "$3" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | awk -v n="$1" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n { print; exit }')
   [ -z "$cb_br" ] || {
-    cb_ended=$(printf '%s\n' "${4:-}" | tr -d '\r' | awk -F'\t' -v b="$cb_br" '
-      $1 == b { seen = 1; if ($2 == "open") live = 1 }
+    cb_ended=$(printf '%s\n' "${4:-}" | tr -d '\r' | awk -F'\t' -v b="$cb_br" -v n="$1" '
+      $1 == b { seen = 1; if ($2 == "open") { k = split($3, a, ","); mine = (k == 0 || $3 == ""); for (i = 1; i <= k; i++) if (a[i] == n) mine = 1; if (mine) live = 1 } }
       END { print (seen && !live) ? "yes" : "no" }')
     [ "$cb_ended" = yes ] || printf 'a branch (%s) already works it\n' "$cb_br"
   }

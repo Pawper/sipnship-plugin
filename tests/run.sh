@@ -8820,6 +8820,9 @@ eq "a branch whose only pull request closed (never merged) is free too" "" "$(cl
 eq "a branch with an open pull request is still busy" "a branch (issue-217-compost) already works it" "$(claim_busy_reason 217 "$cl_pulls" "$(printf 'issue-217-compost\n')" "$(printf 'issue-217-compost\topen\n')")"
 eq "a branch with no pull request at all is still busy, as before" "a branch (issue-217-compost) already works it" "$(claim_busy_reason 217 "$cl_pulls" "$(printf 'issue-217-compost\n')" "")"
 eq "one of two pull requests for the branch still open keeps it busy" "a branch (issue-217-compost) already works it" "$(claim_busy_reason 217 "$cl_pulls" "$(printf 'issue-217-compost\n')" "$(printf 'issue-217-compost\tclosed\nissue-217-compost\topen\n')")"
+eq "a branch whose open pull request closes a different issue is free for this one (a split issue, #3052)" "" "$(claim_busy_reason 217 "$cl_pulls" "$(printf 'issue-217-compost\n')" "$(printf 'issue-217-compost\topen\t2518\n')")"
+eq "an open pull request on the branch that closes this issue keeps it busy" "a branch (issue-217-compost) already works it" "$(claim_busy_reason 217 "$cl_pulls" "$(printf 'issue-217-compost\n')" "$(printf 'issue-217-compost\topen\t2518,217\n')")"
+eq "an open pull request naming no issue still keeps the branch busy" "a branch (issue-217-compost) already works it" "$(claim_busy_reason 217 "$cl_pulls" "$(printf 'issue-217-compost\n')" "$(printf 'issue-217-compost\topen\t\n')")"
 # Two starters, one issue: the older claim wins and the later one stands down.
 cl_two=$(printf '901\t%s\tClaim: drive-1\n902\t%s\tClaim: wake-2\n' "$((cl_now - 60))" "$((cl_now - 59))")
 eq "of two live claims the lower comment number holds the issue" "drive-1" "$(claim_winner "$cl_two" "$cl_now" 14400)"
