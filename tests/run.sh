@@ -1935,6 +1935,18 @@ eq "a lone change goes first, alone, with its reason, and the rest as a batch in
 72${ls_tab}no${ls_tab}core"; ls_land 3 "70
 71
 72" | sed '/^$/d')"
+# #3059, decided: when the lone change is sent through its checks again, the
+# rest land first and a later drain lands it. The round never waits for its
+# run, and never lands it after the batch in the same round: landing it ahead
+# of the batch would cost the batch a second run, or the rest a wait on main.
+ls_land_rerun() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; round=3; say() { :; }; sh() { shift; case "$*" in *must-land-alone*) printf '#70 updated: CI runs again\n' ;; *) printf '%s\n' "$*" ;; esac; }; lone_rows() { printf '%s\n' "$ls_rows"; }; round_land "$1" "$2"; printf '%s\n' "$round_out"); }
+eq "a lone change sent through its checks again: the rest land as a batch at once, and it is not landed again in the round" "#70 updated: CI runs again
+--batch --base main 71 72" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}web
+72${ls_tab}no${ls_tab}core"; ls_land_rerun 3 "70
+71
+72" | sed '/^$/d')"
+eq "the queue's notes say why the rest land first" "1" "$(grep -c 'Why the rest land first when its checks run again' "$root/templates/scripts/ci/QUEUE.md")"
 eq "with one other, that one lands serially after it" "--serial --base main --because must-land-alone 70
 --serial --base main 71" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}web"; ls_land 2 "70
