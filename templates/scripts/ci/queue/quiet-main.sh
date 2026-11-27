@@ -194,13 +194,23 @@ UPNEVER
   [ -z "$up_tally" ] || say "$up_tally"
 }
 
-# wait_quiet_main: do not merge while a run on main is in flight, so a
+# quiet_note FOR NOTED: for a batch (FOR is "batch"), what it waits for and
+# since when, written once to its batch.state and published, so the Queue
+# tab says it from the queue's own state (#2868); NOTED set clears it again.
+quiet_note() {
+  [ "${1:-}" = batch ] || return 0
+  if [ -n "${2:-}" ]; then batch_note wait "" ""; else batch_note wait "the checks on main to finish" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi
+  publish_now batch
+}
+
+# wait_quiet_main [batch]: do not merge while a run on main is in flight, so a
 # proof run on main is never canceled by the queue, and a manual run on
 # main can expect a quiet main. A run GitHub never handed to a machine is
 # not in flight: it is said, counted, cancelled when it is one of the
-# queue's own, and left out of the reading (#2772).
+# queue's own, and left out of the reading (#2772). For a batch the hold is
+# noted as what it waits for (quiet_note).
 wait_quiet_main() {
-  q_start=$(date +%s); q_said=""; q_judged=""
+  q_start=$(date +%s); q_said=""; q_judged=""; q_noted=""
   while :; do
     runs=$(gh run list --branch "$base" --limit 10 --json databaseId,headBranch,status,event,createdAt,workflowName --jq '.[] | [.databaseId, .headBranch, .status, .event, .createdAt, .workflowName] | @tsv' 2>/dev/null | sed "s/\t$base\t/\tmain\t/" | tr -d '\r' \
       | while IFS="$tab" read -r q_id q_br q_st q_ev q_at q_wf; do printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$q_id" "$q_br" "$q_st" "$q_ev" "$(iso_epoch "$q_at")" "$q_wf"; done)
@@ -215,9 +225,10 @@ wait_quiet_main() {
     if [ -n "$q_unassigned" ] && [ -z "${q_said:-}" ]; then
       q_said=1; echo "A run on $base has waited $(printf '%s' "$q_unassigned" | head -n 1 | cut -f2) minutes with every runner idle: waiting on GitHub, not on a machine. Not holding the merge for it."
     fi
-    [ "$(main_in_flight "$runs" "$q_now" "$q_idle")" = yes ] || return 0
-    [ $(( $(date +%s) - q_start )) -lt 1200 ] || { echo "A run on $base has been in flight for twenty minutes; merging anyway."; return 0; }
+    [ "$(main_in_flight "$runs" "$q_now" "$q_idle")" = yes ] || { [ -z "$q_noted" ] || quiet_note "${1:-}" "$q_noted"; return 0; }
+    [ $(( $(date +%s) - q_start )) -lt 1200 ] || { echo "A run on $base has been in flight for twenty minutes; merging anyway."; [ -z "$q_noted" ] || quiet_note "${1:-}" "$q_noted"; return 0; }
     echo "Holding the merge: a run on $base is in flight."
+    [ -n "$q_noted" ] || { quiet_note "${1:-}" ""; q_noted=1; }
     sleep 30
   done
 }
