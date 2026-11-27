@@ -94,6 +94,9 @@ The table is built by `sh scripts/rules.sh build` from `.claude/rules.txt` (the 
 | A screen changes with its mock | The `mock-check` step of the `checks` CI job fails a PR that changes a UI file mapped in `scripts/ci/mocks.txt` without changing its mock, unless its body says `Mock: unchanged, <reason>`, and one that adds a UI file beside mocked screens without mapping it or declaring it unmocked |
 | Line endings stay LF | `.gitattributes` forces it and the `line-endings` step of the `checks` CI job fails on any CRLF file |
 | Nothing drifts quietly | The nightly `audit` workflow comments on the issue labeled `audit` when an issue has no State, a merged PR left one stale, or a red-main issue is still open, and says nothing when clean |
+| Tests pass | The `tests` CI job runs the tests of each class of file a pull request touched, and the first red part fails it |
+| The app builds | The `app` CI job installs once, then type-checks and runs the production build on every pull request that touches the app |
+| Screens beside mocks | The `screens` CI job renders each touched screen beside its mock, light and dark, and fails only when a screen cannot be rendered |
 
 <!-- rules: end -->
 

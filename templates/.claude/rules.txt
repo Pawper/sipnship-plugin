@@ -275,3 +275,31 @@ id: watch-audit
 kind: watch
 words: Nothing drifts quietly
 row: Nothing drifts quietly | The nightly `audit` workflow comments on the issue labeled `audit` when an issue has no State, a merged PR left one stale, or a red-main issue is still open, and says nothing when clean
+
+id: tests-pass
+words: A change's tests pass before it lands
+locked: no
+job: tests
+protects: Your app working the way it did yesterday.
+catches: A pull request whose tests for the part it touched fail.
+if-off: A change can land with failing tests, and the break shows up later, somewhere else.
+row: Tests pass | The `tests` CI job runs the tests of each class of file a pull request touched, and the first red part fails it
+
+id: app-builds
+words: The app builds before a change lands
+locked: no
+job: app
+protects: The app your people open, which has to build to run at all.
+catches: A pull request after which the production build or the type-check fails.
+if-off: A change can pass its tests and still break the build, and nobody finds out until the app is deployed.
+row: The app builds | The `app` CI job installs once, then type-checks and runs the production build on every pull request that touches the app
+
+id: screens-beside-mock
+words: A changed screen is drawn beside its mock
+locked: no
+applies-when: scripts/design/screens.sh
+job: screens
+protects: The drawing a screen is built from, so a change is seen next to it before it lands.
+catches: A pull request whose changed screen cannot be rendered next to its mock.
+if-off: A screen can change without anyone seeing it beside its drawing.
+row: Screens beside mocks | The `screens` CI job renders each touched screen beside its mock, light and dark, and fails only when a screen cannot be rendered
