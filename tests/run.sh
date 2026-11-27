@@ -6842,6 +6842,22 @@ eq "an ask in the shape is still proposed as mark-waiting" "mark-waiting 21	Plan
 eq "an ask with no recommended choice is proposed as ask-fix, with what to change" "ask-fix 22	Watering plan (not marked waiting: its ask gives choices and none is recommended. End the one you would pick with \"Recommended.\" and a short reason why, in the same comment)" "$(printf '%s\n' "$mw_out" | sed -n 2p)"
 eq "other goals pass through" "set-ready 23	Shade cloth (the owner answered)" "$(printf '%s\n' "$mw_out" | sed -n 3p)"
 eq "an issue with no verdict is not marked waiting" "ask-fix 24" "$(mark_waiting_goals "$(printf 'mark-waiting 24\tRoof drains (a question to the owner is open)\n')" '' | cut -c1-10)"
+# A fix with tests, a change to the project's own scripts, a release and a regenerated file are never
+# held, so an ask that only wears a held change's shape ("Should this change go into your project?") is
+# never marked waiting for one that is not actually held (specs/022-asks, #3109): reproduced here from
+# the incident's own facts, a script's own ask about a pull request the round's own read shows free.
+mw_ht=$(printf '\t')
+mw_demo_comment=$(held_ask 777 'Fix the queue drain message' 'https://github.com/owner/repo/pull/777')
+mw_demo_gh() { gh() { printf '%s\n' "$mw_demo_comment"; }; }
+eq "ask_verdicts_for reads the pull request a script's own held-ask names, from its mark" "41${mw_ht}one${mw_ht}should this change go into your project?|approve it|ask for changes${mw_ht}777" "$(mw_demo_gh; ask_verdicts_for "$(printf 'mark-waiting 41\tQueue drain message (a question to the owner is open)\n')")"
+mw_held_extra=$(printf 'mark-waiting 51\tQueue drain message (a question to the owner is open)\n')
+mw_held_verdicts=$(printf '51\tone\tsig\t777\n')
+mw_pulls_free=$(printf '777\tno\tCloses #51\n')
+eq "a held-ask naming a pull request the round reads as free is ask-fix, not mark-waiting" "ask-fix 51	Queue drain message (not marked waiting: its ask says a change is held for your read, but pull request #777 is not held: a fix with tests, a change to the project's own scripts, a release and a regenerated file are never held, and the drive never asks whether work already asked for should go in. Close the issue with one comment saying what was built; wait on the builder only for a new or amended design, a change to prices, policy or what is asked of users, or a step only they can do)" "$(mark_waiting_goals "$mw_held_extra" "$mw_held_verdicts" "$mw_pulls_free")"
+mw_pulls_held=$(printf '777\tyes\tCloses #51\n')
+eq "the same ask stands once the pull request it names really is held" "mark-waiting 51	Queue drain message (a question to the owner is open)" "$(mark_waiting_goals "$mw_held_extra" "$mw_held_verdicts" "$mw_pulls_held")"
+eq "an ask with no pull request named (an ordinary decision) is unaffected by the held check" "mark-waiting 21	Plant labels (a question to the owner is open)" "$(mark_waiting_goals "$mw_extra" "$(printf '21\tone\n22\tunrecommended\n')" "$mw_pulls_free" | sed -n 1p)"
+eq "plan.sh gives the ask gate the round's own pull requests, so a stale hold is never trusted blind" "1" "$(grep -c 'mark_waiting_goals "\$extra" "\$(ask_verdicts_for "\$extra")" "\$pull_links"' "$root/scripts/drive/plan.sh")"
 # The same words, written once, posted as the ask on two issues: neither is proposed as mark-waiting, whatever its own shape read as (#1752).
 dp_verdicts=$(printf '25\tone\tis the mote done|done, close both|keep it open\n26\tone\tis the mote done|done, close both|keep it open\n27\tone\tsomething else entirely|yes|no\n')
 eq "two issues whose ask signed the same are both named" "25 26" "$(duplicate_ask_issues "$dp_verdicts" | sed 's/ $//')"
@@ -7122,10 +7138,19 @@ case "$*" in
   *"== null)) | .number"*) echo 805 ;;
   *"/pulls?"*) printf '801\tfree\tCloses #301 for the owner to read\n802\theld\tCloses #301\n803\tfree\tCloses #399\n' ;;
   *"/issues?"*) echo 301 ;;
+  *"/issues/301/comments"*) printf '<!-- sipnship-held-ask #801 -->\nShould this change go into your project?\n' ;;
+  *"/issues/399/comments"*) printf 'Nothing to do with a held pull request.\n' ;;
 esac
 WHEOF
 chmod +x "$wh_dir/bin/gh"; : > "$wh_dir/log"
+eq "issue_held_ask_prs reads the pull request an issue's own held-ask names, and none for an issue with no mark" "801 " "$(PATH="$wh_dir/bin:$PATH" sh -c '. "$1"; issue_held_ask_prs 301' sh "$root/templates/scripts/ci/waiting-hold-lib.sh" | tr '\n' ' ')$(PATH="$wh_dir/bin:$PATH" sh -c '. "$1"; issue_held_ask_prs 399' sh "$root/templates/scripts/ci/waiting-hold-lib.sh" | tr '\n' ' ')"
 eq "setting an issue to waiting on the owner puts the hold on its open pull request that has none" "1 1" "$(WH_LOG="$wh_dir/log" PATH="$wh_dir/bin:$PATH" sh -c '. "$1"; open_pr_pairs() { printf "801\tfree\tCloses #301\n802\theld\tCloses #301\n803\tfree\tCloses #399\n"; }; hold_prs_for_issue 301' sh "$root/templates/scripts/ci/waiting-hold-lib.sh" | grep -c '^Pull request #801 ') $(grep -c 'issues/801/labels.*queue:hold' "$wh_dir/log")"
+# A pull request closing a waiting issue is held only while that issue's own comments name it as held
+# (#3109): an ordinary fix with tests that happens to close an issue waiting on an unrelated decision is
+# never force-held, since its issue carries no held-ask mark for it (a fix with tests, a change to the
+# project's own scripts, a release and a regenerated file are never held).
+: > "$wh_dir/log2"
+eq "a pull request its issue never named as held takes no hold, however free it is" "0 0" "$(WH_LOG="$wh_dir/log2" PATH="$wh_dir/bin:$PATH" sh -c '. "$1"; open_pr_pairs() { printf "803\tfree\tCloses #399\n"; }; hold_prs_for_issue 399' sh "$root/templates/scripts/ci/waiting-hold-lib.sh" | grep -c '^Pull request #803 ') $(grep -c . "$wh_dir/log2")"
 eq "state.sh calls it when the state is waiting on the owner" "1" "$(grep -c 'hold_prs_for_issue "$issue"' "$root/templates/scripts/state.sh")"
 eq "the audit names a pull request with no hold whose issue waits, and nothing for a held one" "#801: closes #301, which waits on you, and has no queue:hold." "$(PATH="$wh_dir/bin:$PATH" sh "$root/templates/scripts/ci/waiting-hold-audit.sh" | grep -v '^#805')"
 eq "the audit names a pull request whose body says Queue: hold and has no label" "#805: its body says Queue: hold, and it has no queue:hold label." "$(PATH="$wh_dir/bin:$PATH" sh "$root/templates/scripts/ci/waiting-hold-audit.sh" | grep '^#805')"

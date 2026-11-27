@@ -156,8 +156,8 @@ if [ -f .scratch/board/digest.tsv ] && [ -f "$here/../board/board-lib.sh" ]; the
   extra=$(drop_waiting_goals "$extra" "$(unit_issues "$(started_units "$drive_comments")")")
   # What waits on an issue a held pull request closes is the builder's read of that pull request, which has its own hold line; no question is open on the issue (#1798).
   extra=$(drop_waiting_goals "$extra" "$(held_closing_issues "$pull_links")")
-  # An open question is proposed as mark-waiting only when its ask is in the shape (scripts/ci/ask-lib.sh); otherwise as ask-fix.
-  if [ -f scripts/ci/ask-lib.sh ]; then . scripts/ci/ask-lib.sh; . "$here/ask-gate-lib.sh"; extra=$(mark_waiting_goals "$extra" "$(ask_verdicts_for "$extra")"); fi
+  # An open question is proposed as mark-waiting only when its ask is in the shape and, if it names a held pull request, that pull request is still held (#3109); otherwise as ask-fix.
+  if [ -f scripts/ci/ask-lib.sh ]; then . scripts/ci/ask-lib.sh; . "$here/ask-gate-lib.sh"; extra=$(mark_waiting_goals "$extra" "$(ask_verdicts_for "$extra")" "$pull_links"); fi
   fresh=$(digest_freshness "$facts" "$saved")
   note="digest: ${fresh%%	*} of ${fresh##*	} summaries current"
 else

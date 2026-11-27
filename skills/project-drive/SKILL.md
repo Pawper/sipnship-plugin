@@ -626,6 +626,18 @@ issue. Answering Done on a step ends the step: the issue moves on to what the st
 nothing is left, and never goes back to Ready as if unbuilt. The nightly audit names any confirmation ask that
 reached the builder another way.
 
+**Only a change the owner must read is held for a read.** Three kinds, and no other: a new or amended design (a
+spec or a mock), a change to prices, policy or what is asked of users, or one whose issue says the owner wants to
+read it. A fix with tests, a change to the project's own scripts, a release and a regenerated file are never held;
+they land when green, whatever else is open on the project. Never ask "Should this change go into your project?"
+about work the owner already asked for: that is a confirmation wearing a decision's shape (it offers "Approve it"
+and "Ask for changes" but changes nothing between them that the owner has not already settled), and the plan's
+ask gate declines it, naming the pull request it wrongly named as held (plugin's `ask-gate-lib.sh`,
+`mark_waiting_goals`); the queue's own hold (`scripts/ci/waiting-hold-lib.sh`, `hold_prs_for_issue`) holds a pull
+request only while the issue's own comments name it this way too, never because the issue merely shares an
+unrelated wait with it. A held change's ask says which of the three it is, in its first sentence, so the owner
+knows why they are asked, not only that they are.
+
 **A question reaches the builder only when its answers lead to different products.** Before a design or an
 ask puts a question to the builder, apply two tests: would the builder's product differ between the choices,
 in a way they could see? Would changing the answer later cost real work? When one answer is plainly right, or
