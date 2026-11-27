@@ -199,6 +199,33 @@ known_refresh() {
   echo "refreshed the known template hashes ($kr_n template(s) changed in the merge)"
 }
 
+# manifest_refresh DIR FROM: after a merge in the checkout at DIR (FROM is the
+# commit before the merge; run after known_refresh, so a KNOWN.txt it just
+# refreshed is reflected too), when the merge changed anything under
+# plugin/templates/, regenerate packages/service/src/shipped-manifest.generated.ts
+# with the project's own generator and commit it when it differs from the
+# committed one. The manifest holds every shipped file's hash in one block
+# both sides of a merge rewrite (#3083), the same shape of problem
+# known_refresh already cures for the known-templates list; no agent should
+# have to run the generator by hand after a clean merge of two templates.
+# Prints one line when it committed, nothing otherwise. A checkout without
+# the generator or without node is left alone; only this repository, the
+# plugin's home, has either.
+manifest_refresh() {
+  mr_dir=$1
+  mr_gen="$mr_dir/scripts/ci/gen-shipped-manifest.mjs"
+  mr_out="$mr_dir/packages/service/src/shipped-manifest.generated.ts"
+  [ -f "$mr_gen" ] && [ -f "$mr_out" ] || return 0
+  command -v node >/dev/null 2>&1 || return 0
+  mr_n=$(gitb -C "$mr_dir" diff --name-only "$2" HEAD -- plugin/templates/ 2>/dev/null | grep -c .) || true
+  [ "${mr_n:-0}" -gt 0 ] || return 0
+  (cd "$mr_dir" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null 2>&1 || return 0
+  gitb -C "$mr_dir" diff --quiet -- packages/service/src/shipped-manifest.generated.ts && return 0
+  git -C "$mr_dir" add packages/service/src/shipped-manifest.generated.ts >/dev/null 2>&1 || return 0
+  git -C "$mr_dir" commit -q -m "Refresh the shipped manifest" >/dev/null 2>&1 || return 0
+  echo "refreshed the shipped manifest ($mr_n file(s) changed in the merge)"
+}
+
 # known_heal HEAD BASE BRANCH: before a change lands alone, the version
 # each template will have on BASE once HEAD merges (git's merge of the two,
 # HEAD itself when it is current) is checked against that tree's

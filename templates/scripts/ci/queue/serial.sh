@@ -129,8 +129,13 @@ serial_one() {
     kr_note=""; kr_path=$(worktree_of "$hb")
     if [ -n "$kr_path" ]; then
       kr_line=$(known_refresh "$kr_path" "$head")
-      if [ -n "$kr_line" ]; then
-        if git -C "$kr_path" push -q origin "HEAD:$hb" >/dev/null 2>&1; then kr_note="; $kr_line"; else kr_note="; $kr_line, but the push was refused, so push it from its worktree"; fi
+      # The same for the shipped manifest (#3083): it goes stale the same
+      # way, in the same worktree, so it is refreshed alongside and pushed
+      # with it, never left for an agent to notice by hand.
+      mr_line=$(manifest_refresh "$kr_path" "$head")
+      kr_both=$(printf '%s\n%s' "$kr_line" "$mr_line" | sed '/^$/d' | tr '\n' ';' | sed 's/;/; /g; s/; $//')
+      if [ -n "$kr_both" ]; then
+        if git -C "$kr_path" push -q origin "HEAD:$hb" >/dev/null 2>&1; then kr_note="; $kr_both"; else kr_note="; $kr_both, but the push was refused, so push it from its worktree"; fi
       fi
     fi
     update_inflight_record "$pr" "$head"

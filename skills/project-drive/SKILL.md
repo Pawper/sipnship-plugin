@@ -193,11 +193,24 @@ it then. A request nobody answers tells the person it did not happen: a start af
 **A red change with nobody on it comes first (#1897).** The wake check also prints `fix agents owed: N, M` and a
 `fix-agent N` line for each pull request whose checks ended red, that is not held, with a last push about five
 minutes old and no `Fix agent asked` comment since that push (`scripts/drive/fix-owed.sh`; a quick look every ten
-minutes finds them, with no plan and no model unless one is owed). Before anything else this tick, and without
-planning the board, dispatch one fix agent for each, exactly as `fix-pr N` below says (never a second on a
-pull request that has one), then leave one comment on that pull request with the line
+minutes finds them, with no plan and no model unless one is owed). **It is never one of somebody's own, though
+(#3084).** The same look reads the claim the round's own dispatch reads (`claim-lib.sh`, the same TTL
+`idle-lib.sh` uses): a pull request whose issue or itself carries a live claim, or whose last push is under
+twenty minutes old whatever its claim says, is read as worked on, not owed, so the quick look never lands a
+second agent in a worktree the first is still in. Before anything else this tick, and without planning the
+board, dispatch one fix agent for each change `fix-owed.sh` does print (exactly as `fix-pr N` below says, never a
+second on a pull request that has one), then leave one comment on that pull request with the line
 `wake_fix_owed`'s companion `wake_fix_asked_comment` (in `scripts/drive/wake-lib.sh`) prints, so the next look reads it as
 asked until a new push lands. The plan and the rest of the tick follow.
+
+**A fix agent claims before it touches the folder, the same way the unit's own agent did (#3084).** Claim the
+issue the pull request closes with `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim TOKEN` before
+the worktree is touched, so the building agent (should it still be there) and anyone else reading the issue sees
+the fix is claimed too; release it the same way (`claim.sh ISSUE release TOKEN`) once the fix is pushed or the
+turn ends, whichever comes first. If the turn ends with commits made but not pushed (the push was refused and
+no side branch could take it either, or the turn ran out), say so plainly in the last comment, with the
+commits' own hashes, before releasing the claim: the next agent starts from them rather than from the branch's
+last pushed state.
 
 **A green change the queue will not land comes first too (#3064).** The queue leaves one note on a change it refuses,
 for each head commit ("The queue will not land this: ...", with the reason and the one step that fixes it), and the

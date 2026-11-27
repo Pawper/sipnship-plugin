@@ -113,7 +113,7 @@ export TMPDIR SUITE_TMP_ROOT GIT_CEILING_DIRECTORIES
 # Blocks that read its text read these two files: the libraries in sourcing
 # order, then the main script (so a function is defined before its call).
 mq_all=$SUITE_TMP_ROOT/merge-queue.all.sh
-cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/quiet-main.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/queue/lone.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
+cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/quiet-main.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/tc-cache.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/queue/lone.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
 bl_all=$SUITE_TMP_ROOT/batch-lib.all.sh
 cat "$root"/templates/scripts/ci/batch-lib.sh "$root"/templates/scripts/ci/queue/rules-*.sh > "$bl_all"
 
@@ -4071,6 +4071,65 @@ kh_out=$(cd "$kr" && known_heal kh-cur kh-main kh-cur)
 eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-cur | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-cur:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
 eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
 eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
+
+# The shipped manifest goes stale the same way the known-templates list
+# does, in one block both sides of a merge rewrite (#3083), and the queue
+# refreshes it the same way; only this repository, the plugin's home, has
+# the generator (gen-shipped-manifest.mjs, outside plugin/, never shipped).
+if [ -f "$root/../scripts/ci/gen-shipped-manifest.mjs" ] && command -v node >/dev/null 2>&1; then
+  mr=$(mktemp -d)
+  git -C "$mr" init -q -b main
+  git -C "$mr" config user.email q@example.com; git -C "$mr" config user.name queue; git -C "$mr" config core.autocrlf false
+  mkdir -p "$mr/plugin/templates/scripts/ci" "$mr/scripts/ci" "$mr/packages/service/src"
+  cp "$root/../scripts/ci/gen-shipped-manifest.mjs" "$mr/scripts/ci/gen-shipped-manifest.mjs"
+  printf 'scripts/ci/one.sh\n' > "$mr/plugin/templates/OWNED.txt"
+  printf 'echo one\n' > "$mr/plugin/templates/scripts/ci/one.sh"
+  : > "$mr/plugin/templates/KNOWN.txt"
+  (cd "$mr" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null
+  git -C "$mr" add -A; git -C "$mr" commit -q -m start
+  mr_before=$(git -C "$mr" rev-parse HEAD)
+  printf 'echo one\necho two\n' > "$mr/plugin/templates/scripts/ci/one.sh"
+  git -C "$mr" commit -q -am "edit one.sh"
+  mr_out=$(manifest_refresh "$mr" "$mr_before")
+  eq "a change that touches a template gets a manifest refresh" "Refresh the shipped manifest" "$(git -C "$mr" log -1 --format=%s)"
+  eq "the queue says it refreshed" "refreshed the shipped manifest (1 file(s) changed in the merge)" "$mr_out"
+  eq "the refresh is byte-identical to the full rebuild" "rc=0" "$( (cd "$mr" && node scripts/ci/gen-shipped-manifest.mjs --check); echo "rc=$?")"
+  mr_head=$(git -C "$mr" rev-parse HEAD)
+  eq "a range that touches no template gets no manifest commit" "$mr_head " "$(git -C "$mr" rev-parse HEAD) $(manifest_refresh "$mr" "$mr_head")"
+  eq "a checkout without the generator is left alone" "" "$(manifest_refresh "$gp" HEAD 2>/dev/null)"
+  rm -rf "$mr"
+
+  # Two branches each change a different shipped script, each refreshing
+  # KNOWN.txt the way known_refresh does; before #3083's fix (the manifest's
+  # KNOWN_TXT as one escaped line, no union merge) landing one after the
+  # other conflicted every time, on an unrelated file neither branch meant
+  # to touch. With the fix, this repository's own .gitattributes merges
+  # them cleanly.
+  um=$(mktemp -d)
+  git -C "$um" init -q -b main
+  git -C "$um" config user.email q@example.com; git -C "$um" config user.name queue; git -C "$um" config core.autocrlf false
+  mkdir -p "$um/plugin/scripts/sync" "$um/plugin/templates/scripts/ci" "$um/scripts/ci" "$um/packages/service/src"
+  cp "$root/scripts/sync/known-hashes.sh" "$root/scripts/sync/sync-lib.sh" "$root/scripts/sync/known-lib.sh" "$um/plugin/scripts/sync/"
+  cp "$root/../scripts/ci/gen-shipped-manifest.mjs" "$um/scripts/ci/gen-shipped-manifest.mjs"
+  cp "$root/../.gitattributes" "$um/.gitattributes"
+  printf 'scripts/ci/lib.sh\nscripts/ci/classify.sh\n' > "$um/plugin/templates/OWNED.txt"
+  printf 'echo lib one\n' > "$um/plugin/templates/scripts/ci/lib.sh"
+  printf 'echo classify one\n' > "$um/plugin/templates/scripts/ci/classify.sh"
+  (cd "$um" && sh plugin/scripts/sync/known-hashes.sh --all) > "$um/plugin/templates/KNOWN.txt"
+  (cd "$um" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null
+  git -C "$um" add -A; git -C "$um" commit -q -m start
+  um_base=$(git -C "$um" rev-parse HEAD)
+  um_kn() { (cd "$um" && sh plugin/scripts/sync/known-hashes.sh "$1") > "$um/.kn" && cp "$um/.kn" "$um/plugin/templates/KNOWN.txt" && rm -f "$um/.kn"; }
+  git -C "$um" checkout -q -b um-a
+  printf 'echo lib one\necho lib two\n' > "$um/plugin/templates/scripts/ci/lib.sh"
+  um_kn "$um_base..HEAD"; (cd "$um" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null; git -C "$um" commit -q -am "lib"
+  git -C "$um" checkout -q main; git -C "$um" checkout -q -b um-b
+  printf 'echo classify one\necho classify two\n' > "$um/plugin/templates/scripts/ci/classify.sh"
+  um_kn "$um_base..HEAD"; (cd "$um" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null; git -C "$um" commit -q -am "classify"
+  git -C "$um" checkout -q main; git -C "$um" merge -q --no-ff --no-edit um-a
+  eq "landing the second branch no longer conflicts on the manifest or the known list" "rc=0" "$( (cd "$um" && git merge --no-ff --no-edit um-b) >/dev/null 2>&1; echo "rc=$?")"
+  rm -rf "$um"
+fi
 
 # Release bump: one script sets the version everywhere
 rb_pv=$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json")
@@ -10092,8 +10151,10 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
   "GET repos/{owner}/{repo}/pulls/"*) printf 'abc188\n' ;;
   "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
+  "GET repos/{owner}/{repo}/commits/"*) cat "$FAKE/pushed" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/git/matching-refs/"*) ;;
   "POST repos/{owner}/{repo}/issues/"*"/comments") n=${url#*issues/}; printf '%s\n' "$body" >> "$FAKE/posted-${n%%/*}" ;;
 esac
 RFGHEOF
@@ -10130,11 +10191,63 @@ eq "the wake check names the red ones and prints the refused one with its brief,
 fix-refused 188: the words
 start: 2 requests" "$(cd "$rf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$rf_dir/fix.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$rf_dir/none.sh" WAKE_REQUESTS="$rf_dir/none.sh" PATH="$rf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -v '^not published')"
 eq "the drive skill dispatches it with the queue's words and asks the builder after two" "1 1" "$(grep -c 'fix-refused N: WORDS' "$root/skills/project-drive/SKILL.md") $(grep -c 'refused-ask N: WORDS' "$root/skills/project-drive/SKILL.md")"
+
+# A fix agent is never sent into a folder another agent is working in
+# (#3084): a red change whose issue carries a live claim, or whose last
+# push is under twenty minutes old, is not owed even once its push alone
+# is older than the usual five minutes. The fake gh ignores every --jq
+# filter (it just cats a file), so comments-62 is pre-shaped as
+# claim_comments' own tsv (id, epoch, body's first line, run) and pushed
+# holds the commit date's epoch directly, the way fromdateiso8601 would
+# leave it. The wake-check test above left bin/gh as a bare "exit 1" stub;
+# put the real stand-in back first.
+cat > "$rf_dir/bin/gh" <<'RFGHEOF2'
+#!/bin/sh
+[ "$1" = auth ] && exit 0
+shift; method=GET; url=; body=
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; repos/*) url=$1 ;; esac; shift; done
+case "$method $url" in
+  "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
+  "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
+  "GET repos/{owner}/{repo}/commits/"*) cat "$FAKE/pushed" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/git/matching-refs/"*) ;;
+  "POST repos/{owner}/{repo}/issues/"*"/comments") n=${url#*issues/}; printf '%s\n' "$body" >> "$FAKE/posted-${n%%/*}" ;;
+esac
+RFGHEOF2
+chmod +x "$rf_dir/bin/gh"
+rf_now=$(date +%s)
+rf_old=$((rf_now - 1800))
+rf_recent=$((rf_now - 180))
+printf '190\037def456\037\037\03762\n' > "$rf_dir/pulls"
+printf 'completed\tfailure\n' > "$rf_dir/checks"
+: > "$rf_dir/comments-190"; : > "$rf_dir/comments-62"
+printf '%s\n' "$rf_old" > "$rf_dir/pushed"
+eq "a red change, long pushed, nobody on it, is owed as before" "fix-agent 190" "$(rf_look)"
+printf '1\t%s\tClaim: drive-9\t\n' "$rf_old" > "$rf_dir/comments-62"
+eq "its issue's live claim means it is not owed, though its push is old" "" "$(rf_look)"
+: > "$rf_dir/comments-62"
+printf '%s\n' "$rf_recent" > "$rf_dir/pushed"
+eq "a push under twenty minutes old is not owed either, with no claim at all" "" "$(rf_look)"
+printf '%s\n' "$rf_old" > "$rf_dir/pushed"
+eq "once the claim is released and the push ages past twenty minutes, it is owed again" "fix-agent 190" "$(rf_look)"
 block_end
 section 'an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)'
 . "$root/scripts/drive/claim-lib.sh"
 eq "checks still running on the change keeps the release, naming the change" "1" "$(claim_release_hold 560 yes | grep -c '^kept: the checks on pull request #560 have not finished')"
 eq "ended checks, no change, or a plain reason let it go" "" "$(claim_release_hold 560 no)$(claim_release_hold '' yes)$(claim_release_hold 560 yes 'my run is out of time')"
+
+# claim_or_push_live (#3084): a fix agent is not sent to a change somebody
+# is on, whether a claim comment says so or only its push does.
+col_now=1700000000
+eq "a live claim is enough, whatever the push" "yes" "$(claim_or_push_live "$(printf '1\t%s\tClaim: a\t' $((col_now - 60)))" "$col_now" 14400 $((col_now - 7200)))"
+eq "a released claim and an old push: not owed" "no" "$(claim_or_push_live "$(printf '1\t%s\tClaim: a\t\n2\t%s\tClaim released: a\t' $((col_now - 60)) $((col_now - 30)))" "$col_now" 14400 $((col_now - 7200)))"
+eq "no claim at all, but the push is under twenty minutes: live" "yes" "$(claim_or_push_live "" "$col_now" 14400 $((col_now - 300)))"
+eq "no claim, and the push is just past twenty minutes: not live" "no" "$(claim_or_push_live "" "$col_now" 14400 $((col_now - 1260)))"
+eq "no claim and no push known at all: not live" "no" "$(claim_or_push_live "" "$col_now" 14400 "")"
+eq "the minutes a push counts as fresh are configurable" "yes" "$(claim_or_push_live "" "$col_now" 14400 $((col_now - 1800)) "" 40)"
+
 rh_dir=$(mktemp -d); mkdir -p "$rh_dir/bin"
 cat > "$rh_dir/bin/gh" <<'RHGHEOF'
 #!/bin/sh

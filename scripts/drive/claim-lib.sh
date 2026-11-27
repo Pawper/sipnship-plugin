@@ -68,6 +68,21 @@ claim_winner() {
   claim_live "$1" "$2" "$3" "${4:-}" | sort -n | head -n 1 | cut -f2
 }
 
+# claim_or_push_live COMMENTS NOW TTL PUSHED [ENDED [MINUTES]]
+# "yes" when COMMENTS (claim_live's own input shape) names a live claim, or
+# PUSHED (the change's own last push, epoch seconds) is under MINUTES
+# (default 20) of NOW, whatever a claim says; "no" otherwise, including when
+# PUSHED is not a number. The same claim the round's own dispatch reads
+# (idle-lib.sh's idle_claimed calls claim_live the same way), plus the push
+# alone: a fix agent is not sent to a change somebody is still on, whether
+# its claim comment is fresh or only its push is (#3084, two agents once
+# worked the same worktree at once because the quick look read neither).
+claim_or_push_live() {
+  [ -z "$(claim_live "$1" "$2" "$3" "${5:-}")" ] || { echo yes; return 0; }
+  case "${4:-}" in ''|*[!0-9]*) echo no; return 0 ;; esac
+  if [ $(( $2 - $4 )) -lt $(( ${6:-20} * 60 )) ]; then echo yes; else echo no; fi
+}
+
 # claim_run_ids COMMENTS
 # COMMENTS are claim_comments' lines ("ID<TAB>EPOCH<TAB>BODY<TAB>RUN"). Every distinct non-empty RUN a live or
 # released claim names, one a line, so the caller asks GitHub once per run instead of once per claim (#2328).

@@ -21,23 +21,8 @@ batch_out() {
   publish_now batch
 }
 
-# typecheck_ok PATHS [DIR]: the type-check, run once in each package the
-# change touches (the nearest folder above each changed file with a
-# tsconfig.json), or once from the root when QUEUE_TYPECHECK_COMMAND names
-# the project's own command. DIR is the checkout to run in (default here).
-# Returns non-zero on the first red package, with its output in
-# .scratch/queue/typecheck.err so the caller can name the first error.
-typecheck_ok() {
-  tc_root=${2:-.}
-  : > "$flaky_dir/typecheck.err"
-  if [ -n "$QUEUE_TYPECHECK_COMMAND" ] || [ -z "$ts_roots" ]; then (cd "$tc_root" && sh -c "$typecheck") >"$flaky_dir/typecheck.err" 2>&1; return $?; fi
-  tc_dirs=$(nearest_roots "$1" "$ts_roots")
-  for tc_d in $tc_dirs; do
-    [ -f "$tc_root/$tc_d/tsconfig.json" ] || continue
-    (cd "$tc_root/$tc_d" && sh -c "$typecheck") >"$flaky_dir/typecheck.err" 2>&1 || return 1
-  done
-  return 0
-}
+# typecheck_ok (used here, and by the base check before the batch starts) now
+# lives in queue/tc-cache.sh, sourced by merge-queue.sh alongside this file.
 
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
@@ -225,7 +210,11 @@ for pr in $prs; do
   # A merge that joins template changes makes a version nobody hashed:
   # derive the known-hashes list again and commit it before the run.
   kr_line=$(known_refresh "$wt" "$good")
-  [ -z "$kr_line" ] || batch_line "$pr" "merged" "$kr_line";   b_lap "#$pr: merge and bookkeeping"
+  [ -z "$kr_line" ] || batch_line "$pr" "merged" "$kr_line"
+  # The same for the shipped manifest (#3083): it goes stale the same way,
+  # and is regenerated rather than left for an agent to notice.
+  mr_line=$(manifest_refresh "$wt" "$good")
+  [ -z "$mr_line" ] || batch_line "$pr" "merged" "$mr_line";   b_lap "#$pr: merge and bookkeeping"
   changed=$(gitb -C "$wt" diff --name-only "origin/$base...$head")
   # a member that changes dependencies gets them installed before its check
   case "

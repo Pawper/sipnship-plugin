@@ -3,7 +3,11 @@
 # plans (specs/023-drive-on-work, "A stall is named"). Read-only, no model: one line
 # a pull request, "fix-agent N", or nothing. A pull request is owed one when its
 # newest commit's checks ended red, it is not held for the builder, its last push is
-# about five minutes old, and no "Fix agent asked" comment is newer than that push.
+# about five minutes old, no "Fix agent asked" comment is newer than that push, and
+# nobody reads as still on it (#3084): its issue or itself carries no live claim
+# (claim-lib.sh's claim_or_push_live, the same claim the round's own dispatch reads),
+# and its last push is not under twenty minutes old whatever a claim says. A building
+# agent's own worktree is never sent a second, colliding agent for the same change.
 # Ready issues that wait on a change (the last round's own hold lines, no call) shorten its wait and let it go while its other
 # checks still run (red-wait-lib.sh, #2445). REST only: one list of the open pull requests, then per pull request its checks,
 # and, only for a red one, its head commit's time and its comments.
@@ -22,6 +26,7 @@ here=$(dirname "$0")
 . "$here/fix-side-lib.sh"
 . "$here/red-wait-lib.sh"
 . "$here/refused-lib.sh"
+. "$here/claim-lib.sh"
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
 rows=""; refused=""
@@ -55,6 +60,27 @@ while IFS="$us" read -r n sha labels hold closes; do
     [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[].body' 2>/dev/null)")" = yes ] || continue
   fi
   pushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+  # A fix agent is not sent to a change somebody is on (#3084): the same
+  # claim the round's own dispatch reads (claim-lib.sh, idle-lib.sh's own
+  # TTL), checked on the pull request and on each issue it closes, or a
+  # push under twenty minutes old whatever a claim says. Two agents once
+  # worked the same worktree at once because this quick look read neither.
+  now_ts=$(date +%s)
+  live=$(claim_or_push_live "" "$now_ts" "${CLAIM_TTL:-14400}" "$pushed")
+  if [ "$live" != yes ]; then
+    for c in "$n" $(printf '%s' "$closes" | tr ',' ' '); do
+      [ -n "$c" ] || continue
+      cc=$(gh api "repos/{owner}/{repo}/issues/$c/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+      [ -n "$cc" ] || continue
+      ended=""
+      for r in $(claim_run_ids "$cc"); do
+        [ "$(gh api "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
+$r"
+      done
+      [ "$(claim_or_push_live "$cc" "$now_ts" "${CLAIM_TTL:-14400}" "$pushed" "$ended")" != yes ] || { live=yes; break; }
+    done
+  fi
+  [ "$live" != yes ] || continue
   asked=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '[.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // empty' 2>/dev/null | tr -d '\r')
   rows="${rows}${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}
 "
