@@ -237,22 +237,22 @@ ci_dispatch() {
   fi
 }
 
-# main_wait_state HEAD: "pending" while a check on HEAD (main's current
-# commit) is queued or running, starting one first when none is or the last
-# was only cancelled, so a wait for main's own check is never silent and
-# never left to the hourly gate alone (#2973); "green" or "red" once HEAD's
-# check has a result; "" with no HEAD to ask about. Read live (check-runs on
-# HEAD itself), not from the last hourly gate (main_state, runs.sh), because
-# that gate's own record never includes a run still in flight.
+# main_wait_state HEAD: "pending" while HEAD's check truly runs, read from
+# the rollup or the run list itself (#3073); "green"/"red" with a result;
+# "" with no HEAD; "none" on a second look with still nothing, never
+# waited on forever (#2973, #3073).
 main_wait_state() {
   [ -n "${1:-}" ] || { echo ""; return 0; }
   mw_r=$(pr_rollup "$1")
-  case "$mw_r" in
-    green|red|pending) echo "$mw_r" ;;
-    # Dispatched on the branch, not the sha: a workflow_dispatch's ref is a
-    # branch or tag, and $base's own head is this same commit.
-    *) ci_dispatch "$base"; say "Started main's own check on $1: it had none running yet."; echo pending ;;
-  esac
+  case "$mw_r" in green|red) echo "$mw_r"; return 0 ;; esac
+  mw_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$1&per_page=10" --jq '.workflow_runs[] | [(.id | tostring), .status] | @tsv' 2>/dev/null | tr -d '\r')
+  mw_busy=$(printf '%s\n' "$mw_rows" | awk -F'\t' '$2 != "" && $2 != "completed" { f = 1 } END { exit !f }' && echo yes)
+  if [ "$mw_r" = pending ] || [ "$mw_busy" = yes ]; then echo pending; return 0; fi
+  mw_mark=""; [ -z "${flaky_dir:-}" ] || mw_mark="$flaky_dir/mainwait-$1"
+  if [ -n "$mw_mark" ]; then [ ! -f "$mw_mark" ] || { echo none; return 0; }; mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$mw_mark" 2>/dev/null || true; fi
+  ci_dispatch "$base"
+  say "Started main's own check on $1: it had none running yet."
+  echo pending
 }
 
 # A change that lands one at a time lands on its pull request checks, which do

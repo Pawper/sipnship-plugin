@@ -287,11 +287,7 @@ if [ "$mode" = drain ]; then
     # are read, and only the first of them is merged by the round; one that cannot land yet pauses nothing.
     mkdir -p "$flaky_dir" 2>/dev/null || true
     rush_now=$(rush_landable "$open" "$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ')" | tr '\n' ' ')
-    if [ -n "$(printf '%s' "$rush_now" | tr -d ' ')" ]; then
-      open=$(rush_only "$open" "$rush_now")
-      [ "$rush_now" = "${last_rush:-}" ] || say "round $round: a rush change is landing ($(printf '#%s ' $rush_now)); the others are paused until it has."
-      last_rush=$rush_now
-    fi
+    rush_round_gate # narrows open to the rush, or stops pausing once it is overdue (queue/rush.sh, #3073)
     queue_step="drain round $round: re-running failed jobs"
     drain_rescue # a build stuck on a machine that went offline starts again elsewhere (queue/rescue.sh)
     # A red pull request gets one retry; a second red, or a conflict, is named when the drain ends.

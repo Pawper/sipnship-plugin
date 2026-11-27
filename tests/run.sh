@@ -2916,6 +2916,24 @@ eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_
 eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "\$rt_rush"$' "$qs_mq")"
 eq "a proven one merges with no further run" "1" "$(grep -c 'QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no' "$qs_mq")"
 eq "the paused row is muted with the agent's badge, never red" '"paused":[{"number":51,"say":"Paused for a rush change","role":"muted","badge":"agent"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\npaused\t51\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"paused":\[[^]]*\]')"
+# A rush that cannot land does not pause the rest forever (#3073).
+rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; }
+eq "well inside the bound: not stuck" "" "$(rs_src; rush_stuck 1000 1900 60)"
+eq "past the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 5000 60)"
+eq "right at the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 4600 60)"
+eq "no start time tracked yet: not stuck" "" "$(rs_src; rush_stuck "" 5000 60)"
+rs_dir=$(mktemp -d)
+( rs_src; flaky_dir=$rs_dir; rush_since_mark 48 ) >/dev/null 2>&1
+eq "rush_since_mark marks when a pull request first entered the rush list" "yes" "$([ -s "$rs_dir/rush-since-48" ] && echo yes)"
+rs_now=$(cat "$rs_dir/rush-since-48")
+( rs_src; flaky_dir=$rs_dir; rush_since_mark 48 ) >/dev/null 2>&1
+eq "marking it again never moves the mark" "$rs_now" "$(cat "$rs_dir/rush-since-48")"
+printf '%s\n' "$(( $(date +%s) - 4000 ))" > "$rs_dir/rush-since-48"
+eq "rush_overdue reads the mark it left" "yes" "$(rs_src; flaky_dir=$rs_dir; QUEUE_RUSH_WAIT_MINUTES=60 rush_overdue 48)"
+( rs_src; flaky_dir=$rs_dir; rush_tick "" ) >/dev/null 2>&1
+eq "the rush list going empty clears every mark" "0" "$(ls "$rs_dir" | grep -c '^rush-since-')"
+eq "rush_tick marks every one it is given, before pausing the others" "1" "$(grep -c 'rush_since_mark "\$1"' "$mq_all")"
+eq "the drain calls the gate once rush_now is read, and the gate reads rush_overdue before deciding" "1 1" "$(grep -c '^    rush_round_gate ' "$mq_all") $(grep -c 'rush_overdue "\$rg_first"' "$mq_all")"
 eq "the machine row says Reserved" '"machines":[{"name":"garden-3","state":"reserved","say":"Reserved for #48"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"machines":\[[^]]*\]')"
 # One runner kept for the batch and main: the queue keeps the labels (fixtures/runner-labels).
 rl_dir="$root/tests/fixtures/runner-labels"
@@ -3284,6 +3302,38 @@ eq "a check already running on main's own head is pending" "pending" "$( . "$roo
 eq "nothing has checked main's own head yet: it reads as pending once started" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state ghi789 )"
 eq "starting it dispatches CI on the branch (a workflow_dispatch's ref is a branch, not a sha)" "1" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=main' "$ap_dir/gh.log")"
 eq "with no head to ask about there is nothing to wait for" "" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state )"
+# #3073: the rollup is empty, but the run list itself shows a run truly
+# queued for that head; trust the run list, never guess, and never dispatch again.
+cat > "$ap_dir/bin/gh" <<'GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/gh.log"
+case "$*" in
+  *"runs?head_sha=mno654"*) printf '5001\tqueued\n' ;;
+  *"check-runs"*) : ;;
+  *) exit 0 ;;
+esac
+GH
+chmod +x "$ap_dir/bin/gh"
+: > "$ap_dir/gh.log"
+eq "a run truly queued on the run list is pending, even with an empty rollup" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$ap_dir/mw1"; mkdir -p "$flaky_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state mno654 )"
+eq "trusting the run list dispatches nothing more" "0" "$(grep -c 'dispatches -f ref=main' "$ap_dir/gh.log")"
+# #3073: nothing at all, on the rollup or the run list. The first look
+# dispatches and trusts it for one round; a second look with still nothing
+# is not waited on again.
+cat > "$ap_dir/bin/gh" <<'GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/gh.log"
+case "$*" in
+  *"check-runs"*) : ;;
+  *) exit 0 ;;
+esac
+GH
+chmod +x "$ap_dir/bin/gh"
+: > "$ap_dir/gh.log"
+mw2_dir="$ap_dir/mw2"; mkdir -p "$mw2_dir"
+eq "the first look finds nothing, dispatches once and trusts it: pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
+eq "the second look still finds nothing, on the run list either: none, not waited on again" "none" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
+eq "the second look dispatches no further run" "1" "$(grep -c 'dispatches -f ref=main' "$ap_dir/gh.log")"
 printf 'refusing to allow an integration to create or update workflow without workflows permission\n' > "$ap_dir/err"
 eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
 eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
@@ -3405,6 +3455,11 @@ eq "main is red: re-run" "update" "$(rerun_decision yes red)"
 eq "main's own check is running: wait for it, never a second run for the same proof" "wait" "$(rerun_decision yes pending)"
 eq "main's state is anything else (unknown, or just started): wait for it too" "wait" "$(rerun_decision yes unknown)"
 eq "the old rule on request" "update" "$(rerun_decision yes green classes)"
+# Reproduces #3073: a rush change green on its own head, main moved in its
+# classes, and a second look finds no run anywhere for main's own check
+# (main_wait_state's "none"). The queue never waits for a check that does
+# not exist; it brings main into the change itself, in this same round.
+eq "no check exists at all (looked twice, nothing on the run list either): bring main in now, never wait on nothing (#3073)" "update" "$(rerun_decision yes none)"
 eq "serial.sh reads main live, and waits rather than re-running CI when the decision says so, instead of updating the branch" "1 1 1" "$(grep -c 'ms=\$(main_wait_state' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c '"\$rerun_say" = wait' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'batch_line "\$pr" "waiting".*instead of running this one again' "$root/templates/scripts/ci/queue/serial.sh")"
 
 section 'labels over REST, and waiting on a machine'

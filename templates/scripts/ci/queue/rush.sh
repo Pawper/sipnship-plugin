@@ -137,17 +137,71 @@ rush_resume() {
   return 0
 }
 
-# rush_tick RUSH: the rush list as asked, at every tick.
+# rush_since_mark RUSH: write the epoch second each one of RUSH first
+# entered the rush list (rush-since-PR), read by rush_overdue; never moves
+# a mark already there. No network call: pure file bookkeeping.
+rush_since_mark() {
+  for rsm_p in $1; do
+    [ -n "$rsm_p" ] || continue
+    [ -f "$flaky_dir/rush-since-$rsm_p" ] || { mkdir -p "$flaky_dir" 2>/dev/null || true; date +%s > "$flaky_dir/rush-since-$rsm_p" 2>/dev/null || true; }
+  done
+}
+
+# rush_tick RUSH: the rush list as asked, at every tick. Marks when each
+# one first entered the list (rush_since_mark), and clears those marks once
+# the list is empty: a rush that cannot land does not pause the rest
+# forever (#3073).
 rush_tick() {
   printf '%s\n' $1 | sed '/^$/d' > "$flaky_dir/rush.list"
   if [ -z "$(printf '%s' "$1" | tr -d ' \n')" ]; then
     [ -s "$flaky_dir/rush.heads" ] && rush_heads ""
     rush_resume
+    rm -f "$flaky_dir"/rush-since-* 2>/dev/null || true
     return 0
   fi
+  rush_since_mark "$1"
   rush_pause_others "$1"
   rush_heads "$1"
   rush_machines "$1"
   return 0
+}
+
+# rush_stuck SINCE NOW [MINUTES]: "yes" once a rush change has stood,
+# unlanded, for MINUTES (default 60, "one full check's time") or longer
+# since SINCE (epoch seconds); nothing while SINCE is empty or the bound
+# has not passed. A rush that cannot land does not pause the rest forever
+# (#3073). Pure.
+rush_stuck() {
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 0
+  awk -v s="$1" -v n="$2" -v m="${3:-60}" 'BEGIN { if (n - s >= m * 60) print "yes" }'
+}
+
+# rush_overdue PR: "yes" when PR has stood as the rush landing longer than
+# QUEUE_RUSH_WAIT_MINUTES (default 60, one full check's time), read from
+# the mark rush_tick left when it first entered the rush list.
+rush_overdue() {
+  [ -n "${1:-}" ] || return 0
+  rush_stuck "$(cat "$flaky_dir/rush-since-$1" 2>/dev/null)" "$(date +%s)" "${QUEUE_RUSH_WAIT_MINUTES:-60}"
+}
+
+# rush_round_gate: called once a drain round, after $open and $rush_now are
+# set (merge-queue.sh). While a rush stands and is not overdue, narrows
+# $open to it and says so, once; once it has stood longer than one full
+# check's time, it stops pausing the rest instead: $rush_now is cleared, so
+# the round and its pick treat this round as rush-free, and the rush's own
+# row keeps saying why it is still waiting (#3073).
+rush_round_gate() {
+  [ -n "$(printf '%s' "$rush_now" | tr -d ' ')" ] || { last_rush_overdue=""; return 0; }
+  rg_first=$(printf '%s' "$rush_now" | awk '{print $1}')
+  if [ "$(rush_overdue "$rg_first")" = yes ]; then
+    [ "$rg_first" = "${last_rush_overdue:-}" ] || say "round $round: a rush change (#$rg_first) has not landed within ${QUEUE_RUSH_WAIT_MINUTES:-60} minutes; the rest go on without it, and it lands with them once it can."
+    last_rush_overdue=$rg_first
+    rush_now=""
+    return 0
+  fi
+  open=$(rush_only "$open" "$rush_now")
+  [ "$rush_now" = "${last_rush:-}" ] || say "round $round: a rush change is landing ($(printf '#%s ' $rush_now)); the others are paused until it has."
+  last_rush=$rush_now
+  last_rush_overdue=""
 }
 

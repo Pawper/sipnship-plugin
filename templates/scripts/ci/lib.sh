@@ -35,20 +35,19 @@ EOF
 # rerun_decision NEEDS_RERUN MAIN_STATE [POLICY]
 # NEEDS_RERUN is needs_rerun's answer for a green pull request that merges
 # cleanly onto main; MAIN_STATE is main's current commit's own check: green,
-# red, or pending (running, or just started because it had none, #2973).
-# Print "merge", "update" or "wait".
+# red, pending (truly running, from the run list), or none (a second look
+# finds no run at all, #3073). Print "merge", "update" or "wait".
 #
-# A green pull request that merges cleanly onto a green main merges
-# without a second run, even when main moved in its classes: the full run
-# on main is the gate, and it opens the red-main issue if the two together
-# fail. Main red: re-run, since the pull request alone may still be fine.
-# Main pending: wait for that run instead, never a second one for the same
-# proof (#2973). POLICY "classes" restores the old rule: re-run whenever
-# main moved in the pull request's classes.
+# Green main: merge without a second run, even when main moved in its
+# classes; main's own full run is the gate (opens red-main if both fail).
+# Red or none: re-run, since the pull request alone may be fine, or no
+# check was ever truly asked for (#2973, #3073). Pending: wait for that
+# run, never a second one for the same proof. POLICY "classes" restores
+# the old rule: re-run whenever main moved in the pull request's classes.
 rerun_decision() {
   [ "$1" = yes ] || { echo merge; return 0; }
   [ "${3:-green-main}" = classes ] && { echo update; return 0; }
-  case "$2" in green) echo merge ;; red) echo update ;; *) echo wait ;; esac
+  case "$2" in green) echo merge ;; red|none) echo update ;; *) echo wait ;; esac
 }
 
 # state_labels_json CURRENT NEW

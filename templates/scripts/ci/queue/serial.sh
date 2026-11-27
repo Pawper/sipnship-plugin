@@ -95,6 +95,9 @@ serial_one() {
   fi
   nr=$(needs_rerun "$pr_classes" "$main_classes" "$(rerun_free_classes "$rules")")
   ms=""; [ "$nr" = yes ] && ms=$(main_wait_state "$(gitb rev-parse origin/"$base" 2>/dev/null)")
+  # "none" reads plainly in the log: no check was ever found for main's own
+  # head, so none is waited on (#3073).
+  ms_say=$ms; [ "$ms" != none ] || ms_say="not running, and no run was ever found for it; it is brought in now instead of waiting on one"
   merged_why="main moved only outside its classes"
   [ "$nr" = yes ] && merged_why="main moved in its classes, but it merges cleanly and main is green; the full run on main is the gate"
   # A rush one tested on main plus those ahead, now landed: that run is its result.
@@ -131,7 +134,7 @@ serial_one() {
       fi
     fi
     update_inflight_record "$pr" "$head"
-    batch_line "$pr" "updated" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and main is ${ms:-not known to be green}, so CI runs again$kr_note"
+    batch_line "$pr" "updated" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and main is ${ms_say:-not known to be green}, so CI runs again$kr_note"
     # Run by hand, --serial waits for that run and merges, rather than
     # leaving its caller to loop; once only, so a main that keeps moving
     # is said, not chased. A drain moves on and comes back next round.
