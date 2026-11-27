@@ -990,6 +990,7 @@ scripts/ci/waiting-hold-audit.sh 81b6bfba1f969c7603dee69f03fc337bd005f251
 scripts/ci/waiting-hold-audit.sh 9fe403c645ef1cf8d79b9b4a29ae0e90b825e0a4
 scripts/ci/waiting-hold-lib.sh 9867c168caa92405655154f9b8f4ef987e816dde
 scripts/ci/waiting-hold-lib.sh d29cc40ba8619bdcf32cc6978dbc8d4800f533e2
+scripts/ci/waiting-hold-lib.sh ef1a0873cb0e7e6cff46d61539742fa3008e8443
 scripts/ci/watchdog.mjs 66b3112c526c6c212b01c9e3fcba95ce725eeb68
 scripts/ci/watchdog.mjs e46cba342cad7d0b3bddaafc2603b0b67777cdf8
 scripts/ci/workflow-breaks.sh be6b9ba6b02e27050210f4fe91fb9f8aa6aab4bb

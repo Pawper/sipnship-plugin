@@ -3,17 +3,25 @@
 # Sourced by plan.sh after round-lib.sh (mark_waiting_ok) and the project's
 # scripts/ci/ask-lib.sh (ask_verdict, ask_fix, the one reader of an ask).
 
-# mark_waiting_goals EXTRA VERDICTS
-# EXTRA is digest_goals' lines; VERDICTS is "NUMBER<TAB>WORD<TAB>SIGNATURE"
-# per issue (ask_verdicts_for): the word ask_verdict gave its latest ask, and
-# its ask_signature. A "mark-waiting N" line stays only for an ask in the
-# shape (mark_waiting_ok) whose signature also matches no other issue's
-# (duplicate_ask_issues): one change that wrote the same ask text once and
-# posted it on more than one issue names what to look at for neither, so
-# both become "ask-fix N" lines too, whatever their own shape read as. Any
-# other non-matching shape becomes an "ask-fix N" line saying what to fix,
-# so the state-label hook is never the first to refuse it. Other goals pass
-# through.
+# mark_waiting_goals EXTRA VERDICTS [PULLS]
+# EXTRA is digest_goals' lines; VERDICTS is "NUMBER<TAB>WORD<TAB>SIGNATURE<TAB>HELDPR"
+# per issue (ask_verdicts_for): the word ask_verdict gave its latest ask, its
+# ask_signature, and the pull request its newest ask names as held (the
+# marker held_ask leaves, empty when it names none). PULLS, when given, is
+# every open pull request as plan.sh reads it for stale-lib.sh's stale_lines
+# ("NUMBER<TAB>HELD(yes|no)<TAB>CLOSES"). A "mark-waiting N" line stays only
+# for an ask in the shape (mark_waiting_ok) whose signature also matches no
+# other issue's (duplicate_ask_issues), and, when it names a held pull
+# request, only while PULLS still shows that pull request held: a fix with
+# tests, a change to the project's own scripts, a release and a regenerated
+# file are never held (specs/022-asks, #3109), and once the pull request's
+# own hold comes off, the ask that named it asks nothing real any more. One
+# change that wrote the same ask text once and posted it on more than one
+# issue names what to look at for neither, so both become "ask-fix N" lines
+# too, whatever their own shape read as. Any other non-matching shape, or a
+# held-pull-request ask whose pull request is not held, becomes an "ask-fix
+# N" line saying what to fix, so the state-label hook is never the first to
+# refuse it. Other goals pass through.
 mark_waiting_goals() {
   mw_dups=" $(duplicate_ask_issues "$2") "
   printf '%s\n' "$1" | tr -d '\r' | while IFS= read -r mw_l; do
@@ -22,10 +30,18 @@ mark_waiting_goals() {
         mw_n=$(printf '%s' "$mw_l" | sed 's/^mark-waiting \([0-9]*\).*/\1/')
         mw_t=$(printf '%s' "$mw_l" | cut -f2 | sed 's/ (a question to the owner is open)$//')
         mw_v=$(printf '%s\n' "$2" | awk -F'\t' -v n="$mw_n" '$1 == n { print $2; exit }')
+        mw_pr=$(printf '%s\n' "$2" | awk -F'\t' -v n="$mw_n" '$1 == n { print $4; exit }')
         case "$mw_dups" in *" $mw_n "*) mw_dup=yes ;; *) mw_dup=no ;; esac
-        if [ "$mw_dup" = no ] && [ "$(mark_waiting_ok "$mw_v")" = yes ]; then printf '%s\n' "$mw_l"; continue; fi
+        mw_held=yes
+        if [ -n "$mw_pr" ]; then
+          mw_held=$(printf '%s\n' "${3:-}" | awk -F'\t' -v p="$mw_pr" '$1 == p { print ($2 == "yes") ? "yes" : "no"; exit }')
+          [ -n "$mw_held" ] || mw_held=no
+        fi
+        if [ "$mw_dup" = no ] && [ "$mw_held" = yes ] && [ "$(mark_waiting_ok "$mw_v")" = yes ]; then printf '%s\n' "$mw_l"; continue; fi
         if [ "$mw_dup" = yes ]; then
           mw_f="the same words were written once as the ask and posted on more than one issue, so none of them says what to look at for issue #$mw_n on its own. Write this issue its own question, naming only its own work, with its own choices and one recommendation; the other issue keeps its own"
+        elif [ "$mw_held" = no ]; then
+          mw_f="its ask says a change is held for your read, but pull request #$mw_pr is not held: a fix with tests, a change to the project's own scripts, a release and a regenerated file are never held, and the drive never asks whether work already asked for should go in. Close the issue with one comment saying what was built; wait on the builder only for a new or amended design, a change to prices, policy or what is asked of users, or a step only they can do"
         else
           mw_f=$(ask_fix "$mw_v")
           [ -n "$mw_f" ] || mw_f='no ask in the shape (a question, numbered choices, one "Recommended.") is on it yet; the agent that wrote the question puts it in the shape'
@@ -142,15 +158,21 @@ unit_issues() {
   printf '%s\n' "$1" | awk -F'\t' 'NF >= 2 { n = split($2, a, " "); for (i = 1; i <= n; i++) print a[i] }'
 }
 
-# ask_verdicts_for EXTRA: "NUMBER<TAB>WORD<TAB>SIGNATURE" for each mark-waiting
-# issue in EXTRA, from its comments (newest first, parted as ask_verdict
-# reads them); REST, one call per such issue, and none when there are none.
-# SIGNATURE (ask_signature, from the same comments: no second call) is what
-# duplicate_ask_issues compares across issues.
+# ask_verdicts_for EXTRA: "NUMBER<TAB>WORD<TAB>SIGNATURE<TAB>HELDPR" for each
+# mark-waiting issue in EXTRA, from its comments (newest first, parted as
+# ask_verdict reads them); REST, one call per such issue, and none when there
+# are none. SIGNATURE (ask_signature, from the same comments: no second call)
+# is what duplicate_ask_issues compares across issues. HELDPR is the pull
+# request number named by the newest held-ask mark on the issue (held_ask_mark,
+# scripts/ci/ask-lib.sh: "<!-- sipnship-held-ask #N -->"), empty when none of
+# its comments carries one; mark_waiting_goals reads it to check, against the
+# pull requests the plan already read, that the pull request is still held
+# before it lets the ask stand (#3109).
 ask_verdicts_for() {
   for av_n in $(printf '%s\n' "$1" | sed -n 's/^mark-waiting \([0-9]*\).*/\1/p'); do
     av_c=$(gh api "repos/{owner}/{repo}/issues/$av_n/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null | tr -d '\r')
-    printf '%s\t%s\t%s\n' "$av_n" "$(printf '%s\n' "$av_c" | ask_check)" "$(printf '%s\n' "$av_c" | ask_signature)"
+    av_pr=$(printf '%s\n' "$av_c" | grep -oE '<!-- sipnship-held-ask #[0-9]+ -->' | head -n 1 | grep -oE '[0-9]+')
+    printf '%s\t%s\t%s\t%s\n' "$av_n" "$(printf '%s\n' "$av_c" | ask_check)" "$(printf '%s\n' "$av_c" | ask_signature)" "$av_pr"
   done
 }
 
