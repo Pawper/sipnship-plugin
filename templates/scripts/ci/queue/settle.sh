@@ -75,17 +75,25 @@ settle_closes() {
 }
 
 # settle_ask PR: the question left on the issue a held pull request closes
-# (held_ask in ask-lib.sh: what is held as a link, then Approve it or Ask for changes).
+# (held_ask in ask-lib.sh: what is held as a link, then Approve it or Ask for
+# changes). Its first sentence names which of the three it is held for
+# (specs/022-asks), when a comment on the pull request itself states why
+# ("Held for", "Held because" or "Why it is held"; held_reason_category):
+# "policy" when that reason names prices, pricing, a policy or what is
+# asked of users, else "read". The queue has no design detector of its own
+# (reads_held is the drive's), so a held design with no stated reason keeps
+# held_ask's plain fallback sentence.
 settle_ask() {
-  command -v held_ask >/dev/null 2>&1 || . "${here:-scripts/ci}/ask-lib.sh"
+  command -v held_ask >/dev/null 2>&1 || { . "${here:-scripts/ci}/ask-lib.sh"; . "${here:-scripts/ci}/held-ask-lib.sh"; }
   sa_row=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '[.title, .html_url] | @tsv' 2>/dev/null | tr -d '\r')
   [ -n "$sa_row" ] || return 1
-  held_ask "$1" "$(printf '%s' "$sa_row" | cut -f1)" "$(printf '%s' "$sa_row" | cut -f2)"
+  sa_cmts=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null)
+  held_ask "$1" "$(printf '%s' "$sa_row" | cut -f1)" "$(printf '%s' "$sa_row" | cut -f2)" "$(printf '%s\n' "$sa_cmts" | held_reason_category)"
 }
 
 # settle_asked ISSUE PR: yes when the issue already carries the ask about PR.
 settle_asked() {
-  command -v held_ask_mark >/dev/null 2>&1 || . "${here:-scripts/ci}/ask-lib.sh"
+  command -v held_ask_mark >/dev/null 2>&1 || . "${here:-scripts/ci}/held-ask-lib.sh"
   if gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF "$(held_ask_mark "$2")"; then echo yes; else echo no; fi
 }
 

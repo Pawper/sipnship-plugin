@@ -284,17 +284,8 @@ ask_fix() {
   esac
 }
 
-# The hidden line that marks a script's ask about one held pull request, so the
-# same ask is never left twice. HTML comments are never read as the ask.
-held_ask_mark() { printf '<!-- sipnship-held-ask #%s -->' "$1"; }
-
-# held_ask NUMBER TITLE URL
-# The ask a script leaves on the issue a held pull request closes: what is held,
-# named by its title as a link, then the decision that follows reading it.
-held_ask() {
-  held_ask_mark "$1"; printf '\n'
-  printf 'A change your agent finished is held for your read before it goes into your project: [%s](%s). It is a pull request (#%s): the proposed change, with what it does and why. The work that comes after it waits until you say.\n\n' "$2" "$3" "$1"
-  printf 'Should this change go into your project?\n\n'
-  printf '1. Approve it: it goes in with the next landing. Recommended, so the work that comes after it can start.\n'
-  printf '2. Ask for changes: say what to change, and your agent makes it before anything goes in.\n'
-}
+# held_ask, held_ask_mark and held_reason_category: what a script leaves on
+# the issue a held pull request closes (needs $ASK_NEXT, above). Split out to
+# the sibling held-ask-lib.sh, because this file had reached its line limit
+# (scripts/ci/hotspots.txt); its two callers (the drive's stale-lib.sh, by
+# way of plan.sh, and the queue's settle.sh) source it themselves.
