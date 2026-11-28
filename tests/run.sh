@@ -37,6 +37,16 @@ touched=
 suite_start=$(date +%s)
 # The drive's worktree check writes a probe folder; the suite never does beside the checkout.
 export WORKTREE_ACCESS_CHECK=off
+# design-check.sh's own watchdog (90s by default) is a production safety net
+# against a real hang; these fixtures are tiny and the check normally finishes
+# in well under a second, but on a busy build machine sharing this one with
+# other parts, full checks and builds, a run can occasionally take long enough
+# to trip a 90s budget anyway, which aborts the script early and reads back as
+# an empty result rather than a hang (sipnship#3139: "a file deeper in the
+# folder and .title set from script fail too" read 0 instead of 2 this way).
+# The suite's own invocations get a much larger budget; a genuine infinite
+# loop would still be caught, just later.
+export DESIGN_CHECK_SECONDS=600
 while [ $# -gt 0 ]; do
   case "$1" in
     --fail-fast) fail_fast=yes ;;
@@ -10119,6 +10129,88 @@ chmod +x "$rg2_stub/bin/gh"
 rg2_out=$(PATH="$rg2_stub/bin:$PATH" GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-green.sh" 901 cafed00d 2>&1); rg2_rc=$?
 eq "a read that keeps failing fails the step, rather than silently closing nothing" "1 yes" "$rg2_rc $(printf '%s' "$rg2_out" | grep -q 'after three tries' && echo yes)"
 rm -rf "$rg2_stub"
+# sipnship#3139: main's second attempt went green, report-green.sh found the
+# open issue, but a one-off network failure on the PATCH close alone (no
+# retry there) left it open with every machine free until a person closed it
+# by hand. The close, and the comment after it, now retry the same way the
+# list read above does. One test per order of attempts: the close succeeding
+# on its first try, and succeeding only on a second try after one failure.
+rg3_stub=$(mktemp -d); mkdir -p "$rg3_stub/bin"
+cat > "$rg3_stub/bin/gh" <<'RG3GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/calls"
+case "$*" in
+  *"issues?labels=ci-red"*) printf '%s\n' "${RG_OPEN:-}" ;;
+  *"issues/42/comments?per_page"*) printf '%s' "${RG_BODY:-}" ;;
+  *"issues/42 --jq"*) printf '%s' "${RG_BODY:-}" ;;
+  *"-X PATCH"*"issues/42"*)
+    rg3_n=$(cat "$AP_DIR/patch-tries" 2>/dev/null || echo 0); rg3_n=$((rg3_n + 1))
+    echo "$rg3_n" > "$AP_DIR/patch-tries"
+    [ "$rg3_n" -ge 2 ] || { echo "network error" >&2; exit 1; }
+    exit 0 ;;
+  *) exit 0 ;;
+esac
+RG3GH
+chmod +x "$rg3_stub/bin/gh"
+: > "$rg3_stub/calls"
+rg3_out=$(AP_DIR="$rg3_stub" RG_OPEN=42 RG_BODY="Main's check on cafed00d was red" PATH="$rg3_stub/bin:$PATH" GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-green.sh" 902 cafed00d 2>&1)
+eq "a close that fails on its first attempt still closes on its second attempt, and still names the same commit" "yes 2 1" "$(printf '%s' "$rg3_out" | grep -q 'closed #42' && echo yes) $(cat "$rg3_stub/patch-tries") $(grep -c 'issues/42/comments -f body=.*the same commit passed' "$rg3_stub/calls")"
+rm -rf "$rg3_stub"
+rg4_stub=$(mktemp -d); mkdir -p "$rg4_stub/bin"
+cat > "$rg4_stub/bin/gh" <<'RG4GH'
+#!/bin/sh
+case "$*" in
+  *"issues?labels=ci-red"*) printf '%s\n' "${RG_OPEN:-}" ;;
+  *"issues/42/comments?per_page"*) printf '%s' "${RG_BODY:-}" ;;
+  *"issues/42 --jq"*) printf '%s' "${RG_BODY:-}" ;;
+  *"-X PATCH"*"issues/42"*) echo "network error" >&2; exit 1 ;;
+  *) exit 0 ;;
+esac
+RG4GH
+chmod +x "$rg4_stub/bin/gh"
+rg4_out=$(RG_OPEN=42 RG_BODY="Main's check on cafed00d was red" PATH="$rg4_stub/bin:$PATH" GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-green.sh" 903 cafed00d 2>&1)
+eq "a close that keeps failing says so plainly, rather than a green main looking red with nothing said" "yes" "$(printf '%s' "$rg4_out" | grep -q 'Could not close #42 after three tries' && echo yes)"
+rm -rf "$rg4_stub"
+# The reproduction sipnship#3139 asked for: a run of main fails (report-red.sh
+# opens the red-main issue), and its second attempt passes (report-green.sh
+# closes the same issue, naming the same commit). One fake gh, stateful
+# across both scripts, stands in for GitHub.
+rgl_stub=$(mktemp -d); mkdir -p "$rgl_stub/bin"
+cat > "$rgl_stub/bin/gh" <<'RGLGH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/calls"
+if [ "$1 $2" = "issue create" ]; then
+  shift 2
+  rgl_body=
+  while [ $# -gt 0 ]; do
+    case "$1" in --body) rgl_body=$2; shift 2 ;; *) shift ;; esac
+  done
+  printf '%s' "$rgl_body" > "$AP_DIR/issue_body"
+  printf 'open\n' > "$AP_DIR/issue_state"
+  printf '55\n' > "$AP_DIR/issue_number"
+  exit 0
+fi
+case "$*" in
+  *"head_sha="*"per_page=10"*) printf 'false' ;;
+  *"actions/runs/"*"/jobs"*) : ;;
+  *"issues?labels=ci-red&state=open&per_page=1 "*|*"issues?labels=ci-red&state=open&per_page=20"*)
+    [ "$(cat "$AP_DIR/issue_state" 2>/dev/null)" = open ] && cat "$AP_DIR/issue_number" ;;
+  *"issues/55 --jq"*) cat "$AP_DIR/issue_body" 2>/dev/null ;;
+  *"issues/55/comments?per_page"*) cat "$AP_DIR/issue_comments" 2>/dev/null ;;
+  *"-X PATCH"*"issues/55"*) printf 'closed\n' > "$AP_DIR/issue_state" ;;
+  *"issues/55/comments -f body="*) : ;;
+  *) : ;;
+esac
+exit 0
+RGLGH
+chmod +x "$rgl_stub/bin/gh"
+: > "$rgl_stub/calls"
+AP_DIR="$rgl_stub" RED_NO_AGAIN=1 PATH="$rgl_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success success failure 501 feed1234 >/dev/null 2>&1
+eq "a run of main that fails opens the red-main issue, naming the commit and the run" "open yes" "$(cat "$rgl_stub/issue_state") $(grep -qF 'feed1234' "$rgl_stub/issue_body" && grep -qF 'actions/runs/501' "$rgl_stub/issue_body" && echo yes)"
+rgl_green=$(AP_DIR="$rgl_stub" PATH="$rgl_stub/bin:$PATH" GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-green.sh" 501 feed1234 2>&1)
+eq "its second attempt passing closes the same issue, naming the same commit passed on a second try" "closed yes" "$(cat "$rgl_stub/issue_state") $(printf '%s' "$rgl_green" | grep -qF 'closed #55' && echo yes)"
+eq "the closing comment says the same commit passed, not just that main is green" "1" "$(grep -c 'issues/55/comments -f body=.*was reported red, and the same commit passed' "$rgl_stub/calls")"
+rm -rf "$rgl_stub"
 eq "the plugin's template copy of report-green.sh matches the project's" "same" "$(cmp -s "$root/templates/scripts/ci/report-green.sh" "$root/../scripts/ci/report-green.sh" && echo same || echo differ)"
 block_end
 section 'a draft held for the builder'"'"'s read is never bundled with fixes that need no read (drive)'
