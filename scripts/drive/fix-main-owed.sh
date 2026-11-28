@@ -1,0 +1,30 @@
+#!/bin/sh
+# Read the open red-main issue nobody is on, for the wake to ask a fix agent
+# for before it plans, the same way fix-owed.sh does for a red pull request
+# (#3122: "A red-main issue nobody is on should be seen fast, by the drive
+# and the Queue tab"). Read-only, no model: prints "fix-main N" when an open
+# ci-red issue carries no live claim (claim-lib.sh's claim_or_push_live, the
+# same claim a fix agent's own claim leaves, and the same grace a red pull
+# request gets before fix-owed.sh asks for it: MINUTES, default 5, counted
+# from the issue's own opened time rather than a push) and no comment from an
+# agent since. A red-main issue a fix agent (or a person) is already on,
+# newly opened within the grace, or already claimed, is left for the plan's
+# own look: nothing is printed.
+#
+# Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-main-owed.sh" [MINUTES]
+here=$(dirname "$0")
+. "$here/claim-lib.sh"
+command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
+issue=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
+[ -n "$issue" ] || exit 0
+n=$(printf '%s' "$issue" | cut -f1)
+opened=$(printf '%s' "$issue" | cut -f2)
+comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | [(.id | tostring), (.created_at | fromdateiso8601 | tostring), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null | tr -d '\r')
+ended=""
+for r in $(claim_run_ids "$comments"); do
+  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
+$r"
+done
+live=$(claim_or_push_live "$comments" "$(date +%s)" "${CLAIM_TTL:-14400}" "$opened" "$ended" "${1:-5}")
+[ "$live" != yes ] || exit 0
+echo "fix-main $n"

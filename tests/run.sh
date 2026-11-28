@@ -8127,6 +8127,44 @@ printf '#!/bin/sh\nexit 1\n' > "$wf_dir/bin/gh"; chmod +x "$wf_dir/bin/gh"
 eq "the quick look with a fix agent owed goes on and starts a tick" "fix agents owed: 51
 start: 1 request" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/fix.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -v '^not published')"
 eq "the quick look with none owed ends at once and plans nothing" "nothing: no red change is waiting for an agent" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")"
+# #3122: a red-main issue nobody is on is owed a fix agent too, the same way
+# as a red pull request, so it is seen by the very next look rather than
+# waiting for a person to run the plan by hand.
+printf '#!/bin/sh\necho "fix-main 99"\n' > "$wf_dir/mainfix.sh"
+eq "a red main owed a fix starts the quick look too, with no fix agent of its own owed" "red main owed a fix, nobody on it: #99
+start: 1 request" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_FIX_MAIN_OWED="$wf_dir/mainfix.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -v '^not published')"
+eq "the quick look with neither a pull request's nor main's fix owed still ends at once" "nothing: no red change is waiting for an agent" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_FIX_MAIN_OWED="$wf_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")"
+eq "the wake check looks for a red main owed a fix too, before the plan" "1" "$(grep -c 'fix-main-owed.sh' "$root/scripts/drive/wake-check.sh")"
+eq "the drive skill says a red main with nobody on it comes first too, dispatched before any proposal or reply" "1 1" "$(grep -c 'fix-main-owed.sh' "$root/skills/project-drive/SKILL.md") $(grep -c 'red main owed a fix, nobody on' "$root/skills/project-drive/SKILL.md")"
+# fix-main-owed.sh itself (#3122): read the open red-main issue nobody is on,
+# the same claim fix-owed.sh reads for a pull request, but counted from the
+# issue's own opened time rather than a push.
+fm_dir=$(mktemp -d); mkdir -p "$fm_dir/bin"
+cat > "$fm_dir/bin/gh" <<'FMGHEOF'
+#!/bin/sh
+[ "$1" = auth ] && exit 0
+shift; url=
+while [ $# -gt 0 ]; do case "$1" in repos/*) url=$1 ;; esac; shift; done
+case "$url" in
+  "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1") cat "$FAKE/issue" 2>/dev/null ;;
+  "repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
+  "repos/{owner}/{repo}/actions/runs/"*) cat "$FAKE/run-status" 2>/dev/null ;;
+esac
+FMGHEOF
+chmod +x "$fm_dir/bin/gh"
+fm_look() { (cd "$fm_dir" && FAKE="$fm_dir" PATH="$fm_dir/bin:$PATH" sh "$root/scripts/drive/fix-main-owed.sh" "$@"); }
+fm_tab=$(printf '\t')
+eq "no open red-main issue owes nothing" "" "$(rm -f "$fm_dir/issue" "$fm_dir/comments-61"; fm_look)"
+printf '61%s%s\n' "$fm_tab" "$(($(date +%s) - 1200))" > "$fm_dir/issue"; : > "$fm_dir/comments-61"
+eq "an open red-main issue, twenty minutes old and nobody on it, is owed a fix agent" "fix-main 61" "$(fm_look)"
+printf '61%s%s\n' "$fm_tab" "$(($(date +%s) - 60))" > "$fm_dir/issue"
+eq "one just opened, within its grace, is left for the plan's own look" "" "$(fm_look)"
+printf '61%s%s\n' "$fm_tab" "$(($(date +%s) - 1200))" > "$fm_dir/issue"
+printf '1%s%s%sClaim: tok1%s\n' "$fm_tab" "$(($(date +%s) - 300))" "$fm_tab" "$fm_tab" > "$fm_dir/comments-61"
+eq "one a fix agent already claimed is left alone" "" "$(fm_look)"
+printf '1%s%s%sClaim: tok1%s\n2%s%s%sClaim released: tok1%s\n' "$fm_tab" "$(($(date +%s) - 900))" "$fm_tab" "$fm_tab" "$fm_tab" "$(($(date +%s) - 600))" "$fm_tab" "$fm_tab" > "$fm_dir/comments-61"
+eq "a claim already released is not read as somebody on it" "fix-main 61" "$(fm_look)"
+rm -rf "$fm_dir"
 wk_units=$(cat "$fx/drive-wake-restart/units.tsv")
 eq "no branch, old and no agent running is restarted; young or a live agent is starting; a branch or pull request is working" "301${wk_tab}restart
 302${wk_tab}working

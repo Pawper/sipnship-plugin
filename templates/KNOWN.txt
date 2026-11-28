@@ -309,6 +309,7 @@ scripts/ci/batch-lib.sh f5da59099c390faae56dada5e9a47919c649560e
 scripts/ci/batch-lib.sh fa567389e19b830ba7a2c13fad6c6172d591f001
 scripts/ci/built-audit.sh c5184899883ab4d0992d3aa2252c381f5ef15070
 scripts/ci/check-log.sh e2947cd7ff3d689ac4e7490f47c678ee0c14d844
+scripts/ci/checkout-lib.sh 6c5ae361b2a39143a8c2b18d35f49000e9cfb5be
 scripts/ci/checks-local.sh 0de4e30803de74e2b200396a73d0b338de867fc8
 scripts/ci/checks-local.sh 688ee8f6b024ecf143408faaad7cddd7b646bf6a
 scripts/ci/checks-local.sh 853432bce94f776f8e07237686dd47da9e04f22a
@@ -400,11 +401,13 @@ scripts/ci/gate-lib.sh 6bd90c7ee3b856b10ae85230d6cbeb2c3e900af3
 scripts/ci/gate-lib.sh 839bdae237b67b18fae36acd5cee5095766f5940
 scripts/ci/gate-lib.sh 94b5a21cac3fea541858e37ded2c80af51eef53f
 scripts/ci/gate-lib.sh 9cce55056af4fae249018d001fafb376050e7d08
+scripts/ci/gate-lib.sh b7cc236c1bef382d0af0e89a1380040b5fc664a3
 scripts/ci/gate-lib.sh bf0f239354bf0c19b9c8fafa95e4bc62b5fddabd
 scripts/ci/gate-lib.sh ca894fabd47be6d4ac0c21e54df430eef2fa28e5
 scripts/ci/gate-lib.sh ccc860f0676331d7ed6f8af06a08d2e45bcc54b2
 scripts/ci/gate-lib.sh cd1564df09265d9de0244332bca1f5ec9d159844
 scripts/ci/gate-lib.sh d2e930cee6bc09e8298fdf16a5b99becea86ea51
+scripts/ci/gate-lib.sh d3d66a407a1f2a20416a729ab165aded1d3527ab
 scripts/ci/gate-lib.sh f0fc0682a860d628659664acebbe34979d149800
 scripts/ci/gate-lib.sh f49a9902bfaa066237f931e48cceeb4ed6abb976
 scripts/ci/gate.sh 0607f765dfb34d66accf90f57badbe3df99f382b
@@ -919,8 +922,10 @@ scripts/ci/report-flake.sh a87c3b9365a3cb45856d5f29fd1613465e12b133
 scripts/ci/report-green.sh d6da6a13568ac9a49b38c50b225202cb42d87ad8
 scripts/ci/report-green.sh df900fe5e71f621ecd3d61ebe2192ef5819d0923
 scripts/ci/report-red.sh 09658823d9c1d223757b03eae61a086a0789ab3b
+scripts/ci/report-red.sh 20269e0a4a6aed54c9e7a8372bf52249f8041b4a
 scripts/ci/report-red.sh 37935ad4200f8898a1abe26a09343ee4372a5c5a
 scripts/ci/report-red.sh 7f628bb20451d9856a49892034cb929541ff86d3
+scripts/ci/report-red.sh 8fde004763393c7bda38a97b9d49fc9bac6f976b
 scripts/ci/report-red.sh a4b8523b81919f6bdf0e9382d0e614f9c06b5244
 scripts/ci/report-red.sh a558b0e46839df53672ada1bc059a9436476eb76
 scripts/ci/required-parts-lib.sh 3a58ed5669a0b5a1327bae5bb10f9eb2b4576c80

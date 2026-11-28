@@ -203,6 +203,14 @@ second on a pull request that has one), then leave one comment on that pull requ
 `wake_fix_owed`'s companion `wake_fix_asked_comment` (in `scripts/drive/wake-lib.sh`) prints, so the next look reads it as
 asked until a new push lands. The plan and the rest of the tick follow.
 
+**A red main with nobody on it comes first too (#3122).** The wake check also prints `red main owed a fix, nobody on
+it: #N` for an open red-main issue (`ci-red`) with no live claim and no comment from an agent since it opened,
+counted from the issue's own opened time rather than a push (`scripts/drive/fix-main-owed.sh`; the same five-minute
+grace and the same quick look as a red pull request, `fix-owed.sh`'s pattern). Dispatch it as `fix-main N` says below,
+before anything else this tick and without waiting for a proposal or a reply: a red main left unattended for an
+hour, once seen only at the next person-run round, is the gap this closes. Claim the issue first, the same way a fix
+agent claims a pull request's issue (below), so a second look never sends a second agent once the first is on it.
+
 **A fix agent claims before it touches the folder, the same way the unit's own agent did (#3084).** Claim the
 issue the pull request closes with `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim TOKEN` before
 the worktree is touched, so the building agent (should it still be there) and anyone else reading the issue sees
