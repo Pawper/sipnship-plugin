@@ -5966,6 +5966,7 @@ eq "a green run reports no failure" "No job failed." "$(run_report "$(printf '10
 
 section 'main is gated by one full run after a quiet hour'
 . "$root/templates/scripts/ci/gate-lib.sh"
+. "$root/templates/scripts/ci/checkout-lib.sh"
 gt_fx="$root/tests/fixtures/gate"
 gt_now=1793430000
 eq "head unchanged since the last gate: skip" "skip: main has not moved since the last gate" "$(gate_decide c4d2sensors c4d2sensors $((gt_now - 5400)) $gt_now 60 schedule)"

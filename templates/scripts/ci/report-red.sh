@@ -18,6 +18,7 @@ case "${GITHUB_REF:-refs/heads/main}" in
 esac
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
+. "$here/checkout-lib.sh"
 repo=${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)}
 server=${GITHUB_SERVER_URL:-https://github.com}
 
