@@ -329,6 +329,8 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
   const can = require('./listen').briefCan(env, now.getTime());
   const ask = require('./listen').briefAsk(repo, env, now.getTime());
   const built = briefBody(text, { now, machine: entry.machine, runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
+  // Each agent carries its session's refusal mark, so its card can name the rules that stopped it (spec 013).
+  require('./session-mark').markSessions(built, entry.repoId, env);
   // Rule reports not yet acknowledged ride along (spec 013), fewer when the whole would pass the limit.
   const sent = refusals.attach(built, { root, repoId: entry.repoId, env, now: now.getTime(), maxBytes: SEND_MAX_BYTES });
   const body = fit(built);
