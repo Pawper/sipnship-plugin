@@ -37,6 +37,12 @@ sh "${WAKE_FIX_SIDE:-$here/fix-side.sh}" --apply 2>/dev/null | tail -n 3  # fixe
 # something happened are carried into the report; "nothing to free" is not a line worth repeating every tick.
 sh "${WAKE_CLAIM_STALE:-$here/claim-stale.sh}" --apply 2>/dev/null | grep '^claim-stale: freed\|^claim-stale: released the claim' || true
 fix=$(sh "${WAKE_FIX_OWED:-$here/fix-owed.sh}" 2>/dev/null)
+# A red main with nobody on it is owed a fix agent the same way (#3122): a
+# genuinely unattended red-main issue is seen by the very next look, timed or
+# woken, rather than waiting for a person to run the plan by hand.
+mainfix=$(sh "${WAKE_FIX_MAIN_OWED:-$here/fix-main-owed.sh}" 2>/dev/null)
+[ -z "$mainfix" ] || fix="$mainfix
+$fix"
 # The ten-minute look (WAKE_QUICK=yes) is only this: with no fix agent owed it ends here, with no plan and no model.
 if [ "${WAKE_QUICK:-}" = yes ] && [ -z "$fix" ]; then
   echo "nothing: no red change is waiting for an agent"
@@ -95,6 +101,8 @@ fi
 req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
+fix_main=$(printf '%s\n' "$fix" | grep '^fix-main ')
+[ -n "$fix_main" ] && echo "red main owed a fix, nobody on it: #$(printf '%s' "$fix_main" | sed 's/^fix-main //' | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')"
 printf '%s\n' "$fix" | grep -E '^(fix-refused|refused-ask) '  # a change the queue will not land, with the queue's words as the brief or the ask (refused-lib.sh, #3064)
 [ -n "$fix" ] && req="$fix
 $req"

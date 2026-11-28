@@ -533,6 +533,23 @@ chmod +x "$rr2_stub/bin/gh"
 rr2_out=$(AP_DIR="$rr2_stub" PATH="$rr2_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success failure success 9 deadbeef 2>&1)
 eq "a red run is not reported when the same commit already has a passing full check" "yes 0" "$(printf '%s' "$rr2_out" | grep -q 'already has a passing full check' && echo yes || echo no) $(grep -c 'issue create\|issues?labels=ci-red' "$rr2_stub/calls")"
 rm -rf "$rr2_stub"
+# #3121: end to end, a test job whose own jobs show its checkout step (and
+# only its checkout step) failed is reported as a checkout problem, not read
+# as "a test failed" when no test ever ran.
+rr3_stub=$(mktemp -d); mkdir -p "$rr3_stub/bin"
+cat > "$rr3_stub/bin/gh" <<'RR3GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/calls"
+case "$*" in
+  *"runs/11/jobs"*) printf 'tests (shell-2)\tfailure\tCheckout\n' ;;
+  *) exit 0 ;;
+esac
+RR3GH
+chmod +x "$rr3_stub/bin/gh"
+: > "$rr3_stub/calls"
+AP_DIR="$rr3_stub" PATH="$rr3_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success skipped failure 11 cafefeed >/dev/null 2>&1
+eq "the red-main issue is told the checkout step failed, not a test, when a test job's own jobs show nothing but its checkout failed" "yes" "$(grep -q 'the checkout step failed, not a test' "$rr3_stub/calls" && echo yes)"
+rm -rf "$rr3_stub"
 
 eq "the words a green pull request on its rule checks is told" "Its rule checks passed; it lands with the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
@@ -5949,6 +5966,7 @@ eq "a green run reports no failure" "No job failed." "$(run_report "$(printf '10
 
 section 'main is gated by one full run after a quiet hour'
 . "$root/templates/scripts/ci/gate-lib.sh"
+. "$root/templates/scripts/ci/checkout-lib.sh"
 gt_fx="$root/tests/fixtures/gate"
 gt_now=1793430000
 eq "head unchanged since the last gate: skip" "skip: main has not moved since the last gate" "$(gate_decide c4d2sensors c4d2sensors $((gt_now - 5400)) $gt_now 60 schedule)"
@@ -6019,6 +6037,17 @@ eq "a failed full job is a red test" "test" "$(red_kind success failure success)
 eq "a run red with no failed job could not start its jobs" "nostart" "$(red_kind failure '' '')"
 eq "a gate green but nothing started, with a failed gate, is nostart" "nostart" "$(red_kind failure skipped skipped)"
 eq "a cancelled job and no failure did not finish" "unfinished" "$(red_kind success '' cancelled)"
+# #3121: a test job's checkout step can fail (a DNS lookup, say) before any
+# test of its own ever ran; red_kind reads that apart from a real test
+# failure when told the checkout itself was the one that failed.
+eq "a test job whose own checkout step failed is a checkout problem, not a test" "checkout" "$(red_kind success success failure yes)"
+eq "a test job's own step failed, not its checkout: still a test" "test" "$(red_kind success success failure no)"
+eq "with no word on the checkout step, a failed test job reads as before" "test" "$(red_kind success success failure)"
+eq "every failed job failed at its own checkout step: a checkout problem" "yes" "$(checkout_failed_kind "$(printf 'tests (shell-2)\tfailure\tCheckout\n')")"
+eq "a failed job's own step failed, named after its checkout: not every letter of the word counts as checkout alone, the step itself must be it" "no" "$(checkout_failed_kind "$(printf 'tests (shell-2)\tfailure\tRun the shell-2 part\n')")"
+eq "one job failed at checkout, another failed at its own step: a real test failed, so not a pure checkout problem" "no" "$(checkout_failed_kind "$(printf 'tests (shell-1)\tfailure\tCheckout\ntests (shell-2)\tfailure\tRun the shell-2 part\n')")"
+eq "no failed job at all: not a checkout problem" "no" "$(checkout_failed_kind "$(printf 'tests (shell-1)\tsuccess\t\n')")"
+eq "the checkout kind reads plainly, naming it is not a test" "the checkout step failed, not a test" "$(red_words checkout)"
 rd_said="Main's check on abc1234def was red: the check could not start its jobs. Run: x.
 Started the check again for abc1234, once; it is not started again for this commit."
 eq "a nostart run not yet started again may be" "yes" "$(rerun_due nostart abc1234def 'Main check was red.')"
@@ -8119,6 +8148,44 @@ printf '#!/bin/sh\nexit 1\n' > "$wf_dir/bin/gh"; chmod +x "$wf_dir/bin/gh"
 eq "the quick look with a fix agent owed goes on and starts a tick" "fix agents owed: 51
 start: 1 request" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/fix.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -v '^not published')"
 eq "the quick look with none owed ends at once and plans nothing" "nothing: no red change is waiting for an agent" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")"
+# #3122: a red-main issue nobody is on is owed a fix agent too, the same way
+# as a red pull request, so it is seen by the very next look rather than
+# waiting for a person to run the plan by hand.
+printf '#!/bin/sh\necho "fix-main 99"\n' > "$wf_dir/mainfix.sh"
+eq "a red main owed a fix starts the quick look too, with no fix agent of its own owed" "red main owed a fix, nobody on it: #99
+start: 1 request" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_FIX_MAIN_OWED="$wf_dir/mainfix.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -v '^not published')"
+eq "the quick look with neither a pull request's nor main's fix owed still ends at once" "nothing: no red change is waiting for an agent" "$(cd "$wf_dir" && WAKE_QUICK=yes WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_FIX_MAIN_OWED="$wf_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN=/dev/null WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")"
+eq "the wake check looks for a red main owed a fix too, before the plan" "1" "$(grep -c 'fix-main-owed.sh' "$root/scripts/drive/wake-check.sh")"
+eq "the drive skill says a red main with nobody on it comes first too, dispatched before any proposal or reply" "1 1" "$(grep -c 'fix-main-owed.sh' "$root/skills/project-drive/SKILL.md") $(grep -c 'red main owed a fix, nobody on' "$root/skills/project-drive/SKILL.md")"
+# fix-main-owed.sh itself (#3122): read the open red-main issue nobody is on,
+# the same claim fix-owed.sh reads for a pull request, but counted from the
+# issue's own opened time rather than a push.
+fm_dir=$(mktemp -d); mkdir -p "$fm_dir/bin"
+cat > "$fm_dir/bin/gh" <<'FMGHEOF'
+#!/bin/sh
+[ "$1" = auth ] && exit 0
+shift; url=
+while [ $# -gt 0 ]; do case "$1" in repos/*) url=$1 ;; esac; shift; done
+case "$url" in
+  "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1") cat "$FAKE/issue" 2>/dev/null ;;
+  "repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
+  "repos/{owner}/{repo}/actions/runs/"*) cat "$FAKE/run-status" 2>/dev/null ;;
+esac
+FMGHEOF
+chmod +x "$fm_dir/bin/gh"
+fm_look() { (cd "$fm_dir" && FAKE="$fm_dir" PATH="$fm_dir/bin:$PATH" sh "$root/scripts/drive/fix-main-owed.sh" "$@"); }
+fm_tab=$(printf '\t')
+eq "no open red-main issue owes nothing" "" "$(rm -f "$fm_dir/issue" "$fm_dir/comments-61"; fm_look)"
+printf '61%s%s\n' "$fm_tab" "$(($(date +%s) - 1200))" > "$fm_dir/issue"; : > "$fm_dir/comments-61"
+eq "an open red-main issue, twenty minutes old and nobody on it, is owed a fix agent" "fix-main 61" "$(fm_look)"
+printf '61%s%s\n' "$fm_tab" "$(($(date +%s) - 60))" > "$fm_dir/issue"
+eq "one just opened, within its grace, is left for the plan's own look" "" "$(fm_look)"
+printf '61%s%s\n' "$fm_tab" "$(($(date +%s) - 1200))" > "$fm_dir/issue"
+printf '1%s%s%sClaim: tok1%s\n' "$fm_tab" "$(($(date +%s) - 300))" "$fm_tab" "$fm_tab" > "$fm_dir/comments-61"
+eq "one a fix agent already claimed is left alone" "" "$(fm_look)"
+printf '1%s%s%sClaim: tok1%s\n2%s%s%sClaim released: tok1%s\n' "$fm_tab" "$(($(date +%s) - 900))" "$fm_tab" "$fm_tab" "$fm_tab" "$(($(date +%s) - 600))" "$fm_tab" "$fm_tab" > "$fm_dir/comments-61"
+eq "a claim already released is not read as somebody on it" "fix-main 61" "$(fm_look)"
+rm -rf "$fm_dir"
 wk_units=$(cat "$fx/drive-wake-restart/units.tsv")
 eq "no branch, old and no agent running is restarted; young or a live agent is starting; a branch or pull request is working" "301${wk_tab}restart
 302${wk_tab}working

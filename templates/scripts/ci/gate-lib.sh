@@ -88,14 +88,20 @@ gate_early_red_run() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F '\t' 'NF >= 5 && $2 == "failure" && $4 == "no" { print $5; exit }'
 }
 
-# red_kind GATE FULL TESTS: what kind of red a main run was, from the results
-# of its jobs (success, failure, cancelled, skipped, or empty for a job that
-# was never created): "test" when a test job failed, "nostart" when the run
-# is red and no test job failed (GitHub did not start them, or the gate
-# itself failed), "unfinished" when a job was cancelled and none failed;
-# nothing when the run is not red.
+# red_kind GATE FULL TESTS [CHECKOUT]: what kind of red a main run was, from
+# the results of its jobs (success, failure, cancelled, skipped, or empty
+# for a job that was never created): "checkout" when a test job failed and
+# CHECKOUT (checkout-lib.sh's checkout_failed_kind) is "yes" (every job that
+# failed failed at its checkout/setup step, before any test of its own ran:
+# a network or runner problem, not a test), "test" when a test job failed
+# and CHECKOUT is not "yes", "nostart" when the run is red and no test job
+# failed (GitHub did not start them, or the gate itself failed), "unfinished"
+# when a job was cancelled and none failed; nothing when the run is not red.
 red_kind() {
-  case "$2$3" in *failure*) echo test; return ;; esac
+  case "$2$3" in *failure*)
+    if [ "${4:-no}" = yes ]; then echo checkout; else echo test; fi
+    return ;;
+  esac
   case "$1" in failure) echo nostart; return ;; esac
   case "$1$2$3" in *cancelled*) echo unfinished ;; esac
 }
@@ -123,6 +129,7 @@ red_words() {
     test) echo "a test failed" ;;
     nostart) echo "the check could not start its jobs" ;;
     unfinished) echo "the check did not finish" ;;
+    checkout) echo "the checkout step failed, not a test" ;;
     *) echo "the check was red" ;;
   esac
 }
