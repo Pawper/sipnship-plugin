@@ -1967,7 +1967,7 @@ eq "the drain's line names the lone change and the rest, in plain words" "#70 ch
 eq "with one other, it names that one" "#70 changes which machines a build asks for, so it lands alone first; #71 goes straight after it, without waiting for its checks, since they touch different parts." "$(. "$ls_lib"; lone_split_said 70 "71")"
 # round_land: what the drain runs for a round, with git and the queue stubbed.
 ls_log="$SUITE_TMP_ROOT/lone.log"
-ls_land() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; round=3; say() { printf 'say %s\n' "$*"; }; sh() { shift; printf '%s\n' "$*"; }; lone_rows() { printf '%s\n' "$ls_rows"; }; round_land "$1" "$2"; printf '%s\n' "$round_out"); }
+ls_land() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; flaky_dir=$SUITE_TMP_ROOT/lone-flaky; mkdir -p "$flaky_dir"; round=3; say() { printf 'say %s\n' "$*"; }; sh() { shift; printf '%s\n' "$*"; }; lone_rows() { printf '%s\n' "$ls_rows"; }; round_land "$1" "$2"; printf '%s\n' "$round_out"); }
 eq "one green change lands serially, as before" "--serial --base main 70" "$(ls_rows=""; ls_land 1 "70")"
 eq "several with no lone change land as one batch, as before" "--batch --base main 71 72 73" "$(ls_rows="71${ls_tab}no${ls_tab}web"; ls_land 3 "71
 72
@@ -1983,7 +1983,7 @@ eq "a lone change goes first, alone, with its reason, and the rest as a batch in
 # rest land first and a later drain lands it. The round never waits for its
 # run, and never lands it after the batch in the same round: landing it ahead
 # of the batch would cost the batch a second run, or the rest a wait on main.
-ls_land_rerun() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; round=3; say() { :; }; sh() { shift; case "$*" in *must-land-alone*) printf '#70 updated: CI runs again\n' ;; *) printf '%s\n' "$*" ;; esac; }; lone_rows() { printf '%s\n' "$ls_rows"; }; round_land "$1" "$2"; printf '%s\n' "$round_out"); }
+ls_land_rerun() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; flaky_dir=$SUITE_TMP_ROOT/lone-flaky; mkdir -p "$flaky_dir"; round=3; say() { :; }; sh() { shift; case "$*" in *must-land-alone*) printf '#70 updated: CI runs again\n' ;; *) printf '%s\n' "$*" ;; esac; }; lone_rows() { printf '%s\n' "$ls_rows"; }; round_land "$1" "$2"; printf '%s\n' "$round_out"); }
 eq "a lone change sent through its checks again: the rest land as a batch at once, and it is not landed again in the round" "#70 updated: CI runs again
 --batch --base main 71 72" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}web
@@ -3296,6 +3296,51 @@ eq "the recent-drain skip applies to the schedule only, so a green check is neve
 eq "the one-drain group still never cancels" "1 1" "$(printf '%s\n' "$qd_live" | grep -c '^  group: queue-drain$') $(printf '%s\n' "$qd_live" | grep -c 'cancel-in-progress: false')"
 eq "it never runs hosted" "0" "$(printf '%s\n' "$qd_live" | grep -c 'ubuntu-latest\|macos-latest')"
 
+section 'a landing a drain starts never ends without a word, and a finished check on main starts a drain'
+# #3152: a change left waiting for main's own check sat green for forty
+# minutes, because that check finishing started no drain (the workflow only
+# acted on a pull request's run). #3153: a landing the drain started ended
+# under set -e with no word, since the child holds no lock and so no exit
+# trap, and its last line never reached the round.
+lq_wf=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
+eq "both jobs also run when the default branch's own check finishes, green or red" "2 2" "$(printf '%s\n' "$lq_wf" | grep -c "workflow_run.head_branch == github.event.repository.default_branch") $(printf '%s\n' "$lq_wf" | grep -c "default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')")"
+eq "a pull request's own run still starts one only when it ended green or red" "2" "$(printf '%s\n' "$lq_wf" | grep -c "workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success'")"
+eq "the drain names whose check it waits for: main's, and what happens when it passes" "1 0" "$(grep -c "main's own check is \$ms_word; this lands when it passes" "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'its own check is' "$root/templates/scripts/ci/queue/serial.sh")"
+# "Trying again at" is kept: the time it says is the frequent schedule's own
+# stuck-green minutes, and a change green and unheld that long is a reason to start a drain.
+eq "the time a card promises and the time the schedule acts on are one setting" "1 1" "$(grep -c 'QUEUE_DUE_STUCK_MINUTES:-10' "$root/templates/scripts/ci/queue/passed.sh") $(grep -c 'QUEUE_DUE_STUCK_MINUTES:-10' "$root/templates/scripts/ci/queue/rules-due.sh")"
+eq "the schedule asks every ten minutes" "1" "$(printf '%s\n' "$lq_wf" | grep -c 'cron: "3,13,23,33,43,53 \* \* \* \*"')"
+eq "a change green and unheld past those minutes, with no drain running, owes a drain" "1 change(s) have been green and unheld for over 10 minutes and did not land" "$(. "$root/templates/scripts/ci/queue/rules-due.sh"; drain_due_reason "$(printf 'no\t0\tsuccess\t900\tidle\t0\t1\t60\t1000\t1')")"
+# The words for a landing that printed nothing carry how it ended.
+lq_fates() { ( . "$root/templates/scripts/ci/queue/passed.sh"; round_fates "$@" ); }
+eq "a landing that ended with no line says its exit status and last step" '  #7 was green and picked, but the attempt said nothing of it, and the landing ended with exit status 1 after the step "landing #7: recording its checks"; it is put back for the next round.' "$(lq_fates 7 '' "$(printf '1\tlanding #7: recording its checks')")"
+eq "with no status kept, the words are as they were" '  #7 was green and picked, but the attempt said nothing of it; it is put back for the next round.' "$(lq_fates 7 '' '')"
+eq "of two landings, the one whose last step names the change is read" '  #7 was green and picked, but the attempt said nothing of it, and the landing ended with exit status 1 after the step "landing #7: waiting for a quiet main"; it is put back for the next round.' "$(lq_fates 7 '' "$(printf '0\tlanding #8: merging it\n1\tlanding #7: waiting for a quiet main')")"
+eq "a landing that did say what became of the change is read as before" '  #7 did not land: main is red' "$(lq_fates 7 '#7 not merged: main is red' "$(printf '1\tlanding #7: merging it')")"
+# land_child keeps what a child printed, its exit status and its last step.
+lc_dir=.scratch/land-child.$$; mkdir -p "$lc_dir"
+printf '%s\n' 'echo "hello from the landing"' 'echo "landing #7: merging it" > "$flaky_dir/child.step"' 'exit 3' > "$lc_dir/child.sh"
+lc_out=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir; log_file=$DIR/log; land_child --serial 7' "$lc_dir/child.sh")
+eq "land_child returns what the child printed" "hello from the landing" "$lc_out"
+eq "land_child keeps the child's exit status and its last step" "$(printf '3\tlanding #7: merging it')" "$(cat "$lc_dir/child.status")"
+# A landing that ends under set -e says so, and leaves its last step.
+lc_end=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c 'set -e; . "$LIB"; flaky_dir=$DIR; queue_step="landing #7: merging it"; trap queue_child_exit EXIT; false' 2>&1)
+eq "a landing that stops says its exit status and the step it was at" "merge-queue.sh stopped (exit 1) during: landing #7: merging it" "$lc_end"
+eq "and keeps that step for the drain" "landing #7: merging it" "$(cat "$lc_dir/child.step")"
+rm -rf "$lc_dir"
+# End to end, the way the drain runs it: a child, the drain's variables set,
+# its output captured; a green change two commits behind main, main green, and
+# a flaky test the queue has seen twice whose issue cannot be filed. That ended
+# the landing with nothing printed and nothing merged.
+lq_dir=$PWD/.scratch/landing.$$
+sh "$root/tests/fixtures/queue-landing/build.sh" "$lq_dir" "$root/templates" "$root/tests/fixtures/queue-landing/flaky.tsv" >/dev/null 2>&1
+lq_abs=$lq_dir
+lq_out=$(cd "$lq_abs/r" && PATH="$lq_abs/bin:$PATH" STUB_LOG="$lq_abs/gh.log" STUB_ROOT="$lq_abs" QUEUE_IN_DRAIN=1 QUEUE_LOCKED=1 QUEUE_FROM_COPY=1 QUEUE_NO_REMOTE_LOCK=1 timeout 120 sh scripts/ci/merge-queue.sh --serial --base main 7 2>&1 | tr -d '\r')
+eq "the landing prints a line about the change, never nothing" "yes" "$([ -n "$lq_out" ] && printf '%s\n' "$lq_out" | grep -q '^#7 ' && echo yes || echo no)"
+eq "the change lands though the flaky test's issue could not be filed" "1" "$(grep -c -- '-X PUT repos/{owner}/{repo}/pulls/7/merge' "$lq_abs/gh.log")"
+eq "the issue was asked for, so the case was the one that ended it" "yes" "$(grep -q -- '-X POST repos/{owner}/{repo}/issues' "$lq_abs/gh.log" && echo yes || echo no)"
+rm -rf "$lq_dir"
+
 section 'the queue signs in as its own App or with the workflow token'
 # The App's token is minted with openssl (fake key, fake host answers).
 ap_dir=.scratch/app-token.$$
@@ -3553,7 +3598,7 @@ eq "the old rule on request" "update" "$(rerun_decision yes green classes)"
 # (main_wait_state's "none"). The queue never waits for a check that does
 # not exist; it brings main into the change itself, in this same round.
 eq "no check exists at all (looked twice, nothing on the run list either): bring main in now, never wait on nothing (#3073)" "update" "$(rerun_decision yes none)"
-eq "serial.sh reads main live, and waits rather than re-running CI when the decision says so, instead of updating the branch" "1 1 1" "$(grep -c 'ms=\$(main_wait_state' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c '"\$rerun_say" = wait' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'batch_line "\$pr" "waiting".*instead of running this one again' "$root/templates/scripts/ci/queue/serial.sh")"
+eq "serial.sh reads main live, and waits rather than re-running CI when the decision says so, instead of updating the branch" "1 1 1" "$(grep -c 'ms=\$(main_wait_state' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c '"\$rerun_say" = wait' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'batch_line "\$pr" "waiting".*main'\''s own check is' "$root/templates/scripts/ci/queue/serial.sh")"
 
 section 'labels over REST, and waiting on a machine'
 eq "the state label replaces the old one and keeps the rest" '{"labels":["bug","task","state:in-progress"]}' "$(state_labels_json 'bug

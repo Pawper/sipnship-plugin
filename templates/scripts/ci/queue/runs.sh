@@ -213,7 +213,7 @@ record_flaky() {
     gh_write api -X POST "repos/{owner}/{repo}/issues" -f title="Flaky test: $test" -f 'labels[]=bug' -f "labels[]=$(state_label ready "$(project_label_form)")" \
       -f body="This test failed and then passed on retry $count times, on pull requests $prs. The merge queue recorded it. An unreliable test is a bug, not weather: fix it or quarantine it with its own issue, do not re-run it again." >/dev/null 2>&1 \
       && { printf '%s\n' "$test" >> "$flaky_dir/flaky-filed.txt"; echo "Filed an issue for the flaky test $test ($count flakes on $prs)."; }
-  done
+  done || true # an issue that could not be filed never ends the landing: it ended one silently, and nothing merged (#3153)
 }
 
 # wait_seen_end: a wait for a runner the queue saw has ended (or the queue

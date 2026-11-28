@@ -167,7 +167,7 @@ queue_exit() {
   if [ "${mode:-}" = drain ] && { [ "$qe_rc" -ne 0 ] || [ -f "$flaky_dir/requests.failed" ]; }; then drain_retry_once || true; fi
 }
 take_lock() {
-  [ -z "$QUEUE_LOCKED" ] || return 0
+  [ -z "$QUEUE_LOCKED" ] || { trap queue_child_exit EXIT; return 0; } # a landing a drain started: no lock to release, but its end is still said (#3153)
   l=$(cat "$lock_file" 2>/dev/null || true)
   lpid=${l%%	*}
   alive=no; [ -n "$lpid" ] && kill -0 "$lpid" 2>/dev/null && alive=yes

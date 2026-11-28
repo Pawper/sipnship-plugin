@@ -319,7 +319,7 @@ batch_ok=no
 bt_run_begin=$(date +%s)  # the batch's run, timed for Cost (spec 005); read by publish-state.sh
 # The members, so a request read during the run knows which classes it runs.
 printf '%s\n' "$carried" | cut -f1 > "$flaky_dir/batch.members" 2>/dev/null || true
-if [ "$have_lock" = yes ]; then trap ': > "$flaky_dir/batch.members" 2>/dev/null; queue_exit' EXIT; else trap ': > "$flaky_dir/batch.members" 2>/dev/null' EXIT; fi
+if [ "$have_lock" = yes ]; then trap ': > "$flaky_dir/batch.members" 2>/dev/null; queue_exit' EXIT; else trap 'queue_child_exit; : > "$flaky_dir/batch.members" 2>/dev/null' EXIT; fi
 batch_cancel_tries=0
 if batch_first_wait; then batch_ok=yes
 else

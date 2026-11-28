@@ -59,15 +59,37 @@ lone_rows() {
 # serially; a lone change whose classes stay clear of the rest's goes first,
 # alone, and the rest straight after it. Sets round_out to what was said.
 round_land() {
-  rl_split=""
+  rl_split=""; : > "$flaky_dir/child.status" 2>/dev/null || true
   [ "$1" -lt 2 ] || rl_split=$(lone_split "$(lone_rows "$2")" "$(rerun_free_classes "$rules")")
   if [ -z "$rl_split" ]; then
-    if [ "$1" -ge 2 ]; then round_out=$(sh "$0" --batch --base "$base" $2 2>&1 | tee -a "$log_file") || true; else round_out=$(sh "$0" --serial --base "$base" $2 2>&1 | tee -a "$log_file") || true; fi
+    if [ "$1" -ge 2 ]; then round_out=$(land_child --batch --base "$base" $2) || true; else round_out=$(land_child --serial --base "$base" $2) || true; fi
     return 0
   fi
   rl_alone=$(printf '%s\n' "$rl_split" | sed -n 's/^alone //p'); rl_rest=$(printf '%s\n' "$rl_split" | sed -n 's/^rest //p')
   say "round ${round:-1}: $(lone_split_said "$rl_alone" "$rl_rest")"
-  rl_a=$(sh "$0" --serial --base "$base" --because must-land-alone "$rl_alone" 2>&1 | tee -a "$log_file") || true
-  if [ "$(printf '%s\n' $rl_rest | grep -c .)" -ge 2 ]; then rl_b=$(sh "$0" --batch --base "$base" $rl_rest 2>&1 | tee -a "$log_file") || true; else rl_b=$(sh "$0" --serial --base "$base" $rl_rest 2>&1 | tee -a "$log_file") || true; fi
+  rl_a=$(land_child --serial --base "$base" --because must-land-alone "$rl_alone") || true
+  if [ "$(printf '%s\n' $rl_rest | grep -c .)" -ge 2 ]; then rl_b=$(land_child --batch --base "$base" $rl_rest) || true; else rl_b=$(land_child --serial --base "$base" $rl_rest) || true; fi
   round_out=$(printf '%s\n%s\n' "$rl_a" "$rl_b")
+}
+
+# land_child ARGS: one landing as a child of the drain, its output logged and
+# returned, its exit status and the last step it reached kept as one
+# "STATUS<TAB>STEP" line in child.status for the round's say (round_fates). A
+# landing that printed nothing used to leave only "said nothing of it"; the
+# status and step say where it ended and with what (#3153).
+land_child() {
+  rm -f "$flaky_dir/child.step" 2>/dev/null || true
+  { lc_rc=0; sh "$0" "$@" 2>&1 || lc_rc=$?; printf '%s\t%s\n' "$lc_rc" "$(cat "$flaky_dir/child.step" 2>/dev/null | tr -d '\r\n')" >> "$flaky_dir/child.status" 2>/dev/null || true; } | tee -a "$log_file"
+}
+
+# queue_child_exit: the exit trap of a queue run inside a drain's lock (a
+# landing the drain started). It holds no lock, so queue_exit never runs for
+# it, and a landing that ended under set -e ended with no word at all
+# (#3153). It says a failing end and keeps the last step reached for
+# land_child. Never fails itself.
+queue_child_exit() {
+  qx_rc=$?
+  printf '%s\n' "${queue_step:-starting}" > "$flaky_dir/child.step" 2>/dev/null || true
+  [ "$qx_rc" -eq 0 ] || echo "merge-queue.sh stopped (exit $qx_rc) during: ${queue_step:-starting}" >&2
+  return 0
 }

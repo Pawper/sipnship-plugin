@@ -84,15 +84,27 @@ round_fates() {
     case "$rf_row" in
       "seen	") printf '  #%s landed.\n' "$rf_n" ;;
       seen*) printf '  #%s did not land: %s\n' "$rf_n" "${rf_row#seen	}" ;;
-      *) printf '  #%s was green and picked, but the attempt said nothing of it; it is put back for the next round.\n' "$rf_n" ;;
+      *) printf '  #%s was green and picked, but the attempt said nothing of it%s; it is put back for the next round.\n' "$rf_n" "$(child_end_words "$rf_n" "${3:-}")" ;;
     esac
   done
+}
+
+# child_end_words PR STATUS: STATUS is land_child's lines ("EXIT<TAB>STEP"
+# each, one per landing the round ran). How the landing that held PR ended,
+# as ", and ended with exit status N after the step "STEP"" (#3153): the
+# landing whose last step names PR, else the last one run. Nothing when the
+# round kept none.
+child_end_words() {
+  cew_row=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v tag="#$1:" 'NF >= 1 && $1 != "" { last = $0; if (index($2, tag) > 0) hit = $0 } END { print (hit != "" ? hit : last) }')
+  [ -n "$cew_row" ] || return 0
+  cew_step=$(printf '%s' "$cew_row" | cut -s -f2)
+  printf ', and the landing ended with exit status %s after the step "%s"' "$(printf '%s' "$cew_row" | cut -f1)" "${cew_step:-starting}"
 }
 
 # round_fates_say PICK ROUND_OUT: round_fates, said in the drain's log.
 round_fates_say() {
   [ -n "$(printf '%s' "$1" | tr -d ' \n')" ] || return 0
-  round_fates "$1" "$2" | while IFS= read -r rfs_line; do say "$rfs_line"; done
+  round_fates "$1" "$2" "$(cat "$flaky_dir/child.status" 2>/dev/null)" | while IFS= read -r rfs_line; do say "$rfs_line"; done
 }
 
 # tried_why_record ROUND_OUT [SECONDS] [PICK]:ROUND_OUT is one merge attempt's own stdout

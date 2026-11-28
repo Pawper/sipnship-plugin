@@ -1,0 +1,17 @@
+#!/bin/sh
+# A stand-in for gh: pull request 7 (the watering timer) is green, clean and
+# open; main's own check passed; filing an issue is refused, as it was for the
+# queue's sign-in on the day this was found. Every call is logged to STUB_LOG.
+printf '%s\n' "$*" >> "$STUB_LOG"
+case "$*" in
+  *"actions/workflows/queue-drain"*|*"actions/runners"*) exit 0 ;;
+  *"-X POST"*"/issues"*) exit 1 ;;
+  *"-X PUT"*"/merge"*) echo '{"merged":true}'; exit 0 ;;
+  *"pulls/7 --jq .merged"*) echo false ;;
+  *".head.ref"*) printf 'water-timer\t%s\tAdd a watering timer\tfalse\tclean\tmain\topen\t\n' "$(cat "$STUB_ROOT/headsha")" ;;
+  *".head.sha + "*) printf '%s\nbody\n' "$(cat "$STUB_ROOT/headsha")" ;;
+  *"check-runs"*'conclusion // ""'*) printf 'CI passed\tcompleted\tsuccess\n' ;;
+  *"check-runs"*) printf 'CI passed\tsuccess\t1\n' ;;
+  *"workflows/ci.yml/runs"*) printf '1\tcompleted\n' ;;
+esac
+exit 0

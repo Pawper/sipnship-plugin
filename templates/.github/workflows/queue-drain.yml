@@ -55,7 +55,11 @@ on:
   # or cancelled pull request run starts none (the next green one does; a
   # burst of them once cancelled in the group below, each taking a runner to
   # start); a batch's run starts one whatever it ended as, since only the
-  # drain finishes a batch. The job's timeout stays 60: the drain's window plus the wait for a batch's own run.
+  # drain finishes a batch. Main's own check, however it started, green or
+  # red, starts one too (#3152): a drain that left a green change waiting for
+  # it ("main's own check is still running; this lands when it passes") ends
+  # on its runner, and this finish is the event that brings it back; a red
+  # one lets the queue read main as red at once. The job's timeout stays 60: the drain's window plus the wait for a batch's own run.
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -75,7 +79,7 @@ concurrency:
 
 jobs:
   drain:
-    if: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion))))) }}
+    if: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     # A value written as a list (`["self-hosted","windows"]`) is read as a list, a plain label as one label (#2778).
     runs-on: ${{ startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
     timeout-minutes: 60
@@ -219,7 +223,7 @@ jobs:
           sh scripts/ci/queue/keep.sh
 
   drain-windows:
-    if: ${{ (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion))))) }}
+    if: ${{ (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     runs-on: ${{ startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON || 'windows')) }}
     timeout-minutes: 60
     defaults:

@@ -32,6 +32,7 @@ queue serial merges, enforced by the queue
 queue the API budget and one queue at a time
 queue waits for a runner and the machine line
 queue a green pull request starts the drain
+queue a landing a drain starts never ends without a word, and a finished check on main starts a drain
 queue the queue signs in as its own App or with the workflow token
 queue the drain reads with its own token and merges with the queue token
 queue builds that find a place, and the rescue of a build stuck on a machine that went offline

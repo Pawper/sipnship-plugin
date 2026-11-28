@@ -16,7 +16,7 @@ sync_worktree() {
 }
 
 serial_one() {
-  pr=$1
+  pr=$1; queue_step="landing #$pr: reading it"
   if [ "$(pr_already_merged "$pr")" = yes ]; then batch_line "$pr" "already on main" "it was merged earlier, by this queue or another run; nothing to merge now"; return 0; fi
   # Held: not merged, unless a person ran --serial with a reason.
   hw=$(pr_held "$pr")
@@ -53,6 +53,7 @@ serial_one() {
       return 0
     fi
   fi
+  queue_step="landing #$pr: reading its checks"
   if [ "$(pr_rollup "$head")" != green ]; then
     run=$(latest_run "$hb"); run_id=${run%%	*}
     run_status=$(printf '%s' "$run" | cut -f2)
@@ -93,6 +94,7 @@ serial_one() {
     batch_line "$pr" "waiting" "$why"
     return 0
   fi
+  queue_step="landing #$pr: deciding whether main moved under it"
   nr=$(needs_rerun "$pr_classes" "$main_classes" "$(rerun_free_classes "$rules")")
   ms=""; [ "$nr" = yes ] && ms=$(main_wait_state "$(gitb rev-parse origin/"$base" 2>/dev/null)")
   # "none" reads plainly in the log: no check was ever found for main's own
@@ -107,7 +109,11 @@ serial_one() {
   # instead of running this pull request through CI again, so a green
   # change is never sent back through its checks for main's sake (#2973).
   if [ "$rerun_say" = wait ]; then
-    batch_line "$pr" "waiting" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and its own check is ${ms:-starting}; waiting for it instead of running this one again"
+    # Whose check is said: main's, never the change's own (#3152). A drain
+    # on a runner ends here; main's own check finishing starts the next one
+    # (queue-drain.yml), so the promise is kept without anyone waiting.
+    ms_word="still running"; [ "$ms" = pending ] || ms_word="just starting"
+    batch_line "$pr" "waiting" "main's own check is $ms_word; this lands when it passes"
     return 0
   fi
   if [ "$rerun_say" = update ]; then
@@ -115,6 +121,7 @@ serial_one() {
       ib=$(update_inflight_block "$pr")
       if [ -n "$ib" ]; then batch_line "$pr" "waiting" "$ib"; return 0; fi
     fi
+    queue_step="landing #$pr: bringing it up to date with $base"
     if ! gh_write api -X PUT "repos/{owner}/{repo}/pulls/$pr/update-branch" >/dev/null 2>"$gh_err"; then
       rate_stop
       case "$(cat "$gh_err" 2>/dev/null)" in
@@ -181,10 +188,14 @@ serial_one() {
   fi
   # A template main would hold that its list lacks (a clean merge of two
   # changes to one template) is added on the branch first, never by hand.
+  queue_step="landing #$pr: checking the known template list"
   kh_line=$(known_heal "$head" "origin/$base" "$hb")
   if [ -n "$kh_line" ]; then batch_line "$pr" "waiting" "$kh_line"; return 0; fi
+  queue_step="landing #$pr: recording its checks"
   record_flaky "$pr" "" passed
+  queue_step="landing #$pr: waiting for a quiet main"
   wait_quiet_main
+  queue_step="landing #$pr: merging it"
   gh_write api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f merge_method=squash -f commit_title="$(serial_title "$(pr_field "$pr" 3)" "$pr" "${because:-alone}")" >/dev/null 2>"$gh_err" || { rate_stop; batch_line "$pr" "not merged" "GitHub refused the merge: $(head -n 1 "$gh_err" 2>/dev/null)$(workflow_wait_note "$gh_err")"; return 0; }
   batch_line "$pr" "merged serially" "$merged_why"; ci_dispatch "$base"; serial_landed_note; settle_merged "$pr"
   tidy_worktree "$head_branch"
