@@ -6602,6 +6602,20 @@ printf '555\tProposed next round: 1 agent. <!-- sipnship-proposal {"status":"pro
 eq "the same round looked at again updates its comment in place" "Updated the round on #99: the same round, looked at again.|1|0" "$(pr_run "$pr_dir/why.txt")|$(grep -c '^api -X PATCH repos/{owner}/{repo}/issues/comments/555 -F body=@' "$pr_dir/log")|$(grep -c -- '-X POST' "$pr_dir/log")"
 : > "$pr_dir/log"
 eq "a round that changed is posted as a new comment" "1|0" "$(pr_run "$pr_dir/nothing.txt" > /dev/null; grep -c -- '-X POST' "$pr_dir/log")|$(grep -c -- '-X PATCH' "$pr_dir/log")"
+# #3110: the issues a round names are what counts, not its wording. The same set of unit and hold issues
+# as the latest proposed round edits that comment in place however the why, a pull request, or an "after"
+# changed; a different set of issues earns a fresh comment; and a started round always posts fresh, since
+# dispatching is itself worth a new line, even when it names the very issues the last proposal did.
+printf '555\tProposed next round: 1 agent. <!-- sipnship-proposal {"status":"proposed","units":[{"issues":[214],"areas":["watering"]}],"looked":"2026-11-06T18:40:00-08:00","held":[{"issues":[223],"waitsOn":[240],"areas":["seeds"],"why":"Waits on your read of the bed map design","pr":560}]} -->\n' > "$pr_dir/comments"
+printf 'unit: 214 | why: a brand new reason entirely | areas: watering\nhold: 223 | after: 999 | why: A totally different reason now | areas: seeds\n' > "$pr_dir/reworded.txt"
+: > "$pr_dir/log"
+eq "the same issue sets with all new wording still edits the comment in place" "Updated the round on #99: the same round, looked at again.|1|0" "$(pr_run "$pr_dir/reworded.txt")|$(grep -c '^api -X PATCH repos/{owner}/{repo}/issues/comments/555 -F body=@' "$pr_dir/log")|$(grep -c -- '-X POST' "$pr_dir/log")"
+printf 'unit: 215 | areas: watering\nhold: 223 | after: 999 | why: A totally different reason now | areas: seeds\n' > "$pr_dir/newissue.txt"
+: > "$pr_dir/log"
+eq "a different unit issue posts fresh even though the hold is unchanged" "1|0" "$(pr_run "$pr_dir/newissue.txt" > /dev/null; grep -c -- '-X POST' "$pr_dir/log")|$(grep -c -- '-X PATCH' "$pr_dir/log")"
+printf 'status: started\nunit: 214 | areas: watering\n' > "$pr_dir/started-match.txt"
+: > "$pr_dir/log"
+eq "a started round posts fresh even when its issues match the latest proposed round" "1|0" "$(pr_run --no-labels "$pr_dir/started-match.txt" > /dev/null; grep -c -- '-X POST' "$pr_dir/log")|$(grep -c -- '-X PATCH' "$pr_dir/log")"
 : > "$pr_dir/comments"
 
 printf 'status: proposed
