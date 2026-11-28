@@ -3745,6 +3745,8 @@ GH
 chmod +x "$bm_dir/bin/gh"
 eq "a batch whose members are all open goes on" "0" "$(. "$root/templates/scripts/ci/queue/lock.sh"; close_pr() { echo "closed $1"; }; PATH="$bm_dir/bin:$PATH"; batch_members_open 9 "$(printf '41\tbeds\n')"; echo $?)"
 eq "the batch checks its members just before it merges" "1" "$(grep -c 'wait_quiet_main batch; batch_members_open' "$root/templates/scripts/ci/queue/batch.sh")"
+eq "a batch closed before its merge says so on each member, so the drain can give the reason" "$(printf '#41 left for later: the batch was closed before it could be merged, because a pull request in it changed meanwhile; it is built into the next batch\n#42 left for later: the batch was closed before it could be merged, because a pull request in it changed meanwhile; it is built into the next batch')" "$(. "$root/templates/scripts/ci/queue/rules-batch.sh"; batch_closed_lines "$(printf '41\tbeds\n42\twater\n')")"
+eq "the batch gives those lines before it ends" "1" "$(grep -c 'batch_members_open "\$batch_pr" "\$carried" || { batch_closed_lines' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "the drain reads a pull request's labels and body with a separator that is not whitespace, so no labels never hides a hold line" "1 0" "$(grep -cF 'printf '"'"'\037'"'"')" read -r h_num h_labels h_body' "$root/templates/scripts/ci/queue/held.sh") $(grep -cF 'IFS="$tab" read -r h_num' "$root/templates/scripts/ci/queue/held.sh")"
 rm -f "$rl/ref"; ( cd "$rl/b" && git update-ref -d refs/remotes/origin/main )
 eq "a queue with nothing to anchor the lock on goes on with its own lock" "yes" "$(rl_c=$(rl_take b); case "$rl_c" in *"going on with this machine's lock alone"*"took the lock") echo yes ;; *) echo "no: $rl_c" ;; esac)"
@@ -9090,6 +9092,11 @@ eq "an issue only a held pull request only refers to holds nothing (Closes alone
 eq "an issue a pull request not held closes is not held-only, even when a held one names it" "" "$(held_only_issues "$(printf '201\tyes\t\t32\n202\tno\t32\n')")"
 eq "a held pull request that closes an issue makes it held-only" "31" "$(held_only_issues "$(printf '201\tyes\t31\n')")"
 eq "no pull requests, none held-only" "" "$(held_only_issues '')"
+rh_list="$(printf '301\037branch\037queue:hold\037\037\0373050,77\n302\037branch\037\037\037\03788\n')"
+eq "an issue only a held pull request refers to is read as waiting on that draft" "301" "$(refs_held_pr "$rh_list" 3050)"
+eq "a pull request not held that refers to an issue holds nothing" "" "$(refs_held_pr "$rh_list" 88)"
+eq "an issue no pull request refers to is not held" "" "$(refs_held_pr "$rh_list" 5)"
+eq "the plan holds a part-left issue with a held draft in the fixed words" "1" "$(grep -c 'Its draft is waiting for your read' "$root/scripts/drive/held-running-lib.sh")"
 eq "the held pull requests are named by number" "201" "$(held_pull_numbers "$hr_pulls")"
 eq "without_issues drops the named numbers" "32" "$(without_issues "$(printf '31\n32\n')" "31")"
 hr_guess=$(printf '41\tWater the roof beds on a timer\tsrc/water/timer.ts\n')

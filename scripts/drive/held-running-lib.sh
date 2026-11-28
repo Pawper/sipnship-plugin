@@ -60,3 +60,27 @@ plan_running() {
   pr_open=$(without_issues "$pr_all" "$(held_pull_numbers "$4")")
   running_round "$1" "$pr_inprog" "$pr_open" "$pr_all"
 }
+
+# refs_held_pr PR_LIST NUMBER: the number of an open pull request held for the
+# owner's read that only refers to the issue (Part of, Refs: the Closes line
+# alone holds an issue, #2269), or nothing. PR_LIST is the plan's pull request
+# list, one a line, fields separated by the unit separator (number, branch,
+# labels, hold line, closes, refs). An issue whose earlier draft waits for the
+# builder's read is not started again for the part built after it (#3102).
+
+refs_held_pr() {
+  rh_us=$(printf '\037')
+  printf '%s\n' "$1" | tr -d '\r' | while IFS="$rh_us" read -r rh_num rh_ref rh_labels rh_hold rh_closes rh_refs; do
+    [ -n "$rh_num" ] || continue
+    case ",$rh_refs," in *",$2,"*) ;; *) continue ;; esac
+    [ "$(held_by "$rh_labels" "$rh_hold")" = yes ] || continue
+    echo "$rh_num"; break
+  done
+}
+
+# held_draft_hold: for the issue the plan loop is on (num, title, left_say, pr_list, reasons): adds a hold line and returns 0 when it has a part left and its earlier draft is held for the builder's read (#3102).
+held_draft_hold() {
+  case "$left_say" in left*) ;; *) return 1 ;; esac
+  hd_pr=$(refs_held_pr "$pr_list" "$num"); [ -n "$hd_pr" ] || return 1
+  reasons=$(printf '%s\nhold\t%s\t%s\tIts draft is waiting for your read (#%s); no agent is started on it\n' "$reasons" "$num" "$title" "$hd_pr" | sed '/^$/d')
+}

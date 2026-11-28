@@ -262,3 +262,8 @@ batch_closed_say() {
     printf "The batch's checks did not finish in time. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n"
   fi
 }
+
+# batch_closed_lines MEMBERS: one fate line for each change a closed batch carried, so the drain names the real reason (#3093).
+batch_closed_lines() {
+  for bc_pr in $(printf '%s' "$1" | cut -f1); do batch_line "$bc_pr" "left for later" "the batch was closed before it could be merged, because a pull request in it changed meanwhile; it is built into the next batch"; done
+}
