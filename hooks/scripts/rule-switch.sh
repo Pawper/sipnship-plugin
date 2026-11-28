@@ -28,6 +28,8 @@ rule_off_note() {
   ro_s=$(refusal_log_dir) || return 0
   mkdir -p "$ro_s" 2>/dev/null || return 0
   ro_sess=$(json_field "${input:-}" session_id 2>/dev/null)
+  ro_agent=$(json_field "${input:-}" agent_id 2>/dev/null | tr -dc 'A-Za-z0-9_-')
+  [ -z "$ro_agent" ] || ro_sess=${ro_sess:-unknown}/$ro_agent
   ro_now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '%s\t%s\t%s\t%s\t%s\n' "$ro_now" "$(basename "$0" .sh)" "$1" "${ro_sess:-unknown}" "$ro_now-$$" >> "$ro_s/hooks-off.log" 2>/dev/null || true
 }

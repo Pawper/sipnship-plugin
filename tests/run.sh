@@ -9259,6 +9259,12 @@ printf '%s' "$hn_rm" | CLAUDE_PROJECT_DIR=$hn_lg node "$root/hooks/node/run.js" 
 printf '%s' "$hn_rm" | CLAUDE_PROJECT_DIR=$hn_lg node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1
 eq "a refusal is noted with the hook's name and the session, and the second settles the first as retried" "block-delete maya-session 2 1" "$(awk -F'\t' '{print $2, $3}' "$hn_lg/.scratch/hooks.log" | sort -u | tr -d '\n') $(wc -l < "$hn_lg/.scratch/hooks.log" | tr -d ' ') $(awk -F'\t' '$5 == "retried"' "$hn_lg/.scratch/hooks-resolved.log" | wc -l | tr -d ' ')"
 eq "the pending list holds the one still open" "1" "$(wc -l < "$hn_lg/.scratch/hooks/pending" | tr -d ' ')"
+# Inside an agent a session started, the refusal is logged under SESSION/AGENT, in Node and in shell (spec 013, "An agent's mark").
+hn_ag="$hn_base/agentlog"; mkdir -p "$hn_ag/.git"
+hn_rma='{"session_id":"maya-session","agent_id":"a7f3-b2","cwd":".","tool_input":{"command":"rm -rf beds","description":"Clear the beds"}}'
+printf '%s' "$hn_rma" | CLAUDE_PROJECT_DIR=$hn_ag node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1
+printf '%s' "$hn_rma" | CLAUDE_PROJECT_DIR=$hn_ag sh "$root/hooks/scripts/block-delete.sh" >/dev/null 2>&1
+eq "an agent's refusal is logged under its own id, by Node and by shell" "maya-session/a7f3-b2 maya-session/a7f3-b2" "$(awk -F'\t' '{print $3}' "$hn_ag/.scratch/hooks.log" | tr '\n' ' ' | sed 's/ $//')"
 eq "each of the nine checks leaves a start and an end line, with the same fields as the shell wrapper" "36 18 18 6" "$(wc -l < "$hn_lg/.scratch/hooks/timing.log" | tr -d ' ') $(grep -c '^start	' "$hn_lg/.scratch/hooks/timing.log") $(grep -c '^end	' "$hn_lg/.scratch/hooks/timing.log" | tr -d ' ') $(grep '^end	' "$hn_lg/.scratch/hooks/timing.log" | head -n 1 | awk -F'\t' '{print NF}')"
 eq "HOOK_LOG=0 writes nothing" "" "$(hn_q="$hn_base/quiet"; mkdir -p "$hn_q/.git"; printf '%s' "$hn_rm" | HOOK_LOG=0 CLAUDE_PROJECT_DIR=$hn_q node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1; ls -A "$hn_q" | grep -v '^.git$')"
 # A rule switched off lets its call through and notes it, as in shell.

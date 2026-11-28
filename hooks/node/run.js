@@ -30,7 +30,9 @@ function main(argv) {
   if (event !== 'pre-bash') return 0;
   const input = readInput();
   const cmd = shellValue(jsonField(input, 'command'));
-  const session = shellValue(jsonField(input, 'session_id'));
+  // Inside an agent a session started, its refusals are its own: SESSION/AGENT (spec 013, "An agent's mark").
+  const agent = shellValue(jsonField(input, 'agent_id')).replace(/[^A-Za-z0-9_-]/g, '');
+  const session = shellValue(jsonField(input, 'session_id')) + (agent ? '/' + agent : '');
   const root = process.env.CLAUDE_PROJECT_DIR || shellValue(jsonField(input, 'cwd'));
   const dir = timingDir();
   const refusals = [];

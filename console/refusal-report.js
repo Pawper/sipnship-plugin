@@ -63,7 +63,7 @@ function reportsFrom(hooksText, resolvedText, { repoId, now = Date.now(), issues
     if (now - Date.parse(start.at) > KEEP_MS || Number.isNaN(Date.parse(start.at))) continue;
     const r = { id, rule: hook, at: start.at, outcome, after: int(f[5], 7 * 24 * 3600) ?? Math.max(0, Math.round((Date.parse(f[0]) - Date.parse(start.at)) / 1000) || 0), calls: Math.min(int(f[6], 99) ?? 0, 5) };
     if (outcome === 'workaround' && VIAS.includes(f[7])) r.via = f[7];
-    const issues = (issuesBySession[sess] || []).filter((n) => Number.isInteger(n) && n > 0 && n <= 9999999).slice(0, 20);
+    const issues = (issuesBySession[sess] || issuesBySession[sess.split('/')[0]] || []).filter((n) => Number.isInteger(n) && n > 0 && n <= 9999999).slice(0, 20);
     if (issues.length) r.issues = issues;
     r.session = sessionKey(sess, repoId);
     out.push(r);
@@ -107,7 +107,11 @@ function moveCursors(root, sent) {
 function issuesOf(root, wanted) {
   try {
     const out = {};
-    for (const s of require('./sessions').readSessions({ root }) || []) if (wanted.has(s.session) && s.issues) out[s.session] = s.issues;
+    for (const s of require('./sessions').readSessions({ root }) || []) {
+      // an agent a session started is logged as SESSION/AGENT; a session as its own id
+      const key = s.parent ? `${s.parent}/${String(s.session).replace(/^agent-/, '')}` : s.session;
+      if (wanted.has(key) && s.issues) out[key] = s.issues;
+    }
     return out;
   } catch { return {}; }
 }

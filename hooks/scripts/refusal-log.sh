@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sourced by each refusing hook. When the hook exits 2 (a refusal), one
 # line goes to .scratch/hooks.log in the project: the time, the hook's
-# name and the session's id, nothing of the command. The refusal also
+# name and the session's id (SESSION/AGENT inside an agent), nothing of the command. The refusal also
 # waits in .scratch/hooks/pending until a later action settles it (see
 # watch-resolution.sh); the same hook refusing again in the same session
 # settles the earlier one as "retried". The owner console reads both logs.
@@ -25,6 +25,9 @@ refusal_log() {
   rl_hook=$(basename "$0" .sh)
   rl_sess=$(json_field "${input:-}" session_id 2>/dev/null)
   rl_sess=${rl_sess:-unknown}
+  # inside an agent a session started, its refusals are its own: SESSION/AGENT (spec 013, "An agent's mark")
+  rl_agent=$(json_field "${input:-}" agent_id 2>/dev/null | tr -dc 'A-Za-z0-9_-')
+  [ -z "$rl_agent" ] || rl_sess=$rl_sess/$rl_agent
   # one id per refusal: two in the same second are still two
   rl_id="$rl_now-$$"
   printf '%s\t%s\t%s\t%s\n' "$rl_now" "$rl_hook" "$rl_sess" "$rl_id" >> "$rl_s/hooks.log" 2>/dev/null || return 0
