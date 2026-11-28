@@ -1,7 +1,8 @@
 #!/bin/sh
 # Open the red-main issue, or add a red run of main to the open one, whatever
-# job was red: a failed test, a run red with no failed job, a run that did
-# not finish. The comment says which kind it was (gate-lib.sh: red_kind).
+# job was red: a failed test, a checkout/setup step that failed before any
+# test ran, a run red with no failed job, a run that did not finish. The
+# comment says which kind it was (gate-lib.sh: red_kind).
 #   sh scripts/ci/report-red.sh result GATE FULL TESTS RUN_ID SHA
 #       the run's own jobs' results: report it when it was red
 #   sh scripts/ci/report-red.sh early
@@ -25,6 +26,18 @@ red_tests() {
   for rt_job in $(gh api "repos/$repo/actions/runs/$1/jobs" --paginate --jq '.jobs[] | select(.conclusion == "failure") | .id' 2>/dev/null | tr -d '\r'); do
     gh api "repos/$repo/check-runs/$rt_job/annotations" --jq '.[].message' 2>/dev/null | tr -d '\r' | sed -n 's/^FAIL  //p'
   done | sort -u | head -n 5
+}
+
+# checkout_lines RUN_ID: "job<TAB>conclusion<TAB>first-failed-step-name" for
+# each job of the run named "gate", "full" or a "tests (...)" matrix part:
+# the jobs red_kind reads. checkout_failed_kind reads this to say whether
+# every one of them that failed, failed at its checkout step before any
+# step of its own ran (#3121: a DNS lookup failure during actions/checkout's
+# fetch read as "a test failed" when no test ever ran).
+checkout_lines() {
+  gh api "repos/$repo/actions/runs/$1/jobs" --paginate --jq \
+    '.jobs[] | select(.name == "gate" or .name == "full" or (.name | startswith("tests"))) | [.name, (.conclusion // ""), ([.steps[]? | select(.conclusion == "failure") | .name][0] // "")] | @tsv' \
+    2>/dev/null | tr -d '\r'
 }
 
 # already_passed SHA: "yes" when SHA already has a separate, completed run
@@ -82,8 +95,11 @@ run_again() {
 
 case "$1" in
   result)
-    kind=$(red_kind "$2" "$3" "$4")
-    [ -n "$kind" ] || { echo "Run $5 was not red."; exit 0; }
+    pre_kind=$(red_kind "$2" "$3" "$4")
+    [ -n "$pre_kind" ] || { echo "Run $5 was not red."; exit 0; }
+    checkout=no
+    [ "$pre_kind" != test ] || checkout=$(checkout_failed_kind "$(checkout_lines "$5")")
+    kind=$(red_kind "$2" "$3" "$4" "$checkout")
     say "$kind" "$5" "$6" no ;;
   early)
     count=$(sh "$here/gate.sh" early-red-count)

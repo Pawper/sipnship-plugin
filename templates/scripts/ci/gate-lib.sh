@@ -88,16 +88,40 @@ gate_early_red_run() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F '\t' 'NF >= 5 && $2 == "failure" && $4 == "no" { print $5; exit }'
 }
 
-# red_kind GATE FULL TESTS: what kind of red a main run was, from the results
-# of its jobs (success, failure, cancelled, skipped, or empty for a job that
-# was never created): "test" when a test job failed, "nostart" when the run
-# is red and no test job failed (GitHub did not start them, or the gate
-# itself failed), "unfinished" when a job was cancelled and none failed;
-# nothing when the run is not red.
+# red_kind GATE FULL TESTS [CHECKOUT]: what kind of red a main run was, from
+# the results of its jobs (success, failure, cancelled, skipped, or empty
+# for a job that was never created): "checkout" when a test job failed and
+# CHECKOUT (checkout_failed_kind's answer) is "yes" (every job that failed
+# failed at its checkout/setup step, before any test of its own ran: a
+# network or runner problem, not a test), "test" when a test job failed and
+# CHECKOUT is not "yes", "nostart" when the run is red and no test job
+# failed (GitHub did not start them, or the gate itself failed), "unfinished"
+# when a job was cancelled and none failed; nothing when the run is not red.
 red_kind() {
-  case "$2$3" in *failure*) echo test; return ;; esac
+  case "$2$3" in *failure*)
+    if [ "${4:-no}" = yes ]; then echo checkout; else echo test; fi
+    return ;;
+  esac
   case "$1" in failure) echo nostart; return ;; esac
   case "$1$2$3" in *cancelled*) echo unfinished ;; esac
+}
+
+# checkout_failed_kind LINES: "yes" when every failed job named in LINES
+# failed at its checkout/setup step and none of its own command steps ever
+# ran, "no" when any failed job's own step failed (a real test or build
+# problem) or LINES names no failed job. LINES is "job<TAB>conclusion<TAB>
+# first-failed-step-name" per job, one line per job of the run (report-red.sh
+# fetches it from the run's own jobs; this reads only what it is given, so a
+# checkout that failed on the runner's network is told apart from a test
+# that failed in the job's own step, as #3121 asked).
+checkout_failed_kind() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F '\t' '
+    NF < 3 { next }
+    $2 == "failure" {
+      any = 1
+      if (tolower($3) !~ /checkout/) bad = 1
+    }
+    END { print (any && !bad) ? "yes" : "no" }'
 }
 
 # rerun_note SHA: the line left on the red-main issue when the check is
@@ -123,6 +147,7 @@ red_words() {
     test) echo "a test failed" ;;
     nostart) echo "the check could not start its jobs" ;;
     unfinished) echo "the check did not finish" ;;
+    checkout) echo "the checkout step failed, not a test" ;;
     *) echo "the check was red" ;;
   esac
 }

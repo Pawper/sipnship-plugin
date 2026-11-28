@@ -533,6 +533,23 @@ chmod +x "$rr2_stub/bin/gh"
 rr2_out=$(AP_DIR="$rr2_stub" PATH="$rr2_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success failure success 9 deadbeef 2>&1)
 eq "a red run is not reported when the same commit already has a passing full check" "yes 0" "$(printf '%s' "$rr2_out" | grep -q 'already has a passing full check' && echo yes || echo no) $(grep -c 'issue create\|issues?labels=ci-red' "$rr2_stub/calls")"
 rm -rf "$rr2_stub"
+# #3121: end to end, a test job whose own jobs show its checkout step (and
+# only its checkout step) failed is reported as a checkout problem, not read
+# as "a test failed" when no test ever ran.
+rr3_stub=$(mktemp -d); mkdir -p "$rr3_stub/bin"
+cat > "$rr3_stub/bin/gh" <<'RR3GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/calls"
+case "$*" in
+  *"runs/11/jobs"*) printf 'tests (shell-2)\tfailure\tCheckout\n' ;;
+  *) exit 0 ;;
+esac
+RR3GH
+chmod +x "$rr3_stub/bin/gh"
+: > "$rr3_stub/calls"
+AP_DIR="$rr3_stub" PATH="$rr3_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success skipped failure 11 cafefeed >/dev/null 2>&1
+eq "the red-main issue is told the checkout step failed, not a test, when a test job's own jobs show nothing but its checkout failed" "yes" "$(grep -q 'the checkout step failed, not a test' "$rr3_stub/calls" && echo yes)"
+rm -rf "$rr3_stub"
 
 eq "the words a green pull request on its rule checks is told" "Its rule checks passed; it lands with the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
@@ -6019,6 +6036,17 @@ eq "a failed full job is a red test" "test" "$(red_kind success failure success)
 eq "a run red with no failed job could not start its jobs" "nostart" "$(red_kind failure '' '')"
 eq "a gate green but nothing started, with a failed gate, is nostart" "nostart" "$(red_kind failure skipped skipped)"
 eq "a cancelled job and no failure did not finish" "unfinished" "$(red_kind success '' cancelled)"
+# #3121: a test job's checkout step can fail (a DNS lookup, say) before any
+# test of its own ever ran; red_kind reads that apart from a real test
+# failure when told the checkout itself was the one that failed.
+eq "a test job whose own checkout step failed is a checkout problem, not a test" "checkout" "$(red_kind success success failure yes)"
+eq "a test job's own step failed, not its checkout: still a test" "test" "$(red_kind success success failure no)"
+eq "with no word on the checkout step, a failed test job reads as before" "test" "$(red_kind success success failure)"
+eq "every failed job failed at its own checkout step: a checkout problem" "yes" "$(checkout_failed_kind "$(printf 'tests (shell-2)\tfailure\tCheckout\n')")"
+eq "a failed job's own step failed, named after its checkout: not every letter of the word counts as checkout alone, the step itself must be it" "no" "$(checkout_failed_kind "$(printf 'tests (shell-2)\tfailure\tRun the shell-2 part\n')")"
+eq "one job failed at checkout, another failed at its own step: a real test failed, so not a pure checkout problem" "no" "$(checkout_failed_kind "$(printf 'tests (shell-1)\tfailure\tCheckout\ntests (shell-2)\tfailure\tRun the shell-2 part\n')")"
+eq "no failed job at all: not a checkout problem" "no" "$(checkout_failed_kind "$(printf 'tests (shell-1)\tsuccess\t\n')")"
+eq "the checkout kind reads plainly, naming it is not a test" "the checkout step failed, not a test" "$(red_words checkout)"
 rd_said="Main's check on abc1234def was red: the check could not start its jobs. Run: x.
 Started the check again for abc1234, once; it is not started again for this commit."
 eq "a nostart run not yet started again may be" "yes" "$(rerun_due nostart abc1234def 'Main check was red.')"
