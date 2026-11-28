@@ -3150,11 +3150,22 @@ eq "serial.sh computes whether its own run must prove its parts, fresh, and chec
 eq "the plugin's and the project's copies of serial.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/serial.sh" "$root/../scripts/ci/queue/serial.sh" && echo same || echo differ)"
 eq "the plugin's and the project's copies of choose.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/choose.sh" "$root/../scripts/ci/queue/choose.sh" && echo same || echo differ)"
 eq "the plugin's and the project's copies of batch.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/batch.sh" "$root/../scripts/ci/queue/batch.sh" && echo same || echo differ)"
+eq "the plugin's and the project's copies of state.sh agree" "same" "$(cmp -s "$root/templates/scripts/ci/queue/state.sh" "$root/../scripts/ci/queue/state.sh" && echo same || echo differ)"
 # #2915: main's classes for the rerun decision leave a release's own quiet
 # files out, and the update step is throttled to one in flight at a time,
 # recording what it started.
 eq "serial.sh's main_classes leaves a release's own quiet files out, and the update step is throttled to one at a time" "1 1 1" \
   "$(grep -c 'main_classes=\$(classify_paths "\$(diff_names_quiet_filter' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ib=\$(update_inflight_block "\$pr")' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'update_inflight_record "\$pr" "\$head"' "$root/templates/scripts/ci/queue/serial.sh")"
+# #3144: release_quiet_paths named only two of the four files
+# plugin/scripts/release/bump.sh actually writes on every release (the
+# version bump also touches .claude-plugin/plugin.json and README's version
+# badge). Left out, those two still classified as "plugin" having moved,
+# so any other green, clean pull request that happened to touch the plugin
+# itself was sent down needs_rerun's "yes" path for a release that had, in
+# truth, not moved anything of its own -- and the bug above found it there.
+. "$root/templates/scripts/ci/queue/choose.sh"
+eq "a plugin release's own quiet files now cover everything the version bump touches, so main reads as having moved nothing of its own" "" \
+  "$(classify_paths "$(diff_names_quiet_filter "$(printf 'plugin/package.json\nplugin/templates/KNOWN.txt\nplugin/.claude-plugin/plugin.json\nplugin/README.md')")" "$(cat "$root/templates/scripts/ci/classes.txt")")"
 # #2937: a batch member that moves which machines a build asks for is
 # refused, not grouped with the rest, only when it would otherwise be
 # grouped (more than one member), so a label none of your runners
@@ -3406,6 +3417,16 @@ mw2_dir="$ap_dir/mw2"; mkdir -p "$mw2_dir"
 eq "the first look finds nothing, dispatches once and trusts it: pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
 eq "the second look still finds nothing, on the run list either: none, not waited on again" "none" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
 eq "the second look dispatches no further run" "1" "$(grep -c 'dispatches -f ref=main' "$ap_dir/gh.log")"
+# #3144: that "none" used to come from an awk pipeline's exit code handed
+# straight to a bare assignment (mw_busy=$(... && echo yes)); under set -e,
+# the same set merge-queue.sh itself runs under, nothing busy made that
+# pipeline exit 1 and ended the whole run right there, before main_wait_state
+# ever returned a word -- never as the "#N ..." line the pull request
+# waiting on this call was owed. A drain behind a release landed minutes
+# earlier hit this every time: main's own check had already finished, so a
+# later look always found nothing busy.
+mw3_dir="$ap_dir/mw3"; mkdir -p "$mw3_dir"; : > "$mw3_dir/mainwait-xyz999"
+eq "a 'none' read, under the set -e the real queue runs under, still returns a word instead of ending the run silently" "none" "$(set -e; . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw3_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state xyz999)"
 printf 'refusing to allow an integration to create or update workflow without workflows permission\n' > "$ap_dir/err"
 eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
 eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"

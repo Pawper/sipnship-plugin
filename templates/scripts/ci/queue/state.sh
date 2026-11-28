@@ -251,7 +251,9 @@ main_wait_state() {
   mw_r=$(pr_rollup "$1")
   case "$mw_r" in green|red) echo "$mw_r"; return 0 ;; esac
   mw_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$1&per_page=10" --jq '.workflow_runs[] | [(.id | tostring), .status] | @tsv' 2>/dev/null | tr -d '\r')
-  mw_busy=$(printf '%s\n' "$mw_rows" | awk -F'\t' '$2 != "" && $2 != "completed" { f = 1 } END { exit !f }' && echo yes)
+  # Not "$(... && echo yes)": under set -e, nothing busy died silently (#3144).
+  mw_busy=no
+  printf '%s\n' "$mw_rows" | awk -F'\t' '$2 != "" && $2 != "completed" { f = 1 } END { exit !f }' && mw_busy=yes
   if [ "$mw_r" = pending ] || [ "$mw_busy" = yes ]; then echo pending; return 0; fi
   mw_mark=""; [ -z "${flaky_dir:-}" ] || mw_mark="$flaky_dir/mainwait-$1"
   if [ -n "$mw_mark" ]; then [ ! -f "$mw_mark" ] || { echo none; return 0; }; mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$mw_mark" 2>/dev/null || true; fi
