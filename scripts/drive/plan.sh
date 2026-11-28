@@ -51,7 +51,7 @@ fi
 . "$here/priority-lib.sh"
 . "$here/held-round-lib.sh"
 . "$here/ask-gate-lib.sh"
-. "$here/../../templates/scripts/ci/ask-lib.sh"  # held_ask for the stale issues' asks, from the plugin's own copy
+. "$here/../../templates/scripts/ci/ask-lib.sh"; . "$here/../../templates/scripts/ci/held-ask-lib.sh"  # held_ask for the stale issues' asks, from the plugin's own copy
 . "$here/plan-holds-lib.sh"
 . "$here/stale-lib.sh"; . "$here/held-running-lib.sh"
 . "$here/release-lib.sh"

@@ -2159,7 +2159,7 @@ EOF
 
 section 'the queue leaves no issue In progress behind'
 . "$root/templates/scripts/ci/queue/settle.sh"
-. "$root/templates/scripts/ci/ask-lib.sh"
+. "$root/templates/scripts/ci/ask-lib.sh"; . "$root/templates/scripts/ci/held-ask-lib.sh"
 st=$(mktemp -d); mkdir -p "$st/bin" "$st/q"
 cat > "$st/bin/gh" <<'GH'
 #!/bin/sh
@@ -6817,7 +6817,7 @@ eq "a ready issue is never touched" "0" "$(stale_lines "$sl_facts" "$sl_pulls" '
 eq "a commit on a branch named for the issue in the last two hours keeps it running" "0" "$(stale_lines "$sl_facts" "$sl_pulls" "$(printf '%s\tissue-796\n' "$(( sl_now - 600 ))")" "$sl_now" 2 | grep -c '	796	')"
 eq "the plan says so on a stale line, in plain words" "stale: #796 \"Seed packets list their sowing month\" was In progress with no open pull request and nothing touched in 2 hours, so nobody is on it; it is back to Ready." "$(stale_say "$(stale_lines "$sl_facts" "$sl_pulls" '' "$sl_now" 2)" 2 | sed -n 1p)"
 eq "the held one's line names the pull request" "stale: #1106 \"Review drawer\" was In progress, but its pull request #1201 is held for you; it is moved to Waiting on you, with the question on it." "$(stale_say "$(stale_lines "$sl_facts" "$sl_pulls" '' "$sl_now" 2)" 2 | grep 1106)"
-. "$root/templates/scripts/ci/ask-lib.sh"
+. "$root/templates/scripts/ci/ask-lib.sh"; . "$root/templates/scripts/ci/held-ask-lib.sh"
 sl_url=https://github.com/maya/rooftop-garden/pull/1201
 eq "the hold's ask passes the same check an agent's ask does" "one" "$(stale_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" | ask_check)"
 eq "it names what is held by its title, as a link, then asks to approve it or ask for changes" "1 Should this change go into your project?|1. Approve it|2. Ask for changes" "$(stale_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" | grep -c "\[Frost alerts for the rooftop beds\]($sl_url)") $(stale_ask 1201 'x' "$sl_url" | awk '/\?$/ { printf "%s", $0 } /^[0-9]\. / { s = $0; sub(/:.*/, "", s); printf "|%s", s }')"
@@ -7895,7 +7895,7 @@ eq "pull requests still cancel their own older run; nothing else does" "2" "$(gr
 eq "the plugin's own copies of the rescue and the wait for a quiet main match the project's" "same same" "$(cmp -s "$root/templates/scripts/ci/queue/rescue.sh" "$root/../scripts/ci/queue/rescue.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/queue/quiet-main.sh" "$root/../scripts/ci/queue/quiet-main.sh" && echo same || echo differ)"
 
 section 'an ask with choices recommends one'
-. "$root/templates/scripts/ci/ask-lib.sh"
+. "$root/templates/scripts/ci/ask-lib.sh"; . "$root/templates/scripts/ci/held-ask-lib.sh"
 . "$root/hooks/scripts/ask-hook-lib.sh"
 # The shared cases: the dashboard's reader is tested against the same list.
 ak_fx="$fx/ask"

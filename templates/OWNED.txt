@@ -144,6 +144,7 @@ scripts/ci/workflow-breaks.sh
 scripts/ci/drain-late.sh
 scripts/ci/machine-upkeep.sh
 scripts/ci/ask-lib.sh
+scripts/ci/held-ask-lib.sh
 scripts/ci/ask-audit.sh
 scripts/ci/waiting-hold-lib.sh
 scripts/ci/waiting-hold-audit.sh

@@ -260,6 +260,8 @@ scripts/ci/ask-lib.sh b97654b6847fba5407bff46cd01e78dc5c88d1fa
 scripts/ci/ask-lib.sh cb7ed0b525627e28e7323f3c5576e7d75a365e37
 scripts/ci/ask-lib.sh d2e864980e4018dd43d7e45860fd347fe1155787
 scripts/ci/ask-lib.sh d590ebe16e130f0cd4ee7c6b813f2b88692b8a0b
+scripts/ci/ask-lib.sh ec8df8edffa9ef1a0ba845b0902bcd7c61153f9b
+scripts/ci/ask-lib.sh fecd990390a6259080a6460f6184c94148214353
 scripts/ci/batch-lib.sh 04e0a0b65fbbabe00cefd734a79aabb45fb70934
 scripts/ci/batch-lib.sh 07c23e7392dfc8e304db89557f5c513d4ff6f7e8
 scripts/ci/batch-lib.sh 0dc6f8c947f76bb048097736bf7a0f4b6a975cf9
@@ -417,6 +419,7 @@ scripts/ci/gate.sh c97afddc31be599f035ede1d894576b016db21b1
 scripts/ci/gate.sh d923fb458576efe7c408d00513c65bc60cc9fcb4
 scripts/ci/git-bounded-lib.sh 7842085d0a1525942aa966716f2bd3c70dc6a752
 scripts/ci/green-stuck-audit.sh 6427b7414c4cae961425750d1e7e5183bfce99f2
+scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
 scripts/ci/held-change-audit.sh 80fb88b11a45844c26b7b4de74e839e3ebc9d7cf
 scripts/ci/hotspots-check.sh 22aa834cdfc90ad8525c5145629e3340dca547b9
 scripts/ci/hotspots-check.sh 2929ddea85c0eec715a6dabf3fbfc4baa5c06a4e
@@ -880,7 +883,9 @@ scripts/ci/queue/settle.sh 33ecbb788ee0276d58d9d3fe69a391e5c577c368
 scripts/ci/queue/settle.sh 4e61a1d498da3a3df9a780fe6e310e2708446052
 scripts/ci/queue/settle.sh 5e6a6e691682e7ddeb7bdd436358afb395ec7b57
 scripts/ci/queue/settle.sh 665b66a0b991dc443e9dce71f52eef8fc385e794
+scripts/ci/queue/settle.sh d50fa9d5e9be55012368526ba1e8335584800397
 scripts/ci/queue/settle.sh e350e294550e28947fc42beef4a97e947dbc9474
+scripts/ci/queue/settle.sh fb8605457f1b78e02964b71a34f1b426f781b6fe
 scripts/ci/queue/state.sh 17a0e8984f42a42fe2d36a0b402f6fe21882ab74
 scripts/ci/queue/state.sh 3194df9a148099b08507dc436d2e0d79779ba4c5
 scripts/ci/queue/state.sh 3d0018cf070564db8112e90bb1d487a8eaa33d25

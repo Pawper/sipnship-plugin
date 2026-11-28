@@ -84,7 +84,7 @@ settle_closes() {
 # (reads_held is the drive's), so a held design with no stated reason keeps
 # held_ask's plain fallback sentence.
 settle_ask() {
-  command -v held_ask >/dev/null 2>&1 || . "${here:-scripts/ci}/ask-lib.sh"
+  command -v held_ask >/dev/null 2>&1 || { . "${here:-scripts/ci}/ask-lib.sh"; . "${here:-scripts/ci}/held-ask-lib.sh"; }
   sa_row=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '[.title, .html_url] | @tsv' 2>/dev/null | tr -d '\r')
   [ -n "$sa_row" ] || return 1
   sa_cmts=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null)
@@ -93,7 +93,7 @@ settle_ask() {
 
 # settle_asked ISSUE PR: yes when the issue already carries the ask about PR.
 settle_asked() {
-  command -v held_ask_mark >/dev/null 2>&1 || . "${here:-scripts/ci}/ask-lib.sh"
+  command -v held_ask_mark >/dev/null 2>&1 || . "${here:-scripts/ci}/held-ask-lib.sh"
   if gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF "$(held_ask_mark "$2")"; then echo yes; else echo no; fi
 }
 
