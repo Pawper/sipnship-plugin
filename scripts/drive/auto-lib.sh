@@ -45,7 +45,13 @@ auto_line() {
 # The one REST call that reads it: the open issue labeled drive, its number,
 # its labels and its comment count, in the shape auto_drive_state reads
 # (the count, a third field, tells approval.sh which pages are newest).
-AUTO_DRIVE_QUERY='repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1'
+# Oldest first (#3128): if two issues ever carry the drive label at once -- a
+# few minutes' overlap in a rollover, or an accidental extra -- the older is
+# the one the service itself keeps (one drive issue at a time,
+# ./drive-issue.ts's olderDriveIssue), and every script reading the drive
+# issue reads the same one it does, never whichever happened to be labeled
+# last.
+AUTO_DRIVE_QUERY='repos/{owner}/{repo}/issues?labels=drive&state=open&sort=created&direction=asc&per_page=1'
 AUTO_DRIVE_JQ='.[0] // empty | [(.number | tostring), ([.labels[].name] | join(",")), (.comments | tostring)] | @tsv'
 
 # standing_issue LABELS
