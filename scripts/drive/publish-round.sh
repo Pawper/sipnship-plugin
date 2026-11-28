@@ -85,9 +85,12 @@ err=$(printf '%s\n' "$round" | sed -n 's/^error\t//p' | head -n 1)
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 
 # The drive issue, and the units of the round now running, so new work in their areas goes to them.
+# Oldest first (#3128): the service itself keeps whichever of two drive-labeled issues is older when it ever
+# finds two at once (one drive issue at a time, ./drive-issue.ts's olderDriveIssue), so this reads the same
+# one it does rather than whichever happened to be labeled last.
 count=""
 if [ -z "$issue" ]; then
-  found=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.comments | tostring)] | @tsv' 2>/dev/null | tr -d '\r' | head -n 1)
+  found=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&sort=created&direction=asc&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.comments | tostring)] | @tsv' 2>/dev/null | tr -d '\r' | head -n 1)
   issue=$(printf '%s' "$found" | cut -f1); count=$(printf '%s' "$found" | cut -f2)
 fi
 # The drive rolls over itself before GitHub's 2,500-comment cap, rather than wait to be caught by it

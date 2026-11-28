@@ -6507,6 +6507,9 @@ eq "a dry run says which issues it would set In progress, never one with a pull 
 : > "$pr_dir/log"
 pr_out=$(pr_run "$pr_started")
 eq "publishing finds the drive issue and posts the comment there" "1" "$(grep -c '^api -X POST repos/{owner}/{repo}/issues/99/comments -F body=@' "$pr_dir/log")"
+# #3128: the same oldest-first read as auto-lib.sh's AUTO_DRIVE_QUERY, so a script never finds a
+# newer accidental extra instead of the one the service itself keeps.
+eq "the drive issue lookup here reads oldest first too" "1" "$(grep -c 'issues?labels=drive&state=open&sort=created&direction=asc&per_page=1' "$root/scripts/drive/publish-round.sh")"
 eq "the posted comment is the round's marker" "1" "$(grep -c '<!-- sipnship-proposal {"status":"started"' "$pr_dir/comment")"
 eq "a started round sets each unit's issues In progress, replacing the old state" "api -X DELETE repos/{owner}/{repo}/issues/214/labels/state%3Aready
 api -X POST repos/{owner}/{repo}/issues/214/labels -f labels[]=state:in-progress
@@ -6623,6 +6626,10 @@ eq "a label that only starts the same is not it" "off 99" "$(auto_drive_state "$
 eq "no drive issue is none" "none" "$(auto_drive_state "")"
 eq "the plan says what on means" "auto drive: on (issue 99); approval is standing, so pursue the proposal once the current round has landed" "$(auto_line 'on 99')"
 eq "the plan says what off means" "auto drive: off (issue 99); post the proposal on the drive issue and wait for a reply" "$(auto_line 'off 99')"
+# #3128: if two issues ever carry the drive label at once, the service itself keeps the older
+# (one drive issue at a time); this reads the same one it does, oldest first, never whichever
+# happened to be labeled last.
+eq "the drive issue is read oldest first, so a script never picks a newer accidental extra over the one the service keeps" "1 1" "$(printf '%s' "$AUTO_DRIVE_QUERY" | grep -c 'sort=created') $(printf '%s' "$AUTO_DRIVE_QUERY" | grep -c 'direction=asc')"
 ad_dir=$(mktemp -d)
 mkdir -p "$ad_dir/bin"
 # The fake gh: the drive issue (#99) with the labels AD_LABELS names, one
