@@ -110,9 +110,11 @@ stale_say() {
     { printf "stale: #%s \"%s\" was In progress with no open pull request and nothing touched in %s hours, so nobody is on it; it is back to Ready.\n", $2, $5, h }'
 }
 
-# stale_ask PULL TITLE URL: the comment that goes on the issue a pull request
-# held for the owner closes: held_ask, from the project's ask-lib.sh, which
-# names what is held as a link and offers Approve it or Ask for changes.
+# stale_ask PULL TITLE URL [CATEGORY]: the comment that goes on the issue a
+# pull request held for the owner closes: held_ask, from the project's
+# ask-lib.sh, which names what is held as a link and offers Approve it or
+# Ask for changes. CATEGORY, passed through to held_ask, is which of the
+# three the hold is, when stale_apply could tell.
 stale_ask() { held_ask "$@"; }
 
 # stale_labels_json LABELS NEW_SLUG: the labels of an issue, one per line, with
@@ -133,7 +135,9 @@ stale_labels_json() {
 # stale_apply STALE FACTS: set each stale issue right over REST. A waiting one
 # gets the ask first, then the label; one that already carries the ask about
 # that pull request is left as it is, so the same ask is never posted twice.
-# Prints a line for any it could not set.
+# The ask's first sentence names which of the three it is held for, when
+# that is known (stale_ask's CATEGORY, below). Prints a line for any it
+# could not set.
 stale_apply() {
   sa_tab=$(printf '\037')
   printf '%s\n' "$1" | tr '\t' '\037' | while IFS="$sa_tab" read -r sa_k sa_num sa_kind sa_pr sa_title; do
@@ -141,12 +145,22 @@ stale_apply() {
     sa_labels=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v n="$sa_num" '$1 == "issue" && $2 == n { print $4; exit }' | tr ',' '\n')
     sa_slug=ready; [ "$sa_kind" = waiting ] && sa_slug=waiting-on-owner
     if [ "$sa_kind" = waiting ]; then
-      if gh api "repos/{owner}/{repo}/issues/$sa_num/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF "$(held_ask_mark "$sa_pr")"; then
+      sa_cmts=$(gh api "repos/{owner}/{repo}/issues/$sa_num/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null)
+      if printf '%s' "$sa_cmts" | grep -qF "$(held_ask_mark "$sa_pr")"; then
         echo "stale: #$sa_num already carries the question about #$sa_pr; it is left as it is."; continue
       fi
       sa_pull=$(gh api "repos/{owner}/{repo}/pulls/$sa_pr" --jq '[.title, .html_url] | @tsv' 2>/dev/null | tr -d '\r')
       [ -n "$sa_pull" ] || { echo "stale: could not read pull request #$sa_pr; #$sa_num is left In progress."; continue; }
-      gh api -X POST "repos/{owner}/{repo}/issues/$sa_num/comments" -f body="$(stale_ask "$sa_pr" "$(printf '%s' "$sa_pull" | cut -f1)" "$(printf '%s' "$sa_pull" | cut -f2)")" >/dev/null 2>&1 \
+      # Which of the three it is held for (specs/022-asks): a new or amended design
+      # (reads_held, from the pull request's own title), else a stated reason comment
+      # (held_reason_category); empty keeps held_ask's plain fallback sentence.
+      sa_cat=""
+      if command -v reads_held >/dev/null 2>&1 && [ "$(reads_held "$(printf '%s' "$sa_pull" | cut -f1)" '')" = yes ]; then
+        sa_cat=design
+      elif command -v held_reason_category >/dev/null 2>&1; then
+        sa_cat=$(printf '%s\n' "$sa_cmts" | held_reason_category)
+      fi
+      gh api -X POST "repos/{owner}/{repo}/issues/$sa_num/comments" -f body="$(stale_ask "$sa_pr" "$(printf '%s' "$sa_pull" | cut -f1)" "$(printf '%s' "$sa_pull" | cut -f2)" "$sa_cat")" >/dev/null 2>&1 \
         || { echo "stale: could not post the question on #$sa_num; it is left In progress."; continue; }
     fi
     stale_labels_json "$sa_labels" "$sa_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$sa_num/labels" --input - >/dev/null 2>&1 \

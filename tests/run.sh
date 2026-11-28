@@ -2235,6 +2235,13 @@ eq "an issue that already carries the ask is never asked again, by another queue
 printf 'open\tstate:in-progress\n' > "$st/issue-240"; : > "$st/log"; rm -f "$st/q/settled-held"
 st_run settle_held 503
 eq "a held pull request that only names an issue (Part of) asks nothing on it" "0" "$(wc -l < "$st/log" | tr -d ' ')"
+# settle_ask names which of the three the hold is (#3115), from a comment that
+# states a reason on the pull request itself (specs/022-asks' "Why it is held,
+# when nothing asks"); the queue has no design detector, so it reads only that.
+printf 'Held because this changes the subscription price.\n' > "$st/comments-777"
+eq "a stated reason naming a price names the category as policy" "yes" "$(PATH="$st/bin:$PATH" ST_DIR="$st"; export PATH ST_DIR; settle_ask 777 | sed -n 2p | grep -q '^A change to prices, policy or what is asked of users is held' && echo yes)"
+rm -f "$st/comments-777"
+eq "with no stated reason, the plain fallback sentence is unchanged" "yes" "$(PATH="$st/bin:$PATH" ST_DIR="$st"; export PATH ST_DIR; settle_ask 778 | sed -n 2p | grep -q '^A change your agent finished is held' && echo yes)"
 eq "the queue settles after a serial merge, a batch merge and a hold" "1 1 1" "$(grep -c 'settle_merged' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'settle_merged' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'settle_held' "$root/templates/scripts/ci/queue/choose.sh")"
 eq "the copies under the templates are the queue's own" "yes" "$(for f in settle choose serial batch; do cmp -s "$root/../scripts/ci/queue/$f.sh" "$root/templates/scripts/ci/queue/$f.sh" || { echo "no $f"; exit; }; done; echo yes)"
 
@@ -6815,6 +6822,24 @@ sl_url=https://github.com/maya/rooftop-garden/pull/1201
 eq "the hold's ask passes the same check an agent's ask does" "one" "$(stale_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" | ask_check)"
 eq "it names what is held by its title, as a link, then asks to approve it or ask for changes" "1 Should this change go into your project?|1. Approve it|2. Ask for changes" "$(stale_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" | grep -c "\[Frost alerts for the rooftop beds\]($sl_url)") $(stale_ask 1201 'x' "$sl_url" | awk '/\?$/ { printf "%s", $0 } /^[0-9]\. / { s = $0; sub(/:.*/, "", s); printf "|%s", s }')"
 eq "no choice in it is reading" "0" "$(stale_ask 1201 'x' "$sl_url" | grep -ci '^[0-9]\. read')"
+# A held change's ask names which of the three it is held for, in its first
+# sentence (specs/022-asks' "Only a change the owner must read is held for a
+# read"), one case per category; empty keeps the plain fallback, unchanged.
+eq "with no category, the plain fallback sentence is unchanged" "A change your agent finished is held for your read before it goes into your project: [x]($sl_url)." "$(held_ask 1201 x "$sl_url" | sed -n 2p | awk -F'It is a pull request' '{ print $1 }' | sed 's/ $//')"
+eq "a design names itself" "yes" "$(held_ask 1201 x "$sl_url" design | sed -n 2p | grep -q '^A new or amended design is held for your read' && echo yes)"
+eq "a price or policy change names itself" "yes" "$(held_ask 1201 x "$sl_url" policy | sed -n 2p | grep -q '^A change to prices, policy or what is asked of users is held for your read' && echo yes)"
+eq "the issue saying the owner wants to read it names that" "yes" "$(held_ask 1201 x "$sl_url" read | sed -n 2p | grep -q '^This issue says you want to read it' && echo yes)"
+eq "an unknown category keeps the plain fallback too" "yes" "$(held_ask 1201 x "$sl_url" nonsense | sed -n 2p | grep -q '^A change your agent finished is held' && echo yes)"
+eq "whatever the category, the shape still passes the ask check and keeps the link and mark" "one one one 3" "$(held_ask 1201 x "$sl_url" design | ask_check) $(held_ask 1201 x "$sl_url" policy | ask_check) $(held_ask 1201 x "$sl_url" read | ask_check) $(for c in design policy read; do held_ask 1201 x "$sl_url" "$c" | grep -c "\[x\]($sl_url)"; done | awk '{ s += $1 } END { print s }')"
+# held_reason_category reads the newest comment whose own first line states
+# why it is held (specs/022-asks' "Why it is held, when nothing asks").
+eq "no comment states a reason" "" "$(printf 'Looks tidy.\n%s\nThanks for the look.\n' "$ASK_NEXT" | held_reason_category)"
+eq "a stated reason with no price or policy words is read" "read" "$(printf 'Held for your read: the frost alert wording.\n' | held_reason_category)"
+eq "Held because is read the same way" "read" "$(printf 'Held because the wording needs a careful read before it lands.\n' | held_reason_category)"
+eq "Why it is held is read the same way" "read" "$(printf 'Why it is held: the new copy needs your eyes.\n' | held_reason_category)"
+eq "a stated reason naming the subscription price is a policy change" "policy" "$(printf 'Held because this changes the subscription price.\n' | held_reason_category)"
+eq "only the comment's own first line counts, not a reason mentioned further down" "" "$(printf 'Looks tidy to me.\nHeld for your read, though, on second thought.\n' | held_reason_category)"
+eq "the newest comment wins when more than one states a reason" "policy" "$(printf 'Held because it changes pricing.\n%s\nHeld for your read: the wording.\n' "$ASK_NEXT" | held_reason_category)"
 # Its pull request held and closing another issue of the unit: the ask goes on that issue, never on this one.
 eq "an issue of a unit whose held pull request closes another of its issues is not asked" "stale	1110	waiting	1201	Frost alerts" "$(stale_lines "$sl_facts" "$(printf '1201\tyes\t1110\n')" '' "$sl_now" 2 "$(printf '\t1106 1110\n')" | grep waiting)"
 # stale_apply: the ask once, on the issue, with the pull request's title read over REST.
@@ -6834,6 +6859,38 @@ sa_line=$(printf 'stale\t1106\twaiting\t1201\tReview drawer')
 eq "a waiting issue gets the ask naming the held change, then its State" "1 1 1 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c '\[Frost alerts for the rooftop beds\](https://github.com/maya/rooftop-garden/pull/1201)' "$sa_dir/log") $(grep -c 'sipnship-held-ask #1201' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
 : > "$sa_dir/log"; held_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" > "$sa_dir/comments"
 eq "an issue that already carries that ask is never asked twice" "0 stale: #1106 already carries the question about #1201; it is left as it is." "$(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; sa_out=$(stale_apply "$sa_line" "$sl_facts"); printf '%s %s' "$(wc -l < "$sa_dir/log" | tr -d ' ')" "$sa_out")"
+# stale_apply names which of the three the hold is, when it can tell (#3115): a pull
+# request whose own title reads as a design draft (reads_held), or an issue that
+# already carries a stated reason comment, each in the ask's first sentence.
+. "$root/scripts/drive/reads-held-lib.sh"
+cat > "$sa_dir/bin/gh" <<'GH'
+#!/bin/sh
+case "$*" in
+  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"/comments"*) cat "$SA_DIR/comments2" 2>/dev/null ;;
+  *"pulls/1202"*) printf 'A draft of the frost alert spec, to read before it ships\thttps://github.com/maya/rooftop-garden/pull/1202\n' ;;
+esac
+GH
+chmod +x "$sa_dir/bin/gh"
+: > "$sa_dir/log"; rm -f "$sa_dir/comments2"
+sa_line2=$(printf 'stale\t1108\twaiting\t1202\tFrost alert design')
+(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line2" "$sl_facts" >/dev/null)
+eq "a design draft's own title names the category, with no stated reason needed" "1" "$(grep -c '^A new or amended design is held for your read' "$sa_dir/log")"
+cat > "$sa_dir/bin/gh" <<'GH'
+#!/bin/sh
+case "$*" in
+  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"/comments"*) cat "$SA_DIR/comments3" 2>/dev/null ;;
+  *"pulls/1203"*) printf 'Renames a column on the shed list\thttps://github.com/maya/rooftop-garden/pull/1203\n' ;;
+esac
+GH
+chmod +x "$sa_dir/bin/gh"
+: > "$sa_dir/log"; printf 'Held because this changes the subscription price.\n' > "$sa_dir/comments3"
+sa_line3=$(printf 'stale\t1109\twaiting\t1203\tShed list column')
+(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line3" "$sl_facts" >/dev/null)
+eq "a stated reason naming a price names the category as policy, with no design in its title" "1" "$(grep -c '^A change to prices, policy or what is asked of users is held' "$sa_dir/log")"
 eq "the facts and the snapshot read the stale issues as they now are" "state:ready,task|ready|state:waiting-on-owner" "$(sl_stale=$(stale_lines "$sl_facts" "$sl_pulls" '' "$sl_now" 2); sl_f=$(stale_facts "$sl_facts" "$sl_stale"); sl_s=$(stale_snapshot "$(printf 'issue\t796\tSeed\tin-progress\tno\nissue\t1106\tDrawer\tin-progress\tno\n')" "$sl_stale"); printf '%s|%s|%s' "$(printf '%s\n' "$sl_f" | awk -F'\t' '$2 == 1022 { print $4 }')" "$(printf '%s\n' "$sl_s" | awk -F'\t' '$2 == 796 { print $4 }')" "$(printf '%s\n' "$sl_f" | awk -F'\t' '$2 == 1106 { print $4 }')")"
 eq "a spaced state label stays spaced" "state: ready" "$(stale_facts "$(printf 'issue\t5\tT\tstate: in progress\tx\n')" "$(printf 'stale\t5\tready\t\tT')" | cut -f4)"
 eq "the labels PUT drops the old State, keeps the rest and adds the new one" '{"labels":["task","state:ready"]}' "$(stale_labels_json "$(printf 'task\nstate:in-progress\n')" ready)"
