@@ -261,28 +261,12 @@ if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ] && [ "$updat
   fi
 fi
 
-# A proposed round whose unit lines and hold lines name the same set of issues as the latest proposed
-# round on the drive issue edits that comment in place, whatever else changed: a "why", an area's text, a
-# stall's wording, or just when the drive looked. Only a round whose issues actually differ, or one newly
-# started (a started round always gets its own fresh comment below, never this path, since dispatching is
-# itself worth a new line, #3110), earns a fresh comment.
+# A proposed round whose unit and hold issues are the same two sets as the latest proposed round on the
+# drive issue edits that comment in place, whatever else changed (a why, an area's text, a stall's wording,
+# or the look time); a changed set of issues, or a started round, earns a fresh comment instead (#3110).
 same=""
 if [ "$status" = proposed ] && [ -n "$rows" ]; then
-  jsonof() { printf '%s' "$1" | sed 's/.*sipnship-proposal //; s/ -->.*//'; }
-  # The "units" array sits between "units":[ and the "looked" field a proposed round always carries next.
-  unitsection() { printf '%s' "$1" | sed 's/.*"units":\[//; s/\],"looked":.*//'; }
-  # The "held" array sits between "held":[ and whichever of apart/waits/sized/stall comes next, or the end.
-  heldsection() { printf '%s' "$1" | sed 's/.*"held":\[//' | sed 's/\],"apart":.*//; s/\],"waits":.*//; s/\],"sized":.*//; s/\],"stall":.*//; s/\]}$//'; }
-  # Every issue number inside any "issues":[...] field of that section, sorted and deduped into one set.
-  issueset() { printf '%s' "$1" | grep -o '"issues":\[[0-9,]*\]' | sed 's/.*\[//; s/\]//' | tr ',' '\n' | grep -v '^$' | sort -n -u | tr '\n' ',' | sed 's/,$//'; }
-  last=$(printf '%s\n' "$rows" | grep -F 'sipnship-proposal {' | grep -vF 'sipnship-proposal {"status":"started"' | tail -n 1)
-  if [ -n "$last" ]; then
-    lastjson=$(jsonof "$last"); newjson=$(jsonof "<!-- sipnship-proposal $json -->")
-    if [ "$(issueset "$(unitsection "$lastjson")")" = "$(issueset "$(unitsection "$newjson")")" ] \
-      && [ "$(issueset "$(heldsection "$lastjson")")" = "$(issueset "$(heldsection "$newjson")")" ]; then
-      same=$(printf '%s' "$last" | cut -f1)
-    fi
-  fi
+  same=$(same_proposed_comment "$rows" "$json")
   case "$same" in *[!0-9]*) same="" ;; esac
 fi
 if [ -n "$same" ]; then

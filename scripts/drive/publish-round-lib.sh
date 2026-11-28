@@ -19,3 +19,28 @@ set_in_progress() {
     if gh api -X POST "repos/{owner}/{repo}/issues/$n/labels" -f "labels[]=$form" >/dev/null 2>&1; then echo "#$n: set to In progress."; else echo "#$n: could not set In progress; set it with scripts/state.sh."; fi
   done
 }
+
+# same_proposed_comment ROWS JSON
+# ROWS is the drive issue's comments, one id<TAB>body a line; JSON is the new round's marker body (the
+# same shape publish-round.sh builds). Prints the id of the latest *proposed* round among ROWS (never a
+# *started* one) whose unit issues and hold issues are the very same two sets as JSON's, so that comment is
+# edited in place rather than a fresh one posted; prints nothing when no such comment exists. Whatever else
+# changed between the two — a "why", an area's text, a stall's wording, a pull request, an "after" — is not
+# a new fact, only the issues themselves are (#3110).
+same_proposed_comment() {
+  sp_rows=$1; sp_json=$2
+  sp_jsonof() { printf '%s' "$1" | sed 's/.*sipnship-proposal //; s/ -->.*//'; }
+  # The "units" array sits between "units":[ and the "looked" field a proposed round always carries next.
+  sp_unitsection() { printf '%s' "$1" | sed 's/.*"units":\[//; s/\],"looked":.*//'; }
+  # The "held" array sits between "held":[ and whichever of apart/waits/sized/stall comes next, or the end.
+  sp_heldsection() { printf '%s' "$1" | sed 's/.*"held":\[//' | sed 's/\],"apart":.*//; s/\],"waits":.*//; s/\],"sized":.*//; s/\],"stall":.*//; s/\]}$//'; }
+  # Every issue number inside any "issues":[...] field of that section, sorted and deduped into one set.
+  sp_issueset() { printf '%s' "$1" | grep -o '"issues":\[[0-9,]*\]' | sed 's/.*\[//; s/\]//' | tr ',' '\n' | grep -v '^$' | sort -n -u | tr '\n' ',' | sed 's/,$//'; }
+  sp_last=$(printf '%s\n' "$sp_rows" | grep -F 'sipnship-proposal {' | grep -vF 'sipnship-proposal {"status":"started"' | tail -n 1)
+  [ -n "$sp_last" ] || return 0
+  sp_lastjson=$(sp_jsonof "$sp_last"); sp_newjson=$(sp_jsonof "<!-- sipnship-proposal $sp_json -->")
+  if [ "$(sp_issueset "$(sp_unitsection "$sp_lastjson")")" = "$(sp_issueset "$(sp_unitsection "$sp_newjson")")" ] \
+    && [ "$(sp_issueset "$(sp_heldsection "$sp_lastjson")")" = "$(sp_issueset "$(sp_heldsection "$sp_newjson")")" ]; then
+    printf '%s' "$sp_last" | cut -f1
+  fi
+}
