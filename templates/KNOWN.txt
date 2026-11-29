@@ -464,6 +464,7 @@ scripts/ci/line-endings.sh d5fa4cbbe20866ef8c3e753f0ea3c548fa45579c
 scripts/ci/live-report.mjs 8fb8796afd56e82daa413793b346154fd2bbaad4
 scripts/ci/log-post-lib.sh bd106a6509fd2bd38759a3d2c5fbec7ca84379ea
 scripts/ci/loop-tail-check.sh 306ec9edcf2c0de8802fe3e86defe1e92f83c3c2
+scripts/ci/machine-offline-lib.sh 52db856af8e7c8adc93cfb6271a4ecf148fa095b
 scripts/ci/machine-upkeep.sh ce09de3fc5de94d8a9b24b5aec3e36a2928e97e3
 scripts/ci/merge-queue.sh 00300c1cac56422efad744f0bcda70e9b25db7d7
 scripts/ci/merge-queue.sh 034292be66f64219bd7816c8d6a217379b39f5ca
@@ -995,6 +996,7 @@ scripts/ci/runner-watch.sh 394cf3af2e1af5c3b7ad8c8db467ccabc0027c13
 scripts/ci/runner-watch.sh 45899c0e7f87e201c79074bdf18090690290b02b
 scripts/ci/runner-watch.sh 5d75e734d825401a345a1a8903d30534b4c31a35
 scripts/ci/runner-watch.sh 70f5748f7f632e244917f24cc238f944ea29d1b1
+scripts/ci/runner-watch.sh 72f0c5ceec205f27201c6c337af1e52561d29926
 scripts/ci/runner-watch.sh 81f61853d1b735ea757d50f5e9b4a0e23a2a84e9
 scripts/ci/runner-watch.sh 86896c41f3f038794bffbfbe611a000bcc07702b
 scripts/ci/runner-watch.sh 9bf864adf766c5d12471dc6aea059d77e1c38de5

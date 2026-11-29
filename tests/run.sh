@@ -1347,6 +1347,19 @@ eq "a small start under twice quiet says nothing even past the floor" "" "$(prob
 pv_out=$(probe_verdict 90 40)
 eq "a start over twice quiet is named with both numbers, as a recommendation only" "1 1 1" "$(printf '%s\n' "$pv_out" | grep -c 'slow-start|a program now takes 90 ms to start, over twice this machine'"'"'s quiet reading of 40 ms') $(printf '%s\n' "$pv_out" | grep -c 'Recommended: let the agents and local test runs finish before starting more; if it stays slow with the machine quiet, restart it') $(printf '%s\n' "$pv_out" | grep -c 'A recommendation only, nothing is paused')"
 eq "the watch's probe verdict feeds watch_changes like any other condition" "started: a program now takes 90 ms to start, over twice this machine's quiet reading of 40 ms. Recommended: let the agents and local test runs finish before starting more; if it stays slow with the machine quiet, restart it. A recommendation only, nothing is paused." "$(watch_changes "" "$(probe_verdict 90 40)")"
+. "$root/templates/scripts/ci/machine-offline-lib.sh"
+# A whole computer losing its connection to GitHub is one line, not one broken row per runner it carries (#3171).
+eq "offline_names reads GitHub's own runner list, busy or not" "$(printf 'g1\ng3')" "$(offline_names "$(printf 'g1\toffline\tfalse\ng2\tonline\ttrue\ng3\tunknown\tfalse')")"
+eq "every runner this computer carries offline together is a whole computer" "yes" "$(whole_machine_offline "$(printf 'g1\ng2\ng3')" "$(printf 'g1\ng2\ng3')")"
+eq "one of them still online is not" "no" "$(whole_machine_offline "$(printf 'g1\ng3')" "$(printf 'g1\ng2\ng3')")"
+eq "a single runner is never grouped as a computer" "no" "$(whole_machine_offline "$(printf 'g1')" "$(printf 'g1')")"
+eq "a runner GitHub lists that this computer does not carry is ignored" "yes" "$(whole_machine_offline "$(printf 'g1\ng2\nsomeone-elses')" "$(printf 'g1\ng2')")"
+mo_since=$(date -d '2026-11-28 19:10:00' +%s)
+eq "the one line says when it began" "This computer lost its connection to GitHub at 7:10 PM; its machines come back when it reconnects." "$(machine_offline_line "$mo_since" no)"
+eq "and, only when it recurs, that this hour has seen it before" "This computer lost its connection to GitHub at 7:10 PM; its machines come back when it reconnects. This has happened at this hour before." "$(machine_offline_line "$mo_since" yes)"
+eq "an hour kept from an earlier spell is seen again" "yes" "$(hour_seen_before "$(offline_hour "$mo_since")" "$(printf '18\n19\n20')")"
+eq "an hour not kept is new" "no" "$(hour_seen_before "$(offline_hour "$mo_since")" "$(printf '9\n10')")"
+eq "no history yet is never seen before" "no" "$(hour_seen_before "$(offline_hour "$mo_since")" "")"
 eq "every thirty minutes is 1,440 a month" "1440" "$(cron_runs_month '*/30 * * * *')"
 eq "every two hours is 360" "360" "$(cron_runs_month '17 */2 * * *')"
 eq "nightly is 30" "30" "$(cron_runs_month '17 3 * * *')"

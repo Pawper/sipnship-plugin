@@ -169,6 +169,7 @@ scripts/ci/RUNNERS.md
 scripts/ci/add-runner.ps1
 scripts/ci/remove-runner.ps1
 scripts/ci/runner-watch.sh
+scripts/ci/machine-offline-lib.sh
 scripts/ci/runner-watch-install.ps1
 scripts/ci/watchdog.mjs
 default .claude/runners.json

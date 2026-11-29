@@ -1,0 +1,59 @@
+#!/bin/sh
+# Pure helpers for the one line the runner watch says when a whole computer
+# loses its connection to GitHub (#3171), instead of one broken row per
+# runner it carries. Text in, text out; the watch keeps the "since" time
+# and the hours it has happened before across runs, in its own state files.
+
+# offline_names RUNNERS
+# RUNNERS is one self-hosted runner per line, "name<TAB>status<TAB>busy",
+# as GitHub has them registered. Print the names GitHub does not say are
+# online, one a line.
+offline_names() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' 'NF >= 2 && $2 != "online" { print $1 }'
+}
+
+# whole_machine_offline OFFLINE CARRIES
+# OFFLINE is offline_names' output; CARRIES is this computer's own runner
+# names for this repository (local_runner_names' output), one a line.
+# "yes" when every name CARRIES has is among OFFLINE: the whole computer
+# lost its connection, not one runner's own trouble. Carrying fewer than
+# two is never "all together", since there is nothing to collapse; a name
+# OFFLINE has that CARRIES does not is ignored. "no" otherwise.
+whole_machine_offline() {
+  carries=$(printf '%s\n' "$2" | sed '/^$/d')
+  [ "$(printf '%s\n' "$carries" | grep -c .)" -ge 2 ] || { echo no; return 0; }
+  printf '%s\n' "$carries" | while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    printf '%s\n' "$1" | grep -qx "$name" || { echo missing; }
+  done | grep -q . && echo no || echo yes
+}
+
+# clock_words EPOCH
+# "7:10 PM", this machine's own local time (the builder's own zone, since
+# this runs on their computer): the watch's one line never guesses a zone.
+clock_words() {
+  date -d "@$1" '+%-I:%M %p' 2>/dev/null || date -r "$1" '+%-I:%M %p' 2>/dev/null
+}
+
+# offline_hour EPOCH: the local hour (0-23) a time falls on, for comparing one spell's start against earlier ones.
+offline_hour() {
+  date -d "@$1" '+%H' 2>/dev/null || date -r "$1" '+%H' 2>/dev/null
+}
+
+# hour_seen_before HOUR HISTORY
+# HISTORY is offline hours kept from earlier spells, one a line. "yes"
+# when HOUR is among them, "no" otherwise (including an empty history).
+hour_seen_before() {
+  printf '%s\n' "$2" | tr -d '\r' | grep -qx "$1" && echo yes || echo no
+}
+
+# machine_offline_line SINCE_EPOCH BEFORE
+# The one line for the Machines list and the audit comment, in place of
+# one broken row per runner: when it began, that its own machines come
+# back on their own, and, when BEFORE is "yes", that this has happened at
+# this hour before.
+machine_offline_line() {
+  mol_before=""
+  [ "$2" = yes ] && mol_before=" This has happened at this hour before."
+  printf 'This computer lost its connection to GitHub at %s; its machines come back when it reconnects.%s\n' "$(clock_words "$1")" "$mol_before"
+}

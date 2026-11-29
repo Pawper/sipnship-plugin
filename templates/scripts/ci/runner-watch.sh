@@ -17,6 +17,7 @@
 here=$(dirname "$0")
 . "$here/run-lib.sh"
 . "$here/pool-lib.sh"
+. "$here/machine-offline-lib.sh"
 print_only=no; [ "$1" = --print ] && print_only=yes
 command -v gh >/dev/null 2>&1 || { echo "gh is not installed; the watch needs it to read the runners." >&2; exit 2; }
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || git remote get-url origin 2>/dev/null | sed 's#.*github.com[:/]##; s#\.git$##')
@@ -161,7 +162,40 @@ status=$(runner_status "$runners" "${cores:-0}")
 # 4. What holds now. Whether jobs waited while the processor idled is the
 # signal for one more runner; it comes from load_verdicts.
 verdicts=$(load_verdicts "$sample")
-offline=$(printf '%s\n' "$runners" | awk -F'\t' 'NF >= 2 && $2 != "online" { printf "offline-%s|runner %s is %s\n", $1, $1, $2 }')
+# When every runner this computer carries for this repository is offline
+# together, it is one computer that lost its connection, not six broken
+# runners: one line, with since when and whether this hour has seen it
+# before, replaces the usual one line a runner (#3171). Kept across runs
+# in $dir/$key.machine-offline (since epoch, its hour, whether that hour
+# recurs) and $dir/$key.machine-offline-hours (that hour, each spell it
+# began, twenty kept); --print reads them but writes neither, as every
+# other state here.
+off_names=$(offline_names "$runners" | sed '/^$/d')
+names_here=$(local_runner_names | sed '/^$/d')
+mo_file="$dir/$key.machine-offline"; mo_hist="$dir/$key.machine-offline-hours"
+if [ "$(whole_machine_offline "$off_names" "$names_here")" = yes ]; then
+  mo_prev=$(cat "$mo_file" 2>/dev/null || true)
+  mo_since=$(printf '%s' "$mo_prev" | cut -f1)
+  case "$mo_since" in
+    ''|*[!0-9]*)
+      mo_since=$now
+      mo_hour=$(offline_hour "$mo_since")
+      mo_before=$(hour_seen_before "$mo_hour" "$(cat "$mo_hist" 2>/dev/null || true)")
+      if [ "$print_only" != yes ]; then
+        printf '%s\n' "$mo_hour" >> "$mo_hist" 2>/dev/null || true
+        tail -n 20 "$mo_hist" > "$mo_hist.new" 2>/dev/null && mv "$mo_hist.new" "$mo_hist"
+      fi
+      ;;
+    *)
+      mo_hour=$(printf '%s' "$mo_prev" | cut -f2); mo_before=$(printf '%s' "$mo_prev" | cut -f3)
+      ;;
+  esac
+  offline="machine-offline|$(machine_offline_line "$mo_since" "$mo_before")"
+  [ "$print_only" != yes ] && { printf '%s\t%s\t%s\n' "$mo_since" "$mo_hour" "$mo_before" > "$mo_file" 2>/dev/null || true; }
+else
+  offline=$(printf '%s\n' "$runners" | awk -F'\t' 'NF >= 2 && $2 != "online" { printf "offline-%s|runner %s is %s\n", $1, $1, $2 }')
+  [ "$print_only" != yes ] && rm -f "$mo_file" 2>/dev/null
+fi
 online=$(printf '%s\n' "$runners" | awk -F'\t' '$2 == "online"' | grep -c . || true)
 short=""; [ "$online" -lt 2 ] 2>/dev/null && short="short|$status; one runner makes every job wait for the last (add one: scripts/ci/add-runner.ps1)"
 stuckline=""; [ -n "$stuck" ] && stuckline="stuck|$(printf '%s\n' "$stuck" | grep -c .) run(s) queued for more than ten minutes; no runner is picking them up"
