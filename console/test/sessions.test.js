@@ -115,6 +115,46 @@ test('an id already prefixed ollama/, lmstudio/ or local/ stays and costs nothin
   assert.strictEqual(read('watering-session.jsonl').spend, undefined, 'a frontier model spend is not guessed');
 });
 
+test('the app\'s own session id travels beside the runtime\'s, and a scheduled run is marked the drive\'s timed look', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-root-'));
+  const tree = '/work/rooftop-garden/worktrees/watering';
+  const folder = path.join(home, sessions.logFolder(tree));
+  fs.mkdirSync(folder, { recursive: true });
+  freshLog(fx, path.join(folder, 'abc.jsonl'));
+  const hostFile = path.join(home, 'host-sessions.tsv');
+  fs.writeFileSync(hostFile, 'abc\tlocal_9a1c\t1\n');
+  const got = sessions.readSessions({ root, logsDir: home, worktrees: [tree], endedFile: path.join(home, 'none.tsv'), hostFile });
+  assert.strictEqual(got[0].appSession, 'local_9a1c');
+  assert.strictEqual(got[0].drive, 'timed');
+});
+
+test('a session acting as the drive by hand, which published or approved a round, is marked drive: open', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-open-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-open-root-'));
+  const tree = '/work/rooftop-garden/worktrees/watering';
+  const folder = path.join(home, sessions.logFolder(tree));
+  fs.mkdirSync(folder, { recursive: true });
+  freshLog(fx, path.join(folder, 'abc.jsonl'));
+  fs.mkdirSync(path.join(root, '.scratch', 'drive'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.scratch', 'drive', 'started-with.tsv'), 'watering\tround\n');
+  const got = sessions.readSessions({ root, logsDir: home, worktrees: [tree], endedFile: path.join(home, 'none.tsv'), hostFile: path.join(home, 'none.tsv') });
+  assert.strictEqual(got[0].drive, 'open');
+  assert.strictEqual(got[0].appSession, undefined, 'no host session was noted, so none is sent');
+});
+
+test('a plain session, neither scheduled nor coordinating, carries neither field', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-none-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-none-root-'));
+  const tree = '/work/rooftop-garden/worktrees/watering';
+  const folder = path.join(home, sessions.logFolder(tree));
+  fs.mkdirSync(folder, { recursive: true });
+  freshLog(fx, path.join(folder, 'abc.jsonl'));
+  const got = sessions.readSessions({ root, logsDir: home, worktrees: [tree], endedFile: path.join(home, 'none.tsv'), hostFile: path.join(home, 'none.tsv') });
+  assert.strictEqual(got[0].appSession, undefined);
+  assert.strictEqual(got[0].drive, undefined);
+});
+
 test('the kind of work comes from the drive note, only when it is one of the known kinds', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-kind-'));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-kind-home-'));
