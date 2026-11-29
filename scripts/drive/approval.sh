@@ -190,7 +190,13 @@ approved=$(approved_goals "$proposal" "$reply")
 # reply (#2052).
 approved=$(drop_done_goals "$approved" "$(cat .scratch/drive/done.tsv 2>/dev/null)")
 if [ -z "$approved" ]; then
-  echo "nothing: $reply_by replied \"$reply\" and approved no goal"
+  # A proposed unit on no known area is the likeliest quiet cause: say it (#3192).
+  noarea=$(proposed_units "$comments" | awk -F'\t' '$2 == "" && $3 != "yes" { printf "%s#%s", (n++ ? ", " : ""), $1 }')
+  if [ -n "$noarea" ]; then
+    echo "nothing: $reply_by replied \"$reply\" and approved no goal; held: the proposed unit ($noarea) names no known area, so nothing shows it is free of the running work"
+  else
+    echo "nothing: $reply_by replied \"$reply\" and approved no goal"
+  fi
   exit 0
 fi
 # One round at a time: while the latest started round still has issues in

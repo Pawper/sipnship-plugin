@@ -7530,7 +7530,7 @@ ja_prop="2026-11-20T21:00:00Z${hr_t}bot${hr_t}"'<!-- sipnship-proposal {"status"
 ja_ru=$(running_units "$ja_run" '1434')
 eq "two asked issues in another area start in the running round as one unit; the one that shares the running unit's area waits for it" "dispatch 2300 2301${hr_t}A | B${hr_t}Why together: both change the web
 held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 2300 2301\tA | B\tWhy together: both change the web\ndispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop")")"
-eq "a unit of the proposed round whose areas are unknown never joins a running round blind" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 7\n')" 1434 "$ja_ru" "$(printf '7\t\n')")"
+eq "a unit of the proposed round whose areas are unknown never joins a running round blind, and the held line says why" "held: 1 dispatch goal(s) name no known area, so nothing shows they are free of the running round (#1434); name their areas in the plan to start them" "$(join_dispatch "$(printf 'dispatch 7\n')" 1434 "$ja_ru" "$(printf '7\t\n')")"
 eq "a goal naming an issue already running is never started twice" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 "$ja_ru" "$(printf '1434\tother\n')")"
 # A running round with no unit anyone is at work in is waiting, not running: it holds no new work back, so an
 # issue asked to start next joins the round that is running rather than only the one after it (#2723).

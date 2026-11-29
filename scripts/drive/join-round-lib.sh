@@ -90,11 +90,19 @@ join_dispatch() {
       ok = (nr == 0) || ((first in pa) && pa[first] != "")
       for (j = 1; ok && w[j] ~ /^[0-9]+$/; j++) if ((w[j] in on) || (w[j] in inround)) ok = 0
       for (q = 1; ok && q <= nr; q++) if (ra[q] == "" || (pl[first] != "yes" && share(pa[first], ra[q]))) ok = 0
-      if (ok) print; else held++
+      if (ok) { print; next }
+      # A unit with no known area is held for that reason, said apart, so the stall line says why (#3192).
+      blind = 1
+      for (j = 1; w[j] ~ /^[0-9]+$/; j++) if ((w[j] in on) || (w[j] in inround)) blind = 0
+      if (blind && !((first in pa) && pa[first] != "")) noarea++; else held++
       next
     }
     NF > 0 { print }
-    END { if (held) { gsub(/ /, ", #", r); print "held: " held " dispatch goal(s) wait for the running round (#" r ") to land" } }'
+    END {
+      gsub(/ /, ", #", r)
+      if (held) print "held: " held " dispatch goal(s) wait for the running round (#" r ") to land"
+      if (noarea) print "held: " noarea " dispatch goal(s) name no known area, so nothing shows they are free of the running round (#" r "); name their areas in the plan to start them"
+    }'
 }
 
 # bundle_idle_notes UNITS FREED
