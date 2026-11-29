@@ -3423,6 +3423,19 @@ eq "land_child keeps the child's exit status and its last step" "$(printf '3\tla
 # A landing that ends under set -e says so, and leaves its last step.
 lc_end=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c 'set -e; . "$LIB"; flaky_dir=$DIR; queue_step="landing #7: merging it"; trap queue_child_exit EXIT; false' 2>&1)
 eq "a landing that stops says its exit status and the step it was at" "merge-queue.sh stopped (exit 1) during: landing #7: merging it" "$lc_end"
+# #3209: a line that does not say landed is never read as landed; a silent landing says how it ended; a stuck round owes a drain.
+lq_pass() { ( . "$root/templates/scripts/ci/queue/passed.sh"; "$@" ); }
+eq "an attempt's line with no colon and no landed word is not landed" "3205	left for later" "$(lq_pass tried_why_of "$(printf '#3205 left for later\n')")"
+eq "such a line reaches the round's words as not landed" "  #3205 did not land: left for later" "$(lq_pass round_fates 3205 "$(printf '#3205 left for later\n')")"
+lc_dir2=.scratch/land-silent.$$; mkdir -p "$lc_dir2"
+printf '%s\n' 'exit 0' > "$lc_dir2/silent.sh"
+lc_silent=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir2" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir; log_file=$DIR/log; land_child --batch 3205 3207' "$lc_dir2/silent.sh")
+eq "a batch attempt that prints nothing says so for each change, never silence" '#3205 not tried: the landing printed nothing and ended with exit status 0 after the step "starting"
+#3207 not tried: the landing printed nothing and ended with exit status 0 after the step "starting"' "$lc_silent"
+eq "and the round reads those as not landed" "  #3205 did not land: the landing printed nothing and ended with exit status 0 after the step \"starting\"" "$(lq_pass round_fates 3205 "$lc_silent")"
+eq "a round that tried green changes and moved nothing owes a drain while tries are left" "yes" "$(lq_pass drain_again_wanted "$(printf '3205\t1\t3\n')" 3205 3)"
+eq "not once the tries are used up" "no" "$(lq_pass drain_again_wanted "$(printf '3205\t3\t9\n')" 3205 3)"
+eq "nor for a change the drain did not try" "no" "$(lq_pass drain_again_wanted "$(printf '3205\t1\t3\n')" 3300 3)"
 eq "and keeps that step for the drain" "landing #7: merging it" "$(cat "$lc_dir/child.step")"
 rm -rf "$lc_dir"
 # End to end, the way the drain runs it: a child, the drain's variables set,
