@@ -4,9 +4,13 @@
 # with gh's own response cache on, kept in the look's folder by what a write
 # could change, so the same request read again in the same look costs
 # nothing; a write goes to the real gh as it is, then empties what it could
-# have changed. The budget's reading, a GraphQL query and anything that is
-# not `gh api` are the real gh untouched, and so is every call once the
-# look's folder is gone.
+# have changed. The budget's reading is the real gh untouched, and so is
+# every call once the look's folder is gone. Every other real call this
+# wrapper makes (a GraphQL query, a write, a REST read not yet seen this
+# look) is counted by kind, "drive" (#3186, look_count_call), so Cost shows
+# it beside check polling, the queue and the coordinator; a repeat answered
+# from the look's own folder costs nothing against the hour and is never
+# counted.
 real=${SIPNSHIP_REAL_GH:-}
 [ -n "$real" ] || { echo "gh: the look named no gh to pass its calls to (SIPNSHIP_REAL_GH)" >&2; exit 127; }
 # A drive token, where one is set, is the sign-in of every call of the look (#3181), so the look spends the drive's own hour.
@@ -17,11 +21,21 @@ real=${SIPNSHIP_REAL_GH:-}
 lg_path=$(look_path "$@")
 case "$lg_path" in
   rate_limit|/rate_limit) exec "$real" "$@" ;;
-  graphql|/graphql) case "$*" in *mutation*) ;; *) exec "$real" "$@" ;; esac ;;
+  graphql|/graphql) case "$*" in *mutation*) ;; *) look_count_call; exec "$real" "$@" ;; esac ;;
 esac
 if [ "$(look_read "$@")" = yes ]; then
-  XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$(look_bucket "$lg_path")" exec "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"
+  lg_bucket=$(look_bucket "$lg_path")
+  lg_seen="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket/seen-$(look_key "$@")"
+  # Counted only the first time this request's key is seen in the running
+  # look (#3186): a repeat gh answers from its own cached response, within
+  # this same bucket, costs nothing against the hour and is not counted.
+  if [ ! -f "$lg_seen" ]; then
+    look_count_call
+    mkdir -p "$(dirname "$lg_seen")" 2>/dev/null && : > "$lg_seen" 2>/dev/null
+  fi
+  XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" exec "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"
 fi
+look_count_call
 "$real" "$@"; lg_rc=$?
 look_cache_drop $(look_drops "$lg_path")
 exit "$lg_rc"
