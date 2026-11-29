@@ -62,6 +62,10 @@ case "$path" in
   *pulls\?state=open*)
     case "$jq" in
       *merge-queue:batch*) ;;
+      # pr-read-lib.sh's own list query (#3203) names both fields in one jq, the branch,
+      # sha, Closes and all: matched ahead of the single-field branches below, which a
+      # jq naming only one of the two still reaches.
+      *head.ref*head.sha*) for p in "41 retries sha41 20" "42 parser sha42 21" "45 rename sha45" "47 docs sha47"; do set -- $p; printf '%s%s%s%s%s%s%s%s%s%s%s%s%s\n' "$1" "$u" "$2" "$u" "$3" "$u" "" "$u" "" "$u" "${4:-}" "$u" ""; done ;;
       *head.ref*) for p in "41 retries 20" "42 parser 21" "45 rename" "47 docs"; do set -- $p; printf '%s%s%s%s%s%s%s%s%s%s\n' "$1" "$u" "$2" "$u" "" "$u" "" "$u" "${3:-}" "$u"; done ;;
       *head.sha*) for p in "41 20" "42 21" "45" "47"; do set -- $p; printf '%s%ssha%s%s%s%s%s%s%s\n' "$1" "$u" "$1" "$u" "" "$u" "" "$u" "${2:-}"; done ;;
       *) printf '41\t20\n42\t21\n45\t\n47\t\n' ;;
