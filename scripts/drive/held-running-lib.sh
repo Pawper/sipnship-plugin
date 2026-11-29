@@ -82,7 +82,7 @@ refs_held_pr() {
 # refs_open_pr PR_LIST NUMBER: the number of an open pull request that is not held and only refers to the issue (Part of, Refs, a Spec line, Follows), or nothing. Its draft is already open, so the part left is not started again (#3208).
 refs_open_pr() {
   ro_us=$(printf '\037')
-  printf '%s\n' "$1" | tr -d '\r' | while IFS="$ro_us" read -r ro_num ro_ref ro_labels ro_hold ro_closes ro_refs; do
+  printf '%s\n' "$1" | tr -d '\r' | while IFS="$ro_us" read -r ro_num ro_ref ro_sha ro_labels ro_hold ro_closes ro_refs; do
     [ -n "$ro_num" ] || continue
     case ",$ro_refs," in *",$2,"*) echo "$ro_num"; break ;; esac
   done
