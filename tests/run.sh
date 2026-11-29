@@ -9433,6 +9433,15 @@ rh_list="$(printf '301\037branch\037queue:hold\037\037\0373050,77\n302\037branch
 eq "an issue only a held pull request refers to is read as waiting on that draft" "301" "$(refs_held_pr "$rh_list" 3050)"
 eq "a pull request not held that refers to an issue holds nothing" "" "$(refs_held_pr "$rh_list" 88)"
 eq "an issue no pull request refers to is not held" "" "$(refs_held_pr "$rh_list" 5)"
+# #3208: a part-left issue whose draft an open pull request already carries is held, never proposed every round.
+eq "a pull request that is not held and refers to the issue is found" "302" "$(refs_open_pr "$rh_list" 88)"
+eq "an issue no pull request refers to is not found" "" "$(refs_open_pr "$rh_list" 5)"
+hd_left=$(printf 'left\tWrite the irrigation spec draft\t')
+hd_hold() { ( num=88; title="Irrigation redesign"; left_say=$1; pr_list=$rh_list; reasons=""; held_draft_hold && printf '%s\n' "$reasons" ); }
+eq "an open pull request that refers to the issue holds it, in the words an open carrier gets" "hold${hr_t}88${hr_t}Irrigation redesign${hr_t}Its pull request (#302) is already open and carries it; no agent is started on it" "$(hd_hold "$hd_left")"
+eq "a held draft keeps its own words" "hold${hr_t}3050${hr_t}Irrigation redesign${hr_t}Its draft is waiting for your read (#301); no agent is started on it" "$( ( num=3050; title="Irrigation redesign"; left_say=$hd_left; pr_list=$rh_list; reasons=""; held_draft_hold && printf '%s\n' "$reasons" ) )"
+eq "an issue with nothing left is not held by a pull request that refers to it" "" "$(hd_hold '')"
+eq "the pull request list reads a Follows line and a Spec line as naming an issue" "1 1" "$(grep -c 'follows|continues' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'select(test("^spec:"' "$root/scripts/drive/pr-read-lib.sh")"
 eq "the plan holds a part-left issue with a held draft in the fixed words" "1" "$(grep -c 'Its draft is waiting for your read' "$root/scripts/drive/held-running-lib.sh")"
 eq "the held pull requests are named by number" "201" "$(held_pull_numbers "$hr_pulls")"
 eq "without_issues drops the named numbers" "32" "$(without_issues "$(printf '31\n32\n')" "31")"
