@@ -43,7 +43,9 @@ propose_round() {
       else if ($11 == "fixed") behind[++bm] = $2 "\t" $3
       else if ($11 == "waiting") waiting[++wz] = $2 "\t" $3 "\tits reds came from a test broken on main, which is not put right yet; it needs main merged in once it is"
       else if (aside > 0 && $7 + 0 >= aside) setaside[++sa] = $2 "\t" $3 "\t(red " ($7 + 0) " times" ($14 != "" ? ": " $14 : "") ")"
-      else red[++r] = $2 "\t" $3
+      # The reds a fix-pr line names too (#3186): the look already read which commit it is red on, so
+      # a dispatched agent brief can carry that rather than sending the agent to discover it again.
+      else red[++r] = $2 "\t" $3 ($14 != "" ? "\t" $14 : "")
     }
     $1 == "pr" && $4 != "red" && $5 == "conflicting" && $8 != "yes" {
       if ($9 == "yes") { busy[++bz] = $2 "\t" $3; bw[bz] = ($12 != "" ? $12 "\t" $13 : "") }
