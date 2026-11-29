@@ -60,6 +60,20 @@ look_path() {
   done
 }
 
+# look_key ARGS...: a stable key for one request's answer slot, from every
+# argument but --jq (gh's own filter, which only shapes the answer, never
+# what is fetched, so two different --jq reads of the same request share
+# one slot, as gh's own cache already treats them, #3186).
+look_key() {
+  lk_out=""; lk_skip=no
+  for lk_a in "$@"; do
+    if [ "$lk_skip" = yes ]; then lk_skip=no; continue; fi
+    case "$lk_a" in --jq|-q) lk_skip=yes; continue ;; esac
+    lk_out="$lk_out$lk_a "
+  done
+  printf '%s' "$lk_out" | cksum | cut -d' ' -f1
+}
+
 # look_bucket PATH: the part of the cache a request's answer is kept in, by
 # what a write could change: issue-N for an issue or a pull request and
 # everything under it (a pull request is an issue to GitHub's comments),
@@ -105,8 +119,9 @@ look_cache_drop() {
 
 # look_cache_begin HERE: starts the look's cache (HERE is scripts/drive), unless
 # LOOK_CACHE is off, gh is missing, or a look's cache is already running.
-# Exports SIPNSHIP_LOOK_CACHE, SIPNSHIP_REAL_GH and PATH. A folder left by a
-# look that was stopped before it ended is removed after two hours.
+# Exports SIPNSHIP_LOOK_CACHE, SIPNSHIP_REAL_GH, SIPNSHIP_LOOK_BUDGET_LIB and
+# PATH. A folder left by a look that was stopped before it ended is removed
+# after two hours.
 look_cache_begin() {
   [ "${LOOK_CACHE:-on}" != off ] || return 0
   [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
@@ -117,7 +132,23 @@ look_cache_begin() {
   lcb_dir="$lcb_base/$$-$(date +%s)"
   mkdir -p "$lcb_dir" 2>/dev/null || return 0
   SIPNSHIP_LOOK_CACHE=$lcb_dir; SIPNSHIP_REAL_GH=$lcb_real; PATH="$1/look-gh:$PATH"
-  export SIPNSHIP_LOOK_CACHE SIPNSHIP_REAL_GH PATH
+  SIPNSHIP_LOOK_BUDGET_LIB="$1/../../hooks/scripts/budget-rest-lib.sh"
+  export SIPNSHIP_LOOK_CACHE SIPNSHIP_REAL_GH SIPNSHIP_LOOK_BUDGET_LIB PATH
+}
+
+# look_count_call: counts one real call to GitHub a look's own script just
+# made (#3186), so Cost shows the drive beside check polling, the queue and
+# the coordinator (hooks/scripts/budget-rest-lib.sh, budget_history_add,
+# read by drive/spend-send.sh next tick). Nothing outside a look and nothing
+# when the budget lib cannot be found; called by look-gh/gh only the first
+# time a request's own key is seen in the running look, so a repeat
+# answered from the look's own folder, which costs nothing against the
+# hour, is never counted either.
+look_count_call() {
+  [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
+  [ -n "${SIPNSHIP_LOOK_BUDGET_LIB:-}" ] && [ -f "$SIPNSHIP_LOOK_BUDGET_LIB" ] || return 0
+  . "$SIPNSHIP_LOOK_BUDGET_LIB"
+  budget_history_add C "$(date +%s)" drive
 }
 
 # look_cache_end: removes the look's cache folder, so nothing after the look
