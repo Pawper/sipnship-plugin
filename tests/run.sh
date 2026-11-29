@@ -7251,6 +7251,11 @@ eq "an epoch becomes a clock time and a bad one nothing" "1 0" "$(clock_of 17000
 rd_words=$(overlay_rest "$rd_snap" "$(printf '53\tunstable\t3\tno\tno\tno\tnone\t11:13 AM\t11:23 AM\tred on commits aaaaaaa, bbbbbbb, ccccccc\n')")
 eq "the overlay carries the push time, when an agent goes and the reds counted" "11:13 AM	11:23 AM	red on commits aaaaaaa, bbbbbbb, ccccccc" "$(printf '%s\n' "$rd_words" | awk -F'\t' '$2 == 53 { print $12 "\t" $13 "\t" $14 }')"
 eq "the set-aside line says which reds it counted" "set-aside 53	Seed list	(red 3 times: red on commits aaaaaaa, bbbbbbb, ccccccc)" "$(propose_round "$rd_words" 2 4 2 | grep '^set-aside')"
+# A fix-pr line, not set aside yet, carries the same reds words (#3186), so the brief can hand the
+# agent the change's state rather than sending it to discover it again.
+eq "the fix-pr line says which commit it is red on too" "fix-pr 53	Seed list	red on commits aaaaaaa, bbbbbbb, ccccccc" "$(propose_round "$rd_words" 2 4 0 | grep '^fix-pr')"
+eq "a red pull request with no reds words keeps the plain fix-pr line" "fix-pr 53	Seed list" "$(propose_round "$rd_over" 2 4 0 | grep '^fix-pr')"
+eq "the skill tells fix-pr to hand its brief the change's own state, not send the agent to re-read it" "1 1" "$(grep -c 'The reds a fix-pr line names too (#3186)' "$root/scripts/drive/drive-lib.sh") $(grep -c 'which commit it is red on (reds_words, .round-words-lib.sh.): put that' "$root/skills/project-drive/SKILL.md")"
 rd_wait=$(overlay_rest "$rd_snap" "$(printf '53\tunstable\t1\tno\tyes\tno\tnone\t11:13 AM\t11:23 AM\tred on commit aaaaaaa\n')")
 eq "a waiting red change says the last push and when an agent goes" "busy 53	Seed list	its last push was at 11:13 AM, so an agent goes at 11:23 AM if nobody is on it (a red change waits 10 minutes from its last push, a conflicting one 30)" "$(propose_round "$rd_wait" 2 4 2 | grep '^busy 53')"
 # board_load returns, so a project with no State field falls to the label (#1651).

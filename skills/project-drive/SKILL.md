@@ -318,10 +318,13 @@ The goal lines and what each means:
 - **`drain N N`.** Green pull requests have sat 15 minutes without landing (their age is read from each head
   commit's own check runs; one whose age cannot be read counts as old enough, and the line says so): run `sh
   scripts/ci/merge-queue.sh --drain` once, in the background, and end the tick. One drain, never a loop.
-- **`fix-pr N`.** Read the failing check. If the cause is inside the pull request's own scope or is a
-  test-environment problem (a flaky test, a cancelled run, a missing fixture), fix it on that branch (or have
-  the unit's own agent fix it in its worktree), re-run the touched tests locally, and push; CI runs again.
-  Otherwise leave one comment on the pull request naming the cause and set its issue to `state:blocked`.
+- **`fix-pr N`.** The line names which commit it is red on (reds_words, `round-words-lib.sh`): put that, and
+  the pull request's own text the look already read (`.scratch/board/items/pr-N.md`), in the brief rather than
+  sending the agent to discover its own change's state again. From there, read the failing check. If the cause
+  is inside the pull request's own scope or is a test-environment problem (a flaky test, a cancelled run, a
+  missing fixture), fix it on that branch (or have the unit's own agent fix it in its worktree), re-run the
+  touched tests locally, and push; CI runs again. Otherwise leave one comment on the pull request naming the
+  cause and set its issue to `state:blocked`.
   **A fix whose push is refused is never left only in the agent's checkout (#2260).** When the push to the change's branch
   is refused, push the commit to the side branch `fixside/pr-N` (`git push origin HEAD:fixside/pr-N`; the queue never lands
   it and the claim never reads it as work) and leave one comment on the pull request that starts with the line
@@ -369,7 +372,10 @@ The goal lines and what each means:
   **Hand the agent what the look already read (#2863).** When `/project-status` or the plan has the issue's
   text (`.scratch/board/items/issue-N.md`), put it in the brief rather than telling the agent to read it again
   over GitHub: the look paid for that read once, and a brief that only points at a `gh api` call makes every
-  agent of the round pay for it a second time.
+  agent of the round pay for it a second time. The same goes for the issue's own change, where one is already
+  open: its text (`.scratch/board/items/pr-N.md`, mergeable state and all) and, for a red one, which commit
+  the round's own line named it red on (#3186) belong in the brief too, so an agent sent to a unit with an
+  open pull request starts from what the look paid for rather than reading the change over again.
   The brief also says: your first step, before a worktree or any work, is `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/claim.sh" N check TOKEN`
   for each issue: when it prints `taken:` for an open pull request, a branch or another starter's claim, stop with one
   line saying so and build nothing; your own token is not a reason to stop.
