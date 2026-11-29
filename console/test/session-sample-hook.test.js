@@ -66,3 +66,27 @@ test('a step of a workflow run with no machine token still sends, as the run (#2
   execFileSync('sh', [hook], { input, env, stdio: ['pipe', 'pipe', 'ignore'] });
   assert.ok(fs.existsSync(path.join(home, 'brief-send', 'sample-at-acme-shop')), 'the hook ran its send for the run');
 });
+
+/** Runs the hook's start event with extra environment, in a connected home; returns host-sessions.tsv's rows. */
+function runHost(extraEnv, sessionId = 'sess-1') {
+  const home = connectedHome(undefined);
+  const dir = project();
+  const input = JSON.stringify({ session_id: sessionId, hook_event_name: 'SessionStart', cwd: dir });
+  const env = { ...process.env, SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir, ...extraEnv };
+  execFileSync('sh', [hook], { input, env, stdio: ['pipe', 'pipe', 'ignore'] });
+  try { return fs.readFileSync(path.join(home, 'brief-send', 'host-sessions.tsv'), 'utf8').trim(); } catch { return ''; }
+}
+
+test('a session\'s start hook notes the desktop app\'s own session id beside the runtime\'s', () => {
+  const row = runHost({ CLAUDE_CODE_HOST_SESSION_ID: 'local_9a1c' }, 'sess-maya-1');
+  assert.strictEqual(row, 'sess-maya-1\tlocal_9a1c\t0');
+});
+
+test('a scheduled run is noted too, so the sample can mark it the timed drive\'s look', () => {
+  const row = runHost({ CLAUDE_CODE_HOST_SESSION_ID: 'local_9a1c', CLAUDE_CODE_HOST_SCHEDULED_RUN: '1' }, 'sess-maya-2');
+  assert.strictEqual(row, 'sess-maya-2\tlocal_9a1c\t1');
+});
+
+test('a plain terminal session, with neither variable set, notes nothing', () => {
+  assert.strictEqual(runHost({}), '');
+});
