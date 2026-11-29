@@ -3423,6 +3423,19 @@ eq "land_child keeps the child's exit status and its last step" "$(printf '3\tla
 # A landing that ends under set -e says so, and leaves its last step.
 lc_end=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c 'set -e; . "$LIB"; flaky_dir=$DIR; queue_step="landing #7: merging it"; trap queue_child_exit EXIT; false' 2>&1)
 eq "a landing that stops says its exit status and the step it was at" "merge-queue.sh stopped (exit 1) during: landing #7: merging it" "$lc_end"
+# #3209: a line that does not say landed is never read as landed; a silent landing says how it ended; a stuck round owes a drain.
+lq_pass() { ( . "$root/templates/scripts/ci/queue/passed.sh"; "$@" ); }
+eq "an attempt's line with no colon and no landed word is not landed" "3205	left for later" "$(lq_pass tried_why_of "$(printf '#3205 left for later\n')")"
+eq "such a line reaches the round's words as not landed" "  #3205 did not land: left for later" "$(lq_pass round_fates 3205 "$(printf '#3205 left for later\n')")"
+lc_dir2=.scratch/land-silent.$$; mkdir -p "$lc_dir2"
+printf '%s\n' 'exit 0' > "$lc_dir2/silent.sh"
+lc_silent=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir2" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir; log_file=$DIR/log; land_child --batch 3205 3207' "$lc_dir2/silent.sh")
+eq "a batch attempt that prints nothing says so for each change, never silence" '#3205 not tried: the landing printed nothing and ended with exit status 0 after the step "starting"
+#3207 not tried: the landing printed nothing and ended with exit status 0 after the step "starting"' "$lc_silent"
+eq "and the round reads those as not landed" "  #3205 did not land: the landing printed nothing and ended with exit status 0 after the step \"starting\"" "$(lq_pass round_fates 3205 "$lc_silent")"
+eq "a round that tried green changes and moved nothing owes a drain while tries are left" "yes" "$(lq_pass drain_again_wanted "$(printf '3205\t1\t3\n')" 3205 3)"
+eq "not once the tries are used up" "no" "$(lq_pass drain_again_wanted "$(printf '3205\t3\t9\n')" 3205 3)"
+eq "nor for a change the drain did not try" "no" "$(lq_pass drain_again_wanted "$(printf '3205\t1\t3\n')" 3300 3)"
 eq "and keeps that step for the drain" "landing #7: merging it" "$(cat "$lc_dir/child.step")"
 rm -rf "$lc_dir"
 # End to end, the way the drain runs it: a child, the drain's variables set,
@@ -9425,6 +9438,15 @@ rh_list="$(printf '301\037branch\037queue:hold\037\037\0373050,77\n302\037branch
 eq "an issue only a held pull request refers to is read as waiting on that draft" "301" "$(refs_held_pr "$rh_list" 3050)"
 eq "a pull request not held that refers to an issue holds nothing" "" "$(refs_held_pr "$rh_list" 88)"
 eq "an issue no pull request refers to is not held" "" "$(refs_held_pr "$rh_list" 5)"
+# #3208: a part-left issue whose draft an open pull request already carries is held, never proposed every round.
+eq "a pull request that is not held and refers to the issue is found" "302" "$(refs_open_pr "$rh_list" 88)"
+eq "an issue no pull request refers to is not found" "" "$(refs_open_pr "$rh_list" 5)"
+hd_left=$(printf 'left\tWrite the irrigation spec draft\t')
+hd_hold() { ( num=88; title="Irrigation redesign"; left_say=$1; pr_list=$rh_list; reasons=""; held_draft_hold && printf '%s\n' "$reasons" ); }
+eq "an open pull request that refers to the issue holds it, in the words an open carrier gets" "hold${hr_t}88${hr_t}Irrigation redesign${hr_t}Its pull request (#302) is already open and carries it; no agent is started on it" "$(hd_hold "$hd_left")"
+eq "a held draft keeps its own words" "hold${hr_t}3050${hr_t}Irrigation redesign${hr_t}Its draft is waiting for your read (#301); no agent is started on it" "$( ( num=3050; title="Irrigation redesign"; left_say=$hd_left; pr_list=$rh_list; reasons=""; held_draft_hold && printf '%s\n' "$reasons" ) )"
+eq "an issue with nothing left is not held by a pull request that refers to it" "" "$(hd_hold '')"
+eq "the pull request list reads a Follows line and a Spec line as naming an issue" "1 1" "$(grep -c 'follows|continues' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'select(test("^spec:"' "$root/scripts/drive/pr-read-lib.sh")"
 eq "the plan holds a part-left issue with a held draft in the fixed words" "1" "$(grep -c 'Its draft is waiting for your read' "$root/scripts/drive/held-running-lib.sh")"
 eq "the held pull requests are named by number" "201" "$(held_pull_numbers "$hr_pulls")"
 eq "without_issues drops the named numbers" "32" "$(without_issues "$(printf '31\n32\n')" "31")"

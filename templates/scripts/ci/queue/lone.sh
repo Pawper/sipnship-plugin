@@ -79,7 +79,11 @@ round_land() {
 # status and step say where it ended and with what (#3153).
 land_child() {
   rm -f "$flaky_dir/child.step" 2>/dev/null || true
-  { lc_rc=0; sh "$0" "$@" 2>&1 || lc_rc=$?; printf '%s\t%s\n' "$lc_rc" "$(cat "$flaky_dir/child.step" 2>/dev/null | tr -d '\r\n')" >> "$flaky_dir/child.status" 2>/dev/null || true; } | tee -a "$log_file"
+  { lc_rc=0; lc_out=$(sh "$0" "$@" 2>&1) || lc_rc=$?; [ -z "$lc_out" ] || printf '%s\n' "$lc_out"
+    lc_step=$(cat "$flaky_dir/child.step" 2>/dev/null | tr -d '\r\n')
+    printf '%s\t%s\n' "$lc_rc" "$lc_step" >> "$flaky_dir/child.status" 2>/dev/null || true
+    # A landing never ends without a line: one that printed nothing says so for each change it held (#3209).
+    [ -n "$lc_out" ] || land_child_silent "$lc_rc" "${lc_step:-starting}" "$@"; } | tee -a "$log_file"
 }
 
 # queue_child_exit: the exit trap of a queue run inside a drain's lock (a
@@ -92,4 +96,15 @@ queue_child_exit() {
   printf '%s\n' "${queue_step:-starting}" > "$flaky_dir/child.step" 2>/dev/null || true
   [ "$qx_rc" -eq 0 ] || echo "merge-queue.sh stopped (exit $qx_rc) during: ${queue_step:-starting}" >&2
   return 0
+}
+
+# land_child_silent STATUS STEP ARGS...: a "#N not tried" line for every pull
+# request number among a landing's ARGS, saying how it ended, for a landing
+# that printed nothing at all.
+land_child_silent() {
+  lcs_rc=$1; lcs_step=$2; shift 2
+  for lcs_a in "$@"; do
+    case "$lcs_a" in ''|*[!0-9]*) continue ;; esac
+    printf '#%s not tried: the landing printed nothing and ended with exit status %s after the step "%s"\n' "$lcs_a" "$lcs_rc" "$lcs_step"
+  done
 }
