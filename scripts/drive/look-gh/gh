@@ -9,6 +9,8 @@
 # look's folder is gone.
 real=${SIPNSHIP_REAL_GH:-}
 [ -n "$real" ] || { echo "gh: the look named no gh to pass its calls to (SIPNSHIP_REAL_GH)" >&2; exit 127; }
+# A drive token, where one is set, is the sign-in of every call of the look (#3181), so the look spends the drive's own hour.
+[ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || { GH_TOKEN=$SIPNSHIP_DRIVE_TOKEN; export GH_TOKEN; }
 [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -d "$SIPNSHIP_LOOK_CACHE" ] || exec "$real" "$@"
 [ "${1:-}" = api ] || exec "$real" "$@"
 . "$(dirname "$0")/../look-cache-lib.sh"

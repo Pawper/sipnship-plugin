@@ -30,6 +30,8 @@ here=$(dirname "$0")
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
 rows=""; refused=""
+# One query for every read of a change's comments here (the newest 100, newest first), so a look reads them once, not once a question (#3181).
+cq="per_page=100&sort=created&direction=desc"
 tab=$(printf '\t')
 list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, ([.labels[].name] | join(",")), ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // ""), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | join("\u001f")' 2>/dev/null | tr -d '\r')
 round_text=$(cat .scratch/drive/round.txt 2>/dev/null)
@@ -57,7 +59,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || continue
   # A fix already waits on a side branch (fix-side-lib.sh): fix-side.sh frees it, and asks again only if that fails (#2260).
   if gh api "repos/{owner}/{repo}/git/matching-refs/heads/$(fix_side_branch "$n")" --jq '.[].ref' 2>/dev/null | grep -q .; then
-    [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[].body' 2>/dev/null)")" = yes ] || continue
+    [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '.[].body' 2>/dev/null)")" = yes ] || continue
   fi
   pushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
   # A fix agent is not sent to a change somebody is on (#3084): the same
@@ -70,7 +72,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   if [ "$live" != yes ]; then
     for c in "$n" $(printf '%s' "$closes" | tr ',' ' '); do
       [ -n "$c" ] || continue
-      cc=$(gh api "repos/{owner}/{repo}/issues/$c/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+      cc=$(gh api "repos/{owner}/{repo}/issues/$c/comments?$cq" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
       [ -n "$cc" ] || continue
       ended=""
       for r in $(claim_run_ids "$cc"); do
@@ -81,7 +83,7 @@ $r"
     done
   fi
   [ "$live" != yes ] || continue
-  asked=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '[.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // empty' 2>/dev/null | tr -d '\r')
+  asked=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '[.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // empty' 2>/dev/null | tr -d '\r')
   rows="${rows}${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}
 "
 done <<EOF_FIX
