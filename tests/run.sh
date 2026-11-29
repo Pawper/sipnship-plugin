@@ -1742,11 +1742,12 @@ od_bound=$(mktemp -d); mkdir -p "$od_bound/bin"; printf '#!/bin/sh\nsleep 30\n' 
 eq "a plan that does not finish is stopped with one plain line" "stop: plan did not finish" "$(cd "$od_bound" && PATH="$od_bound/bin:$PATH" PLAN_SECONDS=2 timeout 60 sh "$root/scripts/drive/plan.sh" 2>/dev/null | grep '^stop:')"
 # The floor a look keeps for itself (#2863): the hook that refuses a single gh call never sees the many a
 # look's own process makes once it has started, so the look checks the same floor before it reads anything.
-eq "under the GraphQL floor, the floor waits" "GitHub's hourly budget is nearly spent; the drive is waiting until 09:19Z (in 23 min) before it reads again." "$(budget_floor_wait "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
-eq "under the REST floor too" "GitHub's hourly budget is nearly spent; the drive is waiting until 09:19Z (in 23 min) before it reads again." "$(budget_floor_wait "4120	5000	1760001540	90	5000	1760001540" 1760000200)"
+bf_clock=$(date -d @1760001540 '+%I:%M %p' 2>/dev/null | sed 's/^0//'); [ -n "$bf_clock" ] || bf_clock=09:19Z
+eq "under the GraphQL floor, the floor waits" "GitHub's hourly budget is nearly spent; your drive is waiting until $bf_clock (in 23 min) before it reads again." "$(budget_floor_wait "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
+eq "under the REST floor too" "GitHub's hourly budget is nearly spent; your drive is waiting until $bf_clock (in 23 min) before it reads again." "$(budget_floor_wait "4120	5000	1760001540	90	5000	1760001540" 1760000200)"
 eq "plenty of either, nothing" "" "$(budget_floor_wait "4120	5000	1760000000	3469	5000	1760000000" 1760000000)"
 eq "no reading taken, never block on what could not be read" "" "$(budget_floor_wait '' 1760000200)"
-eq "a custom floor is honoured" "GitHub's hourly budget is nearly spent; the drive is waiting until 09:19Z (in 23 min) before it reads again." "$(budget_floor_wait "600	5000	1760001540	3469	5000	1760001540" 1760000200 700)"
+eq "a custom floor is honoured" "GitHub's hourly budget is nearly spent; your drive is waiting until $bf_clock (in 23 min) before it reads again." "$(budget_floor_wait "600	5000	1760001540	3469	5000	1760001540" 1760000200 700)"
 eq "the plan keeps that floor before its board read, and the wake check reads the same word" "1 yes" "$(awk '/budget_floor_stop "\$\(budget_read_logged/ { a = NR } /^  facts=\$\(sh "\$here/ { if (!b) b = NR } END { print (a && b && a < b) ? 1 : 0 }' "$root/scripts/drive/plan.sh") $(grep -q 'nearly spent' "$root/scripts/drive/wake-check.sh" && echo yes)"
 eq "the drive, the wake check and claim.sh take a token of their own where the owner set one, as the queue does" "1 1 1" "$(grep -c 'SIPNSHIP_DRIVE_TOKEN' "$root/scripts/drive/plan.sh") $(grep -c 'SIPNSHIP_DRIVE_TOKEN' "$root/scripts/drive/wake-check.sh") $(grep -c 'SIPNSHIP_DRIVE_TOKEN' "$root/scripts/drive/claim.sh")"
 pf_dir=$(mktemp -d); mkdir -p "$pf_dir/.scratch" "$pf_dir/bin"

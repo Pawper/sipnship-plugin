@@ -51,7 +51,7 @@ budget_rest_low() {
 # RECORD is budget_read's shape (lib.sh). The guard a `gh` command passes through (require-gh-budget.sh)
 # never sees the many calls a look makes once it has started, inside its own process (#2863); this is the
 # floor a look keeps for itself before it spends them. One line, "GitHub's hourly budget is nearly spent;
-# the drive is waiting until HH:MMZ before it reads again.", when RECORD shows fewer than FLOOR (default 500)
+# your drive is waiting until H:MM AM/PM (your clock) before it reads again.", when RECORD shows fewer than FLOOR (default 500)
 # GraphQL points or fewer than REST_FLOOR (default 150) REST requests left this hour; nothing when RECORD is
 # empty (no reading taken: never block on what could not be read) or neither is low.
 budget_floor_wait() {
@@ -62,7 +62,13 @@ budget_floor_wait() {
   [ "$bf_low" = yes ] || return 0
   printf '%s\n' "$bf_rec" | tr -d '\r' | awk -F'\t' -v now="$bf_now" '
     NR == 1 && NF >= 6 { r = ($3 + 0 > $6 + 0) ? $3 + 0 : $6 + 0; mins = int((r - now + 59) / 60); if (mins < 0) mins = 0
-      printf "GitHub'"'"'s hourly budget is nearly spent; the drive is waiting until %s (in %d min) before it reads again.\n", sprintf("%02d:%02dZ", int((r % 86400) / 3600), int((r % 3600) / 60)), mins }'
+      printf "%d %d %s\n", r, mins, sprintf("%02d:%02dZ", int((r % 86400) / 3600), int((r % 3600) / 60)) }' |
+    while read -r bf_r bf_mins bf_utc; do
+      # The builder's own clock ("6:28 AM"), not UTC; UTC only where this machine's date cannot say it.
+      bf_at=$(date -d "@$bf_r" '+%I:%M %p' 2>/dev/null || date -r "$bf_r" '+%I:%M %p' 2>/dev/null || echo "")
+      if [ -n "$bf_at" ]; then bf_at=$(printf '%s' "$bf_at" | sed 's/^0//'); else bf_at=$bf_utc; fi
+      printf "GitHub's hourly budget is nearly spent; your drive is waiting until %s (in %d min) before it reads again.\n" "$bf_at" "$bf_mins"
+    done
 }
 
 # budget_floor_stop RECORD NOW
