@@ -53,6 +53,8 @@ if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then say 
 fail() { say "could not prepare $next ($1)"; }
 mkdir -p .scratch
 cat > .scratch/release-issue.md <<EOF
+Touches: plugin/
+
 Release the plugin as $next: $count plugin changes sit on main with no release open. Prepared by the drive's wake check: the version bump and the pull request come with this issue.
 
 Spec: specs/constitution.md

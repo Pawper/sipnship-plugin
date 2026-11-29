@@ -34,7 +34,10 @@ for n in $todo; do
     left*)
       left=${said#left	}; left=${left%%	*}
       printf '%s\n\nLeft from #%s, whose change landed and did not build this.\n' "$left" "$n" > "$scratch/settle-$n.md"
-      filed=$(sh scripts/issue-open.sh "$title (left: $left)" "$scratch/settle-$n.md" state:ready 2>&1) || { echo "settle: could not file what is left of #$n: $filed" >&2; echo "$n"; continue; }
+      # This note rarely carries the parent's files in a shape the gate reads as Touches (left_comments_say's
+      # "areas" are names, not paths); filing it without one still leaves the plan able to hold it and say why
+      # (#3196), the same as before this gate existed, rather than failing the settle step outright.
+      filed=$(ISSUE_OPEN_TOUCHES_LATER=1 sh scripts/issue-open.sh "$title (left: $left)" "$scratch/settle-$n.md" state:ready 2>&1) || { echo "settle: could not file what is left of #$n: $filed" >&2; echo "$n"; continue; }
       printf 'Settled: what is left is filed as its own issue (%s), and this one is closed.\n' "$filed" > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed >/dev/null 2>&1 \
         && echo "settle: #$n closed, what is left is $filed" >&2 || { echo "settle: could not close #$n after filing $filed" >&2; echo "$n"; }

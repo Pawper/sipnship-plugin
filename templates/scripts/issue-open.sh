@@ -11,6 +11,24 @@ title=$1; body_file=$2; shift 2 2>/dev/null || true
 [ -n "$title" ] && [ -n "$body_file" ] && [ $# -gt 0 ] || { echo 'Usage: sh scripts/issue-open.sh "TITLE" BODY_FILE state:ready [LABEL...]' >&2; exit 2; }
 [ -f "$body_file" ] || { echo "No such body file: $body_file (write it under .scratch/)" >&2; exit 2; }
 case " $* " in *" state:"*) ;; *) echo "Every issue carries its State at filing: add state:ready (or state:in-progress, state:waiting-on-owner, state:waiting-on-service, state:parked, state:dated, state:after-launch)." >&2; exit 2 ;; esac
+# A ready issue with no files or area named sat for hours, four times in five days, because nothing said why
+# the plan held it until a person pressed Start now by hand and the reason came out (#3196). The body's first
+# line is read the way the plan itself reads it (plugin/scripts/drive/guess-lib.sh's listed_files): a body
+# that does not open with a Touches line is refused, naming the line to add. An agent filing a leftover names
+# the files it just worked in. A caller with no files to name yet (a person's feedback filed from the
+# dashboard, or the drive's own settling of a round whose leftover note named no files) may set
+# ISSUE_OPEN_TOUCHES_LATER=1: the issue files without the line, and whoever can work the files out (the
+# coordinator, right after filing; otherwise the plan, which holds the issue and says why until someone does)
+# does it from there.
+io_tab=$(printf '\t')
+first_line=$(sed -n '1p' "$body_file" | tr -d '\r')
+trimmed=$(printf '%s' "$first_line" | sed "s/^[ ${io_tab}]*//")
+case "$trimmed" in
+  Touches:*) ;;
+  *)
+    [ -n "${ISSUE_OPEN_TOUCHES_LATER:-}" ] || { echo "An issue is filed with its first line naming what it touches: add \"Touches: PATH PATH\" (files, or an area's name) to the body before filing. An agent filing a leftover names the files it just worked in." >&2; exit 2; }
+    ;;
+esac
 # Each label becomes its own quoted argument, so a label with a space in it
 # ("state: ready", as one project names them) stays one label; built into
 # a string, it was split in two and gh refused the call. A state label is

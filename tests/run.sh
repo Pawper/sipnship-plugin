@@ -701,13 +701,23 @@ mkdir -p "$io_dir/bin"
 # The fake gh lists the project's labels in the spaced form, and files.
 printf '#!/bin/sh\ncase "$*" in *labels?per_page*) printf "bug\\nstate: ready\\nstate: in progress\\n"; exit 0 ;; esac\nfor a in "$@"; do printf "[%%s]\\n" "$a"; done > "%s/args"\nprintf "7\\thttps://example/7\\n"\n' "$io_dir" > "$io_dir/bin/gh"
 chmod +x "$io_dir/bin/gh"
-printf 'body\n' > "$io_dir/body.md"
+printf 'Touches: scripts/issue-open.sh\nbody\n' > "$io_dir/body.md"
 io_out=$(PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body.md" "state: ready" bug 2>&1)
 eq "a label with a space is filed as one label" "Filed issue #7: https://example/7 | [labels[]=state: ready] [labels[]=bug]" "$io_out | $(grep '^\[labels' "$io_dir/args" | tr '\n' ' ' | sed 's/ $//')"
 io_out=$(ISSUE_OPEN_CLAIM=tok PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body.md" state:in-progress 2>&1)
 io_ref=$(PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body.md" state:in-progress 2>&1); io_rc=$?
 eq "a new issue is not filed In progress without a claim" "2 yes" "$io_rc $(printf %s "$io_ref" | grep -q "filed Ready" && echo yes)"
 eq "a state label typed compact is filed in the project's spaced form" "[labels[]=state: in progress]" "$(grep '^\[labels' "$io_dir/args" | tr '\n' ' ' | sed 's/ $//')"
+# #3196: a ready issue naming no files sat for hours, unseen, because the plan's hold for it reached nobody
+# until a person pressed Start now by hand; the filing script now refuses such a body outright.
+printf 'No files named here\nbody\n' > "$io_dir/body-no-touches.md"
+io_out=$(PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body-no-touches.md" state:ready 2>&1); io_rc=$?
+eq "a body with no Touches line is refused, naming the line to add" "2 yes" "$io_rc $(printf %s "$io_out" | grep -q 'Touches: PATH PATH' && echo yes)"
+printf '  Touches: scripts/issue-open.sh\nbody\n' > "$io_dir/body-touches-indented.md"
+io_out=$(PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body-touches-indented.md" state:ready 2>&1)
+eq "a Touches line indented like the plan reads it still passes" "Filed issue #7: https://example/7" "$io_out"
+io_out=$(ISSUE_OPEN_TOUCHES_LATER=1 PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body-no-touches.md" state:ready 2>&1)
+eq "feedback from the dashboard may file with no Touches line yet" "Filed issue #7: https://example/7" "$io_out"
 eq "a low budget says what to do" "GraphQL 312 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left. Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it." "$(budget_line "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
 eq "an escaped backtick in a body does not cut the command before its labels" "" "$(state_label_reason 'gh api repos/o/r/issues -f title="x" -f body="run \`node a.mjs\` (once)" -f "labels[]=state:in-progress" --jq .number; W=C:/w; git worktree add -q -b b $W origin/main')"
 eq "nor an escaped semicolon outside quotes" "" "$(state_label_reason 'gh api repos/o/r/issues -f title=x -f body=a\;b -f labels[]=state:ready')"

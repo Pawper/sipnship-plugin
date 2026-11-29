@@ -32,13 +32,23 @@ The drive works the ready list in rounds, so many issues land in little time wit
 - **File to fit one change.** An issue is written to fit one pull request: when a request has more than a few
   unrelated points, split it into issues at filing (`scripts/issue-open.sh`), one per change, so none is built in
   pieces and left open. A leftover is filed the same way, before the pull request that leaves it opens.
-- **Name the files in the first line.** An issue opens with a line naming the files or area it touches
-  (`Touches: src/beds/ specs/030-watering/`). The plan places an issue by the paths in its whole text, and by
-  its spec line or its title when they say an area; an issue that names none is held behind running work,
+- **Name the files in the first line, or the issue is not filed at all (#3196).** An issue opens with a line
+  naming the files or area it touches (`Touches: src/beds/ specs/030-watering/`); `scripts/issue-open.sh`
+  refuses a body that does not open with one, naming the line to add, rather than filing an issue the plan can
+  only hold and say nothing useful about until a person happens to press Start now and reads the reason by
+  hand. An agent filing a leftover names the files it just worked in, the same way it would for any other
+  issue. A filer with no files to name yet (the coordinator, taking down a person's feedback before it has
+  been read in full) sets `ISSUE_OPEN_TOUCHES_LATER=1` and works the files out as its very next step, writing
+  the `Touches:` line onto the issue itself (`gh api -X PATCH .../issues/N -f body=...`, or a comment naming
+  them, which the plan reads the same way) before the drive plans it; never leave such an issue unplanned with
+  no line at all. The plan places an issue by the paths in its whole text, and by its spec line or its title
+  when they say an area; an issue that still names none when the plan reads it is held behind running work,
   and the Work tab tells the builder it is the agent's turn to name its files.
 - **Feedback during a round joins the plan, not a new agent.** When a person brings up a change while a round
   runs, the coordinator files it as a ready issue (`scripts/issue-open.sh`, State ready) and leaves the
-  planning to the drive. An issue in an area a running unit owns goes to that unit: the same agent, in the
+  planning to the drive. The files are rarely known yet at that moment, so file with
+  `ISSUE_OPEN_TOUCHES_LATER=1` and add the `Touches:` line right after, once a reader has looked at what the
+  person described (above). An issue in an area a running unit owns goes to that unit: the same agent, in the
   same pull request or the one after it, published again with the issue on that unit's line. Otherwise it
   waits in Ready for the next round, where the plan looks at it beside the others and bundles it. Three
   exceptions start work at once: the person says to start it now; something is broken and blocks work; or it
@@ -418,7 +428,10 @@ The goal lines and what each means:
   never a copy of the same issue under a new number.
   A leftover is filed Ready, always: `issue-open.sh` refuses In progress for a new issue
   unless the caller passes the claim it holds (`ISSUE_OPEN_CLAIM=TOKEN`), and an issue In progress with no claim, no
-  branch and no open pull request is set back to Ready by the plan after a short grace and planned that run (#2365). The leftover carries the original's "Start this next" mark and its place in the
+  branch and no open pull request is set back to Ready by the plan after a short grace and planned that run (#2365).
+  It also refuses a body that opens with no `Touches:` line (#3196): name the files the leftover's own part
+  touches, the same ones named on the original issue or in what the pull request actually changed, never a
+  guess at what the rest of the original might still need. The leftover carries the original's "Start this next" mark and its place in the
   round. An agent that finds its part already landed or in another area says so on the issue and leaves one comment,
   with a line of its own, `Left: <what is still to build> | areas: <area names>`;
   the plan plans the issue from that line (the areas file names the areas) instead of from its whole body, and
