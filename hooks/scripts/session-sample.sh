@@ -89,6 +89,28 @@ if [ "$event" = SubagentStop ]; then
   fi
 fi
 
+# A session's start hook notes the desktop app's own id for the session,
+# beside the runtime's, from CLAUDE_CODE_HOST_SESSION_ID ("local_" and a
+# uuid), and whether it is a scheduled (timed) run, from
+# CLAUDE_CODE_HOST_SCHEDULED_RUN=1; both set only in the app's own sessions.
+# Kept beside the brief road's other marks, so the sample
+# (console/sessions.js) can send the app id as appSession and mark the
+# drive "timed" (specs/025-drive-wake, "An agent's chip opens its session",
+# "The timed drive's look is reported by the machine").
+case "$event" in
+  ""|SessionStart)
+    sn_host=${CLAUDE_CODE_HOST_SESSION_ID:-}
+    sn_sched=0
+    [ "${CLAUDE_CODE_HOST_SCHEDULED_RUN:-}" = 1 ] && sn_sched=1
+    if [ -n "$sn_host" ] || [ "$sn_sched" = 1 ]; then
+      sn_sess=$(json_field "$input" session_id)
+      if [ -n "$sn_sess" ]; then
+        hostf="$sn_home/brief-send/host-sessions.tsv"
+        { tail -n 199 "$hostf" 2>/dev/null; printf '%s\t%s\t%s\n' "$sn_sess" "$sn_host" "$sn_sched"; } > "$hostf.next" 2>/dev/null && cat "$hostf.next" > "$hostf" 2>/dev/null
+      fi
+    fi ;;
+esac
+
 mark="$sn_home/brief-send/sample-at-$sn_name"
 last=$(tr -dc '0-9' 2>/dev/null < "$mark")
 at=

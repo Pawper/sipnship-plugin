@@ -9,7 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const touches = require('./session-touches');
+const touches = require('./session-touches'), sessionHost = require('./session-host');
 
 const WORDS_MAX = 12;
 const SESSIONS_MAX = 20;
@@ -339,12 +339,12 @@ const ENDED_SLACK_MS = 10 * 1000;
  * newest first, for the repository at root. logsDir is the runtime's log
  * folder (default ~/.claude/projects); worktrees may be given for tests.
  */
-function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(), endedFile, signIn } = {}) {
+function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(), endedFile, hostFile, signIn } = {}) {
   // How this machine's agent signed in, said once for every session of a hosted model: a plan, a key or not known.
   const billing = signIn || require('./billing').claudeSignIn();
   const dir = logsDir || path.join(os.homedir(), '.claude', 'projects');
   const trees = worktrees || worktreesOf(root);
-  const ended = endedAgents(endedFile || path.join(require('./tokens').home(), 'brief-send', 'agents-ended.tsv'));
+  const ended = endedAgents(endedFile || path.join(require('./tokens').home(), 'brief-send', 'agents-ended.tsv')); const hosts = sessionHost.hostSessions(hostFile || path.join(require('./tokens').home(), 'brief-send', 'host-sessions.tsv'));
   const out = [];
   const seen = new Set();
   for (const tree of trees) {
@@ -389,6 +389,7 @@ function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(),
       const note = startedWith(root, s.worktree.name);
       if (note.how) s.startedWith = note.how;
       if (note.category) s.category = note.category;
+      sessionHost.markHost(s, hosts, Boolean(log.parent)); // the app's own id, and whether it is the drive (specs/025-drive-wake)
       if (!isLocal(s.model)) Object.assign(s, billing);
       out.push({ ...s, _at: at });
     }

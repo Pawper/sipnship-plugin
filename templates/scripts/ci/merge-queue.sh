@@ -359,7 +359,7 @@ if [ "$mode" = drain ]; then
     printf '%s\n' "$stop_line" > "$flaky_dir/stopped" 2>/dev/null || true
   fi
   say "drain rounds done"; main_gate_now
-  deploy_if_due "$d_begin"
+  deploy_if_due "$d_begin"; drain_again_if_stuck "$d_begin" "$tried"
   # One stuck pull request a drain's end, never two: merge main into one
   # that fell behind or clashes but merges cleanly, ask a real clash's
   # agent once, or start CI again once on one red outside its code.

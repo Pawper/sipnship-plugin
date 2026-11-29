@@ -79,9 +79,19 @@ refs_held_pr() {
   done
 }
 
+# refs_open_pr PR_LIST NUMBER: the number of an open pull request that is not held and only refers to the issue (Part of, Refs, a Spec line, Follows), or nothing. Its draft is already open, so the part left is not started again (#3208).
+refs_open_pr() {
+  ro_us=$(printf '\037')
+  printf '%s\n' "$1" | tr -d '\r' | while IFS="$ro_us" read -r ro_num ro_ref ro_labels ro_hold ro_closes ro_refs; do
+    [ -n "$ro_num" ] || continue
+    case ",$ro_refs," in *",$2,"*) echo "$ro_num"; break ;; esac
+  done
+}
+
 # held_draft_hold: for the issue the plan loop is on (num, title, left_say, pr_list, reasons): adds a hold line and returns 0 when it has a part left and its earlier draft is held for the builder's read (#3102).
 held_draft_hold() {
   case "$left_say" in left*) ;; *) return 1 ;; esac
-  hd_pr=$(refs_held_pr "$pr_list" "$num"); [ -n "$hd_pr" ] || return 1
-  reasons=$(printf '%s\nhold\t%s\t%s\tIts draft is waiting for your read (#%s); no agent is started on it\n' "$reasons" "$num" "$title" "$hd_pr" | sed '/^$/d')
+  hd_pr=$(refs_held_pr "$pr_list" "$num"); hd_why="Its draft is waiting for your read (#$hd_pr); no agent is started on it"
+  if [ -z "$hd_pr" ]; then hd_pr=$(refs_open_pr "$pr_list" "$num"); [ -n "$hd_pr" ] || return 1; hd_why="Its pull request (#$hd_pr) is already open and carries it; no agent is started on it"; fi
+  reasons=$(printf '%s\nhold\t%s\t%s\t%s\n' "$reasons" "$num" "$title" "$hd_why" | sed '/^$/d')
 }

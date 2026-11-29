@@ -45,6 +45,7 @@ tried_why_of() {
       seen[n] = 1
       if (outcome == "merged" || outcome == "merged into the batch" || outcome == "merged serially" || outcome == "already on main") why_of[n] = ""
       else if (why != "") why_of[n] = why
+      else why_of[n] = outcome  # a line that does not say landed is never read as landed (#3209)
     }
     END { for (k in seen) printf "%s\t%s\n", k, why_of[k] }' | sort -n
 }
@@ -244,4 +245,32 @@ passed_open_say() {
   { printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' 'NF >= 2 && $2 != "" { printf "P\t%s\t%s\n", $1, $2 }'; printf '%s\n' "$1" | awk '{ print "O\t" $0 }'; } | awk -F'\t' -v OFS='\t' '
     $1 == "P" { why[$2] = $3; next }
     $1 == "O" && NF >= 4 { if ($4 == "green" && ($2 in why)) $5 = (why[$2] ~ /^Could not land/) ? why[$2] : "green, and not in this landing: " why[$2]; print $2, $3, $4, $5 }'
+}
+
+# drain_again_wanted TRIES PICKED LIMIT: "yes" when a round picked green
+# changes, none of them is known to have landed, and one still has tries left.
+# TRIES is tries.tsv's lines ("NUMBER<TAB>TRIES<TAB>MINUTES"; a change that
+# landed is dropped from it), PICKED the numbers the drain tried, LIMIT the
+# tries a change gets (PASSED_TRIES_LIMIT, default 3), so a change that cannot
+# land never starts drains for ever (#3209). Pure.
+drain_again_wanted() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v pk=" $(printf '%s' "$2" | tr '\n' ' ') " -v lim="${3:-3}" '
+    NF >= 2 && index(pk, " " $1 " ") > 0 && $2 + 0 < lim { found = 1 }
+    END { print (found ? "yes" : "no") }'
+}
+
+# drain_again_if_stuck BEGIN_SHA PICKED: at a drain's end, when main did not
+# move though green changes were tried and one has tries left, start the next
+# Queue drain and say so, so green changes never wait for an unrelated event.
+drain_again_if_stuck() {
+  [ -n "$(printf '%s' "$2" | tr -d ' \n')" ] || return 0
+  [ "$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)" = "$1" ] || return 0
+  [ "$(drain_again_wanted "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$2" "${PASSED_TRIES_LIMIT:-3}")" = yes ] || return 0
+  [ -f "${QUEUE_DRAIN_WORKFLOW:-.github/workflows/queue-drain.yml}" ] || { say "Green changes did not land and main did not move; run --drain again."; return 0; }
+  command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
+  if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/queue-drain.yml/dispatches" -f ref="${base:-main}" >/dev/null 2>&1; then
+    say "Green changes did not land and main did not move; the next drain starts now and tries them again."
+  else
+    say "Green changes did not land and main did not move, and the next drain could not be started; run --drain."
+  fi
 }
