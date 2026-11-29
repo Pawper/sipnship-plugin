@@ -1,0 +1,72 @@
+#!/bin/sh
+# The suite's stand-in gh for counting one drive look's GitHub calls (#2863).
+# Every `gh api` call is written to LOOK_LOG as one line:
+#   SCRIPT<TAB>METHOD<TAB>PATH<TAB>PAGINATE<TAB>call|cached
+# SCRIPT is LOOK_SCRIPT, set by look-count.sh's wrapper around each script of
+# the look. It answers a small board of Maya's rooftop-garden app: four open
+# pull requests (41 green, 42 red and conflicting, 45 still running, 47 with
+# no checks), the issues of board.tsv, and the drive issue, 900, with 150
+# comments. Like the real gh, `--cache` with XDG_CACHE_HOME set keeps the
+# answer to a request (its method, path and fields, never its --jq) and a
+# repeat answers from it with no call: that line ends "cached".
+[ "$1" = auth ] && exit 0
+[ "$1" = api ] || { printf '%s\tOTHER\t%s\tno\tcall\n' "${LOOK_SCRIPT:-?}" "$*" >> "$LOOK_LOG"; exit 0; }
+shift
+method=""; path=""; jq=""; pag=no; cache=""; fields=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -X|--method) method=$2; shift ;;
+    --jq|-q) jq=$2; shift ;;
+    --cache) cache=$2; shift ;;
+    --paginate) pag=yes ;;
+    -f|-F|--field|--raw-field) fields="$fields $2"; shift ;;
+    -H|--header|--input) shift ;;
+    -*) ;;
+    *) [ -n "$path" ] || path=$1 ;;
+  esac
+  shift
+done
+[ -n "$method" ] || { [ -n "$fields" ] && method=POST || method=GET; }
+said=call
+if [ -n "$cache" ] && [ -n "${XDG_CACHE_HOME:-}" ]; then
+  key=$(printf '%s %s %s' "$method" "$path" "$fields" | cksum | cut -d' ' -f1)
+  mkdir -p "$XDG_CACHE_HOME/gh"
+  if [ -f "$XDG_CACHE_HOME/gh/$key" ]; then said=cached; else : > "$XDG_CACHE_HOME/gh/$key"; fi
+fi
+printf '%s\t%s\t%s\t%s\t%s\n' "${LOOK_SCRIPT:-?}" "$method" "$path" "$pag" "$said" >> "$LOOK_LOG"
+[ "$path" = graphql ] && { cat "$LOOK_FIXTURES/board.tsv"; exit 0; }
+[ "$method" = GET ] || exit 0
+now=$(date +%s); hour=$((now - 3600))
+u=$(printf '\037')
+case "$path" in
+  graphql) cat "$LOOK_FIXTURES/board.tsv" ;;
+  *issues\?labels=drive*)
+    case "$jq" in *labels*) printf '900\tdrive\t150\n' ;; *) printf '900\t150\n' ;; esac ;;
+  user) echo maya ;;
+  *sipnship-plugin/tags*) echo "plugin-${LOOK_PUBLISHED:-0.1.0}" ;;
+  *pulls\?state=open*)
+    case "$jq" in
+      *merge-queue:batch*) ;;
+      *head.ref*) for p in "41 retries 20" "42 parser 21" "45 rename" "47 docs"; do set -- $p; printf '%s%s%s%s%s%s%s%s%s%s\n' "$1" "$u" "$2" "$u" "" "$u" "" "$u" "${3:-}" "$u"; done ;;
+      *head.sha*) for p in "41 20" "42 21" "45" "47"; do set -- $p; printf '%s%ssha%s%s%s%s%s%s%s\n' "$1" "$u" "$1" "$u" "" "$u" "" "$u" "${2:-}"; done ;;
+      *) printf '41\t20\n42\t21\n45\t\n47\t\n' ;;
+    esac ;;
+  */pulls/4[1257])
+    n=${path##*/}
+    case "$jq" in
+      *mergeable_state*) case "$n" in 42) printf 'dirty\tsha42\n' ;; 45) printf 'blocked\tsha45\n' ;; *) printf 'clean\tsha%s\n' "$n" ;; esac ;;
+      *head.ref*) echo "branch$n" ;;
+      *title*) printf 'Change %s\thttps://github.com/maya/rooftop-garden/pull/%s\n' "$n" "$n" ;;
+    esac ;;
+  */commits/sha*/check-runs*)
+    case "$path" in
+      *sha41*|*sha47*) printf 'completed\tsuccess\ncompleted\tsuccess\n' ;;
+      *sha42*) printf 'completed\tfailure\ncompleted\tsuccess\n' ;;
+      *sha45*) printf 'in_progress\t\ncompleted\tsuccess\n' ;;
+    esac ;;
+  */commits/sha*) echo "$hour" ;;
+  *actions/runs\?branch=parser*) printf '5001\tsha42\t%s\n' "$hour" ;;
+  *actions/runs/5001/jobs*) case "$jq" in *'"failure"'*success*) ;; *) printf 'sha42\t%s\ttest\n' "$hour" ;; esac ;;
+  *actions/runs\?branch=main*) printf '6001\t%s\n' "$hour" ;;
+esac
+exit 0

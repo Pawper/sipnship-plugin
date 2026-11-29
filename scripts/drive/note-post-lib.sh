@@ -52,7 +52,7 @@ np_via_service() {
   [ -n "$np_json" ] || return 1
   np_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$np_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/issue-note" 2>/dev/null)
   np_code=$(printf '%s' "$np_out" | tail -n 1 | tr -d '\r')
-  [ "$np_code" = 201 ] && return 0
+  [ "$np_code" = 201 ] && { [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null; return 0; }  # a look's kept answers predate the note (look-cache-lib.sh, #2863)
   np_service_say="The service did not take the note, so it is posted with your own sign-in instead."
   return 1
 }

@@ -20,6 +20,9 @@ here=$(dirname "$0")
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
 [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"
+# One look reads each GitHub answer once (look-cache-lib.sh, #2863): a repeat of the same request, by any script
+# this look runs, answers from the look's own folder; a write empties what it changed; the folder goes when the look ends.
+. "$here/look-cache-lib.sh"; look_cache_begin "$(cd "$here" && pwd)"; trap look_cache_end EXIT
 mkdir -p .scratch/drive 2>/dev/null
 # Every caller counted (#2863): this machine's own tally of GitHub calls is posted to the service, so Cost
 # shows the drive, the agents and check polling beside the app's own reads. Never a gate: a repository that
@@ -50,6 +53,7 @@ if [ "${WAKE_QUICK:-}" = yes ] && [ -z "$fix" ]; then
   exit 0
 fi
 sh "${WAKE_PLAN:-$here/plan.sh}" --fast > .scratch/drive/plan.txt 2>/dev/null
+look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 pub=$(grep -E '^(published|not published):' .scratch/drive/plan.txt | tail -n 1)
 echo "${pub:-not published: the plan printed no proposal, so the Work tab still shows the last round it was given.}"
 # The plan's own floor (round-lib.sh, budget_floor_wait, #2863) already stopped before it read anything: the

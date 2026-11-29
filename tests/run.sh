@@ -1786,6 +1786,45 @@ Blocked:
 Blocked:
 #9 on the owner' 2)"
 
+section 'a drive look reads each GitHub answer once (#2863)'
+. "$root/scripts/drive/look-cache-lib.sh"
+eq "a REST read may be kept for the look" "yes" "$(look_read api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --jq '.[].number')"
+eq "a list read with fields and GET named is a read too" "yes" "$(look_read api -X GET 'repos/{owner}/{repo}/issues' -f state=closed -f per_page=100 --jq '.[].number')"
+eq "a comment posted is never kept" "no" "$(look_read api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Hello)"
+eq "fields with no method are a POST, so never kept" "no" "$(look_read api 'repos/{owner}/{repo}/issues/20/labels' -f 'labels[]=state:ready')"
+eq "nor GraphQL, nor the budget's own free reading" "no no" "$(look_read api graphql -f query=x) $(look_read api rate_limit)"
+eq "an endpoint is found past the options and their values" "repos/{owner}/{repo}/issues/900/comments?page=2" "$(look_path api --jq '.[] | .body' 'repos/{owner}/{repo}/issues/900/comments?page=2' --paginate)"
+eq "an issue's comments, a pull request and its issue share one part" "issue-900 issue-42 issue-42" "$(look_bucket 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2') $(look_bucket 'repos/{owner}/{repo}/pulls/42') $(look_bucket 'repos/{owner}/{repo}/issues/42')"
+eq "lists, commits and the rest each have their own" "lists lists lists commits actions other" "$(look_bucket 'repos/{owner}/{repo}/pulls?state=open&per_page=100') $(look_bucket 'repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1') $(look_bucket 'repos/{owner}/{repo}/issues/comments?since=2026-11-28T08:00:00Z') $(look_bucket 'repos/{owner}/{repo}/commits/sha42/check-runs?per_page=100') $(look_bucket 'repos/{owner}/{repo}/actions/runs/5001/jobs') $(look_bucket user)"
+eq "a write to an issue empties it and the lists; any other write empties everything" "issue-900 lists|all|all" "$(look_drops 'repos/{owner}/{repo}/issues/900/comments' | tr '\n' ' ' | sed 's/ $//')|$(look_drops 'repos/{owner}/{repo}/issues/comments/123')|$(look_drops 'repos/{owner}/{repo}/merges')"
+# The look's own gh, in front of the suite's stand-in: a repeat is answered from the look's folder, a write empties what it changed.
+lc_dir=$(mktemp -d); mkdir -p "$lc_dir/cache"; : > "$lc_dir/log"
+lc_gh() { LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[].body' >/dev/null
+lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[] | .id' >/dev/null
+lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
+eq "the same request read twice is one call, whatever --jq reads from it" "call cached call" "$(cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "...and its answer is the same both times" "branch41 branch41" "$(lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref') $(lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')"
+: > "$lc_dir/log"
+lc_gh api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Proposed >/dev/null
+lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[].body' >/dev/null
+lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
+eq "after a comment is posted the issue is read afresh, and another issue's answer is kept" "POST call|GET call|GET cached" "$(cut -f2,5 "$lc_dir/log" | tr '\t' ' ' | tr '\n' '|' | sed 's/|$//')"
+eq "the budget's reading is never kept, and goes straight through" "call call" "$(: > "$lc_dir/log"; lc_gh api rate_limit >/dev/null; lc_gh api rate_limit >/dev/null; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "outside a look its gh is the real one, untouched" "call call" "$(: > "$lc_dir/log"; for i in 1 2; do LOOK_LOG="$lc_dir/log" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/gone" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/41' >/dev/null; done; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "turned off, or already inside a look, no cache is started" "| |" "$(LOOK_CACHE=off; look_cache_begin "$root/scripts/drive"; printf '%s|' "${SIPNSHIP_LOOK_CACHE:-}"; SIPNSHIP_LOOK_CACHE="$lc_dir/cache"; HOME="$lc_dir"; LOOK_CACHE=on; look_cache_begin "$root/scripts/drive"; [ "$SIPNSHIP_LOOK_CACHE" = "$lc_dir/cache" ] && printf ' |')"
+eq "a look's folder is the plugin's own, never the project's, and goes when the look ends" "yes yes" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$fx/look-count:$PATH"; SIPNSHIP_HOME="$lc_dir/home"; look_cache_begin "$root/scripts/drive"; case "$SIPNSHIP_LOOK_CACHE" in "$lc_dir/home/look-cache/"*) [ -d "$SIPNSHIP_LOOK_CACHE" ] && printf 'yes ' ;; esac; look_cache_end; [ -d "$SIPNSHIP_LOOK_CACHE" ] || echo yes) )"
+eq "the wake check starts the cache, empties it after the plan, and service posts empty it too" "1 1 1 1" "$(grep -c '^\. "\$here/look-cache-lib.sh"; look_cache_begin' "$root/scripts/drive/wake-check.sh") $(grep -c '^look_cache_drop all' "$root/scripts/drive/wake-check.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/note-post-lib.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/log-post-lib.sh")"
+# One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
+# the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
+lk_dir=$(mktemp -d)
+lk_out=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null)
+eq "a look answers repeated reads from its own folder" "yes" "$(printf '%s\n' "$lk_out" | sed -n 's/^calls: [0-9]* (answered from the look.s own reads: \([0-9]*\))$/\1/p' | awk '{ print ($1 > 0) ? "yes" : "no" }')"
+eq "...the drive issue's newest page is read twice, before the round is posted and after, not five times" "2" "$(awk -F'\t' '$3 ~ /issues\/900\/comments\?per_page=100&page=2$/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
+eq "...the drive issue and its comments are at most 7 calls of the look" "yes" "$(printf '%s\n' "$lk_out" | awk -F'\t' '$1 == "kind" && $2 == "the drive issue and its comments" { print ($3 <= 7) ? "yes" : "no" }')"
+eq "...and the look still publishes its round and starts what was asked" "1 1" "$(grep -c '^published: Published the round on #900' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"
+eq "...and leaves no kept answer behind" "0" "$(find "$lk_dir/home/.sipnship/look-cache" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
+
 section 'task_tier and agent_model_reason'
 eq "Explore is a lookup" "lookup" "$(task_tier Explore 'Find config' 'Find where the port is set')"
 eq "Plan is hard" "hard" "$(task_tier Plan 'Plan it' 'Plan the cache')"

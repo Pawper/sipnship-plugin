@@ -47,6 +47,7 @@ lp_via_service() {
   lp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$lp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/log-comment" 2>/dev/null)
   lp_code=$(printf '%s' "$lp_out" | tail -n 1 | tr -d '\r')
   if [ "$lp_code" = 201 ]; then
+    [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null  # a look's kept answers predate the line (look-cache-lib.sh, #2863)
     lp_via_issue=$(printf '%s' "$lp_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).issue;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
     [ -n "$lp_via_issue" ] && return 0
   fi

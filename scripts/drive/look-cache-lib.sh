@@ -1,0 +1,129 @@
+#!/bin/sh
+# One look reads each GitHub answer once (#2863). A drive look runs a dozen
+# scripts, and several of them read the same things: the drive issue and its
+# newest comments (five readers), the open pull requests, each head commit's
+# checks, the plugin's published tags. Counted by the suite's look-count
+# block, about one call in four was a repeat of an answer the same look had
+# already read a minute before.
+#
+# The wake check starts a look's cache with look_cache_begin: a folder of its
+# own under the plugin's home folder (~/.sipnship/look-cache, never inside a
+# repository) and the look's own gh (look-gh/gh) first on PATH. That gh
+# passes every read to the real one with gh's own response cache turned on
+# (`gh api --cache`) and pointed at the look's folder, so a repeat of the same
+# request answers from disk and costs nothing against the hour, whatever
+# --jq each script reads it with. A write empties what it could have changed
+# first: the issue or pull request it wrote to and the lists, or everything
+# when the write names neither. The look ends the cache when it ends, so an
+# agent it starts reads afresh. LOOK_CACHE=off turns it off; with no gh, or
+# inside a look already, it does nothing. Sourced by wake-check.sh and by
+# look-gh/gh; the readers below are pure.
+
+# look_read ARGS...: "yes" when `gh ARGS` is a REST read the cache may answer:
+# gh api, not GraphQL, no method other than GET, and no field or input unless
+# the method is GET (gh sends a call with fields as a POST). The budget's own
+# reading (rate_limit) is free already and must stay current, so it is left out.
+look_read() {
+  [ "${1:-}" = api ] || { echo no; return 0; }
+  shift
+  lr_method=""; lr_fields=no; lr_path=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -X|--method) lr_method=$2; shift ;;
+      -X*) lr_method=${1#-X} ;;
+      --method=*) lr_method=${1#--method=} ;;
+      -f|-F|--field|--raw-field|--input) lr_fields=yes; shift ;;
+      --jq|-q|-H|--header|-t|--template|-p|--preview|--hostname|--cache) shift ;;
+      -*) ;;
+      *) [ -n "$lr_path" ] || lr_path=$1 ;;
+    esac
+    shift
+  done
+  lr_method=$(printf '%s' "$lr_method" | tr '[:lower:]' '[:upper:]')
+  case "$lr_path" in ''|graphql|/graphql|rate_limit|/rate_limit) echo no; return 0 ;; esac
+  if [ -n "$lr_method" ]; then [ "$lr_method" = GET ] && echo yes || echo no; return 0; fi
+  [ "$lr_fields" = no ] && echo yes || echo no
+}
+
+# look_path ARGS...: the endpoint a `gh api` call names (its first word that is
+# not an option or an option's value), or nothing.
+look_path() {
+  [ "${1:-}" = api ] || return 0
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -X|--method|-f|-F|--field|--raw-field|--input|--jq|-q|-H|--header|-t|--template|-p|--preview|--hostname|--cache) shift ;;
+      -*) ;;
+      *) printf '%s\n' "$1"; return 0 ;;
+    esac
+    shift
+  done
+}
+
+# look_bucket PATH: the part of the cache a request's answer is kept in, by
+# what a write could change: issue-N for an issue or a pull request and
+# everything under it (a pull request is an issue to GitHub's comments),
+# lists for the lists of issues, pull requests and comments, else one per
+# kind of endpoint (commits, actions, git) and other for the rest.
+look_bucket() {
+  lb_p=${1#/}
+  case "$lb_p" in repos/*/*/*) lb_p=$(printf '%s' "$lb_p" | cut -d/ -f4-) ;; esac
+  lb_n=$(printf '%s' "$lb_p" | sed -nE 's#^(issues|pulls)/([0-9]+)([/?].*)?$#\2#p')
+  if [ -n "$lb_n" ]; then echo "issue-$lb_n"; return 0; fi
+  case "$lb_p" in
+    issues|issues\?*|issues/comments*|pulls|pulls\?*) echo lists ;;
+    commits/*|actions/*|git/*) echo "$(printf '%s' "$lb_p" | cut -d/ -f1)" ;;
+    *) echo other ;;
+  esac
+}
+
+# look_drops PATH: the buckets a write to PATH empties, one a line, or "all"
+# when the write is not to one issue or pull request (a comment edited by its
+# own id, a merge, a branch): the issue it wrote to and the lists, whose
+# counts and states the write may have moved.
+look_drops() {
+  lw_b=$(look_bucket "$1")
+  case "$lw_b" in
+    issue-*) printf '%s\nlists\n' "$lw_b" ;;
+    *) echo all ;;
+  esac
+}
+
+# look_cache_drop BUCKET...: empties those buckets of the running look's cache
+# ("all" empties every one); nothing outside a look.
+look_cache_drop() {
+  [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -d "$SIPNSHIP_LOOK_CACHE" ] || return 0
+  for lcd_b in "$@"; do
+    case "$lcd_b" in
+      all) rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null ;;
+      ''|*/*|*..*) ;;
+      *) rm -rf "$SIPNSHIP_LOOK_CACHE/b-$lcd_b" 2>/dev/null ;;
+    esac
+  done
+  return 0
+}
+
+# look_cache_begin HERE: starts the look's cache (HERE is scripts/drive), unless
+# LOOK_CACHE is off, gh is missing, or a look's cache is already running.
+# Exports SIPNSHIP_LOOK_CACHE, SIPNSHIP_REAL_GH and PATH. A folder left by a
+# look that was stopped before it ended is removed after two hours.
+look_cache_begin() {
+  [ "${LOOK_CACHE:-on}" != off ] || return 0
+  [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
+  lcb_real=$(command -v gh 2>/dev/null); [ -n "$lcb_real" ] || return 0
+  lcb_base="${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}/look-cache"
+  mkdir -p "$lcb_base" 2>/dev/null || return 0
+  find "$lcb_base" -mindepth 1 -maxdepth 1 -type d -mmin +120 -exec rm -rf {} + 2>/dev/null
+  lcb_dir="$lcb_base/$$-$(date +%s)"
+  mkdir -p "$lcb_dir" 2>/dev/null || return 0
+  SIPNSHIP_LOOK_CACHE=$lcb_dir; SIPNSHIP_REAL_GH=$lcb_real; PATH="$1/look-gh:$PATH"
+  export SIPNSHIP_LOOK_CACHE SIPNSHIP_REAL_GH PATH
+}
+
+# look_cache_end: removes the look's cache folder, so nothing after the look
+# (an agent it starts, the next look) reads an answer it kept.
+look_cache_end() {
+  [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
+  case "$SIPNSHIP_LOOK_CACHE" in */look-cache/*) rm -rf "$SIPNSHIP_LOOK_CACHE" 2>/dev/null ;; esac
+  return 0
+}

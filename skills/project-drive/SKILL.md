@@ -132,6 +132,15 @@ locally, by kind, for the brief's spend line) is also posted once a tick to the 
 (`scripts/drive/spend-send.sh`, never a gate: a repository with no identity to sign in under, or a send that
 fails, is skipped quietly), so Cost shows the drive, the agents and check polling beside the app's own reads.
 
+**One look reads each answer once.** Several of a look's scripts read the same things: the drive issue and its
+newest comments, the open pull requests, each head commit's checks. While the wake check's look runs, a gh of its
+own comes first on the path (`scripts/drive/look-gh/gh`, `look-cache-lib.sh`): it passes each read to the real gh
+with gh's own response cache on, kept in a folder of the look's own under `~/.sipnship/look-cache`, so the same
+request read again in the same look costs nothing. A write empties what it could have changed first (the issue it
+wrote to and the lists), the plan's end empties it all, and the folder goes when the look ends, so an agent it
+starts reads afresh. Counted against the suite's stand-in (`tests/look-count.sh`), a look on a small board went
+from 62 calls to 46. `LOOK_CACHE=off` turns it off.
+
 First make sure the picture is complete. Labels and titles are not the state; bodies and comments are. Run
 `/project-status`, which has light readers summarize only the items that changed since their last summary and
 leaves you one line per item. On a quiet board that is no readers at all. A proposal made without it is made

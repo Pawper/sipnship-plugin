@@ -14,3 +14,6 @@
 150 template refresh, the sync in a throwaway project
 400 hooks in node: the same verdicts and words
 150 the sync knows what applies, and keeps an edited file with its whole family
+# a drive look reads each GitHub answer once: one whole wake-check look against the stand-in gh, about
+# 30 s of process starts on Windows, measured 2026-11-29.
+90 a drive look reads each GitHub answer once (#2863)
