@@ -9,18 +9,27 @@
 # comments. Like the real gh, `--cache` with XDG_CACHE_HOME set keeps the
 # answer to a request (its method, path and fields, never its --jq) and a
 # repeat answers from it with no call: that line ends "cached".
+#
+# `--include` answers as the real gh does for cond_get (#3203): a status
+# line, an Etag (the method, path and fields, never --jq, the same as
+# GitHub's own answer never changes for a different projection of the same
+# request), a blank line, then the body as usual; when `-H "If-None-Match:
+# X"` names that same Etag, 304 with no body, so cond_get's own tests can
+# tell a changed read from an unchanged one with no real network.
 [ "$1" = auth ] && exit 0
 [ "$1" = api ] || { printf '%s\tOTHER\t%s\tno\tcall\n' "${LOOK_SCRIPT:-?}" "$*" >> "$LOOK_LOG"; exit 0; }
 shift
-method=""; path=""; jq=""; pag=no; cache=""; fields=""
+method=""; path=""; jq=""; pag=no; cache=""; fields=""; include=no; inm=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -X|--method) method=$2; shift ;;
     --jq|-q) jq=$2; shift ;;
     --cache) cache=$2; shift ;;
     --paginate) pag=yes ;;
+    --include) include=yes ;;
     -f|-F|--field|--raw-field) fields="$fields $2"; shift ;;
-    -H|--header|--input) shift ;;
+    -H|--header) case "$2" in If-None-Match:*) inm=$(printf '%s' "$2" | sed 's/^If-None-Match:[ \t]*//') ;; esac; shift ;;
+    --input) shift ;;
     -*) ;;
     *) [ -n "$path" ] || path=$1 ;;
   esac
@@ -34,6 +43,12 @@ if [ -n "$cache" ] && [ -n "${XDG_CACHE_HOME:-}" ]; then
   if [ -f "$XDG_CACHE_HOME/gh/$key" ]; then said=cached; else : > "$XDG_CACHE_HOME/gh/$key"; fi
 fi
 printf '%s\t%s\t%s\t%s\t%s\n' "${LOOK_SCRIPT:-?}" "$method" "$path" "$pag" "$said" >> "$LOOK_LOG"
+etag=$(printf '%s %s %s' "$method" "$path" "$fields" | cksum | cut -d' ' -f1)
+if [ "$include" = yes ] && [ -n "$inm" ] && [ "$inm" = "$etag" ]; then
+  printf 'HTTP/2.0 304 Not Modified\r\nEtag: %s\r\n\r\n' "$etag"
+  exit 0
+fi
+[ "$include" = yes ] && printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$etag"
 [ "$path" = graphql ] && { cat "$LOOK_FIXTURES/board.tsv"; exit 0; }
 [ "$method" = GET ] || exit 0
 now=$(date +%s); hour=$((now - 3600))

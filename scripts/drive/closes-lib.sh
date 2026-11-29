@@ -72,10 +72,10 @@ closes_builder_words() {
 }
 
 # closes_notes FACTS PR_LIST: one plain line for each open pull request the closes check would fail, so it is seen before
-# the owner approves it. PR_LIST are the plan's pull lines (unit separator between number, branch, labels, hold, closes).
+# the owner approves it. PR_LIST are the plan's pull lines (unit separator between number, branch, head sha, labels, hold, closes).
 closes_notes() {
   cn_us=$(printf '\037')
-  cn_rows=$(printf '%s\n' "$2" | tr -d '\r' | awk -F"$cn_us" 'NF { printf "%s\t%s\t%s\n", $1, $2, $5 }')
+  cn_rows=$(printf '%s\n' "$2" | tr -d '\r' | awk -F"$cn_us" 'NF { printf "%s\t%s\t%s\n", $1, $2, $6 }')
   for cn_n in $(closes_missing "$cn_rows"); do
     cn_title=$(printf '%s\n' "$1" | awk -F'\t' -v n="$cn_n" '$1 == "pr" && $2 == n { print $3; exit }')
     printf 'closes: pull request #%s %swould fail the closes check: it names no issue it closes. Your agent gives it one; nothing is needed from you.\n' "$cn_n" "${cn_title:+“$cn_title” }"

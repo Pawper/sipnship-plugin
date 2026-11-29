@@ -215,15 +215,15 @@ carried_holds() {
 }
 
 # pull_link_row LIST_LINE: the open pull request the plan reads from REST as one
-# line of five fields separated by the unit separator (number, branch, labels,
-# its "Queue: hold" line, the issue numbers it closes), as
+# line of fields separated by the unit separator (number, branch, head sha,
+# labels, its "Queue: hold" line, the issue numbers it closes), as
 # NUMBER<TAB>HELD<TAB>CLOSES. The separator is not whitespace to read, so a
 # pull request with no hold line or no labels keeps its empty field instead of
 # having its Closes numbers shifted into it (the drive once called the issues
 # of two open pull requests stale for that).
 pull_link_row() {
   pl_us=$(printf '\037')
-  printf '%s\n' "$1" | tr -d '\r' | while IFS="$pl_us" read -r pl_num pl_ref pl_labels pl_hold pl_closes pl_refs; do
+  printf '%s\n' "$1" | tr -d '\r' | while IFS="$pl_us" read -r pl_num pl_ref pl_sha pl_labels pl_hold pl_closes pl_refs; do
     [ -n "$pl_num" ] || continue
     # No field for issues it only refers to (Refs, Part of): the drive reads Closes alone (#2269).
     printf '%s\t%s\t%s\n' "$pl_num" "$(held_by "$pl_labels" "$pl_hold")" "$pl_closes"

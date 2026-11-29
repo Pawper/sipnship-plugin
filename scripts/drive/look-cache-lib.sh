@@ -63,12 +63,15 @@ look_path() {
 # look_key ARGS...: a stable key for one request's answer slot, from every
 # argument but --jq (gh's own filter, which only shapes the answer, never
 # what is fetched, so two different --jq reads of the same request share
-# one slot, as gh's own cache already treats them, #3186).
+# one slot, as gh's own cache already treats them, #3186), --include and a
+# custom -H/--header (cond_get's own extra flags, which answer the real gh
+# gives from the same cache whatever they add, confirmed against it, #3203):
+# a look's own counting never doubles what cond_get already shares.
 look_key() {
   lk_out=""; lk_skip=no
   for lk_a in "$@"; do
     if [ "$lk_skip" = yes ]; then lk_skip=no; continue; fi
-    case "$lk_a" in --jq|-q) lk_skip=yes; continue ;; esac
+    case "$lk_a" in --jq|-q|-H|--header) lk_skip=yes; continue ;; --include) continue ;; esac
     lk_out="$lk_out$lk_a "
   done
   printf '%s' "$lk_out" | cksum | cut -d' ' -f1
@@ -157,4 +160,93 @@ look_cache_end() {
   [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
   case "$SIPNSHIP_LOOK_CACHE" in */look-cache/*) rm -rf "$SIPNSHIP_LOOK_CACHE" 2>/dev/null ;; esac
   return 0
+}
+
+# A read a look repeats from the look before it (the drive issue's newest
+# comments, the open pull request list, #3203) gains nothing from
+# look_cache_begin's folder: that one is wiped at look_cache_end on purpose,
+# so the next look reads afresh. cond_get instead keeps one answer's ETag
+# and body under the plugin's home folder itself (~/.sipnship/cond-cache,
+# beside look-cache but outside any one look's folder), and asks GitHub with
+# it next time (`If-None-Match`): unchanged (304) costs nothing against the
+# hour and GitHub's own answer is still asked for, so this never serves a
+# truly stale read the way a longer local cache would.
+#
+# The decision the header above leaves open ("how" to apply a caller's own
+# --jq to a kept answer with no jq on the machine): it is not applied to a
+# kept answer at all. What is kept is gh's OWN already-filtered output (gh
+# carries its own jq, gojq, and runs it whether or not the request behind it
+# was fresh), keyed on the FULL call including --jq, not on the request
+# alone as look_key does for the within-look cache. Two different --jq
+# reads of the same request therefore keep two separate cond-cache answers,
+# one each; that costs one extra conditional GET the first time each is
+# asked, never a jq run against text this script has no jq to run it with.
+
+# cond_cache_dir: the folder a conditional read's ETag and kept answer live
+# in, outside any one look's folder so they survive past it.
+cond_cache_dir() {
+  printf '%s/cond-cache\n' "${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}"
+}
+
+# cond_key ARGS...: a stable key for one whole invocation, --jq and all
+# (unlike look_key, which strips it): what cond_get keeps is the answer
+# after gh's own --jq already ran on it, so two different --jq reads of the
+# same request keep their own slot, each the shape its own caller wants.
+cond_key() {
+  printf '%s' "$*" | cksum | cut -d' ' -f1
+}
+
+# cond_get ARGS...: runs `gh ARGS...` (a GET; the caller's own --jq and all)
+# as a conditional read, through whatever `gh` already is on PATH: look-gh/gh
+# while a look runs, so the read still shares that look's own within-look
+# cache with every plain `gh api` call to the same request (gh's own
+# `--cache` layer answers from its folder whatever extra flags a later call
+# adds, confirmed against the real gh: `--include` and a custom `-H` change
+# nothing it keys on), and never fewer calls within one look than before,
+# only fewer across looks. Unchanged since the last look (GitHub answers
+# 304) costs nothing against the hour, and prints the answer this same call
+# kept last time rather than asking GitHub to send it again. Changed
+# (GitHub answers with a fresh body) prints and keeps the new answer and
+# its new ETag. A caller with nothing kept yet, or a read that fails
+# outright (no network, no gh, no writable home folder), behaves exactly
+# like a plain `gh` call: nothing is printed and the exit status says so,
+# the same as every caller here already tolerates with `2>/dev/null`.
+# Counting is look-gh/gh's own, from the plain `gh` this calls through to;
+# nothing of its own to count when cond_get is not inside a look. A `gh`
+# that does not understand --include (a test's own stand-in, say) answers
+# with no "HTTP/..." status line; cond_get then reads its whole answer as
+# the body, exactly as a plain call already would, and keeps nothing to
+# ask conditionally next time, so a caller never built to answer this way
+# still gets a plain, correct read rather than an empty one.
+cond_get() {
+  command -v gh >/dev/null 2>&1 || return 1
+  cg_dir=$(cond_cache_dir)
+  mkdir -p "$cg_dir" 2>/dev/null || { gh "$@"; return $?; }
+  cg_key=$(cond_key "$@")
+  cg_etag_f="$cg_dir/$cg_key.etag"; cg_body_f="$cg_dir/$cg_key.body"
+  cg_etag=""; [ -f "$cg_etag_f" ] && cg_etag=$(cat "$cg_etag_f" 2>/dev/null)
+  cg_tmp=$(mktemp 2>/dev/null) || { gh "$@"; return $?; }
+  if [ -n "$cg_etag" ]; then gh "$@" --include -H "If-None-Match: $cg_etag" > "$cg_tmp" 2>/dev/null
+  else gh "$@" --include > "$cg_tmp" 2>/dev/null
+  fi
+  cg_rc=$?
+  cg_first=$(head -n 1 "$cg_tmp" 2>/dev/null)
+  case "$cg_first" in
+    HTTP/*)
+      cg_status=$(printf '%s' "$cg_first" | awk '{ print $2 }')
+      if [ "$cg_status" = 304 ] && [ -f "$cg_body_f" ]; then cat "$cg_body_f"; rm -f "$cg_tmp"; return 0; fi
+      cg_new_etag=$(awk 'BEGIN { IGNORECASE = 1 } /^[Ee]tag:/ { sub(/^[Ee]tag:[ \t]*/, ""); print; exit } /^\r?$/ { exit }' "$cg_tmp" | tr -d '\r\n')
+      cg_body=$(awk 'f { print } /^\r?$/ { f = 1 }' "$cg_tmp") ;;
+    *)
+      cg_status=$([ "$cg_rc" -eq 0 ] && echo 200 || echo "")
+      cg_new_etag=""; cg_body=$(cat "$cg_tmp") ;;
+  esac
+  rm -f "$cg_tmp"
+  case "$cg_status" in
+    2??)
+      if [ -n "$cg_new_etag" ]; then printf '%s\n' "$cg_body" > "$cg_body_f"; printf '%s' "$cg_new_etag" > "$cg_etag_f"; fi
+      printf '%s\n' "$cg_body"
+      return 0 ;;
+  esac
+  return "$cg_rc"
 }

@@ -1810,6 +1810,7 @@ eq "lists, commits and the rest each have their own" "lists lists lists commits 
 eq "a write to an issue empties it and the lists; any other write empties everything" "issue-900 lists|all|all" "$(look_drops 'repos/{owner}/{repo}/issues/900/comments' | tr '\n' ' ' | sed 's/ $//')|$(look_drops 'repos/{owner}/{repo}/issues/comments/123')|$(look_drops 'repos/{owner}/{repo}/merges')"
 eq "a request's own key is the same whatever --jq reads from it" "same" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')" = "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.title')" ] && echo same || echo different)"
 eq "a different path, or different fields, keys differently" "different different" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41')" = "$(look_key api 'repos/{owner}/{repo}/pulls/42')" ] && echo same || echo different) $([ "$(look_key api 'repos/{owner}/{repo}/issues' -f state=open)" = "$(look_key api 'repos/{owner}/{repo}/issues' -f state=closed)" ] && echo same || echo different)"
+eq "cond_get's own --include and -H never make the look's own count see a different request (#3203)" "same" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')" = "$(look_key api 'repos/{owner}/{repo}/pulls/41' --include -H 'If-None-Match: x')" ] && echo same || echo different)"
 # The look's own gh, in front of the suite's stand-in: a repeat is answered from the look's folder, a write empties what it changed.
 lc_dir=$(mktemp -d); mkdir -p "$lc_dir/cache"; : > "$lc_dir/log"
 lc_gh() { LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache" sh "$root/scripts/drive/look-gh/gh" "$@"; }
@@ -1828,6 +1829,32 @@ eq "outside a look its gh is the real one, untouched" "call call" "$(: > "$lc_di
 eq "turned off, or already inside a look, no cache is started" "| |" "$(LOOK_CACHE=off; look_cache_begin "$root/scripts/drive"; printf '%s|' "${SIPNSHIP_LOOK_CACHE:-}"; SIPNSHIP_LOOK_CACHE="$lc_dir/cache"; HOME="$lc_dir"; LOOK_CACHE=on; look_cache_begin "$root/scripts/drive"; [ "$SIPNSHIP_LOOK_CACHE" = "$lc_dir/cache" ] && printf ' |')"
 eq "a look's folder is the plugin's own, never the project's, and goes when the look ends" "yes yes" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$fx/look-count:$PATH"; SIPNSHIP_HOME="$lc_dir/home"; look_cache_begin "$root/scripts/drive"; case "$SIPNSHIP_LOOK_CACHE" in "$lc_dir/home/look-cache/"*) [ -d "$SIPNSHIP_LOOK_CACHE" ] && printf 'yes ' ;; esac; look_cache_end; [ -d "$SIPNSHIP_LOOK_CACHE" ] || echo yes) )"
 eq "the wake check starts the cache, empties it after the plan, and service posts empty it too" "1 1 1 1" "$(grep -c '^\. "\$here/look-cache-lib.sh"; look_cache_begin' "$root/scripts/drive/wake-check.sh") $(grep -c '^look_cache_drop all' "$root/scripts/drive/wake-check.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/note-post-lib.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/log-post-lib.sh")"
+# cond_get: a read a look repeats from the look before it (#3203). cg_dir's home folder stands in for
+# ~/.sipnship across several separate "looks" (each its own cond_get call, PATH pointing straight at the
+# stand-in as a look between two others would, outside any one look's own folder), so its kept ETag and
+# answer survive from one call to the next the way look-cache's own folder, wiped at look_cache_end, never
+# does. cond_get calls through to whatever `gh` is on PATH (not a look's own gh directly), so a call made
+# from inside a real look still shares that look's own cache with a plain `gh api` call to the same
+# request; that is proven by the whole-look measurement below, unaffected by cond_get's own calls.
+cg_dir=$(mktemp -d); cg_home="$cg_dir/home"; mkdir -p "$cg_home"
+cg_log="$cg_dir/log"; cg_bin="$cg_dir/bin"; mkdir -p "$cg_bin"
+cp "$fx/look-count/gh" "$cg_bin/gh"; chmod +x "$cg_bin/gh"
+cg_env() { SIPNSHIP_HOME="$cg_home" LOOK_LOG="$cg_log" LOOK_FIXTURES="$fx/look-count" PATH="$cg_bin:$PATH" "$@"; }
+: > "$cg_log"
+cg_a=$(cg_env cond_get api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')
+cg_b=$(cg_env cond_get api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')
+eq "the same read repeated from a later look answers the same both times" "branch41 branch41" "$cg_a $cg_b"
+eq "...and GitHub is still asked each time, once changed and once not" "2" "$(grep -c "pulls/41" "$cg_log")"
+eq "a kept answer survives only under the plugin's home folder, outside any one look's own folder" "0" "$(find "$cg_home/look-cache" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
+: > "$cg_log"
+cg_c=$(cg_env cond_get api 'repos/{owner}/{repo}/pulls/41' --jq '.title')
+eq "a different --jq keeps its own answer, kept from gh's own already-filtered output, not a kept answer re-filtered with no jq on the machine" "$(printf 'Change 41\thttps://github.com/maya/rooftop-garden/pull/41')" "$cg_c"
+eq "with no gh at all, and nothing kept yet, it fails like a plain call rather than hanging or crashing" "rc=1" "$(SIPNSHIP_HOME="$cg_dir/empty" PATH=/nonexistent cond_get api x 2>/dev/null; echo "rc=$?")"
+cg_lc_dir=$(mktemp -d); mkdir -p "$cg_lc_dir/cache"; : > "$cg_lc_dir/log"
+cg_lc_env() { LOOK_LOG="$cg_lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$cg_lc_dir/cache" SIPNSHIP_HOME="$cg_home" PATH="$root/scripts/drive/look-gh:$PATH" "$@"; }
+cg_lc_env sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/42' --jq '.head.ref' >/dev/null
+cg_lc_env cond_get api 'repos/{owner}/{repo}/pulls/42' --jq '.title' >/dev/null
+eq "inside a real look, cond_get's own read still shares that look's own cache with a plain gh api call to the same request" "call cached" "$(cut -f5 "$cg_lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
 # One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
 # the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
 lk_dir=$(mktemp -d)
@@ -7104,7 +7131,7 @@ eq "plan.sh runs the stale step before it judges the round, and the skill says s
 
 # An open pull request with no hold line or no labels (Maya's garden-bed pull requests) keeps its Closes numbers.
 sl_us=$(printf '\037')
-sl_list=$(printf '1201%sgarden-beds%s%s%s1022,1069\n1203%swatering%sstate:ready,task%s%s1110\n1204%sfrost%squeue:hold%sQueue: hold, for your read%s1106\n' "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us")
+sl_list=$(printf '1201%sgarden-beds%s%s%s%s1022,1069\n1203%swatering%s%sstate:ready,task%s%s1110\n1204%sfrost%s%squeue:hold%sQueue: hold, for your read%s1106\n' "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us")
 eq "a pull request with no hold line and no labels is read with its Closes numbers" "1201	no	1022,1069" "$(pull_link_row "$sl_list" | sed -n 1p)"
 eq "one with labels and no hold line is not held" "1203	no	1110" "$(pull_link_row "$sl_list" | sed -n 2p)"
 eq "one held by its label is held" "1204	yes	1106" "$(pull_link_row "$sl_list" | sed -n 3p)"
@@ -7123,7 +7150,7 @@ eq "one whose pull request is held for the owner says so" "hold	1106	Review draw
 ")" "$sl_open")"
 eq "a Ready issue no pull request closes gets none" "0" "$(printf '%s\n' "$sl_carried" | grep -c '	1112	')"
 # A held draft that only refers to a Ready issue (Refs #N, a spec to read) holds it like one that closes it, so no ask-fix is proposed.
-sl_rl=$(printf '1301%sspec-draft%squeue:hold%sQueue: hold, for your read%s%s1120\n1302%sfrost-spec%s%s%s%s1121\n' "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us")
+sl_rl=$(printf '1301%sspec-draft%s%squeue:hold%sQueue: hold, for your read%s%s1120\n1302%sfrost-spec%s%s%s%s%s1121\n' "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us" "$sl_us")
 sl_rp=$(pull_link_row "$sl_rl")
 eq "a pull request that refers to an issue carries no refs field" "1301	yes	" "$(printf '%s\n' "$sl_rp" | sed -n 1p)"
 sl_rf=$(printf 'issue\t1120\tRooftop watering plan\tstate:ready\t%s\tbody\nissue\t1121\tFrost alerts\tstate:ready\t%s\tbody\n' "$sl_old" "$sl_old")
@@ -7453,18 +7480,19 @@ eq "a comment older than the last red run is not settled" "no" "$(set_aside_sett
 eq "an issue not blocked is not settled" "no" "$(set_aside_settled no 2000 1000)"
 eq "a time not known is not settled" "no" "$(set_aside_settled yes '' 1000)"
 eq "plan.sh reads the settled set-asides before the round is used" "1" "$(grep -c 'drop_settled_set_asides "$round" "$pr_list" "$snapshot"' "$root/scripts/drive/plan.sh")"
-# A pull request that only says "Part of #N" (field 6, the refs column), never "Closes #N" (field 5), still
+# A pull request that only says "Part of #N" (field 7, the refs column), never "Closes #N" (field 6), still
 # has its umbrella issue checked for "already blocked after the pull request's last red run" (#2037): the
-# umbrella can stay open with other parts unsettled while this one part is set aside.
+# umbrella can stay open with other parts unsettled while this one part is set aside. Fields: number, branch,
+# head sha, labels, hold, closes, refs (#3203 added the head sha).
 sa_us=$(printf '\037')
 sa_round2=$(printf 'set-aside 2018\tHarvest chart\t(red 2 times)\n')
 sa_snap2=$(printf 'issue\t1023\tUmbrella\tblocked\n')
 sa_gh() { gh() { case "$*" in *comments*) echo 2000 ;; *actions/runs*) echo 1000 ;; esac; }; }
-sa_closes_list=$(printf '2018%sbranch2018%s%s%s1023%s\n' "$sa_us" "$sa_us" "$sa_us" "$sa_us" "$sa_us")
-sa_refs_list=$(printf '2018%sbranch2018%s%s%s%s1023\n' "$sa_us" "$sa_us" "$sa_us" "$sa_us" "$sa_us")
+sa_closes_list="2018${sa_us}branch2018${sa_us}${sa_us}${sa_us}${sa_us}1023${sa_us}"
+sa_refs_list="2018${sa_us}branch2018${sa_us}${sa_us}${sa_us}${sa_us}${sa_us}1023"
 eq "a Part of-only pull request settles its set-aside the same as a Closes-only one" "note: pull request 2018 is already set aside; its issue is blocked and names the cause, written after its last red run" "$(us=$sa_us; sa_gh; drop_settled_set_asides "$sa_round2" "$sa_refs_list" "$sa_snap2")"
 eq "a Closes-only pull request still settles (unchanged by the refs fallback)" "note: pull request 2018 is already set aside; its issue is blocked and names the cause, written after its last red run" "$(us=$sa_us; sa_gh; drop_settled_set_asides "$sa_round2" "$sa_closes_list" "$sa_snap2")"
-sa_empty_list=$(printf '2018%sbranch2018%s%s%s%s%s\n' "$sa_us" "$sa_us" "$sa_us" "$sa_us" "$sa_us" "$sa_us")
+sa_empty_list="2018${sa_us}branch2018${sa_us}${sa_us}${sa_us}${sa_us}${sa_us}${sa_us}"
 eq "a pull request with neither Closes nor Part of is left as a goal, with no REST call" "set-aside 2018	Harvest chart	(red 2 times)" "$(us=$sa_us; gh() { echo "should not be called"; return 1; }; drop_settled_set_asides "$sa_round2" "$sa_empty_list" "$sa_snap2")"
 # A round that only waits on the owner holds no agent and no runner (#2030).
 eq "approval.sh leaves out In progress issues that also wait on the owner" "1" "$(grep -c -- '--jq "\$RUNNING_ISSUES_JQ"' "$root/scripts/drive/approval.sh")"
@@ -9421,7 +9449,7 @@ eq "an issue only a held pull request only refers to holds nothing (Closes alone
 eq "an issue a pull request not held closes is not held-only, even when a held one names it" "" "$(held_only_issues "$(printf '201\tyes\t\t32\n202\tno\t32\n')")"
 eq "a held pull request that closes an issue makes it held-only" "31" "$(held_only_issues "$(printf '201\tyes\t31\n')")"
 eq "no pull requests, none held-only" "" "$(held_only_issues '')"
-rh_list="$(printf '301\037branch\037queue:hold\037\037\0373050,77\n302\037branch\037\037\037\03788\n')"
+rh_list="$(printf '301\037branch\037\037queue:hold\037\037\0373050,77\n302\037branch\037\037\037\037\03788\n')"
 eq "an issue only a held pull request refers to is read as waiting on that draft" "301" "$(refs_held_pr "$rh_list" 3050)"
 eq "a pull request not held that refers to an issue holds nothing" "" "$(refs_held_pr "$rh_list" 88)"
 eq "an issue no pull request refers to is not held" "" "$(refs_held_pr "$rh_list" 5)"
@@ -9652,7 +9680,9 @@ eq "a deferred unit's hold carries the limit" "hold: 5 6 | why: The limit of 4 a
 # A pull request GitHub returned half read: an empty head commit is left out, with no shell error.
 . "$root/scripts/drive/stale-lib.sh"
 rb_out=$(snapshot=$(printf 'pr\t18\tFrost alerts\tred\tmergeable\tapp\n'); tab=$(printf '\t'); us=$(printf '\037')
-  gh() { case "$*" in *pulls?state=open*) printf '18\0371-frost\037\037\037\037\n' ;; *pulls/18*) printf '\t\n' ;; esac; }
+  gh() { case "$*" in *pulls?state=open*) printf '18\0371-frost\037\037\037\037\037\n' ;; *pulls/18*) printf '\t\n' ;; esac; }
+  cond_get() { gh "$@"; }  # #3203's conditional read, stood in for here: this case is about a half-read pull request, not caching
+  service_plan_reads() { :; }
   plan_say() { :; }
   . "$root/scripts/drive/pr-read-lib.sh"
   read_open_pull_requests 2>&1; printf 'unread=%s\n' "$unread_prs"; printf 'left=%s\n' "$(printf '%s\n' "$snapshot" | grep -c '^pr')")
@@ -10040,16 +10070,16 @@ PR_OPENED_AT=; cs_noopen=$(PR_BODY=$(printf 'Closes #5\nLeftover: #7\n') sh "$ro
 eq "with no opening time to read, a closed leftover fails as before" "1" "$(printf '%s\n' "$cs_noopen" | grep -c 'Leftover: #7 is not an open issue (closed)')"
 unset ISSUE_CLOSED_CMD PR_OPENED_AT
 unset ISSUE_STATE_CMD ISSUE_TITLE_CMD ISSUE_BODY_CMD
-cl_prs=$(printf '201%sspec-bed-map%sy%s%s%s\n' "$cl_us" "$cl_us" "$cl_us" "$cl_us" "")
+cl_prs="201${cl_us}spec-bed-map${cl_us}${cl_us}y${cl_us}${cl_us}"
 eq "the plan says a change the check would fail, before the owner meets it" "closes: pull request #201 “Show the bed map” would fail the closes check: it names no issue it closes. Your agent gives it one; nothing is needed from you." "$(closes_notes "$(printf 'pr\t201\tShow the bed map\tSUCCESS\tMERGEABLE\tspec-bed-map\t\t\n')" "$cl_prs")"
-eq "none is said when every change closes one" "" "$(closes_notes "$(printf 'pr\t202\tWater\n')" "$(printf '202%sissue-5%sx%s%s5%s\n' "$cl_us" "$cl_us" "$cl_us" "$cl_us" "")")"
+eq "none is said when every change closes one" "" "$(closes_notes "$(printf 'pr\t202\tWater\n')" "202${cl_us}issue-5${cl_us}${cl_us}x${cl_us}${cl_us}5")"
 # A hold reads only Closes: a held change that says Part of holds nothing.
 eq "a held change that only says Part of holds no issue" "" "$(held_only_issues "$(printf '201\tyes\t\t31\n')")"
 eq "a held change that closes one holds it" "31" "$(held_only_issues "$(printf '201\tyes\t31\n')")"
 cl_facts=$(printf 'issue\t31\tShow the bed map\tstate:ready\t2026-11-21T09:00:00Z\t\n')
 eq "a ready issue a held change only refers to is not held back by it" "" "$(carried_holds "$cl_facts" "$(printf '201\tyes\t\t31\n')")"
 eq "one a held change closes still is" "hold${cl_t}31${cl_t}Show the bed map${cl_t}Its pull request (#201) is held for your read; no agent is started on it" "$(carried_holds "$cl_facts" "$(printf '201\tyes\t31\n')")"
-eq "pull_link_row carries no refs field" "201${cl_t}yes${cl_t}" "$(pull_link_row "$(printf '201%sissue-5%s%sQueue: hold%s%s%s31\n' "$cl_us" "$cl_us" "$cl_us" "$cl_us" "$cl_us" "")")"
+eq "pull_link_row carries no refs field" "201${cl_t}yes${cl_t}" "$(pull_link_row "201${cl_us}issue-5${cl_us}${cl_us}${cl_us}Queue: hold${cl_us}${cl_us}31")"
 # A closed issue is never a running unit and never something another waits on.
 cl_state() { case "$1" in 31) echo closed ;; *) echo open ;; esac; }
 ISSUE_STATE_CMD=cl_state; export ISSUE_STATE_CMD

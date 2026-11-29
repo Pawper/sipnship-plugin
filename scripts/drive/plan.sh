@@ -45,7 +45,7 @@ fi
 . "$here/round-state-lib.sh"
 . "$here/areas-lib.sh"; . "$here/join-round-lib.sh"
 . "$here/area-plan-lib.sh"
-. "$here/plan-read-lib.sh"
+. "$here/look-cache-lib.sh"; . "$here/plan-read-lib.sh"
 . "$here/plan-green-lib.sh"
 . "$here/comment-lib.sh"
 . "$here/priority-lib.sh"

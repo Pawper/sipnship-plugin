@@ -65,12 +65,13 @@ plan_running() {
 # owner's read that only refers to the issue (Part of, Refs: the Closes line
 # alone holds an issue, #2269), or nothing. PR_LIST is the plan's pull request
 # list, one a line, fields separated by the unit separator (number, branch,
-# labels, hold line, closes, refs). An issue whose earlier draft waits for the
-# builder's read is not started again for the part built after it (#3102).
+# head sha, labels, hold line, closes, refs). An issue whose earlier draft
+# waits for the builder's read is not started again for the part built after
+# it (#3102).
 
 refs_held_pr() {
   rh_us=$(printf '\037')
-  printf '%s\n' "$1" | tr -d '\r' | while IFS="$rh_us" read -r rh_num rh_ref rh_labels rh_hold rh_closes rh_refs; do
+  printf '%s\n' "$1" | tr -d '\r' | while IFS="$rh_us" read -r rh_num rh_ref rh_sha rh_labels rh_hold rh_closes rh_refs; do
     [ -n "$rh_num" ] || continue
     case ",$rh_refs," in *",$2,"*) ;; *) continue ;; esac
     [ "$(held_by "$rh_labels" "$rh_hold")" = yes ] || continue

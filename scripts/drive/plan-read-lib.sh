@@ -75,15 +75,38 @@ audit_unless_part_of() {
 # read_drive_comments DRIVE_LINE
 # The drive issue's newest comments, one "at<TAB>login<TAB>body" a line (the
 # last two pages of 100), from the one-line issue read of AUTO_DRIVE_QUERY.
+# Each page is a conditional read (look-cache-lib.sh's cond_get, #3203): a
+# look that repeats the same page a later look already read asks GitHub
+# only whether it changed, since this is the one read a look most often
+# repeats from the look before it.
 read_drive_comments() {
   rdc_n=$(printf '%s\n' "$1" | head -n 1 | cut -f1)
   case "$rdc_n" in ""|*[!0-9]*) return 0 ;; esac
   rdc_all=""
   for rdc_page in $(comment_pages "$(printf '%s\n' "$1" | head -n 1 | cut -f3)"); do
-    rdc_all="${rdc_all}$(gh api "repos/{owner}/{repo}/issues/$rdc_n/comments?per_page=100&page=$rdc_page" --jq '.[] | .created_at + "\t" + .user.login + "\t" + (.body | gsub("\t"; " ") | gsub("\r"; "") | gsub("\n"; "\\n"))' 2>/dev/null)  # not @tsv, which doubles every backslash and cut a reason at its quote (#2104); a newline stays the two characters \n as @tsv wrote it
+    rdc_all="${rdc_all}$(cond_get api "repos/{owner}/{repo}/issues/$rdc_n/comments?per_page=100&page=$rdc_page" --jq '.[] | .created_at + "\t" + .user.login + "\t" + (.body | gsub("\t"; " ") | gsub("\r"; "") | gsub("\n"; "\\n"))' 2>/dev/null)  # not @tsv, which doubles every backslash and cut a reason at its quote (#2104); a newline stays the two characters \n as @tsv wrote it
 "
   done
   without_bare_path_comments "$rdc_all" | sed '/^$/d'  # a body that is only a file name is no comment
+}
+
+# service_plan_reads
+# The service's own answer for what pr-read-lib.sh would otherwise ask
+# GitHub for fresh on every look (#3203): each open pull request's merge
+# state for its current head commit, and each open issue's own Touches
+# line, read once from the connected repository's own picture (GET
+# /v1/repos/{id}/plan-reads, the same machine sign-in spend-send.sh uses).
+# Prints the service's TSV answer ("pull<TAB>N<TAB>HEAD<TAB>STATE" or
+# "issue<TAB>N<TAB>TOUCHES", one a line), or nothing: no sign-in, no curl, or
+# the service not answering are all the same as holding nothing, so every
+# caller falls back to asking GitHub exactly as it does today.
+service_plan_reads() {
+  [ -f "$here/../../templates/scripts/ci/service-auth.sh" ] || return 0
+  . "$here/../../templates/scripts/ci/service-auth.sh"
+  command -v curl >/dev/null 2>&1 || return 0
+  service_sign_in || return 0
+  curl -s --max-time 5 -H "Authorization: Bearer $sv_token" \
+    "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/plan-reads" 2>/dev/null
 }
 
 # run_failed_checks RUNS_JQ_LINES
