@@ -297,7 +297,7 @@ function keepBlock(env, repoId, text) {
  */
 async function sendRunSample(run, agents, env, now) {
   if (!agents || !agents.length) return '';
-  const text = JSON.stringify(briefBody('', { now, machine: run.machine, sessions: agents }));
+  const text = JSON.stringify(briefBody('', { now, machine: run.machine, sessions: require('./run-sessions').runSessions(agents) }));
   if (Buffer.byteLength(text) > SEND_MAX_BYTES) return '';
   let refused;
   const outcome = await post(`${base(env)}/v1/repos/${run.repoId}/brief`, run.token, text, TIMEOUT_MS, undefined, (r) => { refused = r && typeof r.say === 'string' ? r.say.trim().replace(/\.$/, '') : undefined; });

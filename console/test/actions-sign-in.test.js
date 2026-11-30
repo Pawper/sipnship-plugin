@@ -48,6 +48,8 @@ test('a step of a run with no machine token sends its sessions as the run, askin
     assert.strictEqual(body.machine, 'GitHub Actions');
     assert.deepStrictEqual(body.cards, []);
     assert.deepStrictEqual(body.sessions[0].issues, [31, 32]);
+    // #2633: the run started it; its card never says it was started by hand in a terminal.
+    assert.strictEqual(body.sessions[0].startedWith, 'round');
     for (const k of ['runners', 'ownerSteps', 'can', 'design', 'answers']) assert.strictEqual(body[k], undefined, `no ${k} rides along`);
   } finally { f.server.close(); }
 });
