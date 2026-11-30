@@ -25,14 +25,18 @@ have=$(plugin_copies_read "$list" "$name@$market" | sed -n 's/^user=\([^ ]*\).*/
 if [ -z "$have" ]; then echo "plugin: not checked (no installed copy is listed in $list)"; exit 0; fi
 pub=${SIPNSHIP_PUBLISHED:-}
 if [ -z "$pub" ]; then
-  pub=$(gh api "repos/Pawper/sipnship-plugin/tags?per_page=30" --jq '.[].name' 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+  # --paginate: GitHub's tags list is not sorted by version, only by the git ref's own order, so one
+  # page of 30 can land entirely on tags lower than the true newest when enough exist (#3308); every
+  # page is fetched and the newest is picked by sorting all of them, not just the first page's worth.
+  pub=$(gh api --paginate "repos/Pawper/sipnship-plugin/tags?per_page=100" --jq '.[].name' 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
 fi
 if [ -z "$pub" ]; then echo "plugin: not checked (the newest published version could not be read)"; exit 0; fi
 if [ "$(ver_lt "$have" "$pub")" != yes ]; then
   # Current against the marketplace is not current against the releases when publishing has stalled: say so.
   rel=${SIPNSHIP_RELEASED:-}
   if [ -z "$rel" ] && [ -z "${SIPNSHIP_PUBLISHED:-}" ]; then
-    rel=$(gh api "repos/Pawper/sipnship/tags?per_page=30" --jq '.[].name' 2>/dev/null | tr -d '\r' | sed -n 's/^plugin-v//p' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+    # Same reason as the pub lookup above (#3308): the whole tag list, not one page of it.
+    rel=$(gh api --paginate "repos/Pawper/sipnship/tags?per_page=100" --jq '.[].name' 2>/dev/null | tr -d '\r' | sed -n 's/^plugin-v//p' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
   fi
   if [ -n "$rel" ] && [ "$(ver_lt "$pub" "$rel")" = yes ]; then
     echo "plugin: current at $have, the newest the marketplace has; $rel is released but not published yet, so it cannot be updated"

@@ -10007,6 +10007,19 @@ eq "a copy on the newest published version says when a newer release has not bee
 eq "a release no newer than the published one changes nothing" "plugin: current at 0.43.50" "$(SIPNSHIP_RELEASED=0.43.50 uf_run 0.43.50 up-bad.sh)"
 eq "the update never asks what kind of session started it" "0" "$(grep -ci "person's session" "$root/scripts/release/update-if-behind.sh")"
 eq "the skill no longer leaves the update to the model's reading of the session" "0 2" "$(grep -c "not a person's session" "$root/skills/project-drive/SKILL.md") $(grep -c 'update-if-behind.sh' "$root/skills/project-drive/SKILL.md")"
+# GitHub's tags list is ordered by the git ref's own order, not by version, so a repository with enough
+# tags can fill one 30-item page before reaching the true newest; both the published and the released
+# lookups must read every page, not just the first page's worth (#3308).
+uf_pubbin="$uf_dir/pubbin"; mkdir -p "$uf_pubbin"
+printf '#!/bin/sh\ncase "$*" in\n  *"--paginate"*"sipnship-plugin/tags"*) printf "plugin-v0.43.119\\nplugin-v0.43.120\\nplugin-v0.43.121\\nplugin-v0.43.122\\nplugin-v0.43.123\\nplugin-v0.43.179\\n" ;;\n  *"sipnship-plugin/tags"*) printf "plugin-v0.43.119\\nplugin-v0.43.120\\nplugin-v0.43.121\\nplugin-v0.43.122\\nplugin-v0.43.123\\n" ;;\n  *) exit 1 ;;\nesac\n' > "$uf_pubbin/gh"
+chmod +x "$uf_pubbin/gh"
+uf_list 0.43.50
+eq "the newest published version is read from every page of tags, not the first page's worth alone" "plugin: could not update from 0.43.50 to 0.43.179 (network down)" "$(SIPNSHIP_PLUGIN_LIST="$uf_dir/list.json" UPDATE_INSTALLED="$uf_dir/up-bad.sh" PATH="$uf_pubbin:$PATH" sh "$root/scripts/release/update-if-behind.sh")"
+uf_relbin="$uf_dir/relbin"; mkdir -p "$uf_relbin"
+printf '#!/bin/sh\ncase "$*" in\n  *"--paginate"*"sipnship-plugin/tags"*) printf "plugin-v0.43.60\\n" ;;\n  *"sipnship-plugin/tags"*) printf "plugin-v0.43.60\\n" ;;\n  *"--paginate"*"sipnship/tags"*) printf "plugin-v0.43.119\\nplugin-v0.43.120\\nplugin-v0.43.121\\nplugin-v0.43.122\\nplugin-v0.43.123\\nplugin-v0.43.179\\n" ;;\n  *"sipnship/tags"*) printf "plugin-v0.43.119\\nplugin-v0.43.120\\nplugin-v0.43.121\\nplugin-v0.43.122\\nplugin-v0.43.123\\n" ;;\n  *) exit 1 ;;\nesac\n' > "$uf_relbin/gh"
+chmod +x "$uf_relbin/gh"
+uf_list 0.43.60
+eq "the newest released version is also read from every page, so a stalled publish is still named with the true release, not a page-one stand-in" "plugin: current at 0.43.60, the newest the marketplace has; 0.43.179 is released but not published yet, so it cannot be updated" "$(SIPNSHIP_PLUGIN_LIST="$uf_dir/list.json" PATH="$uf_relbin:$PATH" sh "$root/scripts/release/update-if-behind.sh")"
 printf '#!/bin/sh\necho "plugin: moved from 0.43.50 to 0.43.54"\n' > "$pw_dir/up.sh"
 printf '#!/bin/sh\necho "release: opened pull request #2151 for 0.43.55 (issue #2150)"\n' > "$pw_dir/prep.sh"
 printf '#!/bin/sh\necho "proposal for Friday"\necho "published: Published the round on #99: 1 agent, proposed."\n' > "$pw_dir/plan.sh"
