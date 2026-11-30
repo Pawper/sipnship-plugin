@@ -6724,6 +6724,18 @@ eq "a stall counts holds behind one unit together, whatever each shares" "stall:
 eq "the board carries an issue's Touches line as its own field, and the plan reads it" "1 2 1" "$(grep -c 'TOUCHES(its first line' "$root/hooks/scripts/board-now.sh") $(grep -c 'guess_files "$issue_text"' "$root/scripts/drive/plan.sh" "$root/scripts/drive/left-lib.sh" | awk -F: '{ s += $2 } END { print s }') $(grep -c 'PLAN_LISTED=' "$root/scripts/drive/plan.sh")"
 eq "the plan puts an issue's Touches column first and counts it as listed" "src/beds/card.ts| 7" "$(title=Beds c='Touches: src/beds/card.ts' d=src/sun.ts e=src/beds/card.ts num=7 plan_listed=''; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed")"
 eq "an issue with no Touches column is not listed" "Beds x src/sun.ts|" "$(title=Beds c=x d=src/sun.ts e='' num=7 plan_listed=''; plan_issue_text; printf '%s|%s' "$issue_text" "$plan_listed")"
+# A Touches line just added can still read back empty through bodyText, GitHub's
+# separately rendered and cached text of the body, for a time after the edit even
+# though the raw body already carries it; board-now.sh reads the raw body for this
+# field alone so a fresh, well-formed line is never missed (#3283).
+eq "the Touches field is read from the raw body, never the bodyText that can lag behind a fresh edit" "1 0" "$(grep -cF '((.body // "") | split("\n")[0] | if test("^[ ]*Touches:")' "$root/hooks/scripts/board-now.sh") $(grep -cF '((.bodyText // "") | split("\n")[0] | if test("^[ ]*Touches:")' "$root/hooks/scripts/board-now.sh")"
+# The same tab-separated issue row board-now.sh prints, through the same \037 field
+# split and trailing-CR strip plan.sh's own read loop uses (not vars set by hand):
+# a well-formed Touches first line still ends up in plan_listed and names its files.
+tb_us=$(printf '\037'); tb_cr=$(printf '\r')
+tb_row=$(printf 'issue\t7001\tThe watering alert redraws from a mock the owner picks\tstate:ready\t2026-11-29T23:32:24Z\tTouches: src/beds/watering-alert.ts src/beds/alerts.ts test/watering-alert.test.ts Seen Sunday at the dashboard, with two alerts showing at once.\tsrc/beds/watering-alert.ts,src/beds/alerts.ts,test/watering-alert.test.ts\tsrc/beds/watering-alert.ts src/beds/alerts.ts test/watering-alert.test.ts')
+tb_out=$(plan_listed=''; printf '%s\n' "$tb_row" | tr '\t' "$tb_us" | { IFS="$tb_us" read -r kind num title a b c d e; e=${e%"$tb_cr"}; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed"; })
+eq "a well-formed Touches first line, read through board-now.sh's own row shape and plan.sh's field split, is listed" "src/beds/alerts.ts,src/beds/watering-alert.ts,test/watering-alert.test.ts| 7001" "$tb_out"
 
 
 section 'drive publishes its rounds'

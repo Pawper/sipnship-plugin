@@ -12,6 +12,10 @@
 # TOUCHES(its first line's list) is what follows "Touches:" when the body's
 # first line is one, whole however long, else empty: an issue that lists its
 # files is planned from that list alone (bundle-lib.sh listed_files, #2444).
+# Read from the raw body, not bodyText: bodyText is rendered and cached apart
+# from the stored text, so a Touches line just added can still read empty for
+# a time after the edit even though the raw body already carries it (#3283).
+# The convention is plain text with no markdown to render, so nothing is lost.
 #
 # ROLLUP is the head commit's check rollup: SUCCESS, FAILURE, ERROR,
 # PENDING, EXPECTED, or NONE when there are no checks. UPDATED_AT is the
@@ -39,7 +43,7 @@ board_query() {
     files(first:50){nodes{path}}
   }}
   issues(states:OPEN,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{
-    number title updatedAt bodyText labels(first:10){nodes{name}}
+    number title updatedAt bodyText body labels(first:10){nodes{name}}
   }}
 }}'
 }
@@ -62,7 +66,7 @@ board_read() {
       .updatedAt,
       ((.bodyText // "")[0:300] | gsub("[\\t\\n\\r]"; " ")),
       ([(.bodyText // "") | gsub("[^A-Za-z0-9_.*/-]+"; " ") | split(" ")[] | select(test("/") and (test("//") | not) and (test("^[#/]") | not))] | unique | join(",") | .[0:1500]),
-      ((.bodyText // "") | split("\n")[0] | if test("^[ ]*Touches:") then (sub("^[ ]*Touches:[ ]*"; "") | gsub("[\\t\\r]"; " ") | .[0:1500]) else "" end)
+      ((.body // "") | split("\n")[0] | if test("^[ ]*Touches:") then (sub("^[ ]*Touches:[ ]*"; "") | gsub("[\\t\\r]"; " ") | .[0:1500]) else "" end)
     ] | @tsv),
     (["total", $r.issues.totalCount] | @tsv)
 '
