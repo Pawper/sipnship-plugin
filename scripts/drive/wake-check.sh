@@ -16,6 +16,7 @@
 here=$(dirname "$0")
 . "$here/wake-lib.sh"
 . "$here/round-lib.sh"
+. "$here/release-lib.sh"
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
@@ -24,6 +25,11 @@ here=$(dirname "$0")
 # this look runs, answers from the look's own folder; a write empties what it changed; the folder goes when the look ends.
 . "$here/look-cache-lib.sh"; look_cache_begin "$(cd "$here" && pwd)"; trap look_cache_end EXIT
 mkdir -p .scratch/drive 2>/dev/null
+# Before anything else is read: the checkout this tick runs from is brought level with main, so every
+# fact the rest of the tick gathers is as fresh as the checkout itself, not hours stale with nothing
+# saying so (#3315).
+wc_sync=$(checkout_level_with_main)
+[ -z "$wc_sync" ] || echo "$wc_sync"
 # Every caller counted (#2863): this machine's own tally of GitHub calls is posted to the service, so Cost
 # shows the drive, the agents and check polling beside the app's own reads. Never a gate: a repository that
 # cannot sign in, or a send that fails, is skipped quietly, with no call of its own to GitHub either way.
@@ -31,7 +37,16 @@ sh "${WAKE_SPEND:-$here/spend-send.sh}" >/dev/null 2>&1 || true
 # First thing, by script: a copy behind the published version is brought up, whoever started this run.
 sh "${WAKE_UPDATE:-$here/../release/update-if-behind.sh}" 2>/dev/null | tail -n 1
 # And a release is prepared by script when plugin changes sit on main with no release open; nothing is printed when there is none.
-sh "${WAKE_PREPARE:-$here/../release/prepare.sh}" 2>/dev/null | tail -n 1 | grep -v '^release: nothing to release' || true
+# A project that holds the plugin's own source runs the step from its own checkout, never an installed
+# copy that may be older and cannot mend itself through the very release it would need to prepare
+# (#3315); every other project is untouched. When this tick's own checkout could not be brought level
+# with main above, a release prepared from it would only fail for a reason main may already have
+# fixed, which is not a new gap to file: the one line above already says why, so nothing is attempted.
+if [ -n "$wc_sync" ] && [ "$(own_plugin_checkout)" = yes ]; then
+  echo "release: not attempted; the checkout is behind main (see above), so it is left for the next tick"
+else
+  sh "${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}" 2>/dev/null | tail -n 1 | grep -v '^release: nothing to release' || true
+fi
 # A red change with nobody on it is looked for first, by script, before the slow plan: its fix agent is owed within minutes (#1897).
 sh "${WAKE_FIX_SIDE:-$here/fix-side.sh}" --apply 2>/dev/null | tail -n 3  # fixes a fix agent could not push are merged when what they wait on lands, with no model (#2260)
 # An issue In progress whose claim's starter run has already ended, with no open pull request on it, is freed

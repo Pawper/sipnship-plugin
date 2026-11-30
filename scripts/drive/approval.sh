@@ -185,11 +185,18 @@ else
 fi
 
 approved=$(approved_goals "$proposal" "$reply")
+approved_named=$approved
 # A goal already recorded as done (goal-done.sh, after a round found it no
 # longer true) is never derived again from this same static proposal and
 # reply (#2052).
 approved=$(drop_done_goals "$approved" "$(cat .scratch/drive/done.tsv 2>/dev/null)")
 if [ -z "$approved" ]; then
+  if [ -n "$approved_named" ]; then
+    # Every goal the reply named was already recorded done, in an earlier look: say that plainly, so the
+    # stall line names the check that held it, not only the reply that approved it (#3312).
+    echo "nothing: $reply_by replied \"$reply\" and approved no goal; held: every goal it named was already recorded done in an earlier look, so none is derived again"
+    exit 0
+  fi
   # A proposed unit on no known area is the likeliest quiet cause: say it (#3192).
   noarea=$(proposed_units "$comments" | awk -F'\t' '$2 == "" && $3 != "yes" { printf "%s#%s", (n++ ? ", " : ""), $1 }')
   if [ -n "$noarea" ]; then

@@ -5512,6 +5512,73 @@ eq "a project with no deploy settings proposes nothing" "" "$(cd "$(mktemp -d)" 
 eq "plan.sh adds the deploy goal and the skill names it" "1 1" "$(grep -c 'add_deploy "\$round" "\$(deploy_proposal)"' "$root/scripts/drive/plan.sh") $(grep -c 'landed changes are not live yet' "$root/skills/project-drive/SKILL.md")"
 eq "plan script adds the release goal, read in release-lib" "1" "$(grep -q release_goal "$root/scripts/drive/release-lib.sh" && grep -q release_proposal "$root/scripts/drive/plan.sh" && echo 1 || echo 0)"
 
+# #3315: the drive's release step runs from an old installed copy and cannot mend itself.
+op_dir=$(mktemp -d)
+eq "no plugin folder of its own: a consuming project" "no" "$(cd "$op_dir" && own_plugin_checkout)"
+mkdir -p "$op_dir/plugin/.claude-plugin"
+printf '{"version": "0.1.0"}\n' > "$op_dir/plugin/.claude-plugin/plugin.json"
+eq "a plugin.json of its own: a project that develops the plugin" "yes" "$(cd "$op_dir" && own_plugin_checkout)"
+eq "release_prepare_script picks the project's own checkout when it develops the plugin" "$op_dir/plugin/scripts/release/prepare.sh" "$(cd "$op_dir" && release_prepare_script /installed/plugin/scripts/release/prepare.sh)"
+op_bare_dir=$(mktemp -d)
+eq "release_prepare_script leaves a consuming project's default alone" "/installed/plugin/scripts/release/prepare.sh" "$(cd "$op_bare_dir" && release_prepare_script /installed/plugin/scripts/release/prepare.sh)"
+# checkout_level_with_main: the drive's own checkout is brought level with main before anything else reads
+# it, and says one line when it cannot (#3315).
+cb_g="$SUITE_TMP_ROOT/checkout-sync-git"; mkdir -p "$cb_g/origin"
+git -C "$cb_g/origin" init -q -b main && git -C "$cb_g/origin" config user.email t@t && git -C "$cb_g/origin" config user.name t
+git -C "$cb_g/origin" commit -q --allow-empty -m one
+git clone -q "$cb_g/origin" "$cb_g/clone" 2>/dev/null
+(cd "$cb_g/clone" && git config user.email t@t && git config user.name t) >/dev/null 2>&1
+eq "already level with main: nothing is said and nothing to move" "" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+git -C "$cb_g/origin" commit -q --allow-empty -m two
+eq "one landing behind, no local commit of its own: brought level in silence" "" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+eq "...and the checkout really moved" "$(git -C "$cb_g/origin" rev-parse main)" "$(git -C "$cb_g/clone" rev-parse main)"
+git -C "$cb_g/origin" commit -q --allow-empty -m three
+git -C "$cb_g/clone" commit -q --allow-empty -m "a local commit of its own"
+cl_before=$(git -C "$cb_g/clone" rev-parse HEAD)
+eq "behind, diverged by a local commit of its own: the fast-forward cannot run, and the one line says how far behind" "checkout: 1 commit behind main and could not be brought level with it" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+eq "...and the checkout did not move" "$cl_before" "$(git -C "$cb_g/clone" rev-parse HEAD)"
+git -C "$cb_g/origin" commit -q --allow-empty -m four
+eq "says commits for more than one" "checkout: 2 commits behind main and could not be brought level with it" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+git -C "$cb_g/clone" checkout -q -b side 2>/dev/null
+git -C "$cb_g/origin" commit -q --allow-empty -m five
+eq "off main: never touched, whatever main is behind by" "" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+cb_proj=$(mktemp -d)
+eq "no origin at all: nothing to say" "" "$(cd "$cb_proj" && git init -q -b main >/dev/null 2>&1 && checkout_level_with_main)"
+# The wake check runs the release step from the project's own checkout, never a stale installed copy,
+# so a fix landed on main mends it at once instead of waiting for a release of its own (#3315).
+own_dir=$(mktemp -d)
+mkdir -p "$own_dir/plugin/.claude-plugin" "$own_dir/plugin/scripts/release"
+printf '{"version": "0.1.0"}\n' > "$own_dir/plugin/.claude-plugin/plugin.json"
+printf '#!/bin/sh\necho "release: opened pull request #999 for 0.1.1 (issue #998)"\n' > "$own_dir/plugin/scripts/release/prepare.sh"
+chmod +x "$own_dir/plugin/scripts/release/prepare.sh"
+inst_dir=$(mktemp -d)
+mkdir -p "$inst_dir/drive" "$inst_dir/release"
+cp "$root/scripts/drive/"*.sh "$inst_dir/drive/" 2>/dev/null
+printf '#!/bin/sh\necho "release: could not prepare 0.43.180 (the issue could not be filed: refused for its first line)"\n' > "$inst_dir/release/prepare.sh"
+chmod +x "$inst_dir/release/prepare.sh"
+rp_nop="$own_dir/nop.sh"; printf '#!/bin/sh\nexit 0\n' > "$rp_nop"; chmod +x "$rp_nop"
+rp_bin=$(mktemp -d); printf '#!/bin/sh\nexit 1\n' > "$rp_bin/gh"; chmod +x "$rp_bin/gh"  # no real GitHub call from this test
+rp_run() { PATH="$rp_bin:$PATH" WAKE_SPEND="$rp_nop" WAKE_UPDATE=/dev/null WAKE_FIX_SIDE="$rp_nop" WAKE_CLAIM_STALE="$rp_nop" WAKE_FIX_OWED="$rp_nop" WAKE_FIX_MAIN_OWED="$rp_nop" WAKE_PLAN="$rp_nop" WAKE_APPROVAL="$rp_nop" WAKE_REQUESTS="$rp_nop" sh "$inst_dir/drive/wake-check.sh" 2>&1; }
+rp_out=$(cd "$own_dir" && rp_run)
+eq "a project that develops the plugin, with an older installed copy whose release step fails, still prepares the release from its own checkout" "release: opened pull request #999 for 0.1.1 (issue #998)" "$(printf '%s\n' "$rp_out" | grep '^release:')"
+# A consuming project (no plugin.json of its own) is untouched: the installed copy's own step still runs.
+con_dir=$(mktemp -d)
+con_out=$(cd "$con_dir" && rp_run)
+eq "a consuming project with no plugin source of its own runs the installed copy's own step, untouched" "release: could not prepare 0.43.180 (the issue could not be filed: refused for its first line)" "$(printf '%s\n' "$con_out" | grep '^release:')"
+# When this tick's checkout could not be brought level with main, the release step is not even attempted:
+# running it from a known-stale checkout would only fail for a reason main may already have fixed, which
+# is not a new gap to file (#3315); the one line above already says why.
+behind_dir="$cb_g/clone2"
+git clone -q "$cb_g/origin" "$behind_dir" 2>/dev/null
+(cd "$behind_dir" && git config user.email t@t && git config user.name t) >/dev/null 2>&1
+git -C "$cb_g/origin" commit -q --allow-empty -m six
+git -C "$behind_dir" commit -q --allow-empty -m "a local commit of its own"
+mkdir -p "$behind_dir/plugin/.claude-plugin"
+printf '{"version": "0.1.0"}\n' > "$behind_dir/plugin/.claude-plugin/plugin.json"
+behind_out=$(cd "$behind_dir" && rp_run)
+eq "a checkout that could not be brought level names it and the release step is left for the next tick, not attempted" "checkout: 1 commit behind main and could not be brought level with it
+release: not attempted; the checkout is behind main (see above), so it is left for the next tick" "$(printf '%s\n' "$behind_out" | grep -E '^(checkout|release):')"
+
 section 'hook counterparts'
 cp_file="$root/hooks/COUNTERPARTS.txt"
 for cp_h in "$root"/hooks/scripts/block-*.sh "$root"/hooks/scripts/require-*.sh; do
@@ -7071,6 +7138,29 @@ esac
 exit 0
 FAKE
 ad_run 'unused' '')"
+# #3312: a reply that named at least one goal, but every one of them was already recorded done in an
+# earlier look, says that plainly: the stall line names the check that held it, not only the reply. A
+# fixture of its own, since the shared $ad_dir/bin/gh above has since been rewritten by later tests.
+dn_dir=$(mktemp -d); mkdir -p "$dn_dir/.scratch/drive" "$dn_dir/bin"
+cat > "$dn_dir/bin/gh" <<'FAKE'
+#!/bin/sh
+case "$*" in
+  "auth status") exit 0 ;;
+  *labels=drive*) printf '99\tdrive,drive:auto\n' ;;
+  "api user --jq .login") echo maya-drive ;;
+  *issues/99/comments*)
+    printf '2026-10-31T07:40:00Z\tmaya-drive\tProposal for Friday\\n1. dispatch 214 Watering schedule skips the first bed\\n2. dispatch 223 Seed packets\\nstop: proposal ready for approval\n' ;;
+esac
+exit 0
+FAKE
+chmod +x "$dn_dir/bin/gh"
+dn_run() { PATH="$dn_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
+printf 'dispatch 214 Watering schedule skips the first bed\ndispatch 223 Seed packets\n' > "$dn_dir/.scratch/drive/done.tsv"
+eq "every goal the reply named was already recorded done: the check that held it is named, not only the reply" "nothing: Auto Drive replied \"all\" and approved no goal; held: every goal it named was already recorded done in an earlier look, so none is derived again" "$(cd "$dn_dir" && dn_run)"
+rm -f "$dn_dir/.scratch/drive/done.tsv"
+eq "with nothing recorded done the same proposal is approved as usual" "dispatch 214 Watering schedule skips the first bed
+dispatch 223 Seed packets
+approved by Auto Drive" "$(cd "$dn_dir" && dn_run)"
 
 section 'drive sets right an In progress issue nobody works'
 . "$root/scripts/drive/drive-lib.sh"

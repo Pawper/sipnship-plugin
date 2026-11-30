@@ -114,18 +114,31 @@ The drive works the ready list in rounds, so many issues land in little time wit
 ## a. Read the state and the standing approval
 
 **A scheduled tick starts with no model reply.** Before reading anything, run
-`sh <plugin path>/scripts/drive/wake-check.sh`. It runs the plan, which publishes the proposed round to the
-Work tab by itself, then reads the approval and the requests owed with plain scripts. Before the plan it
-runs two scripts of its own, so no model decides either: `release/update-if-behind.sh` brings the installed
-copy up to the newest published version when it is behind, and `release/prepare.sh` prepares the release (issue,
-bump, pull request) when plugin changes sit on main with no release open. Their lines (`plugin: moved from X
-to Y`, `release: opened ...`) come first; carry each into the round's report on the drive issue. After them comes the
-plan's `published:` or `not published:` line; carry a `not published:` line into the round's report on the
-drive issue, in its own words. When it prints `nothing: ...`, end the tick with those lines: no summaries, no
-plan of your own, no report. When it prints `start: ...`, go on, and read the plan it already ran from
-`.scratch/drive/plan.txt` instead of running it again. The scheduled
-task itself runs on `roundModel` (Config), so even a tick that goes on is not on a heavy model; a decision that
-needs one is a dispatched agent, which the model check can see.
+`sh <plugin path>/scripts/drive/wake-check.sh`. Before anything else, by script, it brings the checkout it runs
+from level with main (`checkout_level_with_main`, `scripts/drive/release-lib.sh`): a checkout left behind for
+hours would read every fact that follows as stale as it was itself (#3315). It prints nothing while already
+level; one line, `checkout: N commit(s) behind main and could not be brought level with it`, when a
+fast-forward is not possible (local changes, or no network) — carry that line into the round's report too. It
+runs the plan, which publishes the proposed round to the Work tab by itself, then reads the approval and the
+requests owed with plain scripts. Before the plan it runs two scripts of its own, so no model decides either:
+`release/update-if-behind.sh` brings the installed copy up to the newest published version when it is behind,
+and `release/prepare.sh` prepares the release (issue, bump, pull request) when plugin changes sit on main with
+no release open. **In a project that holds the plugin's own source** (a `plugin/.claude-plugin/plugin.json`
+file of its own, this project included), that release step runs from **the project's own checkout**, never an
+installed copy that may be older — `release_prepare_script` (`release-lib.sh`) picks it, so a fix that lands in
+the step mends it at once rather than wait on a release of its own, which the step itself would then be needed
+to prepare; it could never mend itself (#3315). Every other project, which only consumes the plugin, is
+untouched. When the checkout above could not be brought level with main, the step is not attempted at all: a
+release prepared from a checkout known to be stale would only fail for a reason main may already have fixed,
+which is not a new gap to file — the one line above already says why, and `wake-check.sh` prints
+`release: not attempted; the checkout is behind main (see above), so it is left for the next tick` instead.
+Their lines (`plugin: moved from X to Y`, `release: opened ...`) come first; carry each into the round's
+report on the drive issue. After them comes the plan's `published:` or `not published:` line; carry a
+`not published:` line into the round's report on the drive issue, in its own words. When it prints
+`nothing: ...`, end the tick with those lines: no summaries, no plan of your own, no report. When it prints
+`start: ...`, go on, and read the plan it already ran from `.scratch/drive/plan.txt` instead of running it
+again. The scheduled task itself runs on `roundModel` (Config), so even a tick that goes on is not on a heavy
+model; a decision that needs one is a dispatched agent, which the model check can see.
 
 **The look keeps a floor of its own (#2863).** The PreToolUse hook that refuses a single `gh` command when the
 hour's budget is low never sees the many calls a look's own process makes once it has started, so the plan
@@ -175,8 +188,12 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/approval.sh"
 ```
 
 It prints the approved goals and who approved them, or one line saying why there is nothing: no drive issue,
-no proposal, no reply yet, or a reply that approved nothing. This step is cheap on purpose: a timed wake that
-finds nothing approved should cost a few calls and end.
+no proposal, no reply yet, or a reply that approved nothing. A reply that named a goal but approved none of it
+says which check held it in the same breath, not only the reply: a proposed unit on no known area, or a goal
+already recorded done in an earlier look and so never derived again from the same static proposal (`#2052`,
+`#3192`, `#3312`) — the stall line (`wake_repeat_note`) carries that same reason once the round has been
+proposed three times running with nothing started. This step is cheap on purpose: a timed wake that finds
+nothing approved should cost a few calls and end.
 
 **Auto Drive.** The drive issue may carry the label `drive:auto`, which the builder sets with the Auto Drive
 switch on the dashboard or by hand on GitHub. Both scripts read it with the one REST call that finds the drive

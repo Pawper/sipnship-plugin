@@ -2,6 +2,69 @@
 # The plugin release the plan proposes, read from the remote's main and
 # checked against work already underway. Sourced by plan.sh after drive-lib.sh.
 
+# checkout_level_with_main is also run from wake-check.sh, before drive-lib.sh
+# is ever sourced (#3315), so this file binds its own git reads rather than
+# counting on gitb (drive-lib.sh) already being defined.
+type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
+
+# own_plugin_checkout
+# "yes" when the current directory holds the plugin's own source (a project
+# that develops the plugin in its own folder, this one included) rather than
+# only consuming a published copy installed elsewhere: a
+# plugin/.claude-plugin/plugin.json file relative to it. "no" otherwise.
+own_plugin_checkout() {
+  if [ -f plugin/.claude-plugin/plugin.json ]; then echo yes; else echo no; fi
+}
+
+# release_prepare_script DEFAULT
+# Which release/prepare.sh script the drive runs (#3315): the current
+# checkout's own copy (plugin/scripts/release/prepare.sh, from the project
+# root) when this project holds the plugin's own source, so a fix that
+# lands in the release step can mend it at once rather than wait on a
+# release of its own, which the step itself would then be needed to
+# prepare — it could never mend itself. DEFAULT (the installed copy's own
+# path) for every other project, which only ever consumes the plugin and
+# never develops or releases it; that project is untouched.
+release_prepare_script() {
+  if [ "$(own_plugin_checkout)" = yes ]; then printf '%s\n' "$(pwd)/plugin/scripts/release/prepare.sh"
+  else printf '%s\n' "$1"
+  fi
+}
+
+# checkout_behind_main
+# How many commits the current checkout's HEAD sits behind the remote's
+# main, after a quiet, bounded fetch; empty when it cannot be read (no
+# remote, no network) or when it is already level. Read-only.
+type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
+checkout_behind_main() {
+  git remote get-url origin >/dev/null 2>&1 || return 0
+  if command -v timeout >/dev/null 2>&1; then timeout -k 5 30 git fetch -q origin main >/dev/null 2>&1 || true
+  else git fetch -q origin main >/dev/null 2>&1 || true
+  fi
+  git rev-parse --verify -q origin/main >/dev/null 2>&1 || return 0
+  cb_n=$(gitb rev-list --count HEAD..origin/main 2>/dev/null)
+  case "$cb_n" in ''|0|*[!0-9]*) return 0 ;; esac
+  printf '%s\n' "$cb_n"
+}
+
+# checkout_level_with_main
+# Brings the current checkout's HEAD level with the remote's main by a
+# fast-forward only, when it is behind and the checkout is on main
+# (specs/025-drive-wake, #3315): the drive's own checkout, left behind for
+# hours with nothing saying so, reads every fact the tick gathers after it
+# as stale as it was itself. Prints nothing while off main, already level,
+# or once it has moved; one line, "checkout: N commit(s) behind main and
+# could not be brought level with it", when a fast-forward is not possible
+# (local changes, a diverged history, or no network), so the tick says
+# plainly when what it reads may still be stale. Never stops the tick.
+checkout_level_with_main() {
+  [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ] || return 0
+  cl_behind=$(checkout_behind_main)
+  [ -n "$cl_behind" ] || return 0
+  if git merge --ff-only -q origin/main >/dev/null 2>&1; then return 0; fi
+  printf 'checkout: %s commit%s behind main and could not be brought level with it\n' "$cl_behind" "$([ "$cl_behind" = 1 ] && echo '' || echo s)"
+}
+
 # release_ref
 # The ref the unreleased plugin commits are counted on: the remote's main after
 # a quiet, bounded fetch, so a checkout nobody fast-forwarded proposes the same
