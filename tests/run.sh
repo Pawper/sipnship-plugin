@@ -677,7 +677,7 @@ eq "gh run and git are not" "" "$(gh_graphql_reason 'gh run list; git push; gh a
 eq "a cached budget younger than a minute is read" "4120	5000	1760000000	3469	5000	1760000000" "$(budget_cached '1759999950	4120	5000	1760000000	3469	5000	1760000000' 1760000000)"
 eq "a stale cache is not" "" "$(budget_cached '1759999900	4120	5000	1760000000	3469	5000	1760000000' 1760000000)"
 eq "an empty cache is not" "" "$(budget_cached '' 1760000000)"
-eq "the budget is one line" "GraphQL 4,120 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left." "$(budget_line "4120	5000	1760001540	3469	5000	1760001540" 1760000200)"
+eq "the budget is one line" "GraphQL 4,120 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min)." "$(budget_line "4120	5000	1760001540	3469	5000	1760001540" 1760000200)"
 bh_log=$(mktemp)
 printf 'R\t1000\t4000\t5000\t4600\nR\t2000\t900\t5000\t4600\nC\t1500\tchecks\nC\t1600\nR\t3000\t0\t5000\t4600\nC\t4000\n' > "$bh_log"
 eq "who spends the REST hour: the drop beside the agents' own reads" "REST spent this hour: about 4,000 of 5,000; this machine's agents made 2 of those reads (agent 1, checks 1), so the rest is the app and whatever is not counted here." "$(budget_spend_line "$bh_log" 3500)"
@@ -718,11 +718,11 @@ io_out=$(PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A 
 eq "a Touches line indented like the plan reads it still passes" "Filed issue #7: https://example/7" "$io_out"
 io_out=$(ISSUE_OPEN_TOUCHES_LATER=1 PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body-no-touches.md" state:ready 2>&1)
 eq "feedback from the dashboard may file with no Touches line yet" "Filed issue #7: https://example/7" "$io_out"
-eq "a low budget says what to do" "GraphQL 312 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left. Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it." "$(budget_line "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
+eq "a low budget says what to do" "GraphQL 312 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min). Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it." "$(budget_line "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
 eq "an escaped backtick in a body does not cut the command before its labels" "" "$(state_label_reason 'gh api repos/o/r/issues -f title="x" -f body="run \`node a.mjs\` (once)" -f "labels[]=state:in-progress" --jq .number; W=C:/w; git worktree add -q -b b $W origin/main')"
 eq "nor an escaped semicolon outside quotes" "" "$(state_label_reason 'gh api repos/o/r/issues -f title=x -f body=a\;b -f labels[]=state:ready')"
 eq "a real command substitution in double quotes is still seen" "rm" "$(split_commands 'echo "$(rm -rf x)"' | awk '{print $1}' | grep -x rm)"
-eq "a budget getting low says so early" "GraphQL 1,200 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left. Getting low: switch to the REST forms now (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api); gh pr, gh issue and gh project spend these points." "$(budget_line "1200	5000	1760001540	3469	5000	1760001540" 1760000200)"
+eq "a budget getting low says so early" "GraphQL 1,200 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min). Getting low: switch to the REST forms now (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api); gh pr, gh issue and gh project spend these points." "$(budget_line "1200	5000	1760001540	3469	5000	1760001540" 1760000200)"
 eq "every fetch of main goes through the retry" "0 3" "$(grep -c '^[[:space:]]*git fetch -q origin "\$base"\( "pull\|$\)' "$mq_all") $(grep -c 'fetch_base' "$mq_all" | awk '{print ($1 >= 3) ? 3 : $1}')"
 eq "a round that could not fetch main puts its pull requests back" "1" "$(grep -c 'case " \$untried " in' "$mq_all")"
 eq "the queue waits only on the REST budget it spends" "1" "$(grep -c "rate_limit --jq '.resources.core |" "$mq_all")"

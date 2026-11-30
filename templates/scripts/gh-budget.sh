@@ -1,6 +1,6 @@
 #!/bin/sh
 # The GitHub API budget in one line: "GraphQL 4,120 of 5,000 left, resets
-# 09:19Z (in 23 min); REST 3,469 of 5,000 left." gh issue, gh pr, gh
+# 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min)." gh issue, gh pr, gh
 # project and gh search spend GraphQL points; gh api on a REST path spends
 # REST ones. Seven agents and a queue share the hour's 5,000, so the reading
 # (from gh api rate_limit, itself free) is cached for a minute in
@@ -22,7 +22,8 @@ fi
 printf '%s\n' "$rec" | awk -F'\t' -v now="$now" -v floor="$floor" '
   function commas(n,  s) { s = sprintf("%d", n); while (s ~ /[0-9][0-9][0-9][0-9]/) sub(/[0-9][0-9][0-9]$|[0-9][0-9][0-9],/, ",&", s); return s }
   { mins = int(($3 - now + 59) / 60); if (mins < 0) mins = 0
-    printf "GraphQL %s of %s left, resets %s (in %d min); REST %s of %s left.", commas($1), commas($2), sprintf("%02d:%02dZ", int(($3 % 86400) / 3600), int(($3 % 3600) / 60)), mins, commas($4), commas($5)
+    rmins = int(($6 - now + 59) / 60); if (rmins < 0) rmins = 0
+    printf "GraphQL %s of %s left, resets %s (in %d min); REST %s of %s left, resets %s (in %d min).", commas($1), commas($2), sprintf("%02d:%02dZ", int(($3 % 86400) / 3600), int(($3 % 3600) / 60)), mins, commas($4), commas($5), sprintf("%02d:%02dZ", int(($6 % 86400) / 3600), int(($6 % 3600) / 60)), rmins
     if ($1 + 0 < floor) printf " Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it."
     printf "\n" }'
 if [ "$1" = --check-rest ]; then
