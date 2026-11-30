@@ -104,6 +104,14 @@ serial_one() {
   [ "$nr" = yes ] && merged_why="main moved in its classes, but it merges cleanly and main is green; the full run on main is the gate"
   # A rush one tested on main plus those ahead, now landed: that run is its result.
   if [ "${QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no; merged_why="tested on main plus the rush change ahead of it, which has landed; it merges on that result"; fi
+  # Bounded (#3305): one run of main's check waited on past
+  # QUEUE_MAIN_WAIT_MINUTES (45) is not waited on again; the change is brought in.
+  if [ "$ms" = pending ] && [ -s "$flaky_dir/mainwait-run" ]; then
+    ms_since="$flaky_dir/mainwait-since-$(cat "$flaky_dir/mainwait-run")"; [ -f "$ms_since" ] || date +%s > "$ms_since" 2>/dev/null || true
+    if [ $(( $(date +%s) - $(cat "$ms_since" 2>/dev/null || echo 0) )) -gt $(( ${QUEUE_MAIN_WAIT_MINUTES:-45} * 60 )) ]; then
+      ms=none; ms_say=none; say "Main's own check (run $(cat "$flaky_dir/mainwait-run")) has been waited on over ${QUEUE_MAIN_WAIT_MINUTES:-45} minutes; not waiting on it again."
+    fi
+  fi
   rerun_say=$(rerun_decision "$nr" "$ms" "${QUEUE_RERUN:-green-main}")
   # Main's own check is in flight, or was just started for it: wait for it
   # instead of running this pull request through CI again, so a green
@@ -113,7 +121,8 @@ serial_one() {
     # on a runner ends here; main's own check finishing starts the next one
     # (queue-drain.yml), so the promise is kept without anyone waiting.
     ms_word="still running"; [ "$ms" = pending ] || ms_word="just starting"
-    batch_line "$pr" "waiting" "main's own check is $ms_word; this lands when it passes"
+    ms_run=$(cat "$flaky_dir/mainwait-run" 2>/dev/null | tr -d '\r')
+    batch_line "$pr" "waiting" "main's own check is $ms_word${ms_run:+ (run $ms_run)}; this lands when it passes"
     return 0
   fi
   if [ "$rerun_say" = update ]; then

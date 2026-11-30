@@ -3429,7 +3429,7 @@ section 'a landing a drain starts never ends without a word, and a finished chec
 lq_wf=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
 eq "both jobs also run when the default branch's own check finishes, green or red" "2 2" "$(printf '%s\n' "$lq_wf" | grep -c "workflow_run.head_branch == github.event.repository.default_branch") $(printf '%s\n' "$lq_wf" | grep -c "default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')")"
 eq "a pull request's own run still starts one only when it ended green or red" "2" "$(printf '%s\n' "$lq_wf" | grep -c "workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success'")"
-eq "the drain names whose check it waits for: main's, and what happens when it passes" "1 0" "$(grep -c "main's own check is \$ms_word; this lands when it passes" "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'its own check is' "$root/templates/scripts/ci/queue/serial.sh")"
+eq "the drain names whose check it waits for: main's, and what happens when it passes" "1 0" "$(grep -c "main's own check is \$ms_word.* this lands when it passes" "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'its own check is' "$root/templates/scripts/ci/queue/serial.sh")"
 # "Trying again at" is kept: the time it says is the frequent schedule's own
 # stuck-green minutes, and a change green and unheld that long is a reason to start a drain.
 eq "the time a card promises and the time the schedule acts on are one setting" "1 1" "$(grep -c 'QUEUE_DUE_STUCK_MINUTES:-10' "$root/templates/scripts/ci/queue/passed.sh") $(grep -c 'QUEUE_DUE_STUCK_MINUTES:-10' "$root/templates/scripts/ci/queue/rules-due.sh")"
@@ -3609,6 +3609,25 @@ eq "the second look dispatches no further run" "1" "$(grep -c 'dispatches -f ref
 # later look always found nothing busy.
 mw3_dir="$ap_dir/mw3"; mkdir -p "$mw3_dir"; : > "$mw3_dir/mainwait-xyz999"
 eq "a 'none' read, under the set -e the real queue runs under, still returns a word instead of ending the run silently" "none" "$(set -e; . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw3_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state xyz999)"
+# #3305: main's head carries a finished green run of its own check, while the
+# queue's own drain job and the drive's look job are in flight on the same
+# commit. Those are never main's check: main reads green, and a change lands.
+cat > "$ap_dir/bin/gh" <<'GH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_DIR/gh.log"
+case "$*" in
+  *"runs?head_sha=fin305"*) printf '9001\tcompleted\tsuccess\t812\n' ;;
+  *"runs?head_sha=fly305"*) printf '9002\tin_progress\t\t813\n9001\tcompleted\tsuccess\t812\n' ;;
+  *"commits/"*"check-runs"*) printf 'CI passed\tsuccess\t1\nqueue-drain\tin_progress\t2\nlook\tin_progress\t3\n' ;;
+  *) exit 0 ;;
+esac
+GH
+chmod +x "$ap_dir/bin/gh"
+mw5_dir="$ap_dir/mw5"; mkdir -p "$mw5_dir"
+eq "drain and look jobs in flight on main's head do not hide its finished green check" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw5_dir"; say() { :; }; job_real_outcome() { echo "$2"; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state fin305 )"
+eq "a run of main's own check truly in flight is waited on, and its number is kept" "pending 813" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw5_dir"; say() { :; }; job_real_outcome() { echo "$2"; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state fly305 ) $(cat "$mw5_dir/mainwait-run")"
+eq "a wait on main's run is bounded by minutes, and past the bound the change is brought in" "2 1" "$(grep -c 'QUEUE_MAIN_WAIT_MINUTES:-45' "$root/templates/scripts/ci/queue/serial.sh" | tr -d ' ') $(grep -c 'ms=none; ms_say=none' "$root/templates/scripts/ci/queue/serial.sh")"
+eq "the wait line names the run it waits on" "1" "$(grep -c 'main.s own check is \$ms_word\${ms_run:+ (run \$ms_run)}' "$root/templates/scripts/ci/queue/serial.sh")"
 printf 'refusing to allow an integration to create or update workflow without workflows permission\n' > "$ap_dir/err"
 eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
 eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
