@@ -224,7 +224,7 @@ while IFS="$us" read -r kind num title a b c d e; do
       case "
 $reasons" in *"
 hold	$num	"*) continue ;; esac
-      plan_ready_guess; design_held_hold && continue; held_draft_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh)
+      plan_ready_guess; design_held_hold && continue; held_draft_hold && continue; left_wait_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh); one whose note says the rest waits on another open owner-waiting issue is held on that issue (#3290)
       case " $asked " in *" $num "*) asked_notes="${asked_notes}asked: ${num} $(asked_line "$left_say")
 " ;; esac; answer_lead_apply "$num" "$asked"
       guesses="${guesses}${num}${tab}${title}${tab}${g}

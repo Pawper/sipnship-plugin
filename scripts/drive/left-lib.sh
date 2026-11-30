@@ -94,6 +94,46 @@ answer_lead_apply() {
 "
 }
 
+# left_wait_ref SAY
+# When a Left note's words name another issue the remaining part waits on
+# ("waits on #N", "waiting on #N", "once #N is answered", "after #N",
+# "depends on #N", "blocked by #N", "behind #N"), the number; nothing
+# otherwise. Read the same way hold-reasons-lib.sh reads a title or body's
+# own "after #N", but from the newest comment's own words instead, since a
+# note that sizes what is left can also say what that part waits on (#3290).
+left_wait_ref() {
+  lwr_tab=$(printf '\t')
+  case "$1" in left"$lwr_tab"*) ;; *) return 0 ;; esac
+  lwr_w=${1#left"$lwr_tab"}; lwr_w=${lwr_w%%"$lwr_tab"*}
+  printf '%s\n' "$lwr_w" | tr -d '\r' | awk '
+    { s = tolower($0)
+      if (match(s, /(after|behind|depends on|blocked by|waits on|waiting on|once|when) #[0-9]+/)) {
+        r = substr(s, RSTART, RLENGTH); sub(/.*#/, "", r); print r
+      }
+    }'
+}
+
+# left_wait_hold: for the ready issue the plan loop is on (num, title,
+# left_say, facts, reasons, all the loop's own globals), adds a hold line
+# and returns 0 when the left note names another issue the remaining part
+# waits on (left_wait_ref) that is itself open (present in facts, which
+# already holds open issues alone) and labeled waiting on the owner: an
+# agent started on it would build against a design nobody has approved yet
+# (#3290). Checked after design_held_hold and held_draft_hold, so an issue
+# whose earlier draft is already held for a read keeps that reason first.
+left_wait_hold() {
+  lw_ref=$(left_wait_ref "$left_say"); [ -n "$lw_ref" ] || return 1
+  [ "$lw_ref" != "$num" ] || return 1
+  lw_title=$(printf '%s\n' "$facts" | awk -F'\t' -v n="$lw_ref" '
+    $1 == "issue" && $2 == n {
+      labels = "," $4 ","
+      if (labels ~ /,(state: ?)?waiting-on-owner,/) print $3
+      exit
+    }')
+  [ -n "$lw_title" ] || return 1
+  reasons=$(printf '%s\nhold\t%s\t%s\tWaits on your answer on "%s" (after: %s)\n' "$reasons" "$num" "$title" "$lw_title" "$lw_ref" | sed '/^$/d')
+}
+
 # plan_ready_guess
 # For the ready issue plan.sh is reading (num, title, c, mocks_text, areas_text,
 # past, left_reads): sets g to the files it touches and title to its title,

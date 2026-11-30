@@ -9429,6 +9429,23 @@ eq "a note's areas become the first path of each area" "plugin/,scripts/" "$(lef
 eq "a note with no areas places nothing" "" "$(left_areas_files "left${lf_tab}x${lf_tab}" "$lf_areas")"
 eq "the plan reads the note once per ready issue, and the skill tells agents to leave it" "1 1 1" "$(grep -c 'left_say=$(left_comments_say' "$root/scripts/drive/left-lib.sh") $(grep -c 'Left: <what is still to build> | areas: <area names>' "$root/skills/project-drive/SKILL.md") $(grep -c 'plan_stage "board read"' "$root/scripts/drive/plan.sh")"
 
+# #3290: a note that says what is left can also say that part waits on another issue; an agent started on it
+# would build against a design nobody has approved. Maya's rooftop-garden app: the bed-count page's note says
+# the rest waits on the watering-frequency decision.
+eq "no left note names no wait" "" "$(left_wait_ref '')"
+eq "a note with no dependency names no wait" "" "$(left_wait_ref "left${lf_tab}the bed count page${lf_tab}")"
+eq "'waits on #N' names the issue" "52" "$(left_wait_ref "left${lf_tab}the bed count page waits on #52${lf_tab}")"
+eq "'built once #N is answered' names the issue too" "52" "$(left_wait_ref "left${lf_tab}the bed count page, built once #52 is answered${lf_tab}")"
+lw_facts_waiting=$(printf 'issue\t52\tHow often may beds be watered?\tstate:waiting-on-owner\t2026-01-01\t\t\t\n')
+lw_facts_ready=$(printf 'issue\t52\tHow often may beds be watered?\tstate:ready\t2026-01-01\t\t\t\n')
+lw_left=$(printf 'left\tthe bed count page, built once #52 is answered\t')
+lw_hold() { ( num=41; title="Bed counts"; left_say=$1; facts=$2; reasons=""; left_wait_hold && printf '%s\n' "$reasons" ); }
+eq "a part left that waits on an issue itself waiting on the owner is held on it, not dispatched" "hold${lf_tab}41${lf_tab}Bed counts${lf_tab}Waits on your answer on \"How often may beds be watered?\" (after: 52)" "$(lw_hold "$lw_left" "$lw_facts_waiting")"
+eq "a part left that waits on an issue not waiting on the owner is not held by this check" "" "$(lw_hold "$lw_left" "$lw_facts_ready")"
+eq "a note with no dependency holds nothing" "" "$(lw_hold "$(printf 'left\tthe bed count page\t')" "$lw_facts_waiting")"
+eq "an issue whose note names itself is not held on itself" "" "$( ( num=52; title="x"; left_say=$lw_left; facts=$lw_facts_waiting; reasons=""; left_wait_hold && printf '%s\n' "$reasons" ) )"
+eq "the plan checks a part-left issue's own wait right after the design and draft holds" "1" "$(grep -c 'held_draft_hold && continue; left_wait_hold && continue' "$root/scripts/drive/plan.sh")"
+
 # An issue the owner just answered leads the next round by itself, with no second press (#2079).
 eq "an issue with no comments, or none that answered, leads nothing" "no|no" "$(answer_leads '')|$(answer_leads 'Started on the rooftop sensors')"
 eq "a question with no answer yet leads nothing" "no" "$(answer_leads "Keep a year of watering history, or ninety days?\\n1. A year. Recommended.
