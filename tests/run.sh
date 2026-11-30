@@ -9981,6 +9981,8 @@ eq "a copy behind the published version is updated and the line says to which ve
 eq "a copy on the published version is left alone" "plugin: current at 0.43.54" "$(uf_run 0.43.54 up-bad.sh)"
 uf_list 0.43.50
 eq "an update that fails says why and stops nothing" "plugin: could not update from 0.43.50 to 0.43.54 (network down)" "$(uf_run 0.43.54 up-bad.sh)"
+eq "a copy on the newest published version says when a newer release has not been published, and why it cannot update" "plugin: current at 0.43.50, the newest the marketplace has; 0.43.58 is released but not published yet, so it cannot be updated" "$(SIPNSHIP_RELEASED=0.43.58 uf_run 0.43.50 up-bad.sh)"
+eq "a release no newer than the published one changes nothing" "plugin: current at 0.43.50" "$(SIPNSHIP_RELEASED=0.43.50 uf_run 0.43.50 up-bad.sh)"
 eq "the update never asks what kind of session started it" "0" "$(grep -ci "person's session" "$root/scripts/release/update-if-behind.sh")"
 eq "the skill no longer leaves the update to the model's reading of the session" "0 2" "$(grep -c "not a person's session" "$root/skills/project-drive/SKILL.md") $(grep -c 'update-if-behind.sh' "$root/skills/project-drive/SKILL.md")"
 printf '#!/bin/sh\necho "plugin: moved from 0.43.50 to 0.43.54"\n' > "$pw_dir/up.sh"

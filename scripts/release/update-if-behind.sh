@@ -5,6 +5,7 @@
 # whatever happens, so a round is never stopped by it:
 #   plugin: moved from 0.43.50 to 0.43.54
 #   plugin: current at 0.43.54
+#   plugin: current at 0.43.123, the newest the marketplace has; 0.43.180 is released but not published yet, so it cannot be updated
 #   plugin: could not update from 0.43.50 to 0.43.54 (why)
 #   plugin: not checked (why)
 # The new scripts apply from the next start; this run finishes on the ones it began with.
@@ -12,7 +13,8 @@
 #   sh plugin/scripts/release/update-if-behind.sh
 #
 # SIPNSHIP_PUBLISHED names the published version instead of asking GitHub
-# (the suite's stand-in); UPDATE_INSTALLED names another update script.
+# (the suite's stand-in); UPDATE_INSTALLED names another update script;
+# SIPNSHIP_RELEASED names the newest release cut from source instead of asking GitHub.
 here=$(cd "$(dirname "$0")" && pwd)
 plugin=$(cd "$here/../.." && pwd)
 name=$(sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$plugin/.claude-plugin/plugin.json" | head -n 1)
@@ -26,7 +28,19 @@ if [ -z "$pub" ]; then
   pub=$(gh api "repos/Pawper/sipnship-plugin/tags?per_page=30" --jq '.[].name' 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
 fi
 if [ -z "$pub" ]; then echo "plugin: not checked (the newest published version could not be read)"; exit 0; fi
-if [ "$(ver_lt "$have" "$pub")" != yes ]; then echo "plugin: current at $have"; exit 0; fi
+if [ "$(ver_lt "$have" "$pub")" != yes ]; then
+  # Current against the marketplace is not current against the releases when publishing has stalled: say so.
+  rel=${SIPNSHIP_RELEASED:-}
+  if [ -z "$rel" ] && [ -z "${SIPNSHIP_PUBLISHED:-}" ]; then
+    rel=$(gh api "repos/Pawper/sipnship/tags?per_page=30" --jq '.[].name' 2>/dev/null | tr -d '\r' | sed -n 's/^plugin-v//p' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+  fi
+  if [ -n "$rel" ] && [ "$(ver_lt "$pub" "$rel")" = yes ]; then
+    echo "plugin: current at $have, the newest the marketplace has; $rel is released but not published yet, so it cannot be updated"
+  else
+    echo "plugin: current at $have"
+  fi
+  exit 0
+fi
 upd=${UPDATE_INSTALLED:-$here/update-installed.sh}
 rc=0
 if command -v timeout >/dev/null 2>&1; then out=$(timeout -k 5 180 sh "$upd" 2>&1) || rc=$?; else out=$(sh "$upd" 2>&1) || rc=$?; fi
