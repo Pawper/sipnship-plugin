@@ -32,8 +32,8 @@ body:
   - type: textarea
     id: outcome
     attributes:
-      label: Outcome
-      description: What is true when this is done, in one or two sentences.
+      label: What done looks like
+      description: What is true when this is done, as a short bullet list of lines a change can be checked against, one per line.
     validations:
       required: true
   - type: input

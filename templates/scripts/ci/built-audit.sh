@@ -25,7 +25,7 @@ marks=$(printf '%s\n%s\n' "$comments" "$pulls" | tr -d '\r' | sed 's/[[:space:]]
 printf '%s\n' "$issues" | while IFS="$tab" read -r n title body; do
   [ -n "$n" ] || continue
   lines=$(printf '%s\n' "$body" | tr "$us" '\n' | awk '
-    /^#+[ \t]*What done/ { g = 1; next }
+    /^(#+[ \t]*)?What done/ { g = 1; next }
     g && /^#+[ \t]/ { g = 0 }
     g && /^[ \t]*-[ \t]+/ { sub(/^[ \t]*-[ \t]+/, ""); gsub(/[ \t]+/, " "); sub(/ $/, ""); print }')
   [ -n "$lines" ] || continue

@@ -311,6 +311,7 @@ scripts/ci/batch-lib.sh e8a6b28bccc0319b781886b5e5305a1a58de92ac
 scripts/ci/batch-lib.sh eec724acf036579f255f40014708a438191a48e3
 scripts/ci/batch-lib.sh f5da59099c390faae56dada5e9a47919c649560e
 scripts/ci/batch-lib.sh fa567389e19b830ba7a2c13fad6c6172d591f001
+scripts/ci/built-audit.sh 4a646eb2bb9de603e33ca3cdfaa69f7b85145980
 scripts/ci/built-audit.sh c5184899883ab4d0992d3aa2252c381f5ef15070
 scripts/ci/check-log.sh e2947cd7ff3d689ac4e7490f47c678ee0c14d844
 scripts/ci/checkout-lib.sh 6c5ae361b2a39143a8c2b18d35f49000e9cfb5be
@@ -328,6 +329,7 @@ scripts/ci/closed-state-audit.sh b6329c61c018a3a25dfc100c156b55d7e187f34d
 scripts/ci/closes-check-audit.sh 830f22e6d2d7b38f561aaab29293bcd336016a2b
 scripts/ci/closes-check.sh 015db8af1ba20172c01b56415fda9f53aab33ff5
 scripts/ci/closes-check.sh 0fc20a3039647c840599f989caedde234c1d3694
+scripts/ci/closes-check.sh 59d236bd454a912824ee2df67fa80e3652669d8f
 scripts/ci/closes-check.sh 72967c7bc5614f603307f6987fce70e89ce6c5a4
 scripts/ci/closes-check.sh a779503411e34e106cd42434b7c095c3d641926d
 scripts/ci/closes-check.sh c4810d5369ef3c708b8e4f6d3d45ece9df22da98

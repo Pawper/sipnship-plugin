@@ -55,7 +55,7 @@ issue_body() {
 # that merely share a heading.
 what_done_lines() {
   printf '%s\n' "$1" | tr -d '\r' | awk '
-    /^#+[ \t]*What done/ { grab = 1; next }
+    /^(#+[ \t]*)?What done/ { grab = 1; next }
     grab && /^#+[ \t]/ { grab = 0 }
     grab { print }'
 }
