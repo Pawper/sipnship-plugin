@@ -9960,6 +9960,9 @@ printf '#!/bin/sh\necho "proposal for Friday"\necho "published: Published the ro
 printf '#!/bin/sh\nexit 1\n' > "$pw_dir/bin/gh"; chmod +x "$pw_dir/bin/gh"
 eq "the wake runs the plan first and says what it published, then reads the approval" "published: Published the round on #99: 1 agent, proposed.
 nothing: gh is not available or not signed in|proposal for Friday" "$(cd "$pw_dir" && WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pw_dir/plan.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh")|$(sed -n 1p "$pw_dir/.scratch/drive/plan.txt")"
+printf '#!/bin/sh\nprintf "proposal\\000 for Friday\\n"\n' > "$pw_dir/plan-nul.sh"
+(cd "$pw_dir" && WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pw_dir/plan-nul.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" >/dev/null 2>&1)
+eq "the plan's saved output never holds a null byte" "0" "$(tr -cd '\000' < "$pw_dir/.scratch/drive/plan.txt" | wc -c | tr -d ' ')"
 printf '#!/bin/sh\necho "stop: rate-limited"\n' > "$pw_dir/plan.sh"
 eq "a plan that printed no publish line is said as not published" "1" "$(cd "$pw_dir" && WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pw_dir/plan.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | grep -c '^not published: ')"
 # When the plan's own floor (round-lib.sh, budget_floor_wait) already stopped it reading anything, the rest of
@@ -10014,7 +10017,7 @@ eq "a release already open is named and none is prepared" "release: 0.43.55 is a
 : > "$pr_dir/issues.txt"
 eq "with none open the issue is filed, the bump made and the pull request opened" "release: opened pull request #502 for 0.43.55 (issue #501)" "$(pr_run)"
 eq "the release branch carries the bump and the body closes the issue" "0.43.55 1" "$(git -C "$pr_dir/worktrees/release-0-43-55" show HEAD:plugin/.claude-plugin/plugin.json | sed -n 's/.*"version": "\(.*\)".*/\1/p') $(grep -c '^Closes #501$' "$pr_dir/body-seen.txt")"
-eq "the issue it files opens with a Touches line, so the filing script accepts it" "Touches: plugin/" "$(sed -n 1p "$pr_dir/issue-seen.txt")"
+eq "the issue it files opens with a Touches line, so the filing script accepts it" "Touches: plugin/scripts/release/" "$(sed -n 1p "$pr_dir/issue-seen.txt")"
 eq "a second look finds the branch and prepares nothing more" "release: 0.43.55 is already open (branch release-0-43-55)" "$(pr_run)"
 eq "the wake check runs the release script" "1" "$(grep -c 'release/prepare.sh' "$root/scripts/drive/wake-check.sh")"
 # The nightly audit names an installed copy more than an hour behind.

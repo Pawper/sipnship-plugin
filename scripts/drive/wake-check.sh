@@ -52,7 +52,7 @@ if [ "${WAKE_QUICK:-}" = yes ] && [ -z "$fix" ]; then
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=no red change is waiting for an agent" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi
-sh "${WAKE_PLAN:-$here/plan.sh}" --fast > .scratch/drive/plan.txt 2>/dev/null
+sh "${WAKE_PLAN:-$here/plan.sh}" --fast 2>/dev/null | tr -d '\000' > .scratch/drive/plan.txt  # a null byte in the plan made later reads warn "ignored null byte in input" (#3297)
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 pub=$(grep -E '^(published|not published):' .scratch/drive/plan.txt | tail -n 1)
 echo "${pub:-not published: the plan printed no proposal, so the Work tab still shows the last round it was given.}"
