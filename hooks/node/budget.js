@@ -29,7 +29,7 @@ function budgetLine(record, now, floor = 500, warn = 1500) {
   const mins = Math.max(0, Math.trunc((reset - now + 59) / 60));
   const hh = String(Math.trunc((reset % 86400) / 3600)).padStart(2, '0');
   const mm = String(Math.trunc((reset % 3600) / 60)).padStart(2, '0');
-  let out = 'GraphQL ' + commas(num(f[0])) + ' of ' + commas(num(f[1])) + ' left, resets ' + hh + ':' + mm + 'Z (in ' + mins + ' min); REST ' + commas(num(f[3])) + ' of ' + commas(num(f[4])) + ' left.';
+  let out = 'GraphQL ' + commas(num(f[0])) + ' of ' + commas(num(f[1])) + ' left, resets ' + hh + ':' + mm + 'Z (in ' + mins + ' min); REST ' + commas(num(f[3])) + ' of ' + commas(num(f[4])) + ' left, resets ' + String(Math.trunc((num(f[5]) % 86400) / 3600)).padStart(2, '0') + ':' + String(Math.trunc((num(f[5]) % 3600) / 60)).padStart(2, '0') + 'Z (in ' + Math.max(0, Math.trunc((num(f[5]) - now + 59) / 60)) + ' min).';
   if (num(f[0]) < floor) out += ' Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it.';
   else if (num(f[0]) < warn) out += ' Getting low: switch to the REST forms now (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api); gh pr, gh issue and gh project spend these points.';
   return out;

@@ -533,7 +533,7 @@ budget_cached() {
 
 # budget_line RECORD NOW [FLOOR] [WARN]
 # One line for the brief and the hook: "GraphQL 4,120 of 5,000 left, resets
-# 09:19Z (in 23 min); REST 3,469 of 5,000 left." Under FLOOR GraphQL points
+# 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min)." Under FLOOR GraphQL points
 # (default 500) it ends with what to do; under WARN (default 1,500) it says
 # so early, while there is still room to switch: four agents and a queue
 # once ran the budget out three times in an afternoon, each found out at 0.
@@ -543,7 +543,8 @@ budget_line() {
     function commas(n,  s) { s = sprintf("%d", n); while (s ~ /[0-9][0-9][0-9][0-9]/) sub(/[0-9][0-9][0-9]$|[0-9][0-9][0-9],/, ",&", s); return s }
     NR == 1 && NF >= 6 && $1 != "" {
       mins = int(($3 - now + 59) / 60); if (mins < 0) mins = 0
-      printf "GraphQL %s of %s left, resets %s (in %d min); REST %s of %s left.", commas($1), commas($2), sprintf("%02d:%02dZ", int(($3 % 86400) / 3600), int(($3 % 3600) / 60)), mins, commas($4), commas($5)
+      rmins = int(($6 - now + 59) / 60); if (rmins < 0) rmins = 0
+      printf "GraphQL %s of %s left, resets %s (in %d min); REST %s of %s left, resets %s (in %d min).", commas($1), commas($2), sprintf("%02d:%02dZ", int(($3 % 86400) / 3600), int(($3 % 3600) / 60)), mins, commas($4), commas($5), sprintf("%02d:%02dZ", int(($6 % 86400) / 3600), int(($6 % 3600) / 60)), rmins
       if ($1 + 0 < floor) printf " Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it."
       else if ($1 + 0 < warn) printf " Getting low: switch to the REST forms now (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api); gh pr, gh issue and gh project spend these points."
       printf "\n"
