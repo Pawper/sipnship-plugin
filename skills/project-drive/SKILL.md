@@ -70,6 +70,7 @@ The drive works the ready list in rounds, so many issues land in little time wit
   apart from the issue's words and its files, and the draft goes in a unit of its own, started beside the rest
   and keeping only the files no other unit has. If a change in progress turns out to need a hold, split it
   before opening the pull request: the part to read is its own pull request with `Queue: hold`, the rest lands.
+  A design is held when it opens, by the queue itself (`hold_designs`): a change of only specs and boards, or a spec with an open decision, gets `queue:hold` and its issue moves to Waiting on you; the build filed as its leftover is held with a comment saying it waits on the read, and no agent starts on it. An agent without the queue opens it with `Queue: hold` and holds that build the same way.
   The Work tab says on a held change how many other changes wait behind its read.
 - **One round, and it takes new units.** A round lands as one batch, but it is not closed to new work: a
   proposed unit that shares no area with any unit running in it (asked for by name or not) starts at once, as

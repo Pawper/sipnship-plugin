@@ -84,6 +84,7 @@ EOF
 # batch's failure pointed at, from $listed. Uses the drain loop's variables.
 drain_drop_waiting() {
   queue_step="drain round $round: reading holds"
+  hold_designs
   # Held pull requests (a queue:hold label or a "Queue: hold" line) wait,
   # however green.
   held=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null \
@@ -114,4 +115,51 @@ drain_drop_waiting() {
       listed=$(drop_suspects "$listed" "$(cat "$flaky_dir/suspects.tsv")")
     fi
   fi
+}
+
+# design_change_why FILES SPECPATCH
+# FILES are a pull request's changed paths, one per line; SPECPATCH the added lines
+# of its spec files. Prints why the change is a design held for the owner's read
+# when it opens (specs/022-asks), nothing otherwise: it builds nothing (every file
+# under specs/, design/mocks/, docs/ or status/) and adds a spec or boards, or a
+# spec it changes adds an "Open decisions" section. Pure.
+design_change_why() {
+  dc_build=no; dc_design=no
+  for dc_f in $(printf '%s\n' "$1" | tr -d '\r'); do
+    case "$dc_f" in
+      specs/*|design/mocks/*) dc_design=yes ;;
+      docs/*|status/*) ;;
+      *) dc_build=yes ;;
+    esac
+  done
+  if printf '%s\n' "$2" | tr -d '\r' | grep -qiE '^\+[[:space:]]*#+[[:space:]]+open decisions[[:space:]]*$'; then echo "its spec carries an open decision"; return 0; fi
+  if [ "$dc_build" = no ] && [ "$dc_design" = yes ]; then echo "it is a design and builds nothing"; fi
+  return 0
+}
+
+# hold_designs: before the drain reads holds, put queue:hold on each open pull
+# request that is a design (design_change_why) and was never held this way, say
+# "Held for you to read" on it once (the mark keeps an approved one from being
+# held again), let settle_held move its issue to Waiting on you with the read as
+# its ask, and hold the build it files as its leftover (a "Leftover: #M" line)
+# with a comment saying it waits on the read, so no agent is started on it.
+hold_designs() {
+  [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
+  hd_rs=$(printf '\036')
+  for hd_pr in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | .number' 2>/dev/null | tr -d '\r'); do
+    hd_raw=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r')
+    hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")
+    [ -n "$hd_why" ] || continue
+    gh api "repos/{owner}/{repo}/issues/$hd_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF '<!-- sipnship-design-held -->' && continue
+    gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_pr/comments" -f body="Held for you to read: $hd_why, so it waits for your read before it goes into your project.
+<!-- sipnship-design-held -->" >/dev/null 2>&1 || continue
+    gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_pr/labels" -f 'labels[]=queue:hold' >/dev/null 2>&1 || continue
+    say "round ${round:-0}: #$hd_pr is a design ($hd_why); held for your read."
+    settle_held "$hd_pr"
+    hd_left=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr" --jq '.body // ""' 2>/dev/null | tr -d '\r' | grep -iE '^[[:space:]]*Leftover:' | grep -oE '#[0-9]+' | tr -d '#')
+    for hd_n in $hd_left; do
+      gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_n/comments" -f body="Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved." >/dev/null 2>&1 || true
+    done
+  done
+  return 0
 }

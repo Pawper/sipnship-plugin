@@ -7355,6 +7355,31 @@ eq "a re-run of one commit counts once" "2" "$(red_count "$(printf 'aaa\naaa\nbb
 eq "a hold label holds" "yes" "$(held_by 'bug,queue:hold' '')"
 eq "a Queue: hold line holds" "yes" "$(held_by 'bug' 'Queue: hold')"
 eq "nothing else holds" "no" "$(held_by 'bug,holding-pattern' 'We hold the line')"
+# A design is held when it opens, by the queue's own rule (#3265).
+. "$root/templates/scripts/ci/queue/held.sh"
+dh_nl='
+'
+eq "a change of only a spec and boards is a design held for the owner's read" "it is a design and builds nothing" "$(design_change_why "specs/022-asks/spec.md${dh_nl}design/mocks/asks/board-1.html${dh_nl}status/stubs/asks.md" '')"
+eq "a spec whose added lines open an Open decisions section is a design, even beside code" "its spec carries an open decision" "$(design_change_why "specs/022-asks/spec.md${dh_nl}packages/core/src/a.ts" '+## Open decisions')"
+eq "a change that builds something, with no open decision, is not a design" "" "$(design_change_why "specs/022-asks/spec.md${dh_nl}packages/core/src/a.ts" '+Some words')"
+eq "a change of docs alone is not a design" "" "$(design_change_why 'docs/decisions/one.md' '')"
+dh_dir=$(mktemp -d); mkdir -p "$dh_dir/bin"
+cat > "$dh_dir/bin/gh" <<'DHEOF'
+#!/bin/sh
+case "$*" in
+  *"pulls?state=open"*) printf '71\n' ;;
+  *"pulls/71/files"*) printf 'specs/022-asks/spec.md\n\036\n+## Open decisions\n' ;;
+  *"pulls/71"*) printf 'Closes #301\nLeftover: #302\n' ;;
+  *"issues/71/comments"*) [ -f "$DH_LOG.marked" ] && printf '<!-- sipnship-design-held -->\n' ;;
+esac
+DHEOF
+dh_run() { DH_LOG="$dh_dir/log" PATH="$dh_dir/bin:$PATH" sh -c '. "$1"; gh_write() { printf "%s\n" "$*" >> "$DH_LOG"; }; say() { :; }; settle_held() { printf "settled %s\n" "$1" >> "$DH_LOG"; }; hold_designs' sh "$root/templates/scripts/ci/queue/held.sh"; }
+chmod +x "$dh_dir/bin/gh"; : > "$dh_dir/log"; dh_run
+eq "the queue holds a design when it opens: label, a note, and its issue set to waiting" "1 1 1" "$(grep -c 'issues/71/labels.*queue:hold' "$dh_dir/log") $(grep -c 'issues/71/comments.*Held for you to read' "$dh_dir/log") $(grep -c 'settled 71' "$dh_dir/log")"
+eq "the build filed as its leftover is held with a note that it waits on the read" "1" "$(grep -c 'issues/302/comments.*Held because this build waits on the read of its design' "$dh_dir/log")"
+: > "$dh_dir/log"; : > "$dh_dir/log.marked"; dh_run
+eq "a design already held once, then approved, is never held again" "0" "$(grep -c . "$dh_dir/log")"
+eq "the drain reads holds only after holding designs" "1" "$(grep -A1 'reading holds' "$root/templates/scripts/ci/queue/held.sh" | grep -c '^  hold_designs$')"
 eq "green minutes: since the branch's newest finished run" "20" "$(green_minutes "$(printf 'completed\t0\t1000\tci.yml\tpull_request\tbeds\ncompleted\t0\t1300\tci.yml\tpull_request\tbeds\ncompleted\t0\t2000\tci.yml\tpull_request\tother\n')" beds 2500)"
 rd_round=$(printf 'merge-batch 41 42 45\nfix-pr 47\tBroken\nstop: proposal ready for approval\n')
 eq "green work under 15 minutes: the queue lands it" "landing 41 42 45: green; the queue lands them, and a drain is proposed if they sit 15 minutes" "$(landing_goals "$rd_round" "$(printf '41\t3\n42\t9\n')" 15 | grep '^landing')"

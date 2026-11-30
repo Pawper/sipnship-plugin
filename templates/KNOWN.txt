@@ -734,6 +734,7 @@ scripts/ci/queue/halve.sh e23878ba21acec8cd453cdaedc670f515280e3f2
 scripts/ci/queue/held.sh 131d1317a7fc4e892df47d7f866cb6590a436b5c
 scripts/ci/queue/held.sh 4a47ae4363abb99b427ec0b47f19a647136f62a8
 scripts/ci/queue/held.sh 658d1d131a7b5f00c1ca147171cafd2d32a6baa8
+scripts/ci/queue/held.sh 7ef2566eca074657a1748abac42124bc7e531241
 scripts/ci/queue/held.sh 961635f65cfa68d2cb39590b3f36d90af79edbc2
 scripts/ci/queue/keep.sh f5cae7a33fb1bade9b3ffad80068449ed89a79a2
 scripts/ci/queue/lock.sh 08b5ea0744bf8c529caceeac3e8bb303f9e98afe
