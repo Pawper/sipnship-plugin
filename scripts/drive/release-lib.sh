@@ -59,6 +59,22 @@ open_release_issue() {
     }'
 }
 
+# release_red_issue: the number of the open issue labeled release-red (a plugin release that failed to publish, opened by the release workflow itself), or nothing; one REST call, nothing when it cannot be read.
+release_red_issue() {
+  gh api "repos/{owner}/{repo}/issues?labels=release-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r'
+}
+
+# release_red_say ISSUE NEXT: the plan's note while a failed release is open: no release is proposed, and the one that follows carries everything since.
+release_red_say() {
+  printf 'note: the last release did not publish (issue #%s), so no release is proposed; the next one, %s, goes out when the key works again and carries everything since\n' "$1" "$2"
+}
+
+# release_unpublished_say MAIN PUBLISHED: "the newest release has not been published" when main holds a newer plugin version than the public repository shows, else nothing. The drive's "current" reading compares with what was made, not only what was published (#3231).
+release_unpublished_say() {
+  [ -n "$1" ] && [ -n "$2" ] && [ "$(ver_lt "$2" "$1")" = yes ] || return 0
+  printf 'the newest release has not been published: the plugin is made at %s, the public repository shows %s\n' "$1" "$2"
+}
+
 # release_proposal FACTS PULLS
 # The one line the plan adds for a plugin release, or nothing: the release goal
 # when plugin commits sit unreleased on the remote's main and no open pull
@@ -66,10 +82,17 @@ open_release_issue() {
 # issue when one does.
 release_proposal() {
   rp_ref=$(release_ref)
-  rp_ver=$(newer_plugin_version "$(plugin_version_at "$rp_ref")" "$(published_plugin_version)")
+  rp_main=$(plugin_version_at "$rp_ref"); rp_pub=$(published_plugin_version)
+  rp_ver=$(newer_plugin_version "$rp_main" "$rp_pub")
   rp_line=$(release_goal "$rp_ver" "$(plugin_unreleased_count "$rp_ref")")
-  [ -n "$rp_line" ] || return 0
+  if [ -z "$rp_line" ]; then
+    rp_say=$(release_unpublished_say "$rp_main" "$rp_pub"); [ -z "$rp_say" ] || printf 'note: %s\n' "$rp_say"
+    return 0
+  fi
   rp_next=$(next_patch "$rp_ver")
+  # A release that failed to publish for a refused key is not followed by another until the key works again; the next one carries everything since (#3231).
+  rp_red=$(release_red_issue)
+  if [ -n "$rp_red" ]; then release_red_say "$rp_red" "$rp_next"; return 0; fi
   rp_pr=$(open_release_pr "$1" "$2" "$rp_next")
   if [ -n "$rp_pr" ]; then
     # An unnumbered line naming the pull request, so a reader sees why no release is proposed (#1873).

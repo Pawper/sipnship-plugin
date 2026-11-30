@@ -8931,6 +8931,19 @@ eq "newer_plugin_version is empty when both are" "" "$(newer_plugin_version '' '
 # wins, never the first or last the call happens to list.
 eq "published_plugin_version takes the highest tag, whatever order the API lists them in" "0.43.45" "$(gh() { printf 'v0.43.44\nv0.43.45\nv0.43.40\n'; } && published_plugin_version)"
 eq "published_plugin_version is empty when the call fails, so main alone still decides" "" "$(gh() { return 1; } && published_plugin_version)"
+# #3231: a release that did not publish is said, and no release follows it until the key works again.
+eq "a newer version on main than the public one says the newest release has not been published" "the newest release has not been published: the plugin is made at 0.43.173, the public repository shows 0.43.123" "$(release_unpublished_say 0.43.173 0.43.123)"
+eq "equal versions say nothing" "" "$(release_unpublished_say 0.43.123 0.43.123)"
+eq "an unreadable public version says nothing" "" "$(release_unpublished_say 0.43.173 '')"
+eq "an open release-red issue is read from the one REST call" "77" "$(gh() { printf '77\r\n'; } && release_red_issue)"
+eq "no release-red issue reads as nothing" "" "$(gh() { printf '\n'; } && release_red_issue)"
+eq "a landing says Landed, not published while a failed release is open" "release: Landed, not published; the last release did not reach the public repository (issue #77), and the next one carries everything since." "$( ( say() { printf '%s\n' "$*"; }; . "$root/templates/scripts/ci/queue/deploy.sh" 2>/dev/null; gh() { printf '77\n'; }; release_not_published_say ) )"
+eq "a landing says nothing of it when no failed release is open" "" "$( ( say() { printf '%s\n' "$*"; }; . "$root/templates/scripts/ci/queue/deploy.sh" 2>/dev/null; gh() { printf '\n'; }; release_not_published_say ) )"
+eq "a failed release's second failure in a row says again, since" "Again, since 2026-11-25T21:46:00Z: the plugin release plugin-v0.43.125 did not publish either." "$( ( RELEASE_RED_SOURCE_ONLY=yes; . "$root/../scripts/release-red.sh"; release_red_again plugin-v0.43.125 https://example.test/run/2 2026-11-25T21:46:00Z | head -n 1 ) )"
+eq "a refused key is named by its name only, never shown" "0" "$( ( RELEASE_RED_SOURCE_ONLY=yes; . "$root/../scripts/release-red.sh"; release_red_body plugin-v0.43.124 run refused | grep -c 'x-access-token\|ghp_\|github_pat' ) )"
+eq "a refused key comes with numbered steps, no choices" "0" "$( ( RELEASE_RED_SOURCE_ONLY=yes; . "$root/../scripts/release-red.sh"; release_red_steps refused | grep -c 'Recommended' ) )"
+eq "the release workflow says a failed release and a published one" "2" "$(grep -c 'sh scripts/release-red.sh' "$root/../.github/workflows/plugin-release.yml")"
+eq "the plan's note while a failed release is open names the issue and the next release" "note: the last release did not publish (issue #77), so no release is proposed; the next one, 0.43.174, goes out when the key works again and carries everything since" "$(release_red_say 77 0.43.174)"
 
 # A ready issue that fixes a failure on main leads; two issues on one tab's rows are one unit.
 eq "an issue saying a test fails on main fixes main" "yes" "$(fixes_main 'Make the watering test pass again; it fails on main since the last merge')"
@@ -9476,6 +9489,15 @@ eq "a held draft keeps its own words" "hold${hr_t}3050${hr_t}Irrigation redesign
 eq "an issue with nothing left is not held by a pull request that refers to it" "" "$(hd_hold '')"
 eq "the pull request list reads a Follows line and a Spec line as naming an issue" "1 1" "$(grep -c 'follows|continues' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'select(test("^spec:"' "$root/scripts/drive/pr-read-lib.sh")"
 eq "the plan holds a part-left issue with a held draft in the fixed words" "1" "$(grep -c 'Its draft is waiting for your read' "$root/scripts/drive/held-running-lib.sh")"
+# #3230: answering a design's decisions is not approving it; the build waits while the design's pull request is held.
+dd_list="$(printf '311\037design-work-tab\037\037queue:hold\037\037\0374100\n312\037fix-irrigation\037\037queue:hold\037\037\0374200\n')"
+eq "an issue a held design pull request refers to is waiting on that design" "311" "$(design_held_pr "$dd_list" 4100)"
+eq "a held pull request not on a design branch is not a design" "" "$(design_held_pr "$dd_list" 4200)"
+eq "an issue no design refers to is not held" "" "$(design_held_pr "$dd_list" 5)"
+eq "a design that has landed holds nothing" "" "$(design_held_pr "$(printf '313\037design-x\037\037\037\037\0374100\n')" 4100)"
+eq "the plan holds a build whose design awaits the read, in the fixed words" "hold${hr_t}4100${hr_t}Work tab rows${hr_t}Its design is waiting for your read (#311); no agent is started on it" "$( ( num=4100; title="Work tab rows"; pr_list=$dd_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "a build with no held design is not held" "" "$( ( num=5; title="x"; pr_list=$dd_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue; held_draft_hold' "$root/scripts/drive/plan.sh")"
 eq "the held pull requests are named by number" "201" "$(held_pull_numbers "$hr_pulls")"
 eq "without_issues drops the named numbers" "32" "$(without_issues "$(printf '31\n32\n')" "31")"
 hr_guess=$(printf '41\tWater the roof beds on a timer\tsrc/water/timer.ts\n')

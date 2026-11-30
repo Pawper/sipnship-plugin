@@ -50,6 +50,13 @@ tag_releases() {
   done
 }
 
+# release_not_published_say: "Landed, not published" while a release that failed to publish is still open (an open issue
+# labeled release-red, opened by the release workflow), so a landing never reads as a release that reached its readers (#3231).
+release_not_published_say() {
+  rn_n=$(gh api "repos/{owner}/{repo}/issues?labels=release-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')
+  [ -z "$rn_n" ] || say "release: Landed, not published; the last release did not reach the public repository (issue #$rn_n), and the next one carries everything since."
+}
+
 # release_blocks PR [DIR]: why a change that moves the release version in
 # QUEUE_RELEASE_TAG_FILE may not land (release_refusal, queue/rules-deploy.sh),
 # or nothing. A change is a release only when it moves the version itself,
@@ -90,6 +97,7 @@ deploy_if_due() {
   # A landing that moved the plugin's version is tagged before any deploy
   # gate, so a held deploy never holds a release.
   tag_releases "$1" "$d_end"
+  release_not_published_say
   [ -f .claude/deploy.json ] || { say "No .claude/deploy.json; main deploys on its own."; return 0; }
   # The gate: no other green pull request waiting, and the interval passed.
   # A pull request this drain tried and left open never holds it, and the
