@@ -9985,7 +9985,7 @@ git init -q -b main "$pr_dir/maya-garden"
   printf '.scratch/\n' > .gitignore
   git add -A && git commit -q -m "Release the plugin as 0.43.54" && printf 'a\n' > plugin/watering.txt && git add -A && git commit -q -m "A plugin change" && git remote add origin "$pr_dir/origin.git" && git push -q origin main
 ) >/dev/null 2>&1
-printf '#!/bin/sh\necho "Filed issue #501: https://example.test/501"\n' > "$pr_dir/issue-open.sh"
+printf '#!/bin/sh\ncp "$2" "%s/issue-seen.txt"\necho "Filed issue #501: https://example.test/501"\n' "$pr_dir" > "$pr_dir/issue-open.sh"
 printf '#!/bin/sh\ncat .scratch/body.md > "%s/body-seen.txt"\necho "Opened pull request #502: https://example.test/502"\n' "$pr_dir" > "$pr_dir/pr-open.sh"
 pr_run() { (cd "$pr_dir/maya-garden" && PATH="$pr_gh:$PATH" PREPARE_ISSUES="$pr_dir/issues.txt" ISSUE_OPEN="$pr_dir/issue-open.sh" PR_OPEN="$pr_dir/pr-open.sh" PREPARE_WORKTREES="$pr_dir/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>&1); }
 : > "$pr_dir/issues.txt"
@@ -9995,6 +9995,7 @@ eq "a release already open is named and none is prepared" "release: 0.43.55 is a
 : > "$pr_dir/issues.txt"
 eq "with none open the issue is filed, the bump made and the pull request opened" "release: opened pull request #502 for 0.43.55 (issue #501)" "$(pr_run)"
 eq "the release branch carries the bump and the body closes the issue" "0.43.55 1" "$(git -C "$pr_dir/worktrees/release-0-43-55" show HEAD:plugin/.claude-plugin/plugin.json | sed -n 's/.*"version": "\(.*\)".*/\1/p') $(grep -c '^Closes #501$' "$pr_dir/body-seen.txt")"
+eq "the issue it files opens with a Touches line, so the filing script accepts it" "Touches: plugin/" "$(sed -n 1p "$pr_dir/issue-seen.txt")"
 eq "a second look finds the branch and prepares nothing more" "release: 0.43.55 is already open (branch release-0-43-55)" "$(pr_run)"
 eq "the wake check runs the release script" "1" "$(grep -c 'release/prepare.sh' "$root/scripts/drive/wake-check.sh")"
 # The nightly audit names an installed copy more than an hour behind.
