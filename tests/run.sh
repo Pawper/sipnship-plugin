@@ -684,6 +684,7 @@ eq "who spends the REST hour: the drop beside the agents' own reads" "REST spent
 eq "check polling is a caller of its own" "checks" "$(gh_script_caller 'sh scripts/pr-checks.sh 41')"
 eq "the merge queue is a caller of its own" "queue" "$(gh_script_caller 'sh scripts/ci/merge-queue.sh --drain')"
 eq "the drive's scripts are a caller of their own" "drive" "$(gh_script_caller 'sh /plugin/scripts/drive/claim.sh 12 check tok')"
+eq "the wake check is a caller of its own, named apart from the rest of the drive" "wake" "$(gh_script_caller 'sh /plugin/scripts/drive/wake-check.sh')"
 eq "the board's reads are the coordinator's" "coordinator" "$(gh_script_caller 'sh "$CLAUDE_PLUGIN_ROOT/hooks/scripts/board-now.sh"')"
 eq "any other command is nobody's here" "" "$(gh_script_caller 'git status')"
 eq "no spend sentence while REST is plentiful" "" "$(budget_spend_line "$bh_log" 3500 0)"
@@ -8867,6 +8868,16 @@ da_one_unit=$(printf 'dispatch 402\tWater the beds on a timer\nstop: x\n')
 da_one_units=$(printf 'unit\t402\tWater the beds on a timer\t\tsrc/water/timer.ts\n')
 eq "a unit whose issue lists its files is marked listed: yes" "unit: 402 | areas: watering | listed: yes" "$(PLAN_LISTED=402 round_file "$da_one_unit" "$da_one_units" "$da_list" "$(printf '402\n')" "" | grep '^unit:')"
 eq "the same unit, guessed, carries no listed field" "unit: 402 | areas: watering" "$(round_file "$da_one_unit" "$da_one_units" "$da_list" "$(printf '402\n')" "" | grep '^unit:')"
+# A Touches line of spec folders plus a mocks folder the areas file lists only in part: the unit sits in the areas it does know, and the plan names the path no area holds (#3399).
+da_pl_list=$(printf 'watering\tspecs/001-water/ design/mocks/water/Timer\nbeds\tspecs/002-beds/\n')
+da_pl_round=$(printf 'dispatch 410\tWater and beds\nstop: x\n')
+da_pl_units=$(printf 'unit\t410\tWater and beds\t\tspecs/001-water/,specs/002-beds/,design/mocks/water/Tank/\n')
+da_pl_unit=$(PLAN_LISTED=410 round_file "$da_pl_round" "$da_pl_units" "$da_pl_list" "$(printf '410\n')" "" | grep '^unit:')
+eq "a Touches line of known spec folders places the unit in each of their areas" "1" "$(printf '%s\n' "$da_pl_unit" | grep -c 'areas: watering, beds')"
+eq "the one mocks folder no area holds is named, with the areas file as the place to add it" "1" "$(printf '%s\n' "$da_pl_unit" | grep -c 'No area holds design/mocks/water/Tank/: add it to .claude/areas.txt')"
+da_pl_none=$(PLAN_LISTED=410 round_file "$da_pl_round" "$(printf 'unit\t410\tWater and beds\t\tdesign/mocks/water/Tank/\n')" "$da_pl_list" "$(printf '410\n')" "" | grep '^unit:')
+eq "a unit whose every path is in no area says which path, not only areas: none" "unit: 410 | why: No area holds design/mocks/water/Tank/: add it to .claude/areas.txt | areas: none | listed: yes" "$da_pl_none"
+eq "a unit with every path placed gains no such line" "0" "$(PLAN_LISTED=410 round_file "$da_pl_round" "$(printf 'unit\t410\tWater\t\tspecs/001-water/\n')" "$da_pl_list" "$(printf '410\n')" "" | grep -c 'No area holds')"
 # A unit marked "listed: yes" is never refused for sharing an area alone, with another unit of the
 # round or with a running unit (#2452): the published area check holds to the same rule area_units does.
 eq "two units sharing an area, one listed, pass the area check that would otherwise refuse them" "" "$(area_problem "$(round_areas "$da_list" "$(printf 'unit: 402 | areas: watering | listed: yes\nunit: 404 | areas: watering\n')")" "")"

@@ -31,16 +31,20 @@ round_file() {
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function clean(s) { gsub(/\|/, "/", s); gsub(/[ \t]+/, " ", s); return trim(s) }
     function cap1(s) { return toupper(substr(s, 1, 1)) substr(s, 2) }
-    function areas_of(files,   n, f, i, j, v, hit, out, seen) {
-      out = ""; n = split(files, f, ",")
+    function areas_of(files,   n, f, i, j, v, hit, any, out, seen) {
+      out = ""; unplaced = ""; n = split(files, f, ",")
       for (i = 1; i <= n; i++) {
         v = trim(f[i]); sub(/^\.\//, "", v); if (v == "" || v == "@tooling") continue
         if (!na) { if (!(v in seen)) { seen[v] = 1; out = out (out == "" ? "" : ", ") v }; continue }
+        any = 0
         for (a = 1; a <= na; a++) {
           hit = (v == aname[a])
           for (j = 1; j <= anp[a] && !hit; j++) if (index(v, apath[a, j]) == 1 || index(apath[a, j], v) == 1) hit = 1
+          if (hit) any = 1
           if (hit && !(aname[a] in seen)) { seen[aname[a]] = 1; out = out (out == "" ? "" : ", ") aname[a] }
         }
+        # A listed path in no area is named, so the plan can say which one to add to the areas file (#3399).
+        if (!any) unplaced = unplaced (unplaced == "" ? "" : " ") v
       }
       return out == "" ? "none" : out
     }
@@ -67,7 +71,9 @@ round_file() {
         nums = substr(f[1], 10); why = ""
         for (i = 2; i in f; i++) if (f[i] ~ /^Why together: /) why = substr(f[i], 15)
         nums = fresh(nums); if (nums == "") next
-        out = "unit: " nums (why != "" ? " | why: " clean(why) : "") " | areas: " areas_of(files[substr(f[1], 10)]) (listed_all(nums) ? " | listed: yes" : "")
+        ar = areas_of(files[substr(f[1], 10)])
+        if (unplaced != "") why = (why != "" ? why "; " : "") "No area holds " unplaced ": add it to .claude/areas.txt"
+        out = "unit: " nums (why != "" ? " | why: " clean(why) : "") " | areas: " ar (listed_all(nums) ? " | listed: yes" : "")
         units[++nu] = out
         next
       }

@@ -10,6 +10,7 @@ gh_script_caller() {
   case "$1" in
     *pr-checks.sh*) echo checks ;;
     *merge-queue*) echo queue ;;
+    *scripts/drive/wake-*) echo wake ;;
     *board-now.sh*|*scripts/board/*|*board-sync.sh*) echo coordinator ;;
     *scripts/drive/*|*drive/claim.sh*) echo drive ;;
   esac
@@ -140,8 +141,8 @@ budget_spend_line() {
     END {
       if (n < 2 || last >= under) exit
       used = max - last; if (used <= 0) exit
-      split("agent checks queue drive coordinator", order, " "); by = ""
-      for (i = 1; i <= 5; i++) if (kinds[order[i]] > 0) by = by (by == "" ? "" : ", ") order[i] " " kinds[order[i]]
+      split("agent checks queue wake drive coordinator", order, " "); by = ""
+      for (i = 1; i <= 6; i++) if (kinds[order[i]] > 0) by = by (by == "" ? "" : ", ") order[i] " " kinds[order[i]]
       printf "REST spent this hour: about %s of %s; this machine'"'"'s agents made %d of those reads%s, so the rest is the app and whatever is not counted here.\n", commas(used), commas(lim), calls, (by == "" ? "" : " (" by ")")
     }' "$1"
 }
