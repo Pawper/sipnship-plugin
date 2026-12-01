@@ -31,7 +31,7 @@ batch_out() {
 # An earlier batch pull request still open is superseded by this one; close
 # it with a comment rather than leave it next to the new one.
 close_pr() { # NUMBER REASON
-  gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2" >/dev/null 2>&1 || true
+  queue_note_post "$1" "$2" >/dev/null 2>&1 || true
   gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && echo "closed batch PR #$1: $2"
 }
 
@@ -360,7 +360,7 @@ batch_moment landed
 # GitHub can show a carried pull request as "closed, not merged", which
 # reads as abandoned. Say on each where it went.
 for pr in $(printf '%s' "$carried" | cut -f1); do
-  gh_write api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -f body="Merged into $base in batch #$batch_pr (commit ${merged_sha:-unknown}), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true
+  queue_note_post "$pr" "Merged into $base in batch #$batch_pr (commit ${merged_sha:-unknown}), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true
   echo "#$pr merged via batch #$batch_pr"; settle_merged "$pr"
 done
 for pr in $(printf '%s' "$carried" | cut -f1); do

@@ -1,0 +1,86 @@
+#!/bin/sh
+# One way a note reaches an ordinary issue or pull request from a CI runner
+# (#3324, following #2486's plugin/scripts/drive/note-post-lib.sh, the same
+# helper for an agent session, and this project's own log-post-lib.sh for a
+# runner's standing-log line). Where the project is connected to the
+# service, the note is posted through the service as the app, marked with
+# AGENT, so a builder is not its author and GitHub does not email them for
+# it. Where it is not, or the service does not take the note, it is posted
+# as before (through gh_write when the caller already defines it, so a
+# token meant to start follow-on workflows is kept; plain gh otherwise), and
+# the next note says so in one line: a note is never lost. Sourced by
+# scripts/ci/queue/note-post.sh. Needs curl and node for the service path;
+# with either missing it posts as before, silently, as a project with only
+# the free plugin always does.
+#
+# This is a separate copy of plugin/scripts/drive/note-post-lib.sh, not a
+# shared file: a CI runner has no plugin installed to source from (no
+# $CLAUDE_PLUGIN_ROOT), so the helper the queue uses must live in the
+# project's own tree, copied here like every other scripts/ci file.
+
+# note_post_fell_back: "yes" once a note in this run has gone out with the
+# runner's own sign-in because the service refused it; the next note then
+# carries one line saying so, and this clears. Kept for the one process a
+# queue run is, not written to disk: a fresh run says nothing about a run
+# before it, which already said so itself when it happened.
+note_post_fell_back=no
+
+# np_say: the one line the next note carries after a fallback, the same
+# words as plugin/scripts/drive/app-post-lib.sh's app_fallback_line.
+np_say() {
+  echo "The note before this one was posted with your own sign-in, because the service could not be reached; this one went through the app."
+}
+
+# note_post AGENT ISSUE BODY
+# Posts BODY as one note on ISSUE, marked with AGENT. Prints the link to the
+# comment (the gh path) or the issue's own link (the service path); prints
+# nothing and returns 1 when neither path took it.
+note_post() {
+  np_agent=$1; np_issue=$2; np_body=$3
+  if [ "$note_post_fell_back" = yes ]; then np_body="$np_body
+
+$(np_say)"; fi
+  if np_via_service "$np_agent" "$np_issue" "$np_body"; then
+    note_post_fell_back=no
+    echo "https://github.com/$(np_repo)/issues/$np_issue"
+    return 0
+  fi
+  [ -z "$np_service_say" ] || echo "$np_service_say" >&2
+  note_post_fell_back=yes
+  np_gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -f body="$np_body" --jq .html_url
+}
+
+# np_gh ARGS: gh_write when the caller already defines it (merge-queue.sh's
+# token meant to start follow-on workflows), else plain gh.
+np_gh() {
+  if command -v gh_write >/dev/null 2>&1; then gh_write "$@"; else gh "$@"; fi
+}
+
+# np_repo: this checkout's owner/name, from its origin remote.
+np_repo() {
+  git remote get-url origin 2>/dev/null | tr -d '\r' | sed -n 's#.*github\.com[:/]\([^/]*\)/\([^/]*\)$#\1/\2#p' | sed 's/\.git$//'
+}
+
+# np_via_service AGENT ISSUE BODY
+# Posts through the service. Returns 0 when it took the note; returns 1
+# with np_service_say empty when this project is not connected (nothing to
+# say: the plugin-only path is the normal one), and with np_service_say
+# holding the one line to print when it is connected and the call failed.
+np_via_service() {
+  np_service_say=""
+  [ -f scripts/ci/service-auth.sh ] || return 1
+  command -v curl >/dev/null 2>&1 || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  service_sign_in || return 1
+  np_file=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/note-post-$$")
+  printf '%s\n' "$3" > "$np_file"
+  np_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3] }))' "$2" "$np_file" "$1" 2>/dev/null)
+  rm -f "$np_file" 2>/dev/null || true
+  [ -n "$np_json" ] || return 1
+  np_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$np_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/issue-note" 2>/dev/null)
+  np_code=$(printf '%s' "$np_out" | tail -n 1 | tr -d '\r')
+  [ "$np_code" = 201 ] && return 0
+  np_service_say="The service did not take the note, so it is posted with your own sign-in instead."
+  return 1
+}

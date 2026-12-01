@@ -78,13 +78,15 @@ case "$mode" in
     run_line=""
     [ -n "${GITHUB_RUN_ID:-}" ] && run_line="
 Run: $GITHUB_RUN_ID"
-    mine=$(gh api -X POST "repos/{owner}/{repo}/issues/$issue/comments" -f "body=Claim: $token
-An agent is about to start on this issue; nothing else should start one.${run_line}" --jq .id 2>/dev/null) || { echo "taken: the claim could not be posted"; exit 1; }
+    mine_out=$(app_post_claim_text "$issue" "Claim: $token
+An agent is about to start on this issue; nothing else should start one.${run_line}") || { echo "taken: the claim could not be posted"; exit 1; }
+    mine=$(printf '%s' "$mine_out" | cut -f1)
+    mine_via=$(printf '%s' "$mine_out" | cut -f2)
     comments=$(claim_comments)
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     if [ "$win" = "$token" ]; then echo "claimed $token"; exit 0; fi
-    gh api -X PATCH "repos/{owner}/{repo}/issues/comments/$mine" -f "body=Claim released: $token
-Another starter claimed this issue first." >/dev/null 2>&1
+    app_patch_claim_text "$mine" "Claim released: $token
+Another starter claimed this issue first." "$mine_via" >/dev/null 2>&1
     echo "taken: another starter claimed it first (${win:-unknown})"; exit 1 ;;
   release)
     [ -n "${3:-}" ] || usage

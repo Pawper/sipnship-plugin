@@ -73,3 +73,68 @@ app_post_note_text() {
   rm -f "$apn_file"
   return $apn_rc
 }
+
+# app_post_claim_text ISSUE BODY
+# The claim comment itself (#3324): posted as the app when possible, the
+# same fallback as every other note. Prints "ID<TAB>VIA" on one line (VIA
+# "service" or "gh", so the caller edits it back the same way later with
+# app_patch_claim_text); a plain variable would never survive the caller's
+# own command substitution, a subshell of its own. Prints nothing and
+# returns 1 when GitHub refused it outright.
+app_post_claim_text() {
+  acl_file="${TMPDIR:-/tmp}/app-post-claim.$$.md"
+  printf '%s\n' "$2" > "$acl_file"
+  acl_post=$(app_note_file "$acl_file")
+  acl_dir="${app_here:-${here:-}}"; [ -f "$acl_dir/claim-post-lib.sh" ] || acl_dir=$(dirname "${BASH_SOURCE:-$0}")
+  . "$acl_dir/claim-post-lib.sh"
+  acl_out=$(claim_post "$1" "$acl_post"); acl_rc=$?
+  acl_via=$(printf '%s' "$acl_out" | cut -f2)
+  app_note_done "$acl_post" "$([ "$acl_via" = service ] && echo yes || echo no)"
+  rm -f "$acl_file"
+  [ -z "$acl_out" ] || printf '%s\n' "$acl_out"
+  return $acl_rc
+}
+
+# app_patch_claim_text ID BODY VIA
+# Edits a claim comment in place (a lost race, or the agent is done), the
+# same way it was made (VIA, app_post_claim_text's own app_claim_via).
+# Returns 1 when the edit failed; the claim already stands either way.
+app_patch_claim_text() {
+  apct_file="${TMPDIR:-/tmp}/app-patch-claim.$$.md"
+  printf '%s\n' "$2" > "$apct_file"
+  apct_dir="${app_here:-${here:-}}"; [ -f "$apct_dir/claim-post-lib.sh" ] || apct_dir=$(dirname "${BASH_SOURCE:-$0}")
+  . "$apct_dir/claim-post-lib.sh"
+  claim_patch "$1" "$apct_file" "$3"; apct_rc=$?
+  rm -f "$apct_file"
+  return $apct_rc
+}
+
+# app_post_rollover_open TITLE BODY LABELS
+# The rolled-over issue itself (#3324): opened as the app when possible,
+# the same fallback as every other note (the words it carries are history,
+# not a fresh note, so they carry no fallback line of their own). Prints
+# the new issue's number; prints nothing and returns 1 when GitHub refused
+# it outright.
+app_post_rollover_open() {
+  aro_file="${TMPDIR:-/tmp}/app-post-rollover.$$.md"
+  printf '%s\n' "$2" > "$aro_file"
+  aro_dir="${app_here:-${here:-}}"; [ -f "$aro_dir/rollover-post-lib.sh" ] || aro_dir=$(dirname "${BASH_SOURCE:-$0}")
+  . "$aro_dir/rollover-post-lib.sh"
+  aro_num=$(rollover_open "$1" "$aro_file" "$3"); aro_rc=$?
+  rm -f "$aro_file"
+  [ -z "$aro_num" ] || echo "$aro_num"
+  return $aro_rc
+}
+
+# app_post_rollover_comment ISSUE BODY
+# One comment carried across to the rolled-over issue, as the app when
+# possible, verbatim. Returns 1 when GitHub refused it outright.
+app_post_rollover_comment() {
+  arc_file="${TMPDIR:-/tmp}/app-post-rollover-comment.$$.md"
+  printf '%s\n' "$2" > "$arc_file"
+  arc_dir="${app_here:-${here:-}}"; [ -f "$arc_dir/rollover-post-lib.sh" ] || arc_dir=$(dirname "${BASH_SOURCE:-$0}")
+  . "$arc_dir/rollover-post-lib.sh"
+  rollover_carry "$1" "$arc_file"; arc_rc=$?
+  rm -f "$arc_file"
+  return $arc_rc
+}
