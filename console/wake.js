@@ -22,7 +22,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
-const { ticker, measuredTick, spentWords } = require('./wake-tick');
+const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
 
 const BEAT_MS = 30000;
 /** How long after the last sign of a session the connection is kept: a little over the timed drive's twenty minutes. */
@@ -233,7 +233,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let finish;
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
-  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
 
   const end = (why) => {
     if (ended) return;
