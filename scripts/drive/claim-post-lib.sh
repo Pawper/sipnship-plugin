@@ -1,0 +1,81 @@
+#!/bin/sh
+# The claim comment itself, and its one edit-in-place (#3324, following
+# #3320's note-post-lib.sh for the drive's other notes on an issue): posted
+# as the app when the project is connected, with the builder's own sign-in
+# as the fallback; a claim's lost race is edited back the same way it was
+# made, since the app's own comment cannot be edited with the builder's
+# sign-in, and a comment the builder's sign-in made needs no service call.
+# Sourced by app-post-lib.sh's app_post_claim_text and app_patch_claim_text.
+# Needs curl and node for the service path; with either missing the claim
+# is posted and edited with the builder's own sign-in instead, silently.
+
+# claim_post ISSUE FILE
+# Prints "ID<TAB>VIA" (VIA "service" or "gh", so the caller edits it back
+# the same way later) on one line; prints nothing and returns 1 when
+# GitHub refused it outright. One line, not a side-channel variable: the
+# caller reads this through a command substitution, a subshell of its own,
+# so a plain variable set in here would never reach it back.
+claim_post() {
+  cp_issue=$1; cp_file=$2
+  if cp_via_service "$cp_issue" "$cp_file"; then
+    printf '%s\tservice\n' "$cp_id"
+    return 0
+  fi
+  [ -z "$cp_service_say" ] || echo "$cp_service_say" >&2
+  cp_gh_id=$(gh api -X POST "repos/{owner}/{repo}/issues/$cp_issue/comments" -F "body=@$cp_file" --jq .id 2>/dev/null)
+  [ -n "$cp_gh_id" ] || return 1
+  printf '%s\tgh\n' "$cp_gh_id"
+}
+
+# claim_patch ID FILE VIA
+# Edits comment ID to FILE's text, the same way it was made (VIA "service"
+# or "gh"). Returns 1 when the edit failed; the claim already stands either
+# way, so losing this only means its own comment does not yet say so.
+claim_patch() {
+  cpt_id=$1; cpt_file=$2
+  if [ "$3" = service ]; then
+    cp_via_service_patch "$cpt_id" "$cpt_file"
+  else
+    gh api -X PATCH "repos/{owner}/{repo}/issues/comments/$cpt_id" -F "body=@$cpt_file" >/dev/null 2>&1
+  fi
+}
+
+# cp_via_service ISSUE FILE
+# Posts a new claim comment through the service. Returns 0 and sets cp_id
+# when it took it; 1 with cp_service_say empty when this project is not
+# connected (nothing to say: the plugin-only path is the normal one), and
+# with cp_service_say holding the one line to print when it is connected and
+# the call failed.
+cp_via_service() {
+  cp_service_say=""; cp_id=""
+  [ -f scripts/ci/service-auth.sh ] || return 1
+  command -v curl >/dev/null 2>&1 || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  service_sign_in || return 1
+  cp_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8") }))' "$1" "$2" 2>/dev/null)
+  [ -n "$cp_json" ] || return 1
+  cp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$cp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-comment" 2>/dev/null)
+  cp_code=$(printf '%s' "$cp_out" | tail -n 1 | tr -d '\r')
+  if [ "$cp_code" = 201 ]; then
+    cp_id=$(printf '%s' "$cp_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).id;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
+    [ -n "$cp_id" ] && return 0
+  fi
+  cp_service_say="The service did not take the claim, so it is posted with your own sign-in instead."
+  return 1
+}
+
+# cp_via_service_patch ID FILE: edits an existing claim comment through the
+# service. Returns 1 silently on failure (the claim already stands; losing
+# this edit only means its own comment does not yet say it stood down).
+cp_via_service_patch() {
+  [ -f scripts/ci/service-auth.sh ] || return 1
+  command -v curl >/dev/null 2>&1 || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  service_sign_in || return 1
+  cpp_json=$(node -e 'process.stdout.write(JSON.stringify({ body: require("fs").readFileSync(process.argv[1], "utf8") }))' "$2" 2>/dev/null)
+  [ -n "$cpp_json" ] || return 1
+  cpp_code=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -o /dev/null -w '%{http_code}' -X PATCH -H @- -H 'content-type: application/json' --data "$cpp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-comment/$1" 2>/dev/null)
+  [ "$cpp_code" = 200 ]
+}

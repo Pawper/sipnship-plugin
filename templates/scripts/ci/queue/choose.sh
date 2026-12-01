@@ -171,7 +171,7 @@ notify_conflict() {
     fi
     nc_mark=$(printf '\n%s' "$(unstick_mark clash "$nc_sha")")
   fi
-  gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$(conflict_notice "$2" "$3" "${4:-}")$nc_mark" >/dev/null 2>&1 || return 0
+  queue_note_post "$1" "$(conflict_notice "$2" "$3" "${4:-}")$nc_mark" >/dev/null 2>&1 || return 0
   nc_cur=$(gh api "repos/{owner}/{repo}/issues/$1/labels" --jq '.[].name' 2>/dev/null || true)
   nc_label=$(state_label blocked "$(project_label_form)")
   state_labels_json "$nc_cur" "$nc_label" | gh_write api -X PUT "repos/{owner}/{repo}/issues/$1/labels" --input - >/dev/null 2>&1 || true
@@ -271,7 +271,7 @@ unstick_one() {
         if gh_write api -X PUT "repos/{owner}/{repo}/pulls/$us_pr/update-branch" >/dev/null 2>"$gh_err"; then
           say "Unsticking: #$us_pr $( [ "$us_mw" = CONFLICTING ] && echo "showed a clash with $base that merges cleanly" || echo "was $us_behind commit(s) behind $base" ); merged $base into it, and CI runs on the new commit."
           # One comment with a hidden mark carrying when, so the card says main is being brought in and since when.
-          gh_write api -X POST "repos/{owner}/{repo}/issues/$us_pr/comments" -f body="The merge queue brought $base into this change; its checks run again on the new commit.
+          queue_note_post "$us_pr" "The merge queue brought $base into this change; its checks run again on the new commit.
 
 <!-- merge-queue:bringing-main $(date -u +%Y-%m-%dT%H:%M:%SZ) -->" >/dev/null 2>&1 || true
           sync_worktree "$(pr_field "$us_pr" 1)"
@@ -284,7 +284,7 @@ unstick_one() {
       rerun)
         [ "$us_started" = no ] || { say "Unsticking: #$us_pr is also stopped outside its code; its turn is next drain, once this one's CI is running."; continue; }
         if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$us_rid/rerun-failed-jobs" >/dev/null 2>&1 || gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$us_rid/rerun" >/dev/null 2>&1; then
-          gh_write api -X POST "repos/{owner}/{repo}/issues/$us_pr/comments" -f body="$(unstick_rerun_note "${us_cause:-no checks on its head commit}" "$us_head")" >/dev/null 2>&1 || true
+          queue_note_post "$us_pr" "$(unstick_rerun_note "${us_cause:-no checks on its head commit}" "$us_head")" >/dev/null 2>&1 || true
           say "Unsticking: #$us_pr stopped for ${us_cause:-no checks on its head commit}, not its code; started its CI again, once for this commit."
           us_started=yes
         else

@@ -83,7 +83,7 @@ function verdictOf(text) {
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
-async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '' }) {
+async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null }) {
   const kind = look ? 'look' : 'wake';
   // A start this computer heard and did not take is left on the drive issue, with why, so the wake report can
   // count it beside the starts (#3013, #3017). Recording it never holds up or changes the wake's own outcome.
@@ -94,14 +94,26 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     } catch { return false; }
   };
   if (!look && await runnerWakeBusy(root, run)) return { outcome: "the project's own wake is already on it", model: false, recorded: await passed('runner-wake-busy') };
+  // The gate (look-gate.sh, #3362): a look with nothing moved since the last quiet one, or with the hour's allowance
+  // nearly spent, is not taken, and costs no more than a free reading; with the allowance low or the drive's share
+  // used, a press reads less too, the quick check with no plan and no model unless a fix agent is owed.
+  let quick = false;
+  if (gate) {
+    const g = await gate.check();
+    if (g.verdict === 'skip') return { outcome: `nothing to start: ${g.why}`, model: false };
+    quick = g.verdict === 'light';
+  }
   // Look now asks the drive to look whether or not anything is approved, so the approval check is not asked.
   let v = { start: true, why: 'a look was asked for' };
-  if (!look) {
+  if (!look || quick) {
     // The check publishes the round it plans; the kind travels with it, so that comment says the plugin wake looked (#3016).
-    const check = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-check.sh')], { cwd: root, timeoutMs: 5 * 60000, env: { ...env, SIPNSHIP_WAKE_KIND: kind } });
+    const check = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-check.sh')], { cwd: root, timeoutMs: 5 * 60000, env: { ...env, SIPNSHIP_WAKE_KIND: kind, ...(quick ? { WAKE_QUICK: 'yes' } : {}) } });
     v = verdictOf(check.stdout);
     if (check.status === -1 && !v.start) return { outcome: 'the check could not run on this computer', model: false, failed: true, recorded: await passed('check-failed') };
-    if (!v.start) return { outcome: `nothing to start: ${v.why}`, model: false };
+    if (!v.start) {
+      if (gate) await gate.record();
+      return { outcome: `nothing to start: ${v.why}`, model: false };
+    }
   }
   // The agents the look starts outlive its own turn, as on the runner; the hundred minutes still bound it.
   // On Windows the shell finds claude whether it is installed as a program or as an npm command; the arguments are fixed.
@@ -145,7 +157,30 @@ async function measuredTick(opts, budget = (root) => budgetUsed(root, opts.run |
   const before = await budget(opts.root).catch(() => undefined);
   const result = await runTick(opts);
   const github = spentBetween(before, await budget(opts.root).catch(() => undefined));
+  // Counted by who (#3362): what the hour dropped around a look that ran the drive's agent, which no script of the
+  // look counted call by call, goes in the machine's tally as the drive's, so Cost can say where the hour went.
+  if (github && github.rest && result.model && opts.gate) { try { await opts.gate.spent(github.rest); } catch { /* a tally never holds up a look */ } }
   return github ? { ...result, github } : result;
+}
+
+/**
+ * The gate a computer's own wake puts in front of each look: look-gate.sh, run from the project folder. `check` is
+ * { verdict: 'skip' | 'light' | 'go', why }; anything it cannot say is 'go', so a broken gate never holds back a look.
+ */
+function shellGate({ root, plugin, run = exec, env = process.env }) {
+  const script = path.join(plugin, 'scripts', 'drive', 'look-gate.sh');
+  const call = (args) => run('sh', [script, ...args], { cwd: root, timeoutMs: 60000, env });
+  return {
+    async check() {
+      try {
+        const r = await call(['check']);
+        const m = /^(skip|light|go): (.*)$/m.exec(String((r && r.stdout) || '').replace(/\r/g, ''));
+        return m ? { verdict: m[1], why: m[2] } : { verdict: 'go', why: '' };
+      } catch { return { verdict: 'go', why: '' }; }
+    },
+    async record() { try { await call(['record']); } catch { /* the next look reads afresh */ } },
+    async spent(n) { await call(['spent', String(n)]); },
+  };
 }
 
 /** The log's words for what a look spent, or nothing when it was not measured. */
@@ -199,4 +234,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { ticker, runTick, measuredTick, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };

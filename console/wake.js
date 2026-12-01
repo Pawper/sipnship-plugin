@@ -22,7 +22,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
-const { ticker, measuredTick, spentWords } = require('./wake-tick');
+const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
 
 const BEAT_MS = 30000;
 /** How long after the last sign of a session the connection is kept: a little over the timed drive's twenty minutes. */
@@ -147,7 +147,26 @@ function start({ env = process.env, cwd = process.cwd(), out = process.stdout, l
   touchSeen(env, now);
   const entry = tokens.find(repoOf(cwd), env);
   if (!entry) return 'none';
-  return open({ env, entry, root: rootOf(cwd), out, launch, Socket });
+  const root = rootOf(cwd);
+  joinListener(env, entry, root);
+  return open({ env, entry, root, out, launch, Socket });
+}
+
+/**
+ * A project this machine is connected to joins the listener the builder already turned on here, the first time a
+ * session opens in its folder (#3326): the listener then holds the project's connection with no session open, so a
+ * project's drive keeps running for every project a builder has, not only the one they turned the listener on in,
+ * and with no step of the builder's. Nothing is turned on that the builder did not turn on: a listener that is
+ * off, or a project it already holds, is left as it is. Returns whether the project was added.
+ */
+function joinListener(env, entry, root) {
+  try {
+    const s = listenerState(env);
+    if (s.on !== true || !root || s.roots[String(entry.repoId)]) return false;
+    s.roots[String(entry.repoId)] = root;
+    require('./listen').writeState(s, env);
+    return true;
+  } catch { return false; }
 }
 
 /** The part of a start both roads share: one connection per repository, said once when its token was refused. */
@@ -214,7 +233,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let finish;
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
-  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
 
   const end = (why) => {
     if (ended) return;
@@ -323,4 +342,4 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   return 0;
 }
 
-module.exports = { start, startAll, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, BEAT_MS, LIVE_MS, NOT_CONNECTED };
+module.exports = { start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, BEAT_MS, LIVE_MS, NOT_CONNECTED };

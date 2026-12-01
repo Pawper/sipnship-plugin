@@ -155,6 +155,6 @@ budget_spend_line() {
 # Cost shows it beside the app's own count. Nothing for a missing file.
 budget_spend_by_kind() {
   [ -f "$1" ] || return 0
-  awk -F'\t' -v since="${2:-0}" '$1 == "C" && $2 + 0 > since { k = ($3 == "" ? "agent" : $3); n[k]++ } END { for (k in n) printf "%s\t%s\n", k, n[k] }' "$1"
+  awk -F'\t' -v since="${2:-0}" '$1 == "C" && $2 + 0 > since { k = ($3 == "" ? "agent" : $3); n[k]++ } $1 == "N" && $2 + 0 > since && $4 + 0 > 0 { n[$3] += $4 } END { for (k in n) printf "%s\t%s\n", k, n[k] }' "$1"
 }
 

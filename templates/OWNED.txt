@@ -71,10 +71,12 @@ scripts/ci/batch-lib.sh
 # the pure rules batch-lib.sh loads. A file added there is listed here.
 scripts/ci/queue/state.sh
 scripts/ci/queue/log-post.sh
+scripts/ci/queue/note-post.sh
 scripts/ci/queue/rate-lib.sh
 scripts/ci/queue-app-token.sh
 scripts/ci/service-auth.sh
 scripts/ci/log-post-lib.sh
+scripts/ci/note-post-lib.sh
 scripts/ci/queue/requests.sh
 scripts/ci/queue/rule-issues.sh
 scripts/ci/queue/settle.sh

@@ -163,3 +163,4 @@ shell-5 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3
 queue a run that never started is not a run in flight (#2772)
 shell-1 the sync knows what applies, and keeps an edited file with its whole family
 shell-5 the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)
+shell-5 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)

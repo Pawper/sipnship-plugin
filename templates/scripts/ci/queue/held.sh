@@ -151,7 +151,7 @@ hold_designs() {
     hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")
     [ -n "$hd_why" ] || continue
     gh api "repos/{owner}/{repo}/issues/$hd_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF '<!-- sipnship-design-held -->' && continue
-    gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_pr/comments" -f body="Held for you to read: $hd_why, so it waits for your read before it goes into your project.
+    queue_note_post "$hd_pr" "Held for you to read: $hd_why, so it waits for your read before it goes into your project.
 <!-- sipnship-design-held -->" >/dev/null 2>&1 || continue
     gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_pr/labels" -f 'labels[]=queue:hold' >/dev/null 2>&1 || continue
     say "round ${round:-0}: #$hd_pr is a design ($hd_why); held for your read."

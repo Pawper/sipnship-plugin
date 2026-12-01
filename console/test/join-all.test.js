@@ -28,6 +28,8 @@ function world({ listed, folders = {}, orgs = [], projects = '/p/projects', refu
       calls.push({ cmd, args, opts });
       if (cmd === 'gh' && args[0] === 'api' && args[1] === 'user') return { status: 0, stdout: 'maya\n' };
       if (cmd === 'gh' && args[0] === 'auth') return { status: 0, stdout: 'gho_mayas\n' };
+      if (cmd === 'gh' && args[0] === 'api' && /^repos\/[^/]+\/[^/]+$/.test(args[1]) && args[3] === '.id') { const at = listed.indexOf(args[1].slice(6)); return at < 0 ? { status: 1, stdout: '' } : { status: 0, stdout: `${500 + at}\n` }; }
+      if (cmd === 'gh' && args[0] === 'api' && /^repositories\/\d+$/.test(args[1])) { const n = listed[Number(args[1].slice(13)) - 500]; return n ? { status: 0, stdout: `${n}\n` } : { status: 1, stdout: '' }; }
       if (cmd === 'gh' && args[1] === 'user/orgs') return { status: 0, stdout: orgs.join('\n') };
       if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'clone') { if (cloneStatus === 0) { exists.add(args[3]); exists.add(`${args[3]}/.git`); remotes[args[3]] = args[2]; } return { status: cloneStatus, stdout: '' }; }
       return { status: 1, stdout: '' };
@@ -142,7 +144,7 @@ test('a project someone else added her to is offered, not joined, until she pres
   const said = await joinAll.pass({ env, io: w.io, machine: 'desk', now: NOW });
   assert.deepStrictEqual(names(env), ['maya/rooftop-garden']);
   assert.deepStrictEqual(said.filter((s) => s.kind === 'offered').map((s) => s.fullName), ['jo/balcony-herbs']);
-  assert.deepStrictEqual(joinAll.briefJoinAll(env).offered, ['jo/balcony-herbs']);
+  assert.deepStrictEqual(joinAll.briefJoinAll(env).offered, [{ repoId: 501, fullName: 'jo/balcony-herbs' }]);
   // Again: said once, still not joined, no fetch.
   assert.deepStrictEqual((await joinAll.pass({ env, io: w.io, now: NOW })).filter((s) => s.kind === 'offered'), []);
   assert.ok(!w.calls.some((c) => c.args && c.args[0] === 'repo'));
@@ -260,4 +262,138 @@ test('the listener asks for a round at most every ten minutes, and only while it
   assert.deepStrictEqual(await joinAll.maybePass({ env, io: w2.io, now: NOW + 5 * 60000 }), []);
   assert.strictEqual(w2.calls.length, 0);
   assert.ok((await joinAll.maybePass({ env, io: w2.io, now: NOW + 11 * 60000 })).length > 0);
+});
+
+// The dashboard's half (spec 012): what the brief carries, and what a press or a request does here.
+
+test('the brief carries whether it is on, the folders as short forms, each join with its id and what was said', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ja-home-'));
+  const env = { ...setup({ folders: [path.join(home, 'Documents', 'Projects')], projects: path.join(home, 'Documents', 'Projects') }), HOME: home, USERPROFILE: home };
+  const dir = path.join(home, 'Documents', 'Projects');
+  const w = world({ listed: ['maya/rooftop-garden'], folders: { [dir.replace(/\\/g, '/')]: { 'rooftop-garden': 'maya/rooftop-garden' } } });
+  await joinAll.pass({ env, io: w.io, machine: 'desk', now: NOW });
+  const b = joinAll.briefJoinAll(env);
+  assert.strictEqual(b.on, true);
+  assert.deepStrictEqual(b.folders, ['Documents/Projects']);
+  assert.strictEqual(b.projects, 'Documents/Projects');
+  assert.strictEqual(b.joins.length, 1);
+  assert.strictEqual(b.joins[0].fullName, 'maya/rooftop-garden');
+  assert.strictEqual(b.joins[0].folder, 'Documents/Projects');
+  assert.ok(Number.isInteger(b.joins[0].repoId));
+  assert.strictEqual(b.said[b.said.length - 1].folder, 'Documents/Projects');
+  assert.ok(!JSON.stringify(b).includes(home.replace(/\\/g, '\\\\')), 'no whole path leaves the machine');
+});
+
+test('a fetch asked for one project works with the setting off, into the one folder, with hooks off', async () => {
+  const env = setup({ on: false, folders: [], projects: '/p/projects' });
+  const w = world({ listed: ['maya/rooftop-garden', 'maya/balcony-herbs'] });
+  const r = await joinAll.request('fetch-project', '501', { env, io: w.io, machine: 'desk', now: NOW });
+  assert.deepStrictEqual(r, { outcome: 'done', facts: { project: 'maya/balcony-herbs' } });
+  const clone = w.calls.find((c) => c.args && c.args[0] === 'repo' && c.args[1] === 'clone');
+  assert.deepStrictEqual(clone.args.slice(2), ['maya/balcony-herbs', path.join('/p/projects', 'balcony-herbs'), '--', '--template=', '--no-recurse-submodules']);
+  assert.strictEqual(clone.opts.env.GIT_CONFIG_KEY_0, 'core.hooksPath');
+  assert.deepStrictEqual(names(env), ['maya/balcony-herbs']);
+  assert.strictEqual(joinAll.readState(env).on, false, 'a fetch never turns the setting on');
+});
+
+test('a fetch is refused where a folder of that name belongs to another project, and never writes over it', async () => {
+  const env = setup({ on: false, folders: [], projects: '/p/projects' });
+  const w = world({ listed: ['maya/balcony-herbs'], folders: { '/p/projects': { 'balcony-herbs': 'someone/balcony-herbs' } } });
+  const r = await joinAll.request('fetch-project', '500', { env, io: w.io, now: NOW });
+  assert.deepStrictEqual(r, { outcome: 'refused', facts: { project: 'maya/balcony-herbs', why: 'folder-other' } });
+  assert.ok(!w.calls.some((c) => c.args && c.args[1] === 'clone'));
+  assert.deepStrictEqual(names(env), []);
+});
+
+test('a fetch with no folder for new projects says so, and a project that is not on her list is refused', async () => {
+  const env = setup({ on: false, folders: [], projects: '' });
+  const w = world({ listed: ['maya/balcony-herbs'] });
+  assert.deepStrictEqual(await joinAll.request('fetch-project', '500', { env, io: w.io, now: NOW }), { outcome: 'refused', facts: { project: 'maya/balcony-herbs', why: 'no-folder' } });
+  assert.deepStrictEqual(await joinAll.request('fetch-project', '999', { env, io: w.io, now: NOW }), { outcome: 'refused', facts: { why: 'not-visible' } });
+  assert.deepStrictEqual(await joinAll.request('fetch-project', 'rm -rf', { env, io: w.io, now: NOW }), { outcome: 'refused', facts: {} });
+  assert.deepStrictEqual(await joinAll.request('deploy', '500', { env, io: w.io, now: NOW }), { outcome: 'refused', facts: {} });
+});
+
+test('her press joins a project she was added to, and the day\'s limit does not hold it back', async () => {
+  const env = setup({ limit: 1 });
+  joinAll.writeState({ ...joinAll.readState(env), count: 1, day: `${new Date(NOW).getFullYear()}-${new Date(NOW).getMonth() + 1}-${new Date(NOW).getDate()}` }, env);
+  const w = world({ listed: ['jo/balcony-herbs'], folders: { '/p/projects': { 'balcony-herbs': 'jo/balcony-herbs' } } });
+  const r = await joinAll.request('join-project', '500', { env, io: w.io, machine: 'desk', now: NOW });
+  assert.deepStrictEqual(r, { outcome: 'done', facts: { project: 'jo/balcony-herbs' } });
+  assert.deepStrictEqual(names(env), ['jo/balcony-herbs']);
+});
+
+test('Undo takes back that one join and nothing else, and the folder stays', async () => {
+  const env = setup();
+  const w = world({ listed: ['maya/rooftop-garden', 'maya/balcony-herbs'], folders: { '/p/projects': { 'rooftop-garden': 'maya/rooftop-garden', 'balcony-herbs': 'maya/balcony-herbs' } } });
+  await joinAll.pass({ env, io: w.io, machine: 'desk', now: NOW });
+  const id = Object.entries(joinAll.readState(env).joins).find(([, j]) => j.fullName === 'maya/balcony-herbs')[0];
+  const told = [];
+  const r = await joinAll.request('undo-join', id, { env: { ...env }, io: w.io, now: NOW });
+  assert.deepStrictEqual(r, { outcome: 'done', facts: { project: 'maya/balcony-herbs' } });
+  assert.deepStrictEqual(names(env), ['maya/rooftop-garden']);
+  assert.ok(joinAll.readState(env).undone.includes('maya/balcony-herbs'));
+  assert.ok(w.exists.has('/p/projects/balcony-herbs'), 'the folder is left where it is');
+  // Taking back what is not joined changes nothing.
+  assert.deepStrictEqual(await joinAll.request('undo-join', '12345', { env, io: w.io, now: NOW }), { outcome: 'done', facts: {} });
+  assert.deepStrictEqual(told, []);
+});
+
+test('what it can carry out follows the setting: undo while it holds joins, fetch once a folder is named', () => {
+  const env = setup({ on: false, folders: [], projects: '' });
+  assert.deepStrictEqual(joinAll.canFacts(env), { joins: false, fetch: false });
+  joinAll.writeState({ ...joinAll.readState(env), projects: '/p/projects' }, env);
+  assert.deepStrictEqual(joinAll.canFacts(env), { joins: false, fetch: true });
+  joinAll.writeState({ ...joinAll.readState(env), on: true }, env);
+  assert.deepStrictEqual(joinAll.canFacts(env), { joins: true, fetch: true });
+});
+
+test('changing the folders asks in the window, never turns the setting on, and No changes nothing', () => {
+  const env = setup({ on: false, folders: [], projects: '' });
+  const out = sink();
+  const asked = [];
+  assert.strictEqual(joinAll.setFolders({ env, out, folders: ['/p/projects', '/p/more'], projects: '/p/more', window: (a) => { asked.push(a); return false; }, io: { isDir: () => true } }), false);
+  assert.strictEqual(joinAll.readState(env).projects, '');
+  assert.match(asked[0].sentence, /[\\/]p[\\/]more/);
+  assert.strictEqual(joinAll.setFolders({ env, out, folders: ['/p/projects', '/p/more'], projects: '/p/more', window: () => true, io: { isDir: () => true } }), true);
+  const s = joinAll.readState(env);
+  assert.deepStrictEqual(s.folders.map((f) => f.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')), ['/p/projects', '/p/more']);
+  assert.strictEqual(s.on, false);
+  assert.strictEqual(joinAll.setFolders({ env, out: sink(), folders: ['/p/projects'], projects: '/elsewhere', window: () => true, io: { isDir: () => true } }), false);
+  assert.strictEqual(joinAll.setFolders({ env, out: sink(), folders: [], window: () => true }), false);
+});
+
+test('the offer at the first connect is a window with the folder, once, and No is the default', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const asked = [];
+  const out = sink();
+  const no = () => { asked.push(1); return false; };
+  assert.strictEqual(joinAll.offerAtConnect({ env, out, cwd: '/p/projects/rooftop-garden', machine: 'desk', window: no, io: { isDir: () => true } }), false);
+  assert.strictEqual(asked.length, 1);
+  assert.strictEqual(joinAll.readState(env).on, false);
+  // Once: the next connect does not raise it again.
+  assert.strictEqual(joinAll.offerAtConnect({ env, out, cwd: '/p/projects/rooftop-garden', machine: 'desk', window: no, io: { isDir: () => true } }), false);
+  assert.strictEqual(asked.length, 1);
+});
+
+test('a Yes at the offer turns it on for the folder the connected project sits in; a whole-disk folder is never offered', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const seen = [];
+  const out = sink();
+  assert.strictEqual(joinAll.offerAtConnect({ env, out, cwd: path.resolve('/p/projects/rooftop-garden'), machine: 'desk', window: (a) => { seen.push(a.sentence); return true; }, io: { isDir: () => true } }), true);
+  const s = joinAll.readState(env);
+  assert.strictEqual(s.on, true);
+  assert.strictEqual(path.resolve(s.projects), path.resolve('/p/projects'));
+  assert.match(seen[0], /It would look in/);
+  const env2 = { SIPNSHIP_HOME: home() };
+  let shown = false;
+  assert.strictEqual(joinAll.offerAtConnect({ env: env2, out, cwd: path.parse(process.cwd()).root + 'one', machine: 'desk', window: () => { shown = true; return true; }, io: { isDir: () => true } }), false);
+  assert.strictEqual(shown, false);
+  assert.strictEqual(joinAll.readState(env2).on, false);
+});
+
+test('a test run raises no real window at the offer', () => {
+  const env = { SIPNSHIP_HOME: home(), NODE_TEST_CONTEXT: 'child-v8' };
+  assert.strictEqual(joinAll.offerAtConnect({ env, out: sink(), cwd: path.resolve('/p/projects/x'), io: { isDir: () => true } }), false);
+  assert.strictEqual(joinAll.readState(env).on, false);
 });
