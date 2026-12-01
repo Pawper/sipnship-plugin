@@ -30,7 +30,8 @@ function usage() {
   sipnship queue-identity [--repo OWNER/NAME] [--org ORG]   give the merge queue its own GitHub App (two clicks)
   sipnship deploy-key [--repo OWNER/NAME] [--host cloudflare|vercel] [--terminal]   open a page on this machine that takes the hosting key once and sets the deploy secrets (--terminal: a hidden prompt instead, for a machine with no screen)
   sipnship listen [on|off|status]  carry out what you approve on the dashboard (off until turned on here)
-  sipnship wake [status]           whether a press on the dashboard starts your drive on this machine now (it listens while a session or your timed drive runs)
+  sipnship join-all [on --folder PATH ...|off|status|join OWNER/NAME|undo OWNER/NAME]   join the projects you added to SipNShip that are in those folders, and fetch new ones (off until turned on here)
+  sipnship wake [status]          whether a press on the dashboard starts your drive on this machine now (it listens while a session or your timed drive runs)
   sipnship ask add-runner [NAME | --count N] | remove-runner NAME | migrate [PR] | deploy | scan-skip | scan-again | record-antivirus
   sipnship land-next N ["reason"]   land this green pull request next, pausing nothing
   sipnship land-now N ["reason"]    land this pull request now, before anything else
@@ -105,6 +106,18 @@ async function main() {
     } else if (rest[0] === 'off') process.exitCode = l.turn(false, { repo });
     else if (rest[0] === 'status') process.exitCode = l.status();
     else process.exitCode = await l.listen({});
+    return;
+  }
+  if (args.command === 'join-all') {
+    // on: the question is a window on this machine's screen; nothing an agent types can answer it.
+    const rest = process.argv.slice(3);
+    const j = require('./join-all');
+    const many = (name) => rest.flatMap((a, i) => (a === name && rest[i + 1] ? [rest[i + 1]] : []));
+    if (rest[0] === 'on') process.exitCode = j.turnOn({ folders: many('--folder'), projects: many('--projects')[0] }) ? 0 : 1;
+    else if (rest[0] === 'off') process.exitCode = j.turnOff();
+    else if (rest[0] === 'join' && rest[1]) { await j.pass({ only: rest[1] }); process.exitCode = j.status(); }
+    else if (rest[0] === 'undo' && rest[1]) process.exitCode = await j.undo({ repo: rest[1] });
+    else process.exitCode = j.status();
     return;
   }
   if (args.command === 'wake') {
