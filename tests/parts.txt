@@ -159,6 +159,7 @@ shell-5 a damaged round is never published, checks wait in line, and a tick that
 shell-3 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
 shell-3 a drive look reads each GitHub answer once (#2863)
 shell-5 a look never waits behind an agent's work, and two looks never start the same issue (#2443)
+shell-3 a project sends feedback about SipNShip, with the plugin version and what failed (#2702)
 shell-5 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
 queue a run that never started is not a run in flight (#2772)
 shell-1 the sync knows what applies, and keeps an edited file with its whole family
