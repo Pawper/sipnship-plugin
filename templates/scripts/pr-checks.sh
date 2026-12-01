@@ -14,6 +14,9 @@ set -e
 here=$(dirname "$0")
 . "$here/ci/batch-lib.sh"
 . "$here/pr-lib.sh"
+# This script's own GitHub calls are counted by name, "checks" (#3412): the hook that counts an agent's shell commands
+# sees one command here, where this makes several calls. Never a gate: with no counter shipped beside it, nothing is wrapped.
+if [ -f "$here/ci/queue/gh-count.sh" ]; then . "$here/ci/queue/gh-count.sh"; pc_cdir=$(mktemp -d "${TMPDIR:-/tmp}/pc-XXXXXX"); queue_count_gh_begin "$pc_cdir" checks; trap 'rm -rf "$pc_cdir"' EXIT; fi
 pr=$1
 [ -n "$pr" ] || { echo "Usage: sh scripts/pr-checks.sh PR_NUMBER" >&2; exit 2; }
 sha=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq .head.sha)

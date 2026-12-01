@@ -33,6 +33,9 @@
 command -v gh >/dev/null 2>&1 || exit 1
 here_bn=$(dirname "$0")
 . "$here_bn/board-checks-lib.sh"
+# The board read's own GitHub calls are counted by name, "coordinator" (#3412), unless a caller that counts itself (the
+# wake check) already began. Never a gate: with no counter shipped, nothing is wrapped.
+if [ -f "$here_bn/../../templates/scripts/ci/queue/gh-count.sh" ]; then . "$here_bn/../../templates/scripts/ci/queue/gh-count.sh"; bn_cdir=$(mktemp -d "${TMPDIR:-/tmp}/bn-XXXXXX"); queue_count_gh_begin "$bn_cdir" coordinator; trap 'rm -rf "$bn_cdir"' EXIT; fi
 
 # board_query COMMIT_FIELD: the query, with the field read from the head commit.
 board_query() {

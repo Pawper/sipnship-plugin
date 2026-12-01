@@ -8739,6 +8739,12 @@ qc_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log" sh -c ". '$r
 eq "the queue's gh counts each call that reaches GitHub as the queue's, and passes every call on (#3396)" "2 4" "$(grep -c "^C.*queue$" "$qc_dir/log") $(printf '%s\n' "$qc_out" | grep -c '^real')"
 qw_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log2" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/w' wake; gh api repos/x/y/pulls; gh pr list")
 eq "a caller named wake is counted as wake, not as the queue (#3407)" "2 0" "$(grep -c "^C.*wake$" "$qc_dir/log2") $(grep -c "queue$" "$qc_dir/log2")"
+eq "the checks script and the board read count their own calls by name, each in the shipped copy (#3412)" "1 1 1" "$(grep -c 'queue_count_gh_begin "$pc_cdir" checks' "$root/templates/scripts/pr-checks.sh") $(grep -c 'queue_count_gh_begin "$bn_cdir" coordinator' "$root/hooks/scripts/board-now.sh") $(cmp -s "$root/templates/scripts/pr-checks.sh" "$root/../scripts/pr-checks.sh" && echo 1 || echo 0)"
+pc2_dir=$(mktemp -d "${TMPDIR:-/tmp}/pc2-XXXXXX"); mkdir -p "$pc2_dir/bin" "$pc2_dir/scripts/ci/queue"
+printf '#!/bin/sh\ncase "$2" in repos/*/pulls/*) echo abc123;; esac\nexit 0\n' > "$pc2_dir/bin/gh"; chmod +x "$pc2_dir/bin/gh"
+cp "$root/templates/scripts/pr-checks.sh" "$root/templates/scripts/pr-lib.sh" "$pc2_dir/scripts/"; cp "$root/templates/scripts/ci/batch-lib.sh" "$pc2_dir/scripts/ci/"; cp "$root/templates/scripts/ci/queue/"* "$pc2_dir/scripts/ci/queue/"
+(cd "$pc2_dir" && PATH="$pc2_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$pc2_dir/log" sh scripts/pr-checks.sh 7 >/dev/null 2>&1)
+eq "a run of the checks script leaves its calls in the tally as checks, more than one" "1" "$([ "$(grep -c '^C.*checks$' "$pc2_dir/log")" -ge 2 ] && echo 1 || echo 0)"
 pw_hooks="$root/hooks/hooks.json"
 eq "the connection is started at a session's start and kept at each turn's end" "2" "$(grep -c 'wake-start.sh' "$pw_hooks")"
 pw_home=$(mktemp -d)
