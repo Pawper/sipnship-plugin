@@ -9804,7 +9804,7 @@ case "$method $url" in
       *labels*) [ -f "$FAKE/issue-info" ] && cat "$FAKE/issue-info" ;;
       *) echo open ;;
     esac ;;
-  "GET repos/{owner}/{repo}/pulls?state=all"*) cat "$FAKE/pr-branches" ;;
+  "GET repos/{owner}/{repo}/pulls?head={owner}:"*) hb=${url#*head=\{owner\}:}; hb=${hb%%&*}; awk -F'\t' -v b="$hb" '$1 == b' "$FAKE/pr-branches" ;;
   "GET repos/{owner}/{repo}/pulls"*)
     case "$jqexpr" in
       *head.sha*) [ -f "$FAKE/pulls3" ] && cat "$FAKE/pulls3" ;;
