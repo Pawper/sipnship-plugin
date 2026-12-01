@@ -21,11 +21,13 @@ hit=$(gh_graphql_reason "$cmd")
 rest_hit=
 [ -n "$hit" ] || rest_hit=$(gh_rest_read_reason "$cmd")
 kind=$(gh_script_caller "$cmd")  # who this command is: a script of the queue, the drive or check polling, else an agent (#2673)
-if [ -z "$hit" ] && [ -z "$rest_hit" ]; then [ -z "$kind" ] || budget_history_add C "$(date +%s)" "$kind"; exit 0; fi
+# The checks script and the board read count their own calls by name, inside the script (#3412), so the hook adds no count of its own for either (#3430).
+case "$kind" in checks|coordinator) counted_inside=yes ;; *) counted_inside= ;; esac
+if [ -z "$hit" ] && [ -z "$rest_hit" ]; then [ -z "$kind" ] || [ -n "$counted_inside" ] || budget_history_add C "$(date +%s)" "$kind"; exit 0; fi
 
 root=${CLAUDE_PROJECT_DIR:-$(json_field "$input" cwd)}
 [ -n "$root" ] || root=.
-budget_history_add C "$(date +%s)" "${kind:-agent}"  # a caller's own call, counted by kind for who-spends-the-hour (#2607, #2673)
+[ -n "$counted_inside" ] || budget_history_add C "$(date +%s)" "${kind:-agent}"  # a caller's own call, counted by kind for who-spends-the-hour (#2607, #2673)
 rec=$(budget_read_logged "$root")
 # REST (#2558): a read that is not needed to land or recover waits when the hour's REST requests run low; a write, and
 # the free reading of the budget itself, never do. The app's reads and the drive's scripts share the same hour.

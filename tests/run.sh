@@ -5682,6 +5682,13 @@ printf '%s\t4000\t5000\t%s\t90\t5000\t%s\n' "$(date +%s)" "$(( $(date +%s) + 600
 eq "a REST read is refused with the REST budget low" "2" "$(rs_exit require-gh-budget '{"command":"gh api repos/{owner}/{repo}/issues/7","description":"x"}')"
 eq "a REST write goes through with the REST budget low" "0" "$(rs_exit require-gh-budget '{"command":"gh api -X POST repos/{owner}/{repo}/issues/7/comments -F body=@.scratch/b.md","description":"x"}')"
 eq "the budget's own reading goes through" "0" "$(rs_exit require-gh-budget '{"command":"gh api rate_limit","description":"x"}')"
+# The checks script and the board read count their own calls inside the script, so the hook adds none of its own for them (#3430).
+rs_hl=$(mktemp); rs_budget 4000
+SIPNSHIP_BUDGET_LOG=$rs_hl rs_exit require-gh-budget '{"command":"sh scripts/pr-checks.sh 7","description":"x"}' >/dev/null
+SIPNSHIP_BUDGET_LOG=$rs_hl rs_exit require-gh-budget '{"command":"sh hooks/scripts/board-now.sh","description":"x"}' >/dev/null
+SIPNSHIP_BUDGET_LOG=$rs_hl rs_exit require-gh-budget '{"command":"sh scripts/ci/merge-queue.sh --drain","description":"x"}' >/dev/null
+eq "the hook counts the queue's command but not the checks script's or the board read's" "queue" "$(grep '^C' "$rs_hl" | cut -f3 | tr '
+' ' ' | sed 's/ $//')"
 rs_budget 4000
 
 # A hook that holds two rules still refuses the one that is on.
