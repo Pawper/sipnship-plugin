@@ -9685,6 +9685,15 @@ eq "an issue no design refers to is not held" "" "$(design_held_pr "$dd_list" 5)
 eq "a design that has landed holds nothing" "" "$(design_held_pr "$(printf '313\037design-x\037\037\037\037\0374100\n')" 4100)"
 eq "the plan holds a build whose design awaits the read, in the fixed words" "hold${hr_t}4100${hr_t}Work tab rows${hr_t}Its design is waiting for your read (#311); no agent is started on it" "$( ( num=4100; title="Work tab rows"; pr_list=$dd_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
 eq "a build with no held design is not held" "" "$( ( num=5; title="x"; pr_list=$dd_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+# #3367: a build filed ahead of its design waits while the design is held, whichever of the two names the other, and goes free when the design lands.
+bf_list="$(printf '321\037plan-garden-tiers\037\037queue:hold\037\037\0374300\n')"
+eq "a held design named by the build's own words holds it, whatever its branch is called" "321" "$(design_held_pr "$bf_list" 4400 "Build the tier rows. Held until the design in #321 lands.")"
+eq "a held pull request the build names without saying design is not its design" "" "$(design_held_pr "$bf_list" 4400 "Rows for the garden app. Related to #321.")"
+eq "a design pull request that names the build as Build: reads as referring to it" "1" "$(grep -c 'builds?|build issue|build is' "$root/scripts/drive/pr-read-lib.sh")"
+eq "a build named by a design on a design branch is held" "322" "$(design_held_pr "$(printf '322\037design-tiers\037\037queue:hold\037\037\0374300\n')" 4300 "")"
+eq "once the design has landed the build is free with no one touching it" "" "$(design_held_pr "" 4300 "Held until the design in #322 lands.")"
+eq "the plan holds a build named by its held design in the fixed words" "hold${hr_t}4400${hr_t}Tier rows${hr_t}Its design is waiting for your read (#321); no agent is started on it" "$( ( num=4400; title="Tier rows"; issue_text="Held until the design in #321 lands."; pr_list=$bf_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
 eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
 eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue; held_draft_hold' "$root/scripts/drive/plan.sh")"
