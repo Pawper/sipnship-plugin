@@ -118,6 +118,8 @@ Another starter claimed this issue first." "$mine_via" >/dev/null 2>&1
     if [ -n "$rel_slug" ]; then
       stale_labels_json "$(printf '%s' "$rel_info" | cut -f2 | tr ',' '\n')" "$rel_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$issue/labels" --input - >/dev/null 2>&1
     fi
+    # An agent that finds it was started on something that should wait says so in one line, so a second start does not repeat the first (#3367).
+    if [ -z "$rel_pr" ] && [ -n "$rel_why" ]; then app_post_note_text "$issue" "Nothing was built here: $(printf '%s' "$rel_why" | tr '\r\n' '  ' | cut -c1-300)" "the agent that was started on it"; fi
     app_post_note_text "$issue" "Claim released: $3
 The agent is done with this issue." "the drive" && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;
   *) usage ;;

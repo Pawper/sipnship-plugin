@@ -96,20 +96,22 @@ held_draft_hold() {
   reasons=$(printf '%s\nhold\t%s\t%s\t%s\n' "$reasons" "$num" "$title" "$hd_why" | sed '/^$/d')
 }
 
-# design_held_pr PR_LIST NUMBER: the number of an open pull request held for the owner's read, on a design branch (its name says design, spec or mock), that refers to the issue, or nothing. Answering that design's open decisions is not approving it: the build waits for the design to land (#3230).
+# design_held_pr PR_LIST NUMBER [TEXT]: the number of an open pull request held for the owner's read, on a design branch (its name says design, spec or mock), that refers to the issue, or nothing. Answering that design's open decisions is not approving it: the build waits for the design to land (#3230). TEXT is the issue's own words: a held pull request it names as its design (the word design or spec within sixty characters before the number) is the design too, whatever its branch is called, so a build filed ahead of its design waits whichever of the two names the other (#3367).
 design_held_pr() {
   dh_us=$(printf '\037')
+  dh_named=$(printf '%s\n' "${3:-}" | tr -d '\r' | tr '\n' ' ' | grep -oiE '(design|spec)[^#]{0,60}#[0-9]+' | grep -oE '[0-9]+$' | tr '\n' ',')
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$dh_us" read -r dh_num dh_ref dh_sha dh_labels dh_hold dh_closes dh_refs; do
     [ -n "$dh_num" ] || continue
+    [ "$(held_by "$dh_labels" "$dh_hold")" = yes ] || continue
+    case ",$dh_named" in *",$dh_num,"*) echo "$dh_num"; break ;; esac
     case ",$dh_refs," in *",$2,"*) ;; *) continue ;; esac
     case "$dh_ref" in *[Dd]esign*|*[Ss]pec*|*[Mm]ock*) ;; *) continue ;; esac
-    [ "$(held_by "$dh_labels" "$dh_hold")" = yes ] || continue
     echo "$dh_num"; break
   done
 }
 
-# design_held_hold: for the issue the plan loop is on (num, title, pr_list, reasons): adds a hold line and returns 0 when a pull request carrying its design is open and held for the builder's read, whatever the state of the design's decisions (#3230). It runs before held_draft_hold, so a part-left issue gets these words too.
+# design_held_hold: for the issue the plan loop is on (num, title, issue_text, pr_list, reasons): adds a hold line and returns 0 when a pull request carrying its design is open and held for the builder's read, whatever the state of the design's decisions (#3230). It runs before held_draft_hold, so a part-left issue gets these words too. The design landing frees the build with no one touching it: its pull request is no longer open, so it is no longer in the list.
 design_held_hold() {
-  dd_pr=$(design_held_pr "$pr_list" "$num"); [ -n "$dd_pr" ] || return 1
+  dd_pr=$(design_held_pr "$pr_list" "$num" "${issue_text:-}"); [ -n "$dd_pr" ] || return 1
   reasons=$(printf '%s\nhold\t%s\t%s\tIts design is waiting for your read (#%s); no agent is started on it\n' "$reasons" "$num" "$title" "$dd_pr" | sed '/^$/d')
 }
