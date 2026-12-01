@@ -50,7 +50,13 @@ claim_busy() {
   branches=$( { gitb ls-remote --heads origin "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's#.*refs/heads/##'; git branch --list "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's/^[*+ ]*//'; } )
   # Every pull request of this branch, any state (a squash merge leaves no commit of the branch's own that main lacks,
   # so a branch whose only pull requests ended is free of its claim, whatever it is named, #2259).
-  pr_branches=$(gh api "repos/{owner}/{repo}/pulls?state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
+  # Asked per branch by name (head=OWNER:BRANCH), never by paging the newest pull requests, so a branch whose pull
+  # request is older than any page still reads as ended (#3360).
+  pr_branches=
+  for cb_b in $(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | sort -u); do
+    pr_branches="$pr_branches$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$cb_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
+"
+  done
   claim_busy_reason "$issue" "$pulls" "$branches" "$pr_branches"
 }
 
