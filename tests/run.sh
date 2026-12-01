@@ -11334,7 +11334,7 @@ cat > "$tl_dir/bin/gh" <<'GHEOF'
 #!/bin/sh
 [ "$1" = auth ] && exit 0
 shift; method=GET; body=; url=
-while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; repos/*) url=$1 ;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; -F) body=$(cat "${2#body=@}"); shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) out=$(cat "$FAKE/comments"); sleep 1; printf '%s\n' "$out" | sed '/^$/d' ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*) echo open ;;
