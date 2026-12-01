@@ -880,9 +880,15 @@ app its own pull request watch reports a red check; the wake is for the green ca
 
 ### A woken tick stays until its agents are done
 
-A tick the project's own runner starts (headless: `GITHUB_ACTIONS` is set and the session is no timed run) is
-one session, and a headless session kills the background agents it started ten minutes after its own turn ends,
-before they can push anything. So in that tick, and only there:
+A tick is headless two ways, not one: the project's own runner starts one (`GITHUB_ACTIONS` is set and the
+session is no timed run), and a builder's own machine's connection starts the other, by a press it took or by
+its own periodic look (`SIPNSHIP_WAKE_KIND` is set, specs/030-plugin-wake, `console/wake-tick.js`). Both run
+Claude Code print mode (`claude -p`) for one turn, and print mode can end the background agents it started
+within moments of that turn's own answer finishing, before they can push anything, whatever
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` is set to: it only raises how long print mode waits once it has decided
+an agent is worth waiting for, never whether a just-started one is recognised as such at all (#3418, confirmed:
+a press taken on a builder's own machine claimed nothing and started nothing, every time, because this section
+once watched only for `GITHUB_ACTIONS`). So in a tick either road starts, and only there:
 
 1. Do not end the turn while an agent you started is still working. Each agent's finish arrives as a notice;
    wait for them (no poll, no sleep loop) until every one has finished or the minute budget ends. The wake's
@@ -909,6 +915,8 @@ before they can push anything. So in that tick, and only there:
    `claim-stale.sh --apply` with `CLAIM_STALE_OWN_RUN` naming this run: an issue this very tick claimed and
    left with no branch and no open pull request is freed at once, the same job, rather than sitting claimed
    for up to its four-hour TTL. This is the net under rule 1, never a reason to treat ending early as fine.
+   It catches only the project's own runner: a builder's own machine's tick names no run (rule 6), so a claim
+   it leaves idle sits for the plain TTL until a later look frees it, making rule 1 there the whole of the net.
 6. **A later tick never waits out another's dead claim either.** Before the plan, `wake-check.sh` also runs
    `claim-stale.sh --apply` (plain scripts, no model): any open issue In progress whose claim names a run
    that has since completed, with no open pull request on it, is released and set back to Ready, with one

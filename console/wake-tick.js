@@ -120,7 +120,7 @@ function startedOutcome(why, checkText) {
   const live = Number(m[1]);
   const total = Number(m[2]);
   const notes = lines.filter((l) => l.startsWith('not live ')).map((l) => l.replace(/^not live /, '#'));
-  if (live === 0) return { outcome: `nothing was started: the look ended with none of its ${total} ${total === 1 ? 'goal' : 'goals'} still working (${notes.join('; ')}); the timed drive takes it next`, unstarted: true };
+  if (live === 0) return { outcome: `nothing was started: the look ended with none of its ${total} ${total === 1 ? 'goal' : 'goals'} still working (${notes.join('; ')}); your drive's next look takes it`, unstarted: true };
   if (live < total) return { outcome: `started: ${live} of ${total} goals; not working when the look ended: ${notes.join('; ')}`, unstarted: false };
   return { outcome: `started: ${why}`, unstarted: false };
 }
@@ -172,9 +172,9 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   const counting = await countingEnv({ root, plugin, run, env, kind, platform });
   const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
-  if (r.status === -1 && !r.stdout) return { outcome: 'the coding agent could not be started in the project folder; the timed drive takes it next', model: false, failed: true, recorded: await passed('agent-not-started') };
+  if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;
-  if (r.status !== 0) return { outcome: 'the drive did not finish its look; the timed drive takes it next', model: true, counted };
+  if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it", model: true, counted };
   // "Started" is said only for what is still working now that the look has ended (#3404): a claim and a worktree.
   let said = { outcome: `started: ${v.why}`, unstarted: false };
   if (/goals?$/.test(v.why)) {
@@ -272,7 +272,7 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     report({ taken: true });
     note(`${kind === 'look' ? 'look' : 'wake'} taken; starting a look`);
     let result;
-    try { result = await tick(kind); } catch { result = { outcome: 'the look could not run; the timed drive takes it next', model: false, failed: true }; }
+    try { result = await tick(kind); } catch { result = { outcome: "the look could not run; your drive's next look takes it", model: false, failed: true }; }
     if (lockPath) freeLock(lockPath);
     t.running = false;
     // A look that could not start is said apart from one that ended: the band tells the builder within the minute.

@@ -8699,6 +8699,11 @@ eq "the word travels with publish-round.sh's own comment, hidden the way the pro
 eq "wake-tick.js carries the plugin wake's own kind to the check it runs, the tick it spawns and the record of a pass (#3016)" "3" "$(grep -c 'SIPNSHIP_WAKE_KIND: kind' "$root/console/wake-tick.js")"
 eq "the runner-wake workflow sets its own marker on the look and on the tick, so its quiet looks are not counted as by hand (#3016)" "2" "$(grep -c 'SIPNSHIP_RUNNER_WAKE: \"1\"' "$root/../.github/workflows/drive-wake.yml")"
 eq "the look job's own env carries the marker, which its plan and stalled-round publishes inherit (#3016)" "1" "$(awk '/^  look:/ { l = 1 } /^  drive:/ { l = 0 } l && /SIPNSHIP_RUNNER_WAKE: "1"/ { n++ } END { print n + 0 }' "$root/../.github/workflows/drive-wake.yml")"
+# #3418: a project with no runner wake has no timed drive either, so a failed look must never tell the builder
+# one will pick the round up; it is this connection's own next look, the same words wake-lib.sh uses for a pass.
+eq "wake-tick.js never promises a timed drive this project may not have; it names its own next look instead" "0 4" "$(grep -c 'the timed drive takes it next' "$root/console/wake-tick.js") $(grep -c 'drive.s next look takes it' "$root/console/wake-tick.js")"
+eq "a woken tick stays for its agents on a builder's own machine too, not only the project's runner (#3418)" "1 1 0" "$(grep -c 'SIPNSHIP_WAKE_KIND. is set' "$root/skills/project-drive/SKILL.md") $(grep -c 'console/wake-tick.js' "$root/skills/project-drive/SKILL.md") $(grep -c 'headless session kills the background agents it started ten minutes' "$root/skills/project-drive/SKILL.md")"
+eq "the backstop names itself as the runner's alone, so a builder's own machine's tick leans on rule 1 instead" "1" "$(grep -c 'It catches only the project.s own runner' "$root/skills/project-drive/SKILL.md")"
 # #3013, #3017: a start a connected plugin wake heard and did not take, recorded with why.
 wk_pass=$(wake_passed_comment wake runner-wake-busy "Maya's laptop")
 eq "a pass is said in plain words and carries its marker: who heard it, why, and which machine" "Maya's laptop, connected to this project, heard a press and did not start the round: it was left to the project's own wake, which was already on it.
