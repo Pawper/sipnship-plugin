@@ -9319,7 +9319,9 @@ esac
 exit 0
 FAKE
 chmod +x "$cm_dir/bin/gh"
-cm_run() { CM_DIR="$cm_dir" PATH="$cm_dir/bin:$PATH" sh "$root/scripts/drive/comment.sh" "$@" 2>&1; }
+# Run in a repository of its own: the fallback a note remembers lives in the checkout's git folder (#3320), and a mark another test left there must not reach these.
+git init -q "$cm_dir/repo"
+cm_run() { (cd "$cm_dir/repo" && CM_DIR="$cm_dir" PATH="$cm_dir/bin:$PATH" sh "$root/scripts/drive/comment.sh" "$@" 2>&1); }
 printf 'Watered the beds; two sensors need a new battery.\n' > "$cm_dir/answer.md"
 : > "$cm_dir/log"
 eq "a file is posted by its contents, through -F" "1 Watered the beds; two sensors need a new battery." "$(cm_run 7 "$cm_dir/answer.md" > /dev/null; printf '%s ' "$(grep -c -- '-F body=@' "$cm_dir/log")"; cat "$cm_dir/posted")"
