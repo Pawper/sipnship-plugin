@@ -23,14 +23,15 @@ const PROMPT = '/sipnship:project-drive';
  * command not already allowed is refused, and a project whose own settings allow only its own scripts refused the
  * plugin's, so the look ended at its first step and started nothing. The plugin's scripts, the project's, and the
  * gh, git and node calls they make are named here, so the look no longer depends on what the project allowed.
- * On Windows the shell reads the arguments, so each is quoted.
+ * A rule ending in a colon and star matches a whole command word, never the middle of a path, so the path rules end
+ * in a plain star (#3447). On Windows the shell reads the arguments, so each is quoted.
  */
 function lookAllowedTools(plugin, platform) {
   const roots = new Set([String(plugin || '').split('\\').join('/'), String(plugin || '')]);
-  const rules = ['Bash(gh:*)', 'Bash(git:*)', 'Bash(sh scripts/:*)', 'Bash(node scripts/:*)'];
+  const rules = ['Bash(gh:*)', 'Bash(git:*)', 'Bash(sh scripts/*)', 'Bash(node scripts/*)'];
   for (const r of roots) {
     if (!r) continue;
-    rules.push(`Bash(sh ${r}/scripts/:*)`, `Bash(node ${r}/:*)`, `Bash(sh ${r}/hooks/scripts/:*)`);
+    rules.push(`Bash(sh ${r}/scripts/*)`, `Bash(node ${r}/*)`, `Bash(sh ${r}/hooks/scripts/*)`);
   }
   const list = [...new Set(rules)];
   return ['--allowedTools', ...(platform === 'win32' ? list.map((x) => `"${x}"`) : list)];

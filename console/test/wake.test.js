@@ -90,7 +90,7 @@ test('an approved round starts one headless look of the drive, with this machine
   const r = await runTick({ root, plugin: '/plugin', run });
   assert.deepStrictEqual(calls.map((c) => c[0]), ['sh', 'claude', 'sh']);
   assert.deepStrictEqual(calls[1][1].slice(0, 3), ['-p', PROMPT, '--allowedTools']);
-  assert.ok(calls[1][1].some((a) => a.replace(/"/g, '') === 'Bash(sh /plugin/scripts/:*)'), 'the look may run the plugin scripts whatever the project allows (#3426)');
+  assert.ok(calls[1][1].some((a) => a.replace(/"/g, '') === 'Bash(sh /plugin/scripts/*)'), 'the look may run the plugin scripts whatever the project allows (#3426)');
   assert.strictEqual(calls[1][2], root);
   assert.strictEqual(r.model, true);
 });
@@ -476,4 +476,26 @@ test('only the last few looks\' answers are kept', () => {
 test('plainWhy is one short line, empty when nothing was said', () => {
   assert.strictEqual(plainWhy(''), '');
   assert.ok(plainWhy('x'.repeat(400)).length <= 160);
+});
+
+// The earlier allowance test checked what the list said, and the list matched nothing (#3447). This one runs the
+// coding agent where it is on the machine, with the look's own list, and asks it to run one plugin script and one
+// project script. It is skipped where the agent is not installed or not signed in.
+test('a print-mode run with the look\'s own list runs a plugin script and a project script (#3447)', { timeout: 240000 }, (t) => {
+  const { spawnSync } = require('child_process');
+  const { lookAllowedTools } = require('../wake-tick');
+  const probe = spawnSync('claude', ['--version'], { shell: process.platform === 'win32', encoding: 'utf8' });
+  if (probe.status !== 0) { t.skip('the coding agent is not on this machine'); return; }
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sns-look-probe-'));
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'scripts', 'hello.sh'), 'echo project-script-ran-ok\n');
+  const plugin = path.join(root, 'plugin-probe');
+  fs.mkdirSync(path.join(plugin, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(plugin, 'scripts', 'hello.sh'), 'echo plugin-script-ran-ok\n');
+  const prompt = `Run exactly these two commands, one at a time, and reply with their output only: sh scripts/hello.sh   and   sh ${plugin.split('\\').join('/')}/scripts/hello.sh`;
+  const r = spawnSync('claude', ['-p', prompt, ...lookAllowedTools(plugin, process.platform)], { cwd: root, shell: process.platform === 'win32', encoding: 'utf8', timeout: 200000 });
+  const out = `${r.stdout || ''}${r.stderr || ''}`;
+  if (r.status !== 0 && !/ran-ok/.test(out)) { t.skip(`the coding agent could not run here: ${out.slice(0, 200)}`); return; }
+  assert.match(out, /project-script-ran-ok/, 'the project script ran');
+  assert.match(out, /plugin-script-ran-ok/, 'the plugin script ran');
 });
