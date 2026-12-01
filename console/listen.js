@@ -22,11 +22,22 @@ const rules = require('./request-rules');
 const { perform } = require('./listen-kinds');
 const { base } = require('./brief-send');
 const { askWindow } = require('./ask-window');
+const olderCopy = require('./older-copy');
 
 const POLL_MS = 2 * 60000;
 const SLOW_POLL_MS = 10 * 60000;
 // The brief carries `can` only while the listener has been seen alive this recently.
 const ALIVE_MS = 6 * 60000;
+
+// Which process is the listener and which release it runs, in a file of its own: an older listener rewrites listen.json
+// with only the fields it knows, so a fact kept there would be lost (#3390).
+const pidFile = (env = process.env) => path.join(tokens.home(env), 'listener.pid');
+function readListenerPid(env = process.env) {
+  try { const x = JSON.parse(fs.readFileSync(pidFile(env), 'utf8')); return Number.isInteger(x.pid) ? { pid: x.pid, release: typeof x.release === 'string' ? x.release : undefined } : undefined; } catch { return undefined; }
+}
+function writeListenerPid(env, release) {
+  try { fs.mkdirSync(tokens.home(env), { recursive: true, mode: 0o700 }); fs.writeFileSync(pidFile(env), JSON.stringify({ pid: process.pid, ...(release ? { release } : {}) })); } catch { /* the next listener cannot find this one */ }
+}
 
 const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.json');
 
@@ -96,6 +107,9 @@ function briefListener(env = process.env, now = Date.now()) {
   const out = s.since ? { release: s.release, since: s.since } : { release: s.release };
   // When it first could not move to the newer release installed beside it: the dashboard offers a restart once this has lasted long enough.
   if (s.behindSince) out.behindSince = s.behindSince;
+  // An older copy of the listener still running that this account may not end (#3390): the card names it.
+  const stuck = olderCopy.stuck(env).find((x) => x.kind === 'listener');
+  if (stuck) out.older = { pid: stuck.pid, since: stuck.since, ...(stuck.release ? { release: stuck.release } : {}) };
   return out;
 }
 
@@ -170,6 +184,15 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   const update = io.update || require('./listen-update');
   const own = ownRelease();
   // The release this listener runs and since when, kept in its state so `listen status` and the dashboard can say it (#2862).
+  // An older listener still running is ended by this one, where this account may; one that cannot be ended is named
+  // by `listen status` and the machine's card with the step that ends it (#3390). Never this process itself.
+  const prior = readListenerPid(env);
+  if (prior && prior.pid !== process.pid && olderCopy.pidState(prior.pid) !== 'gone' && (!own || olderCopy.newer(own, prior.release))) {
+    const ended = (io.endOlder || olderCopy.endOlder)(prior.pid);
+    if (ended === 'ended') say(`Ended the older listener (process ${prior.pid}, release ${prior.release || 'unknown'}).`);
+    else if (ended === 'stuck') { olderCopy.remember({ kind: 'listener', pid: prior.pid, release: prior.release }, env); say(olderCopy.words({ kind: 'listener', pid: prior.pid, release: prior.release, since: new Date().toISOString() })); }
+  }
+  writeListenerPid(env, own);
   if (own) writeState({ ...readState(env), release: own, since: new Date().toISOString() }, env);
   // A listener that moved itself says which release it is now on (#2862).
   const arrived = own && update.takeNote(own, env);
@@ -234,13 +257,21 @@ const TASK = 'SipNShip listener';
 // A task that starts the listener at sign-in (Windows only; elsewhere the person starts it, and the line says so).
 function registerTask(on, cli = path.join(__dirname, 'cli.js'), run = exec, platform = process.platform) {
   if (platform !== 'win32') return false;
-  const r = on ? run('schtasks', ['/Create', '/TN', TASK, '/TR', `"${process.execPath}" "${cli}" listen`, '/SC', 'ONLOGON', '/F']) : run('schtasks', ['/Delete', '/TN', TASK, '/F']);
+  const r = on ? run('schtasks', ['/Create', '/TN', TASK, '/TR', `"${process.execPath}" "${cli}" listen`, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']) : run('schtasks', ['/Delete', '/TN', TASK, '/F']);
   return r.status === 0;
 }
 
+/** Whether this process runs elevated on Windows: only an elevated one may read the filter-manager list. */
+function elevatedNow(run = exec) { return run('fltmc', []).status === 0; }
+
 // turn(on, { root, repo }): the person's switch, here on the machine. `on` remembers this folder for the repository.
 // The listener, started now and left running without a terminal window: a run of its own, apart from this one (#2753).
-function startApart(env = process.env, cli = path.join(__dirname, 'cli.js')) {
+function startApart(env = process.env, cli = path.join(__dirname, 'cli.js'), { elevated: isUp = elevatedNow, run = exec, platform = process.platform } = {}) {
+  // A copy started from an elevated window keeps that level for good, and so does every connection it starts: no
+  // ordinary window of the same account can then read or end it, and the plugin's own check could not tell it from a
+  // healthy one (#3390). Started from an elevated window, the listener is started through its own sign-in task instead,
+  // which runs at the account's ordinary level.
+  if (platform === 'win32' && isUp(run)) { if (run('schtasks', ['/Run', '/TN', TASK]).status === 0) return true; }
   const child = spawn(process.execPath, [cli, 'listen'], { env, detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   return true;
@@ -281,6 +312,7 @@ function status({ env = process.env, out = process.stdout } = {}) {
   const s = readState(env);
   out.write(`The listener is ${s.on ? 'on' : 'off'}${s.on && briefCan(env) ? ' and running' : s.on ? ', but not running now' : ''}.\n`);
   if (s.on && s.release) out.write(`It is running release ${s.release}${s.since ? ` since ${s.since}` : ''}.\n`);
+  for (const x of olderCopy.stuck(env)) out.write(`${olderCopy.words(x)}\n`);
   out.write('What this machine did for you:\n');
   const rows = requestLog.recent(20, env);
   if (!rows.length) out.write('  Nothing yet.\n');

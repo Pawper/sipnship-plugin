@@ -23,6 +23,8 @@ const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
+const older = require('./older-copy');
+const { versionOf } = require('./plugin-versions');
 
 const BEAT_MS = 30000;
 /** How long after the last sign of a session the connection is kept: a little over the timed drive's twenty minutes. */
@@ -112,9 +114,14 @@ function readLog(env, n = 8) {
   try { return fs.readFileSync(logFile(env), 'utf8').split('\n').filter(Boolean).slice(-n); } catch { return []; }
 }
 
-const pidAlive = (pid) => {
-  try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; }
-};
+/** Whether the process exists and this account can signal it; one it may not signal is 'unreachable', never counted as fine (#3390). */
+const pidAlive = (pid) => older.pidState(pid) === 'running';
+
+/** The plugin release a connection runs, kept beside its process number so a newer copy knows whether to replace it. */
+const ownRelease = (plugin = path.resolve(__dirname, '..')) => versionOf(path.join(plugin, '.claude-plugin', 'plugin.json'));
+function readRelease(env, repoId) {
+  try { return fs.readFileSync(file(env, `${repoId}.release`), 'utf8').trim() || undefined; } catch { return undefined; }
+}
 
 function readPid(env, repoId) {
   try { return Number(fs.readFileSync(file(env, `${repoId}.pid`), 'utf8').trim()) || undefined; } catch { return undefined; }
@@ -182,7 +189,16 @@ function open({ env, entry, root, out, launch, Socket }) {
   // A Node without its own WebSocket (older than 22) has no way to listen: the timed drive starts the round.
   if (typeof Socket !== 'function') return 'none';
   const pid = readPid(env, entry.repoId);
-  if (pid && pidAlive(pid)) return 'running';
+  if (pid && pid === process.pid) return 'running';
+  if (pid && older.pidState(pid) !== 'gone') {
+    // One already runs. A copy of this release or a newer one keeps the connection; an older one (or one that never
+    // wrote its release down) is ended where this account may, and the newer copy starts either way: the service gives
+    // the connection to the newest release, so one that cannot be ended no longer keeps this one out (#3390).
+    const mine = ownRelease();
+    const recorded = readRelease(env, entry.repoId);
+    if (!mine || !older.newer(mine, recorded)) return 'running';
+    if (older.endOlder(pid) === 'stuck') older.remember({ kind: 'connection', pid, release: recorded, repoId: entry.repoId }, env);
+  }
   launch({ env, repoId: entry.repoId, root });
   return 'started';
 }
@@ -222,9 +238,12 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   if (!entry || typeof Socket !== 'function') return Promise.resolve('none');
   ensureDir(env);
   fs.writeFileSync(file(env, `${repoId}.pid`), String(process.pid));
+  const release = ownRelease(plugin);
+  try { if (release) fs.writeFileSync(file(env, `${repoId}.release`), release); } catch { /* the next start reads it as older */ }
   touchAlive(env, now());
   const url = `${base(env)}/v1/repos/${repoId}/wake`;
-  const headers = { authorization: `Bearer ${entry.token}` };
+  // Which release this connection runs, so the service gives the connection to the newest release from this computer.
+  const headers = { authorization: `Bearer ${entry.token}`, ...(release ? { 'x-sipnship-release': release } : {}) };
   let ws = null;
   let open = false;
   let tries = 0;
@@ -330,15 +349,19 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   const refused = readRefused(env, entry.repoId);
   if (refused && refused.connectedAt === entry.connectedAt) { out.write(`${NOT_CONNECTED}\n`); return 0; }
   const pid = readPid(env, entry.repoId);
+  const state = pid ? older.pidState(pid) : 'gone';
   const holds = listenerAlive(env) && !!listenerState(env).roots[String(entry.repoId)];
   const lines = readLog(env, 200).filter((l) => l.includes(`[${entry.repoId}]`)).slice(-8);
   const said = lines.length ? `Last things it did:\n${lines.map((l) => `  ${l}`).join('\n')}\n` : 'It has not done anything yet.\n';
-  out.write(pid && pidAlive(pid)
+  out.write(state === 'running'
     ? `This machine is listening for ${entry.fullName}: a press on the dashboard starts your drive here.\n`
     : holds
       ? `This machine is connecting for ${entry.fullName}: a press on the dashboard starts your drive here within a minute.\n`
       : `This machine is not listening for ${entry.fullName} now. Turn the listener on here (npx sipnship listen on) and a press starts your drive here, with no session open; until then a press waits for your drive's next look.\n`);
   out.write(said);
+  // A process this account may not signal is said as that, with the one step that ends it, never as running (#3390).
+  if (state === 'unreachable') out.write(`The connection recorded for this project (process ${pid}) is running at a level this account cannot read or end. ${older.stepToEnd(pid)}\n`);
+  for (const x of older.stuck(env)) if (x.kind === 'connection' && x.repoId === entry.repoId) out.write(`${older.words(x)}\n`);
   return 0;
 }
 
