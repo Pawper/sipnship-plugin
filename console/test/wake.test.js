@@ -89,7 +89,8 @@ test('an approved round starts one headless look of the drive, with this machine
   const root = home();
   const r = await runTick({ root, plugin: '/plugin', run });
   assert.deepStrictEqual(calls.map((c) => c[0]), ['sh', 'claude', 'sh']);
-  assert.deepStrictEqual(calls[1][1], ['-p', PROMPT]);
+  assert.deepStrictEqual(calls[1][1].slice(0, 3), ['-p', PROMPT, '--allowedTools']);
+  assert.ok(calls[1][1].some((a) => a.replace(/"/g, '') === 'Bash(sh /plugin/scripts/:*)'), 'the look may run the plugin scripts whatever the project allows (#3426)');
   assert.strictEqual(calls[1][2], root);
   assert.strictEqual(r.model, true);
 });

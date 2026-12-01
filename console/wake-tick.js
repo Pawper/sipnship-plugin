@@ -18,6 +18,24 @@ const TICK_MAX_MS = 100 * 60000;
 const LOCK_STALE_MS = TICK_MAX_MS + 10 * 60000;
 const PROMPT = '/sipnship:project-drive';
 
+/**
+ * What the headless look may run without a person to answer a prompt (#3426). A look is a print-mode session: any
+ * command not already allowed is refused, and a project whose own settings allow only its own scripts refused the
+ * plugin's, so the look ended at its first step and started nothing. The plugin's scripts, the project's, and the
+ * gh, git and node calls they make are named here, so the look no longer depends on what the project allowed.
+ * On Windows the shell reads the arguments, so each is quoted.
+ */
+function lookAllowedTools(plugin, platform) {
+  const roots = new Set([String(plugin || '').split('\\').join('/'), String(plugin || '')]);
+  const rules = ['Bash(gh:*)', 'Bash(git:*)', 'Bash(sh scripts/:*)', 'Bash(node scripts/:*)'];
+  for (const r of roots) {
+    if (!r) continue;
+    rules.push(`Bash(sh ${r}/scripts/:*)`, `Bash(node ${r}/:*)`, `Bash(sh ${r}/hooks/scripts/:*)`);
+  }
+  const list = [...new Set(rules)];
+  return ['--allowedTools', ...(platform === 'win32' ? list.map((x) => `"${x}"`) : list)];
+}
+
 /** Runs a command without holding up the connection: the heartbeat goes on while a look runs. */
 const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withErrors = false } = {}) => new Promise((resolve) => {
   let out = '';
@@ -193,7 +211,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // The look's own gh goes first on its path, so each call the headless drive makes is counted as it is made, under
   // the look's name (#3364); with no gh to wrap, it is measured around as before.
   const counting = await countingEnv({ root, plugin, run, env, kind, platform });
-  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', withErrors: true, env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
+  const r = await run('claude', ['-p', PROMPT, ...lookAllowedTools(plugin, platform)], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', withErrors: true, env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
   keepAnswer(root, kind, r.status, r.stdout);
   const why = plainWhy(r.stdout);
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
@@ -319,4 +337,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { lookAllowedTools, keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
