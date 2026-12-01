@@ -9697,6 +9697,20 @@ eq "an agent started on something that waits says so on the issue in one line" "
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
 eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
 eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue; held_draft_hold' "$root/scripts/drive/plan.sh")"
+# #3389: a build's own "Design: #N" line, read straight (not something that refers to the build or names it loosely), is followed to the design issue's own state: its held pull request, or its own waiting-on-owner label when it has no pull request open yet.
+eq "a build's own Design line names its issue" "311" "$(design_issue_number "Design: #311")"
+eq "the field is read among other lines in the body" "311" "$(design_issue_number "$(printf 'Build the tier rows.\nDesign: #311\nSpec: specs/042-tiers\n')")"
+eq "a mention of redesign is never read as the field" "" "$(design_issue_number "Redesign: #311")"
+eq "prose that just mentions the design is not the field" "" "$(design_issue_number "See the design discussion in #311.")"
+di_list="$(printf '350\037design-queue\037\037queue:hold\037\0373312\037\n')"
+eq "a build's Design line followed to a held pull request that closes the design" "Its design is waiting for your read (#350); no agent is started on it" "$(design_issue_hold "" "$di_list" "Design: #3312")"
+eq "a design issue with no held pull request and no waiting label holds nothing" "" "$(design_issue_hold "$(printf 'issue\t3312\tQueue redesign\tstate:ready\tx\tbody\n')" "" "Design: #3312")"
+di_facts=$(printf 'issue\t3312\tQueue redesign\tstate:waiting-on-owner\tx\tbody\n')
+eq "a design issue itself waiting on the owner holds the build, with no pull request to read yet" "Its design (#3312) waits on your answer; no agent is started on it" "$(design_issue_hold "$di_facts" "" "Design: #3312")"
+eq "no Design line, nothing to follow" "" "$(design_issue_hold "$di_facts" "$di_list" "Build the tier rows.")"
+eq "the plan holds a build whose Design line names a design held for the read, in the fixed words" "hold${hr_t}4500${hr_t}Queue rows${hr_t}Its design is waiting for your read (#350); no agent is started on it" "$( ( num=4500; title="Queue rows"; issue_text="Design: #3312"; pr_list=$di_list; facts=""; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "the plan holds a build whose Design line names a design waiting on the owner, in the fixed words" "hold${hr_t}4600${hr_t}Tier work${hr_t}Its design (#3312) waits on your answer; no agent is started on it" "$( ( num=4600; title="Tier work"; issue_text="Design: #3312"; pr_list=""; facts=$di_facts; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "a build not naming a Design line is never held by this path alone" "" "$( ( num=5; title="x"; issue_text="Build the tier rows."; pr_list=""; facts=$di_facts; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
 eq "the held pull requests are named by number" "201" "$(held_pull_numbers "$hr_pulls")"
 eq "without_issues drops the named numbers" "32" "$(without_issues "$(printf '31\n32\n')" "31")"
 hr_guess=$(printf '41\tWater the roof beds on a timer\tsrc/water/timer.ts\n')

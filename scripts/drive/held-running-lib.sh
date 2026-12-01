@@ -110,8 +110,52 @@ design_held_pr() {
   done
 }
 
-# design_held_hold: for the issue the plan loop is on (num, title, issue_text, pr_list, reasons): adds a hold line and returns 0 when a pull request carrying its design is open and held for the builder's read, whatever the state of the design's decisions (#3230). It runs before held_draft_hold, so a part-left issue gets these words too. The design landing frees the build with no one touching it: its pull request is no longer open, so it is no longer in the list.
+# design_issue_number TEXT: the design issue a build names in its own literal
+# "Design: #N" line (a field a design-first flow fills at the top of a
+# build's body, read line by line so a line that merely starts with the word
+# "Redesign:" is never read as this field): the number after it, or nothing
+# when TEXT has no such line (#3389).
+design_issue_number() {
+  printf '%s\n' "$1" | tr -d '\r' | grep -im1 -E '^[ \t]*Design: *#[0-9]+' | grep -oE '[0-9]+' | head -1
+}
+
+# design_issue_hold FACTS PR_LIST TEXT: the whole reason (no caller
+# formatting needed) a build is held when its own "Design: #N" line
+# (design_issue_number) names a design issue whose pull request is open and
+# held for the owner's read (its Closes line names the design: a Refs or
+# Part of line holds nothing, the same rule #2269 reads elsewhere), or that
+# has no pull request open yet but is itself labeled state:waiting-on-owner:
+# the design is not settled either way, so the build is held too, in plain
+# words (#3389). Nothing when the build names no design or that design is
+# free. design_held_pr, above, finds a design named more loosely, or one
+# whose own pull request already refs the build; this follows the one
+# explicit field straight to the design issue's own state, which a build
+# naming its design before the design has anything open needs, since
+# nothing yet refs the build for design_held_pr to find.
+design_issue_hold() {
+  di_n=$(design_issue_number "${3:-}"); [ -n "$di_n" ] || return 1
+  di_us=$(printf '\037')
+  di_row=$(printf '%s\n' "$2" | tr -d '\r' | awk -F"$di_us" -v d="$di_n" '
+    { m = split($6, a, ","); for (i = 1; i <= m; i++) if (a[i] == d) { print $1 "\t" $4 "\t" $5; exit } }')
+  if [ -n "$di_row" ]; then
+    di_pr=$(printf '%s\n' "$di_row" | cut -f1); di_labels=$(printf '%s\n' "$di_row" | cut -f2); di_hold=$(printf '%s\n' "$di_row" | cut -f3)
+    if [ "$(held_by "$di_labels" "$di_hold")" = yes ]; then
+      printf 'Its design is waiting for your read (#%s); no agent is started on it\n' "$di_pr"; return 0
+    fi
+  fi
+  if printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' -v d="$di_n" '$1 == "issue" && $2 == d { if ("," $4 "," ~ /,(state: ?)?waiting-on-owner,/) f = 1 } END { exit !f }'; then
+    printf 'Its design (#%s) waits on your answer; no agent is started on it\n' "$di_n"; return 0
+  fi
+  return 1
+}
+
+# design_held_hold: for the issue the plan loop is on (num, title, issue_text, pr_list, reasons, and facts): adds a hold line and returns 0 when a pull request carrying its design is open and held for the builder's read, whatever the state of the design's decisions (#3230), or when its own "Design: #N" line names a design issue held or waiting on the owner (design_issue_hold, #3389). It runs before held_draft_hold, so a part-left issue gets these words too. The design landing frees the build with no one touching it: its pull request is no longer open, so it is no longer in the list.
 design_held_hold() {
-  dd_pr=$(design_held_pr "$pr_list" "$num" "${issue_text:-}"); [ -n "$dd_pr" ] || return 1
-  reasons=$(printf '%s\nhold\t%s\t%s\tIts design is waiting for your read (#%s); no agent is started on it\n' "$reasons" "$num" "$title" "$dd_pr" | sed '/^$/d')
+  dd_pr=$(design_held_pr "$pr_list" "$num" "${issue_text:-}")
+  if [ -n "$dd_pr" ]; then
+    reasons=$(printf '%s\nhold\t%s\t%s\tIts design is waiting for your read (#%s); no agent is started on it\n' "$reasons" "$num" "$title" "$dd_pr" | sed '/^$/d')
+    return 0
+  fi
+  dd_why=$(design_issue_hold "${facts:-}" "$pr_list" "${issue_text:-}"); [ -n "$dd_why" ] || return 1
+  reasons=$(printf '%s\nhold\t%s\t%s\t%s\n' "$reasons" "$num" "$title" "$dd_why" | sed '/^$/d')
 }
