@@ -251,7 +251,7 @@ sent_back_issues() {
     [ "$sb_n" -lt "${PLAN_SENT_BACK_READS:-20}" ] || break
     sb_n=$((sb_n + 1))
     sb_c=$(gh api "repos/{owner}/{repo}/issues/$sb_num/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\n")' 2>/dev/null)
-    [ "$(answer_leads "$sb_c")" = yes ] && printf '%s ' "$sb_num"
+    if [ "$(answer_leads "$sb_c")" = yes ]; then printf '%s ' "$sb_num"; fi
   done
   return 0
 }
