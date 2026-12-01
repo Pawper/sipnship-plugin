@@ -126,6 +126,8 @@ printf '%s\n' "$fix" | grep -E '^(fix-refused|refused-ask|fix-conflict) '  # a c
 [ -n "$fix" ] && req="$fix
 $req"
 d=$(wake_decision "$out" "$req")
+# The issues of the goals this look may start, left for started-check.sh to ask about once the look ends (#3404): a look says "started" only for what is still working.
+printf '%s\n' "$out" | tr -d '\r' | sed 's/^[0-9]*\. //' | awk -F'\t' '$1 ~ /^dispatch [0-9]/ { print substr($1, 10) }' | tr ' ' '\n' > .scratch/drive/started-goals.txt 2>/dev/null || true
 kind=$(printf '%s' "$d" | cut -f1)
 why=$(printf '%s' "$d" | cut -f2)
 if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why"; fi

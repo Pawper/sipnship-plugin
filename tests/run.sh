@@ -8719,6 +8719,19 @@ section 'a press wakes the drive on the builder machine'
 . "$root/tests/node-cases-lib.sh"
 node_cases "a wake runs one look, a second waits behind it, nothing approved spends no model, a handled wake and another repository's are no-ops, a refused token is said once, and the connection moves itself to a newer release at its own quiet moment" "$root/console/test/wake.test.js" 'one message|one look|no model|headless|already handled|runner wake|lock|hears a wake|refused token|once per repository|growing|verdict|listener|neither a listener|status says|cannot move'
 node_cases "an older copy of the listener or the connection never keeps the newer one out: the newer ends it where it may, names it where it may not, says which release it runs, and starts through its own task when elevated (#3390)" "$root/console/test/older-copy.test.js" 'older copy'
+node_cases "a look says started only for the goals still working when it ends, and a press that started nothing is not counted as taken (#3404)" "$root/console/test/wake.test.js" 'still working|ended with it|names the ones|keeps the check|started nothing'
+sc_dir=$(mktemp -d "${TMPDIR:-/tmp}/sc-XXXXXX"); mkdir -p "$sc_dir/p"
+printf '3404\n3396\n' > "$sc_dir/goals.txt"
+printf '#!/bin/sh\ncase "$1" in 3404) echo "taken: a live claim is held";; *) echo free;; esac\n' > "$sc_dir/claim.sh"
+sc_git="$sc_dir/p"; git init -q "$sc_git" 2>/dev/null; git -C "$sc_git" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x 2>/dev/null
+git -C "$sc_git" worktree add -q "$sc_dir/wt" -b issue-3404-x 2>/dev/null
+sc_out=$(cd "$sc_git" && STARTED_GOALS="$sc_dir/goals.txt" STARTED_CLAIM="$sc_dir/claim.sh" sh "$root/scripts/drive/started-check.sh")
+eq "an issue with a claim and a worktree is live, one with neither is named" "live 3404|not live 3396: no claim is held on it|started-check: 1 of 2" "$(printf '%s' "$sc_out" | tr '\n' '|' | sed 's/|$//')"
+eq "no goals left, nothing is said" "" "$(cd "$sc_git" && STARTED_GOALS="$sc_dir/none.txt" sh "$root/scripts/drive/started-check.sh")"
+qc_dir=$(mktemp -d "${TMPDIR:-/tmp}/qc-XXXXXX"); mkdir -p "$qc_dir/bin"
+printf '#!/bin/sh\necho real "$@"\n' > "$qc_dir/bin/gh"; chmod +x "$qc_dir/bin/gh"
+qc_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/q'; gh api repos/x/y/pulls; gh api rate_limit; gh pr list; gh --version")
+eq "the queue's gh counts each call that reaches GitHub as the queue's, and passes every call on (#3396)" "2 4" "$(grep -c "^C.*queue$" "$qc_dir/log") $(printf '%s\n' "$qc_out" | grep -c '^real')"
 pw_hooks="$root/hooks/hooks.json"
 eq "the connection is started at a session's start and kept at each turn's end" "2" "$(grep -c 'wake-start.sh' "$pw_hooks")"
 pw_home=$(mktemp -d)

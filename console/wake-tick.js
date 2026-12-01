@@ -107,6 +107,25 @@ async function countingEnv({ plugin, env, kind, platform }) {
 }
 
 /**
+ * What a look says it did, from what is still working when it ends (#3404). `why` is the check's own count of
+ * approved goals ("2 goals"); `checkText` is started-check.sh's answer: a "live N" or "not live N: why" line for
+ * each goal, then "started-check: LIVE of TOTAL". "started" is said only for a goal with a claim and a worktree;
+ * with no such answer (requests only, or a check that could not run) the check's own words stand.
+ * Returns { outcome, unstarted }; unstarted means nothing the look began is working, so it is never counted as taken.
+ */
+function startedOutcome(why, checkText) {
+  const lines = String(checkText || '').split(/\r?\n/);
+  const m = lines.map((l) => /^started-check: (\d+) of (\d+)$/.exec(l)).filter(Boolean).pop();
+  if (!m) return { outcome: `started: ${why}`, unstarted: false };
+  const live = Number(m[1]);
+  const total = Number(m[2]);
+  const notes = lines.filter((l) => l.startsWith('not live ')).map((l) => l.replace(/^not live /, '#'));
+  if (live === 0) return { outcome: `nothing was started: the look ended with none of its ${total} ${total === 1 ? 'goal' : 'goals'} still working (${notes.join('; ')}); the timed drive takes it next`, unstarted: true };
+  if (live < total) return { outcome: `started: ${live} of ${total} goals; not working when the look ended: ${notes.join('; ')}`, unstarted: false };
+  return { outcome: `started: ${why}`, unstarted: false };
+}
+
+/**
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
@@ -130,6 +149,8 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     if (g.verdict === 'skip') return { outcome: `nothing to start: ${g.why}`, model: false };
     quick = g.verdict === 'light';
   }
+  // The goals a past look left for started-check.sh are emptied first, so a look whose check does not run answers none (#3404).
+  try { fs.mkdirSync(path.join(root, '.scratch', 'drive'), { recursive: true }); fs.writeFileSync(path.join(root, '.scratch', 'drive', 'started-goals.txt'), ''); } catch { /* the check then reads nothing */ }
   // Look now asks the drive to look whether or not anything is approved, so the approval check is not asked.
   let v = { start: true, why: 'a look was asked for' };
   if (!look || quick) {
@@ -152,7 +173,16 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   if (r.status === -1 && !r.stdout) return { outcome: 'the coding agent could not be started in the project folder; the timed drive takes it next', model: false, failed: true, recorded: await passed('agent-not-started') };
-  return { outcome: r.status === 0 ? `started: ${v.why}` : 'the drive did not finish its look; the timed drive takes it next', model: true, counted: Object.keys(counting).length > 0 };
+  const counted = Object.keys(counting).length > 0;
+  if (r.status !== 0) return { outcome: 'the drive did not finish its look; the timed drive takes it next', model: true, counted };
+  // "Started" is said only for what is still working now that the look has ended (#3404): a claim and a worktree.
+  let said = { outcome: `started: ${v.why}`, unstarted: false };
+  if (/goals?$/.test(v.why)) {
+    const c = await run('sh', [path.join(plugin, 'scripts', 'drive', 'started-check.sh')], { cwd: root, timeoutMs: 2 * 60000, env }).catch(() => ({ status: -1, stdout: '' }));
+    said = startedOutcome(v.why, c && c.stdout);
+  }
+  if (said.unstarted) return { outcome: said.outcome, model: true, counted, failed: true, recorded: await passed('nothing-started') };
+  return { outcome: said.outcome, model: true, counted };
 }
 
 /**
@@ -264,4 +294,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };

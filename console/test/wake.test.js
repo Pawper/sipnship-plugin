@@ -88,7 +88,7 @@ test('an approved round starts one headless look of the drive, with this machine
   const run = async (cmd, args, o) => { calls.push([cmd, args, o.cwd]); return { status: 0, stdout: cmd === 'sh' ? 'start: 2 goals\n' : '' }; };
   const root = home();
   const r = await runTick({ root, plugin: '/plugin', run });
-  assert.deepStrictEqual(calls.map((c) => c[0]), ['sh', 'claude']);
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['sh', 'claude', 'sh']);
   assert.deepStrictEqual(calls[1][1], ['-p', PROMPT]);
   assert.strictEqual(calls[1][2], root);
   assert.strictEqual(r.model, true);
@@ -400,4 +400,44 @@ test('a wake leaves its lines in the log, and status prints them with no token',
   assert.ok(!o.text.includes(TOKEN));
   conn.stop();
   await conn;
+});
+
+// A look says "started" only for what is still working when it ends (#3404).
+const { startedOutcome } = require('../wake-tick');
+const goalsRun = (answer, calls = []) => async (cmd, args) => {
+  calls.push([cmd, args]);
+  if (cmd === 'sh' && String(args[0]).endsWith('started-check.sh')) return { status: 0, stdout: answer };
+  return { status: 0, stdout: cmd === 'sh' ? 'start: 2 goals\n' : '' };
+};
+
+test('a look whose goals are all still working says started', async () => {
+  const r = await runTick({ root: home(), plugin: '/plugin', run: goalsRun('live 3404\nlive 3396\nstarted-check: 2 of 2\n') });
+  assert.strictEqual(r.outcome, 'started: 2 goals');
+  assert.notStrictEqual(r.failed, true);
+});
+
+test('a look whose goals ended with it says nothing was started, and is not counted as taken', async () => {
+  const calls = [];
+  const r = await runTick({ root: home(), plugin: '/plugin', run: goalsRun('not live 3404: no worktree for it\nnot live 3396: no claim is held on it\nstarted-check: 0 of 2\n', calls) });
+  assert.match(r.outcome, /^nothing was started: the look ended with none of its 2 goals still working/);
+  assert.match(r.outcome, /#3404: no worktree for it/);
+  assert.strictEqual(r.failed, true);
+  assert.ok(calls.some((c) => String(c[1][0]).endsWith('wake-passed.sh') && c[1][1] === 'nothing-started'));
+});
+
+test('a look with some goals working names the ones that are not', () => {
+  const o = startedOutcome('2 goals', 'live 3404\nnot live 3396: no worktree for it\nstarted-check: 1 of 2\n');
+  assert.strictEqual(o.unstarted, false);
+  assert.match(o.outcome, /^started: 1 of 2 goals; not working when the look ended: #3396: no worktree for it/);
+});
+
+test('a look with no check answer keeps the check\'s own words', () => {
+  assert.deepStrictEqual(startedOutcome('1 request', ''), { outcome: 'started: 1 request', unstarted: false });
+});
+
+test('the ticker reports a look that started nothing as not taken, never as ended well', async () => {
+  const facts = [];
+  const t = ticker({ tick: async () => ({ outcome: 'nothing was started', failed: true }), report: (f) => facts.push(Object.keys(f)[0]) });
+  await t.wake();
+  assert.deepStrictEqual(facts, ['taken', 'failed']);
 });

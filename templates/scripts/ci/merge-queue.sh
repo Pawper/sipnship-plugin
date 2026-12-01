@@ -64,7 +64,7 @@ fi
 . "$here/numbering-lib.sh"
 # One library a step, in this order; each holds functions only. Read from the
 # queue's own folder, which is beside this script wherever it runs from.
-. "$here/queue/state.sh"; . "$here/queue/lock.sh"
+. "$here/queue/state.sh"; . "$here/queue/lock.sh"; . "$here/queue/gh-count.sh"; queue_count_gh_begin "$here/queue"
 . "$here/queue/requests.sh"
 . "$here/queue/rush.sh"
 . "$here/queue/runs.sh"; . "$here/queue/quiet-main.sh"
