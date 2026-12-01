@@ -162,3 +162,4 @@ shell-5 a look never waits behind an agent's work, and two looks never start the
 shell-5 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
 queue a run that never started is not a run in flight (#2772)
 shell-1 the sync knows what applies, and keeps an edited file with its whole family
+shell-5 the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)

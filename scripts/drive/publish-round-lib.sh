@@ -44,3 +44,17 @@ same_proposed_comment() {
     printf '%s' "$sp_last" | cut -f1
   fi
 }
+
+# round_already_posted ROWS JSON
+# Succeeds when the latest round on the drive's issue (ROWS, each comment's id, a tab, its body on one line) says
+# exactly JSON, with the same counts: a round is posted once, so a second session publishing it, or this one run
+# again, adds nothing under any name (#3320).
+round_already_posted() {
+  [ -n "$1" ] || return 1
+  printf '%s\n' "$1" | grep -F 'sipnship-proposal {"status":' | tail -n 1 | grep -qF "sipnship-proposal $2 -->"
+}
+
+# round_units_of COMMENT
+# The "issues":[...] lists of a round comment's units, in order: what tells a started round published again (an update)
+# from one started a second time (#1896).
+round_units_of() { printf '%s' "$1" | sed 's/.*sipnship-proposal //; s/ -->.*//' | sed 's/.*"units":\[//; s/\],"held":.*//; s/\]}$//' | grep -o '"issues":\[[0-9,]*\]' | tr '\n' ' '; }

@@ -16,12 +16,17 @@
 # own link (the service path), and returns 1 when neither path took the line.
 log_post() {
   lp_kind=$1; lp_issue=$2; lp_file=$3
-  if lp_via_service "$lp_kind" "$lp_file"; then
+  # After a fallback the next note says so in one line (app-post-lib.sh, #3320); a caller that has not loaded it posts as it always did.
+  lp_post=$lp_file; ! command -v app_note_file >/dev/null 2>&1 || lp_post=$(app_note_file "$lp_file")
+  if lp_via_service "$lp_kind" "$lp_post"; then
+    ! command -v app_note_done >/dev/null 2>&1 || app_note_done "$lp_post" yes
     echo "https://github.com/$(lp_repo)/issues/$lp_via_issue"
     return 0
   fi
   [ -z "$lp_service_say" ] || echo "$lp_service_say" >&2
-  gh api -X POST "repos/{owner}/{repo}/issues/$lp_issue/comments" -F "body=@$lp_file" --jq .html_url
+  gh api -X POST "repos/{owner}/{repo}/issues/$lp_issue/comments" -F "body=@$lp_post" --jq .html_url; lp_rc=$?
+  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$lp_service_say" ]; then app_note_done "$lp_post" no; else app_note_done "$lp_post" none; fi; fi
+  return $lp_rc
 }
 
 # lp_repo: this checkout's owner/name, from its origin remote.

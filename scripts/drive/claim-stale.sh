@@ -25,6 +25,7 @@
 here=$(dirname "$0")
 . "$here/claim-lib.sh"
 . "$here/agent-side-lib.sh"
+. "$here/app-post-lib.sh"  # the notes it leaves are posted by the app (#3320)
 apply=no; [ "${1:-}" = --apply ] && apply=yes
 command -v gh >/dev/null 2>&1 || { echo "claim-stale: gh is not available; nothing to check."; exit 0; }
 ttl=${CLAIM_TTL:-14400}
@@ -170,8 +171,8 @@ $r"; fi
 $(agentside_rescue_note "$n" "$rb" "$rc" "$rf")"
     fi
     [ "$own" = yes ] && [ "$kind" = ready ] && [ -z "$rescued" ] && own_left="$own_left #$n"
-    gh api -X POST "repos/{owner}/{repo}/issues/$n/comments" -f "body=Claim released: $rawwin
-${words}${note}" >/dev/null 2>&1
+    app_post_note_text "$n" "Claim released: $rawwin
+${words}${note}" "the drive"
     echo "claim-stale: released the claim on #$n (claim $rawwin, its run ended); $what."
     continue
   fi
@@ -194,8 +195,8 @@ $(agentside_rescue_note "$n" "$rb" "$rc" "$rf")"
     freed_said=" Nothing was built and nothing is on it; it is back to Ready, and the next round can pick it up."
   fi
   [ "$idle_run" != yes ] || released_words="This claim named no run, and for more than ${CLAIM_IDLE_MINUTES:-90} minutes no agent, branch, pull request or note has followed it, so nobody is on the issue; the claim is released and it is back to Ready (#2847)."
-  gh api -X POST "repos/{owner}/{repo}/issues/$n/comments" -f "body=Claim released: $rawwin
-${released_words}${rescue_said}" >/dev/null 2>&1
+  app_post_note_text "$n" "Claim released: $rawwin
+${released_words}${rescue_said}" "the drive"
   have=$(gh api "repos/{owner}/{repo}/issues/$n/labels" --jq '.[].name' 2>/dev/null)
   form="state:ready"
   printf '%s\n' "$have" | grep -q '^state: ' && form="state: ready"
@@ -206,9 +207,9 @@ ${released_words}${rescue_said}" >/dev/null 2>&1
   if gh api -X POST "repos/{owner}/{repo}/issues/$n/labels" -f "labels[]=$form" >/dev/null 2>&1; then
     if [ "$own" = yes ] && [ -z "$rescued" ]; then
       own_freed="$own_freed #$n"
-      gh api -X POST "repos/{owner}/{repo}/issues/$n/comments" -f "body=Freed: the drive tick that claimed this issue ended before any work was pushed, so nothing was built.${freed_said}" >/dev/null 2>&1
+      app_post_note_text "$n" "Freed: the drive tick that claimed this issue ended before any work was pushed, so nothing was built.${freed_said}" "the drive"
     else
-      gh api -X POST "repos/{owner}/{repo}/issues/$n/comments" -f "body=Freed: the wake that claimed this issue ended with its agent still working, and that run has since finished.${freed_said}" >/dev/null 2>&1
+      app_post_note_text "$n" "Freed: the wake that claimed this issue ended with its agent still working, and that run has since finished.${freed_said}" "the drive"
     fi
     if [ -n "$rescued" ]; then
       echo "claim-stale: freed issue #$n (claim $rawwin, its run ended); rescued $rc commit(s), $rf file(s), to $rb; set back to Ready."

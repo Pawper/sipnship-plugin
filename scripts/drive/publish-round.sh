@@ -240,9 +240,8 @@ fi
 # pr: added, a hold's words changed). It goes through and touches no issue's State.
 update=no
 if [ "$status" = started ] && [ -n "$rows" ]; then
-  unitsof() { printf '%s' "$1" | sed 's/.*sipnship-proposal //; s/ -->.*//' | sed 's/.*"units":\[//; s/\],"held":.*//; s/\]}$//' | grep -o '"issues":\[[0-9,]*\]' | tr '\n' ' '; }
   lastrun=$(printf '%s\n' "$rows" | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1)
-  if [ -n "$lastrun" ] && [ "$(unitsof "$lastrun")" = "$(unitsof "<!-- sipnship-proposal $json -->")" ]; then update=yes; fi
+  if [ -n "$lastrun" ] && [ "$(round_units_of "$lastrun")" = "$(round_units_of "<!-- sipnship-proposal $json -->")" ]; then update=yes; fi
 fi
 
 # Another session may have started this unit already (#1844): a started round whose every open issue is
@@ -280,7 +279,8 @@ if [ -n "$same" ]; then
   exit 0
 fi
 
-. "$here/log-post-lib.sh"
+if round_already_posted "$rows" "$json"; then rm -f "$body_file"; echo "This round is already on #$issue exactly as it stands; nothing was posted again."; exit 0; fi
+. "$here/app-post-lib.sh"; . "$here/log-post-lib.sh"
 if ! log_post drive "$issue" "$body_file" >/dev/null 2>"$body_file.err"; then
   echo "The round was not published: GitHub refused the comment on #$issue ($(tail -n 1 "$body_file.err"))." >&2
   rm -f "$body_file" "$body_file.err"

@@ -23,6 +23,7 @@ why=$(comment_refusal "$file")
 [ -z "$why" ] || { echo "$why" >&2; exit 1; }
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || { echo "gh is not available or not signed in" >&2; exit 1; }
 kind=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '[.labels[].name] | map(select(. == "drive" or . == "audit" or . == "queue")) | .[0] // ""' 2>/dev/null | tr -d '\r')
+. "$here/app-post-lib.sh"  # a fallback to the builder's own sign-in is said on the next note (#3320)
 if [ -n "$kind" ]; then
   . "$here/log-post-lib.sh"
   log_post "$kind" "$issue" "$file"

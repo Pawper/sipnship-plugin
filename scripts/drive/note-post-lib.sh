@@ -16,12 +16,17 @@
 # service path), and returns 1 when neither path took the note.
 note_post() {
   np_issue=$1; np_file=$2
-  if np_via_service "$np_issue" "$np_file"; then
+  # After a fallback the next note says so in one line (app-post-lib.sh, #3320); a caller that has not loaded it posts as it always did.
+  np_post=$np_file; ! command -v app_note_file >/dev/null 2>&1 || np_post=$(app_note_file "$np_file")
+  if np_via_service "$np_issue" "$np_post"; then
+    ! command -v app_note_done >/dev/null 2>&1 || app_note_done "$np_post" yes
     echo "https://github.com/$(np_repo)/issues/$np_issue"
     return 0
   fi
   [ -z "$np_service_say" ] || echo "$np_service_say" >&2
-  gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -F "body=@$np_file" --jq .html_url
+  gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -F "body=@$np_post" --jq .html_url; np_rc=$?
+  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_post" no; else app_note_done "$np_post" none; fi; fi
+  return $np_rc
 }
 
 # np_repo: this checkout's owner/name, from its origin remote.

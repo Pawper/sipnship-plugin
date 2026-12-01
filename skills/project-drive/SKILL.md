@@ -312,7 +312,12 @@ once yourself. The new scripts apply from the next start; this tick finishes on 
 Every comment the drive writes from a file goes through `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/comment.sh" ISSUE
 FILE`, never a hand-written `gh` call: `gh api -f body=@file` posts the file's name, so the script posts with `-F`
 and refuses a missing or empty file and a body that is only a path. The readers of the drive issue skip a
-comment whose whole text is a bare `@path`, so one slip is never read as an answer.
+comment whose whole text is a bare `@path`, so one slip is never read as an answer. `comment.sh` is also how the
+note is posted by the app: it hands the note to the service, and the builder's own sign-in posts one only where the
+service cannot take it, and the next note then says so in one line. A `gh issue comment` or a hand-written
+`gh api ... comments` call posts under the builder's name, so the drive never uses one for a note of its own: the
+proposed round, the round started and the report below all go through `comment.sh` or `publish-round.sh`, and a
+round already on the issue exactly as it stands is never posted again.
 
 If the proposal is the same as the one already posted and unanswered, do not post it again; end the round in
 one line. If the proposal's only lines are `defer` and `stop`, end in one line.

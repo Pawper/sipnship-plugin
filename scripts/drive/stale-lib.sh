@@ -160,7 +160,9 @@ stale_apply() {
       elif command -v held_reason_category >/dev/null 2>&1; then
         sa_cat=$(printf '%s\n' "$sa_cmts" | held_reason_category)
       fi
-      gh api -X POST "repos/{owner}/{repo}/issues/$sa_num/comments" -f body="$(stale_ask "$sa_pr" "$(printf '%s' "$sa_pull" | cut -f1)" "$(printf '%s' "$sa_pull" | cut -f2)" "$sa_cat")" >/dev/null 2>&1 \
+      sa_dir="${here:-}"; [ -f "$sa_dir/app-post-lib.sh" ] || sa_dir=$(dirname "${BASH_SOURCE:-$0}")
+      . "$sa_dir/app-post-lib.sh"  # the app posts the question, not the builder's sign-in (#3320)
+      app_post_note_text "$sa_num" "$(stale_ask "$sa_pr" "$(printf '%s' "$sa_pull" | cut -f1)" "$(printf '%s' "$sa_pull" | cut -f2)" "$sa_cat")" "the drive" \
         || { echo "stale: could not post the question on #$sa_num; it is left In progress."; continue; }
     fi
     stale_labels_json "$sa_labels" "$sa_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$sa_num/labels" --input - >/dev/null 2>&1 \

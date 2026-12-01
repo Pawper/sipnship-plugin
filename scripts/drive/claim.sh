@@ -15,6 +15,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/claim-lib.sh"
 . "$here/stale-lib.sh"
+. "$here/app-post-lib.sh"  # the notes it leaves, other than the claim itself, are posted by the app (#3320)
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN): every starter calls this first, the agent
 # itself included, so this one line gives an identity of its own to both
@@ -97,7 +98,7 @@ Another starter claimed this issue first." >/dev/null 2>&1
       rel_say=$(claim_release_hold "$rel_n" "$rel_pending" "$rel_why")
       if [ -n "$rel_say" ]; then echo "$rel_say"; exit 1; fi
       if [ "$rel_pending" = yes ] && [ -n "$rel_why" ]; then
-        gh api -X POST "repos/{owner}/{repo}/issues/$rel_n/comments" -f "body=The agent that opened this change is leaving before its checks ended, because: $rel_why" >/dev/null 2>&1
+        app_post_note_text "$rel_n" "The agent that opened this change is leaving before its checks ended, because: $rel_why" "the agent that opened it"
       fi
     fi
     # The State label is set here, by the script, not left for the agent to remember (#2441): closed stays
@@ -109,7 +110,7 @@ Another starter claimed this issue first." >/dev/null 2>&1
     if [ -n "$rel_slug" ]; then
       stale_labels_json "$(printf '%s' "$rel_info" | cut -f2 | tr ',' '\n')" "$rel_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$issue/labels" --input - >/dev/null 2>&1
     fi
-    gh api -X POST "repos/{owner}/{repo}/issues/$issue/comments" -f "body=Claim released: $3
-The agent is done with this issue." >/dev/null 2>&1 && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;
+    app_post_note_text "$issue" "Claim released: $3
+The agent is done with this issue." "the drive" && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;
   *) usage ;;
 esac

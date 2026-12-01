@@ -6822,6 +6822,23 @@ tb_us=$(printf '\037'); tb_cr=$(printf '\r')
 tb_row=$(printf 'issue\t7001\tThe watering alert redraws from a mock the owner picks\tstate:ready\t2026-11-29T23:32:24Z\tTouches: src/beds/watering-alert.ts src/beds/alerts.ts test/watering-alert.test.ts Seen Sunday at the dashboard, with two alerts showing at once.\tsrc/beds/watering-alert.ts,src/beds/alerts.ts,test/watering-alert.test.ts\tsrc/beds/watering-alert.ts src/beds/alerts.ts test/watering-alert.test.ts')
 tb_out=$(plan_listed=''; printf '%s\n' "$tb_row" | tr '\t' "$tb_us" | { IFS="$tb_us" read -r kind num title a b c d e; e=${e%"$tb_cr"}; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed"; })
 eq "a well-formed Touches first line, read through board-now.sh's own row shape and plan.sh's field split, is listed" "src/beds/alerts.ts,src/beds/watering-alert.ts,test/watering-alert.test.ts| 7001" "$tb_out"
+# A first line naming many paths is read as exactly those paths (#3321). Maya's rooftop-garden app: a change that lists
+# five files in two packages and a mocks folder, read through the board's row shape and the plan's own field split, is
+# placed by that list, a folder counts as that folder only, and the plan neither holds it for unknown files nor reads it
+# as spanning every area.
+mp_line='Touches: packages/web/src/bed-card.ts packages/web/src/bed-row.ts packages/core/src/beds-view.ts packages/core/src/beds-asked.ts packages/core/test/beds-view.test.ts design/mocks/dashboard/Beds/'
+mp_row=$(printf 'issue\t7002\tShow each bed'"'"'s last watering\tstate:ready\t2026-11-30T20:00:00Z\t%s Seen on the beds screen.\tdesign/mocks/dashboard/Beds/,packages/core/src/beds-asked.ts,packages/web/src/bed-card.ts,docs/beds.md,src/a,src/b,src/c,src/d,src/e,src/f,src/g,src/h\t%s\n' "$mp_line" "${mp_line#Touches: }")
+mp_out=$(plan_listed=''; printf '%s\n' "$mp_row" | tr '\t' "$tb_us" | { IFS="$tb_us" read -r kind num title a b c d e; e=${e%"$tb_cr"}; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed"; })
+eq "a first line naming five files in two packages and a mocks folder is listed as exactly those six paths" "design/mocks/dashboard/Beds/,packages/core/src/beds-asked.ts,packages/core/src/beds-view.ts,packages/core/test/beds-view.test.ts,packages/web/src/bed-card.ts,packages/web/src/bed-row.ts| 7002" "$mp_out"
+eq "a listed folder counts as that folder only: nothing under it is added" "design/mocks/dashboard/Beds/" "$(guess_files "$mp_line" "design/mocks/dashboard/Beds/	design/mocks/dashboard/Beds/extra.html" '' | tr ',' '\n' | grep '^design/')"
+. "$root/scripts/drive/area-plan-lib.sh"
+mp_areas=$(printf 'web packages/web/\ncore packages/core/\nmocks design/mocks/\nplugin plugin/\nci scripts/\n')
+mp_g=$(guess_files "$mp_line" '' '')
+mp_units=$(PLAN_LISTED=" 7002" plan_units "$(printf '7002\tShow each bed'"'"'s last watering\t%s\n' "$mp_g")" '')
+eq "a listed change spanning more areas than the plan reads as broad is placed, never held for unknown files" "0 1" "$(PLAN_LISTED=" 7002" PLAN_BROAD_AREAS=2 area_units "$mp_areas" "$mp_units" '' '' | grep -c '^hold') $(PLAN_LISTED=" 7002" PLAN_BROAD_AREAS=2 area_units "$mp_areas" "$mp_units" '' '' | grep -c '^unit')"
+eq "the same many-area change with no list is still held as unknown" "1" "$(PLAN_LISTED="" PLAN_BROAD_AREAS=2 area_units "$mp_areas" "$mp_units" '' '' | grep -c '^hold.*Its files are not known')"
+mp_run=$(PLAN_LISTED=" 7002" plan_units "$(printf '7002\tShow each bed'"'"'s last watering\t%s\n' "$mp_g")" "$(printf 'Water the roof beds\tpackages/web/src/water.ts\t7001\n')")
+eq "and a running change in one of its packages holds it only for a file they share, never for the package" "0" "$(printf '%s\n' "$mp_run" | grep -c '^hold')"
 
 
 section 'drive publishes its rounds'
@@ -6858,6 +6875,12 @@ eq "publishing finds the drive issue and posts the comment there" "1" "$(grep -c
 # newer accidental extra instead of the one the service itself keeps.
 eq "the drive issue lookup here reads oldest first too" "1" "$(grep -c 'issues?labels=drive&state=open&sort=created&direction=asc&per_page=1' "$root/scripts/drive/publish-round.sh")"
 eq "the posted comment is the round's marker" "1" "$(grep -c '<!-- sipnship-proposal {"status":"started"' "$pr_dir/comment")"
+# A round is posted once (#3320): a second session publishing the same round, with the same counts, adds nothing.
+cp "$pr_dir/comment" "$pr_dir/comments"
+cp "$pr_dir/log" "$pr_dir/log.first"; : > "$pr_dir/log"
+pr_same=$(pr_run "$pr_started"; echo "rc=$?")
+eq "the same round published again is not posted a second time, under any name" "0 11" "$(grep -c 'POST repos/{owner}/{repo}/issues/99/comments' "$pr_dir/log" | tr '\n' ' ')$(printf '%s\n' "$pr_same" | grep -c 'already on #99 exactly as it stands')$(printf '%s\n' "$pr_same" | grep -c 'rc=0')"
+: > "$pr_dir/comments"; cp "$pr_dir/log.first" "$pr_dir/log"
 eq "a started round sets each unit's issues In progress, replacing the old state" "api -X DELETE repos/{owner}/{repo}/issues/214/labels/state%3Aready
 api -X POST repos/{owner}/{repo}/issues/214/labels -f labels[]=state:in-progress
 api -X DELETE repos/{owner}/{repo}/issues/226/labels/state%3Aready
@@ -7210,7 +7233,7 @@ sa_dir=$(mktemp -d); mkdir -p "$sa_dir/bin"
 cat > "$sa_dir/bin/gh" <<'GH'
 #!/bin/sh
 case "$*" in
-  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log"; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;  # the app's note path hands the body as a file
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
   *"/comments"*) cat "$SA_DIR/comments" 2>/dev/null ;;
   *"pulls/1201"*) printf 'Frost alerts for the rooftop beds\thttps://github.com/maya/rooftop-garden/pull/1201\n' ;;
@@ -7229,7 +7252,7 @@ eq "an issue that already carries that ask is never asked twice" "0 stale: #1106
 cat > "$sa_dir/bin/gh" <<'GH'
 #!/bin/sh
 case "$*" in
-  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
   *"/comments"*) cat "$SA_DIR/comments2" 2>/dev/null ;;
   *"pulls/1202"*) printf 'A draft of the frost alert spec, to read before it ships\thttps://github.com/maya/rooftop-garden/pull/1202\n' ;;
@@ -7243,7 +7266,7 @@ eq "a design draft's own title names the category, with no stated reason needed"
 cat > "$sa_dir/bin/gh" <<'GH'
 #!/bin/sh
 case "$*" in
-  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ;;
+  *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
   *"/comments"*) cat "$SA_DIR/comments3" 2>/dev/null ;;
   *"pulls/1203"*) printf 'Renames a column on the shed list\thttps://github.com/maya/rooftop-garden/pull/1203\n' ;;
@@ -9771,7 +9794,7 @@ cat > "$cl_dir/bin/gh" <<'GHEOF'
 # $FAKE/issue-info as "STATE<TAB>LABELS,CSV"; a PUT to its labels is recorded whole in $FAKE/put-labels.
 [ "$1" = auth ] && exit 0
 shift; method=GET; body=; url=; jqexpr=
-while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; --jq) jqexpr=$2; shift ;; repos/*) url=$1 ;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; -F) case "$2" in body=@*) body=$(cat "${2#body=@}") ;; esac; shift ;; --jq) jqexpr=$2; shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) cat "$FAKE/comments" ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*)
@@ -10750,6 +10773,56 @@ eq "not connected: the note is posted as before, with the builder's sign-in, and
 eq "the service refuses: the note is not lost, it is posted as the builder, and one line says so" "https://github.com/maya/rooftop/issues/5#issuecomment-9|The service did not take the note, so it is posted with your own sign-in instead." "$(NP_SIGNED_IN=yes NP_REPLY='{"code":"note_refused"}
 502' np_run "$np_d/note.md")|$(cat "$np_d/err")"
 eq "comment.sh posts an ordinary issue's note through the helper" "1" "$(grep -c 'note_post "\$issue" "\$file"' "$root/scripts/drive/comment.sh")"
+section 'the app posts the drive'"'"'s notes, and a fallback is said on the next one (drive, #3320)'
+# Maya's rooftop-garden app: every note the drive writes goes to the service to be posted as the app, from any folder of
+# her checkout; her own sign-in posts one only where the service cannot take it, and the next note says so in one line.
+. "$root/scripts/drive/app-post-lib.sh"
+ap_d=$(mktemp -d); mkdir -p "$ap_d/bin" "$ap_d/repo/scripts/ci" "$ap_d/repo"
+: > "$ap_d/repo/scripts/ci/service-auth.sh"
+command git init -q "$ap_d/repo"
+cat > "$ap_d/bin/curl" <<'FAKECURL'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AP_LOG"
+cat >> "$AP_LOG"
+printf '%s' "$AP_REPLY"
+FAKECURL
+cat > "$ap_d/bin/gh" <<'FAKEGH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$AP_LOG"
+echo "https://github.com/maya/rooftop/issues/5#issuecomment-9"
+FAKEGH
+chmod +x "$ap_d/bin/curl" "$ap_d/bin/gh"
+printf 'Two beds still need a watering plan.\n' > "$ap_d/note.md"
+ap_run() {
+  ( cd "$ap_d/repo" || exit 1
+    PATH="$ap_d/bin:$PATH"; AP_LOG="$ap_d/log"; export AP_LOG AP_REPLY
+    QUEUE_SERVICE_AUTH_LOADED=1
+    service_sign_in() { if [ "$AP_SIGNED_IN" = yes ]; then sv_token=t; sv_id=77; return 0; fi; return 1; }
+    git() { if [ "$*" = "remote get-url origin" ]; then echo "https://github.com/maya/rooftop.git"; else command git "$@"; fi; }
+    . "$root/scripts/drive/note-post-lib.sh"
+    note_post 5 "$ap_d/note.md" 2>"$ap_d/err"
+  )
+}
+: > "$ap_d/log"
+eq "from her checkout the service takes the note and the builder's own sign-in is not used" "https://github.com/maya/rooftop/issues/5 1 0" "$(AP_SIGNED_IN=yes AP_REPLY='{"issue":5}
+201' ap_run) $(grep -c '/v1/repos/77/issue-note' "$ap_d/log") $(grep -c '^gh ' "$ap_d/log")"
+eq "nothing is remembered while the service takes every note" "no" "$([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
+: > "$ap_d/log"
+AP_SIGNED_IN=yes AP_REPLY='{"code":"note_refused"}
+502' ap_run >/dev/null
+eq "the service refuses: the builder's sign-in posts it, and the fallback is remembered" "1 yes" "$(grep -c '^gh api -X POST repos/{owner}/{repo}/issues/5/comments' "$ap_d/log") $([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
+: > "$ap_d/log"
+AP_SIGNED_IN=yes AP_REPLY='{"issue":5}
+201' ap_run >/dev/null
+eq "the next note says in one line that the one before went out under her own sign-in" "1 no" "$(grep -c 'The note before this one was posted with your own sign-in' "$ap_d/log") $([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
+: > "$ap_d/log"
+AP_SIGNED_IN=yes AP_REPLY='{"issue":5}
+201' ap_run >/dev/null
+eq "and the note after that does not say it again" "0" "$(grep -c 'The note before this one' "$ap_d/log")"
+: > "$ap_d/log"
+AP_SIGNED_IN=no AP_REPLY='' ap_run >/dev/null
+eq "a project the service never served leaves no fallback to say" "no" "$([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
+eq "the drive's own scripts post no note with the builder's own sign-in: the wake count, the stale question, the side fix, the claim notes" "0" "$(cd "$root/scripts/drive" && cat wake-check.sh stale-lib.sh fix-side.sh claim-stale.sh claim.sh | grep 'POST "repos/{owner}/{repo}/issues/[$a-z_]*/comments" -f' | grep -vc 'body=Claim: ')"
 section 'an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)'
 . "$root/scripts/drive/claim-lib.sh"
 cs_dir=$(mktemp -d); mkdir -p "$cs_dir/bin"
@@ -10758,7 +10831,8 @@ cat > "$cs_dir/bin/gh" <<'CSGHEOF'
 [ "$1" = auth ] && exit 0
 shift; method=GET; url=; args=
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) args="$args
-$2"; shift ;; repos/*) url=$1 ;; esac; shift; done
+$2"; shift ;; -F) case "$2" in body=@*) args="$args
+body=$(cat "${2#body=@}")" ;; esac; shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues?state=open"*) cat "$FAKE/inprog" ;;
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/closes" ;;
@@ -10889,7 +10963,8 @@ cat > "$as_dir/bin/gh" <<'ASGHEOF'
 [ "$1" = auth ] && exit 0
 shift; method=GET; url=; args=
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) args="$args
-$2"; shift ;; repos/*) url=$1 ;; esac; shift; done
+$2"; shift ;; -F) case "$2" in body=@*) args="$args
+body=$(cat "${2#body=@}")" ;; esac; shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues?state=open"*) cat "$FAKE/inprog" ;;
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/closes" ;;
@@ -10942,7 +11017,8 @@ cat > "$ac_dir/bin/gh" <<'ACGHEOF'
 [ "$1" = auth ] && exit 0
 shift; method=GET; url=; args=
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) args="$args
-$2"; shift ;; repos/*) url=$1 ;; esac; shift; done
+$2"; shift ;; -F) case "$2" in body=@*) args="$args
+body=$(cat "${2#body=@}")" ;; esac; shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues?state=open"*) cat "$FAKE/inprog" ;;
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/closes" ;;
@@ -11120,7 +11196,7 @@ cat > "$rh_dir/bin/gh" <<'RHGHEOF'
 # A stand-in for gh api: the open pull requests in $FAKE/pulls (number, head sha, closes), the head's check runs in $FAKE/checks.
 [ "$1" = auth ] && exit 0
 shift; method=GET; url=; body=
-while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; repos/*) url=$1 ;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; -F) case "$2" in body=@*) body=$(cat "${2#body=@}") ;; esac; shift ;; repos/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
   "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;

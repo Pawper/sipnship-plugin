@@ -40,7 +40,7 @@ for side in $refs; do
         gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$side" >/dev/null 2>&1
       else
         echo "fix-side: the fix on $side could not be merged into $head; a fix agent is owed for pull request #$pr, starting from the side branch."
-        gh api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -f body="$(fix_side_failed_note "$side")" >/dev/null 2>&1
+        . "$here/app-post-lib.sh"; app_post_note_text "$pr" "$(fix_side_failed_note "$side")" "the drive"  # the app posts it (#3320)
       fi ;;
     *) echo "fix-side: the fix on $side waits for #$waits to land." ;;
   esac
