@@ -65,11 +65,12 @@ function windowCommand(title, text, platform = process.platform) {
 
 // askWindow({ machine }) -> true only when a person at the machine pressed Yes.
 // `run` and `screen` are injected so tests show no window.
-function askWindow({ machine, env = process.env, platform = process.platform, run, screen } = {}) {
+function askWindow({ machine, env = process.env, platform = process.platform, run, screen, sentence, title } = {}) {
   const shown = screen === undefined ? hasScreen(env, platform) : screen;
   if (!shown) return false;
   if (!run && rawRaiseRefusal(env)) return false;
-  const c = windowCommand(titleFor(machine), SENTENCE, platform);
+  // Another of this machine's own questions (join-all) brings its own words; the answer rules stay the same.
+  const c = windowCommand(title || titleFor(machine), sentence || SENTENCE, platform);
   if (!c) return false;
   const exec = run || ((cmd, args) => {
     const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10 * 60000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: false });
