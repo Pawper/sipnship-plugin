@@ -15,6 +15,11 @@ real=${SIPNSHIP_REAL_GH:-}
 [ -n "$real" ] || { echo "gh: the look named no gh to pass its calls to (SIPNSHIP_REAL_GH)" >&2; exit 127; }
 # A drive token, where one is set, is the sign-in of every call of the look (#3181), so the look spends the drive's own hour.
 [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || { GH_TOKEN=$SIPNSHIP_DRIVE_TOKEN; export GH_TOKEN; }
+if [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -n "${SIPNSHIP_LOOK_COUNT:-}" ]; then
+  # The headless drive's own calls (#3364): counted one by one under the look's name, never cached; the budget's free reading and a call that touches no network are not counted.
+  case "${1:-}:${2:-}" in api:rate_limit|api:/rate_limit) ;; api:*|issue:*|pr:*|project:*|search:*|run:*|release:*|repo:*|label:*) . "$(dirname "$0")/../look-cache-lib.sh"; look_count_call ;; esac
+  exec "$real" "$@"
+fi
 [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -d "$SIPNSHIP_LOOK_CACHE" ] || exec "$real" "$@"
 [ "${1:-}" = api ] || exec "$real" "$@"
 . "$(dirname "$0")/../look-cache-lib.sh"

@@ -148,10 +148,10 @@ look_cache_begin() {
 # answered from the look's own folder, which costs nothing against the
 # hour, is never counted either.
 look_count_call() {
-  [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
+  [ -n "${SIPNSHIP_LOOK_CACHE:-}${SIPNSHIP_LOOK_COUNT:-}" ] || return 0
   [ -n "${SIPNSHIP_LOOK_BUDGET_LIB:-}" ] && [ -f "$SIPNSHIP_LOOK_BUDGET_LIB" ] || return 0
   . "$SIPNSHIP_LOOK_BUDGET_LIB"
-  budget_history_add C "$(date +%s)" drive
+  budget_history_add C "$(date +%s)" drive ${SIPNSHIP_LOOK_NAME:-${SIPNSHIP_WAKE_KIND:-}}
 }
 
 # look_cache_end: removes the look's cache folder, so nothing after the look
@@ -249,4 +249,34 @@ cond_get() {
       return 0 ;;
   esac
   return "$cg_rc"
+}
+
+# What the last look already answered, for an item the look before did not see move (#3364). The gate
+# (look-gate.sh check) lists, once, the issues and pull requests changed since the previous look in
+# .scratch/drive/look-changed.txt ("EPOCH<TAB>NUMBERS", or "all" for NUMBERS when it could not say). A read of
+# one item's own text (a pull request's body) is kept under the plugin's home folder after it is read; the next
+# look answers it from there when the list is fresh and the item is not on it, so a look that finds one change
+# reads that one item, not every one.
+
+# look_reuse_ok FILE NOW N: "yes" when the list in FILE is under LOOK_REUSE_AGE (default 1200) seconds old and
+# does not name item N and is not "all"; else "no".
+look_reuse_ok() {
+  lro_line=$(head -n 1 "$1" 2>/dev/null | tr -d '\r')
+  lro_at=$(printf '%s' "$lro_line" | cut -f1); lro_items=$(printf '%s' "$lro_line" | cut -f2)
+  case "$lro_at" in ''|*[!0-9]*) echo no; return 0 ;; esac
+  [ "$lro_items" != all ] || { echo no; return 0; }
+  [ $(( $2 - lro_at )) -ge 0 ] && [ $(( $2 - lro_at )) -lt "${LOOK_REUSE_AGE:-1200}" ] || { echo no; return 0; }
+  case " $lro_items " in *" $3 "*) echo no ;; *) echo yes ;; esac
+}
+
+# look_reuse_get N CMD...: runs CMD (a gh read of item N) and keeps its answer; when look_reuse_ok says item N did
+# not move, prints the kept answer instead and runs nothing.
+look_reuse_get() {
+  lrg_n=$1; shift
+  lrg_dir="${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}/look-answers"
+  lrg_f="$lrg_dir/$(printf '%s %s' "$PWD" "$*" | cksum | cut -d' ' -f1)"
+  if [ -f "$lrg_f" ] && [ "$(look_reuse_ok "${LOOK_CHANGED_FILE:-.scratch/drive/look-changed.txt}" "$(date +%s)" "$lrg_n")" = yes ]; then cat "$lrg_f"; return 0; fi
+  lrg_out=$("$@" 2>/dev/null); lrg_rc=$?
+  if [ "$lrg_rc" -eq 0 ] && [ -n "$lrg_out" ] && mkdir -p "$lrg_dir" 2>/dev/null; then printf '%s\n' "$lrg_out" > "$lrg_f" 2>/dev/null; fi
+  printf '%s\n' "$lrg_out"
 }

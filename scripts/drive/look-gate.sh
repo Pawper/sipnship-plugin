@@ -23,6 +23,22 @@ look_fingerprint() {
   if [ -n "$lf_a" ] && [ -n "$lf_b" ] && [ -n "$lf_c" ]; then printf '%s|%s|%s\n' "$lf_a" "$lf_b" "$lf_c"; fi
 }
 
+# The issues and pull requests that moved since the last look that went ahead (#3364), one read, written for the
+# plan, which answers from its kept copy what is not on the list. "all" when the list cannot be had, is long, or
+# no earlier look is on record. The next window starts at this look.
+look_changed_write() {
+  lc_last=$(head -n 1 .scratch/drive/look-last.txt 2>/dev/null | tr -d '\r')
+  mkdir -p .scratch/drive 2>/dev/null
+  lc_items=all
+  case "$lc_last" in
+    ''|*[!0-9]*) ;;
+    *) lc_iso=$(date -u -d "@$lc_last" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$lc_last" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+       if [ -n "$lc_iso" ] && lc_got=$(gh api "repos/{owner}/{repo}/issues?state=all&since=$lc_iso&per_page=30" --jq 'if length >= 30 then "all" else ([.[].number | tostring] | join(" ")) end' 2>/dev/null); then lc_items=$(printf '%s' "$lc_got" | tr -d '\r'); fi ;;
+  esac
+  printf '%s\t%s\n' "$now" "$lc_items" > .scratch/drive/look-changed.txt
+  printf '%s\n' "$now" > .scratch/drive/look-last.txt
+}
+
 case "${1:-check}" in
   check)
     rem=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null | tr -d '\r')
@@ -32,6 +48,7 @@ case "${1:-check}" in
     if [ -z "$rem" ] || [ "$rem" -ge "${LOOK_GATE_STOP:-1000}" ]; then fp=$(look_fingerprint); fi
     prev=$(look_gate_state_read "$state")
     d=$(look_gate_decide "$(printf '%s' "$prev" | cut -f1)" "$fp" "$(printf '%s' "$prev" | cut -f2)" "$now" "$rem" "$spent")
+    [ "$(printf '%s' "$d" | cut -f1)" != go ] || look_changed_write
     printf '%s: %s\n' "$(printf '%s' "$d" | cut -f1)" "$(printf '%s' "$d" | cut -f2)" ;;
   record)
     fp=$(look_fingerprint)
