@@ -23,14 +23,33 @@ test('starts the file when there is none', () => {
   assert.deepEqual(p.mergeSettings(undefined, ['Bash(sh status/check.sh:*)']), { permissions: { allow: ['Bash(sh status/check.sh:*)'] } });
 });
 
-test('deploy defaults to asking, the rest to yes', () => {
-  const deploy = p.RULES.find((r) => r.id === 'deploy');
-  assert.equal(p.answer(deploy, ''), false);
-  assert.equal(p.answer(deploy, 'y'), true);
-  for (const r of p.RULES.filter((x) => x.id !== 'deploy')) {
+test('the permissions step asks in plain words: every grant defaults to yes, y and yes in any case are accepted', () => {
+  for (const r of p.RULES) {
     assert.equal(p.answer(r, ''), true);
-    assert.equal(p.answer(r, 'no'), false);
+    for (const typed of ['y', 'Y', 'yes', 'YES', ' Yes ']) assert.equal(p.answer(r, typed), true);
+    for (const typed of ['n', 'no', 'NO']) assert.equal(p.answer(r, typed), false);
   }
+});
+
+test('the questions use the same sentences as the app, and show no command', () => {
+  const sentences = p.RULES.slice().sort((a, b) => a.show - b.show).map((r) => r.sentence);
+  assert.deepEqual(sentences, ['Land finished changes through the queue', 'Open and check pull requests', 'File issues and set their state', 'Start a deploy', 'Tidy up ended work', 'Build the status page']);
+  for (const r of p.RULES) assert.ok(!/Bash\(/.test(r.sentence + r.line));
+});
+
+test('a failed pull request says in one plain line what to tap, with no error line', async () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'perm-'));
+  let said = '';
+  const { PassThrough } = require('stream');
+  const stdin = new PassThrough(); stdin.isTTY = true;
+  const stdout = new PassThrough(); stdout.isTTY = true;
+  stdout.on('data', (d) => { said += d; });
+  const io = { stdin, stdout, stderr: { write(s) { said += s; } } };
+  const done = p.run(dir, io);
+  for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r, 30)); stdin.write('\n'); }
+  assert.equal(await done, 0);
+  assert.match(said, /tap "Compare & pull request"/);
+  assert.doesNotMatch(said, /Commit \.claude|open one yourself/);
 });
 
 test('the rules match the template file', () => {
