@@ -118,6 +118,8 @@ queue_picture_before=$(queue_picture)
 # must not find that checkout as its parent repository.
 GIT_CEILING_DIRECTORIES=$SUITE_TMP_ROOT
 export TMPDIR SUITE_TMP_ROOT GIT_CEILING_DIRECTORIES
+# A test never reaches the machine's own saved service sign-in (the filing scripts open through the service where one exists, #3439).
+export SIPNSHIP_HOME="$SUITE_TMP_ROOT/no-sipnship-home"
 
 # The queue is one main script and a library a step (templates/scripts/ci/queue/).
 # Blocks that read its text read these two files: the libraries in sourcing
@@ -719,6 +721,18 @@ io_out=$(PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A 
 eq "a Touches line indented like the plan reads it still passes" "Filed issue #7: https://example/7" "$io_out"
 io_out=$(ISSUE_OPEN_TOUCHES_LATER=1 PATH="$io_dir/bin:$PATH" sh "$root/templates/scripts/issue-open.sh" "A title" "$io_dir/body-no-touches.md" state:ready 2>&1)
 eq "feedback from the dashboard may file with no Touches line yet" "Filed issue #7: https://example/7" "$io_out"
+# #3439: an issue an agent opens is opened by the app where the project is connected, and by the
+# builder's own sign-in, with one line saying so, where the service cannot be reached.
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/curl-args"\ncat > /dev/null 2>&1 || true\nif [ "$FAKE_CURL" = down ]; then exit 7; fi\nprintf "{\\"number\\":55,\\"url\\":\\"https://github.com/maya/rooftop-garden/%%s/55\\"}\\n201" "$FAKE_KIND"\n' "$io_dir" > "$io_dir/bin/curl"
+chmod +x "$io_dir/bin/curl"
+io_app() { rm -f "$io_dir/curl-args" "$io_dir/args"; PATH="$io_dir/bin:$PATH" SIPNSHIP_REPO_TOKEN=sns_repo_test SIPNSHIP_REPO_ID=7 SIPNSHIP_AGENT="the build agent" FAKE_KIND=issues "$@" 2>&1; }
+io_out=$(io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready bug)
+eq "a connected project's issue is opened through the service, not under the builder" "Filed issue #55: https://github.com/maya/rooftop-garden/issues/55 | no gh call | yes" "$io_out | $([ -f "$io_dir/args" ] && echo a gh call || echo no gh call) | $(grep -q '/v1/repos/7/thing-open' "$io_dir/curl-args" && echo yes)"
+printf '#!/bin/sh\nexit 7\n' > "$io_dir/bin/curl"
+io_out=$(io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" "state: ready")
+eq "an issue falls back to the builder's sign-in when the service cannot be reached, and says so" "The service could not open this issue, so it is filed with your own sign-in instead. Filed issue #7: https://example/7" "$(printf %s "$io_out" | tr '\n' ' ' | sed 's/ $//')"
+io_out=$(PATH="$io_dir/bin:$PATH" SIPNSHIP_REPO_TOKEN= SIPNSHIP_REPO_ID= sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready 2>&1)
+eq "a project with no service sign-in files as before, silently" "Filed issue #7: https://example/7" "$io_out"
 eq "a low budget says what to do" "GraphQL 312 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min). Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it." "$(budget_line "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
 eq "an escaped backtick in a body does not cut the command before its labels" "" "$(state_label_reason 'gh api repos/o/r/issues -f title="x" -f body="run \`node a.mjs\` (once)" -f "labels[]=state:in-progress" --jq .number; W=C:/w; git worktree add -q -b b $W origin/main')"
 eq "nor an escaped semicolon outside quotes" "" "$(state_label_reason 'gh api repos/o/r/issues -f title=x -f body=a\;b -f labels[]=state:ready')"

@@ -1097,6 +1097,7 @@ scripts/gh-budget.sh 42191223d78a75c13287295a97a18d380043be76
 scripts/gh-budget.sh a302f702293bbededff426173aa653a428b3eda9
 scripts/gh-budget.sh e88768eea645fcb7b6e2ce02913e5acf8969e900
 scripts/issue-open.sh 42a745c5784e595fe8bf14f1e2e2550ad5a55647
+scripts/issue-open.sh 44dfcb9f3af9c67bfc32b9dfbe29b963f2ff26d8
 scripts/issue-open.sh 8c556a2be073a598f97f187b659f626d647443e5
 scripts/issue-open.sh a4d408058d4c86c9a2258aef78b2e3531c1972cd
 scripts/issue-open.sh ab3c98eef2b9d16f96af6f68fd7515669ae456fb
@@ -1121,6 +1122,7 @@ scripts/pr-lib.sh 395cbd16f83941d9e1d82e1c8b579abffffd11bd
 scripts/pr-lib.sh ce954175d5752c901d13da4634d087735c1967cc
 scripts/pr-lib.sh fba9800f546d10f54caf45adf1645f7f636d13cd
 scripts/pr-open.sh 372ca20ab21a6abfaba666d5f7f0a3d462490b46
+scripts/pr-open.sh 4ab7d66318a5ec0aa00fb86d67a7c37f312ceee7
 scripts/pr-open.sh 76c8a508069abedbc2e933ae4967015a92204b2d
 scripts/pr-open.sh 8f647415b4a7c73c371acfa7986b1ae15a026654
 scripts/protect-main.sh df091fbb0c5b4d9ff6346cd62e759acd8caf7dda

@@ -48,6 +48,26 @@ for l in "$@"; do
   set -- "$@" -f "labels[]=$l"
 done
 shift "$n"
+# #3439: GitHub subscribes the author of a thread to it, so an issue opened with the builder's own sign-in mailed
+# them every note the app posted on it. Where the project is connected to the service it opens the issue as the
+# app, with a line saying which agent wrote it; where it is not, or the service does not take it, it is filed
+# with the builder's own sign-in as before, and says so in one line when the project is connected.
+app_here=$(cd "$(dirname "$0")" && pwd)
+if [ -f "$app_here/ci/service-auth.sh" ] && command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && [ -z "${ISSUE_OPEN_OWN:-}" ]; then
+  . "$app_here/ci/service-auth.sh"
+  if service_sign_in; then
+    app_json=$(node -e 'const a = process.argv.slice(4); process.stdout.write(JSON.stringify({ kind: "issue", title: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3], labels: a.filter((x) => x.startsWith("labels[]=")).map((x) => x.slice(9)) }))' "$title" "$body_file" "${SIPNSHIP_AGENT:-an agent}" x "$@" 2>/dev/null)
+    app_out=
+    [ -z "$app_json" ] || app_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 20 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$app_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/thing-open" 2>/dev/null) || app_out=
+    if [ "$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" = 201 ]; then
+      app_num=$(printf '%s' "$app_out" | sed -n 's/.*"number":\([0-9][0-9]*\).*/\1/p' | head -n 1)
+      app_url=$(printf '%s' "$app_out" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p' | head -n 1)
+      echo "Filed issue #$app_num: $app_url"
+      exit 0
+    fi
+    echo "The service could not open this issue, so it is filed with your own sign-in instead." >&2
+  fi
+fi
 out=$(gh api -X POST "repos/{owner}/{repo}/issues" -f title="$title" -F body=@"$body_file" "$@" --jq '"\(.number)\t\(.html_url)"' 2>&1) || {
   case "$out" in
     *"rate limit"*|*"secondary"*) echo "GitHub refused the call for its rate limit; wait 90 seconds and run it again, never at once." >&2; exit 1 ;;
