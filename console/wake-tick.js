@@ -19,11 +19,12 @@ const LOCK_STALE_MS = TICK_MAX_MS + 10 * 60000;
 const PROMPT = '/sipnship:project-drive';
 
 /** Runs a command without holding up the connection: the heartbeat goes on while a look runs. */
-const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false } = {}) => new Promise((resolve) => {
+const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withErrors = false } = {}) => new Promise((resolve) => {
   let out = '';
   let child;
   try {
-    child = spawn(cmd, args, { cwd, env, shell, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    child = spawn(cmd, args, { cwd, env, shell, stdio: ['ignore', 'pipe', withErrors ? 'pipe' : 'ignore'], windowsHide: true });
+    if (withErrors) child.stderr.on('data', (d) => { if (out.length < 1e6) out += d; });
   } catch {
     resolve({ status: -1, stdout: '' });
     return;
@@ -125,6 +126,28 @@ function startedOutcome(why, checkText) {
   return { outcome: `started: ${why}`, unstarted: false };
 }
 
+/** How many looks' answers are kept beside the wake's log, per project (#3425). */
+const ANSWERS_KEEP = 5;
+
+/** Keeps what the look's agent said, in .scratch/drive/look-answers, the newest few; a failure to write never holds up a look. */
+function keepAnswer(root, kind, status, text, now = Date.now()) {
+  try {
+    const dir = path.join(root, '.scratch', 'drive', 'look-answers');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
+    fs.writeFileSync(path.join(dir, `${stamp}-${kind}.txt`), `${kind} look, agent ended with status ${status}\n\n${String(text || '').slice(-20000)}\n`);
+    const all = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).sort();
+    for (const f of all.slice(0, Math.max(0, all.length - ANSWERS_KEEP))) fs.rmSync(path.join(dir, f), { force: true });
+  } catch { /* the answer is a help, never a gate */ }
+}
+
+/** The agent's last words as one plain line: no marks, no command, short. Empty when it said nothing. */
+function plainWhy(text) {
+  const lines = String(text || '').replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.replace(/[`*_#>|]/g, '').replace(/\s+/g, ' ').trim()).filter((l) => l.length > 3);
+  const last = lines[lines.length - 1] || '';
+  return last.length > 160 ? `${last.slice(0, 157)}...` : last;
+}
+
 /**
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
@@ -170,7 +193,9 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // The look's own gh goes first on its path, so each call the headless drive makes is counted as it is made, under
   // the look's name (#3364); with no gh to wrap, it is measured around as before.
   const counting = await countingEnv({ root, plugin, run, env, kind, platform });
-  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
+  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', withErrors: true, env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
+  keepAnswer(root, kind, r.status, r.stdout);
+  const why = plainWhy(r.stdout);
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;
@@ -181,7 +206,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     const c = await run('sh', [path.join(plugin, 'scripts', 'drive', 'started-check.sh')], { cwd: root, timeoutMs: 2 * 60000, env }).catch(() => ({ status: -1, stdout: '' }));
     said = startedOutcome(v.why, c && c.stdout);
   }
-  if (said.unstarted) return { outcome: said.outcome, model: true, counted, failed: true, recorded: await passed('nothing-started') };
+  if (said.unstarted) return { outcome: said.outcome + (why ? `; the agent said: ${why}` : ''), model: true, counted, failed: true, ...(why ? { why } : {}), recorded: await passed('nothing-started') };
   return { outcome: said.outcome, model: true, counted };
 }
 
@@ -276,7 +301,7 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     if (lockPath) freeLock(lockPath);
     t.running = false;
     // A look that could not start is said apart from one that ended: the band tells the builder within the minute.
-    report(result && result.failed ? { failed: true } : { done: true });
+    report(result && result.failed ? { failed: true, ...(result.why ? { why: result.why } : {}) } : { done: true });
     log(result);
     if (t.pending) await go();
   }
@@ -294,4 +319,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };

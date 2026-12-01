@@ -106,7 +106,7 @@ function writeLog(env, line, now = Date.now()) {
     const f = logFile(env);
     let lines = [];
     try { lines = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { /* none yet */ }
-    lines.push(`${new Date(now).toISOString()} ${String(line).replace(/[\r\n]+/g, ' ').slice(0, 300)}`);
+    lines.push(`${new Date(now).toISOString()} ${String(line).replace(/[\r\n]+/g, ' ').slice(0, 500)}`);
     fs.writeFileSync(f, lines.slice(-LOG_KEEP).join('\n') + '\n');
   } catch { /* a log that cannot be written never stops the connection */ }
 }

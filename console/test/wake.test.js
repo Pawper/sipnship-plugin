@@ -7,7 +7,7 @@ const path = require('path');
 const tokens = require('../tokens');
 const wake = require('../wake');
 const listen = require('../listen');
-const { ticker, runTick, verdictOf, takeLock, PROMPT } = require('../wake-tick');
+const { keepAnswer, plainWhy, ANSWERS_KEEP, ticker, runTick, verdictOf, takeLock, PROMPT } = require('../wake-tick');
 
 const scratch = path.resolve(__dirname, '..', '..', '..', '.scratch');
 const home = () => { fs.mkdirSync(scratch, { recursive: true }); return fs.mkdtempSync(path.join(scratch, 'sns-wake-')); };
@@ -440,4 +440,39 @@ test('the ticker reports a look that started nothing as not taken, never as ende
   const t = ticker({ tick: async () => ({ outcome: 'nothing was started', failed: true }), report: (f) => facts.push(Object.keys(f)[0]) });
   await t.wake();
   assert.deepStrictEqual(facts, ['taken', 'failed']);
+});
+
+// The look's own answer is kept, and its last words say why nothing started (#3425).
+test('a look that started nothing keeps the agent\'s answer and says why in plain words', async () => {
+  const root = home();
+  const run = async (cmd, args) => {
+    if (cmd === 'sh' && String(args[0]).endsWith('started-check.sh')) return { status: 0, stdout: 'not live 1: no claim is held on it\nstarted-check: 0 of 1\n' };
+    if (cmd === 'claude') return { status: 0, stdout: 'Working through the plan.\nI could not run `plan.sh`: it was not approved.\n' };
+    return { status: 0, stdout: cmd === 'sh' ? 'start: 1 goal\n' : '' };
+  };
+  const r = await runTick({ root, plugin: '/plugin', run });
+  assert.strictEqual(r.failed, true);
+  assert.strictEqual(r.why, 'I could not run plan.sh: it was not approved.');
+  assert.match(r.outcome, /; the agent said: I could not run plan\.sh: it was not approved\.$/);
+  const dir = path.join(root, '.scratch', 'drive', 'look-answers');
+  const kept = fs.readdirSync(dir);
+  assert.strictEqual(kept.length, 1);
+  assert.match(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), /not approved/);
+  const facts = [];
+  const t = ticker({ tick: async () => r, report: (f) => facts.push(f) });
+  await t.wake();
+  assert.deepStrictEqual(facts[1], { failed: true, why: r.why });
+});
+
+test('only the last few looks\' answers are kept', () => {
+  const root = home();
+  for (let i = 0; i < ANSWERS_KEEP + 3; i += 1) keepAnswer(root, 'look', 0, `answer ${i}`, Date.UTC(2026, 11, 1, 8, i));
+  const kept = fs.readdirSync(path.join(root, '.scratch', 'drive', 'look-answers')).sort();
+  assert.strictEqual(kept.length, ANSWERS_KEEP);
+  assert.match(fs.readFileSync(path.join(root, '.scratch', 'drive', 'look-answers', kept[kept.length - 1]), 'utf8'), /answer 7/);
+});
+
+test('plainWhy is one short line, empty when nothing was said', () => {
+  assert.strictEqual(plainWhy(''), '');
+  assert.ok(plainWhy('x'.repeat(400)).length <= 160);
 });
