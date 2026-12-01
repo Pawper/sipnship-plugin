@@ -543,6 +543,7 @@ scripts/ci/merge-queue.sh 8886d220e984386bae1bf7a5421ee5d24f8e6fdf
 scripts/ci/merge-queue.sh 8a99adbe260862cdd46b46a360a13acffeb750e5
 scripts/ci/merge-queue.sh 8f80b6a90477a5971294eeecfb0721193d98942d
 scripts/ci/merge-queue.sh 91bf780ead74536215a88c87e2050591179e0d51
+scripts/ci/merge-queue.sh 925843453f796853a6f683e568a492dde4cae454
 scripts/ci/merge-queue.sh 94263d81798bd5e25024444b11a618718a72d643
 scripts/ci/merge-queue.sh 967cadb1919225ffc44aea41c7933256199cc34b
 scripts/ci/merge-queue.sh 9dc786fd9fca68b371ea216686a699fe00d393be
@@ -729,6 +730,8 @@ scripts/ci/queue/deploy.sh 9f22f0b1b5752be3df301f82d12a0dafba5398ea
 scripts/ci/queue/deploy.sh afc88552af3158395750e69a6debd178fef2dc16
 scripts/ci/queue/due.sh 788ffc87e8d7f1ed1b0600f9df57644055f36e2b
 scripts/ci/queue/due.sh d7948b8a35d6a95750363b3a6e57754cdbda444e
+scripts/ci/queue/gh-count.sh 5de9adb95fdba9ed10ef54a99c67227b5c989c80
+scripts/ci/queue/gh-count.sh 7525d9a18ba955a0f111b1d6ec7a74436dd66a78
 scripts/ci/queue/halve.sh 094eb2b059d1869c1ccff7efc35729d85a53627f
 scripts/ci/queue/halve.sh 27edd60a2baa6dbd88b965439555bec1630ed871
 scripts/ci/queue/halve.sh 2b9b385d89f489148d2b6d0ccb25837e7af8dff3
@@ -1153,5 +1156,3 @@ status/build.sh ee98b5722087e857e506256f52b8063fd9b98e9a
 status/check.sh a0357b8c0efbd5795bf33f3ae6b0655b60e6b1d5
 status/check.sh f7eb32746e57b80f5952145df55ee51962e60d7c
 status/lib.sh 7bf2fa0f4c504d609e73ea35222048f358096ad7
-scripts/ci/merge-queue.sh 925843453f796853a6f683e568a492dde4cae454
-scripts/ci/queue/gh-count.sh 5de9adb95fdba9ed10ef54a99c67227b5c989c80
