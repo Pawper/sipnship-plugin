@@ -29,6 +29,7 @@
 here=$(dirname "$0")
 . "$here/rollover-lib.sh"
 . "$here/round-lib.sh"
+. "$here/app-post-lib.sh"  # the new issue and what it carries are posted by the app (#3324)
 
 label=""; title=""
 while [ $# -gt 0 ]; do
@@ -60,10 +61,14 @@ if [ "$due" != yes ]; then echo "not due: $count comments on #$old"; exit 0; fi
 
 tmp="${TMPDIR:-/tmp}/rollover.$$"
 rollover_new_body "$old" > "$tmp.body"
-node -e 'const fs=require("fs");process.stdout.write(JSON.stringify({title:process.argv[1],body:fs.readFileSync(process.argv[2],"utf8"),labels:process.argv[3]?process.argv[3].split(",").filter(Boolean):[]}))' "$oldtitle" "$tmp.body" "$oldlabels" > "$tmp.create.json"
-new=$(gh api -X POST "repos/{owner}/{repo}/issues" --input "$tmp.create.json" --jq .number 2>"$tmp.err")
-case "$new" in '' | *[!0-9]*) echo "error: GitHub refused the new issue ($(head -n 1 "$tmp.err" 2>/dev/null))"; rm -f "$tmp.body" "$tmp.create.json" "$tmp.err"; exit 1 ;; esac
-rm -f "$tmp.body" "$tmp.create.json" "$tmp.err"
+new=$(app_post_rollover_open "$oldtitle" "$(cat "$tmp.body")" "$oldlabels")
+if [ -z "$new" ]; then
+  node -e 'const fs=require("fs");process.stdout.write(JSON.stringify({title:process.argv[1],body:fs.readFileSync(process.argv[2],"utf8"),labels:process.argv[3]?process.argv[3].split(",").filter(Boolean):[]}))' "$oldtitle" "$tmp.body" "$oldlabels" > "$tmp.create.json"
+  new=$(gh api -X POST "repos/{owner}/{repo}/issues" --input "$tmp.create.json" --jq .number 2>"$tmp.err")
+  rm -f "$tmp.create.json"
+fi
+case "$new" in '' | *[!0-9]*) echo "error: GitHub refused the new issue ($(head -n 1 "$tmp.err" 2>/dev/null))"; rm -f "$tmp.body" "$tmp.err"; exit 1 ;; esac
+rm -f "$tmp.body" "$tmp.err"
 
 # Carry the latest round and any request still waiting on a reply across, as fresh comments on the new issue.
 rows=""
@@ -73,7 +78,7 @@ for page in $(comment_pages "$count"); do
 done
 carry_comments "$rows" | while IFS= read -r line; do
   [ -n "$line" ] || continue
-  gh api -X POST "repos/{owner}/{repo}/issues/$new/comments" -f "body=$line" >/dev/null 2>>"$tmp.err"
+  app_post_rollover_comment "$new" "$line" >/dev/null 2>&1 || gh api -X POST "repos/{owner}/{repo}/issues/$new/comments" -f "body=$line" >/dev/null 2>>"$tmp.err"
 done
 
 rollover_old_body "$(gh api "repos/{owner}/{repo}/issues/$old" --jq .body 2>/dev/null)" "$new" > "$tmp.oldbody"

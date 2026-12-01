@@ -171,7 +171,7 @@ refused_tell() {
     grep -qx "$rt_n	$rt_sha" "$flaky_dir/refused-told.tsv" 2>/dev/null && continue
     if ! gh api "repos/{owner}/{repo}/issues/$rt_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -q "<!-- queue-refused [a-z-]* $rt_sha -->"; then
       command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
-      gh_write api -X POST "repos/{owner}/{repo}/issues/$rt_n/comments" -f body="$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>&1 || continue
+      queue_note_post "$rt_n" "$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>&1 || continue
     fi
     printf '%s\t%s\n' "$rt_n" "$rt_sha" >> "$flaky_dir/refused-told.tsv" 2>/dev/null || true
   done
