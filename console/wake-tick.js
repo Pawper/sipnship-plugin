@@ -84,13 +84,18 @@ function verdictOf(text) {
  * path, the real gh named, and the look's name, so each call is added to the machine's tally as "drive: NAME" as it
  * is made. Nothing (an empty object) when there is no gh to wrap, so the look is measured around instead.
  */
-async function countingEnv({ root, plugin, run, env, kind, platform }) {
+async function countingEnv({ plugin, env, kind, platform }) {
   try {
-    const r = await run('sh', ['-c', 'command -v gh'], { cwd: root, timeoutMs: 10000, env });
-    const real = r && r.status === 0 ? String(r.stdout || '').split(/\r?\n/)[0].trim() : '';
-    if (!real || !/[\\/]/.test(real)) return {};
-    const dir = path.join(plugin, 'scripts', 'drive', 'look-gh');
     const key = platform === 'win32' && env.Path !== undefined && env.PATH === undefined ? 'Path' : 'PATH';
+    // Found on the path here, never by a program run for it, so the look's own calls stay as they were.
+    const names = platform === 'win32' ? ['gh.exe', 'gh.cmd', 'gh'] : ['gh'];
+    let real = '';
+    for (const d of String(env[key] || '').split(path.delimiter)) {
+      const hit = d && names.map((n) => path.join(d, n)).find((p) => fs.existsSync(p));
+      if (hit) { real = hit; break; }
+    }
+    if (!real) return {};
+    const dir = path.join(plugin, 'scripts', 'drive', 'look-gh');
     return {
       [key]: `${dir}${path.delimiter}${env[key] || ''}`,
       SIPNSHIP_REAL_GH: real,

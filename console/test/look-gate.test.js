@@ -124,7 +124,7 @@ test('a look that starts agents is not recorded as quiet, and its spend is count
   const budgets = [{ status: 0, stdout: '10\t5000\t100\t5000\n' }, { status: 0, stdout: '12\t5000\t540\t5000\n' }];
   const run = async (cmd) => (cmd === 'gh' ? budgets.shift() : { status: 0, stdout: 'start: 1 goal\n' });
   const g = gateOf('go');
-  const r = await measuredTick({ root: '.', plugin: '/plugin', run, gate: g });
+  const r = await measuredTick({ root: '.', plugin: '/plugin', run, gate: g, env: {} });
   assert.equal(g.recorded, 0);
   assert.equal(g.spentN, 440);
   assert.equal(r.model, true);
@@ -151,21 +151,24 @@ test('a landing, a press and the timer arriving together are one look, and one m
 
 // #3364: a look that finds one change reads that one item, and the headless drive's own reads are counted one by one.
 test('the headless drive runs with the look\'s own gh first, so each call it makes is counted under the look\'s name', async () => {
-  const run = async (cmd) => (cmd === 'sh' ? { status: 0, stdout: '/usr/bin/gh\n' } : { status: 0, stdout: '' });
   const { countingEnv } = require('../wake-tick');
-  const e = await countingEnv({ root: '.', plugin: '/plugin', run, env: { PATH: '/bin' }, kind: 'wake', platform: 'linux' });
-  assert.equal(e.SIPNSHIP_REAL_GH, '/usr/bin/gh');
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-bin-'));
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  const e = await countingEnv({ plugin: '/plugin', env: { PATH: bin }, kind: 'wake', platform: 'linux' });
+  assert.equal(e.SIPNSHIP_REAL_GH, path.join(bin, 'gh'));
   assert.equal(e.SIPNSHIP_LOOK_NAME, 'wake');
   assert.ok(e.PATH.startsWith(path.join('/plugin', 'scripts', 'drive', 'look-gh')));
   // no gh to wrap: nothing set, and the look is measured around instead
-  assert.deepEqual(await countingEnv({ root: '.', plugin: '/p', run: async () => ({ status: 1, stdout: '' }), env: {}, kind: 'look', platform: 'linux' }), {});
+  assert.deepEqual(await countingEnv({ plugin: '/p', env: { PATH: path.join(bin, 'none') }, kind: 'look', platform: 'linux' }), {});
 });
 
 test('counted reads are not counted twice: the hour\'s drop around a counted look is not added', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-bin-'));
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
   const budgets = [{ status: 0, stdout: '10\t5000\t100\t5000\n' }, { status: 0, stdout: '12\t5000\t540\t5000\n' }];
-  const run = async (cmd) => (cmd === 'gh' ? budgets.shift() : cmd === 'sh' ? { status: 0, stdout: '/usr/bin/gh\n' } : { status: 0, stdout: '' });
+  const run = async (cmd) => (cmd === 'gh' ? budgets.shift() : { status: 0, stdout: '' });
   const g = gateOf('go');
-  const r = await measuredTick({ root: '.', plugin: '/plugin', run, gate: g, look: true });
+  const r = await measuredTick({ root: '.', plugin: '/plugin', run, gate: g, look: true, env: { PATH: bin } });
   assert.equal(r.counted, true);
   assert.equal(g.spentN, undefined);
 });
