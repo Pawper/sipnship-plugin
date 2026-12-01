@@ -11238,6 +11238,47 @@ printf '%s\n' "$rf_recent" > "$rf_dir/pushed"
 eq "a push under twenty minutes old is not owed either, with no claim at all" "" "$(rf_look)"
 printf '%s\n' "$rf_old" > "$rf_dir/pushed"
 eq "once the claim is released and the push ages past twenty minutes, it is owed again" "fix-agent 190" "$(rf_look)"
+
+# A change the queue set aside for a conflict gets an agent by itself, and "somebody is on it" is true only while an
+# agent is working it (#3379). Reproduced first: blocked by a clash, its issue In progress, its agent gone and saying
+# so on the change, nobody asked.
+. "$root/scripts/drive/fix-side-lib.sh"
+cf_old=$((rf_now - 4000)); cf_gone=$((rf_now - 3000)); cf_note=$((rf_now - 2400))
+cf_words="Cannot land: it changes the same lines as main. The merge queue could not take this pull request: it conflicts with main in: - \`src/beds/frost.ts\` To resolve it: in this branch's worktree, merge main in."
+cf_line="${cf_note}${rf_t}${cf_words}
+<!-- merge-queue:unstick clash ghi789 -->"
+cf_flat=$(printf '%s' "$cf_line" | tr '\n' ' ')
+cf_left="${cf_gone}${rf_t}The agent that opened this change is leaving before its checks ended, because: my run is out of time"
+printf '191\037ghi789\037state:blocked\037\03763\n' > "$rf_dir/pulls"
+printf 'completed\tsuccess\n' > "$rf_dir/checks"
+printf '%s\n%s\n' "$cf_left" "$cf_flat" > "$rf_dir/comments-191"
+printf '1\t%s\tClaim: a\t\n2\t%s\tClaim released: a\t\n' "$cf_old" "$cf_gone" > "$rf_dir/comments-63"
+printf 'state:in-progress\n' > "$rf_dir/labels-63"
+printf '%s\n' "$rf_recent" > "$rf_dir/pushed"
+eq "a change set aside for a conflict, its issue In progress, its agent gone, is owed an agent with the queue's words as the brief" "fix-conflict 191: ${cf_words}" "$(rf_look)"
+printf '1\t%s\tClaim: a\t\n' "$((rf_now - 60))" > "$rf_dir/comments-63"
+eq "a claim still held is somebody on it: no agent" "" "$(rf_look)"
+: > "$rf_dir/comments-63"; printf '%s\n' "$rf_recent" > "$rf_dir/pushed"
+eq "no claim ever made and a push minutes old is somebody on it" "" "$(rf_look)"
+printf '%s\n' "$((rf_now - 1000))" > "$rf_dir/pushed"
+eq "a push a quarter hour old with no claim is nobody, so an agent is owed" "1" "$(rf_look | grep -c '^fix-conflict 191: ')"
+printf '%s\n%s\n' "$cf_flat" "$((cf_note + 60))${rf_t}$(conflict_asked_comment x)" > "$rf_dir/comments-191"
+eq "never a second once an agent was asked after the note" "" "$(rf_look)"
+printf '%s\n' "${cf_note}${rf_t}${cf_words} <!-- merge-queue:unstick clash old000 -->" > "$rf_dir/comments-191"
+eq "a note for an older head commit is not read" "" "$(rf_look)"
+printf '191\037ghi789\037\03763\n' > "$rf_dir/pulls"; printf '%s\n' "$cf_flat" > "$rf_dir/comments-191"
+eq "a change not labeled blocked is not read for a clash note" "" "$(rf_look)"
+eq "the note's text is read once with its mark cut off" "${cf_note}${rf_t}${cf_words}" "$(conflict_note_of "$cf_flat" ghi789)"
+eq "the sent comment starts as the service counts a try" "1" "$(conflict_asked_comment x | grep -c '^Fix agent asked')"
+cf_signs=$(agent_signs "$(printf '1%s\n2%s\n' "${rf_t}Claim: a" "${rf_t}Claim released: a")")
+eq "an agent that released its claim has left" "2${rf_t}2" "$cf_signs"
+eq "an agent that left is nobody, whatever the clock" "no" "$(agent_on_it "$cf_gone" "$cf_gone" "$rf_now")"
+eq "one heard from a minute ago is on it" "yes" "$(agent_on_it "" "$((rf_now - 60))" "$rf_now")"
+eq "one not heard from for a quarter hour is nobody" "no" "$(agent_on_it "" "$((rf_now - 900))" "$rf_now")"
+eq "a push after it left means a new agent is on it" "yes" "$(agent_on_it "$cf_gone" "$((rf_now - 60))" "$rf_now")"
+eq "a press is answered sent when nobody is on it, and never bare when one is" "sent|not-sent: Maya's agent is on it" "$(send_agent_answer no)|$(send_agent_answer yes "Maya's agent is on it")"
+eq "the wake check prints the conflict line for the plan" "1" "$(grep -c 'fix-refused|refused-ask|fix-conflict' "$root/scripts/drive/wake-check.sh")"
+eq "the drive skill dispatches it and states who owns an issue" "1 1" "$(grep -c 'fix-conflict N: WORDS' "$root/skills/project-drive/SKILL.md") $(grep -c 'is true only while an agent is working it' "$root/skills/project-drive/SKILL.md")"
 block_end
 section 'an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)'
 . "$root/scripts/drive/claim-lib.sh"

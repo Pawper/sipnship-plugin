@@ -49,3 +49,73 @@ fix_side_action() {
   case "$1" in merged|closed) echo remove; return 0 ;; esac
   case "$2" in closed|merged) echo merge ;; none) echo merge ;; *) echo wait ;; esac
 }
+
+# A change the queue set aside for a conflict with main gets an agent by itself (#3379). The queue says so once on the
+# change for each head commit it could not take ("Cannot land: it changes the same lines as main ...", ending with the
+# hidden mark "<!-- merge-queue:unstick clash SHA -->"), and labels it blocked; a clash a plain merge with main settles
+# has no such note, since the queue's own update step merges main in. Pure: text in, text out.
+
+# conflict_note_of COMMENTS SHA: COMMENTS one comment a line, "EPOCH<TAB>BODY" with the body's line breaks made spaces.
+# The queue's newest clash note for head commit SHA, as "EPOCH<TAB>WORDS" (the note before its mark), or nothing. A note
+# for an older head is not read: the push since may have settled it, and the next drain says if not.
+conflict_note_of() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v sha="$2" '
+    $1 ~ /^[0-9]+$/ && index($2, "<!-- merge-queue:unstick clash ") > 0 {
+      body = $2; for (i = 3; i <= NF; i++) body = body "\t" $i
+      p = index(body, "<!-- merge-queue:unstick clash "); split(substr(body, p + 31), w, " ")
+      if (sha == "" || w[1] != sha) next
+      words = substr(body, 1, p - 1); gsub(/^[ \t]+|[ \t]+$/, "", words)
+      if ($1 + 0 >= at + 0) { at = $1; said = words }
+    }
+    END { if (said != "") printf "%s\t%s\n", at, said }'
+}
+
+# conflict_asked COMMENTS SINCE: "yes" when a "Fix agent asked" comment came at or after SINCE (the clash note's time).
+conflict_asked() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v since="$2" '
+    $1 ~ /^[0-9]+$/ && index($2, "Fix agent asked") == 1 && $1 + 0 >= since + 0 { y = 1 }
+    END { print (y ? "yes" : "no") }'
+}
+
+# conflict_owed NUMBER WORDS ASKED LIVE: what the drive does for one change set aside for a conflict. Prints
+# "fix-conflict NUMBER: WORDS" (send one agent, the queue's own words as its brief) or nothing: an agent already
+# asked since the note (ASKED yes), or somebody still on it (LIVE yes).
+conflict_owed() {
+  [ -n "$1" ] && [ -n "$2" ] || return 0
+  [ "$3" != yes ] || return 0
+  [ "$4" != yes ] || return 0
+  echo "fix-conflict $1: $2"
+}
+
+# conflict_asked_comment WORDS: the one comment left when the agent is sent, starting "Fix agent asked" so the service
+# counts it and the next look reads it as sent until the queue notes a newer head.
+conflict_asked_comment() {
+  printf 'Fix agent asked: the queue set this change aside for a conflict with main, and nobody is on it, so an agent was sent to merge main in and fix it. %s\n' "$1"
+}
+
+# agent_signs COMMENTS: COMMENTS "EPOCH<TAB>BODY" a line, from a change or its issue. Prints "LEFT<TAB>HEARD": LEFT the
+# time of the newest sign an agent ended ("Claim released: ..." or the note an agent leaves when it cannot stay for its
+# checks), HEARD the time of the newest sign one was working (those, and "Claim: ..."); either empty when none.
+agent_signs() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '
+    $1 !~ /^[0-9]+$/ { next }
+    index($2, "Claim: ") == 1 { if ($1 + 0 > heard) heard = $1 + 0 }
+    index($2, "Claim released: ") == 1 || index($2, "The agent that opened this change is leaving") == 1 { if ($1 + 0 > left) left = $1 + 0; if ($1 + 0 > heard) heard = $1 + 0 }
+    END { printf "%s\t%s\n", (left > 0 ? left : ""), (heard > 0 ? heard : "") }'
+}
+
+# agent_on_it LEFT HEARD NOW [MINUTES]: "yes" only while an agent is working the issue or change. An agent that left
+# (LEFT at or after HEARD), or one not heard from for MINUTES (default 15), is nobody. HEARD is the newest of the
+# agent's last sign and the change's last push, epoch seconds; a value that is not a number is nothing heard.
+agent_on_it() {
+  case "${2:-}" in ''|*[!0-9]*) echo no; return 0 ;; esac
+  case "${1:-}" in ''|*[!0-9]*) ;; *) [ "$1" -lt "$2" ] || { echo no; return 0; } ;; esac
+  if [ $(( $3 - $2 )) -lt $(( ${4:-15} * 60 )) ]; then echo yes; else echo no; fi
+}
+
+# send_agent_answer ON_IT PLAIN: the drive's answer to a "send an agent" press, decided before anything is said, so the
+# card never reads "Sending an agent" for one that is not coming. ON_IT is agent_on_it's word; PLAIN the reason in plain
+# words when one is on it. Prints the answer's last part: "sent" or "not-sent: PLAIN".
+send_agent_answer() {
+  if [ "$1" = yes ]; then echo "not-sent: ${2:-an agent is already working on it}"; else echo sent; fi
+}

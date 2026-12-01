@@ -15,6 +15,9 @@
 # read, for the queue's own note on that commit; one line "fix-refused N: WORDS" (the agent's brief) or, once two agents
 # could not get it landed, "refused-ask N: WORDS". A step only a person can take, or an issue that already waits on the
 # builder, sends nobody (one more call, only then, for each closed issue's labels).
+# A change the queue set aside for a conflict with main (labeled blocked, its note for this head commit) is owed one too
+# (#3379): one line "fix-conflict N: WORDS", the queue's own words as the brief, when nobody reads as on it (a claim not
+# released, or, with none made, a push under fifteen minutes old) and no agent was asked since that note.
 #
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-owed.sh"
 here=$(dirname "$0")
@@ -29,7 +32,31 @@ here=$(dirname "$0")
 . "$here/claim-lib.sh"
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
-rows=""; refused=""
+rows=""; refused=""; conflicts=""
+# somebody_on N CLOSES PUSHED [STRICT MINUTES]: "yes" while an agent reads as working the change or an issue it closes. A
+# live claim, or a push under twenty minutes old whatever a claim says, is somebody (#3084). STRICT (the conflict look, #3379)
+# trusts the claims over the push: once any claim was made and none is live, nobody is on it however fresh the push; with
+# none ever made, a push under MINUTES (default 15) is somebody.
+somebody_on() {
+  so_now=$(date +%s); so_strict=${4:-no}; so_seen=no
+  if [ "$so_strict" != yes ]; then
+    [ "$(claim_or_push_live "" "$so_now" "${CLAIM_TTL:-14400}" "$3")" != yes ] || { echo yes; return 0; }
+  fi
+  for so_c in $1 $(printf '%s' "$2" | tr ',' ' '); do
+    [ -n "$so_c" ] || continue
+    so_cc=$(gh api "repos/{owner}/{repo}/issues/$so_c/comments?$cq" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+    [ -n "$so_cc" ] || continue
+    if printf '%s\n' "$so_cc" | grep -q "Claim"; then so_seen=yes; fi
+    so_ended=""
+    for so_r in $(claim_run_ids "$so_cc"); do
+      [ "$(gh api "repos/{owner}/{repo}/actions/runs/$so_r" --jq .status 2>/dev/null)" != completed ] || so_ended="$so_ended
+$so_r"
+    done
+    [ "$(claim_or_push_live "$so_cc" "$so_now" "${CLAIM_TTL:-14400}" "" "$so_ended")" != yes ] || { echo yes; return 0; }
+  done
+  if [ "$so_strict" = yes ] && [ "$so_seen" = no ]; then claim_or_push_live "" "$so_now" "${CLAIM_TTL:-14400}" "$3" "" "${5:-15}"; return 0; fi
+  echo no
+}
 # One query for every read of a change's comments here (the newest 100, newest first), so a look reads them once, not once a question (#3181).
 cq="per_page=100&sort=created&direction=desc"
 tab=$(printf '\t')
@@ -40,6 +67,20 @@ while IFS="$us" read -r n sha labels hold closes; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
   [ "$(held_by "$labels" "$hold")" = yes ] && continue
   waiters=0; [ -z "$closes" ] || waiters=$(red_waiters "$round_text" "$closes")
+  # Set aside for a conflict with main (#3379): the queue labels it blocked and leaves one note for this head commit. Read only
+  # for a blocked change, so the look costs no call for the rest. With nobody on it and no agent asked since, one is owed, with
+  # the queue's own words as its brief; the queue's own update step already settles a clash a plain merge resolves.
+  case "$labels" in
+    *blocked*)
+      cnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+      cn=$(conflict_note_of "$cnotes" "$sha")
+      if [ -n "$cn" ]; then
+        cpushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+        conflicts="${conflicts}$(conflict_owed "$n" "$(printf '%s' "$cn" | cut -f2-)" "$(conflict_asked "$cnotes" "$(printf '%s' "$cn" | cut -f1)")" "$(somebody_on "$n" "$closes" "$cpushed" yes 15)")
+"
+        continue
+      fi ;;
+  esac
   checks=$(head_check_lines "$sha")
   # Green, and the queue may have said it will not land it: its own note on this head commit is read, never a log.
   if [ "$(settled_green "$checks")" = yes ]; then
@@ -67,22 +108,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   # TTL), checked on the pull request and on each issue it closes, or a
   # push under twenty minutes old whatever a claim says. Two agents once
   # worked the same worktree at once because this quick look read neither.
-  now_ts=$(date +%s)
-  live=$(claim_or_push_live "" "$now_ts" "${CLAIM_TTL:-14400}" "$pushed")
-  if [ "$live" != yes ]; then
-    for c in "$n" $(printf '%s' "$closes" | tr ',' ' '); do
-      [ -n "$c" ] || continue
-      cc=$(gh api "repos/{owner}/{repo}/issues/$c/comments?$cq" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
-      [ -n "$cc" ] || continue
-      ended=""
-      for r in $(claim_run_ids "$cc"); do
-        [ "$(gh api "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
-$r"
-      done
-      [ "$(claim_or_push_live "$cc" "$now_ts" "${CLAIM_TTL:-14400}" "$pushed" "$ended")" != yes ] || { live=yes; break; }
-    done
-  fi
-  [ "$live" != yes ] || continue
+  [ "$(somebody_on "$n" "$closes" "$pushed")" != yes ] || continue
   asked=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '[.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // empty' 2>/dev/null | tr -d '\r')
   rows="${rows}${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}
 "
@@ -91,4 +117,5 @@ $list
 EOF_FIX
 wake_fix_owed "$(date +%s)" "$rows"
 printf '%s' "$refused" | sed '/^$/d'
+printf '%s' "$conflicts" | sed '/^$/d'
 exit 0
