@@ -269,6 +269,16 @@ nobody, leave the ask `refused_ask_body "TITLE" "WORDS"` prints on the issue the
 when it closes none), and set that issue to `state:waiting-on-owner`. A database change to run and a release already
 out are the builder's own steps, so the look prints nothing for them and the change's card already says so.
 
+**A change set aside for a conflict gets an agent by itself (#3379).** When the queue cannot take a change because it
+changes the same lines as main, it leaves one note for that head commit and labels the change blocked (a clash a plain
+merge with main settles has no note: the queue's own update step merges main in, and no agent is needed). The same look
+prints `fix-conflict N: WORDS` for one with nobody on it and no agent asked since that note, within a few minutes and
+with nobody asking. Dispatch one agent to that pull request's branch with WORDS (the queue's own words) as its brief:
+merge main in, fix the files, run their tests, push. Then leave one comment on the pull request with the line
+`conflict_asked_comment "WORDS"` prints (`scripts/drive/fix-side-lib.sh`; it starts `Fix agent asked`), so the next look
+reads it as sent. Nobody is on it when its claim was released, when the agent said it was leaving before its checks
+ended, or when it has not been heard from for a quarter hour (`agent_on_it`); an issue In progress is not an agent.
+
 **Answers to what was asked.** A choice pressed on a Needs you card is written on the issue (or on its pull
 request, when the question was asked there) as two lines, the second in a fixed form: `Builder answer: #N
 choice K by LOGIN`, ending `changes <comment id>` when it replaces an earlier answer. A person may write the
@@ -566,10 +576,18 @@ The goal lines and what each means:
     `start-next N` below does (dispatch the published round's unit that holds it, or, when none is published
     for it yet, dispatch it directly with isolation as `dispatch N` does), then answer `Queue answer: send-agent
     #N: sent`.
-  - Either already has an agent (a running unit, or a push within its own busy window): send nothing new, and
-    answer `Queue answer: send-agent #N: not-sent`.
+  - A pull request the queue set aside for a conflict with main (labeled blocked, its clash note for the head
+    commit), with nobody on it: send an agent as `fix-conflict N` above does, then answer `sent`.
+  - Decide before you answer, never after: `Sending an agent` is the card's word while the press is open, so look
+    first and answer in the same tick. "A unit owns it" is true only while an agent is working it: read the issue's
+    and the change's comments with `agent_signs` and the change's last push, and call `agent_on_it LEFT HEARD NOW`
+    (`scripts/drive/fix-side-lib.sh`). An issue In progress whose agent left (its claim released, or its note that it
+    was leaving before its checks ended) or was not heard from for a quarter hour is owned by nobody: send one.
+  - Either already has an agent working it: send nothing new, and answer `Queue answer: send-agent #N: not-sent: REASON`
+    with `send_agent_answer yes "REASON"`'s reason in plain words (who is on it and when they were last heard from).
+    The reason is what the card shows the builder where they asked; never leave `not-sent` bare.
   - N is closed, or neither red nor In progress by the time you read it: answer `Queue answer: send-agent #N:
-    not-sent`; nothing was stalled to send one to.
+    not-sent: REASON` in plain words; nothing was stalled to send one to.
 - **`hold N TITLE After: RUNNING TITLE`.** The issue touches files a running bundle touches. Do not start it;
   it is shown as waiting after that bundle and is planned again in the next proposal. It needs no approval
   and does nothing.

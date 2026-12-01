@@ -122,7 +122,7 @@ fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
 fix_main=$(printf '%s\n' "$fix" | grep '^fix-main ')
 [ -n "$fix_main" ] && echo "red main owed a fix, nobody on it: #$(printf '%s' "$fix_main" | sed 's/^fix-main //' | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')"
-printf '%s\n' "$fix" | grep -E '^(fix-refused|refused-ask) '  # a change the queue will not land, with the queue's words as the brief or the ask (refused-lib.sh, #3064)
+printf '%s\n' "$fix" | grep -E '^(fix-refused|refused-ask|fix-conflict) '  # a change the queue will not land, or set aside for a conflict nobody is fixing, with the queue's words as the brief or the ask (refused-lib.sh, #3064; #3379)
 [ -n "$fix" ] && req="$fix
 $req"
 d=$(wake_decision "$out" "$req")
