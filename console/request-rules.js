@@ -8,7 +8,7 @@
 
 const { RULES } = require('./permissions');
 
-const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus'];
+const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join'];
 // The kinds that go around GitHub's runs (spec 012, "When GitHub is not starting runs"): offered only by a listener that carries them out.
 const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners', 'restart-listener'];
 // Kinds that end in Windows' own administrator prompt, and the kinds that only change a Windows machine.
@@ -17,6 +17,7 @@ const WINDOWS_ONLY = ELEVATED;
 const PERMISSION_IDS = RULES.map((r) => r.id);
 const SCAN_FOLDERS = ['runners', 'git', 'node', 'packages'];
 const EXPIRE_MINUTES = 30;
+const JOIN_KINDS = ['fetch-project', 'join-project', 'undo-join'];
 
 const RUNNER_NAME = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 // How many runners one request may add: the script's own limit. A name starts with a letter, so a count never reads as one.
@@ -72,6 +73,7 @@ function paramRule(kind, raw) {
   }
   if (kind === 'run-migration') return s === 'main' || /^[1-9]\d{0,6}$/.test(s) ? s : undefined;
   if (kind === 'set-places') return placesParam(s);
+  if (kind === 'fetch-project' || kind === 'join-project' || kind === 'undo-join') return /^[1-9]\d{0,14}$/.test(s) ? s : undefined;
   if (KINDS.includes(kind)) return s === '' ? '' : undefined;
   return undefined;
 }
@@ -84,6 +86,8 @@ function canKinds(f) {
     if ((k === 'add-runner' || k === 'remove-runner') && !f.admin) return false;
     if ((k === 'scan-skip' || k === 'scan-again' || k === 'record-antivirus') && !f.antivirus) return false;
     if (AROUND_KINDS.includes(k) && !f.around) return false;
+    if (k === 'undo-join' && !f.joins) return false;
+    if ((k === 'fetch-project' || k === 'join-project') && !f.fetch) return false;
     return true;
   });
 }
@@ -102,6 +106,9 @@ function stepFacts(kind, f) {
   }
   // Why a listener could not move to the newer release: one of two fixed words, never text from the machine.
   if (kind === 'restart-listener' && ['nothing-newer', 'not-started'].includes(t('why'))) out.why = t('why');
+  // A join or a fetch says which project and, when refused, one fixed word for why.
+  if (JOIN_KINDS.includes(kind) && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(t('project'))) out.project = t('project');
+  if (JOIN_KINDS.includes(kind) && ['folder-other', 'no-folder', 'clone-failed', 'not-joined', 'not-visible'].includes(t('why'))) out.why = t('why');
   if (kind === 'record-antivirus' && /^[1-9]\d{0,2}$/.test(t('seconds'))) out.seconds = t('seconds');
   if (kind === 'record-antivirus' && /^\d{1,3}$/.test(t('share'))) out.share = t('share');
   if (kind === 'record-antivirus' && /^[1-9]\d{0,3}$/.test(t('programs'))) out.programs = t('programs');

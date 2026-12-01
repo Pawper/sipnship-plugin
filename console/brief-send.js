@@ -146,6 +146,8 @@ function briefBody(text, opts = {}) {
   // Where the listener's own question stands on this machine's screen for this project (spec 012; #2753), so the
   // dashboard says what is true of it and never that a window is asking when none is.
   if (opts.ask) body.ask = opts.ask;
+  // "Join all my projects" on this machine (spec 012): whether it is on, its joins and what it offered; the dashboard shows it and cannot turn it on.
+  if (opts.joinAll) body.joinAll = opts.joinAll;
   if (opts.ownerSteps && opts.ownerSteps.length) body.ownerSteps = opts.ownerSteps;
   if (opts.localModels && opts.localModels.length) body.localModels = opts.localModels.map((m) => ({ model: m.model, tiers: m.tiers || [] }));
   if (opts.answers && opts.answers.length) body.answers = opts.answers;
@@ -328,7 +330,7 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
   const answers = questions.pendingAnswers(env, entry.repoId);
   const can = require('./listen').briefCan(env, now.getTime());
   const ask = require('./listen').briefAsk(repo, env, now.getTime());
-  const built = briefBody(text, { now, machine: entry.machine, runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
+  const built = briefBody(text, { now, machine: entry.machine, runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
   // Each agent carries its session's refusal mark, so its card can name the rules that stopped it (spec 013).
   require('./session-mark').markSessions(built, entry.repoId, env);
   // Rule reports not yet acknowledged ride along (spec 013), fewer when the whole would pass the limit.

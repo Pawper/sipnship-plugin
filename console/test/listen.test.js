@@ -70,8 +70,13 @@ test('what a machine can do follows what it found', () => {
   assert.deepStrictEqual(rules.canKinds({ windows: true, admin: true, antivirus: true }), []);
   assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', admin: true }), ['grant-permissions', 'run-migration', 'deploy', 'set-places']);
   // The kinds that go around GitHub's runs are offered only by a listener that says it carries them out.
-  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k)));
-  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true }), rules.KINDS);
+  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k) && !['fetch-project', 'join-project', 'undo-join'].includes(k)));
+  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true, joins: true, fetch: true }), rules.KINDS);
+  // Join all my projects: fetching and joining need a folder for new projects, Undo needs joins to take back.
+  const joinKinds = ['fetch-project', 'join-project', 'undo-join'];
+  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', around: true }).filter((k) => joinKinds.includes(k)), []);
+  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', fetch: true }).filter((k) => joinKinds.includes(k)), ['fetch-project', 'join-project']);
+  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', joins: true }).filter((k) => joinKinds.includes(k)), ['undo-join']);
   assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', around: true }).filter((k) => rules.AROUND_KINDS.includes(k)), ['land-here', 'deploy-here', 'restart-runners', 'restart-listener']);
   assert.strictEqual(listen.findFacts('maya/rooftop-garden', () => ({ status: 0, stdout: 'maya\n' }), 'linux').around, true);
 });
@@ -593,4 +598,18 @@ test('a restart asked through the connection moves the listener once, answers fi
   } finally { svc.server.close(); }
   assert.strictEqual(moves, 1);
   assert.deepStrictEqual(svc.seen.filter((s) => s.post).map((p) => p.body), [{ step: 'picked-up' }, { step: 'running' }, { outcome: 'done', facts: {} }]);
+});
+
+test('a join or a fetch is a repository id, checked again here, and its facts are fixed words and a full name', () => {
+  for (const k of ['fetch-project', 'join-project', 'undo-join']) {
+    assert.strictEqual(rules.paramRule(k, '4021'), '4021');
+    for (const bad of ['', '0', '-3', '12ab', 'maya/rooftop-garden', '1; rm -rf /', ' ', '1234567890123456']) assert.strictEqual(rules.paramRule(k, bad), undefined, `${k} ${bad}`);
+    assert.deepStrictEqual(rules.stepFacts(k, { project: 'maya/rooftop-garden', why: 'folder-other', log: 'token=abc' }), { project: 'maya/rooftop-garden', why: 'folder-other' });
+    assert.deepStrictEqual(rules.stepFacts(k, { project: 'x; rm', why: 'because I said so' }), {});
+  }
+  const GOOD = { id: 'r1', kind: 'fetch-project', param: '4021', approvedBy: 'maya', approvedAt: new Date(NOW - 60000).toISOString() };
+  assert.strictEqual(rules.refusal(GOOD, { ghAs: 'maya', can: ['fetch-project'], now: NOW }), null);
+  assert.strictEqual(rules.refusal(GOOD, { ghAs: 'maya', can: [], now: NOW }), 'refused');
+  assert.strictEqual(rules.refusal({ ...GOOD, param: 'maya/x' }, { ghAs: 'maya', can: ['fetch-project'], now: NOW }), 'refused');
+  assert.strictEqual(rules.refusal(GOOD, { ghAs: 'sam', can: ['fetch-project'], now: NOW }), 'refused-person');
 });

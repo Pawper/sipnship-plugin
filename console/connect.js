@@ -76,7 +76,7 @@ async function askDashboard({ url, fullName, gh, machine, code, pause }) {
   return 'waiting';
 }
 
-async function connect({ repo, token, env = process.env, out = process.stdout, cwd = process.cwd(), machine = os.hostname(), run = defaultRun, pollMs, approveMs, offer }) {
+async function connect({ repo, token, env = process.env, out = process.stdout, cwd = process.cwd(), machine = os.hostname(), run = defaultRun, pollMs, approveMs, offer, joinWindow }) {
   const fullName = repo || remoteRepo(cwd);
   if (!fullName || !/^[^/\s]+\/[^/\s]+$/.test(fullName)) {
     out.write('Name the repository: sipnship connect --repo OWNER/NAME\n');
@@ -134,6 +134,8 @@ async function connect({ repo, token, env = process.env, out = process.stdout, c
   if (answer === 'declined') return 1;
   // The one question: off unless the person says yes, here, on this machine (spec 012).
   await require('./listen').offerOn({ env, out, cwd, repo: fullName, ask: offer }).catch(() => false);
+  // The second question, once, in a window on this machine's own screen: join all of the builder's projects (spec 012). No unless a person here says Yes.
+  try { require('./join-all').offerAtConnect({ env, out, cwd, machine, window: joinWindow }); } catch { /* the offer is never what stops a connect */ }
   // Reads the checklist itself, with this machine's own new token (#2759), so an agent has nothing left to work
   // out: just the next step, in the checklist's own words. A failed read says nothing more; the agent still has
   // "sipnship setup" to ask again.
