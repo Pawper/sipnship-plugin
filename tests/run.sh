@@ -8732,6 +8732,8 @@ qc_dir=$(mktemp -d "${TMPDIR:-/tmp}/qc-XXXXXX"); mkdir -p "$qc_dir/bin"
 printf '#!/bin/sh\necho real "$@"\n' > "$qc_dir/bin/gh"; chmod +x "$qc_dir/bin/gh"
 qc_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/q'; gh api repos/x/y/pulls; gh api rate_limit; gh pr list; gh --version")
 eq "the queue's gh counts each call that reaches GitHub as the queue's, and passes every call on (#3396)" "2 4" "$(grep -c "^C.*queue$" "$qc_dir/log") $(printf '%s\n' "$qc_out" | grep -c '^real')"
+qw_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log2" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/w' wake; gh api repos/x/y/pulls; gh pr list")
+eq "a caller named wake is counted as wake, not as the queue (#3407)" "2 0" "$(grep -c "^C.*wake$" "$qc_dir/log2") $(grep -c "queue$" "$qc_dir/log2")"
 pw_hooks="$root/hooks/hooks.json"
 eq "the connection is started at a session's start and kept at each turn's end" "2" "$(grep -c 'wake-start.sh' "$pw_hooks")"
 pw_home=$(mktemp -d)

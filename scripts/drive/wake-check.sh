@@ -25,6 +25,8 @@ here=$(dirname "$0")
 # this look runs, answers from the look's own folder; a write empties what it changed; the folder goes when the look ends.
 . "$here/look-cache-lib.sh"; look_cache_begin "$(cd "$here" && pwd)"; trap look_cache_end EXIT
 mkdir -p .scratch/drive 2>/dev/null
+# The wake check's own calls are counted by name, "wake", beside the queue's (#3407); never a gate: with no shipped counter found, nothing is wrapped.
+[ ! -f "$here/../../templates/scripts/ci/queue/gh-count.sh" ] || { . "$here/../../templates/scripts/ci/queue/gh-count.sh"; queue_count_gh_begin "$(mktemp -d "${TMPDIR:-/tmp}/wc-XXXXXX")" wake; }
 # Before anything else is read: the checkout this tick runs from is brought level with main, so every
 # fact the rest of the tick gathers is as fresh as the checkout itself, not hours stale with nothing
 # saying so (#3315).
