@@ -210,6 +210,12 @@ async function restartListener(ctx) {
   return { outcome: 'failed', facts: { why: mv && mv.failed ? 'not-started' : 'nothing-newer' } };
 }
 
+// "Join all my projects" (spec 012): fetch, join or undo one project by its repository id; the machine checks the id again as data.
+async function joinRequest(ctx, kind, param) {
+  await ctx.step('running');
+  return require('./join-all').request(kind, param, { env: ctx.env || process.env, machine: ctx.machine });
+}
+
 const KIND_RUNNERS = {
   'restart-listener': (c) => restartListener(c),
   'land-here': (c) => landHere(c),
@@ -224,6 +230,9 @@ const KIND_RUNNERS = {
   'scan-skip': (c) => scan(c, 'Add'),
   'scan-again': (c) => scan(c, 'Remove'),
   'record-antivirus': (c) => recordAntivirus(c),
+  'fetch-project': (c, p) => joinRequest(c, 'fetch-project', p),
+  'join-project': (c, p) => joinRequest(c, 'join-project', p),
+  'undo-join': (c, p) => joinRequest(c, 'undo-join', p),
 };
 
 // perform(kind, param, ctx): the kind's fixed script, or a refusal when the kind is not on the list.

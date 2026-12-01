@@ -27,18 +27,19 @@ const PASS_EVERY_MS = 10 * 60000;
 const FULL_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
+const FOLDER_WHY = { 'not-absolute': 'it is not a full path', 'whole-disk': 'that is the whole disk', home: 'that is your whole home folder', 'not-a-folder': 'it is not a folder' };
 const SENTENCE = 'SipNShip wants to know: let this machine connect every project of yours that is on SipNShip, and fetch new ones, so you do not do it again for each? It only ever uses your own GitHub sign-in, and it runs nothing from a project until you or your agent opens it. Say No and nothing changes. You can turn it off later by running npx sipnship join-all off.';
 const titleFor = (machine) => `SipNShip: may ${machine || 'this machine'} join all your projects?`;
 
 const stateFile = (env = process.env) => path.join(tokens.home(env), 'join-all.json');
 
 function readState(env = process.env) {
-  const none = { on: false, folders: [], projects: '', limit: DAILY_LIMIT, joins: {}, undone: [], offered: [], said: [], day: '', count: 0 };
+  const none = { on: false, folders: [], projects: '', limit: DAILY_LIMIT, joins: {}, undone: [], offered: [], offeredIds: {}, offerShown: false, said: [], day: '', count: 0 };
   try {
     const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
     const strings = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
     const limit = Number.isInteger(s.limit) && s.limit >= 1 && s.limit <= 100 ? s.limit : DAILY_LIMIT;
-    return { on: s.on === true, folders: strings(s.folders), projects: typeof s.projects === 'string' ? s.projects : '', limit, joins: s.joins && typeof s.joins === 'object' ? s.joins : {}, undone: strings(s.undone), offered: strings(s.offered), said: Array.isArray(s.said) ? s.said.slice(-SAID_KEPT) : [], day: typeof s.day === 'string' ? s.day : '', count: Number.isInteger(s.count) ? s.count : 0, ...(s.lastPass ? { lastPass: s.lastPass } : {}) };
+    return { on: s.on === true, folders: strings(s.folders), projects: typeof s.projects === 'string' ? s.projects : '', limit, joins: s.joins && typeof s.joins === 'object' ? s.joins : {}, undone: strings(s.undone), offered: strings(s.offered), offeredIds: s.offeredIds && typeof s.offeredIds === 'object' ? s.offeredIds : {}, offerShown: s.offerShown === true, said: Array.isArray(s.said) ? s.said.slice(-SAID_KEPT) : [], day: typeof s.day === 'string' ? s.day : '', count: Number.isInteger(s.count) ? s.count : 0, ...(s.lastPass ? { lastPass: s.lastPass } : {}) };
   } catch {
     return none;
   }
@@ -80,6 +81,18 @@ async function onSipnship(io, env, gh) {
   if (res.status !== 200) return undefined;
   const body = await res.json().catch(() => ({}));
   return Array.isArray(body.repos) ? body.repos.map((r) => r && r.fullName).filter((n) => typeof n === 'string' && FULL_NAME.test(n)) : undefined;
+}
+
+// A project's GitHub id and the name an id stands for, from the builder's own gh sign-in, never from what a request says.
+function idOf(run, fullName) {
+  const r = run('gh', ['api', `repos/${fullName}`, '--jq', '.id']);
+  const id = r.status === 0 ? Number(String(r.stdout).trim()) : NaN;
+  return Number.isInteger(id) && id > 0 ? id : undefined;
+}
+function nameOf(run, id) {
+  const r = run('gh', ['api', `repositories/${id}`, '--jq', '.full_name']);
+  const name = r.status === 0 ? String(r.stdout).trim() : '';
+  return FULL_NAME.test(name) ? name : undefined;
 }
 
 // Git folders directly inside each named folder, with the repository each one's origin names.
@@ -141,7 +154,7 @@ function say(state, now, e, added) {
  */
 async function pass({ env = process.env, io = realIo(), machine = os.hostname(), now = Date.now(), only } = {}) {
   const state = readState(env);
-  if (!state.on || !state.folders.length) return [];
+  if (!only && (!state.on || !state.folders.length)) return [];
   const added = [];
   const gh = findGh(io.exec);
   if (!gh) return [];
@@ -160,7 +173,7 @@ async function pass({ env = process.env, io = realIo(), machine = os.hostname(),
     if (tokens.find(name, env)) continue;
     if (!only && state.undone.some((u) => same(u, name))) continue;
     if (!only && !mine(name)) {
-      if (!state.offered.some((o) => same(o, name))) { state.offered.push(name); say(state, now, { kind: 'offered', fullName: name }, added); }
+      if (!state.offered.some((o) => same(o, name))) { state.offered.push(name); const oid = idOf(io.exec, name); if (oid) state.offeredIds[name] = oid; say(state, now, { kind: 'offered', fullName: name }, added); }
       continue;
     }
     if (!only && state.count >= state.limit) {
@@ -208,7 +221,7 @@ function turnOn({ env = process.env, out = process.stdout, folders = [], project
   if (!named.some((f) => same(f, chosen))) { out.write('The folder for new projects has to be one of the folders you named.\n'); return false; }
   const show = window || require('./ask-window').askWindow;
   // The window is the person's alone; a test run, a worktree or a missing screen answers No.
-  const yes = show({ machine, env, sentence: SENTENCE, title: titleFor(machine) }) === true;
+  const yes = show({ machine, env, sentence: `${SENTENCE}\n\nIt would look in: ${named.join(', ')}. New projects would go into ${chosen}.`, title: titleFor(machine) }) === true;
   if (!yes) { out.write('Nothing was turned on. This machine joins nothing by itself.\n'); return false; }
   writeState({ ...readState(env), on: true, folders: named, projects: chosen }, env);
   out.write(`Join all my projects is on. It looks in ${named.join(', ')} for projects you have already added to SipNShip, and fetches new ones into ${chosen}.\n`);
@@ -221,10 +234,100 @@ function turnOff({ env = process.env, out = process.stdout } = {}) {
   return 0;
 }
 
-/** What the brief may carry of this: whether it is on and the joins, so the dashboard shows it and cannot turn it on. */
+// A folder as the dashboard says it: from the home folder ("Documents/Projects"), never a whole path.
+function shortPath(p, env = process.env) {
+  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const rel = path.relative(home, p);
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : path.basename(p);
+}
+
+/** What the brief may carry of this: whether it is on, the joins with their ids, what was offered and what was said, so the dashboard shows it and cannot turn it on. */
 function briefJoinAll(env = process.env) {
   const s = readState(env);
-  return { on: s.on, joins: Object.values(s.joins).map((j) => ({ fullName: j.fullName, folder: path.basename(j.folder), how: j.how, at: j.at })), offered: s.offered, said: s.said.slice(-10) };
+  const sh = (p) => shortPath(p, env);
+  const said = s.said.slice(-10).map((x) => ({ kind: x.kind, at: x.at, ...(x.fullName ? { fullName: x.fullName } : {}), ...(x.why ? { why: x.why } : {}), ...(x.folder ? { folder: sh(x.kind === 'joined' || x.kind === 'fetched' ? path.dirname(x.folder) : x.folder) } : {}) }));
+  return {
+    on: s.on,
+    folders: s.folders.map(sh),
+    ...(s.projects ? { projects: sh(s.projects) } : {}),
+    limit: s.limit,
+    count: s.day === dayOf(Date.now()) ? s.count : 0,
+    joins: Object.entries(s.joins).map(([id, j]) => ({ repoId: Number(id), fullName: j.fullName, folder: sh(path.dirname(j.folder)), how: j.how, at: j.at })),
+    offered: s.offered.filter((n) => s.offeredIds[n] && !tokens.find(n, env)).map((n) => ({ repoId: s.offeredIds[n], fullName: n })),
+    said,
+  };
+}
+
+/** What this machine can say of itself to the listener's `can`: it holds joins to take back, and a folder to fetch new projects into. */
+function canFacts(env = process.env) {
+  const s = readState(env);
+  return { joins: s.on || Object.keys(s.joins).length > 0, fetch: !!s.projects };
+}
+
+/**
+ * request(kind, param): what a fetch-project, join-project or undo-join the builder pressed on the dashboard does here.
+ * The parameter is a repository's id and is checked again as data: it must be a project the builder has on SipNShip
+ * and can see, and the machine uses the same rules as its own rounds (the one folder, a clone with hooks off, never
+ * written over a folder that exists). Answers { outcome, facts } with a core outcome word and the fixed facts only.
+ */
+async function request(kind, param, { env = process.env, io = realIo(), machine = os.hostname(), now = Date.now() } = {}) {
+  const id = Number(param);
+  if (!['fetch-project', 'join-project', 'undo-join'].includes(kind) || !/^[1-9]\d{0,14}$/.test(String(param))) return { outcome: 'refused', facts: {} };
+  if (kind === 'undo-join') {
+    const hit = readState(env).joins[String(id)];
+    if (!hit) return { outcome: 'done', facts: {} };
+    const sink = { write: () => {} };
+    return { outcome: (await undo({ repo: hit.fullName, env, out: sink, now })) === 0 ? 'done' : 'failed', facts: { project: hit.fullName } };
+  }
+  const gh = findGh(io.exec);
+  if (!gh) return { outcome: 'failed', facts: {} };
+  let listed;
+  try { listed = await onSipnship(io, env, gh); } catch { listed = undefined; }
+  if (!listed) return { outcome: 'failed', facts: {} };
+  const asked = nameOf(io.exec, id);
+  const name = asked && listed.find((n) => same(n, asked));
+  if (!name) return { outcome: 'refused', facts: { why: 'not-visible' } };
+  if (tokens.find(name, env)) return { outcome: 'done', facts: { project: name } };
+  const added = await pass({ env, io, machine, now, only: name });
+  const line = [...added].reverse().find((l) => l.fullName && same(l.fullName, name));
+  if (line && (line.kind === 'joined' || line.kind === 'fetched')) return { outcome: 'done', facts: { project: name } };
+  if (line && line.kind === 'refused') return { outcome: 'refused', facts: { project: name, ...(line.why ? { why: line.why } : {}) } };
+  return { outcome: 'failed', facts: { project: name } };
+}
+
+/**
+ * The machine's settings, changed at its own screen: the folders it looks in and the one folder new projects go into.
+ * A window on this screen asks, as turning it on does, No by default; this never turns the setting on or off.
+ */
+function setFolders({ env = process.env, out = process.stdout, folders = [], projects, machine = os.hostname(), window, io = {} } = {}) {
+  const named = [...new Set(folders.map((f) => path.resolve(f)))];
+  if (!named.length) { out.write('Name the folders that hold your projects: npx sipnship join-all folders --folder PATH\n'); return false; }
+  for (const f of named) {
+    const why = folderRefusal(f, { env, io });
+    if (why) { out.write(`${f} cannot be used: ${FOLDER_WHY[why]}. Name a folder that holds projects.\n`); return false; }
+  }
+  const chosen = projects ? path.resolve(projects) : named[0];
+  if (!named.some((f) => same(f, chosen))) { out.write('The folder for new projects has to be one of the folders you named.\n'); return false; }
+  const show = window || require('./ask-window').askWindow;
+  const sentence = `SipNShip wants to know: change the folders this machine uses for your projects? It would look in ${named.join(', ')} for projects you have already added to SipNShip, and new projects would go into ${chosen}. Say No and nothing changes.`;
+  if (show({ machine, env, sentence, title: `SipNShip: change the folders on ${machine || 'this machine'}?` }) !== true) { out.write('Nothing was changed.\n'); return false; }
+  writeState({ ...readState(env), folders: named, projects: chosen }, env);
+  out.write(`Join all my projects now looks in ${named.join(', ')}, and new projects go into ${chosen}.\n`);
+  return true;
+}
+
+/**
+ * The offer at the first connect: the window on this machine's own screen, once, with the folder the project that was
+ * just connected sits in (or the folders the builder named), No the default. An unanswered window is No, and a test
+ * run or a worktree raises none. Later it is in the machine's settings.
+ */
+function offerAtConnect({ env = process.env, out = process.stdout, cwd = process.cwd(), folders, machine = os.hostname(), window, io = {} } = {}) {
+  const s = readState(env);
+  if (s.on || s.offerShown) return false;
+  const named = folders && folders.length ? folders : [path.dirname(path.resolve(cwd))];
+  if (named.some((f) => folderRefusal(path.resolve(f), { env, io }))) return false;
+  writeState({ ...s, offerShown: true }, env);
+  return turnOn({ env, out, folders: named, machine, window, io });
 }
 
 function status({ env = process.env, out = process.stdout } = {}) {
@@ -255,4 +358,4 @@ async function maybePass({ env = process.env, now = Date.now(), io, every = PASS
   try { return await pass({ env, now, ...(io ? { io } : {}) }); } catch { return []; }
 }
 
-module.exports = { pass, maybePass, undo, turnOn, turnOff, status, briefJoinAll, readState, writeState, folderRefusal, fetchOne, cloneEnv, SENTENCE, titleFor, DAILY_LIMIT, FULL_NAME };
+module.exports = { pass, maybePass, undo, turnOn, turnOff, status, briefJoinAll, canFacts, request, setFolders, offerAtConnect, shortPath, readState, writeState, folderRefusal, fetchOne, cloneEnv, SENTENCE, titleFor, DAILY_LIMIT, FULL_NAME };
