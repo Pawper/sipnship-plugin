@@ -66,7 +66,7 @@ audit_unless_part_of() {
   if [ -z "$aup_prs" ]; then printf '%s\n' "$1"; return 0; fi
   aup_bodies=""
   for aup_p in $aup_prs; do
-    aup_bodies="${aup_bodies}${aup_p}$(printf '\t')$(gh api "repos/{owner}/{repo}/pulls/$aup_p" --jq '(.body // "") | gsub("[\r\n\t]+"; " ")' 2>/dev/null | tr -d '\r')
+    aup_bodies="${aup_bodies}${aup_p}$(printf '\t')$(look_reuse_get "$aup_p" gh api "repos/{owner}/{repo}/pulls/$aup_p" --jq '(.body // "") | gsub("[\r\n\t]+"; " ")' 2>/dev/null | tr -d '\r')
 "
   done
   [ "$(audit_only_part_of "$1" "$aup_bodies")" = yes ] || printf '%s\n' "$1"

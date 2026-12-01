@@ -80,6 +80,28 @@ function verdictOf(text) {
 }
 
 /**
+ * What makes the headless drive's own gh calls counted one by one (#3364): the plugin's look-gh/gh first on its
+ * path, the real gh named, and the look's name, so each call is added to the machine's tally as "drive: NAME" as it
+ * is made. Nothing (an empty object) when there is no gh to wrap, so the look is measured around instead.
+ */
+async function countingEnv({ root, plugin, run, env, kind, platform }) {
+  try {
+    const r = await run('sh', ['-c', 'command -v gh'], { cwd: root, timeoutMs: 10000, env });
+    const real = r && r.status === 0 ? String(r.stdout || '').split(/\r?\n/)[0].trim() : '';
+    if (!real || !/[\\/]/.test(real)) return {};
+    const dir = path.join(plugin, 'scripts', 'drive', 'look-gh');
+    const key = platform === 'win32' && env.Path !== undefined && env.PATH === undefined ? 'Path' : 'PATH';
+    return {
+      [key]: `${dir}${path.delimiter}${env[key] || ''}`,
+      SIPNSHIP_REAL_GH: real,
+      SIPNSHIP_LOOK_COUNT: '1',
+      SIPNSHIP_LOOK_NAME: kind,
+      SIPNSHIP_LOOK_BUDGET_LIB: path.join(plugin, 'hooks', 'scripts', 'budget-rest-lib.sh'),
+    };
+  } catch { return {}; }
+}
+
+/**
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
@@ -119,10 +141,13 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // On Windows the shell finds claude whether it is installed as a program or as an npm command; the arguments are fixed.
   // SIPNSHIP_WAKE_KIND carries which of the two the plugin wake took, "wake" or "look", so the tick's own
   // report can say which started it (#2984, plugin/scripts/drive/wake-lib.sh's wake_started_by).
-  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
+  // The look's own gh goes first on its path, so each call the headless drive makes is counted as it is made, under
+  // the look's name (#3364); with no gh to wrap, it is measured around as before.
+  const counting = await countingEnv({ root, plugin, run, env, kind, platform });
+  const r = await run('claude', ['-p', PROMPT], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   if (r.status === -1 && !r.stdout) return { outcome: 'the coding agent could not be started in the project folder; the timed drive takes it next', model: false, failed: true, recorded: await passed('agent-not-started') };
-  return { outcome: r.status === 0 ? `started: ${v.why}` : 'the drive did not finish its look; the timed drive takes it next', model: true };
+  return { outcome: r.status === 0 ? `started: ${v.why}` : 'the drive did not finish its look; the timed drive takes it next', model: true, counted: Object.keys(counting).length > 0 };
 }
 
 /**
@@ -159,7 +184,7 @@ async function measuredTick(opts, budget = (root) => budgetUsed(root, opts.run |
   const github = spentBetween(before, await budget(opts.root).catch(() => undefined));
   // Counted by who (#3362): what the hour dropped around a look that ran the drive's agent, which no script of the
   // look counted call by call, goes in the machine's tally as the drive's, so Cost can say where the hour went.
-  if (github && github.rest && result.model && opts.gate) { try { await opts.gate.spent(github.rest); } catch { /* a tally never holds up a look */ } }
+  if (github && github.rest && result.model && !result.counted && opts.gate) { try { await opts.gate.spent(github.rest); } catch { /* a tally never holds up a look */ } }
   return github ? { ...result, github } : result;
 }
 
@@ -234,4 +259,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };

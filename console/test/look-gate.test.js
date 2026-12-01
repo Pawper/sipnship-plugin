@@ -148,3 +148,68 @@ test('a landing, a press and the timer arriving together are one look, and one m
   await first;
   assert.equal(ticks, 2);
 });
+
+// #3364: a look that finds one change reads that one item, and the headless drive's own reads are counted one by one.
+test('the headless drive runs with the look\'s own gh first, so each call it makes is counted under the look\'s name', async () => {
+  const run = async (cmd) => (cmd === 'sh' ? { status: 0, stdout: '/usr/bin/gh\n' } : { status: 0, stdout: '' });
+  const { countingEnv } = require('../wake-tick');
+  const e = await countingEnv({ root: '.', plugin: '/plugin', run, env: { PATH: '/bin' }, kind: 'wake', platform: 'linux' });
+  assert.equal(e.SIPNSHIP_REAL_GH, '/usr/bin/gh');
+  assert.equal(e.SIPNSHIP_LOOK_NAME, 'wake');
+  assert.ok(e.PATH.startsWith(path.join('/plugin', 'scripts', 'drive', 'look-gh')));
+  // no gh to wrap: nothing set, and the look is measured around instead
+  assert.deepEqual(await countingEnv({ root: '.', plugin: '/p', run: async () => ({ status: 1, stdout: '' }), env: {}, kind: 'look', platform: 'linux' }), {});
+});
+
+test('counted reads are not counted twice: the hour\'s drop around a counted look is not added', async () => {
+  const budgets = [{ status: 0, stdout: '10\t5000\t100\t5000\n' }, { status: 0, stdout: '12\t5000\t540\t5000\n' }];
+  const run = async (cmd) => (cmd === 'gh' ? budgets.shift() : cmd === 'sh' ? { status: 0, stdout: '/usr/bin/gh\n' } : { status: 0, stdout: '' });
+  const g = gateOf('go');
+  const r = await measuredTick({ root: '.', plugin: '/plugin', run, gate: g, look: true });
+  assert.equal(r.counted, true);
+  assert.equal(g.spentN, undefined);
+});
+
+test('a counted call carries the look\'s name, and Cost\'s tally and the gate\'s hour both read it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-name-'));
+  const log = path.join(dir, 'h.txt');
+  const real = path.join(dir, 'gh'); fs.writeFileSync(real, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const env = { SIPNSHIP_REAL_GH: real, SIPNSHIP_LOOK_COUNT: '1', SIPNSHIP_LOOK_NAME: 'wake', SIPNSHIP_LOOK_BUDGET_LIB: path.join(hooks, 'budget-rest-lib.sh'), SIPNSHIP_BUDGET_LOG: log };
+  for (const a of ['api repos/x/y/issues/4', 'api graphql -f query=q', 'issue view 4', 'api rate_limit', 'auth status']) sh(`sh "${drive}/look-gh/gh" ${a}`, env);
+  const lines = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split('\t'));
+  assert.equal(lines.length, 3); // the free reading and a call that touches no network are not counted
+  assert.ok(lines.every((l) => l[0] === 'C' && l[2] === 'drive' && l[3] === 'wake'));
+  assert.equal(sh(`. "${drive}/look-gate-lib.sh"; look_gate_drive_spent "${log}" ${Number(lines[0][1]) + 5}`).stdout.trim(), '3');
+  assert.equal(sh(`. "${hooks}/budget-rest-lib.sh"; budget_spend_by_kind "${log}" 0`).stdout.trim(), 'drive: wake\t3');
+});
+
+test('a look that goes ahead lists what moved since the last one, and the plan reuses the rest', () => {
+  const p = project();
+  fs.mkdirSync(path.join(p.dir, '.scratch', 'drive'), { recursive: true });
+  fs.writeFileSync(path.join(p.dir, '.scratch', 'drive', 'look-last.txt'), '9000\n');
+  const bin = path.join(p.dir, 'bin');
+  fs.writeFileSync(path.join(bin, 'gh'), fs.readFileSync(path.join(bin, 'gh'), 'utf8').replace('  *issues?state=all*)', '  *since=*) echo "41 57" ;;\n  *issues?state=all*)'));
+  assert.match(p.run(['check']).stdout, /^go: /);
+  const f = path.join(p.dir, '.scratch', 'drive', 'look-changed.txt');
+  assert.equal(fs.readFileSync(f, 'utf8'), '10000\t41 57\n');
+  const ok = (n, now = 10100) => sh(`. "${drive}/look-cache-lib.sh"; look_reuse_ok "${f}" ${now} ${n}`).stdout.trim();
+  assert.equal(ok(41), 'no'); // it moved: read afresh
+  assert.equal(ok(42), 'yes'); // it did not: its kept answer stands
+  assert.equal(ok(42, 12000), 'no'); // a list that old says nothing
+  fs.writeFileSync(f, '10000\tall\n');
+  assert.equal(ok(42), 'no');
+});
+
+test('a read of one item is kept and answered from the keep only while the item is off the changed list', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-reuse-'));
+  const f = path.join(dir, 'changed.txt');
+  const bin = path.join(dir, 'bin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'fake'), '#!/bin/sh\necho x >> "$FAKE_LOG"\necho "body of $1"\n', { mode: 0o755 });
+  const env = { SIPNSHIP_HOME: path.join(dir, 'home'), LOOK_CHANGED_FILE: f, FAKE_LOG: path.join(dir, 'log') };
+  const get = (n) => sh(`. "${drive}/look-cache-lib.sh"; cd "${dir}"; look_reuse_get ${n} sh "${path.join(bin, 'fake')}" ${n}`, env).stdout.trim();
+  const reads = () => (fs.existsSync(env.FAKE_LOG) ? fs.readFileSync(env.FAKE_LOG, 'utf8').trim().split('\n').length : 0);
+  fs.writeFileSync(f, `${Math.floor(Date.now() / 1000)}\t7\n`);
+  assert.equal(get(5), 'body of 5'); assert.equal(reads(), 1); // nothing kept yet: read
+  assert.equal(get(5), 'body of 5'); assert.equal(reads(), 1); // 5 did not move: no read
+  assert.equal(get(7), 'body of 7'); assert.equal(get(7), 'body of 7'); assert.equal(reads(), 3); // 7 moved: read each time
+});
