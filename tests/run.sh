@@ -9768,7 +9768,7 @@ eq "the plan holds a build named by its held design in the fixed words" "hold${h
 eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
 eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
-eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue; held_draft_hold' "$root/scripts/drive/plan.sh")"
+eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue ;; esac; held_draft_hold' "$root/scripts/drive/plan.sh")"
 # #3389: a build's own "Design: #N" line, read straight (not something that refers to the build or names it loosely), is followed to the design issue's own state: its held pull request, or its own waiting-on-owner label when it has no pull request open yet.
 eq "a build's own Design line names its issue" "311" "$(design_issue_number "Design: #311")"
 eq "the field is read among other lines in the body" "311" "$(design_issue_number "$(printf 'Build the tier rows.\nDesign: #311\nSpec: specs/042-tiers\n')")"
