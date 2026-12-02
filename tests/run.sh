@@ -8895,6 +8895,54 @@ Plugin wake connected but did not take the start: 2 times, because:
   the runner wake was already on it: 1
   the coding agent could not be started there: 1" "$(wake_report_lines "$(wake_report_rows "$wr_rl")" 0 "$wr_now")"
 
+section 'the look bounds the plan and says when it ran out of time (#3541)'
+. "$root/scripts/drive/plan-bound-lib.sh"
+eq "a plan stopped at its bound says so, naming the seconds it was allowed" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_bound_line 180)"
+eq "timeout's own code for a bound reached is read as one" "yes" "$(plan_bound_stopped 124)"
+eq "and so is the code for one it had to end harder" "yes" "$(plan_bound_stopped 137)"
+eq "a run that ended on its own is not a bound reached" "no" "$(plan_bound_stopped 0)"
+eq "a plan that published its round keeps its own line" "published: the round is on the Work tab." "$(plan_published_line 'read the board: 12 issues
+published: the round is on the Work tab.' 0 180)"
+eq "a plan that said why it published nothing keeps that reason" "not published: the board could not be read, so the Work tab still shows the last round it was given." "$(plan_published_line 'not published: the board could not be read, so the Work tab still shows the last round it was given.' 0 180)"
+eq "a plan that ended in time with no line at all gets the standing one" "not published: the plan printed no proposal, so the Work tab still shows the last round it was given." "$(plan_published_line '' 0 180)"
+eq "an empty plan file with the bound reached says the bound, not that it proposed nothing (#3541)" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line '' 124 180)"
+eq "a plan stopped before it could publish says the bound, whatever stage line it reached" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line 'read the board: 60 issues, 30 pull requests
+stage: board read' 124 180)"
+eq "a plan that published and only then ran long keeps the published line: the round did reach the tab" "published: the round is on the Work tab." "$(plan_published_line 'published: the round is on the Work tab.' 124 180)"
+# The chain the bound has to end, as ps gives it: PID, PPID, PGID. Only the
+# bound's own group counts, and the deepest generation is ended first, because
+# a shell still alive when its child goes can fork a fresh one.
+pb_ps='      PID    PPID    PGID     WINPID TTY         UID    STIME COMMAND
+      100      50     100       1000 ?            20 00:00:01 /usr/bin/timeout
+      101     100     100       1001 ?            20 00:00:01 /usr/bin/sh
+      102     101     100       1002 ?            20 00:00:01 /usr/bin/sh
+      103     102     100       1003 ?            20 00:00:01 /usr/bin/sh
+      200       1     200       2000 ?            20 00:00:01 /usr/bin/sh'
+eq "every generation of the bound's group, deepest first, and nothing from another group" "103
+102
+101
+100" "$(plan_bound_group "$pb_ps" 100)"
+eq "a group that has gone leaves nothing to end" "" "$(plan_bound_group "$pb_ps" 999)"
+# What a kill of the top of the chain leaves behind: msys gives an orphan a
+# parent of 1 but keeps its group, so the rest of the chain is still found.
+pb_orphans='      PID    PPID    PGID     WINPID TTY         UID    STIME COMMAND
+      102       1     100       1002 ?            20 00:00:01 /usr/bin/sh
+      103     102     100       1003 ?            20 00:00:01 /usr/bin/sh'
+eq "an orphaned chain is still read as one group, deepest first (#1794, #3541)" "103
+102" "$(plan_bound_group "$pb_orphans" 100)"
+# End to end: a real chain of nested reads, bounded, and nothing of it left
+# working afterwards. This is the case two sessions read as the plan
+# re-executing itself: ending only the shell at the top left the rest forking.
+pb_dir=$(mktemp -d)
+pb_marker="$pb_dir/alive"
+plan_bound_run 6 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+eq "the bound is reached and reported as such" "124" "$pb_rc"
+eq "the chain really did get deep enough to be working when the bound fired" "yes" "$([ -s "$pb_marker" ] && echo yes || echo no)"
+eq "the look has one line for the tick to report, naming the seconds" "not published: the plan did not finish in 6 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line "$(cat "$pb_dir/plan.txt" 2>/dev/null)" "$pb_rc" 6)"
+pb_at=$(cat "$pb_marker" 2>/dev/null)
+sleep 4
+eq "no generation of the chain is left working once the bound has been reached" "$pb_at" "$(cat "$pb_marker" 2>/dev/null)"
+
 section 'nothing connected'
 . "$root/tests/node-cases-lib.sh"
 node_cases "the plugin offline sends no heartbeat and ends once no session is seen" "$root/console/test/wake.test.js" 'nothing connected'

@@ -1,0 +1,138 @@
+#!/bin/sh
+# The bound a look keeps around the plan, and the words a tick reads when the
+# plan runs out of time (#3541). Text in, text out, so every case is checked
+# without starting a process.
+#
+# Why the look needs a bound of its own, when the plan already keeps one: a
+# tick allows the whole look a few minutes and ends it by its process id. On
+# this project's Windows machines every `$(...)` the plan runs is a real
+# process sharing the plan's own command line, so a plan deep in nested reads
+# is a chain of shells five to seven generations long, all in one process
+# group. Ending the top of that chain by its process id leaves the rest
+# orphaned and still working, which is what two sessions read as the plan
+# "re-executing itself" (#1794, then again on #3541). `timeout` ends the whole
+# group instead, so the bound a look keeps has to be reached by `timeout`,
+# under the time a tick allows, rather than by the tick's own kill.
+#
+# The plan's own inner bound is set below the look's, so in the ordinary case
+# the plan stops itself and says so in its own words, and the look's bound is
+# only the backstop.
+
+# plan_bound_line SECONDS
+# The line a tick reads when the plan was stopped at its bound. It opens with
+# "not published:", the words a look already looks for, so a tick that reads
+# nothing else still learns the plan ran out of time.
+plan_bound_line() {
+  printf 'not published: the plan did not finish in %s seconds, so the Work tab still shows the last round it was given.\n' "$1"
+}
+
+# plan_bound_no_proposal
+# The standing line for a plan that ended in time but proposed nothing.
+plan_bound_no_proposal() {
+  printf 'not published: the plan printed no proposal, so the Work tab still shows the last round it was given.\n'
+}
+
+# plan_published_line TEXT RC SECONDS
+# The one line a look prints for what the plan did. TEXT is the plan's output,
+# RC the code it ended with (124 is the word `timeout` uses for a bound
+# reached, 137 for one it had to end harder) and SECONDS the bound that was
+# allowed. A plan that published its round before it ran long keeps its own
+# line, because the round did reach the tab; one stopped with nothing
+# published says the bound was reached, naming it.
+plan_published_line() {
+  pbl_said=$(printf '%s\n' "$1" | tr -d '\r' | grep -E '^(published|not published):' | tail -n 1)
+  if [ "$(plan_bound_stopped "${2:-0}")" = yes ]; then
+    case "$pbl_said" in
+      'published:'*) printf '%s\n' "$pbl_said" ;;
+      *) plan_bound_line "${3:-}" ;;
+    esac
+    return 0
+  fi
+  if [ -n "$pbl_said" ]; then printf '%s\n' "$pbl_said"; else plan_bound_no_proposal; fi
+}
+
+# plan_bound_group PSROWS GROUP
+# The processes still in a bound's own process group, the deepest of the chain
+# first and its leader last. PSROWS are ps's own columns (PID, PPID, PGID,
+# with or without its header row). Deepest first because a shell still alive
+# when its child is ended can fork a fresh one, which is how an orphaned chain
+# outlived a kill of its top. Nothing is printed when the group has gone,
+# which is the ordinary case once `timeout` has ended it.
+plan_bound_group() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -v g="${2:-}" '
+    $1 ~ /^[0-9]+$/ && $3 == g { pid[++n] = $1; par[$1] = $2; ing[$1] = 1 }
+    END {
+      if (n == 0) exit
+      maxd = 0
+      for (i = 1; i <= n; i++) {
+        p = pid[i]; d = 0; q = p
+        # Up to the leader, counting the generations, never past a parent
+        # outside the group or a row that names itself its own parent.
+        for (h = 0; h < 64; h++) {
+          if (!(q in par)) break
+          u = par[q]
+          if (!(u in ing) || u == q) break
+          q = u; d++
+        }
+        dep[p] = d
+        if (d > maxd) maxd = d
+      }
+      for (d = maxd; d >= 0; d--) for (i = 1; i <= n; i++) if (dep[pid[i]] == d) print pid[i]
+    }'
+}
+
+# plan_bound_sweep GROUP
+# Ends anything left in a bound's process group, deepest first. Best effort and
+# always quiet: with the group already gone, which is what `timeout` leaves,
+# there is nothing to end and nothing to say.
+plan_bound_sweep() {
+  [ -n "${1:-}" ] || return 0
+  command -v ps >/dev/null 2>&1 || return 0
+  for pbs_pid in $(plan_bound_group "$(ps 2>/dev/null)" "$1"); do
+    kill -9 "$pbs_pid" 2>/dev/null || true
+  done
+  return 0
+}
+
+# plan_bound_run [--errs] SECONDS OUTFILE SCRIPT [ARGS...]
+# Runs a step of the look under the look's own bound, leaving its output in
+# OUTFILE with any null byte dropped (a null byte in the plan made later reads
+# warn, #3297). With --errs the step's error stream is kept in OUTFILE beside
+# its output, as a caller that reads both needs; without it, errors are
+# dropped, as the plan's are. Returns the code the run ended with, so 124 says
+# the bound was reached. With no `timeout` on the machine the step runs
+# unbounded, as it did before: a look that cannot bound it still reports
+# whatever it says.
+plan_bound_run() {
+  pbr_errs=no
+  [ "${1:-}" != --errs ] || { pbr_errs=yes; shift; }
+  pbr_secs=$1; pbr_out=$2; shift 2
+  : > "$pbr_out" 2>/dev/null || true
+  pbr_tmp=$(mktemp 2>/dev/null) || pbr_tmp="$pbr_out.raw"
+  if command -v timeout >/dev/null 2>&1; then
+    # Backgrounded only to learn the group the bound holds; waited for at once,
+    # so the look never polls and never outlasts the bound.
+    if [ "$pbr_errs" = yes ]; then
+      timeout -k 10 "$pbr_secs" sh "$@" >"$pbr_tmp" 2>&1 &
+    else
+      timeout -k 10 "$pbr_secs" sh "$@" >"$pbr_tmp" 2>/dev/null &
+    fi
+    pbr_group=$!
+    wait "$pbr_group"; pbr_rc=$?
+    plan_bound_sweep "$pbr_group"
+  elif [ "$pbr_errs" = yes ]; then
+    sh "$@" >"$pbr_tmp" 2>&1; pbr_rc=$?
+  else
+    sh "$@" >"$pbr_tmp" 2>/dev/null; pbr_rc=$?
+  fi
+  tr -d '\000' < "$pbr_tmp" > "$pbr_out" 2>/dev/null || true
+  rm -f "$pbr_tmp" 2>/dev/null || true
+  return "$pbr_rc"
+}
+
+# plan_bound_stopped RC
+# Whether a bound was reached: `timeout` says 124 for a step it stopped, and
+# 137 for one it had to end harder once the grace after that ran out.
+plan_bound_stopped() {
+  case "${1:-0}" in 124|137) echo yes ;; *) echo no ;; esac
+}
