@@ -195,3 +195,12 @@ hold_json_add() {
   printf '%s' "$1" | sed 's/}[[:space:]]*$//' | tr -d '\n'
   printf ',"holds":%s}\n' "${2:-[]}"
 }
+
+# batch_in_run_ends MEMBERS ROUND: true, with a line said, when a batch is in its full run (#3575). The drain then
+# ends and frees the machine: merging or batching the others now would move main under that batch, or build a new
+# batch that closes it as superseded. A batch that had passed its run was once closed that way and nothing landed
+# for two hours. The drain its run's end starts lands it first, by the settling of open batches.
+batch_in_run_ends() {
+  [ -n "$(printf '%s' "$1" | tr -d ' ')" ] || return 1
+  say "round $2: a batch is in its full run; nothing else is merged or batched until it lands, so it is never superseded. Ending this drain; the next one lands it."
+}

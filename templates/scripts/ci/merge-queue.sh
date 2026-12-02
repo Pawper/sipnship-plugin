@@ -264,11 +264,11 @@ if [ "$mode" = drain ]; then
         gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, whose required check failed; its members are queued again."
         settled="$settled $bp"
       else
-        # Still running: its members wait with it rather than race it.
         members="$members $bm $bp"
         say "round $round: batch #$bp is still running CI; its members$(printf ' #%s' $bm) wait for it."
       fi
     done
+    batch_in_run_ends "$members" "$round" && break
     queue_step="drain round $round: reading each pull request's state"
     listed=$(drop_members "$listed" "$members $settled")
     open=$(printf '%s\n' "$listed" | while IFS="$tab" read -r o_num o_draft o_sha o_base; do
