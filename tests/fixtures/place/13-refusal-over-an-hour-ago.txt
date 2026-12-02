@@ -9,4 +9,4 @@ now	1793000000
 runner	offline	false	self-hosted,linux,pr
 runner	offline	false	self-hosted,linux
 expect	tenki	tenki-standard-small-2c-4g	no	offline	own:offline
-words	Your machine was offline, so this ran on Tenki.
+words	Your machine was offline, so this ran on Luxor.ai.
