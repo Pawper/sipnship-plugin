@@ -66,10 +66,55 @@ hold_prs_for_issue() {
   hp_marked=" $(issue_held_ask_prs "$1" | tr '\n' ' ') "
   for hp_pr in $(prs_closing_waiting "$hp_pairs" "$1" | cut -f1); do
     case "$hp_marked" in *" $hp_pr "*) ;; *) continue ;; esac
+    # One the owner already read and approved stays free (#3543); only a changed design asks again.
+    [ "$(pr_approval_state "$hp_pr" | cut -f1)" != kept ] || continue
     if gh api -X POST "repos/{owner}/{repo}/issues/$hp_pr/labels" -f 'labels[]=queue:hold' >/dev/null 2>&1; then
       echo "Pull request #$hp_pr closes #$1, which now waits on you: queue:hold is on it, so it is not merged unread."
     else
       echo "Pull request #$hp_pr closes #$1, which now waits on you: queue:hold could not be set; set it by hand." >&2
     fi
   done
+}
+
+# An approval is kept (#3543). When the owner lets a held change land, the service leaves a comment carrying
+# the approval mark; a hold the drive or a coordinator took off by hand leaves the earlier design-held mark.
+# Either is the record that the owner has read it, and nothing puts a hold back on a change it covers: not the
+# queue's design hold, not the "Queue: hold" line it still carries, not the hold a waiting issue sets, and not a
+# later commit that only brings main in. Only a commit that changes what the owner read (a file under specs/ or
+# design/mocks/, by a commit that is not a merge) asks again, and it names the files.
+
+# design_files_of FILES: the lines of FILES (one path per line) that are what the owner reads: specs and mocks.
+design_files_of() {
+  printf '%s\n' "$1" | tr -d '\r' | grep -E '^(specs/|design/mocks/)' | sort -u
+}
+
+# approval_changed_words FILES: the plain line saying what changed since the approval, FILES one per line.
+approval_changed_words() {
+  printf 'Held again for your read: this changed since you approved it: %s.' "$(printf '%s\n' "$1" | tr -d '\r' | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"
+}
+
+# pr_hold_baseline PR: when the owner last read it (the latest approval mark's comment, else the latest
+# design-held mark's), as GitHub's UTC time, or nothing when no mark is on it. REST, one call.
+pr_hold_baseline() {
+  pb_c=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --paginate --jq '.[] | [.created_at, (if (.body | contains("sipnship-hold-approved")) then "approved" elif (.body | contains("sipnship-design-held")) then "held" else "" end)] | @tsv' 2>/dev/null | tr -d '\r')
+  pb_a=$(printf '%s\n' "$pb_c" | awk -F'\t' '$2 == "approved" { print $1 }' | sort | tail -n 1)
+  [ -n "$pb_a" ] || pb_a=$(printf '%s\n' "$pb_c" | awk -F'\t' '$2 == "held" { print $1 }' | sort | tail -n 1)
+  printf '%s' "$pb_a"
+}
+
+# pr_design_changed_since PR TIME: the spec and mock files a commit of PR's own (not a merge of main) changed
+# after TIME, one per line. REST: the commit list, then each later single-parent commit's files.
+pr_design_changed_since() {
+  for pd_sha in $(gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --paginate --jq ".[] | select((.parents | length) == 1) | select(.commit.committer.date > \"$2\") | .sha" 2>/dev/null | tr -d '\r'); do
+    gh api "repos/{owner}/{repo}/commits/$pd_sha" --jq '.files[].filename' 2>/dev/null | tr -d '\r'
+  done | grep -E '^(specs/|design/mocks/)' | sort -u
+}
+
+# pr_approval_state PR: "none" (no record of a read), "kept" (read, and the design not changed since), or
+# "changed" followed by a tab and the changed files joined by commas.
+pr_approval_state() {
+  pa_at=$(pr_hold_baseline "$1")
+  [ -n "$pa_at" ] || { echo none; return 0; }
+  pa_files=$(pr_design_changed_since "$1" "$pa_at")
+  if [ -n "$pa_files" ]; then printf 'changed\t%s\n' "$(printf '%s\n' "$pa_files" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"; else echo kept; fi
 }
