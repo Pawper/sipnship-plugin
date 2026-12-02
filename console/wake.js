@@ -23,7 +23,8 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
-const { ticker, measuredTick, shellGate, spentWords, LOCK_STALE_MS } = require('./wake-tick');
+const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
+const { lockPath, lockedBy, takeOverLost } = require('./wake-lock');
 const older = require('./older-copy');
 const { versionOf } = require('./plugin-versions');
 
@@ -126,23 +127,6 @@ function readRelease(env, repoId) {
 
 function readPid(env, repoId) {
   try { return Number(fs.readFileSync(file(env, `${repoId}.pid`), 'utf8').trim()) || undefined; } catch { return undefined; }
-}
-
-/** The project's own lock (.scratch/drive/wake.lock, wake-tick.js's takeLock), read as data: undefined when there is none or it cannot be read. */
-function lockPath(root) { return path.join(root, '.scratch', 'drive', 'wake.lock'); }
-function readLock(root) {
-  try { return JSON.parse(fs.readFileSync(lockPath(root), 'utf8')); } catch { return undefined; }
-}
-
-/** Whether a live look holds the project's lock right now, for the given pid (#3492): a restart for a newer
- * release must wait for that look to finish rather than ending the process mid-look, the same rule the
- * connection's own quiet-moment check already keeps for itself (see checkRelease below). A lock older than
- * the stale window is not counted as held, the same rule takeLock uses to take over one left behind. */
-function lockedBy(root, pid, now = Date.now()) {
-  const held = readLock(root);
-  if (!held || held.pid !== pid) return false;
-  const at = Date.parse(held.at || '');
-  return !Number.isNaN(at) && now - at < LOCK_STALE_MS;
 }
 
 /** The refused mark: the token's connectedAt it was refused for, and whether the session start has said so. */
@@ -280,15 +264,9 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   // "look ended" line ever written and no answer kept for it (#3492). Said once, cleared so it never holds a
   // later look back, told to the service as a failed look so Work says what happened, and the press this
   // computer last heard is taken again here, once, as soon as the connection is up.
-  let lost = null;
-  {
-    const held = readLock(root);
-    if (held && held.pid && held.pid !== process.pid && older.pidState(held.pid) === 'gone') {
-      note(`look ended: lost, the process that held it ended at about ${new Date(now()).toISOString()}`);
-      try { fs.rmSync(theLock, { force: true }); } catch { /* the next look's own takeLock clears it anyway */ }
-      lost = { failed: true, why: 'the process running it ended without finishing' };
-    }
-  }
+  const found = takeOverLost(root, older.pidState, now());
+  let lost = found && found.fact;
+  if (found) note(found.note);
 
   const end = (why) => {
     if (ended) return;
@@ -404,4 +382,4 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   return 0;
 }
 
-module.exports = { start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, lockPath, readLock, lockedBy, BEAT_MS, LIVE_MS, NOT_CONNECTED };
+module.exports = { start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, lockPath, lockedBy, BEAT_MS, LIVE_MS, NOT_CONNECTED };
