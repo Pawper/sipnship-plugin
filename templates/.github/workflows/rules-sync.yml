@@ -67,3 +67,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/labels/rules%3Async" >/dev/null || true
+      # The queue's sign-in lives in this checkout's settings, which the main
+      # checkout and every worktree share, so it is taken out whatever
+      # happened above: a failed or cancelled drain must not leave a token
+      # that goes dead an hour later and refuses every plain git command.
+      - name: Take the queue's sign-in out of the settings
+        if: always()
+        run: git config --local --unset-all http.https://github.com/.extraheader || true
