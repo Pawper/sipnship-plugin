@@ -2627,6 +2627,7 @@ eq "the drain loop takes its step from drain_wait_step and ends on end-hold and 
 eq "the step is read before the round merges, never while its batch runs" "yes" "$(awk '/drain_wait_step /{ s = NR } /round_land "\$n" "\$pick"/{ b = NR } END { print (s && b && s < b) ? "yes" : "no" }' "$mq_tpl")"
 eq "the batch still waits for its own full run" "11" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh")$(grep -c 'wait_for_run "\$batch_pr" "\$branch" || bw_code' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "a batch an earlier run left open is settled by the next drain" "1 1" "$(grep -c 'merged batch #\$bp, left green by an earlier run' "$mq_tpl") $(grep -c 'is still running CI; its members' "$mq_tpl")"
+eq "a batch in its full run ends the drain before anything else is merged or batched, so it is never superseded" "1 1 yes" "$(grep -c 'batch_in_run_ends "\$members" "\$round" && break' "$mq_tpl") $(grep -c '^batch_in_run_ends() {' "$root/templates/scripts/ci/queue/wait.sh") $(awk '/batch_in_run_ends "\$members"/{ g = NR } /listed=\$\(drop_members /{ d = NR } END { print (g && d && g < d) ? "yes" : "no" }' "$mq_tpl")"
 eq "a batch left green by an earlier run tidies its members' worktrees too" "1" "$(sed -n '/left green by an earlier run/,/elif .\$bstate. = failed/p' "$mq_tpl" | grep -c 'tidy_worktree')"
 eq "the drain loads its waits" "1" "$(grep -c '\. "\$here/queue/wait.sh"' "$mq_tpl")"
 eq "the hold is off by default, its own number, and bounds the hold, its words and its published limit" "1 1 1" "$(grep -c 'hold_minutes=\${QUEUE_HOLD_MINUTES:-0}' "$mq_tpl") $(grep -c '"$last_look" \$((hold_minutes \* 60)))' "$mq_tpl") $(grep -c 'hold_bound_said "$where" "$held_for" \$((hold_minutes \* 60)) .*drain_hold_note "$step" "$pick" "$held_for" \$((hold_minutes \* 60))$' "$mq_tpl")"
@@ -7600,16 +7601,28 @@ cat > "$dh_dir/bin/gh" <<'DHEOF'
 case "$*" in
   *"pulls?state=open"*) printf '71\n' ;;
   *"pulls/71/files"*) printf 'specs/022-asks/spec.md\n\036\n+## Open decisions\n' ;;
+  *"pulls/71/commits"*) [ -f "$DH_LOG.commits" ] && cat "$DH_LOG.commits" ;;
   *"pulls/71"*) printf 'Closes #301\nLeftover: #302\n' ;;
-  *"issues/71/comments"*) [ -f "$DH_LOG.marked" ] && printf '<!-- sipnship-design-held -->\n' ;;
+  *"issues/71/comments"*) [ -f "$DH_LOG.marked" ] && cat "$DH_LOG.marked" ;;
+  *"commits/c1"*) printf 'packages/core/src/a.ts\nspecs/009-queue-requests/spec.md\n' ;;
+  *"commits/c2"*) printf 'packages/core/src/a.ts\n' ;;
 esac
 DHEOF
-dh_run() { DH_LOG="$dh_dir/log" PATH="$dh_dir/bin:$PATH" sh -c '. "$1"; gh_write() { printf "%s\n" "$*" >> "$DH_LOG"; }; say() { :; }; settle_held() { printf "settled %s\n" "$1" >> "$DH_LOG"; }; queue_note_post() { gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }; hold_designs' sh "$root/templates/scripts/ci/queue/held.sh"; }
+dh_run() { DH_LOG="$dh_dir/log" PATH="$dh_dir/bin:$PATH" sh -c '. "$1"; . "$2"; gh_write() { printf "%s\n" "$*" >> "$DH_LOG"; }; say() { :; }; settle_held() { printf "settled %s\n" "$1" >> "$DH_LOG"; }; queue_note_post() { gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }; hold_designs' sh "$root/templates/scripts/ci/queue/held.sh" "$root/templates/scripts/ci/waiting-hold-lib.sh"; }
 chmod +x "$dh_dir/bin/gh"; : > "$dh_dir/log"; dh_run
 eq "the queue holds a design when it opens: label, a note, and its issue set to waiting" "1 1 1" "$(grep -c 'issues/71/labels.*queue:hold' "$dh_dir/log") $(grep -c 'issues/71/comments.*Held for you to read' "$dh_dir/log") $(grep -c 'settled 71' "$dh_dir/log")"
 eq "the build filed as its leftover is held with a note that it waits on the read" "1" "$(grep -c 'issues/302/comments.*Held because this build waits on the read of its design' "$dh_dir/log")"
-: > "$dh_dir/log"; : > "$dh_dir/log.marked"; dh_run
+# An approval is kept (#3543). The mock's comment list is "TIME<TAB>kind" lines; commits are "sha" lines.
+tab=$(printf '\t')
+: > "$dh_dir/log"; printf '2026-12-01T21:00:00Z%sheld\n' "$tab" > "$dh_dir/log.marked"; dh_run
 eq "a design already held once, then approved, is never held again" "0" "$(grep -c . "$dh_dir/log")"
+: > "$dh_dir/log"; printf '2026-12-01T21:00:00Z%sheld\n2026-12-01T21:19:00Z%sapproved\n' "$tab" "$tab" > "$dh_dir/log.marked"; dh_run
+eq "approve, then a drain: still not held" "0" "$(grep -c . "$dh_dir/log")"
+: > "$dh_dir/log"; : > "$dh_dir/log.commits"; dh_run; printf 'c2\n' > "$dh_dir/log.commits"; : > "$dh_dir/log"; dh_run
+eq "approve, then main brought in or code changed: still not held" "0" "$(grep -c . "$dh_dir/log")"
+: > "$dh_dir/log"; printf 'c1\n' > "$dh_dir/log.commits"; dh_run
+eq "approve, then the design changes: held again, naming what changed" "1 1" "$(grep -c 'issues/71/labels.*queue:hold' "$dh_dir/log") $(grep -c 'Held again for your read: this changed since you approved it: specs/009-queue-requests/spec.md' "$dh_dir/log")"
+: > "$dh_dir/log"; rm -f "$dh_dir/log.marked" "$dh_dir/log.commits"
 eq "the drain reads holds only after holding designs" "1" "$(grep -A1 'reading holds' "$root/templates/scripts/ci/queue/held.sh" | grep -c '^  hold_designs$')"
 eq "green minutes: since the branch's newest finished run" "20" "$(green_minutes "$(printf 'completed\t0\t1000\tci.yml\tpull_request\tbeds\ncompleted\t0\t1300\tci.yml\tpull_request\tbeds\ncompleted\t0\t2000\tci.yml\tpull_request\tother\n')" beds 2500)"
 rd_round=$(printf 'merge-batch 41 42 45\nfix-pr 47\tBroken\nstop: proposal ready for approval\n')
@@ -7778,7 +7791,7 @@ eq "a pull request that only says Part of the issue is not named" "" "$(prs_clos
 eq "nothing waiting names nothing" "" "$(prs_closing_waiting "$wh_pairs" '')"
 eq "the colon form closes too" "804${wh_t}305" "$(prs_closing_waiting "$wh_pairs" '305')"
 eq "approval.sh marks a pull request whose issue waits as held" "1 1" "$(grep -c 'wh_prs=$(prs_closing_waiting' "$root/scripts/drive/approval.sh") $(grep -c '^    . .*waiting-hold-lib.sh' "$root/scripts/drive/approval.sh")"
-eq "the merge queue holds it too, from the same helper" "1 1" "$(grep -c 'held_wait=$(prs_closing_waiting' "$root/templates/scripts/ci/queue/held.sh") $(grep -c 'waiting-hold-lib.sh' "$root/templates/scripts/ci/queue/held.sh")"
+eq "the merge queue holds it too, from the same helper" "1 1" "$(grep -c 'held_wait=$(prs_closing_waiting' "$root/templates/scripts/ci/queue/held.sh") $(grep -c 'waiting-hold-lib.sh' "$root/templates/scripts/ci/queue/held.sh" | sed 's/^[1-9][0-9]*$/1/')"
 wh_dir=$(mktemp -d); mkdir -p "$wh_dir/bin"
 cat > "$wh_dir/bin/gh" <<'WHEOF'
 #!/bin/sh

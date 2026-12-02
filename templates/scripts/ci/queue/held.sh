@@ -87,10 +87,20 @@ drain_drop_waiting() {
   hold_designs
   # Held pull requests (a queue:hold label or a "Queue: hold" line) wait,
   # however green.
+  [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   held=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null \
     | while IFS="$(printf '\037')" read -r h_num h_labels h_body; do
       h_why=$(held_reason "$(printf '%s' "$h_labels" | tr ',' '\n')" "$(printf '%s' "$h_body" | sed 's/ | /\
 /g')")
+      # A change held only by its own "Queue: hold" line that the owner has already read stays free, and the
+      # line comes out of its text so nothing reads it again (#3543); a hold label is a person's, kept.
+      case "$h_why" in
+        *line*) if [ "$(pr_approval_state "$h_num" | cut -f1)" = kept ]; then
+            h_cur=$(gh api "repos/{owner}/{repo}/pulls/$h_num" --jq '.body // ""' 2>/dev/null | tr -d '\r')
+            gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$h_num" -f body="$(printf '%s\n' "$h_cur" | grep -viE '^[[:space:]]*Queue:[[:space:]]*hold')" >/dev/null 2>&1 || true
+            continue
+          fi ;;
+      esac
       if [ -n "$h_why" ]; then printf '%s ' "$h_num"; fi
     done)
   # A change whose issue waits on the owner is held too, label or not (#2030).
@@ -146,12 +156,20 @@ design_change_why() {
 hold_designs() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
   hd_rs=$(printf '\036')
+  [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   for hd_pr in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | .number' 2>/dev/null | tr -d '\r'); do
     hd_raw=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r')
     hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")
     [ -n "$hd_why" ] || continue
-    gh api "repos/{owner}/{repo}/issues/$hd_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF '<!-- sipnship-design-held -->' && continue
-    queue_note_post "$hd_pr" "Held for you to read: $hd_why, so it waits for your read before it goes into your project.
+    # An approval is kept (#3543): a design the owner let go, by the app or by hand, or one held at its opening
+    # by its own line, is held again only when a commit changed what they read, and then the note names it.
+    hd_state=$(pr_approval_state "$hd_pr")
+    hd_note="Held for you to read: $hd_why, so it waits for your read before it goes into your project."
+    case "$hd_state" in
+      kept) continue ;;
+      changed*) hd_note="$(approval_changed_words "$(printf '%s' "$hd_state" | cut -f2 | tr ',' '\n' | sed 's/^ //')")" ;;
+    esac
+    queue_note_post "$hd_pr" "$hd_note
 <!-- sipnship-design-held -->" >/dev/null 2>&1 || continue
     gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_pr/labels" -f 'labels[]=queue:hold' >/dev/null 2>&1 || continue
     say "round ${round:-0}: #$hd_pr is a design ($hd_why); held for your read."
