@@ -231,6 +231,7 @@ scripts/ci/RUNNERS.md a3e566f245bc1f9149688ee2bad2e12b654f41f4
 scripts/ci/RUNNERS.md a88e450a35b62db12f3d3e8a61b89f4047c622af
 scripts/ci/RUNNERS.md ac50358fe1c8f0b08b5a7cb821e8e5623ef450de
 scripts/ci/RUNNERS.md addbffdfba1c151b35a2f0f04580cfaf3ef7bb04
+scripts/ci/RUNNERS.md b8f6b91c267997b3e9c13622da5e76601e93a97c
 scripts/ci/RUNNERS.md d5646a8456981d41f04f23f2cb0587c2e0058c0d
 scripts/ci/RUNNERS.md d94790acd8cdad7e698937e5f0e76064abc219f2
 scripts/ci/RUNNERS.md f5a446bb36e177ac0da8b516ab6776263544dcb2
@@ -315,6 +316,7 @@ scripts/ci/batch-lib.sh f5da59099c390faae56dada5e9a47919c649560e
 scripts/ci/batch-lib.sh fa567389e19b830ba7a2c13fad6c6172d591f001
 scripts/ci/built-audit.sh 4a646eb2bb9de603e33ca3cdfaa69f7b85145980
 scripts/ci/built-audit.sh c5184899883ab4d0992d3aa2252c381f5ef15070
+scripts/ci/cancel-ended-runs.sh a86d27d64592e7d6983670987377206f0a0f64de
 scripts/ci/check-log.sh e2947cd7ff3d689ac4e7490f47c678ee0c14d844
 scripts/ci/checkout-lib.sh 6c5ae361b2a39143a8c2b18d35f49000e9cfb5be
 scripts/ci/checks-local.sh 0de4e30803de74e2b200396a73d0b338de867fc8
@@ -756,6 +758,7 @@ scripts/ci/queue/held.sh 7a0363b2691b512bf6fc6bdd037f5685fef26086
 scripts/ci/queue/held.sh 7ef2566eca074657a1748abac42124bc7e531241
 scripts/ci/queue/held.sh 961635f65cfa68d2cb39590b3f36d90af79edbc2
 scripts/ci/queue/held.sh cf436f0ecaa1c65fb57ad4b477ef35bb205f59fa
+scripts/ci/queue/keep.sh 95fd6bedb03e50b15868d0f5b400dadeff0df952
 scripts/ci/queue/keep.sh f5cae7a33fb1bade9b3ffad80068449ed89a79a2
 scripts/ci/queue/lock.sh 08b5ea0744bf8c529caceeac3e8bb303f9e98afe
 scripts/ci/queue/lock.sh 463189683995b92a40f298d7089c208f18bb78ba
