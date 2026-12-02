@@ -92,6 +92,8 @@ scripts/ci/queue/checkout.sh
 scripts/ci/queue/batch.sh
 scripts/ci/queue/gather.sh
 scripts/ci/queue/halve.sh
+scripts/ci/queue/timing.sh
+scripts/ci/queue/shared-batch.sh
 scripts/ci/queue/round.sh
 scripts/ci/queue/lone.sh
 scripts/ci/queue/deploy.sh

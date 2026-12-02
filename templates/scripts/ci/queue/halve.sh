@@ -19,6 +19,33 @@ batch_failed_test() {
   failed_tests_from_log "$(gh run view "$bft_id" --log-failed 2>/dev/null)" | head -n 1
 }
 
+# batch_failed_all BRANCH: every failing test of the batch's latest run, one a
+# line, read from its log, or nothing.
+batch_failed_all() {
+  bfa_run=$(latest_run "$1"); bfa_id=${bfa_run%%	*}
+  [ -n "$bfa_id" ] || return 0
+  failed_tests_from_log "$(gh run view "$bfa_id" --log-failed 2>/dev/null)"
+}
+
+# batch_culprit MEMBERS FAILED: the one member whose changed files the FAILED
+# tests follow (a failed test names a file the member changed, or its file
+# name), read with each member's files from GitHub, or nothing when none or
+# more than one member matches: then the batch halves as before. MEMBERS is
+# pull request numbers, space or line separated.
+batch_culprit() {
+  [ -n "$2" ] || return 0
+  bc_hits=$(for bc_pr in $1; do
+    printf '%s\t%s\n' "$bc_pr" "$(gh api "repos/{owner}/{repo}/pulls/$bc_pr/files?per_page=100" --jq '[.[].filename] | join(" ")' 2>/dev/null | tr -d '\r')"
+  done | redmain_diff_fixes "$2")
+  [ "$(printf '%s\n' "$bc_hits" | grep -c .)" -eq 1 ] || return 0
+  printf '%s\n' "$bc_hits"
+}
+
+# culprit_say PR WHERE: the card of a member the failed tests named.
+culprit_say() {
+  printf 'Its tests failed when tested with the others, so it was taken out and its agent is fixing it. The rest are landing.%s\n' "${2:+ (The failing test: $2.)}"
+}
+
 # batch_failed_why BRANCH: why the batch's latest run went red, in one line:
 # the failing test (file and name), else the failed jobs by name, else nothing.
 batch_failed_why() {
@@ -129,6 +156,22 @@ batch_red() {
     echo "The batch run is not green; nothing merged. Fix it on $1 or drop a PR and run again."
     [ "$br_n" -ne 1 ] || batch_suspect "$br_members" "$br_why"; red_batch_main_cause
     exit 1
+  fi
+  # The failed test files name the member whose files they follow: it is dropped
+  # at once, nobody is asked, and the rest run once as the batch (no halving).
+  br_cul=$(batch_culprit "$br_members" "$(batch_failed_all "$1")")
+  if [ -n "$br_cul" ]; then
+    br_rest=$(printf '%s\n' $br_members | grep -vx "$br_cul" | tr '\n' ' '); br_rest=${br_rest% }
+    echo "The failed tests follow the files of #$br_cul, so it is taken out; the rest, #$(printf '%s' "$br_rest" | sed 's/ / #/g'), run once as the batch."
+    gh_write api -X POST "repos/{owner}/{repo}/issues/$br_cul/comments" -f body="$(culprit_say "$br_cul" "$br_test")" >/dev/null 2>&1 || true
+    batch_suspect "$br_cul" "$br_why"
+    batch_line "$br_cul" "dropped" "its tests failed when tested with the others${br_test:+ ($br_test)}"
+    batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
+    batch_half_run "$br_rest" || true
+    red_batch_main_cause
+    for pr in $br_dropped; do serial_one "$pr"; done
+    if [ -z "$QUEUE_IN_DRAIN" ]; then deploy_if_due "$b_begin"; fi
+    exit 0
   fi
   set -- $br_members
   br_h=$(batch_halves "$@")
