@@ -12,5 +12,6 @@ log_file=$flaky_dir/log
 . "$here/queue/state.sh"; . "$here/batch-lib.sh"; . "$here/queue/runs.sh"
 if gh api "repos/{owner}/{repo}/git/ref/queue/lock" >/dev/null 2>&1; then echo "A drain is running; it keeps the machines itself."; exit 0; fi
 runner_labels_keep
+sh "$here/cancel-ended-runs.sh" 2>/dev/null || true
 sh "$here/publish-state.sh" >/dev/null 2>&1 || true
 exit 0

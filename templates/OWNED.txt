@@ -112,6 +112,7 @@ scripts/ci/queue/rules-rescue.sh
 scripts/ci/queue/rules-due.sh
 scripts/ci/queue/due.sh
 scripts/ci/queue/keep.sh
+scripts/ci/cancel-ended-runs.sh
 scripts/ci/queue/rescue.sh
 scripts/ci/queue/wait.sh
 scripts/ci/queue/passed.sh
