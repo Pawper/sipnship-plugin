@@ -16,25 +16,9 @@
 # Open pull requests are read again over REST (round-lib.sh, overlay_rest): one
 # conflicting with main is merge-main, one red too often is set-aside.
 here=$(dirname "$0")
-. "$here/plan-bound-lib.sh"  # the bound's own words, shared with the look that bounds this run from outside (#3541)
-
-# The whole run is bounded (#1937): one that has not finished in PLAN_SECONDS (600) is stopped and says so in one plain
-# line, so a tick is never lost to a loop. The run starts again once, under the bound, with the same words.
-# -k ends a run that does not go on the first word a little later, and with it the whole process group: every
-# `$(...)` this run makes is a process of its own sharing this command line, so a plan deep in nested reads is
-# a chain of shells several generations long, and the group is what has to end rather than the shell at its
-# top. Ending only the top leaves the rest orphaned and still forking, which is what two sessions read as this
-# script re-executing itself (#1794, then #3541).
-if [ -z "${PLAN_BOUNDED:-}" ] && command -v timeout >/dev/null 2>&1; then
-  PLAN_BOUNDED=1 timeout -k 10 "${PLAN_SECONDS:-600}" sh "$0" "$@"; plan_rc=$?
-  if [ "$(plan_bound_stopped "$plan_rc")" = yes ]; then
-    echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped; the round has nothing to propose until it does."
-    plan_bound_line "${PLAN_SECONDS:-600}"
-    echo "stop: plan did not finish"
-    exit 0
-  fi
-  exit "$plan_rc"
-fi
+# The whole run is bounded, and the bound and its words live in plan-bound-lib.sh with the ones the look
+# that bounds this run from outside uses (#1937, #3541). Returns only inside the bounded run itself.
+. "$here/plan-bound-lib.sh"; plan_bound_self "$0" "$@"
 
 . "$here/../../hooks/scripts/lib.sh"; . "$here/../../hooks/scripts/budget-rest-lib.sh"; [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"; budget_floor_stop "$(budget_read_logged .)" "$(date +%s)"  # #2863: an identity of the drive's own where the owner set one, and the floor budget-rest-lib.sh keeps for a look the single-call guard cannot see once it has started
 . "$here/../../hooks/scripts/session-brief-lib.sh"

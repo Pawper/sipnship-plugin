@@ -130,6 +130,33 @@ plan_bound_run() {
   return "$pbr_rc"
 }
 
+# plan_bound_self SCRIPT [ARGS...]
+# The plan's own bound around its whole run (#1937), lifted out of plan.sh so
+# the bound and its words live in one place. With PLAN_BOUNDED already set
+# this is the bounded run itself and the function returns at once; otherwise
+# the run is started again under the bound and this shell ends with whatever
+# it said, so a tick is never lost to a run that does not finish.
+#
+# -k ends a run that ignores the first word a little later, and with it the
+# whole process group: every `$(...)` the plan makes is a process of its own
+# sharing its command line, so a plan deep in nested reads is a chain of
+# shells several generations long, and the group is what has to end rather
+# than the shell at its top. Ending only the top leaves the rest orphaned and
+# still working, which is what two reports read as this script re-executing
+# itself (#1794, then #3541).
+plan_bound_self() {
+  [ -z "${PLAN_BOUNDED:-}" ] || return 0
+  command -v timeout >/dev/null 2>&1 || return 0
+  PLAN_BOUNDED=1 timeout -k 10 "${PLAN_SECONDS:-600}" sh "$@"; pbself_rc=$?
+  if [ "$(plan_bound_stopped "$pbself_rc")" = yes ]; then
+    echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped; the round has nothing to propose until it does."
+    plan_bound_line "${PLAN_SECONDS:-600}"
+    echo "stop: plan did not finish"
+    exit 0
+  fi
+  exit "$pbself_rc"
+}
+
 # plan_bound_stopped RC
 # Whether a bound was reached: `timeout` says 124 for a step it stopped, and
 # 137 for one it had to end harder once the grace after that ran out.
