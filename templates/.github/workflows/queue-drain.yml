@@ -33,14 +33,18 @@
 # last QUEUE_DRAIN_GAP minutes (default 10), so runs never stack and hosted
 # minutes stay low: a run with nothing to merge ends in about a minute.
 #
-# Who the drain signs in as, best first: the queue's own GitHub App
-# (secrets QUEUE_APP_ID and QUEUE_APP_KEY, made by npx sipnship
-# queue-identity; a token minted at each run), else a classic token with
-# "repo" as the secret QUEUE_TOKEN, else the workflow's own token. A push or
-# merge by the workflow's own token starts no other workflow, so the drain
-# then starts CI on the branch or main itself; a change that touches
-# workflows waits for a drain run on a machine. The drain sends its picture
-# to SipNShip with the run's identity token (id-token: write), no secret.
+# Who the drain signs in as to land a change, best first: SipNShip's own
+# main app, once the project is connected and its installation has
+# accepted what a landing needs (spec 009; nothing to make or keep); else
+# the queue's own GitHub App (secrets QUEUE_APP_ID and QUEUE_APP_KEY, made
+# by npx sipnship queue-identity; a token minted at each run), else a
+# classic token with "repo" as the secret QUEUE_TOKEN, else the workflow's
+# own token. A push or merge by the workflow's own token starts no other
+# workflow, so the drain then starts CI on the branch or main itself; a
+# change that touches workflows waits for a drain run on a machine. The
+# drain sends its picture to SipNShip with the run's identity token
+# (id-token: write), no secret; the same token proves which run asks for a
+# landing token.
 name: Queue drain
 
 on:
@@ -147,10 +151,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           DUE_FREQUENT: ${{ github.event_name == 'schedule' && github.event.schedule != '7 */2 * * *' && 'yes' || 'no' }}
         run: sh scripts/ci/queue/due.sh
-      # The queue's own App (npx sipnship queue-identity): its installation
-      # token is minted here with openssl, so no outside action holds the key.
-      # Without the App the job uses QUEUE_TOKEN, and without that, the
-      # workflow's own token.
+      # SipNShip's own main app first (spec 009): a token scoped to this
+      # repository and to landing alone, asked for with the run's own
+      # identity token, nothing to make or keep. Else the queue's own App
+      # (npx sipnship queue-identity): its installation token is minted
+      # here with openssl, so no outside action holds the key. Without the
+      # App the job uses QUEUE_TOKEN, and without that, the workflow's own
+      # token.
       - name: Sign in as the queue
         id: app
         if: steps.recent.outputs.skip != 'yes'
@@ -160,7 +167,8 @@ jobs:
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          t=$(sh scripts/ci/queue-app-token.sh) || t=""
+          t=$(sh scripts/ci/queue-landing-token.sh) || t=""
+          [ -n "$t" ] || t=$(sh scripts/ci/queue-app-token.sh) || t=""
           [ -n "$t" ] || t=$QUEUE_TOKEN
           if [ -n "$t" ]; then
             echo "::add-mask::$t"

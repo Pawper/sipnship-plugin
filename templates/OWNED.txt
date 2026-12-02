@@ -75,6 +75,7 @@ scripts/ci/queue/note-post.sh
 scripts/ci/queue/rate-lib.sh
 scripts/ci/queue/gh-count.sh
 scripts/ci/queue-app-token.sh
+scripts/ci/queue-landing-token.sh
 scripts/ci/service-auth.sh
 scripts/ci/log-post-lib.sh
 scripts/ci/note-post-lib.sh
