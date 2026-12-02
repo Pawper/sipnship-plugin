@@ -59,6 +59,21 @@ lone_rows() {
 # serially; a lone change whose classes stay clear of the rest's goes first,
 # alone, and the rest straight after it. Sets round_out to what was said.
 round_land() {
+  rl_hold=$(shared_hold "$2")
+  if [ -n "$rl_hold" ]; then
+    # A change to shared code that shares a file with an earlier member waits for the next batch (queue/shared-batch.sh).
+    rl_keep=$(printf '%s\n' $2 | grep -vxF "$(printf '%s\n' $rl_hold)" | tr '\n' ' '); rl_keep=${rl_keep% }
+    rl_said=$(for rl_h in $rl_hold; do shared_hold_said "$rl_h"; printf '%s\n' "$rl_h" >> "$flaky_dir/untried" 2>/dev/null || true; done)
+    say "round ${round:-1}: $(printf '%s' "$rl_said" | tr '\n' ' ')"
+    round_land_now "$(printf '%s\n' $rl_keep | grep -c .)" "$rl_keep"
+    round_out=$(printf '%s\n%s\n' "$round_out" "$rl_said")
+    return 0
+  fi
+  round_land_now "$@"
+}
+
+# round_land_now N PICK: round_land for the pick that goes ahead.
+round_land_now() {
   rl_split=""; : > "$flaky_dir/child.status" 2>/dev/null || true
   [ "$1" -lt 2 ] || rl_split=$(lone_split "$(lone_rows "$2")" "$(rerun_free_classes "$rules")")
   if [ -z "$rl_split" ]; then

@@ -2,7 +2,9 @@
 # and its own pull request, so it reaches main on purpose and not by luck.
 # One shell glob per line; * matches a slash too. A pull request that
 # changes one of these and also changes files outside this list fails the
-# shared-check job. Empty by default: list the project's own shared paths.
+# shared-check job. In the merge queue such a change joins the batch like
+# any other, and waits for the next batch only when another member edits one
+# of the same files. Empty by default: list the project's own shared paths.
 # Examples:
 # scripts/build/*
 # src/lib/*
