@@ -752,6 +752,7 @@ scripts/ci/queue/halve.sh e999ee7c2d42847e4bccaf567ab2cae67be78607
 scripts/ci/queue/held.sh 131d1317a7fc4e892df47d7f866cb6590a436b5c
 scripts/ci/queue/held.sh 4a47ae4363abb99b427ec0b47f19a647136f62a8
 scripts/ci/queue/held.sh 658d1d131a7b5f00c1ca147171cafd2d32a6baa8
+scripts/ci/queue/held.sh 7a0363b2691b512bf6fc6bdd037f5685fef26086
 scripts/ci/queue/held.sh 7ef2566eca074657a1748abac42124bc7e531241
 scripts/ci/queue/held.sh 961635f65cfa68d2cb39590b3f36d90af79edbc2
 scripts/ci/queue/held.sh cf436f0ecaa1c65fb57ad4b477ef35bb205f59fa
@@ -1075,6 +1076,7 @@ scripts/ci/waiting-hold-audit.sh 9fe403c645ef1cf8d79b9b4a29ae0e90b825e0a4
 scripts/ci/waiting-hold-lib.sh 9867c168caa92405655154f9b8f4ef987e816dde
 scripts/ci/waiting-hold-lib.sh d29cc40ba8619bdcf32cc6978dbc8d4800f533e2
 scripts/ci/waiting-hold-lib.sh ef1a0873cb0e7e6cff46d61539742fa3008e8443
+scripts/ci/waiting-hold-lib.sh fc0dc25be4f4ed8ad2c42bf2bdcc7d7656b9cf8e
 scripts/ci/watchdog.mjs 5250e31f0d1ad869b423f2cbe14fc947dcbcb69e
 scripts/ci/watchdog.mjs 66b3112c526c6c212b01c9e3fcba95ce725eeb68
 scripts/ci/watchdog.mjs e46cba342cad7d0b3bddaafc2603b0b67777cdf8
@@ -1140,6 +1142,7 @@ scripts/pr-open.sh 372ca20ab21a6abfaba666d5f7f0a3d462490b46
 scripts/pr-open.sh 4ab7d66318a5ec0aa00fb86d67a7c37f312ceee7
 scripts/pr-open.sh 76c8a508069abedbc2e933ae4967015a92204b2d
 scripts/pr-open.sh 8f647415b4a7c73c371acfa7986b1ae15a026654
+scripts/pr-open.sh 982ac005fc92249eca173ea928b2ca7381c800ec
 scripts/protect-main.sh df091fbb0c5b4d9ff6346cd62e759acd8caf7dda
 scripts/rules.sh 4ef5c8d9888c692cdd7c711d8d8df0f01cf9fa76
 scripts/rules.sh 933c74aadb7690dc8b4d93d08b3228ab831cd8d5

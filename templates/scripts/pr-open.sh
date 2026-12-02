@@ -35,6 +35,9 @@ pr_num=${out%%	*}
 if [ "$(pr_body_held "$(cat "$body_file")")" = yes ]; then
   if gh api -X POST "repos/{owner}/{repo}/issues/$pr_num/labels" -f 'labels[]=queue:hold' >/dev/null 2>&1; then
     echo "Its body says Queue: hold, so queue:hold is on it and the queue will not land it unread."
+    # The hold's record, so a read that later lets it go is kept and not held again as a new design (#3543).
+    gh api -X POST "repos/{owner}/{repo}/issues/$pr_num/comments" -f body='Held for you to read, as its text asks, so it waits for your read before it goes into your project.
+<!-- sipnship-design-held -->' >/dev/null 2>&1 || true
   else
     echo "Its body says Queue: hold but queue:hold could not be set; set it by hand." >&2
   fi
