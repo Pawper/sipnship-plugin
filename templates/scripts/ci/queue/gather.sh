@@ -5,19 +5,28 @@
 # The batch as it changes shape, for publish-state.sh (spec 001): one line
 # per fact in batch.state ("stage\tS", "branch\tB", "pr\tN", "run\tID",
 # "member\tN\tTITLE\tSTATE", "dropped\tN\tTITLE\tWHY"); later lines win.
-# batch_note writes one; batch_moment publishes it, at most once a minute,
-# and a moment held back by that minute goes with the next look.
+# batch_note writes one; batch_moment publishes it (see batch_publish), and a
+# moment held back goes with the next publish.
 batch_note() {
   bn_line=""
   for bn_f in "$@"; do bn_line="$bn_line${bn_line:+	}$(printf '%s' "$bn_f" | tr '\t\r\n' '   ')"; done
   printf '%s\n' "$bn_line" >> "$flaky_dir/batch.state" 2>/dev/null || true
 }
-batch_moment() { batch_note stage "$1"; publish_now batch; }
+# batch_publish [now]: one publish took about two minutes, and one went out for every change the batch looked at,
+# held ones too, so a batch of seventeen spent its whole drain telling the Queue tab what it was doing and never
+# reached its run (#3618). While members join, the picture goes out at most once every
+# QUEUE_BATCH_PUBLISH_SECONDS (300); a change of stage goes out at once.
+batch_publish() {
+  bp_now=$(date +%s)
+  [ "${1:-}" = now ] || [ $((bp_now - ${bp_last:-0})) -ge "${QUEUE_BATCH_PUBLISH_SECONDS:-300}" ] || return 0
+  bp_last=$bp_now; publish_now batch
+}
+batch_moment() { batch_note stage "$1"; case "$1" in building|gathering) batch_publish ;; *) batch_publish now ;; esac; }
 # batch_out PR WHAT WHY: a member that does not go in, said and published.
 batch_out() {
   batch_line "$1" "$2" "$3"
   batch_note dropped "$1" "$(pr_field "$1" 3)" "$2${3:+: $3}"
-  publish_now batch
+  batch_publish
 }
 
 # gather_look: read the open changes aimed at the base once, for the gathering
