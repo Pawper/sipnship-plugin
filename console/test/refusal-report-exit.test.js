@@ -7,6 +7,11 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { envFor, fake, keep, TOKEN } = require('./refusal-helpers');
 
+// Two hours before the test runs, never a fixed day: the sender drops anything older than 30 days, so a fixed
+// stamp passed for a month and then failed every run from the minute it aged out (#3610).
+const STAMP = new Date(Date.now() - 2 * 3600 * 1000).toISOString().slice(0, 19) + 'Z';
+const ID = `${STAMP}-4121`;
+
 const SCRIPTS = path.join(__dirname, '..', '..', 'hooks', 'scripts');
 
 /** A git project that points at acme/garden, with a refusal by the delete hook already waiting for session S. */
@@ -15,8 +20,8 @@ function repo(session = 'sess-maya-1') {
   spawnSync('git', ['init', '-q'], { cwd: root });
   spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/garden.git'], { cwd: root });
   fs.mkdirSync(path.join(root, '.scratch', 'hooks'), { recursive: true });
-  const id = '2026-11-02T16:10:00Z-4121';
-  fs.writeFileSync(path.join(root, '.scratch', 'hooks.log'), `2026-11-02T16:10:00Z\tblock-delete\t${session}\t${id}\n`);
+  const id = ID;
+  fs.writeFileSync(path.join(root, '.scratch', 'hooks.log'), `${STAMP}\tblock-delete\t${session}\t${id}\n`);
   fs.writeFileSync(path.join(root, '.scratch', 'hooks', 'pending'), `${id}\tblock-delete\t${session}\t0\n`);
   return { root, id };
 }
@@ -28,7 +33,13 @@ function hook(script, input, env, cwd, scripts = SCRIPTS) {
     let out = ''; let err = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (err += d));
-    p.on('close', (code) => resolve({ code, out, err }));
+    // Settles on the hook's own exit, not only on 'close': 'close' waits for every holder of the pipes, so a process
+    // the hook left behind that kept one open held this test, and main's check with it, for ever (#3610). What the
+    // hook itself printed has arrived well inside the grace; whatever still holds a pipe after it is let go.
+    let done = false;
+    const settle = (code) => { if (done) return; done = true; p.stdout.destroy(); p.stderr.destroy(); resolve({ code, out, err }); };
+    p.on('close', settle);
+    p.on('exit', (code) => setTimeout(() => settle(code), 1500));
     p.stdin.end(JSON.stringify(input));
   });
 }
@@ -60,13 +71,14 @@ test('settling a tool call prints nothing and exits 0 whatever the sender does',
   assert.deepStrictEqual([r.code, r.out], [0, '']);
   const settled = fs.readFileSync(path.join(root, '.scratch', 'hooks-resolved.log'), 'utf8').trim().split('\t');
   // time, id, hook, session, outcome, seconds, calls, via
-  assert.deepStrictEqual(settled.slice(1, 5), ['2026-11-02T16:10:00Z-4121', 'block-delete', 'sess-maya-1', 'followed']);
+  assert.deepStrictEqual(settled.slice(1, 5), [ID, 'block-delete', 'sess-maya-1', 'followed']);
   assert.match(settled[5], /^\d+$/);
   assert.strictEqual(settled[6], '1');
 });
 
-test('at a turn\'s end it settles first and sends after: the open refusal goes as "stopped", once', async () => {
-  const f = await fake([keep(['2026-11-02T16:10:00Z-4121'])]);
+test('at a turn\'s end it settles first and sends after: the open refusal goes as "stopped", once', async (t) => {
+  const f = await fake([keep([ID])]);
+  t.after(() => f.server.close());
   const env = envFor(f.url);
   const { root } = repo();
   const r = await hook('watch-resolution.sh', stop(), { ...env, CLAUDE_PROJECT_DIR: root }, root);

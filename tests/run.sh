@@ -1022,6 +1022,9 @@ eq "the batch's wait for a quiet main is noted as its own" "1" "$(grep -c 'wait_
 bm_cl=$(awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\t%s\t%s\tyes\n", $1, $2, $3, $4, $5 }' "$bm_dir/clashes")
 eq "a clash record names the files, the other change and why, never a flag" "dates.ts|2|Water the beds on a schedule|249|conflicts with #249, which goes in this batch|true" "$(bm_json "$bm_land" "$bm_cl" | bm_q '[j.clashes[0].file.split("/").pop(), j.clashes[0].fileCount, j.clashes[0].withTitle, j.clashes[0].with, j.clashes[0].why, j.clashes[0].told].join("|")')"
 eq "the queue publishes at each moment of a batch" "5" "$(grep -c 'batch_moment cut\|batch_moment building\|batch_moment testing\|batch_moment landed' "$mq_all")"
+eq "seventeen members and seven held changes joining a batch publish its picture once, not twenty-four times (#3618)" "p" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; n=0; while [ $n -lt 17 ]; do batch_moment building; n=$((n + 1)); done; n=0; while [ $n -lt 7 ]; do batch_out 9 "left out" held; n=$((n + 1)); done)"
+eq "a change of stage goes out at once, however lately the picture was published" "ppp" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; batch_moment building; batch_moment building; batch_moment testing; batch_moment landed)"
+eq "after the wait, a joining member publishes again" "pp" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; QUEUE_BATCH_PUBLISH_SECONDS=0; batch_moment building; batch_moment building)"
 eq "what needs a person is said with its error line" "Needs you: #14 failed CI twice: FAIL  the chime rings." "$(publish_say "" "" "" "" "$(printf '14\tfailed CI twice\tits checks stay red\tFAIL  the chime rings')" "" "" idle "" | sed -n 3p)"
 eq "no runner online is said" "No runner is online, so nothing can be tested; start one." "$(publish_say "" "" "" "" "" "$(printf '0\t0\t2\t15')" "" idle "" | sed -n 3p)"
 eq "paused says until when" "The scheduled queue is paused until 2026-10-22T20:00:00Z; a drain run by hand still runs." "$(publish_say "" "" "" "" "" "" "" paused 2026-10-22T20:00:00Z | sed -n 1p)"
@@ -5493,14 +5496,14 @@ mv "$dt" "$dt.done" 2>/dev/null || true
 
 section 'owner console (node)'
 if command -v node >/dev/null 2>&1; then
-  node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+  node --test --test-timeout=300000 --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
   console_rc=$?
   if [ "$console_rc" -ne 0 ] && [ "$(console_crash_only "$root/tests/console.log")" = yes ]; then
     # A file crashed the process outright, not an assertion of its own: rare,
     # and which file it lands on moves around under load (Windows
     # STATUS_ACCESS_VIOLATION, #2897). Retried once before the block fails.
     printf 'retry  a test file crashed the process outright, not an assertion: retrying once\n'
-    node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+    node --test --test-timeout=300000 --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
     console_rc=$?
   fi
   if [ "$console_rc" -eq 0 ]; then
