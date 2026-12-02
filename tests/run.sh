@@ -1025,6 +1025,10 @@ eq "the queue publishes at each moment of a batch" "5" "$(grep -c 'batch_moment 
 eq "seventeen members and seven held changes joining a batch publish its picture once, not twenty-four times (#3618)" "p" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; n=0; while [ $n -lt 17 ]; do batch_moment building; n=$((n + 1)); done; n=0; while [ $n -lt 7 ]; do batch_out 9 "left out" held; n=$((n + 1)); done)"
 eq "a change of stage goes out at once, however lately the picture was published" "ppp" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; batch_moment building; batch_moment building; batch_moment testing; batch_moment landed)"
 eq "after the wait, a joining member publishes again" "pp" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; QUEUE_BATCH_PUBLISH_SECONDS=0; batch_moment building; batch_moment building)"
+eq "a batch takes the first eight of a long line, and the rest wait for the next one (#3638)" "1 2 3 4 5 6 7 8|9 10" "$(. "$root/templates/scripts/ci/queue/gather.sh"; printf '%s|%s' "$(batch_cap '1 2 3 4 5 6 7 8 9 10')" "$(batch_over '1 2 3 4 5 6 7 8 9 10' | paste -sd ' ' -)")"
+eq "a short line goes in whole, and the size is the project's to set" "1 2 3||1 2|3" "$(. "$root/templates/scripts/ci/queue/gather.sh"; printf '%s|%s|' "$(batch_cap '1 2 3')" "$(batch_over '1 2 3')"; QUEUE_BATCH_MAX=2; printf '%s|%s' "$(batch_cap '1 2 3')" "$(batch_over '1 2 3')")"
+eq "the halves of a red batch are never cut" "1 2 3 4 5 6 7 8 9|" "$(. "$root/templates/scripts/ci/queue/gather.sh"; QUEUE_HALVING=1; printf '%s|%s' "$(batch_cap '1 2 3 4 5 6 7 8 9')" "$(batch_over '1 2 3 4 5 6 7 8 9')")"
+eq "a full batch gathers no more, and the batch cuts its list before it counts it" "1 1" "$(grep -c 'b_merged:-0}" -lt "$(batch_max)" ] || return 0' "$root/templates/scripts/ci/queue/gather.sh") $(grep -c 'prs=$(batch_cap "$prs"); b_total=' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "what needs a person is said with its error line" "Needs you: #14 failed CI twice: FAIL  the chime rings." "$(publish_say "" "" "" "" "$(printf '14\tfailed CI twice\tits checks stay red\tFAIL  the chime rings')" "" "" idle "" | sed -n 3p)"
 eq "no runner online is said" "No runner is online, so nothing can be tested; start one." "$(publish_say "" "" "" "" "" "$(printf '0\t0\t2\t15')" "" idle "" | sed -n 3p)"
 eq "paused says until when" "The scheduled queue is paused until 2026-10-22T20:00:00Z; a drain run by hand still runs." "$(publish_say "" "" "" "" "" "" "" paused 2026-10-22T20:00:00Z | sed -n 1p)"
@@ -5144,8 +5148,9 @@ eq "a sheet tied to its screens asks only their mock" "settings-style" "$(mock_m
 eq "and passes with that mock" "" "$(mock_missing "$(printf 'src/styles/settings.css\ndesign/mocks/SettingsDark.html')" "$st_each")"
 eq "a shared sheet counts against any mock" "" "$(mock_missing "$(printf 'src/styles/tokens.css\ndesign/mocks/HomeDark.html')" "$st_each")"
 eq "a new sheet beside mapped ones is named until it is mapped" "src/styles/new.css" "$(mock_unmapped 'src/styles/new.css' "$st_each")"
-# The body is read live, three times; when GitHub never answers, the step
-# says so in the check's place instead of judging a body it never saw.
+# The body is read live, six times; when GitHub never answers, the step reads
+# the body the run was started with, and only with no such copy says so in
+# the check's place instead of judging a body it never saw.
 pt=$(mktemp -d)
 mkdir -p "$pt/bin"
 printf '#!/bin/sh\nn=$(cat "%s/n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "%s/n"\n[ "$n" -ge "${GH_OK_AT:-99}" ] || exit 1\nprintf "T\\nMock: unchanged, copy only\\n"\n' "$pt" "$pt" > "$pt/bin/gh"
@@ -5154,9 +5159,15 @@ pt_out=$(PATH="$pt/bin:$PATH" GH_OK_AT=3 PR_TEXT_WAIT=0 RUNNER_TEMP="$pt" sh "$r
 eq "a body read on the third try is the body" "T
 Mock: unchanged, copy only 3" "$pt_out $(cat "$pt/n")"
 rm -f "$pt/n"
-pt_err=$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 7 "the mock check" 2>&1 >/dev/null; echo "rc=$?")
-eq "never read, it says so in the check's place and fails on the read" "yes yes 3" "$(printf '%s' "$pt_err" | grep -q 'could not be read from GitHub (3 tries), so the mock check did not run' && echo yes || echo no) $(printf '%s' "$pt_err" | grep -q 'rc=1' && echo yes || echo no) $(cat "$pt/n")"
+pt_err=$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH= RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 7 "the mock check" 2>&1 >/dev/null; echo "rc=$?")
+eq "never read, it says so in the check's place and fails on the read" "yes yes 6" "$(printf '%s' "$pt_err" | grep -q 'could not be read from GitHub (6 tries), so the mock check did not run' && echo yes || echo no) $(printf '%s' "$pt_err" | grep -q 'rc=1' && echo yes || echo no) $(cat "$pt/n")"
 eq "and the failure report reads the same words" "1" "$(grep -c 'so the mock check did not run' "$pt/check.log")"
+rm -f "$pt/n"; printf '{"pull_request":{"number":7,"title":"Water the beds","body":"Spec: specs/003-watering"}}' > "$pt/event.json"
+pt_ev=$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH="$pt/event.json" RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 7 "the spec check" 2>"$pt/ev.err"; echo "rc=$?")
+eq "GitHub never answering, the body the run was started with is read, and the step passes saying so (#3634)" "Water the beds|Spec: specs/003-watering|rc=0|1" "$(printf '%s' "$pt_ev" | paste -sd '|' -)|$(grep -c 'read the body this run was started with' "$pt/ev.err")"
+rm -f "$pt/n"
+eq "the event of another pull request is never read as this one's" "rc=1" "$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH="$pt/event.json" RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 8 "the spec check" 2>/dev/null; echo "rc=$?")"
+eq "the waits grow, so six tries span minutes, not seconds" "1" "$(grep -c 'wait_s=$((wait_s \* 2))' "$root/templates/scripts/ci/pr-text.sh")"
 eq "no body step falls back to the title alone or skips the retry" "0 5" "$(grep -c 'SPEC_TEXT=\$(gh api\|PR_TEXT=\$(gh api\|PR_BODY=\$(gh api' "$root/templates/.github/workflows/ci.yml") $(grep -c 'scripts/ci/pr-text.sh' "$root/templates/.github/workflows/ci.yml")"
 eq "the CI template runs the mock check where mocks.txt exists" "1" "$(grep -c "hashFiles('scripts/ci/mocks.txt') != ''" "$root/templates/.github/workflows/ci.yml")"
 eq "the template mocks.txt has no live lines" "" "$(mock_lines "$(cat "$root/templates/scripts/ci/mocks.txt")")"

@@ -627,6 +627,7 @@ scripts/ci/place.sh c411a9c2dcdd719de3416493f6aba1792da81602
 scripts/ci/pool-lib.sh 55d012ee70015e2ea6343ad6640bb5b8a201d9a7
 scripts/ci/pool-lib.sh 7e9aad475ffb3e64ff6fbbddf1cb563c27e49e01
 scripts/ci/pool-lib.sh a129024c2469d640ec1278aed12eb144f09e9835
+scripts/ci/pr-text.sh b2e1823f49e108866cf48ebe4fc9bd53caea56f2
 scripts/ci/pr-text.sh e44b567664decd505f35309620561875fae6b27a
 scripts/ci/proposal-audit.sh 2416e3e979f6b8dad3ed27507353cc6af68e6fbe
 scripts/ci/publish-lib.sh 0188733f153b1328b00168a108ae9c1707a27db2
@@ -701,6 +702,7 @@ scripts/ci/queue/batch.sh 8bf93aa5de8293657821c159971460f6a01dd9d6
 scripts/ci/queue/batch.sh 93be9bf82ac7d5fabb270254c9d96639733d6720
 scripts/ci/queue/batch.sh 965b07ee0563550ebfdc6db4ed1c98ec50e7a367
 scripts/ci/queue/batch.sh 9796583de07b8cf55eb1bc13ce0c654f3f618541
+scripts/ci/queue/batch.sh aaa1b71f6ed6f1784d2815c36699808be6eedb2c
 scripts/ci/queue/batch.sh d93afc5f3c9d0e36c1d31038932b7ef603087b81
 scripts/ci/queue/batch.sh dc996b13c141942357e855317c448ad1ea3987b5
 scripts/ci/queue/batch.sh e1986262dd1b1549e013f58191f631b03e1b3371
@@ -743,6 +745,7 @@ scripts/ci/queue/deploy.sh afc88552af3158395750e69a6debd178fef2dc16
 scripts/ci/queue/due.sh 788ffc87e8d7f1ed1b0600f9df57644055f36e2b
 scripts/ci/queue/due.sh d7948b8a35d6a95750363b3a6e57754cdbda444e
 scripts/ci/queue/gather.sh 19e591229679e60c0466a7d77b6a8829c5cbb00f
+scripts/ci/queue/gather.sh 462f62a82a605a50bb23c77d4a4f63b13d13471f
 scripts/ci/queue/gather.sh 87c7cd0d9c5260989aadd609fd4afb68654f93c0
 scripts/ci/queue/gh-count.sh 5de9adb95fdba9ed10ef54a99c67227b5c989c80
 scripts/ci/queue/gh-count.sh 7525d9a18ba955a0f111b1d6ec7a74436dd66a78
