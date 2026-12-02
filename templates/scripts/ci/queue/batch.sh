@@ -128,7 +128,7 @@ cr_lines=$(clash_with_rounds "$(cat "$flaky_dir/clashes" 2>/dev/null)" "$cr_rec"
 # The console shows the batch being built here, which takes minutes a
 # pull request on a slow machine and once looked like a stalled queue:
 # "building MERGED TOTAL CURRENT MEMBER...", cleared when the loop ends.
-b_total=$(printf '%s\n' $prs | grep -c .)
+for pr in $(batch_over "$prs"); do batch_line "$pr" "waiting" "this batch is full at $(batch_max) changes; it goes in the next one"; done; prs=$(batch_cap "$prs"); b_total=$(printf '%s\n' $prs | grep -c .)
 b_merged=0
 # The batch branch is cut: its members in order, the first the anchor.
 : > "$flaky_dir/batch.state" 2>/dev/null || true

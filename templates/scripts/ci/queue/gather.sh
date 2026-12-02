@@ -44,6 +44,14 @@ gather_look() {
   for gl_n in $gl_ready; do printf 'ready\t%s\n' "$gl_n"; done
 }
 
+# A batch has a size (#3638): every green change at once made a batch of eighteen that took most of an hour to put
+# together, and one unanswered call then sent all eighteen back. A batch takes the first QUEUE_BATCH_MAX (8) and the
+# rest go in the next one, so a long line lands as several batches. batch_cap LIST prints the ones that go in,
+# batch_over LIST the ones that wait. The halves of a red batch are fixed sets and are never cut.
+batch_max() { echo "${QUEUE_BATCH_MAX:-8}"; }
+batch_cap() { if [ -n "${QUEUE_HALVING:-}" ]; then printf '%s\n' $1; else printf '%s\n' $1 | head -n "$(batch_max)"; fi | tr '\n' ' ' | sed 's/ $//'; }
+batch_over() { [ -z "${QUEUE_HALVING:-}" ] || return 0; printf '%s\n' $1 | tail -n "+$(( $(batch_max) + 1 ))"; }
+
 # gather_more: after a pass of the member loop, look for changes that finished
 # their quick checks meanwhile and set gather_todo to them (empty when the run
 # should start now): the batch takes changes until no change is still in its
@@ -53,9 +61,11 @@ gather_more() {
   [ -n "$gather_first" ] || [ -z "$carried" ] || gather_first=$(date +%s)
   gather_todo=""
   [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ] || return 0
+  [ "${b_merged:-0}" -lt "$(batch_max)" ] || return 0 # full: its run starts now
   while :; do
     gl_out=$(gather_look)
     gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
+    gather_todo=$(printf '%s\n' $gather_todo | head -n "$(( $(batch_max) - ${b_merged:-0} ))")
     [ -z "$gather_todo" ] || { b_total=$((b_total + $(printf '%s\n' $gather_todo | grep -c .))); return 0; }
     [ "$(gather_step "$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p')" "$gather_first" "$(date +%s)")" = wait ] || return 0
     batch_moment gathering; sleep "${QUEUE_GATHER_SLEEP:-30}"
