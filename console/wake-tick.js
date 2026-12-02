@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
 /** The longest a look may run, as the runner wake allows: its agents work for up to ninety minutes. */
 const TICK_MAX_MS = 100 * 60000;
@@ -19,26 +19,52 @@ const LOCK_STALE_MS = TICK_MAX_MS + 10 * 60000;
 const PROMPT = '/sipnship:project-drive';
 
 /**
+ * The last `n` folders of a filesystem path, forward-slashed, with any drive letter dropped: the part of the
+ * plugin's own installed path that never varies with how the rest of it is spelled (#3462). Undefined (empty
+ * string) only when the path itself is empty.
+ */
+function pathTail(p, n = 4) {
+  const parts = String(p || '').split(/[\\/]+/).filter(Boolean);
+  const rest = parts[0] && /^[A-Za-z]:$/.test(parts[0]) ? parts.slice(1) : parts;
+  return rest.slice(-n).join('/');
+}
+
+/**
  * What the headless look may run without a person to answer a prompt (#3426). A look is a print-mode session: any
  * command not already allowed is refused, and a project whose own settings allow only its own scripts refused the
  * plugin's, so the look ended at its first step and started nothing. The plugin's scripts, the project's, and the
  * gh, git and node calls they make are named here, so the look no longer depends on what the project allowed.
  * A rule ending in a colon and star matches a whole command word, never the middle of a path, so the path rules end
- * in a plain star (#3447). On Windows the shell reads the arguments, so each is quoted.
+ * in a plain star (#3447). The plugin's own rules begin with a star and end with the tail of its installed path
+ * (read here, never hard-coded), so a drive letter spelled the shell's way (`/c/...`) or a quoted path matches the
+ * same rule as the plain, unquoted `C:/...` form (#3462) — every spelling in the issue's own comparison table.
+ * On Windows the shell reads the arguments, so each is quoted.
  */
 function lookAllowedTools(plugin, platform) {
-  const roots = new Set([String(plugin || '').split('\\').join('/'), String(plugin || '')]);
+  const tail = pathTail(plugin);
   const rules = ['Bash(gh:*)', 'Bash(git:*)', 'Bash(sh scripts/*)', 'Bash(node scripts/*)'];
-  for (const r of roots) {
-    if (!r) continue;
-    rules.push(`Bash(sh ${r}/scripts/*)`, `Bash(node ${r}/*)`, `Bash(sh ${r}/hooks/scripts/*)`);
-  }
+  if (tail) rules.push(`Bash(sh *${tail}/scripts/*)`, `Bash(node *${tail}/*)`, `Bash(sh *${tail}/hooks/scripts/*)`);
   const list = [...new Set(rules)];
   return ['--allowedTools', ...(platform === 'win32' ? list.map((x) => `"${x}"`) : list)];
 }
 
+/**
+ * A command's whole process tree ends when the command itself does (#3434): on Windows, `child.kill()` alone signals
+ * only the one process it names, which with `shell: true` (the look's own `claude` call) is the `cmd.exe` wrapper,
+ * never the coding agent it started, and never whatever the agent itself spawned (a background shell command, a
+ * nested look). Those are left running, invisibly spending the machine's own time and GitHub's budget, after the
+ * look that started them has already given up and the drive's next tick has moved on. `taskkill /T` ends the named
+ * process and everything it is still a parent of; elsewhere, ending the one process is enough, since nothing here
+ * spawns a shell to wrap it.
+ */
+function killTree(pid, platform, run = execFileSync) {
+  if (!pid) return;
+  if (platform === 'win32') { try { run('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ } return; }
+  try { process.kill(pid); } catch { /* already gone */ }
+}
+
 /** Runs a command without holding up the connection: the heartbeat goes on while a look runs. */
-const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withErrors = false } = {}) => new Promise((resolve) => {
+const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withErrors = false, platform = process.platform } = {}) => new Promise((resolve) => {
   let out = '';
   let child;
   try {
@@ -48,7 +74,7 @@ const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withE
     resolve({ status: -1, stdout: '' });
     return;
   }
-  const timer = setTimeout(() => { try { child.kill(); } catch { /* already ended */ } }, timeoutMs);
+  const timer = setTimeout(() => { killTree(child.pid, platform); }, timeoutMs);
   child.stdout.on('data', (d) => { if (out.length < 1e6) out += d; });
   child.on('error', () => { clearTimeout(timer); resolve({ status: -1, stdout: out }); });
   child.on('close', (code) => { clearTimeout(timer); resolve({ status: code === null ? -1 : code, stdout: out }); });
@@ -338,4 +364,4 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
   return t;
 }
 
-module.exports = { lookAllowedTools, keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { lookAllowedTools, pathTail, killTree, keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };

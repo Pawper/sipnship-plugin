@@ -105,7 +105,7 @@ async function main() {
       if (!yes) process.stdout.write('Nothing was turned on. This machine carries out nothing from the dashboard.\n');
     } else if (rest[0] === 'off') process.exitCode = l.turn(false, { repo });
     else if (rest[0] === 'status') process.exitCode = l.status();
-    else process.exitCode = await l.listen({});
+    else process.exitCode = await l.listen({ io: { fixTask: true } });
     return;
   }
   if (args.command === 'join-all') {

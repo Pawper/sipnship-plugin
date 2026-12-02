@@ -131,7 +131,10 @@ budget_read_logged() {
 
 # budget_spend_line FILE NOW [UNDER]
 # The brief's second budget sentence, only when fewer than UNDER (default 2500) REST requests are left and the hour has
-# two readings: how much was spent, and how many of those reads this machine's agents made.
+# two readings: how much was spent, how many of those reads this machine's agents made, and, against GitHub's own
+# drop in what is left, how many are still not named by anything this machine tags (#3434's "full table of
+# spenders against GitHub's own count") — the queue, the app and any caller with no identity of its own yet (#3434's
+# "Instructions card for giving the queue its own identity" is how that number comes down, not this script).
 budget_spend_line() {
   [ -f "$1" ] || return 0
   awk -F'\t' -v now="$2" -v under="${3:-2500}" '
@@ -143,7 +146,9 @@ budget_spend_line() {
       used = max - last; if (used <= 0) exit
       split("agent checks queue wake drive coordinator", order, " "); by = ""
       for (i = 1; i <= 6; i++) if (kinds[order[i]] > 0) by = by (by == "" ? "" : ", ") order[i] " " kinds[order[i]]
-      printf "REST spent this hour: about %s of %s; this machine'"'"'s agents made %d of those reads%s, so the rest is the app and whatever is not counted here.\n", commas(used), commas(lim), calls, (by == "" ? "" : " (" by ")")
+      uncounted = used - calls; if (uncounted < 0) uncounted = 0
+      rest = uncounted > 0 ? "about " commas(uncounted) : "nothing else"
+      printf "REST spent this hour: about %s of %s; this machine'"'"'s agents made %d of those reads%s, so %s is the app and whatever is not counted here.\n", commas(used), commas(lim), calls, (by == "" ? "" : " (" by ")"), rest
     }' "$1"
 }
 

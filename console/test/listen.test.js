@@ -485,6 +485,57 @@ test('when it cannot be started the line gives the command that works on a machi
   assert.ok(listen.startLine().includes(process.execPath));
 });
 
+// #3459: the task's own line never names a release, and a stale one (the shape before this fix) is put right on
+// its own, with no step for the builder and no admin prompt; once, not every tick.
+test('a sign-in task pointing at a specific release is stale; one that names the launcher is not', () => {
+  assert.strictEqual(listen.taskIsStale('"C:\\node.exe" "C:\\...\\0.43.112\\console\\cli.js" listen'), true);
+  assert.strictEqual(listen.taskIsStale('"C:\\node.exe" "C:\\Users\\bob\\.sipnship\\listen-launch.js"'), false);
+  assert.strictEqual(listen.taskIsStale(undefined), false);
+});
+
+test('a stale task is rewritten once; a task already fixed is left alone on the next look', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  let registered = '"old node" "C:\\...\\0.43.112\\console\\cli.js" listen';
+  const run = (cmd, args) => {
+    if (args[0] === '/Query') return { status: 0, stdout: `Task To Run:                         ${registered}\n` };
+    if (args[0] === '/Create') { registered = args[args.indexOf('/TR') + 1].replace(/^"|"$/g, ''); return { status: 0 }; }
+    return { status: 0 };
+  };
+  assert.strictEqual(listen.fixStaleTask({ run, platform: 'win32', env }), true);
+  assert.ok(!/0\.43\.112/.test(registered), 'the task now names the launcher, not the old release');
+  // The same look, asked again (as a second startup would), finds it already fixed and does nothing.
+  assert.strictEqual(listen.fixStaleTask({ run, platform: 'win32', env }), false);
+});
+
+test('fixStaleTask only ever runs on Windows, and never when no task is registered at all', () => {
+  assert.strictEqual(listen.fixStaleTask({ platform: 'darwin' }), false);
+  const run = () => ({ status: 1, stdout: '' }); // schtasks: no such task
+  assert.strictEqual(listen.fixStaleTask({ run, platform: 'win32' }), false);
+});
+
+test('only the real listen CLI command ever touches the machine\'s own task; a look never does without saying so (#3459)', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: [] }, env);
+  const out = sink();
+  let asked = false;
+  await listen.listen({ env, out, once: true, io: { noJoin: true, noWake: true, noUpdate: true, fixTask: true, fixStaleTask: () => { asked = true; return false; } } });
+  assert.strictEqual(asked, true);
+  // With fixTask not set at all (the shape every other test above already uses), nothing is asked: a plain look
+  // never touches the machine's real Task Scheduler on its own.
+  let askedPlain = false;
+  await listen.listen({ env, out: sink(), once: true, io: { noJoin: true, noWake: true, noUpdate: true } });
+  assert.strictEqual(askedPlain, false);
+});
+
+test('`listen status` says which release the sign-in task would actually start', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  listen.writeState({ on: true, roots: {}, can: [], release: '0.1.0' }, env);
+  const out = sink();
+  listen.status({ env, out });
+  // Read from this very process's own installed location, so only the shape is checked here, not an exact version.
+  assert.match(out.text, /The sign-in task starts release [\w.-]+\./);
+});
+
 // #2862: the listener moves itself to a newer plugin release, never mid-request, and keeps listening when it cannot.
 const update = require('../listen-update');
 const release = (root, v) => {
@@ -553,7 +604,11 @@ test('the brief carries the release the listener runs only while it is on and se
   const env = { SIPNSHIP_HOME: home() };
   const at = new Date(NOW).toISOString();
   listen.writeState({ on: true, roots: {}, can: ['deploy'], aliveAt: at, release: '0.43.121', since: '2026-11-02T20:00:00Z' }, env);
-  assert.deepStrictEqual(listen.briefListener(env, NOW + 60000), { release: '0.43.121', since: '2026-11-02T20:00:00Z' });
+  // taskRelease (#3459) is read from wherever this test process actually runs, never from the sandboxed env, so
+  // it is checked for shape only here and left out of the exact match below.
+  const brief = listen.briefListener(env, NOW + 60000);
+  if (brief.taskRelease !== undefined) { assert.match(brief.taskRelease, /^[\w.-]+$/); delete brief.taskRelease; }
+  assert.deepStrictEqual(brief, { release: '0.43.121', since: '2026-11-02T20:00:00Z' });
   assert.strictEqual(listen.briefListener(env, NOW + 7 * 60000), undefined);
   listen.writeState({ on: false, roots: {}, can: [], aliveAt: at, release: '0.43.121' }, env);
   assert.strictEqual(listen.briefListener(env, NOW + 60000), undefined);

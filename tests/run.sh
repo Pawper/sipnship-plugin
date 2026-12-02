@@ -682,7 +682,10 @@ eq "an empty cache is not" "" "$(budget_cached '' 1760000000)"
 eq "the budget is one line" "GraphQL 4,120 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min)." "$(budget_line "4120	5000	1760001540	3469	5000	1760001540" 1760000200)"
 bh_log=$(mktemp)
 printf 'R\t1000\t4000\t5000\t4600\nR\t2000\t900\t5000\t4600\nC\t1500\tchecks\nC\t1600\nR\t3000\t0\t5000\t4600\nC\t4000\n' > "$bh_log"
-eq "who spends the REST hour: the drop beside the agents' own reads" "REST spent this hour: about 4,000 of 5,000; this machine's agents made 2 of those reads (agent 1, checks 1), so the rest is the app and whatever is not counted here." "$(budget_spend_line "$bh_log" 3500)"
+eq "who spends the REST hour: the drop beside the agents' own reads, and the gap against GitHub's own count named as a number (#3434)" "REST spent this hour: about 4,000 of 5,000; this machine's agents made 2 of those reads (agent 1, checks 1), so about 3,998 is the app and whatever is not counted here." "$(budget_spend_line "$bh_log" 3500)"
+bh_log2=$(mktemp)
+printf 'R\t1000\t10\t5000\t4600\nR\t2000\t5\t5000\t4600\nC\t1500\tagent\nC\t1600\tagent\nC\t1700\tagent\nC\t1800\tagent\nC\t1900\tagent\n' > "$bh_log2"
+eq "every point of the drop is already named: nothing else to explain" "REST spent this hour: about 5 of 5,000; this machine's agents made 5 of those reads (agent 5), so nothing else is the app and whatever is not counted here." "$(budget_spend_line "$bh_log2" 3500)"
 eq "check polling is a caller of its own" "checks" "$(gh_script_caller 'sh scripts/pr-checks.sh 41')"
 eq "the merge queue is a caller of its own" "queue" "$(gh_script_caller 'sh scripts/ci/merge-queue.sh --drain')"
 eq "the drive's scripts are a caller of their own" "drive" "$(gh_script_caller 'sh /plugin/scripts/drive/claim.sh 12 check tok')"
