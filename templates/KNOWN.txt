@@ -237,6 +237,7 @@ scripts/ci/RUNNERS.md f5a446bb36e177ac0da8b516ab6776263544dcb2
 scripts/ci/RUNNERS.md fec74088e19aef259de09805f9ab225b2e65bf96
 scripts/ci/add-runner.ps1 049eac842370a86d2d27f10434b07b43cf826696
 scripts/ci/add-runner.ps1 06ca6c99639b12e03efa3a17540400881d827dc7
+scripts/ci/add-runner.ps1 27eb9eda26e1bb4dcae9e83e76c57f412dc9688d
 scripts/ci/add-runner.ps1 372b863bdf5a0126c849736448a5b9618793b72e
 scripts/ci/add-runner.ps1 4888e2e3acdc0ad3e0373b8a87f7119b0d5d4df1
 scripts/ci/add-runner.ps1 594a0847ecd0f902ebfa77eb13e84e44dcb0a0d3
@@ -426,6 +427,7 @@ scripts/ci/gate.sh 5e160d931ed3e95e7657f9629d10c84e02a407ba
 scripts/ci/gate.sh 90b3e3aad094d9a6a235f644b56013521c61f47a
 scripts/ci/gate.sh c97afddc31be599f035ede1d894576b016db21b1
 scripts/ci/gate.sh d923fb458576efe7c408d00513c65bc60cc9fcb4
+scripts/ci/git-bounded-lib.sh 05c83a4fee2b8910edf9d43342cbb35706048c89
 scripts/ci/git-bounded-lib.sh 7842085d0a1525942aa966716f2bd3c70dc6a752
 scripts/ci/green-stuck-audit.sh 6427b7414c4cae961425750d1e7e5183bfce99f2
 scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
@@ -1074,6 +1076,7 @@ scripts/ci/waiting-hold-audit.sh 9fe403c645ef1cf8d79b9b4a29ae0e90b825e0a4
 scripts/ci/waiting-hold-lib.sh 9867c168caa92405655154f9b8f4ef987e816dde
 scripts/ci/waiting-hold-lib.sh d29cc40ba8619bdcf32cc6978dbc8d4800f533e2
 scripts/ci/waiting-hold-lib.sh ef1a0873cb0e7e6cff46d61539742fa3008e8443
+scripts/ci/watchdog.mjs 5250e31f0d1ad869b423f2cbe14fc947dcbcb69e
 scripts/ci/watchdog.mjs 66b3112c526c6c212b01c9e3fcba95ce725eeb68
 scripts/ci/watchdog.mjs e46cba342cad7d0b3bddaafc2603b0b67777cdf8
 scripts/ci/workflow-breaks.sh be6b9ba6b02e27050210f4fe91fb9f8aa6aab4bb

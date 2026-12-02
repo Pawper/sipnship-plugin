@@ -96,10 +96,18 @@ held_draft_hold() {
   reasons=$(printf '%s\nhold\t%s\t%s\t%s\n' "$reasons" "$num" "$title" "$hd_why" | sed '/^$/d')
 }
 
+# own_words TEXT: TEXT without what someone else said in it, since a number inside a quotation is not a note of the issue's own (#3476): the section headed "What the builder said" (or "What was seen") up to the next heading, any line starting with ">", and any span in double quotes. A design in #N named by the issue's own sentences stays.
+own_words() {
+  printf '%s\n' "$1" | tr -d '\r' | awk '
+    /^#+[ \t]/ { skip = ($0 ~ /[Ww]hat (the builder said|was seen)/) }
+    skip || /^[ \t]*>/ { next }
+    { gsub(/"[^"]*"/, ""); print }'
+}
+
 # design_held_pr PR_LIST NUMBER [TEXT]: the number of an open pull request held for the owner's read, on a design branch (its name says design, spec or mock), that refers to the issue, or nothing. Answering that design's open decisions is not approving it: the build waits for the design to land (#3230). TEXT is the issue's own words: a held pull request it names as its design (the word design or spec within sixty characters before the number) is the design too, whatever its branch is called, so a build filed ahead of its design waits whichever of the two names the other (#3367).
 design_held_pr() {
   dh_us=$(printf '\037')
-  dh_named=$(printf '%s\n' "${3:-}" | tr -d '\r' | tr '\n' ' ' | grep -oiE '(design|spec)[^#]{0,60}#[0-9]+' | grep -oE '[0-9]+$' | tr '\n' ',')
+  dh_named=$(own_words "${3:-}" | tr '\n' ' ' | grep -oiE '(design|spec)[^#]{0,60}#[0-9]+' | grep -oE '[0-9]+$' | tr '\n' ',')
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$dh_us" read -r dh_num dh_ref dh_sha dh_labels dh_hold dh_closes dh_refs; do
     [ -n "$dh_num" ] || continue
     [ "$(held_by "$dh_labels" "$dh_hold")" = yes ] || continue

@@ -178,6 +178,15 @@ foreach ($runnerName in $names) {
     Expand-Archive -Path $zip -DestinationPath $dir -Force
     Move-Item -Path $zip -Destination "$zip.downloaded" -Force
 
+    # Nothing a runner starts may ever wait for a sign-in window: its own
+    # environment file (read when the service starts) turns git's and the
+    # credential manager's prompting off, so a missing sign-in fails at once.
+    $envFile = Join-Path $dir ".env"
+    $have = if (Test-Path $envFile) { Get-Content $envFile } else { @() }
+    foreach ($line in @("GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")) {
+      if ($have -notcontains $line) { Add-Content -Path $envFile -Value $line }
+    }
+
     Push-Location $dir
     try {
       # --runasservice installs and starts the Windows service under
@@ -203,6 +212,15 @@ foreach ($runnerName in $names) {
 # cannot be changed from here (no rights, or another antivirus), print the
 # line to run by hand and go on.
 if ($installed.Count -gt 0) {
+  # Git on this machine uses the sign-in already given to the GitHub command
+  # line, for github.com only, so there is nothing to sign in to twice and no
+  # sign-in window ever opens (the empty first value clears the installer's
+  # helper for that address).
+  if ((Get-Command gh -ErrorAction SilentlyContinue) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    & git config --global --replace-all "credential.https://github.com.helper" ""
+    & git config --global --add "credential.https://github.com.helper" "!gh auth git-credential"
+    Write-Output "Git will use the GitHub command line's sign-in for github.com."
+  }
   $gitDir = "C:\Program Files\Git"
   $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
   $nodeDir = if ($nodeCmd) { Split-Path -Parent $nodeCmd.Source } else { "" }
