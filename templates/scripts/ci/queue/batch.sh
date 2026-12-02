@@ -3,29 +3,12 @@
 # packages linked or installed there, the type-check, the one full run, and
 # the merge. Sourced by scripts/ci/merge-queue.sh; functions only.
 
-# The batch as it changes shape, for publish-state.sh (spec 001): one line
-# per fact in batch.state ("stage\tS", "branch\tB", "pr\tN", "run\tID",
-# "member\tN\tTITLE\tSTATE", "dropped\tN\tTITLE\tWHY"); later lines win.
-# batch_note writes one; batch_moment publishes it, at most once a minute,
-# and a moment held back by that minute goes with the next look.
-batch_note() {
-  bn_line=""
-  for bn_f in "$@"; do bn_line="$bn_line${bn_line:+	}$(printf '%s' "$bn_f" | tr '\t\r\n' '   ')"; done
-  printf '%s\n' "$bn_line" >> "$flaky_dir/batch.state" 2>/dev/null || true
-}
-batch_moment() { batch_note stage "$1"; publish_now batch; }
-# batch_out PR WHAT WHY: a member that does not go in, said and published.
-batch_out() {
-  batch_line "$1" "$2" "$3"
-  batch_note dropped "$1" "$(pr_field "$1" 3)" "$2${3:+: $3}"
-  publish_now batch
-}
-
 # typecheck_ok (used here, and by the base check before the batch starts) now
 # lives in queue/tc-cache.sh, sourced by merge-queue.sh alongside this file.
 
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
+. "$here/queue/gather.sh"
 . "$here/queue/checkout.sh"
 
 # An earlier batch pull request still open is superseded by this one; close
@@ -33,21 +16,6 @@ batch_out() {
 close_pr() { # NUMBER REASON
   queue_note_post "$1" "$2" >/dev/null 2>&1 || true
   gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && echo "closed batch PR #$1: $2"
-}
-
-# gather_look: read the open changes aimed at the base once, for the gathering
-# batch (spec 009): "pending<TAB>N" for how many are still in their quick checks,
-# then "ready<TAB>NUMBER" for each whose checks passed and that is not a draft
-# and not a batch itself. One REST list, one rollup each.
-gather_look() {
-  gl_pend=0; gl_ready=""
-  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)"' 2>/dev/null | tr -d '\r') || gl_list=""
-  for gl_row in $gl_list; do
-    gl_n=${gl_row%%:*}; gl_s=${gl_row#*:}
-    case "$(pr_rollup "$gl_s")" in green) gl_ready="$gl_ready $gl_n" ;; pending) gl_pend=$((gl_pend + 1)) ;; esac
-  done
-  printf 'pending\t%s\n' "$gl_pend"
-  for gl_n in $gl_ready; do printf 'ready\t%s\n' "$gl_n"; done
 }
 
 # queue_batch: the --batch mode, run by merge-queue.sh once the lock is taken.
@@ -296,17 +264,7 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
   batch_line "$pr" "merged into the batch"; batch_note member "$pr" "$title" merged; batch_moment building; requests_waiting "$prs"
   b_merged=$((b_merged + 1))
 done
-[ -n "$gather_first" ] || [ -z "$carried" ] || gather_first=$(date +%s)
-gather_todo=""
-if [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ]; then
-  while :; do
-    gl_out=$(gather_look)
-    gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
-    [ -z "$gather_todo" ] || { b_total=$((b_total + $(printf '%s\n' $gather_todo | grep -c .))); break; }
-    [ "$(gather_step "$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p')" "$gather_first" "$(date +%s)")" = wait ] || break
-    batch_moment gathering; sleep "${QUEUE_GATHER_SLEEP:-30}"
-  done
-fi
+gather_more
 done
 : > "$flaky_dir/now" 2>/dev/null || true
 
