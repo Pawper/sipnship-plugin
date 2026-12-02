@@ -9815,6 +9815,11 @@ eq "a build with no held design is not held" "" "$( ( num=5; title="x"; pr_list=
 bf_list="$(printf '321\037plan-garden-tiers\037\037queue:hold\037\037\0374300\n')"
 eq "a held design named by the build's own words holds it, whatever its branch is called" "321" "$(design_held_pr "$bf_list" 4400 "Build the tier rows. Held until the design in #321 lands.")"
 eq "a held pull request the build names without saying design is not its design" "" "$(design_held_pr "$bf_list" 4400 "Rows for the garden app. Related to #321.")"
+# A number inside what the builder said is not a note of the issue's own (#3476): Maya quoted a pull request while reporting a bug in the watering view.
+bq_body=$(printf '%s\n' 'Touches: src/watering.ts' '' '## What the builder said' '' 'Maya: "I clicked "View the design" on the watering card and it did not load. this was for PR #321"' '' '## What was found' '' 'The card gives up when no screen is mapped.')
+eq "a pull request number quoted in what the builder said does not hold the build" "" "$(design_held_pr "$bf_list" 4400 "$bq_body")"
+eq "a quoted line starting with a mark is not the issue's own words either" "" "$(design_held_pr "$bf_list" 4400 "> Maya wrote: the design in #321 never loaded")"
+eq "a design the build's own sentence names still holds it" "321" "$(design_held_pr "$bf_list" 4400 "$(printf '%s\n' '## What was found' '' 'Held until the design in #321 lands.')")"
 eq "a design pull request that names the build as Build: reads as referring to it" "1" "$(grep -c 'builds?|build issue|build is' "$root/scripts/drive/pr-read-lib.sh")"
 eq "a build named by a design on a design branch is held" "322" "$(design_held_pr "$(printf '322\037design-tiers\037\037queue:hold\037\037\0374300\n')" 4300 "")"
 eq "once the design has landed the build is free with no one touching it" "" "$(design_held_pr "" 4300 "Held until the design in #322 lands.")"
