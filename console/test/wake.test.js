@@ -90,7 +90,7 @@ test('an approved round starts one headless look of the drive, with this machine
   const r = await runTick({ root, plugin: '/plugin', run });
   assert.deepStrictEqual(calls.map((c) => c[0]), ['sh', 'claude', 'sh']);
   assert.deepStrictEqual(calls[1][1].slice(0, 3), ['-p', PROMPT, '--allowedTools']);
-  assert.ok(calls[1][1].some((a) => a.replace(/"/g, '') === 'Bash(sh /plugin/scripts/*)'), 'the look may run the plugin scripts whatever the project allows (#3426)');
+  assert.ok(calls[1][1].some((a) => a.replace(/"/g, '') === 'Bash(sh *plugin/scripts/*)'), 'the look may run the plugin scripts whatever the project allows (#3426), whatever the path is spelled (#3462)');
   assert.strictEqual(calls[1][2], root);
   assert.strictEqual(r.model, true);
 });
@@ -478,10 +478,26 @@ test('plainWhy is one short line, empty when nothing was said', () => {
   assert.ok(plainWhy('x'.repeat(400)).length <= 160);
 });
 
+// The look's allowed-tools rules for the plugin's path begin with a star and end with the path's own tail, so a
+// drive letter spelled the shell's way or a quoted path match the same rule as the plain form (#3462). This is a
+// pure check of the list itself; the real-run test below covers whether the coding agent's own matcher agrees.
+test('the look\'s allowed tools cover the plugin\'s path with one star rule, for sh and node (#3462)', () => {
+  const { lookAllowedTools, pathTail } = require('../wake-tick');
+  const plugin = path.win32.join('C:', 'Users', 'bob', '.claude', 'plugins', 'cache', 'sipnship', 'sipnship', '0.43.200');
+  assert.strictEqual(pathTail(plugin), 'cache/sipnship/sipnship/0.43.200');
+  const rules = lookAllowedTools(plugin, 'win32').join(' ');
+  assert.match(rules, /"Bash\(sh \*cache\/sipnship\/sipnship\/0\.43\.200\/scripts\/\*\)"/);
+  assert.match(rules, /"Bash\(node \*cache\/sipnship\/sipnship\/0\.43\.200\/\*\)"/);
+  assert.match(rules, /"Bash\(sh \*cache\/sipnship\/sipnship\/0\.43\.200\/hooks\/scripts\/\*\)"/);
+  // A short path (fewer than four folders) never throws and still ends in its own tail.
+  assert.strictEqual(pathTail('/plugin'), 'plugin');
+});
+
 // The earlier allowance test checked what the list said, and the list matched nothing (#3447). This one runs the
-// coding agent where it is on the machine, with the look's own list, and asks it to run one plugin script and one
-// project script. It is skipped where the agent is not installed or not signed in.
-test('a print-mode run with the look\'s own list runs a plugin script and a project script (#3447)', { timeout: 240000 }, (t) => {
+// coding agent where it is on the machine, with the look's own list, and asks it to run the plugin script every way
+// the path is spelled in the issue's own table (#3462): plain, the shell's own form, and quoted. It is skipped
+// where the agent is not installed or not signed in.
+test('a print-mode run with the look\'s own list runs a plugin script every way the path is spelled (#3462, #3447)', { timeout: 240000 }, (t) => {
   const { spawnSync } = require('child_process');
   const { lookAllowedTools } = require('../wake-tick');
   const probe = spawnSync('claude', ['--version'], { shell: process.platform === 'win32', encoding: 'utf8' });
@@ -492,10 +508,66 @@ test('a print-mode run with the look\'s own list runs a plugin script and a proj
   const plugin = path.join(root, 'plugin-probe');
   fs.mkdirSync(path.join(plugin, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(plugin, 'scripts', 'hello.sh'), 'echo plugin-script-ran-ok\n');
-  const prompt = `Run exactly these two commands, one at a time, and reply with their output only: sh scripts/hello.sh   and   sh ${plugin.split('\\').join('/')}/scripts/hello.sh`;
+  const forward = plugin.split('\\').join('/');
+  // B: the shell's own form of the drive letter. C: quoted. Windows only, since elsewhere there is no drive letter.
+  const shellForm = process.platform === 'win32' ? forward.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`) : forward;
+  const commands = [
+    `sh ${forward}/scripts/hello.sh`,
+    ...(process.platform === 'win32' ? [`sh ${shellForm}/scripts/hello.sh`] : []),
+    `sh '${forward}/scripts/hello.sh'`,
+    `sh ${forward}/scripts/hello.sh 2>&1 | head -3`,
+  ];
+  const prompt = `Run exactly these commands, one at a time, and reply with their output only, nothing else:\nsh scripts/hello.sh\n${commands.join('\n')}`;
   const r = spawnSync('claude', ['-p', prompt, ...lookAllowedTools(plugin, process.platform)], { cwd: root, shell: process.platform === 'win32', encoding: 'utf8', timeout: 200000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   if (r.status !== 0 && !/ran-ok/.test(out)) { t.skip(`the coding agent could not run here: ${out.slice(0, 200)}`); return; }
   assert.match(out, /project-script-ran-ok/, 'the project script ran');
-  assert.match(out, /plugin-script-ran-ok/, 'the plugin script ran');
+  // The plugin script's own output appears once for every spelling the agent tried (table rows A, B/none, C, D).
+  assert.ok((out.match(/plugin-script-ran-ok/g) || []).length >= commands.length, 'the plugin script ran for every spelling');
+});
+
+// #3434: a command this computer gave up on (TICK_MAX_MS) must take its whole process tree with it, never leave
+// what it started running on, invisibly, after the look that owned it has already moved on.
+test('ending a timed-out command on Windows ends its whole process tree, not just the one process', () => {
+  const { killTree } = require('../wake-tick');
+  const calls = [];
+  killTree(4242, 'win32', (cmd, args) => { calls.push([cmd, ...args]); });
+  assert.deepStrictEqual(calls, [['taskkill', '/PID', '4242', '/T', '/F']]);
+});
+
+test('elsewhere, ending the one process is enough', () => {
+  const { killTree } = require('../wake-tick');
+  const calls = [];
+  const orig = process.kill;
+  process.kill = (pid) => { calls.push(pid); };
+  try { killTree(4242, 'darwin'); } finally { process.kill = orig; }
+  assert.deepStrictEqual(calls, [4242]);
+});
+
+test('no pid, nothing to end; a taskkill that fails (already gone) is never thrown', () => {
+  const { killTree } = require('../wake-tick');
+  assert.doesNotThrow(() => killTree(undefined, 'win32', () => { throw new Error('should never run with no pid'); }));
+  assert.doesNotThrow(() => killTree(4242, 'win32', () => { throw new Error('already gone'); }));
+});
+
+// The real end-to-end case, Windows only (the repository's own runners): a command spawns a grandchild of its own
+// (as the coding agent's own background shell calls do) and then hangs; once exec() gives up on it, the
+// grandchild must stop too, not keep running unseen.
+test('exec() actually ends a hung command\'s grandchild when it times out (#3434)', { skip: process.platform !== 'win32', timeout: 20000 }, async () => {
+  const { exec } = require('../wake-tick');
+  const root = home();
+  const beatFile = path.join(root, 'beat.txt');
+  const grandchildScript = path.join(root, 'grandchild.js');
+  const middleScript = path.join(root, 'middle.js');
+  fs.writeFileSync(grandchildScript, `let n = 0; setInterval(() => require('fs').writeFileSync(${JSON.stringify(beatFile)}, String(n++)), 50);\n`);
+  // The middle script (standing in for the coding agent) starts its own detached child, unrelated to any process
+  // group exec() itself knows about, then just hangs: ending it alone must never be enough.
+  fs.writeFileSync(middleScript, `require('child_process').spawn(process.execPath, [${JSON.stringify(grandchildScript)}], { detached: true, stdio: 'ignore', windowsHide: true }).unref();\nsetInterval(() => {}, 1000);\n`);
+  await exec(process.execPath, [middleScript], { timeoutMs: 300 });
+  // A heartbeat still moving a little after the kill is the write already in flight; give it a moment to settle.
+  await new Promise((r) => setTimeout(r, 400));
+  const first = fs.readFileSync(beatFile, 'utf8');
+  await new Promise((r) => setTimeout(r, 400));
+  const second = fs.readFileSync(beatFile, 'utf8');
+  assert.strictEqual(first, second, 'the grandchild is no longer running once exec() has given up on the command');
 });

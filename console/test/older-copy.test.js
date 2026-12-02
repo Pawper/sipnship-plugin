@@ -145,6 +145,10 @@ test('older copy: started from an elevated window, the listener starts through i
   assert.strictEqual(listen.startApart({}, 'cli.js', { elevated: () => true, run, platform: 'win32' }), true);
   assert.deepStrictEqual(calls, ['schtasks /Run /TN SipNShip listener']);
   const made = [];
-  assert.strictEqual(listen.registerTask(true, 'cli.js', (c, a) => { made.push(a.join(' ')); return { status: 0 }; }, 'win32'), true);
+  const env = { SIPNSHIP_HOME: home() };
+  assert.strictEqual(listen.registerTask(true, { cli: 'cli.js', run: (c, a) => { made.push(a.join(' ')); return { status: 0 }; }, platform: 'win32', env }), true);
   assert.match(made[0], /\/RL LIMITED/);
+  // The task's own line never names a release (#3459): it starts the launcher, kept outside every release folder.
+  assert.ok(!/\d{1,4}\.\d{1,5}\.\d{1,6}/.test(made[0]), 'the registered line holds no release number');
+  assert.match(made[0], /listen-launch\.js/);
 });

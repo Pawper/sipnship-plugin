@@ -23,6 +23,7 @@ const { perform } = require('./listen-kinds');
 const { base } = require('./brief-send');
 const { askWindow } = require('./ask-window');
 const olderCopy = require('./older-copy');
+const launcher = require('./listen-launch');
 
 const POLL_MS = 2 * 60000;
 const SLOW_POLL_MS = 10 * 60000;
@@ -110,6 +111,10 @@ function briefListener(env = process.env, now = Date.now()) {
   // An older copy of the listener still running that this account may not end (#3390): the card names it.
   const stuck = olderCopy.stuck(env).find((x) => x.kind === 'listener');
   if (stuck) out.older = { pid: stuck.pid, since: stuck.since, ...(stuck.release ? { release: stuck.release } : {}) };
+  // Which release the sign-in task would actually start right now (#3459): never necessarily this running copy's
+  // own release, since a newer one can have arrived since this copy started.
+  const task = launcher.taskRelease(path.join(__dirname, '..'));
+  if (task) out.taskRelease = task;
   return out;
 }
 
@@ -197,6 +202,10 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   // A listener that moved itself says which release it is now on (#2862).
   const arrived = own && update.takeNote(own, env);
   if (arrived) say(arrived);
+  // A sign-in task left pointing at a specific release (the shape before #3459) is put right once here, at
+  // startup, never on every poll; opt-in (io.fixTask) since only the real CLI command should ever touch the
+  // machine's own Task Scheduler.
+  if (io.fixTask) { try { if ((io.fixStaleTask || fixStaleTask)({ env })) say('The sign-in task pointed at an old release; it now starts the newest one, with no step from you.'); } catch { /* the next startup tries again */ } }
   let stuck = '';
   // What this machine found is looked up again every ten minutes, not at every poll.
   const memo = new Map();
@@ -252,14 +261,9 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   }
 }
 
-const TASK = 'SipNShip listener';
-
-// A task that starts the listener at sign-in (Windows only; elsewhere the person starts it, and the line says so).
-function registerTask(on, cli = path.join(__dirname, 'cli.js'), run = exec, platform = process.platform) {
-  if (platform !== 'win32') return false;
-  const r = on ? run('schtasks', ['/Create', '/TN', TASK, '/TR', `"${process.execPath}" "${cli}" listen`, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']) : run('schtasks', ['/Delete', '/TN', TASK, '/F']);
-  return r.status === 0;
-}
+// registerTask, queryTask, taskIsStale and fixStaleTask (#3459) live in listen-launch.js, beside the launcher
+// they write and read; this file's own size limit is otherwise passed (#3434's hotspots check).
+const { TASK, registerTask, queryTask, taskIsStale, fixStaleTask } = launcher;
 
 /** Whether this process runs elevated on Windows: only an elevated one may read the filter-manager list. */
 function elevatedNow(run = exec) { return run('fltmc', []).status === 0; }
@@ -289,7 +293,7 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
     s.roots[String(entry.repoId)] = cwd;
     s.on = true;
     writeState(s, env);
-    const task = register(true);
+    const task = register(true, { env });
     out.write(`This machine now carries out what you ask from the dashboard for ${entry.fullName}, once you approve it there. Windows still asks you before anything runs as administrator.\n`);
     let started = false;
     if (start) { try { started = start(env) === true; } catch { started = false; } }
@@ -300,7 +304,7 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
   s.on = false;
   s.can = [];
   writeState(s, env);
-  register(false);
+  register(false, { env });
   out.write('The listener is off. This machine carries out nothing from the dashboard.\n');
   return 0;
 }
@@ -312,6 +316,9 @@ function status({ env = process.env, out = process.stdout } = {}) {
   const s = readState(env);
   out.write(`The listener is ${s.on ? 'on' : 'off'}${s.on && briefCan(env) ? ' and running' : s.on ? ', but not running now' : ''}.\n`);
   if (s.on && s.release) out.write(`It is running release ${s.release}${s.since ? ` since ${s.since}` : ''}.\n`);
+  // Which release the sign-in task would actually start right now (#3459): never necessarily this running copy's.
+  const taskRelease = launcher.taskRelease(path.join(__dirname, '..'));
+  if (taskRelease) out.write(`The sign-in task starts release ${taskRelease}.\n`);
   for (const x of olderCopy.stuck(env)) out.write(`${olderCopy.words(x)}\n`);
   out.write('What this machine did for you:\n');
   const rows = requestLog.recent(20, env);
@@ -363,7 +370,7 @@ function raiseApart(entry, cwd, env) {
   child.unref();
 }
 
-module.exports = { startApart, startLine, listen, serveRepo, turn, status, ownRelease, offerOn, hearAsk, askOf, briefAsk, markAsk, briefCan, briefListener, findFacts, readState, writeState, registerTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
+module.exports = { startApart, startLine, listen, serveRepo, turn, status, ownRelease, offerOn, hearAsk, askOf, briefAsk, markAsk, briefCan, briefListener, findFacts, readState, writeState, registerTask, queryTask, taskIsStale, fixStaleTask, elevated, exec, POLL_MS, SLOW_POLL_MS, ASK_WAIT_MS };
 
 // `node listen.js --ask --repo OWNER/NAME`: put this machine's own question up on its own screen, and nothing else.
 // The run that heard the ask starts this one and does not wait for it; a failure says nothing and ends quietly.
