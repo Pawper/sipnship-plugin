@@ -8328,7 +8328,7 @@ eq "the outputs are one JSON map each, keyed by the job" '{"checks":["self-hoste
 eq "a refusal is noted for an hour, beside another place's still inside its hour" "refused.github=1792999000 refused.tenki=1793000000" "$(rescue_skip 'refused.github=1792999000 refused.tenki=1792990000' tenki 1793000000)"
 eq "an older refusal is dropped" "refused.tenki=1793000000" "$(rescue_skip 'refused.github=1792990000' tenki 1793000000)"
 eq "the rescue's line for a machine that went off" "Your machine went offline while this build waited for it, so it was started again to find another place." "$(rescue_words own offline)"
-eq "the rescue's line for a hosted place that left a build waiting" "Tenki left this build waiting past your wait limit, so it was started again elsewhere, and Tenki is passed over for an hour." "$(rescue_words tenki stuck)"
+eq "the rescue's line for a hosted place that left a build waiting" "Luxor.ai left this build waiting past your wait limit, so it was started again elsewhere, and Luxor.ai is passed over for an hour." "$(rescue_words tenki stuck)"
 # A batch whose jobs ask for a machine label none of Maya's online machines carries is noticed.
 us_runners=$(printf 'online\tfalse\tself-hosted,windows\nonline\ttrue\tself-hosted,windows,pr\noffline\tfalse\tself-hosted,windows,batch')
 eq "a queued job asking for a label no online machine has is named" "self-hosted,windows,batch" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows,batch\napp\tqueued\tself-hosted,windows')" "$us_runners")"

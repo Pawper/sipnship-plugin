@@ -30,7 +30,7 @@
 # labels, never one of these.
 place_providers() {
   printf 'own\tYour machines\tlinux,windows,macos\t-\t-\t-\n'
-  printf 'tenki\tTenki\tlinux,macos\ttenki-standard-small-2c-4g\t-\t-\n'
+  printf 'tenki\tLuxor.ai\tlinux,macos\ttenki-standard-small-2c-4g\t-\t-\n'
   printf 'github\tGitHub\tlinux,windows,macos\tubuntu-latest\twindows-latest\tmacos-latest\n'
 }
 
