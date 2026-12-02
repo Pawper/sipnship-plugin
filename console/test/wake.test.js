@@ -7,6 +7,7 @@ const path = require('path');
 const tokens = require('../tokens');
 const wake = require('../wake');
 const listen = require('../listen');
+const olderCopy = require('../older-copy');
 const { keepAnswer, plainWhy, ANSWERS_KEEP, ticker, runTick, verdictOf, takeLock, PROMPT } = require('../wake-tick');
 
 const scratch = path.resolve(__dirname, '..', '..', '..', '.scratch');
@@ -242,6 +243,100 @@ test('never in the middle of a look, and a connection that cannot move keeps run
   assert.strictEqual(calls.length, 2, 'checked again ten minutes later');
   const said = wake.readLog(env, 50).filter((l) => l.includes('could not move to the newer release'));
   assert.strictEqual(said.length, 1, 'the same failure is said once, not every ten minutes');
+  conn.stop();
+  assert.strictEqual(await conn, 'stopped');
+});
+
+// #3492: a wake process never ends, or is never ended, while it holds a look, and a lock whose process has gone
+// says so and is taken again, rather than holding a project's later looks back forever.
+test('a restart for a newer release waits for a look in progress on the older copy, rather than ending it mid-look (#3492)', () => {
+  const env = connected();
+  const root = home();
+  const repoOf = () => 'maya/rooftop-garden';
+  const launched = [];
+  const ended = [];
+  const { Socket } = sockets();
+  // A pid of its own (never this test's own process): `pidState`/`endOlder` are stood in for, so nothing here
+  // ever signals a real process, the same way older-copy.test.js does.
+  const OLDER_PID = 4242;
+  fs.mkdirSync(path.join(env.SIPNSHIP_HOME, 'wake'), { recursive: true });
+  fs.writeFileSync(path.join(env.SIPNSHIP_HOME, 'wake', `${REPO}.pid`), String(OLDER_PID));
+  // An older release recorded for the running copy, so this (the real, newer) release would otherwise take over.
+  fs.writeFileSync(path.join(env.SIPNSHIP_HOME, 'wake', `${REPO}.release`), '0.0.1');
+  const lock = wake.lockPath(root);
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  fs.writeFileSync(lock, JSON.stringify({ pid: OLDER_PID, at: new Date().toISOString() }));
+  const realPidState = olderCopy.pidState;
+  const realEndOlder = olderCopy.endOlder;
+  olderCopy.pidState = () => 'running';
+  olderCopy.endOlder = (pid) => { ended.push(pid); return 'ended'; };
+  try {
+    const started = () => wake.start({ env, cwd: root, out: sink(), repoOf, rootOf: (d) => d, launch: (x) => launched.push(x), Socket });
+    assert.strictEqual(started(), 'running', 'a look is in progress on the older copy; it is left running');
+    assert.strictEqual(launched.length, 0);
+    assert.deepStrictEqual(ended, [], 'never ended mid-look');
+    fs.rmSync(lock, { force: true });
+    assert.strictEqual(started(), 'started', 'once the look has ended, the newer release moves in');
+    assert.deepStrictEqual(ended, [OLDER_PID]);
+    assert.strictEqual(launched.length, 1);
+  } finally {
+    olderCopy.pidState = realPidState;
+    olderCopy.endOlder = realEndOlder;
+  }
+});
+
+test('a lock held by a process that is still alive is never read as lost', () => {
+  const env = connected();
+  const root = home();
+  const lock = wake.lockPath(root);
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  const STILL_RUNNING_PID = 4343;
+  fs.writeFileSync(lock, JSON.stringify({ pid: STILL_RUNNING_PID, at: new Date().toISOString() }));
+  const realPidState = olderCopy.pidState;
+  olderCopy.pidState = () => 'running';
+  const { Socket } = sockets();
+  const t = timers();
+  let conn;
+  try {
+    conn = wake.run({ env, repoId: REPO, root, Socket, timers: t, alive: () => true, tick: async () => ({}) });
+  } finally {
+    olderCopy.pidState = realPidState;
+  }
+  assert.strictEqual(fs.existsSync(lock), true, 'a lock still genuinely held is left alone');
+  assert.ok(!wake.readLog(env, 50).some((l) => l.includes('look ended: lost')));
+  conn.stop();
+  return conn;
+});
+
+test('a wake that finds a lock naming a process that is gone says the look was lost, clears it, tells the service, and takes the press again by itself, once (#3492)', async () => {
+  const env = connected();
+  const root = home();
+  const lock = wake.lockPath(root);
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  fs.writeFileSync(lock, JSON.stringify({ pid: 999999, at: '2026-11-30T17:24:06.000Z' }));
+  const real = olderCopy.pidState;
+  olderCopy.pidState = () => 'gone';
+  const { Socket, made } = sockets();
+  const t = timers();
+  let looks = 0;
+  let conn;
+  try {
+    conn = wake.run({ env, repoId: REPO, root, Socket, timers: t, alive: () => true, tick: async () => { looks++; return { outcome: 'started', model: true }; } });
+  } finally {
+    olderCopy.pidState = real;
+  }
+  // The recovery (the log line and clearing the lock) happens at once, before the connection is even up.
+  assert.strictEqual(fs.existsSync(lock), false, 'the stale lock naming a gone process is cleared');
+  assert.ok(wake.readLog(env, 50).some((l) => /look ended: lost, the process that held it ended at about /.test(l)));
+  const ws = made[0];
+  ws.onopen();
+  assert.deepStrictEqual(ws.sent, [{ beat: true }, { failed: true, why: 'the process running it ended without finishing' }, { taken: true }]);
+  assert.strictEqual(looks, 1, 'the press is taken again by itself');
+  await settle();
+  assert.deepStrictEqual(ws.sent.at(-1), { done: true });
+  // Said only once: a second open (a reconnect) never repeats the lost report or takes the press again on its own.
+  ws.onopen();
+  assert.deepStrictEqual(ws.sent.at(-1), { beat: true });
   conn.stop();
   assert.strictEqual(await conn, 'stopped');
 });

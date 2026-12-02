@@ -13,16 +13,17 @@
 //
 // It hears one message, {"wake":"request-waiting","repo":ID}, and acts only on that, for its own repository:
 // it never runs anything the service sent. What a wake does is the timed drive's look, one at a time
-// (./wake-tick). It tells the service four facts only: a heartbeat each half minute, that it took a wake, that
-// one waits behind its look, and that the look ended. A token the service refuses ends it, and the next session
-// start says so once: "This machine is no longer connected to SipNShip." Nothing here prints or logs a token.
+// (./wake-tick). It tells the service a heartbeat each half minute, that it took a wake, that one waits behind
+// its look, that the look ended, and, when a look was lost (the process holding it ended before it could say so,
+// #3492), that too, as a failed look. A token the service refuses ends it, and the next session start says so
+// once: "This machine is no longer connected to SipNShip." Nothing here prints or logs a token.
 
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
-const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
+const { ticker, measuredTick, shellGate, spentWords, LOCK_STALE_MS } = require('./wake-tick');
 const older = require('./older-copy');
 const { versionOf } = require('./plugin-versions');
 
@@ -127,6 +128,23 @@ function readPid(env, repoId) {
   try { return Number(fs.readFileSync(file(env, `${repoId}.pid`), 'utf8').trim()) || undefined; } catch { return undefined; }
 }
 
+/** The project's own lock (.scratch/drive/wake.lock, wake-tick.js's takeLock), read as data: undefined when there is none or it cannot be read. */
+function lockPath(root) { return path.join(root, '.scratch', 'drive', 'wake.lock'); }
+function readLock(root) {
+  try { return JSON.parse(fs.readFileSync(lockPath(root), 'utf8')); } catch { return undefined; }
+}
+
+/** Whether a live look holds the project's lock right now, for the given pid (#3492): a restart for a newer
+ * release must wait for that look to finish rather than ending the process mid-look, the same rule the
+ * connection's own quiet-moment check already keeps for itself (see checkRelease below). A lock older than
+ * the stale window is not counted as held, the same rule takeLock uses to take over one left behind. */
+function lockedBy(root, pid, now = Date.now()) {
+  const held = readLock(root);
+  if (!held || held.pid !== pid) return false;
+  const at = Date.parse(held.at || '');
+  return !Number.isNaN(at) && now - at < LOCK_STALE_MS;
+}
+
 /** The refused mark: the token's connectedAt it was refused for, and whether the session start has said so. */
 function readRefused(env, repoId) {
   try { return JSON.parse(fs.readFileSync(file(env, `${repoId}.refused`), 'utf8')); } catch { return undefined; }
@@ -197,6 +215,9 @@ function open({ env, entry, root, out, launch, Socket }) {
     const mine = ownRelease();
     const recorded = readRelease(env, entry.repoId);
     if (!mine || !older.newer(mine, recorded)) return 'running';
+    // A look in progress on the older copy is never ended mid-look (#3492): the newer copy waits, and is tried
+    // again at the next poll or session start, once that look's own lock has cleared.
+    if (root && lockedBy(root, pid)) return 'running';
     if (older.endOlder(pid) === 'stuck') older.remember({ kind: 'connection', pid, release: recorded, repoId: entry.repoId }, env);
   }
   launch({ env, repoId: entry.repoId, root });
@@ -252,7 +273,22 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let finish;
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
-  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: path.join(root, '.scratch', 'drive', 'wake.lock'), now, log: logTick, note });
+  const theLock = lockPath(root);
+  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
+
+  // A lock naming a process that no longer exists: the look it held was lost when that process ended, with no
+  // "look ended" line ever written and no answer kept for it (#3492). Said once, cleared so it never holds a
+  // later look back, told to the service as a failed look so Work says what happened, and the press this
+  // computer last heard is taken again here, once, as soon as the connection is up.
+  let lost = null;
+  {
+    const held = readLock(root);
+    if (held && held.pid && held.pid !== process.pid && older.pidState(held.pid) === 'gone') {
+      note(`look ended: lost, the process that held it ended at about ${new Date(now()).toISOString()}`);
+      try { fs.rmSync(theLock, { force: true }); } catch { /* the next look's own takeLock clears it anyway */ }
+      lost = { failed: true, why: 'the process running it ended without finishing' };
+    }
+  }
 
   const end = (why) => {
     if (ended) return;
@@ -282,7 +318,10 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     try { s = new Socket(url.replace(/^http/, 'ws'), { headers }); } catch { schedule(); return; }
     ws = s;
     let opened = false;
-    s.onopen = () => { opened = true; open = true; tries = 0; note('connected'); say({ beat: true }); };
+    s.onopen = () => {
+      opened = true; open = true; tries = 0; note('connected'); say({ beat: true });
+      if (lost) { say(lost); lost = null; looks.wake(); }
+    };
     s.onmessage = (ev) => {
       const word = readWord(typeof ev.data === 'string' ? ev.data : String(ev.data), repoId);
       if (!word) return;
@@ -365,4 +404,4 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   return 0;
 }
 
-module.exports = { start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, BEAT_MS, LIVE_MS, NOT_CONNECTED };
+module.exports = { start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, lockPath, readLock, lockedBy, BEAT_MS, LIVE_MS, NOT_CONNECTED };
