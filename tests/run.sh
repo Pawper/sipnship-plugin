@@ -7340,6 +7340,16 @@ eq "a Ready issue only a held draft refers to holds nothing back" "" "$(carried_
 eq "one referred to by a draft that is not held is not held" "0" "$(carried_holds "$sl_rf" "$sl_rp" | grep -c '	1121	')"
 eq "plan.sh reads the refers-to numbers" "1" "$(grep -c 'refs?|references|spec for' "$root/scripts/drive/pr-read-lib.sh")"
 eq "plan.sh adds the carried issues to its hold lines" "1" "$(grep -c 'carried_holds "\$facts" "\$pull_links"' "$root/scripts/drive/plan.sh")"
+# A held change the builder answered or sent back is the agent's turn: no hold line, so the plan starts an agent on it (#3460).
+. "$root/scripts/drive/left-lib.sh"
+eq "a sent-back issue is not carried as held for a read" "0" "$(carried_holds "$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\n')" "$sl_open" " 1106 " | grep -c '	1106	')"
+eq "an issue not sent back stays carried" "1" "$(carried_holds "$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\n')" "$sl_open" " 1022 " | grep -c '	1106	')"
+sb_dir=$(mktemp -d); mkdir -p "$sb_dir/bin"
+printf '#!/bin/sh\ncase "$*" in *issues/1106/comments*) echo "Which? Recommended."; echo "Maya answered: A\\nBuilder answer: #1106 choice 1 by maya" ;; *issues/1107/comments*) echo "Maya answered: A\\nBuilder answer: #1107 choice 1 by maya"; echo "Which? Recommended." ;; esac\n' > "$sb_dir/bin/gh"; chmod +x "$sb_dir/bin/gh"
+sb_facts=$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\nissue\t1107\tFrost alerts\tstate:ready\tx\tbody\n')
+sb_pulls=$(printf '1204\tyes\t1106\n1205\tyes\t1107\n')
+eq "only the issue whose newest comment is the builder's answer is sent back" "1106" "$(PATH="$sb_dir/bin:$PATH"; sent_back_issues "$sb_facts" "$sb_pulls" | tr -d ' ')"
+eq "plan.sh frees a sent-back issue from the design and carried holds" "1 1" "$(grep -c 'carried_holds "\$facts" "\$pull_links" "\$sent_back"' "$root/scripts/drive/plan.sh") $(grep -c 'case " \$sent_back " in' "$root/scripts/drive/plan.sh")"
 section 'drive runs rounds of units'
 . "$root/scripts/drive/drive-lib.sh"
 . "$root/scripts/drive/auto-lib.sh"
@@ -9759,7 +9769,7 @@ eq "the plan holds a build named by its held design in the fixed words" "hold${h
 eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
 eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
-eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue; held_draft_hold' "$root/scripts/drive/plan.sh")"
+eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue ;; esac; held_draft_hold' "$root/scripts/drive/plan.sh")"
 # #3389: a build's own "Design: #N" line, read straight (not something that refers to the build or names it loosely), is followed to the design issue's own state: its held pull request, or its own waiting-on-owner label when it has no pull request open yet.
 eq "a build's own Design line names its issue" "311" "$(design_issue_number "Design: #311")"
 eq "the field is read among other lines in the body" "311" "$(design_issue_number "$(printf 'Build the tier rows.\nDesign: #311\nSpec: specs/042-tiers\n')")"
