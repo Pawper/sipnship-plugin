@@ -14,6 +14,8 @@ queue the queue on the service road (spec 006)
 queue requests never stop the drain (queue)
 queue the drain files rule requests (spec 016)
 queue the queue leaves no issue In progress behind
+queue the queue counts the wait from ready to landed
+queue a change to shared code joins the batch, and a failed batch names its culprit
 queue the batch checks main once per state of main
 queue merging only through the queue
 queue drain

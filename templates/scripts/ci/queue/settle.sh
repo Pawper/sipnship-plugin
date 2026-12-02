@@ -107,6 +107,7 @@ settle_said_open() {
 
 # settle_merged PR: put back any issue the merge left In progress.
 settle_merged() {
+  ! command -v timing_landed >/dev/null 2>&1 || timing_landed "$1"
   sm_named=$(settle_issues "$1")
   for sm_n in $( { printf '%s\n' "$sm_named"; settle_unit_issues "$1" "$sm_named"; } | sed '/^$/d' | sort -un); do
     [ "$(settle_in_progress "$sm_n")" = yes ] || continue
