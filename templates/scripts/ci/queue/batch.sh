@@ -35,6 +35,21 @@ close_pr() { # NUMBER REASON
   gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && echo "closed batch PR #$1: $2"
 }
 
+# gather_look: read the open changes aimed at the base once, for the gathering
+# batch (spec 009): "pending<TAB>N" for how many are still in their quick checks,
+# then "ready<TAB>NUMBER" for each whose checks passed and that is not a draft
+# and not a batch itself. One REST list, one rollup each.
+gather_look() {
+  gl_pend=0; gl_ready=""
+  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)"' 2>/dev/null | tr -d '\r') || gl_list=""
+  for gl_row in $gl_list; do
+    gl_n=${gl_row%%:*}; gl_s=${gl_row#*:}
+    case "$(pr_rollup "$gl_s")" in green) gl_ready="$gl_ready $gl_n" ;; pending) gl_pend=$((gl_pend + 1)) ;; esac
+  done
+  printf 'pending\t%s\n' "$gl_pend"
+  for gl_n in $gl_ready; do printf 'ready\t%s\n' "$gl_n"; done
+}
+
 # queue_batch: the --batch mode, run by merge-queue.sh once the lock is taken.
 queue_batch() {
 b_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
@@ -152,7 +167,12 @@ b_merged=0
 batch_note branch "$branch"
 for pr in $prs; do batch_note member "$pr" "$(pr_field "$pr" 3)" planned; done
 batch_moment cut; requests_waiting "$prs"
-for pr in $prs; do
+# The batch takes changes until its run really starts (spec 009): the first pass is the list the queue was given;
+# each later pass is the changes that finished their quick checks meanwhile. A halving's halves are fixed sets.
+gather_todo=$prs; gather_have=""; gather_first=""
+while [ -n "$gather_todo" ]; do
+gather_have="$gather_have $gather_todo"
+for pr in $gather_todo; do
   printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
   hw=$(pr_held "$pr")
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
@@ -276,6 +296,18 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
   batch_line "$pr" "merged into the batch"; batch_note member "$pr" "$title" merged; batch_moment building; requests_waiting "$prs"
   b_merged=$((b_merged + 1))
 done
+[ -n "$gather_first" ] || [ -z "$carried" ] || gather_first=$(date +%s)
+gather_todo=""
+if [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ]; then
+  while :; do
+    gl_out=$(gather_look)
+    gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
+    [ -z "$gather_todo" ] || { b_total=$((b_total + $(printf '%s\n' $gather_todo | grep -c .))); break; }
+    [ "$(gather_step "$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p')" "$gather_first" "$(date +%s)")" = wait ] || break
+    batch_moment gathering; sleep "${QUEUE_GATHER_SLEEP:-30}"
+  done
+fi
+done
 : > "$flaky_dir/now" 2>/dev/null || true
 
 # One member is not a batch: GitHub refused a one-member batch pull request because its required check had not run yet,
@@ -313,7 +345,8 @@ git -C "$wt" push -q -u origin "$branch"
 body=$(batch_pr_body "$carried" "$refs")
 batch_pr=$(gh_write api -X POST "repos/{owner}/{repo}/pulls" -f base="$base" -f head="$branch" -f title="Batch $day: $(printf '%s' "$carried" | wc -l | tr -d ' ') pull requests" -f body="$body" --jq .number 2>"$gh_err") || { rate_stop; echo "Could not open the batch pull request: $(head -n 1 "$gh_err" 2>/dev/null). The branch $branch is pushed; open it by hand or run the batch again."; exit 1; }
 echo "batch PR #$batch_pr opened; waiting for the one full CI run"; ci_dispatch "$branch"
-batch_note pr "$batch_pr"; batch_moment testing
+batch_note pr "$batch_pr"; batch_note started "$(date +%s)" "$(printf '%s\n' "$carried" | grep -c .)"; batch_moment testing
+echo "$(gather_row "$(printf '%s\n' "$carried" | grep -c .)" "$(date '+%-I:%M %p' 2>/dev/null || date '+%H:%M')")"
 batch_sha=$(git -C "$wt" rev-parse HEAD)
 batch_ok=no
 bt_run_begin=$(date +%s)  # the batch's run, timed for Cost (spec 005); read by publish-state.sh
