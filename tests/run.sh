@@ -8749,6 +8749,7 @@ section 'a press wakes the drive on the builder machine'
 . "$root/tests/node-cases-lib.sh"
 node_cases "a wake runs one look, a second waits behind it, nothing approved spends no model, a handled wake and another repository's are no-ops, a refused token is said once, and the connection moves itself to a newer release at its own quiet moment" "$root/console/test/wake.test.js" 'one message|one look|no model|headless|already handled|runner wake|lock|hears a wake|refused token|once per repository|growing|verdict|listener|neither a listener|status says|cannot move'
 node_cases "an older copy of the listener or the connection never keeps the newer one out: the newer ends it where it may, names it where it may not, says which release it runs, and starts through its own task when elevated (#3390)" "$root/console/test/older-copy.test.js" 'older copy'
+node_cases "a coding agent signed out is told apart from other failures, said in its own name, not tried again in a loop, and cleared by the next good look (#3466)" "$root/console/test/wake-signed-out.test.js" 'signed out'
 node_cases "a look says started only for the goals still working when it ends, and a press that started nothing is not counted as taken (#3404)" "$root/console/test/wake.test.js" 'still working|ended with it|names the ones|keeps the check|started nothing'
 sc_dir=$(mktemp -d "${TMPDIR:-/tmp}/sc-XXXXXX"); mkdir -p "$sc_dir/p"
 printf '3404\n3396\n' > "$sc_dir/goals.txt"
