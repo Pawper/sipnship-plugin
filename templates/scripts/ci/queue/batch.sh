@@ -3,29 +3,12 @@
 # packages linked or installed there, the type-check, the one full run, and
 # the merge. Sourced by scripts/ci/merge-queue.sh; functions only.
 
-# The batch as it changes shape, for publish-state.sh (spec 001): one line
-# per fact in batch.state ("stage\tS", "branch\tB", "pr\tN", "run\tID",
-# "member\tN\tTITLE\tSTATE", "dropped\tN\tTITLE\tWHY"); later lines win.
-# batch_note writes one; batch_moment publishes it, at most once a minute,
-# and a moment held back by that minute goes with the next look.
-batch_note() {
-  bn_line=""
-  for bn_f in "$@"; do bn_line="$bn_line${bn_line:+	}$(printf '%s' "$bn_f" | tr '\t\r\n' '   ')"; done
-  printf '%s\n' "$bn_line" >> "$flaky_dir/batch.state" 2>/dev/null || true
-}
-batch_moment() { batch_note stage "$1"; publish_now batch; }
-# batch_out PR WHAT WHY: a member that does not go in, said and published.
-batch_out() {
-  batch_line "$1" "$2" "$3"
-  batch_note dropped "$1" "$(pr_field "$1" 3)" "$2${3:+: $3}"
-  publish_now batch
-}
-
 # typecheck_ok (used here, and by the base check before the batch starts) now
 # lives in queue/tc-cache.sh, sourced by merge-queue.sh alongside this file.
 
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
+. "$here/queue/gather.sh"
 . "$here/queue/checkout.sh"
 
 # An earlier batch pull request still open is superseded by this one; close
@@ -152,7 +135,12 @@ b_merged=0
 batch_note branch "$branch"
 for pr in $prs; do batch_note member "$pr" "$(pr_field "$pr" 3)" planned; done
 batch_moment cut; requests_waiting "$prs"
-for pr in $prs; do
+# The batch takes changes until its run really starts (spec 009): the first pass is the list the queue was given;
+# each later pass is the changes that finished their quick checks meanwhile. A halving's halves are fixed sets.
+gather_todo=$prs; gather_have=""; gather_first=""
+while [ -n "$gather_todo" ]; do
+gather_have="$gather_have $gather_todo"
+for pr in $gather_todo; do
   printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
   hw=$(pr_held "$pr")
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
@@ -276,6 +264,8 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
   batch_line "$pr" "merged into the batch"; batch_note member "$pr" "$title" merged; batch_moment building; requests_waiting "$prs"
   b_merged=$((b_merged + 1))
 done
+gather_more
+done
 : > "$flaky_dir/now" 2>/dev/null || true
 
 # One member is not a batch: GitHub refused a one-member batch pull request because its required check had not run yet,
@@ -313,7 +303,8 @@ git -C "$wt" push -q -u origin "$branch"
 body=$(batch_pr_body "$carried" "$refs")
 batch_pr=$(gh_write api -X POST "repos/{owner}/{repo}/pulls" -f base="$base" -f head="$branch" -f title="Batch $day: $(printf '%s' "$carried" | wc -l | tr -d ' ') pull requests" -f body="$body" --jq .number 2>"$gh_err") || { rate_stop; echo "Could not open the batch pull request: $(head -n 1 "$gh_err" 2>/dev/null). The branch $branch is pushed; open it by hand or run the batch again."; exit 1; }
 echo "batch PR #$batch_pr opened; waiting for the one full CI run"; ci_dispatch "$branch"
-batch_note pr "$batch_pr"; batch_moment testing
+batch_note pr "$batch_pr"; batch_note started "$(date +%s)" "$(printf '%s\n' "$carried" | grep -c .)"; batch_moment testing
+echo "$(gather_row "$(printf '%s\n' "$carried" | grep -c .)" "$(date '+%-I:%M %p' 2>/dev/null || date '+%H:%M')")"
 batch_sha=$(git -C "$wt" rev-parse HEAD)
 batch_ok=no
 bt_run_begin=$(date +%s)  # the batch's run, timed for Cost (spec 005); read by publish-state.sh
