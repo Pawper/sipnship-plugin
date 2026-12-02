@@ -563,7 +563,8 @@ AP_DIR="$rr3_stub" PATH="$rr3_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO
 eq "the red-main issue is told the checkout step failed, not a test, when a test job's own jobs show nothing but its checkout failed" "yes" "$(grep -q 'the checkout step failed, not a test' "$rr3_stub/calls" && echo yes)"
 rm -rf "$rr3_stub"
 
-eq "the words a green pull request on its rule checks is told" "Its rule checks passed; it lands with the next batch" "$(cheap_gate_say)"
+eq "this project's own pull request runs no test parts of its own: the own-run line names no class (#3480)" "no no" "$(own_run_decide 'service plugin-code core' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)") $(own_run_decide 'deps mcp cli' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)")"
+eq "the words a green pull request on its rule checks is told" "Ready for the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
   classify    success
   app         skipped
