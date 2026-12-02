@@ -1,0 +1,10 @@
+{
+ "processes": [
+  { "pid": 60, "ppid": 1, "name": "git-credential-manager.exe", "cmd": "git-credential-manager get", "startMs": 1799999400000, "bytes": 30000000 },
+  { "pid": 61, "ppid": 1, "name": "git-credential-manager.exe", "cmd": "git-credential-manager get", "startMs": 1799999900000, "bytes": 30000000 }
+ ],
+ "end": [60],
+ "why": "signin",
+ "memory": null,
+ "now": 1800000000000
+}

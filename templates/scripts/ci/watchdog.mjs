@@ -26,9 +26,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULTS = { limitGb: 20, hours: 3, warnPercent: 85 };
+export const DEFAULTS = { limitGb: 20, hours: 3, warnPercent: 85, signinMinutes: 5 };
 const GB = 1024 ** 3;
 const HOUR = 3600000;
+// Git's sign-in helper opens a window on the desktop and waits for a person. Nobody answers on a build machine, so one that has waited a few minutes is ended.
+const isSignin = (p) => /^git-credential-manager/.test(String(p.name || '').toLowerCase());
 
 // Programs of the agents' tools: git and the shell and its small tools.
 const TOOLS = new Set(['git', 'sh', 'bash', 'cat', 'grep', 'rg', 'sed', 'awk', 'find', 'sort', 'head', 'tail', 'xargs', 'curl', 'gh', 'tr', 'wc', 'diff', 'cmd', 'powershell', 'pwsh']);
@@ -75,6 +77,7 @@ export function decide(processes, now, memory, settings = {}, selfPid = 0) {
     if (p.pid === selfPid) continue;
     const name = base(p.name);
     if (NEVER.has(name) || NEVER_CMD.test(p.cmd || '')) continue;
+    if (isSignin(p) && now - p.startMs > s.signinMinutes * 60000) { end.push({ process: p, why: 'signin', chain: ancestors(p, byPid), ranMs: now - p.startMs }); continue; }
     const up = ancestors(p, byPid);
     const upNames = up.map((a) => base(a.name));
     // Under a person's own terminal it is theirs, not the agents'. (A session started from a person's desktop sits under their explorer too; the nearest of the two decides.)
@@ -122,6 +125,7 @@ export function recordOf(item, now, cwd) {
 // big, how long, and that it was ended.
 export function sentence(rec, outcome) {
   const what = rec.program.replace(/\.exe$/i, '');
+  if (rec.why === 'signin') return outcome === 'ended' ? `The watchdog ended a git sign-in window that had waited ${span(rec.ranMinutes * 60000)} for a person. Nothing answers it on this computer.` : `The watchdog tried to end a git sign-in window that had waited ${span(rec.ranMinutes * 60000)}, but Windows would not let it.`;
   const why = rec.why === 'size' ? 'it had filled the machine\'s memory' : 'nothing was running it any more';
   if (outcome === 'ended') return `The watchdog ended a ${what} process holding ${size(rec.bytes)} that had run for ${span(rec.ranMinutes * 60000)}, because ${why}. Its record is in watchdog.log.`;
   return `The watchdog tried to end a ${what} process holding ${size(rec.bytes)} that had run for ${span(rec.ranMinutes * 60000)}, but Windows would not let it. It is still running; its record is in watchdog.log.`;

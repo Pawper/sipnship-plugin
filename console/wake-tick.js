@@ -64,11 +64,14 @@ function killTree(pid, platform, run = execFileSync) {
 }
 
 /** Runs a command without holding up the connection: the heartbeat goes on while a look runs. */
+/** Git and its sign-in helper never open a window and wait: a missing sign-in fails at once (#3506). */
+const noPrompt = (env) => ({ ...(env || process.env), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
+
 const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withErrors = false, platform = process.platform } = {}) => new Promise((resolve) => {
   let out = '';
   let child;
   try {
-    child = spawn(cmd, args, { cwd, env, shell, stdio: ['ignore', 'pipe', withErrors ? 'pipe' : 'ignore'], windowsHide: true });
+    child = spawn(cmd, args, { cwd, env: noPrompt(env), shell, stdio: ['ignore', 'pipe', withErrors ? 'pipe' : 'ignore'], windowsHide: true });
     if (withErrors) child.stderr.on('data', (d) => { if (out.length < 1e6) out += d; });
   } catch {
     resolve({ status: -1, stdout: '' });

@@ -11,8 +11,10 @@
 # A git that was ended returns 124, as timeout does; callers that can go on
 # without the answer already end their line with `|| true`. Without a
 # timeout command git runs as it was.
+# Never a sign-in window: git and its credential helper fail at once when no
+# sign-in is saved, instead of waiting on a desktop nobody is at.
 gitb() {
-  if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi
+  if command -v timeout >/dev/null 2>&1; then GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git "$@"; fi
 }
 git_bounded() {
   gb_secs=$1; shift
