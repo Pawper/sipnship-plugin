@@ -102,7 +102,7 @@ test('print reads and decides but ends and writes nothing', async () => {
 
 test('the limits are settings with the defaults', async () => {
   const w = await load();
-  assert.deepEqual(w.DEFAULTS, { limitGb: 20, hours: 3, warnPercent: 85 });
+  assert.deepEqual(w.DEFAULTS, { limitGb: 20, hours: 3, warnPercent: 85, signinMinutes: 5 });
   const f = load1('just-under-the-limit-left-alone');
   assert.deepEqual(w.decide(f.processes, f.now, null, { limitGb: 10 }, 0).end.map((e) => e.process.pid), [95]);
   const o = load1('orphan-under-three-hours-left-alone');

@@ -54,6 +54,9 @@ s_waits() {
     wl=$(waits_line "$(tail -n 500 "$wl_file" 2>/dev/null)" "$(date +%s)")
     [ -n "$wl" ] && add "Runners: $wl"
   fi
+  # Sign-in helpers waiting on a window nobody will answer.
+  si=$(run_bounded 5 sh "$here/../../scripts/machine/git-signin-check.sh" line 2>/dev/null)
+  [ -n "$si" ] && add "Runner machine: $si"
   if [ -f "$ml_file" ]; then
     ml=$(machine_brief_line "$(head -n 1 "$ml_file" 2>/dev/null)")
     [ -n "$ml" ] && add "Runner machine: $ml."
