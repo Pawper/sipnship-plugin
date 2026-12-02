@@ -186,6 +186,22 @@ function keepAnswer(root, kind, status, text, now = Date.now()) {
   } catch { /* the answer is a help, never a gate */ }
 }
 
+/** The coding agent this look runs, in its own name: the row and the notice on Work say it by this name. */
+const AGENT_NAME = 'Claude Code';
+
+/** A look that found the agent signed out is tried again no sooner than this, so it never loops (#3466). */
+const SIGNED_OUT_RETRY_MS = 10 * 60000;
+
+/**
+ * Whether a look failed because the coding agent is signed out on this computer (#3466), from the agent's own words
+ * and a failing exit, kept with the look's answer: an expired or missing sign-in, never any other failure. Nothing
+ * here makes, stores or asks for a sign-in; the builder signs in again on that computer.
+ */
+function signedOutOf(text, status) {
+  if (status === 0) return false;
+  return /OAuth (session|token)[^\n]{0,40}expired|session (has )?expired|run \/login|not (logged|signed) in|invalid authentication credentials|authentication_error|Invalid API key/i.test(String(text || ''));
+}
+
 /** The agent's last words as one plain line: no marks, no command, short. Empty when it said nothing. */
 function plainWhy(text) {
   const lines = String(text || '').replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.replace(/[`*_#>|]/g, '').replace(/\s+/g, ' ').trim()).filter((l) => l.length > 3);
@@ -242,6 +258,8 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   keepAnswer(root, kind, r.status, r.stdout);
   const why = plainWhy(r.stdout);
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
+  // Signed out is said apart from every other failure and is not tried again here: a look that succeeds later clears it.
+  if (signedOutOf(r.stdout, r.status)) return { outcome: `${AGENT_NAME} is signed out on this computer; sign in again there and the next look carries on`, model: true, counted: Object.keys(counting).length > 0, failed: true, signedOut: true, agent: AGENT_NAME };
   if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;
   if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it", model: true, counted };
@@ -325,7 +343,7 @@ const spentWords = (g) => {
  * service; `lockPath` is the project's lock. wake() is called for each wake heard.
  */
 function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () => {}, note = () => {} }) {
-  const t = { running: false, pending: false, looks: 0, kind: 'wake' };
+  const t = { running: false, pending: false, looks: 0, kind: 'wake', signedOutAt: 0 };
   async function go() {
     if (lockPath && !takeLock(lockPath, now())) {
       // Another look on this machine holds the project: this one waits behind it, and is tried again at the next heartbeat.
@@ -346,9 +364,12 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     if (lockPath) freeLock(lockPath);
     t.running = false;
     // A look that could not start is said apart from one that ended: the band tells the builder within the minute.
-    report(result && result.failed ? { failed: true, ...(result.why ? { why: result.why } : {}) } : { done: true });
+    report(result && result.failed ? { failed: true, ...(result.why ? { why: result.why } : {}), ...(result.signedOut ? { signedOut: true, agent: result.agent } : {}) } : { done: true });
     log(result);
-    if (t.pending) await go();
+    // A signed-out agent fails every look the same way: a wake held behind this one waits (the heartbeat tries it
+    // again no sooner than SIGNED_OUT_RETRY_MS), and the next wake pressed tries at once.
+    t.signedOutAt = result && result.signedOut ? now() : 0;
+    if (t.pending && !t.signedOutAt) await go();
   }
   t.wake = (kind) => {
     if (kind === 'look') t.kind = 'look';
@@ -360,8 +381,8 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     return go();
   };
   /** At a heartbeat: a wake held behind another process's look runs once that look has ended. */
-  t.retry = () => (!t.running && t.pending ? go() : Promise.resolve());
+  t.retry = () => (!t.running && t.pending && (!t.signedOutAt || now() - t.signedOutAt >= SIGNED_OUT_RETRY_MS) ? go() : Promise.resolve());
   return t;
 }
 
-module.exports = { lookAllowedTools, pathTail, killTree, keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
+module.exports = { signedOutOf, AGENT_NAME, SIGNED_OUT_RETRY_MS, lookAllowedTools, pathTail, killTree, keepAnswer, plainWhy, ANSWERS_KEEP, startedOutcome, countingEnv, ticker, runTick, measuredTick, shellGate, budgetUsed, spentBetween, spentWords, runnerWakeBusy, verdictOf, takeLock, freeLock, exec, PROMPT, TICK_MAX_MS, LOCK_STALE_MS };
