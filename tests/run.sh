@@ -5493,14 +5493,14 @@ mv "$dt" "$dt.done" 2>/dev/null || true
 
 section 'owner console (node)'
 if command -v node >/dev/null 2>&1; then
-  node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+  node --test --test-timeout=300000 --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
   console_rc=$?
   if [ "$console_rc" -ne 0 ] && [ "$(console_crash_only "$root/tests/console.log")" = yes ]; then
     # A file crashed the process outright, not an assertion of its own: rare,
     # and which file it lands on moves around under load (Windows
     # STATUS_ACCESS_VIOLATION, #2897). Retried once before the block fails.
     printf 'retry  a test file crashed the process outright, not an assertion: retrying once\n'
-    node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+    node --test --test-timeout=300000 --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
     console_rc=$?
   fi
   if [ "$console_rc" -eq 0 ]; then
