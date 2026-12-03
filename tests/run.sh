@@ -611,7 +611,7 @@ eq "nothing late when every ready change is in" "" "$(gather_late "41 42" "41 42
 eq "the row says when the run started and how many are in it" "Full run started at 2:14 PM with 3 changes in it" "$(gather_row 3 '2:14 PM')"
 eq "one change reads as one" "Full run started at 2:14 PM with 1 change in it" "$(gather_row 1 '2:14 PM')"
 eq "green never asks this, and reads as done either way" "done" "$(batch_cancel_step green 0 2)"
-eq "the batch only retries a pure stoppage, never a real failure" "1" "$(grep -c 'batch_cancel_step "\$bc_roll" "\$batch_cancel_tries"' "$mq_all")"
+eq "the batch only retries a pure stoppage, never a real failure" "1" "$(grep -c 'batch_cancel_step "$1" "\$batch_cancel_tries"' "$root/templates/scripts/ci/queue/gather.sh")"
 eq "a stopped batch is not halved" "1" "$(grep -c 'not halved' "$mq_all")"
 # The round is the batch: the drain batches exactly the running round's pull requests.
 . "$root/templates/scripts/ci/queue/round.sh"
