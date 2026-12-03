@@ -209,7 +209,7 @@ if [ "$mode" = drain ]; then
   if [ -z "${GITHUB_ACTIONS:-}" ]; then local_drain_mark=yes; renew_window; fi
   : > "$flaky_dir/stopped" 2>/dev/null || true; rm -f "$flaky_dir/requests.open" "$flaky_dir/requests.failed"; runner_labels_keep # one runner kept for the batch and main
   stop_why=""
-  d_start=$(date +%s); round=0; tried=""; retried=""; attention=""; last_look=""; cancel_heads=""
+  d_start=$(date +%s); QUEUE_DRAIN_DEADLINE=$((d_start + drain_minutes * 60)); export QUEUE_DRAIN_DEADLINE; round=0; tried=""; retried=""; attention=""; last_look=""; cancel_heads=""
   d_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
   while [ "$round" -lt "$rounds" ]; do
     round=$((round + 1))
