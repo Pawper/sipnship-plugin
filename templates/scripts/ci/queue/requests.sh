@@ -13,6 +13,7 @@
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
 [ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
+[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$here/service-auth.sh"; QUEUE_SERVICE_AUTH_LOADED=1; }
@@ -185,6 +186,7 @@ requests_tick_body() {
     case "$rq_kind" in
       hold)
         gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/labels" -f "labels[]=queue:hold" >/dev/null 2>&1 && requests_answer "$rq_id" hold "$rq_pr" held ;;
+      pause|resume) requests_pause "$rq_id" "$rq_kind" "$rq_pr" ;;
       release)
         # The one release: the hold comes off wherever it is written, its labels and the "Queue: hold" line in
         # its own text, and "released" is said only when none is left (#2514).
@@ -212,9 +214,9 @@ requests_tick_body() {
         # Never past a hold: a change held for the builder to read is landed only by the builder letting it land
         # (the hold goes), never by a land request, whoever asked. A second guard beside the service's own refusal.
         rq_hold=$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq '([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null || true)
-        if [ -n "$(held_reason "${rq_hold%%$(printf '\001')*}" "${rq_hold#*$(printf '\001')}")" ]; then
-          say "request: not landing #$rq_pr, it is held for the builder to read; $rq_by's ${rq_kind#land-} request is answered held"
-          requests_answer "$rq_id" "$rq_kind" "$rq_pr" held
+        if rq_held=$(held_reason "${rq_hold%%$(printf '\001')*}" "${rq_hold#*$(printf '\001')}") && [ -n "$rq_held" ]; then
+          say "request: not landing #$rq_pr, it is $rq_held; $rq_by's ${rq_kind#land-} request is answered $(held_answer "$rq_held")"
+          requests_answer "$rq_id" "$rq_kind" "$rq_pr" "$(held_answer "$rq_held")"
           continue
         fi
         # A rush has the machines alone: a Land next, already green, goes straight after it.

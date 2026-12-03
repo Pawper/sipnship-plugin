@@ -1217,6 +1217,50 @@ eq "nothing lands for it while it is not green" "0 0" "$(grep -c '^serial ' "$rn
 RN_BREAK=yes rn_run
 eq "a step that fails inside the tick is named, with its command" "1" "$(grep -c "^Requests could not be read through: reading the rush order (rush_order" "$rn/log")"
 eq "a failed step still lets the drain carry on" "1" "$(grep -c '^carried-on' "$rn/log")"
+# Pause and resume (spec 009): a pause holds a change for orchestration with one
+# label and asks nobody anything; resume takes that label off, so nothing is left
+# that still holds it. The change's labels live in a file the stub reads and writes.
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"--jq .merged"*) echo true ;;
+  *"-X POST"*"issues/48/labels"*) printf 'queue:paused\n' >> "$RN_DIR/labels" ;;
+  *"-X DELETE"*"issues/48/labels/queue:paused"*) grep -vx 'queue:paused' "$RN_DIR/labels" > "$RN_DIR/labels.new"; mv "$RN_DIR/labels.new" "$RN_DIR/labels" ;;
+  *"issues/48/labels"*) tr '\n' ',' < "$RN_DIR/labels" | sed 's/,$//'; echo ;;
+  *"pulls/48"*"labels"*) cat "$RN_DIR/labels"; printf '\001Water the beds at dawn.\n' ;;
+  *"pulls/48"*) printf 'open\tsha48\tclean\n' ;;
+esac
+exit 0
+GH
+cat > "$rn/bin/curl" <<'CURL'
+#!/bin/sh
+cat > /dev/null
+case "$*" in
+  *"-X POST"*) printf 'curl %s\n' "$*" >> "$RN_LOG" ;;
+  *"queue/requests/open"*) printf '%s\n' "$RN_OPEN" ;;
+esac
+exit 0
+CURL
+chmod +x "$rn/bin/gh" "$rn/bin/curl"
+printf 'bug\n' > "$rn/labels"
+RN_OPEN=$(printf 'p1\tpause\t48\tmaya\tthe frost alert goes first') rn_run
+eq "a pause puts the one pause label on the change" "1" "$(grep -cx 'queue:paused' "$rn/labels")"
+eq "and answers with the state read back: paused" "1" "$(grep -c '{\"outcome\":\"paused\"}.*requests/p1/outcome' "$rn/log")"
+eq "a pause asks nobody: no comment, no mention, no issue moved to waiting on the owner" "0 0 0" "$(grep -c 'comments' "$rn/log") $(grep -c '@[A-Za-z]' "$rn/log") $(grep -c 'state:' "$rn/log")"
+eq "a paused change reads as paused, not held for a read" "paused, asking nobody" "$(held_reason "$(cat "$rn/labels")" 'Water the beds at dawn.')"
+RN_OPEN=$(printf 'l1\tland-next\t48\tmaya\t') rn_run
+eq "a land request on a paused change lands nothing" "0 0" "$(grep -c '^serial ' "$rn/log") $(grep -c '^batch ' "$rn/log")"
+eq "and is answered paused" "1" "$(grep -c '{\"outcome\":\"paused\"}.*requests/l1/outcome' "$rn/log")"
+RN_OPEN=$(printf 'r1\tresume\t48\tmaya\t') rn_run
+eq "resume takes the pause label off and keeps the others" "0 1" "$(grep -cx 'queue:paused' "$rn/labels") $(grep -cx 'bug' "$rn/labels")"
+eq "and answers with the state read back: resumed" "1" "$(grep -c '{\"outcome\":\"resumed\"}.*requests/r1/outcome' "$rn/log")"
+eq "resume asks nobody either" "0 0" "$(grep -c 'comments' "$rn/log") $(grep -c 'state:' "$rn/log")"
+eq "nothing is left that holds it" "" "$(held_reason "$(cat "$rn/labels")" 'Water the beds at dawn.')"
+RN_OPEN=$(printf 'l2\tland-next\t48\tmaya\t') rn_run
+eq "once resumed, a land request lands it" "1" "$(grep -c '^serial --serial.* 48' "$rn/log")"
+eq "a resume whose label stays answers still paused, never resumed" "still-paused" "$( . "$root/templates/scripts/ci/queue/pause.sh"; pause_outcome resume "$(printf 'bug\nqueue:paused')")"
+eq "a pause whose label is not on yet answers nothing, so it is tried again" "" "$( . "$root/templates/scripts/ci/queue/pause.sh"; pause_outcome pause 'bug')"
 
 eq "a run queued past ten minutes no longer blocks a local landing" "" "$(remote_drain_reason "79	queued	1000" 1720)"
 eq "a run in progress past ten minutes still blocks" "the Queue drain on GitHub started 12 minute(s) ago is still running (run 77)" "$(remote_drain_reason "77	in_progress	1000" 1720)"
@@ -2967,6 +3011,14 @@ eq "a hold label holds" "held by its label" "$(held_reason "$(printf 'bug\nqueue
 eq "so does the short label" "held by its label" "$(held_reason 'Hold' '')"
 eq "and a Queue: hold line" 'held by its "Queue: hold" line' "$(held_reason '' "$(printf 'Fix the chime.\n  Queue: hold until #301 lands')")"
 eq "a body that only mentions holding is not held" "" "$(held_reason 'bug' 'We should hold off on the cache.')"
+eq "a pause label holds, in its own words" "paused, asking nobody" "$(held_reason "$(printf 'bug\nqueue:paused')" '')"
+eq "a hold label beside a pause is said first, since it asks for a read" "held by its label" "$(held_reason "$(printf 'queue:paused\nqueue:hold')" '')"
+eq "a paused change is held without asking the owner anything; a held one asks" "paused, asking nobody|0 held by its label|1" "$( . "$root/templates/scripts/ci/queue/choose.sh"; settled=0; settle_held() { settled=$((settled + 1)); }
+  gh() { printf '%s\036Water the beds at dawn.' "$PH_LABELS"; }
+  PH_LABELS=queue:paused; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s ' "$w" "$settled"
+  settled=0; PH_LABELS=queue:hold; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s' "$w" "$settled")"
+eq "a paused design is not held for a read while it is paused" "1" "$(grep -c 'index("queue:hold") // index("hold") // index("queue:paused")' "$root/templates/scripts/ci/queue/held.sh")"
+eq "the published state says paused, not held, of a paused change" "1" "$(grep -c 's=paused; say="paused on purpose' "$root/templates/scripts/ci/publish-state.sh")"
 printf '\n# requests to the queue\n'
 eq "a release strips the Queue: hold line and keeps the rest" "Fix the chime.
 Closes #5" "$(hold_line_stripped "$(printf 'Fix the chime.\n  Queue: hold until #301 lands\nCloses #5')")"
@@ -3146,7 +3198,7 @@ eq "land now is a request in the fixed form" "91	land-now	48	maya	" "$(request_f
 eq "land now answers in the same form" "Queue answer: land-now #48: after-drain" "$(request_answer_form land-now 48 after-drain)"
 eq "land next is not a rush: it cancels nobody's checks" "" "$(rush_order "$(printf '91\tland-next\t48\tmaya\t')" "")"
 eq "the tick lands it by the same serial path" "1" "$(grep -c 'land-next|land-now)$' "$mq_all")"
-eq "a land request on a change held for the builder is answered held and never reaches the serial merge" "1 1" "$(awk '/Never past a hold/ { f = 1 } f && /held_reason/ { a++ } f && /requests_answer "\$rq_id" "\$rq_kind" "\$rq_pr" held/ { b++ } /serial-now\)/ { f = 0 } END { print a + 0, b + 0 }' "$root/templates/scripts/ci/queue/requests.sh")"
+eq "a land request on a change held for the builder is answered held (or paused) and never reaches the serial merge" "1 1" "$(awk '/Never past a hold/ { f = 1 } f && /held_reason/ { a++ } f && /requests_answer "\$rq_id" "\$rq_kind" "\$rq_pr" "\$\(held_answer "\$rq_held"\)"/ { b++ } /serial-now\)/ { f = 0 } END { print a + 0, b + 0 }' "$root/templates/scripts/ci/queue/requests.sh")"
 eq "the hold the queue checks is the label or the Queue: hold line" "held by its label" "$(held_reason 'state:ready
 queue:hold' '')"
 qr_lines=$(printf '91\tland-now\t48\tmaya\t\n92\tland-next\t52\tmaya\t\n93\tland-next\t60\tmaya\t\n94\thold\t61\tmaya\t')

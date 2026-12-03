@@ -81,6 +81,7 @@ scripts/ci/log-post-lib.sh
 scripts/ci/note-post-lib.sh
 scripts/ci/queue/requests.sh
 scripts/ci/queue/rule-issues.sh
+scripts/ci/queue/pause.sh
 scripts/ci/queue/settle.sh
 scripts/ci/queue/tc-cache.sh
 scripts/ci/queue/rush.sh

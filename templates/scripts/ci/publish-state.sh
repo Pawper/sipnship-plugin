@@ -76,7 +76,7 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
 /g')")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
   elif [ -n "$rush_list" ] && rush_paused_pr "$n"; then s=paused; say=$RUSH_PAUSED_SAY
-  elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"
+  elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"; [ "$held" != "${PAUSED_WHY:-}" ] || { s=paused; say="paused on purpose; it joins no batch and goes on once it is resumed"; }
   elif [ "$mw" = CONFLICTING ]; then s=conflicts-with-main; say="conflicts with main; its owner merges main in and fixes it before the queue takes it"
   else
     case "$roll" in
