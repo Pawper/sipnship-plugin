@@ -296,8 +296,8 @@ if [ -f "$wt/status/build.sh" ]; then
   fi
 fi
 
-gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null \
-  | while read -r old; do if [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
+for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
+  if [ -n "$old" ] && [ "$(required_on "$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null)")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
 
 git -C "$wt" push -q -u origin "$branch"
 body=$(batch_pr_body "$carried" "$refs")

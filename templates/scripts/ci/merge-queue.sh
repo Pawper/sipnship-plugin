@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"
-. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"
+. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -255,10 +255,10 @@ if [ "$mode" = drain ]; then
         queue_note_post "$bp" "Closed by the queue: member(s)$landed landed on their own, so this batch no longer matches main. The rest are queued again on their own." >/dev/null 2>&1 || true
         gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, since$landed landed on their own."
         settled="$settled $bp $(printf '%s' "$landed" | tr -d '#')"
-      elif [ "$bstate" = passed ] && bsha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$bp/merge" -f merge_method=merge --jq .sha 2>/dev/null); then
-        say "round $round: merged batch #$bp, left green by an earlier run (members:$(printf ' #%s' $bm))."; ci_dispatch "$base"
-        settled="$settled $bp $bm"
-        for m in $bm; do queue_note_post "$m" "Merged into $base in batch #$bp (commit $bsha), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true; tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq .head.ref 2>/dev/null | tr -d '\r')"; done
+      elif [ "$bstate" = passed ] && bsha=$(old_batch_land "$bp" "$bm"); then
+        say "round $round: merged batch #$bp, left green by an earlier run (members:$(printf ' #%s' $bm))."; settled="$settled $bp $bm"
+      elif [ "$bstate" = passed ]; then
+        bp_err=$(old_batch_refused); queue_note_post "$bp" "Left open by an earlier run with its required check passed, but the queue's merge was refused: ${bp_err:-no detail given}. Trying again next round." >/dev/null 2>&1 || true; say "round $round: batch #$bp's required check passed, but GitHub refused the merge: ${bp_err:-no detail given}; its members$(printf ' #%s' $bm) wait for it, and it is tried again next round."; members="$members $bm $bp"
       elif [ "$bstate" = failed ]; then
         queue_note_post "$bp" "Closed by the queue: left open by an earlier run with its required check failed. Its members are queued again on their own." >/dev/null 2>&1 || true
         gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, whose required check failed; its members are queued again."
