@@ -19,10 +19,21 @@ function project() {
   return dir;
 }
 
+/**
+ * The environment with no GitHub Actions identity in it: this suite may itself run inside a workflow job, whose own live
+ * sign-in would make a machine with "no connection" send as the run (#3592). A case that wants it sets it itself.
+ */
+function bareEnv() {
+  const env = { ...process.env };
+  delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  return env;
+}
+
 /** Runs the hook for an event; returns the repository's mark it left. */
 function run(home, event, dir = project()) {
   const input = JSON.stringify({ session_id: 'x', hook_event_name: event, cwd: dir });
-  execFileSync('sh', [hook], { input, env: { ...process.env, SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir }, stdio: ['pipe', 'pipe', 'ignore'] });
+  execFileSync('sh', [hook], { input, env: { ...bareEnv(), SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir }, stdio: ['pipe', 'pipe', 'ignore'] });
   try { return fs.readFileSync(path.join(home, 'brief-send', 'sample-at-acme-shop'), 'utf8').trim(); } catch { return ''; }
 }
 
@@ -62,7 +73,7 @@ test('a step of a workflow run with no machine token still sends, as the run (#2
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-hook-run-'));
   const dir = project();
   const input = JSON.stringify({ session_id: 'x', hook_event_name: 'SessionStart', cwd: dir });
-  const env = { ...process.env, SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir, ACTIONS_ID_TOKEN_REQUEST_URL: 'http://127.0.0.1:9/idtoken', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'x', GITHUB_REPOSITORY_ID: '1', GITHUB_REPOSITORY: 'acme/shop' };
+  const env = { ...bareEnv(), SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir, ACTIONS_ID_TOKEN_REQUEST_URL: 'http://127.0.0.1:9/idtoken', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'x', GITHUB_REPOSITORY_ID: '1', GITHUB_REPOSITORY: 'acme/shop' };
   execFileSync('sh', [hook], { input, env, stdio: ['pipe', 'pipe', 'ignore'] });
   assert.ok(fs.existsSync(path.join(home, 'brief-send', 'sample-at-acme-shop')), 'the hook ran its send for the run');
 });
@@ -72,7 +83,7 @@ function runHost(extraEnv, sessionId = 'sess-1') {
   const home = connectedHome(undefined);
   const dir = project();
   const input = JSON.stringify({ session_id: sessionId, hook_event_name: 'SessionStart', cwd: dir });
-  const env = { ...process.env, SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir, ...extraEnv };
+  const env = { ...bareEnv(), SIPNSHIP_HOME: home, SIPNSHIP_URL: 'http://127.0.0.1:9', CLAUDE_PROJECT_DIR: dir, ...extraEnv };
   execFileSync('sh', [hook], { input, env, stdio: ['pipe', 'pipe', 'ignore'] });
   try { return fs.readFileSync(path.join(home, 'brief-send', 'host-sessions.tsv'), 'utf8').trim(); } catch { return ''; }
 }

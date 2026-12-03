@@ -17,7 +17,7 @@ function fake(status = 201) {
       res.end(JSON.stringify(status === 201 ? { say: 'Landing next' } : { say: 'This repository is not connected to SipNShip yet.' }));
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
 }
 
 test('land-next sends the request in the person\'s name and prints the dashboard\'s words', async () => {

@@ -1323,7 +1323,9 @@ chmod +x "$sv/bin/gh" "$sv/bin/curl"
 sv_run() {
   # Each run is a new state, as a drain's changes are.
   [ -f "$sv/q/published.sig" ] && mv "$sv/q/published.sig" "$sv/q/published.sig.prev"
-  ( cd "$sv" && PATH="$sv/bin:$PATH" SV_LOG="$sv/log" SV_STATUS="$1" QUEUE_PUBLISH_STATE=service SIPNSHIP_REPO_TOKEN=sns_repo_test SIPNSHIP_REPO_ID=7 SIPNSHIP_URL=http://127.0.0.1:9 QUEUE_DIR="$sv/q" SIPNSHIP_HOME="$sv/home" \
+  # No SipNShip identity but the one a case gives: this suite may itself run inside a workflow job, whose own
+  # live sign-in would otherwise be picked up and counted as a call (#3592).
+  ( cd "$sv" && unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN && PATH="$sv/bin:$PATH" SV_LOG="$sv/log" SV_STATUS="$1" QUEUE_PUBLISH_STATE=service SIPNSHIP_REPO_TOKEN=sns_repo_test SIPNSHIP_REPO_ID=7 SIPNSHIP_URL=http://127.0.0.1:9 QUEUE_DIR="$sv/q" SIPNSHIP_HOME="$sv/home" \
     sh "$root/templates/scripts/ci/publish-state.sh" --mode idle 2>/dev/null )
 }
 : > "$sv/q/service.moved"
@@ -3237,7 +3239,7 @@ eq "green changes are counted by their open, non-draft head with a green run" "2
 eq "the Queue says how many machines are kept for landing" "3 machines kept for landing|1 machine kept for landing|" "$(kept_say 3)|$(kept_say 1)|$(kept_say 0)"
 eq "asking for two kept leaves the next runner bare too" "remove	12	garden-2" "$(runner_label_plan "$(cat "$rl_dir/right.tsv")" 2)"
 eq "asking for one again puts the label back on the second" "add	12	garden-2" "$(runner_label_plan "$(printf '11\tgarden-1\tonline\tself-hosted\n12\tgarden-2\tonline\tself-hosted\n13\tgarden-3\tonline\tself-hosted,pr')" 1)"
-eq "each drain reads how many wait green and keeps that many" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_want=\$(keep_count "\$rk_online" "\$rk_green" "\$rk_landing")')"
+eq "each drain reads how many wait green and keeps that many" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_want=$(keep_count "$rk_online" "$rk_gcount" "$rk_landing")')"
 eq "the variable turns on once the labels are right, and is left alone when it is" "on " "$(keep_runner_var yes off) $(keep_runner_var yes on)"
 eq "a token without the right turns it off, so pull requests take any runner" "off" "$(keep_runner_var no on)"
 # Kept machines follow the need between drains, and a free one goes back to waiting checks (#2906).
@@ -3248,6 +3250,13 @@ eq "and keeps its earlier since when it stayed free" "11	g1	400" "$(kept_idle_up
 eq "free for ten minutes is marked for release, a newer one is not" "release||" "$(kept_idle_marked "$(printf '11\tg1\tonline\tkept\tfalse\n12\tg2\tonline\tkept\tfalse')" "$(printf '11\tg1\t400\n12\tg2\t900')" 1000 | awk -F'\t' '{ printf "%s%s", $6, (NR == 1 ? "|" : "") }')|"
 eq "how many have been free ten minutes" "1" "$(kept_idle_over "$(printf '11\tg1\t400\n12\tg2\t900')" 1000)"
 eq "jobs wait and none is landing: the machines free ten minutes go back, never leaving fewer than one" "2 1 3 3 0" "$(keep_after_idle 3 1 4 0) $(keep_after_idle 2 5 4 0) $(keep_after_idle 3 1 0 0) $(keep_after_idle 3 1 4 1) $(keep_after_idle 0 1 4 0)"
+eq "a kept machine is lent after three minutes, not ten (#3642)" "180 1 0" "$KEEP_IDLE_SECS $(kept_idle_over "$(printf '11\tg1\t800\n12\tg2\t900')" 1000 | tr -d '\n') $(kept_idle_over "$(printf '12\tg2\t900')" 1000)"
+eq "a main check or a deploy waiting or running keeps the machines, and a clear line lends them (#3642)" "3 1 1" "$(keep_after_idle 3 2 4 0 1) $(keep_after_idle 3 2 4 0 0) $(keep_after_idle 3 5 4 0 0)"
+eq "the stuck line is told in plain words, with no number of a change" "1 of 6 machines kept for landing: nothing is landing, and the 4 changes waiting green are not moving, so no more are kept for them." "$(keep_why_stuck 6 4 0)"
+eq "a batch in its checks still keeps half, stuck line or not" "3 of 6 machines kept for landing: a batch is in its checks." "$(keep_why_stuck 6 0 1)"
+eq "the Queue says how many are kept and how many are lent" "3 machines kept for landing, 2 lent to waiting checks while nothing lands|3 machines kept for landing|1 machine kept for landing, 1 lent to waiting checks while nothing lands" "$(kept_say 3 2)|$(kept_say 3 0)|$(kept_say 1 1)"
+eq "the keep tick, run only when no drain is owed, treats waiting green changes as a line that is not moving" "1 1" "$(grep -c 'KEEP_LINE_STUCK=yes' "$root/templates/scripts/ci/queue/keep.sh") $(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'rk_gcount=0')"
+eq "a machine is lent only when no main check or deploy waits, and the answer says what it cost" "1 1" "$(sed -n '/^keep_idle_apply()/,/^}/p' "$root/templates/scripts/ci/queue/rules-keep.sh" | grep -c 'deploy.yml/runs') $(sed -n '/^keep_idle_apply()/,/^}/p' "$root/templates/scripts/ci/queue/rules-keep.sh" | grep -c 'come back when landing needs them')"
 eq "the Machines list says Kept for landing and since when" "g1	1000	Kept for landing" "$(kept_machines_tsv "$(printf '11\tg1\t1000')")"
 eq "the published state lists each free kept machine with its since" '"keptMachines":[{"name":"g1","state":"kept","since":"1970-01-01T00:16:40Z","say":"Kept for landing"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "$(printf 'g1\t1000\tKept for landing')" | grep -o '"keptMachines":\[[^]]*\]')"
 eq "no free kept machine: an empty list, and the rest of the state untouched" '{"keptMachines":[],"version":1}' "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "")"
@@ -8811,7 +8820,7 @@ wk_yml="$root/../.github/workflows/drive-wake.yml"
 if [ -f "$wk_yml" ]; then
   eq "the wake runs on the drive's own runner, never a hosted one" "1 0" "$(grep -c 'runs-on: \[drive\]' "$wk_yml") $(grep -cE 'runs-on:.*(ubuntu|macos|windows-latest)' "$wk_yml")"
   eq "the wake is started by the four events" "4" "$(grep -cE '^  (workflow_dispatch|repository_dispatch|workflow_run|issue_comment):' "$wk_yml")"
-  eq "the model step runs only when something is approved, in a job of its own that a look never waits for (#2443)" "1 1 2" "$(grep -c "if: \${{ needs.look.outputs.start == 'yes' }}" "$wk_yml") $(grep -c 'group: drive-look' "$wk_yml") $(grep -cE '^  (look|drive):' "$wk_yml")"
+  eq "the model step runs only when something is approved, in a job of its own that a look never waits for (#2443)" "1 1 2" "$(grep -c "if: \${{ needs.look.outputs.start == 'yes' }}" "$wk_yml") $(grep -c "^  group: .*&& 'drive-look' ||" "$wk_yml") $(grep -cE '^  (look|drive):' "$wk_yml")"
   eq "the look never takes the drive's runner, and the work has no place in line with the look (#2443)" "1 0" "$(grep -c 'runs-on: \[self-hosted, windows\]' "$wk_yml") $(grep -c 'group: drive-wake' "$wk_yml")"
 fi
 
@@ -10446,7 +10455,7 @@ eq "a copy behind for 30 minutes is not named" "" "$(ia_run 0.43.54 1000000 1001
 eq "a current copy is not named" "" "$(ia_run 0.43.50 1000000 1090000)"
 eq "the project's copy of the installed-copy audit is the template's, owned, and called by both workflows" "same 1 2" "$(cmp -s "$root/templates/scripts/ci/installed-copy-audit.sh" "$root/../scripts/ci/installed-copy-audit.sh" && echo same || echo differ) $(grep -c '^scripts/ci/installed-copy-audit.sh$' "$root/templates/OWNED.txt") $(grep -c 'installed-copy-audit.sh' "$root/../.github/workflows/audit.yml" "$root/templates/.github/workflows/audit.yml" | awk -F: '{ s += ($2 > 0) } END { print s }')"
 eq "the builder's answer to an ask wakes the drive" "yes no" "$(wake_event_wanted issue_comment "$(printf 'Maya chose Water at dawn.\nBuilder answer: #233 choice 1 by maya')") $(wake_event_wanted issue_comment 'Builder answers are welcome')"
-eq "the wake workflow hears it too" "1" "$([ -f "$root/../.github/workflows/drive-wake.yml" ] || { echo 1; exit 0; }; grep -c "contains(github.event.comment.body, 'Builder answer: #')" "$root/../.github/workflows/drive-wake.yml")"
+eq "the wake workflow hears it too, in its look condition and its place in line (#3646)" "2" "$([ -f "$root/../.github/workflows/drive-wake.yml" ] || { echo 1; exit 0; }; grep -c "contains(github.event.comment.body, 'Builder answer: #')" "$root/../.github/workflows/drive-wake.yml")"
 eq "the skill leaves publishing to the plan, and starts only the published units" "1 1 0" "$(grep -c 'The plan publishes its own proposal' "$root/skills/project-drive/SKILL.md") $(grep -c 'what starts is the published round' "$root/skills/project-drive/SKILL.md") $(grep -c 'write the round to `.scratch/drive/round.txt`' "$root/skills/project-drive/SKILL.md")"
 # The nightly audit names a proposed round over an hour old while ready work waits.
 pq_dir=$(mktemp -d); mkdir -p "$pq_dir/bin"
@@ -11665,7 +11674,9 @@ eq "and the other is told it was claimed first, and starts nothing" "1" "$(cat "
 eq "the stand-down is left on the issue as a released claim, so the winner is the only live one" "1 1" "$(grep -c "Claim: " "$tl_dir/comments") $(grep -c 'Claim released:' "$tl_dir/comments")"
 tl_yml="$root/../.github/workflows/drive-wake.yml"
 if [ -f "$tl_yml" ]; then
-  eq "the look and the work are two jobs; only the look has a place in line" "1 2" "$(grep -c 'group: drive-look' "$tl_yml") $(grep -cE '^  (look|drive):' "$tl_yml")"
+  eq "a comment the look would skip has a place in line of its own, so a burst of them never cancels a wake that will work (#3646)" "1 1" "$(grep -c "format('drive-look-skipped-{0}', github.run_id)" "$tl_yml") $(sed -n '/^concurrency:/,/^jobs:/p' "$tl_yml" | grep -c 'cancel-in-progress: false')"
+  eq "the place-in-line test names the same comments the look's own condition does" "$(grep -o "startsWith(github.event.comment.body, '[^']*')" "$tl_yml" | sort -u | wc -l | tr -d ' ')" "$(grep -o "startsWith(github.event.comment.body, '[^']*')" "$tl_yml" | sort | uniq -c | awk '$1 == 2' | wc -l | tr -d ' ')"
+  eq "the look and the work are two jobs; only the look has a place in line" "1 2" "$(grep -c "^  group: .*&& 'drive-look' ||" "$tl_yml") $(grep -cE '^  (look|drive):' "$tl_yml")"
   eq "the work starts only when the look says so, with no group of its own" "1 0" "$(grep -c "needs.look.outputs.start == 'yes'" "$tl_yml") $(sed -n '/^  drive:/,$p' "$tl_yml" | grep -c 'concurrency')"
 fi
 eq "the skill says a look never waits and what ends an agent that outlives it" "1" "$(grep -c 'A look never waits behind an agent' "$root/skills/project-drive/SKILL.md")"

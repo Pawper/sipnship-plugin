@@ -188,7 +188,7 @@ function listenOn(port) {
   return new Promise((resolve) => {
     const s = net.createServer();
     s.once('error', () => resolve(null));
-    s.listen(port, '127.0.0.1', () => resolve(s));
+    s.unref().listen(port, '127.0.0.1', () => resolve(s));
   });
 }
 async function freePair() {
