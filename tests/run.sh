@@ -4382,13 +4382,13 @@ eq "a filled workflow matches its released version" "yes" "$(known_match "$km_kn
 eq "a project's own file matches none" "no" "$(known_match "$km_known" a/x.yml '    runs-on: [mine]' '[self-hosted]' '')"
 km_missing=$(known_missing "$root/templates")
 eq "every current template is in KNOWN.txt (run scripts/sync/known-hashes.sh before a release)" "" "$(known_missing_words "$km_missing")"
-# The local checks refuse a push that changes a template and leaves KNOWN.txt behind.
+# A change does not commit KNOWN.txt (#3608): the local checks ask only that it would be made cleanly.
 if [ -f "$root/../scripts/ci/known-hashes-check.sh" ]; then
   kc=$(mktemp -d)
   (
     cd "$kc" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
     mkdir -p .github/workflows plugin/templates plugin/scripts/sync scripts/ci src
-    printf 'on: pull_request\njobs:\n  checks:\n    runs-on: x\n    steps:\n      - name: Fail when a template changed and the list of known template hashes did not\n        if: github.event_name == '"'"'pull_request'"'"'\n        run: sh scripts/ci/check-log.sh sh scripts/ci/known-hashes-check.sh "$BASE" "${{ github.sha }}"\n' > .github/workflows/ci.yml
+    printf 'on: pull_request\njobs:\n  checks:\n    runs-on: x\n    steps:\n      - name: Fail when the list of known template hashes could not be made for a template change\n        if: github.event_name == '"'"'pull_request'"'"'\n        run: sh scripts/ci/check-log.sh sh scripts/ci/known-hashes-check.sh "$BASE" "${{ github.sha }}"\n' > .github/workflows/ci.yml
     cp "$root/../scripts/ci/known-hashes-check.sh" "$root/../scripts/ci/check-log.sh" "$root/../scripts/ci/checks-local.sh" "$root/../scripts/ci/classify.sh" "$root/../scripts/ci/lib.sh" "$root/../scripts/ci/classes.txt" scripts/ci/
     cp "$root/scripts/sync/sync-lib.sh" "$root/scripts/sync/known-lib.sh" "$root/scripts/sync/known-hashes.sh" plugin/scripts/sync/
     printf 'water.sh\n' > plugin/templates/OWNED.txt
@@ -4398,40 +4398,13 @@ if [ -f "$root/../scripts/ci/known-hashes-check.sh" ]; then
     sh plugin/scripts/sync/known-hashes.sh --all > plugin/templates/KNOWN.txt
     git add -A && git commit -q -m base
     git checkout -q -b stale && printf 'echo water the tomatoes at seven\n' > plugin/templates/water.sh && git commit -qam seven
-    git checkout -q main && git checkout -q -b fresh && printf 'echo water the tomatoes at eight\n' > plugin/templates/water.sh
-    sh plugin/scripts/sync/known-hashes.sh main..HEAD > .scratch-known && cp .scratch-known plugin/templates/KNOWN.txt && rm .scratch-known
-    git commit -qam eight
+    git checkout -q -b broken && printf 'echo no history here >&2; exit 1\n' > plugin/scripts/sync/known-hashes.sh && git commit -qam broken
     git checkout -q main && git checkout -q -b quiet && printf 'export const beds = 2\n' > src/beds.ts && git commit -qam beds
   ) >/dev/null 2>&1
   kc_run() { (cd "$kc" && git checkout -q "$1" && CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh main HEAD 2>&1; echo "rc=$?"); }
-  kc_stale=$(kc_run stale)
-  eq "a template changed without KNOWN.txt refuses the push" "rc=1" "$(printf '%s\n' "$kc_stale" | tail -n 1)"
-  eq "and names the template in plain words" "1" "$(printf '%s\n' "$kc_stale" | grep -c 'Every current template must be in KNOWN.txt')"
-  eq "and the command that fixes it" "1" "$(printf '%s\n' "$kc_stale" | grep -c 'sh plugin/scripts/sync/known-hashes.sh origin/main..HEAD')"
-  eq "and says which template, and the command as bump.sh runs it" "1 1" "$(printf '%s\n' "$kc_stale" | grep -c "water.sh") $(printf '%s\n' "$kc_stale" | grep -c "cat plugin/templates/KNOWN.txt.new > plugin/templates/KNOWN.txt")"
-  eq "a template changed with KNOWN.txt refreshed passes" "rc=0" "$(kc_run fresh | tail -n 1)"
+  eq "a template changed without its list passes: the queue makes the list when it lands" "rc=0" "$(kc_run stale | tail -n 1)"
+  eq "a list that cannot be made fails, saying so" "1 rc=1" "$(kc_run broken | grep -c 'could not be made for this change: no history here') $(kc_run broken | tail -n 1)"
   eq "a change touching no template passes without a word" "Quick checks passed:" "$(kc_run quiet | head -n 1 | cut -c1-20)"
-  # A branch and main each change the rooftop-garden app's watering script,
-  # each with its list refreshed; main merges into the branch cleanly. The
-  # merged file is in neither list, and that clean merge passes; a hand edit
-  # made in the merge or after it still fails. (Main's version is listed
-  # first, so the two lists never touch the same lines and merge cleanly.)
-  (
-    cd "$kc" && git checkout -q main
-    kc_kn() { sh plugin/scripts/sync/known-hashes.sh "$1" > .scratch-known && cp .scratch-known plugin/templates/KNOWN.txt && rm .scratch-known; }
-    kc_noon='echo water the tomatoes at six\necho mulch the beds\necho check the hoses at noon\n'
-    printf "$kc_noon" > plugin/templates/water.sh && kc_kn HEAD..HEAD && git commit -qam "noon listed"
-    printf 'echo water the tomatoes at six\necho mulch the beds\necho check the hoses\n' > plugin/templates/water.sh && kc_kn HEAD..HEAD && git commit -qam "three lines"
-    git checkout -q -b mine && sed -i 's/at six/at seven/' plugin/templates/water.sh && kc_kn main..HEAD && git commit -qam seven
-    git checkout -q main && printf "$kc_noon" > plugin/templates/water.sh && git commit -qam noon
-    git checkout -q -b merged mine && git merge -q --no-edit main
-    git checkout -q -b edited && sed -i 's/mulch/weed/' plugin/templates/water.sh && git commit -qam weed
-    git checkout -q -b evil mine && git merge -q --no-commit main && sed -i 's/mulch/weed/' plugin/templates/water.sh && git commit -qam "merge and weed"
-  ) >/dev/null 2>&1
-  eq "the merge with main is clean and its file is in neither list" "1 0" "$(git -C "$kc" rev-list --merges main..merged | grep -c .) $(git -C "$kc" show merged:plugin/templates/KNOWN.txt | grep -c "^water.sh $(norm_hash "$(git -C "$kc" show merged:plugin/templates/water.sh)")\$")"
-  eq "a clean merge with main of two listed versions passes" "rc=0" "$(kc_run merged | tail -n 1)"
-  eq "a hand edit after that merge still fails, naming the template" "1 rc=1" "$(kc_run edited | grep -c 'water.sh$') $(kc_run edited | tail -n 1)"
-  eq "a hand edit made inside the merge still fails, naming the template" "1 rc=1" "$(kc_run evil | grep -c 'water.sh$') $(kc_run evil | tail -n 1)"
   rm -rf "$kc"
 fi
 
@@ -4497,6 +4470,7 @@ kh_out=$(cd "$kr" && known_heal kh-cur kh-main kh-cur)
 eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-cur | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-cur:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
 eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
 eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
+. "$root/tests/generated-landing.sh"
 # The manifest is made from that list, so the list's tree gets it made again with it (#3608).
 mt_r=$(mktemp -d); git init -q "$mt_r"; mkdir -p "$mt_r/plugin/templates" "$mt_r/scripts/ci" "$mt_r/packages/service/src"
 printf 'a/x.sh abc\n' > "$mt_r/plugin/templates/KNOWN.txt"
