@@ -221,6 +221,13 @@ jobs:
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
           sh scripts/ci/queue/keep.sh
+      # The queue's sign-in lives in this checkout's settings, which the main
+      # checkout and every worktree share, so it is taken out whatever
+      # happened above: a failed or cancelled drain must not leave a token
+      # that goes dead an hour later and refuses every plain git command.
+      - name: Take the queue's sign-in out of the settings
+        if: always()
+        run: git config --local --unset-all http.https://github.com/.extraheader || true
 
   drain-windows:
     if: ${{ (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}

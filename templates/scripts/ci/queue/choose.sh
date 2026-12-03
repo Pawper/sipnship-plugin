@@ -122,7 +122,7 @@ runs_on_diff_changed() { if printf '%s\n' "$1" | grep -qE '^[+-][[:space:]]*runs
 # diff moves a runs-on line, risking a label none of your runners carries
 # yet stalling the whole batch (#2937).
 runs_on_blocks() {
-  [ "$(runs_on_diff_changed "$(gitb -C "${2:-.}" diff "origin/$base" "refs/queue/pr-$1" -- .github/workflows/ 2>/dev/null)")" = yes ] || return 0
+  [ "$(runs_on_diff_changed "$(gitb -C "${2:-.}" diff "origin/$base...refs/queue/pr-$1" -- .github/workflows/ 2>/dev/null)")" = yes ] || return 0
   printf 'it changes which machines a build asks for; it runs alone first, not grouped with others, so a label none of your runners carries yet never stalls the rest\n'
 }
 
