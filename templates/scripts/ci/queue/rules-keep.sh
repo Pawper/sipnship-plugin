@@ -77,6 +77,17 @@ keep_after_idle() {
     print k }'
 }
 
+# checks_wait RUNNERS QUEUED: how many checks wait for a machine. QUEUED is how many runs of CI GitHub lists as
+# queued; but a run is "in progress" from its first job, so a change whose test parts waited twenty minutes for a
+# machine counted for nothing and no kept machine was ever lent (#3651). So when no run is queued, every online
+# machine that takes checks (the pr label) being busy counts as one waiting. RUNNERS as kept_idle_update reads it.
+checks_wait() {
+  [ "${2:-0}" -gt 0 ] 2>/dev/null && { echo "$2"; return 0; }
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lab="$KEEP_LABEL" '
+    NF >= 3 && $1 != "" && $3 == "online" && index("," $4 ",", "," lab ",") > 0 { n++; if ($5 == "true") b++ }
+    END { print (n > 0 && b == n) ? 1 : 0 }'
+}
+
 # kept_machines_tsv IDLE: the rows for the Machines list, one
 # "name<TAB>since (UTC)<TAB>Kept for landing" a line, from kept_idle_update's.
 kept_machines_tsv() {
@@ -93,6 +104,7 @@ keep_idle_apply() {
   ka_idle=$(kept_idle_update "$rk_list" "$(cat "$ka_dir/kept-idle" 2>/dev/null)" "$ka_now")
   ka_over=$(kept_idle_over "$ka_idle" "$ka_now"); ka_queued=0; ka_main=0; rk_lent=0
   [ "$ka_over" -eq 0 ] || ka_queued=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?status=queued&per_page=1" --jq .total_count 2>/dev/null | tr -d '\r') || ka_queued=0
+  [ "$ka_over" -eq 0 ] || ka_queued=$(checks_wait "$rk_list" "${ka_queued:-0}")
   # Landing work waiting or running (main's own check, a deploy) keeps the machines: a lent one must not start
   # a long job that then makes it wait (#3642). Read only when a machine could be lent.
   if [ "$ka_over" -gt 0 ] && [ "${ka_queued:-0}" -gt 0 ] && [ "$rk_landing" -eq 0 ]; then
