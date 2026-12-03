@@ -43,7 +43,7 @@ tried_why_of() {
       ci = index(rest, ": ")
       if (ci > 0) { outcome = substr(rest, 1, ci - 1); why = substr(rest, ci + 2) } else { outcome = rest; why = "" }
       seen[n] = 1
-      if (outcome == "merged" || outcome == "merged into the batch" || outcome == "merged serially" || outcome == "already on main") why_of[n] = ""
+      if (outcome == "merged" || outcome == "merged into the batch" || outcome == "merged serially" || outcome == "already on main" || index(outcome, "merged via batch") == 1) why_of[n] = ""
       else if (why != "") why_of[n] = why
       else why_of[n] = outcome  # a line that does not say landed is never read as landed (#3209)
     }
@@ -83,7 +83,7 @@ round_fates() {
   for rf_n in $1; do
     rf_row=$(printf '%s\n' "$rf_seen" | awk -F'\t' -v n="$rf_n" '$1 == n { print "seen\t" $2; f = 1 } END { if (!f) print "none\t" }')
     case "$rf_row" in
-      "seen	") printf '  #%s landed.\n' "$rf_n" ;;
+      "seen	") if printf '%s\n' "$2" | tr -d '\r' | grep -q "^#$rf_n merged into the batch" && ! printf '%s\n' "$2" | tr -d '\r' | grep -q "^#$rf_n merged via batch"; then printf '  #%s was added to the batch; it lands when the batch does.\n' "$rf_n"; else printf '  #%s landed.\n' "$rf_n"; fi ;;
       seen*) printf '  #%s did not land: %s\n' "$rf_n" "${rf_row#seen	}" ;;
       *) printf '  #%s was green and picked, but the attempt said nothing of it%s; it is put back for the next round.\n' "$rf_n" "$(child_end_words "$rf_n" "${3:-}")" ;;
     esac
@@ -99,6 +99,8 @@ child_end_words() {
   cew_row=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v tag="#$1:" 'NF >= 1 && $1 != "" { last = $0; if (index($2, tag) > 0) hit = $0 } END { print (hit != "" ? hit : last) }')
   [ -n "$cew_row" ] || return 0
   cew_step=$(printf '%s' "$cew_row" | cut -s -f2)
+  # Out of working time is said as that (#3599), never as a bare exit status.
+  if [ -n "${QUEUE_DRAIN_DEADLINE:-}" ] && [ "$(date +%s)" -ge "$QUEUE_DRAIN_DEADLINE" ]; then printf ', because the drain ran out of working time before it finished'; return 0; fi
   printf ', and the landing ended with exit status %s after the step "%s"' "$(printf '%s' "$cew_row" | cut -f1)" "${cew_step:-starting}"
 }
 

@@ -48,6 +48,33 @@ gather_look() {
 # together, and one unanswered call then sent all eighteen back. A batch takes the first QUEUE_BATCH_MAX (8) and the
 # rest go in the next one, so a long line lands as several batches. batch_cap LIST prints the ones that go in,
 # batch_over LIST the ones that wait. The halves of a red batch are fixed sets and are never cut.
+# batch_assembly_over: yes when the batch has taken its time to put together (#3599): a line of changes once took the
+# drain's whole working time to merge in, ran out, and threw away what was built. After QUEUE_ASSEMBLY_MINUTES (8), or
+# when the drain's working time (QUEUE_DRAIN_DEADLINE, set by the drain) has three minutes left, the batch takes no
+# more and opens what it has built; the rest are the next batch's. A batch with no member yet is never over.
+batch_assembly_over() {
+  [ -z "${QUEUE_HALVING:-}" ] && [ "${b_merged:-0}" -ge 1 ] || return 1
+  bao_now=$(date +%s)
+  [ $((bao_now - ${b_asm_start:-$bao_now})) -lt $(( ${QUEUE_ASSEMBLY_MINUTES:-8} * 60 )) ] || return 0
+  [ -z "${QUEUE_DRAIN_DEADLINE:-}" ] || [ $((QUEUE_DRAIN_DEADLINE - bao_now)) -gt 180 ] || return 0
+  return 1
+}
+# batch_judged_nothing RUN: yes when the failed jobs of RUN say nothing in the change was judged (GitHub did not answer,
+# a machine was lost, a job was cut off), and show no other error. Such a red part is the run's, not the batch's.
+batch_judged_nothing() {
+  jn_log=$(gh run view "$1" --log-failed 2>/dev/null | tr -d '\r') || return 1
+  printf '%s\n' "$jn_log" | grep -qiE 'Nothing in the change was judged|lost communication with the server|runner has received a shutdown signal' || return 1
+  [ -z "$(printf '%s\n' "$jn_log" | grep '##\[error\]' | grep -viE 'Nothing in the change was judged|lost communication|shutdown signal|Process completed with exit code' | head -n 1)" ]
+}
+# batch_rerun_wanted ROLLUP: whether the batch's failed run is started again: a stopped run (batch_cancel_step), or, once,
+# one whose only red part judged nothing (#3635). The batch stays open and waits on it; nothing is closed for it.
+batch_rerun_wanted() {
+  [ "$(batch_cancel_step "$1" "$batch_cancel_tries" "${QUEUE_CANCEL_RETRIES:-2}")" = retry ] && return 0
+  [ "${batch_judged_tries:-0}" -lt 1 ] || return 1
+  jn_run=$(latest_run "$branch"); jn_id=${jn_run%%	*}
+  [ -n "$jn_id" ] && batch_judged_nothing "$jn_id" || return 1
+  batch_judged_tries=1
+}
 batch_max() { echo "${QUEUE_BATCH_MAX:-8}"; }
 batch_cap() { if [ -n "${QUEUE_HALVING:-}" ]; then printf '%s\n' $1; else printf '%s\n' $1 | head -n "$(batch_max)"; fi | tr '\n' ' ' | sed 's/ $//'; }
 batch_over() { [ -z "${QUEUE_HALVING:-}" ] || return 0; printf '%s\n' $1 | tail -n "+$(( $(batch_max) + 1 ))"; }
@@ -61,7 +88,7 @@ gather_more() {
   [ -n "$gather_first" ] || [ -z "$carried" ] || gather_first=$(date +%s)
   gather_todo=""
   [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ] || return 0
-  [ "${b_merged:-0}" -lt "$(batch_max)" ] || return 0 # full: its run starts now
+  [ "${b_merged:-0}" -lt "$(batch_max)" ] && ! batch_assembly_over || return 0 # full: its run starts now
   while :; do
     gl_out=$(gather_look)
     gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
