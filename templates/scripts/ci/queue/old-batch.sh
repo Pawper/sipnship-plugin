@@ -33,3 +33,15 @@ old_batch_land() {
 old_batch_refused() {
   head -n 1 "$gh_err" 2>/dev/null | tr -d '\r'
 }
+
+# batch_proves SHA: true when SHA is a merge commit whose second parent (a batch's head) has the very same tree and
+# passed its checks. The batch's one full run tested exactly this code, so main's own check is not run again on it:
+# every landing used to be checked twice, about twenty minutes each, with nothing allowed to land during the second
+# (#3695). Anything else (a serial landing, a merge onto a main that had moved) is not proven and is checked as before.
+batch_proves() {
+  bp_two=$(gitb rev-parse -q --verify "$1^2" 2>/dev/null) || return 1
+  [ -n "$bp_two" ] || return 1
+  bp_a=$(gitb rev-parse -q --verify "$1^{tree}" 2>/dev/null) || return 1
+  [ -n "$bp_a" ] && [ "$bp_a" = "$(gitb rev-parse -q --verify "$bp_two^{tree}" 2>/dev/null)" ] || return 1
+  [ "$(pr_rollup "$bp_two")" = green ]
+}
