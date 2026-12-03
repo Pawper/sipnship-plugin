@@ -85,8 +85,8 @@ known_heal() {
   if [ -n "$kh_add" ]; then kh_why="the list of known template hashes lacked the version main would hold of$kh_names"
   else kh_why="the shipped manifest was not yet made for what main would hold"; fi
   kh_c=""; kh_msg="Make the generated template lists"
-  if [ -n "$kh_new" ] && gitb merge-base --is-ancestor "$2" "$1"; then kh_c=$(git commit-tree "$kh_new" -p "$1" -m "$kh_msg" 2>/dev/null)
-  elif [ -n "$kh_new" ]; then kh_c=$(git commit-tree "$kh_new" -p "$1" -p "$2" -m "Merge $2 and make the generated template lists" 2>/dev/null); fi
+  if [ -n "$kh_new" ] && gitb merge-base --is-ancestor "$2" "$1"; then kh_c=$(git commit-tree "$kh_new" -p "$1" -m "$kh_msg" 2>/dev/null) || kh_c=""
+  elif [ -n "$kh_new" ]; then kh_c=$(git commit-tree "$kh_new" -p "$1" -p "$2" -m "Merge $2 and make the generated template lists" 2>/dev/null) || kh_c=""; fi
   if [ -n "$kh_c" ] && gitb push -q origin "$kh_c:refs/heads/$3" >/dev/null 2>&1; then
     echo "$kh_why; the queue added it on the branch, and CI runs again before it lands"
   else

@@ -19,6 +19,9 @@ git -C "$kr" checkout -q -b gl-new kh-main; printf 'compost on sundays\n' > "$kr
 git -C "$kr" add -A; git -C "$kr" commit -q -m compost; git -C "$kr" push -q origin gl-new
 gl_out=$(cd "$kr" && set -e && known_heal gl-new kh-main gl-new)
 eq "a new template is added to the list on the branch before it lands alone" "1 1" "$(printf '%s\n' "$gl_out" | grep -c 'lacked the version main would hold of a/y.sh') $(git -C "$kh_o" show gl-new:plugin/templates/KNOWN.txt | grep -c "^a/y.sh $(norm_hash 'compost on sundays')\$")"
+eq "a commit the queue cannot make ends 0, not merged, under set -e" "1 survived" "$(cd "$kr" && (set -e; o=$(GIT_AUTHOR_NAME= GIT_COMMITTER_NAME= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 known_heal gl-new kh-main gl-new); printf '%s\n' "$o" | grep -c 'could not add'; echo survived) 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+mkdir -p "$gl_none/scripts/ci"; printf 'packages/core/*\nrebuild: ./gradlew :core:jsPackage' > "$gl_none/scripts/ci/generated-paths.txt"
+eq "a project's list with no final newline keeps its last line whole" "./gradlew :core:jsPackage" "$(cd "$gl_none" && set -e && eval "$(grep '^gen_cfg=' "$root/templates/scripts/ci/merge-queue.sh")" && rebuild_command "$gen_cfg")"
 if command -v node >/dev/null 2>&1; then
   # A list that is whole with a manifest that is not: the manifest alone is made again on the branch.
   git -C "$kr" checkout -q -b gl-mf kh-main; mkdir -p "$kr/scripts/ci" "$kr/packages/service/src"

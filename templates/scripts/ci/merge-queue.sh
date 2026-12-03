@@ -159,7 +159,7 @@ flaky_dir=.scratch/queue
 # Checked-in build output and the command that rebuilds it (see
 # scripts/ci/generated-paths.txt): conflicts in these files alone are
 # resolved on the batch, not dropped.
-gen_cfg=$(cat scripts/ci/generated-paths.txt 2>/dev/null || true; landing_generated_paths) # and the lists made at landing (#3608)
+gen_cfg=$(cat scripts/ci/generated-paths.txt 2>/dev/null || true; echo; landing_generated_paths) # and the lists made at landing (#3608)
 mkdir -p "$flaky_dir" 2>/dev/null || true
 # Staying inside GitHub's API limits. There are two. The hourly quota
 # (5,000 REST calls, 5,000 GraphQL points, each shared by every tool and
