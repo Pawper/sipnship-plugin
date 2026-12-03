@@ -147,7 +147,7 @@ for pr in $gather_todo; do
     "closed true") batch_out "$pr" "skipped" "already merged"; continue ;;
     closed*) batch_out "$pr" "skipped" "closed"; continue ;;
   esac
-  why=$(folder_blocks "$pr"); [ -n "$why" ] || why=$(migration_blocks "$pr"); [ -n "$why" ] || why=$(release_blocks "$pr" "$wt"); [ -n "$why" ] || [ "$b_total" -le 1 ] || why=$(runs_on_blocks "$pr" "$wt") # QUEUE.md, "A change that moves runs-on" (#2937)
+  why=$(folder_blocks "$pr"); [ -n "$why" ] || why=$(migration_blocks "$pr"); [ -n "$why" ] || why=$(release_blocks "$pr" "$wt"); [ -n "$why" ] || [ "$b_total" -le 1 ] || why=$(runs_on_blocks "$pr" "$wt"); [ -n "$why" ] || why=$(behind_main_blocks "$pr" "$wt") # QUEUE.md, "A change that moves runs-on" (#2937)
   if [ -n "$why" ]; then batch_out "$pr" "refused" "$why"; continue; fi
   # Merge the head the pull request reports: from its pull ref, or from
   # its branch when GitHub's pull ref lags behind.
