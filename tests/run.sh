@@ -8410,6 +8410,8 @@ eq "a queued job asking for a label no online machine has is named" "self-hosted
 eq "a queued job an online machine can take is not named" "" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows,pr')" "$us_runners")"
 eq "a batch with a job already running has machines, so nothing is named" "" "$(unserved_labels "$(printf 'checks\tin_progress\tself-hosted,windows\napp\tqueued\tself-hosted,windows,batch')" "$us_runners")"
 eq "a hosted job is never named" "" "$(unserved_labels "$(printf 'site\tqueued\tubuntu-latest')" "$us_runners")"
+eq "a job asking for windows is served by a machine GitHub lists as Windows, so a waiting batch is not taken apart (#3742)" "" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows\ntests\tqueued\tself-hosted,windows')" "$(printf 'online\ttrue\tself-hosted,Windows,X64,kept\nonline\ttrue\tself-hosted,Windows,X64,pr')")"
+eq "and a label no machine has is still named, whatever its case" "self-hosted,windows,gpu" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows,gpu')" "$(printf 'online\ttrue\tself-hosted,Windows,X64,kept\nonline\ttrue\tself-hosted,Windows,X64,pr')")"
 eq "the line for a batch asking for a missing machine" "This batch asks for a kind of machine none of yours is (self-hosted,windows,batch), so its checks could never start. It was taken apart, and the changes in it are tried again one at a time." "$(unserved_words self-hosted,windows,batch)"
 eq "taking such a batch apart is said on the Queue tab as well as in the log (#2881)" "1" "$(grep -c '^    queue_notice "${unserved_said:-' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "the batch takes itself apart on that answer" "1" "$(grep -c 'bw_code" -eq 4' "$root/templates/scripts/ci/queue/rescue.sh")"

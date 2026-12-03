@@ -913,6 +913,7 @@ scripts/ci/queue/rules-rerun.sh 96164b3e155ec2ed3a5f1a93385452c1ca11d872
 scripts/ci/queue/rules-rescue.sh 2553d53ddef38ca0ee458a1e066c72a55f6c3f46
 scripts/ci/queue/rules-rescue.sh 276ad68cc976e0448c606be67b630b3b2543e0c5
 scripts/ci/queue/rules-rescue.sh 5d4eeea700481f7de06fa31c022e4acc5bdd9f54
+scripts/ci/queue/rules-rescue.sh d065efbe20b1430ebca8905812b2dfe61038d861
 scripts/ci/queue/rules-said.sh 6640c1704fe0fa698ce83cf90dd3d6e2767227f1
 scripts/ci/queue/rules-said.sh c8ebfb00b0e58cf7b2affcc7d05a7fca9c31bb07
 scripts/ci/queue/rules-serial.sh 367d29dc3143c91ce1d0f4fcb7a5ffa410769f0c
