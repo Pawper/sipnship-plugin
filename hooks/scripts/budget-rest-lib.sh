@@ -164,3 +164,38 @@ budget_spend_by_kind() {
   awk -F'\t' -v since="${2:-0}" '$1 == "C" && $2 + 0 > since { k = ($3 == "" ? "agent" : $3); if ($3 == "drive" && $4 != "") k = "drive: " $4; n[k]++ } $1 == "N" && $2 + 0 > since && $4 + 0 > 0 { n[$3] += $4 } END { for (k in n) printf "%s\t%s\n", k, n[k] }' "$1"
 }
 
+
+# A refusal is remembered (#3572). Once GitHub refuses a call for the rate limit, the reset it names is written to one
+# file beside the budget history, and every caller on this machine reads it before it calls: it waits for the reset
+# instead of calling into the refusal once a second. A mark whose reset has passed is ignored.
+budget_refusal_file() {
+  printf '%s/gh-refused-until.txt\n' "$(dirname "$(budget_history_file)")"
+}
+
+# budget_refusal_mark RESET_EPOCH: record that GitHub refuses calls until RESET_EPOCH (a later one already there is kept).
+budget_refusal_mark() {
+  case "$1" in ''|*[!0-9]*) return 0 ;; esac
+  br_file=$(budget_refusal_file)
+  br_old=$(head -n 1 "$br_file" 2>/dev/null | tr -d '\r')
+  case "$br_old" in ''|*[!0-9]*) br_old=0 ;; esac
+  [ "$1" -gt "$br_old" ] || return 0
+  mkdir -p "$(dirname "$br_file")" 2>/dev/null || return 0
+  printf '%s\n' "$1" > "$br_file" 2>/dev/null
+  return 0
+}
+
+# budget_refusal_until NOW: the reset to wait for, or nothing when no mark is there or its reset has passed.
+budget_refusal_until() {
+  bu_v=$(head -n 1 "$(budget_refusal_file)" 2>/dev/null | tr -d '\r')
+  case "$bu_v" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$bu_v" -gt "$1" ] && printf '%s\n' "$bu_v"
+  return 0
+}
+
+# budget_refusal_line UNTIL NOW: one line, in the builder's own clock, for a caller that waits on a refusal.
+budget_refusal_line() {
+  bl_mins=$(( ($1 - $2 + 59) / 60 )); [ "$bl_mins" -ge 0 ] || bl_mins=0
+  bl_at=$(date -d "@$1" '+%I:%M %p' 2>/dev/null || date -r "$1" '+%I:%M %p' 2>/dev/null || echo "")
+  if [ -n "$bl_at" ]; then bl_at=$(printf '%s' "$bl_at" | sed 's/^0//'); else bl_at=$(printf '%02d:%02dZ' $(( ($1 % 86400) / 3600 )) $(( ($1 % 3600) / 60 ))); fi
+  printf "GitHub has refused this hour's calls; your drive is waiting until %s (in %d min) before it calls again.\n" "$bl_at" "$bl_mins"
+}
