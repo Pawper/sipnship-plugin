@@ -128,7 +128,11 @@ look_cache_drop() {
 look_cache_begin() {
   [ "${LOOK_CACHE:-on}" != off ] || return 0
   [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
-  lcb_real=$(command -v gh 2>/dev/null); [ -n "$lcb_real" ] || return 0
+  # The real gh already named is kept: the headless drive has this wrapper first on the path with no cache folder
+  # (#3364), so `command -v gh` there finds the wrapper, and naming it as its own real gh made every cached read run
+  # the wrapper again without end, a process and a counted call each turn, reaching GitHub never (#3685).
+  lcb_real=${SIPNSHIP_REAL_GH:-$(command -v gh 2>/dev/null)}; [ -n "$lcb_real" ] || return 0
+  case "$lcb_real" in */look-gh/gh) return 0 ;; esac
   lcb_base="${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}/look-cache"
   mkdir -p "$lcb_base" 2>/dev/null || return 0
   find "$lcb_base" -mindepth 1 -maxdepth 1 -type d -mmin +120 -exec rm -rf {} + 2>/dev/null

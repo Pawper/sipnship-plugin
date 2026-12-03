@@ -1866,6 +1866,9 @@ eq "after a comment is posted the issue is read afresh, and another issue's answ
 eq "the budget's reading is never kept, and goes straight through" "call call" "$(: > "$lc_dir/log"; lc_gh api rate_limit >/dev/null; lc_gh api rate_limit >/dev/null; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
 eq "outside a look its gh is the real one, untouched" "call call" "$(: > "$lc_dir/log"; for i in 1 2; do LOOK_LOG="$lc_dir/log" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/gone" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/41' >/dev/null; done; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
 eq "turned off, or already inside a look, no cache is started" "| |" "$(LOOK_CACHE=off; look_cache_begin "$root/scripts/drive"; printf '%s|' "${SIPNSHIP_LOOK_CACHE:-}"; SIPNSHIP_LOOK_CACHE="$lc_dir/cache"; HOME="$lc_dir"; LOOK_CACHE=on; look_cache_begin "$root/scripts/drive"; [ "$SIPNSHIP_LOOK_CACHE" = "$lc_dir/cache" ] && printf ' |')"
+eq "begun where the wrapper is already first on the path, a look keeps the real gh it was given and never names the wrapper (#3685)" "$fx/look-count/gh" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$root/scripts/drive/look-gh:$PATH"; SIPNSHIP_REAL_GH="$fx/look-count/gh"; SIPNSHIP_HOME="$lc_dir/home-3685"; . "$root/scripts/drive/look-cache-lib.sh"; look_cache_begin "$root/scripts/drive"; printf '%s' "$SIPNSHIP_REAL_GH") )"
+eq "with no real gh named there, no cache is begun rather than the wrapper named as itself" "none" "$( (unset SIPNSHIP_LOOK_CACHE SIPNSHIP_REAL_GH; PATH="$root/scripts/drive/look-gh:/usr/bin:/bin"; SIPNSHIP_HOME="$lc_dir/home-3685b"; . "$root/scripts/drive/look-cache-lib.sh"; look_cache_begin "$root/scripts/drive"; printf '%s' "${SIPNSHIP_LOOK_CACHE:-none}") )"
+eq "the wrapper named as its own real gh says so and ends, never runs itself again" "127 1" "$(SIPNSHIP_REAL_GH="$root/scripts/drive/look-gh/gh" sh "$root/scripts/drive/look-gh/gh" api repos/x/y/tags 2>"$lc_dir/self.err"; printf '%s ' "$?"; grep -c 'its own wrapper' "$lc_dir/self.err")"
 eq "a look's folder is the plugin's own, never the project's, and goes when the look ends" "yes yes" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$fx/look-count:$PATH"; SIPNSHIP_HOME="$lc_dir/home"; look_cache_begin "$root/scripts/drive"; case "$SIPNSHIP_LOOK_CACHE" in "$lc_dir/home/look-cache/"*) [ -d "$SIPNSHIP_LOOK_CACHE" ] && printf 'yes ' ;; esac; look_cache_end; [ -d "$SIPNSHIP_LOOK_CACHE" ] || echo yes) )"
 eq "the wake check starts the cache, empties it after the plan, and service posts empty it too" "1 1 1 1" "$(grep -c '^\. "\$here/look-cache-lib.sh"; look_cache_begin' "$root/scripts/drive/wake-check.sh") $(grep -c '^look_cache_drop all' "$root/scripts/drive/wake-check.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/note-post-lib.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/log-post-lib.sh")"
 # cond_get: a read a look repeats from the look before it (#3203). cg_dir's home folder stands in for
@@ -3539,6 +3542,24 @@ printf '%s\n' 'echo "hello from the landing"' 'echo "landing #7: merging it" > "
 lc_out=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir; log_file=$DIR/log; land_child --serial 7' "$lc_dir/child.sh")
 eq "land_child returns what the child printed" "hello from the landing" "$lc_out"
 eq "land_child keeps the child's exit status and its last step" "$(printf '3\tlanding #7: merging it')" "$(cat "$lc_dir/child.status")"
+# #3694: a landing's lines reach the run's log (stderr) as they are said, each with a clock time, and still come back whole.
+lc_dir3=.scratch/land-live.$$; mkdir -p "$lc_dir3"
+printf '%s\n' 'echo "first line"' 'n=0; while [ ! -f "$DIR/go" ] && [ "$n" -lt 100 ]; do n=$((n+1)); sleep 0.1; done' 'echo "last line"' > "$lc_dir3/slow.sh"
+printf '%s\n' 'echo "early line"' 'echo "landing #7: assembling" > "$flaky_dir/child.step"' 'kill -9 $$' > "$lc_dir3/cut.sh"
+lc_run() { LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir3" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir DIR; log_file=$DIR/log; land_child --serial 7' "$1" > "$2" 2> "$3"; }
+lc_run "$lc_dir3/slow.sh" "$lc_dir3/slow.out" "$lc_dir3/slow.err" & lc_pid=$!
+lc_n=0; while ! grep -q 'first line' "$lc_dir3/slow.err" 2>/dev/null && [ "$lc_n" -lt 100 ]; do lc_n=$((lc_n+1)); sleep 0.1; done
+lc_early=$(grep -c 'last line' "$lc_dir3/slow.err")
+: > "$lc_dir3/go"; wait "$lc_pid"
+eq "a landing's first line is in the log before its last is printed" "0" "$lc_early"
+eq "each live line is marked and carries a clock time" "2" "$(grep -cE '^live [0-9]{2}:[0-9]{2}:[0-9]{2} (first|last) line$' "$lc_dir3/slow.err")"
+eq "the returned text is the child's lines, unmarked" "first line
+last line" "$(cat "$lc_dir3/slow.out")"
+: > "$lc_dir3/child.status"
+lc_run "$lc_dir3/cut.sh" "$lc_dir3/cut.out" "$lc_dir3/cut.err"
+eq "a landing killed part way leaves its earlier lines in the log" "1" "$(grep -c 'early line' "$lc_dir3/cut.err")"
+eq "its exit status and last step are kept as before" "$(printf '137\tlanding #7: assembling')" "$(tail -n 1 "$lc_dir3/child.status")"
+rm -rf "$lc_dir3"
 # A landing that ends under set -e says so, and leaves its last step.
 lc_end=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c 'set -e; . "$LIB"; flaky_dir=$DIR; queue_step="landing #7: merging it"; trap queue_child_exit EXIT; false' 2>&1)
 eq "a landing that stops says its exit status and the step it was at" "merge-queue.sh stopped (exit 1) during: landing #7: merging it" "$lc_end"
@@ -11789,6 +11810,23 @@ eq "a second run, now under the threshold, changes nothing" "not due: 1200 comme
 # (a caller, or a test, asking for one by number on purpose) is left to it.
 eq "publish-round.sh checks the drive issue it found for itself before posting (rollover_if_due reads issue_given), and leaves one named with --issue alone" "1 1" "$(grep -c 'rollover_if_due "\$issue_given"' "$root/scripts/drive/publish-round.sh") $(grep -c 'issue_given=yes' "$root/scripts/drive/publish-round.sh")"
 eq "once rolled over, the rest of the run posts to the new issue, not the one it started with" "1" "$(grep -c 'issue=\$(printf .%s. "\$ri" | cut -f1)' "$root/scripts/drive/publish-round.sh")"
+block_end
+section 'a test process that crashes is run again once, and never read as a failed test (#3664)'
+tc=$(mktemp -d)
+printf '%s\n' 'n=$(cat "$1" 2>/dev/null || echo 0); echo $((n+1)) > "$1"' 'case "$2" in' \
+  'crash) echo "Error: Worker exited unexpectedly"; exit 1 ;;' \
+  'crashonce) [ "$n" -eq 0 ] && { echo "Error: Worker exited unexpectedly"; exit 1; }; echo "Tests  5 passed"; exit 0 ;;' \
+  'fail) echo " FAIL  a.test.ts > adds"; echo "Tests  1 failed | 4 passed"; echo "Error: Worker exited unexpectedly"; exit 1 ;;' \
+  'esac' > "$tc/fake.sh"
+tcr() { rm -f "$tc/count" "$tc/retries"; TEST_CRASH_RETRY_LOG="$tc/retries" sh "$root/../scripts/ci/test-crash-retry.sh" t sh "$tc/fake.sh" "$tc/count" "$1" 2>&1; echo "rc=$?"; }
+tc_out=$(tcr crashonce)
+eq "a crash and then a pass passes, saying it ran again" "yes rc=0 2" "$(printf '%s' "$tc_out" | grep -q 'running it again once' && printf yes) $(printf '%s' "$tc_out" | tail -n 1) $(cat "$tc/count")"
+eq "the retry is counted in the log" "1" "$(wc -l < "$tc/retries" | tr -d ' \r')"
+tc_out=$(tcr crash)
+eq "a second crash fails the part and says the process crashed twice" "yes rc=1 2" "$(printf '%s' "$tc_out" | grep -q 'the test process crashed twice' && printf yes) $(printf '%s' "$tc_out" | tail -n 1) $(cat "$tc/count")"
+tc_out=$(tcr fail)
+eq "a failed assertion is never retried" "rc=1 1 no" "$(printf '%s' "$tc_out" | tail -n 1) $(cat "$tc/count") $([ -f "$tc/retries" ] && echo yes || echo no)"
+mv "$tc" "$tc.done" 2>/dev/null || true
 block_end
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
