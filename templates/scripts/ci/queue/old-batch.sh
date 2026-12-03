@@ -7,6 +7,32 @@
 # its own reason (left in $gh_err) rather than being swallowed as if the
 # batch were still running. Sourced by merge-queue.sh; functions only.
 
+# close_pr NUMBER REASON: an earlier batch pull request still open is superseded by this one; close it with a
+# comment rather than leave it next to the new one. Its run goes with it, in the same step: a closed batch's run
+# used to be left going, and two of three kept machines tested for a batch fourteen minutes after it was closed
+# (#3659).
+close_pr() {
+  cp_ref=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.ref 2>/dev/null | tr -d '\r')
+  queue_note_post "$1" "$2" >/dev/null 2>&1 || true
+  if gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1; then
+    echo "closed batch PR #$1: $2"
+    [ -z "$cp_ref" ] || cancel_branch_runs "$cp_ref" "its pull request #$1 was closed"
+  fi
+}
+
+# cancel_branch_runs BRANCH [WHY]: cancel every run of BRANCH that is not finished, queued or running; a run that
+# ignores the cancel (jobs already picked up) is force-cancelled. Says so for each when WHY is given.
+cancel_branch_runs() {
+  gh run list --branch "$1" --json databaseId,status -q '.[] | select(.status != "completed") | .databaseId' 2>/dev/null \
+    | while read -r id; do
+      [ -n "$id" ] || continue
+      gh_write run cancel "$id" >/dev/null 2>&1 || true
+      sleep 5
+      [ "$(gh api "repos/{owner}/{repo}/actions/runs/$id" --jq .status 2>/dev/null)" = completed ] || gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$id/force-cancel" >/dev/null 2>&1 || true
+      [ -z "${2:-}" ] || echo "cancelled run $id on $1: $2"
+    done
+}
+
 # old_batch_members BP: the member pull requests an open batch pull
 # request names, read from its own body (batch_members, rules-serial.sh).
 old_batch_members() {

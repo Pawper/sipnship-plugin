@@ -11,12 +11,8 @@
 . "$here/queue/gather.sh"
 . "$here/queue/checkout.sh"
 
-# An earlier batch pull request still open is superseded by this one; close
-# it with a comment rather than leave it next to the new one.
-close_pr() { # NUMBER REASON
-  queue_note_post "$1" "$2" >/dev/null 2>&1 || true
-  gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && echo "closed batch PR #$1: $2"
-}
+# close_pr and cancel_branch_runs (an earlier batch superseded, a red batch closed, and the run that goes with it)
+# live in queue/old-batch.sh.
 
 # queue_batch: the --batch mode, run by merge-queue.sh once the lock is taken.
 queue_batch() {
@@ -249,13 +245,7 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
   # Queued runs too: a queued member run still takes a runner the moment
   # one frees, ahead of the batch. A run that ignores the cancel (jobs
   # already picked up) is force-cancelled.
-  gh run list --branch "$(pr_field "$pr" 1)" --json databaseId,status -q '.[] | select(.status != "completed") | .databaseId' 2>/dev/null \
-    | while read -r id; do
-      [ -n "$id" ] || continue
-      gh_write run cancel "$id" >/dev/null 2>&1 || true
-      sleep 5
-      [ "$(gh api "repos/{owner}/{repo}/actions/runs/$id" --jq .status 2>/dev/null)" = completed ] || gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$id/force-cancel" >/dev/null 2>&1 || true
-    done;   b_lap "#$pr: cancelling its own CI run"
+  cancel_branch_runs "$(pr_field "$pr" 1)";   b_lap "#$pr: cancelling its own CI run"
   good=$(git -C "$wt" rev-parse HEAD)
   carried="$carried$pr	$title
 "

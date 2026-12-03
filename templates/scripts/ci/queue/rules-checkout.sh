@@ -226,6 +226,23 @@ manifest_refresh() {
   echo "refreshed the shipped manifest ($mr_n file(s) changed in the merge)"
 }
 
+# manifest_in_tree TREE INDEXDIR: TREE with the shipped manifest generated again from it, as a new tree; TREE itself
+# when the project has no generator, no node, or the manifest is already right. Needs no worktree: the generator's
+# few inputs are read out of TREE into a folder of their own. INDEXDIR is a folder to keep a scratch index in.
+manifest_in_tree() {
+  mt_gen=scripts/ci/gen-shipped-manifest.mjs; mt_out=packages/service/src/shipped-manifest.generated.ts
+  if ! command -v node >/dev/null 2>&1 || ! gitb cat-file -e "$1:$mt_gen" 2>/dev/null || ! gitb cat-file -e "$1:$mt_out" 2>/dev/null; then printf '%s\n' "$1"; return 0; fi
+  mt_dir=$(mktemp -d) || { printf '%s\n' "$1"; return 0; }
+  mt_new=""
+  if gitb archive "$1" plugin/templates "$mt_gen" "$mt_out" | tar -x -C "$mt_dir" 2>/dev/null && (cd "$mt_dir" && node "$mt_gen") >/dev/null 2>&1 \
+     && mt_blob=$(git hash-object -w "$mt_dir/$mt_out" 2>/dev/null) && [ "$mt_blob" != "$(gitb rev-parse "$1:$mt_out")" ] \
+     && GIT_INDEX_FILE=$2/m git read-tree "$1" && GIT_INDEX_FILE=$2/m git update-index --cacheinfo "100644,$mt_blob,$mt_out"; then
+    mt_new=$(GIT_INDEX_FILE=$2/m git write-tree 2>/dev/null)
+  fi
+  rm -rf "$mt_dir"
+  printf '%s\n' "${mt_new:-$1}"
+}
+
 # known_heal HEAD BASE BRANCH: before a change lands alone, the version
 # each template will have on BASE once HEAD merges (git's merge of the two,
 # HEAD itself when it is current) is checked against that tree's
@@ -252,6 +269,10 @@ known_heal() {
   kh_idx=$(mktemp -d) && kh_blob=$(printf '%s\n%s\n' "$kh_list" "$kh_add" | sed '/^$/d' | sort -u | git hash-object -w --stdin) \
     && GIT_INDEX_FILE=$kh_idx/i git read-tree "$kh_tree" && GIT_INDEX_FILE=$kh_idx/i git update-index --cacheinfo "100644,$kh_blob,plugin/templates/KNOWN.txt" \
     && kh_new=$(GIT_INDEX_FILE=$kh_idx/i git write-tree)
+  # The shipped manifest is made from that list and from the templates, so it is made again for the tree the list
+  # now describes, in the same commit, in that order: the list alone left the manifest stale, and a green change
+  # failed its quick checks for it (#3608).
+  [ -z "$kh_new" ] || kh_new=$(manifest_in_tree "$kh_new" "$kh_idx")
   [ -z "$kh_idx" ] || rm -rf "$kh_idx"; kh_c=""; kh_msg="Refresh the known template hashes"
   if [ -n "$kh_new" ] && gitb merge-base --is-ancestor "$2" "$1"; then kh_c=$(git commit-tree "$kh_new" -p "$1" -m "$kh_msg" 2>/dev/null)
   elif [ -n "$kh_new" ]; then kh_c=$(git commit-tree "$kh_new" -p "$1" -p "$2" -m "Merge $2 and refresh the known template hashes" 2>/dev/null); fi
