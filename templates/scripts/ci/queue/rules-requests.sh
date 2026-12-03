@@ -212,9 +212,19 @@ landing_now() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 != "" && $2 != "true" && ($4 ~ /^batch-/ || $4 ~ /^rush-/) { c++ } END { print c + 0 }'
 }
 
-# keep_why ONLINE GREEN LANDING: the drain's log line, how many machines
-# are kept for landing and why.
+# keep_why ONLINE GREEN LANDING [STUCK]: the drain's log line, how many machines
+# are kept for landing and why. STUCK, when yes, says the changes waiting green are not
+# landing (no drain is owed), so they are no reason to keep more (#3642).
 keep_why() {
+  if [ "${4:-}" = yes ]; then
+    kw_k=$(keep_count "$1" 0 "$3")
+    awk -v on="${1:-0}" -v g="${2:-0}" -v l="${3:-0}" -v k="$kw_k" 'BEGIN {
+      if (k + 0 == 0) { print "none kept for landing: fewer than two machines online."; exit }
+      w = "nothing is landing"; if (l + 0 > 0) w = "a batch is in its checks"
+      if (g + 0 > 0 && l + 0 == 0) w = w ", and the " g " " (g + 0 == 1 ? "change" : "changes") " waiting green " (g + 0 == 1 ? "is" : "are") " not moving, so no more are kept for them"
+      print k " of " on " machines kept for landing: " w "." }'
+    return 0
+  fi
   kw_k=$(keep_count "$1" "$2" "$3")
   awk -v on="${1:-0}" -v g="${2:-0}" -v l="${3:-0}" -v k="$kw_k" 'BEGIN {
     if (k + 0 == 0) { print "none kept for landing: fewer than two machines online."; exit }
@@ -236,9 +246,11 @@ green_waiting() {
     END { print c + 0 }'
 }
 
-# kept_say KEPT: the Queue's line about the machines kept for landing.
+# kept_say KEPT [LENT]: the Queue's line about the machines kept for landing, and how many are lent to
+# waiting checks while nothing lands (#3642).
 kept_say() {
-  case "$1" in 0|"") return 0 ;; 1) echo "1 machine kept for landing" ;; *) echo "$1 machines kept for landing" ;; esac
+  case "$1" in 0|"") return 0 ;; 1) ks_say="1 machine kept for landing" ;; *) ks_say="$1 machines kept for landing" ;; esac
+  case "${2:-0}" in 0|"") echo "$ks_say" ;; *) echo "$ks_say, $2 lent to waiting checks while nothing lands" ;; esac
 }
 
 # runner_label_plan RUNNERS [KEEP]: the label changes that leave exactly

@@ -35,6 +35,10 @@ plan_applied() {
 # --- Kept machines follow the need (#2906; decided at each keep tick in
 # queue/runs.sh: every drain round, and every ten minutes when no drain is owed) ---
 
+# How long a kept machine is free before it lends itself to a waiting check (#3642): three minutes, short enough
+# that a fix's checks never wait beside a machine with nothing to land.
+KEEP_IDLE_SECS=180
+
 # kept_idle_update RUNNERS PREV NOW: the kept machines that are free, one
 # "id<TAB>name<TAB>since" a line. RUNNERS is "id<TAB>name<TAB>status<TAB>labels<TAB>busy";
 # a kept machine is an online one without the pr label. PREV is this output
@@ -47,28 +51,29 @@ kept_idle_update() {
 }
 
 # kept_idle_marked RUNNERS IDLE NOW [SECONDS]: RUNNERS with a sixth field
-# "release" on each kept machine that has been free SECONDS (default ten
-# minutes) or more, per IDLE (kept_idle_update's lines); the plan gives those
+# "release" on each kept machine that has been free SECONDS (default
+# KEEP_IDLE_SECS) or more, per IDLE (kept_idle_update's lines); the plan gives those
 # places up first. Other lines keep their five fields and an empty sixth.
 kept_idle_marked() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v idle="$2" -v now="$3" -v secs="${4:-600}" '
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v idle="$2" -v now="$3" -v secs="${4:-$KEEP_IDLE_SECS}" '
     BEGIN { n = split(idle, rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], f, "\t"); if (f[1] != "" && now - f[3] >= secs) over[f[1]] = 1 } }
     NF >= 3 && $1 != "" { printf "%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, $5, ($1 in over) ? "release" : "" }'
 }
 
 # kept_idle_over IDLE NOW [SECONDS]: how many kept machines have been free
-# SECONDS (default ten minutes) or more.
+# SECONDS (default KEEP_IDLE_SECS) or more.
 kept_idle_over() {
-  printf '%s\n' "$1" | awk -F'\t' -v now="$2" -v secs="${3:-600}" 'NF >= 3 && $1 != "" && now - $3 >= secs { c++ } END { print c + 0 }'
+  printf '%s\n' "$1" | awk -F'\t' -v now="$2" -v secs="${3:-$KEEP_IDLE_SECS}" 'NF >= 3 && $1 != "" && now - $3 >= secs { c++ } END { print c + 0 }'
 }
 
-# keep_after_idle WANT RELEASED WAITING LANDING: how many to keep once the
-# machines free for ten minutes go back to the pull requests whose jobs
+# keep_after_idle WANT RELEASED WAITING LANDING [LANDING_RUNS]: how many to keep once the
+# machines free for a few minutes go back to the pull requests whose jobs
 # wait (WAITING queued runs of CI). Only while no batch is in its checks
-# (LANDING 0) and something waits; never fewer than one while any is kept.
+# (LANDING 0) and no main check or deploy is waiting or running (LANDING_RUNS 0,
+# default none) and something waits; never fewer than one while any is kept (#3642).
 keep_after_idle() {
-  awk -v w="${1:-0}" -v r="${2:-0}" -v q="${3:-0}" -v l="${4:-0}" 'BEGIN { k = w
-    if (l + 0 == 0 && q + 0 > 0 && r + 0 > 0) { k = w - r; if (k < 1) k = (w >= 1) ? 1 : 0 }
+  awk -v w="${1:-0}" -v r="${2:-0}" -v q="${3:-0}" -v l="${4:-0}" -v m="${5:-0}" 'BEGIN { k = w
+    if (l + 0 == 0 && m + 0 == 0 && q + 0 > 0 && r + 0 > 0) { k = w - r; if (k < 1) k = (w >= 1) ? 1 : 0 }
     print k }'
 }
 
@@ -86,11 +91,22 @@ kept_machines_tsv() {
 keep_idle_apply() {
   ka_now=$(date +%s); ka_dir=${SIPNSHIP_QUEUE_STATE:-${HOME:-.}/.sipnship/queue}; mkdir -p "$ka_dir" 2>/dev/null || true
   ka_idle=$(kept_idle_update "$rk_list" "$(cat "$ka_dir/kept-idle" 2>/dev/null)" "$ka_now")
-  ka_over=$(kept_idle_over "$ka_idle" "$ka_now"); ka_queued=0
+  ka_over=$(kept_idle_over "$ka_idle" "$ka_now"); ka_queued=0; ka_main=0; rk_lent=0
   [ "$ka_over" -eq 0 ] || ka_queued=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?status=queued&per_page=1" --jq .total_count 2>/dev/null | tr -d '\r') || ka_queued=0
-  ka_after=$(keep_after_idle "$rk_want" "$ka_over" "${ka_queued:-0}" "$rk_landing")
+  # Landing work waiting or running (main's own check, a deploy) keeps the machines: a lent one must not start
+  # a long job that then makes it wait (#3642). Read only when a machine could be lent.
+  if [ "$ka_over" -gt 0 ] && [ "${ka_queued:-0}" -gt 0 ] && [ "$rk_landing" -eq 0 ]; then
+    for ka_url in "ci.yml/runs?branch=main" "deploy.yml/runs?"; do
+      for ka_st in in_progress queued; do
+        ka_n=$(gh_write api "repos/{owner}/{repo}/actions/workflows/${ka_url}&status=$ka_st&per_page=1" --jq .total_count 2>/dev/null | tr -dc '0-9') || ka_n=0
+        ka_main=$((ka_main + ${ka_n:-0}))
+      done
+    done
+  fi
+  ka_after=$(keep_after_idle "$rk_want" "$ka_over" "${ka_queued:-0}" "$rk_landing" "$ka_main")
   if [ "$ka_after" != "$rk_want" ]; then
-    rk_why="$ka_after of $rk_online machines kept for landing: $ka_over free for ten minutes went back to the changes whose checks wait."
+    rk_lent=$((rk_want - ka_after))
+    rk_why="$ka_after of $rk_online machines kept for landing, $rk_lent lent: nothing is landing, so $([ "$rk_lent" -eq 1 ] && echo "a machine free" || echo "machines free") for $((KEEP_IDLE_SECS / 60)) minutes took the changes whose checks wait, and come back when landing needs them."
     rk_want=$ka_after; rk_list=$(kept_idle_marked "$rk_list" "$ka_idle" "$ka_now")
   fi
   printf '%s\n' "$ka_idle" | sed '/^$/d' > "$ka_dir/kept-idle" 2>/dev/null || true

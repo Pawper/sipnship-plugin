@@ -93,13 +93,16 @@ runner_labels_keep() {
     rk_pulls=$(gh_write api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .head.ref] | @tsv' 2>/dev/null | tr -d '\r') || rk_pulls=""
     rk_runs=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" --jq '.workflow_runs[].head_sha' 2>/dev/null | tr -d '\r') || rk_runs=""
     rk_green=$(green_waiting "$rk_pulls" "$rk_runs"); rk_landing=$(landing_now "$rk_pulls")
-    rk_want=$(keep_count "$rk_online" "$rk_green" "$rk_landing"); rk_why=$(keep_why "$rk_online" "$rk_green" "$rk_landing")
+    # The ten-minute keep tick (keep.sh) runs only when no drain is owed, so changes waiting green are then a line
+    # that is not moving, and are no reason to keep more machines (#3642).
+    rk_stuck=${KEEP_LINE_STUCK:-}; rk_gcount=$rk_green; [ "$rk_stuck" != yes ] || rk_gcount=0
+    rk_want=$(keep_count "$rk_online" "$rk_gcount" "$rk_landing"); rk_why=$(keep_why "$rk_online" "$rk_green" "$rk_landing" "$rk_stuck")
     keep_idle_apply # a kept machine free ten minutes while checks wait goes back to them (#2906)
     # Called again at each round of a drain, so the labels follow the line (#2856): the reason is said only when it changed.
     [ "$rk_why" = "${rk_last_why:-}" ] || say "runners: $rk_why"
     rk_last_why=$rk_why
     rk_plan=$(runner_label_plan "$rk_list" "$rk_want")
-    kept_say "$rk_want" > "$flaky_dir/runner-kept" 2>/dev/null || true
+    kept_say "$rk_want" "${rk_lent:-0}" > "$flaky_dir/runner-kept" 2>/dev/null || true
     while IFS="$tab" read -r rk_do rk_id rk_name; do
       [ -n "$rk_do" ] || continue
       if [ "$rk_do" = add ]; then gh_write api -X POST "repos/{owner}/{repo}/actions/runners/$rk_id/labels" -f "labels[]=$KEEP_LABEL" >/dev/null 2>&1 || rk_ok=no

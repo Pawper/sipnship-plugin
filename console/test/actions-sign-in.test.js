@@ -24,7 +24,7 @@ function fake() {
       res.writeHead(204); res.end();
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
 }
 
 const runEnv = (url) => ({
@@ -131,7 +131,7 @@ test('#2624: a report SipNShip refuses puts SipNShip\'s own reason in the run\'s
       res.writeHead(401, { 'content-type': 'application/json' }); res.end(JSON.stringify({ code: 'not_connected', why: 'other_repository', say }));
     });
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => server.unref().listen(0, '127.0.0.1', r));
   try {
     const url = `http://127.0.0.1:${server.address().port}`;
     const env = { ...runEnv(url), GITHUB_STEP_SUMMARY: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sns-sum-')), 'summary.md') };

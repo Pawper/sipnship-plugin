@@ -28,7 +28,7 @@ function fake() {
     let body = '';
     req.on('data', (d) => (body += d)).on('end', () => { seen.push(JSON.parse(body || '{}')); res.writeHead(204); res.end(); });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
 }
 
 /** A project with its remote, a user folder holding its runtime logs, and a machine connected to it. */

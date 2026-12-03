@@ -282,7 +282,7 @@ function service(lines) {
       res.writeHead(204); res.end();
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
 }
 
 test('one poll checks each request again, runs what passes one at a time, reports each step, and logs one line each', async () => {
@@ -352,7 +352,7 @@ test('ask makes a proposal in the person\'s name and never offers permissions', 
     let body = '';
     req.on('data', (d) => (body += d)).on('end', () => { seen.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); res.writeHead(201, { 'content-type': 'application/json' }); res.end(JSON.stringify({ say: "sam asked to add a runner to maya-desktop." })); });
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => server.unref().listen(0, '127.0.0.1', r));
   const env = { SIPNSHIP_HOME: home(), SIPNSHIP_URL: `http://127.0.0.1:${server.address().port}` };
   tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
   const run = () => 'gho_person\n';

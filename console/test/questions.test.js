@@ -24,7 +24,7 @@ function fake(replies) {
       res.end(r.body || '');
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
 }
 function envWith(url) {
   const env = { SIPNSHIP_HOME: fs.mkdtempSync(path.join(scratch(), 'sns-questions-')), SIPNSHIP_URL: url };
