@@ -101,7 +101,7 @@ area_units() {
       for (i = 1; i <= n; i++) {
         held[i] = ""; if (listed_all(num[i])) continue  # its own Touches line is the literal truth; areas alone never hold it (#2452)
         if (split(ar[i], broad, ",") > bmax) {  # no files named, only guessed: a guess spanning many areas clashes with all, so it is held alone (#2766)
-          held[i] = "Its files are not known: it names none, and the guess spans " split(ar[i], broad, ",") " areas. The agent'"'"'s turn: name its files on its first line (Touches: PATH PATH) to place it"; continue }
+          held[i] = "Its files are not known: " (fl[i] !~ /^([^,]*\/,)*[^,]*\/$/ ? "it names none" : "the folders it names are too wide to place (" fl[i] ")") ", and the guess spans " split(ar[i], broad, ",") " areas. The agent'"'"'s turn: name its files on its first line (Touches: PATH PATH) to place it"; continue }
         for (k = 1; k <= r; k++) if (!inrun(num[i], ri[k]) && (am = meet(ar[i], ra[k])) != "") {
           first = ri[k]; sub(/[ ,].*/, "", first)
           wo = ri[k]; gsub(/[ ,]+/, " ", wo)  # the issues of the running unit, so a reader can tell when the wait ended

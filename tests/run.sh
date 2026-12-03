@@ -9108,6 +9108,8 @@ eq "three issues a partial landing returned to Ready, one area, come out as one 
 dab_list=$(printf 'watering src/water/\nbeds src/beds/\nsun src/sun/\n')
 dab_out=$(PLAN_BROAD_AREAS=2 area_units "$dab_list" "$(printf 'unit\t410\tTidy the app\t\tsrc/\nunit\t411\tWater the beds\t\tsrc/water/t.ts\n')" '' '')
 eq "a unit that names no files and guesses every area is held alone, with its reason" "yes" "$(printf '%s\n' "$dab_out" | grep -q "^hold${da_t}410${da_t}Tidy the app${da_t}Its files are not known" && echo yes)"
+eq "a hold says the folders it names are too wide, and which (#3464)" "yes" "$(printf '%s\n' "$dab_out" | grep -q "^hold${da_t}410${da_t}Tidy the app${da_t}Its files are not known: the folders it names are too wide to place (src/)" && echo yes)"
+eq "a hold with no files at all says it names none (#3464)" "yes" "$(PLAN_BROAD_AREAS=2 area_units "$dab_list" "$(printf 'unit\t412\tTidy the roof\t\tsrc/water/t.ts,src/beds/t.ts,src/sun/t.ts\n')" '' '' | grep -q "^hold${da_t}412${da_t}Tidy the roof${da_t}Its files are not known: it names none" && echo yes)"
 eq "the rest of the round still publishes as a unit" "unit${da_t}411" "$(printf '%s\n' "$dab_out" | grep '^unit' | cut -f1,2)"
 eq "units in different areas stay apart" "2" "$(area_units "$da_list" "$(printf 'unit\t402\tWater\t\tsrc/water/t.ts\nunit\t403\tTint\t\tsrc/beds/t.ts\n')" '' "$da_titles" | grep -c '^unit')"
 eq "with no areas list the lines pass unchanged" "unit${da_t}402${da_t}Water${da_t}${da_t}x" "$(area_units '' "$(printf 'unit\t402\tWater\t\tx\n')" "$(printf '301\twatering\n')" '')"
