@@ -561,6 +561,7 @@ scripts/ci/merge-queue.sh 7dc08cfcb0d0d44a58eae15e8d791501c8de7720
 scripts/ci/merge-queue.sh 7ea08f3c959b57136b3d98adc5a8de295f89ef8c
 scripts/ci/merge-queue.sh 7f90bd8c4b729c976bbc21a1dfd65e5b03c8c25e
 scripts/ci/merge-queue.sh 80b142ca5c4a0ac649ee5f7a8f74ee2db2270c6c
+scripts/ci/merge-queue.sh 8174a28a54915d7699a401f5236c9080a5c87df2
 scripts/ci/merge-queue.sh 8702004896e5e7c9ffd9a0db6581fa1508517acc
 scripts/ci/merge-queue.sh 8886d220e984386bae1bf7a5421ee5d24f8e6fdf
 scripts/ci/merge-queue.sh 8a99adbe260862cdd46b46a360a13acffeb750e5
@@ -906,6 +907,7 @@ scripts/ci/queue/rules-drain.sh fbee41f7caa7175ef353f4fc0f9da0642e5a884f
 scripts/ci/queue/rules-due.sh 0e07a0aec3bfe9a790ebbe7c85e656338b582bb8
 scripts/ci/queue/rules-due.sh 652cacf0b3d6dd87e8d71087b90521c57689e167
 scripts/ci/queue/rules-due.sh a188ec7454d340440d9fbec0890b5e65a18edfcc
+scripts/ci/queue/rules-generated.sh 468e6ecade2fa9932b44bf756cb2753981e8805e
 scripts/ci/queue/rules-generated.sh da286eeccc648692fa578b8796d91b6e3bd78b90
 scripts/ci/queue/rules-keep.sh 4a127fb04db47b9afd13d75b746720be95943363
 scripts/ci/queue/rules-keep.sh 4da809a34d54228eb44e834aec246b0c4063aad0
