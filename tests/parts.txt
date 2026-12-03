@@ -86,6 +86,7 @@ shell-2 set -e never swallows a return code
 shell-2 what an agent did after a refusal
 shell-3 one design source for every platform
 shell-3 a screen and its mock change together
+shell-3 the mock check in node says what the shell says
 shell-3 copy from the mocks
 shell-3 token names a stylesheet defines for itself
 shell-3 a screen beside its mock

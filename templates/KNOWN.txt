@@ -613,9 +613,12 @@ scripts/ci/merge-queue.sh fa6a88f4200c68272748b1d894eccc7e0e362100
 scripts/ci/merge-queue.sh fc77f365c97e892e918f3868be0e0be03f6d8730
 scripts/ci/merge-queue.sh febd00633d1436eed305e047a2f17f771c1bd418
 scripts/ci/merge-queue.sh ff8bc31c8f9ed9b3d78f0db62941d377db87247a
+scripts/ci/mock-check-shell.sh bf5023bb9b5d98c1be3cca430091727e068a17b0
+scripts/ci/mock-check.mjs 3cda8138df945776023b7f802390ad2e2ed38528
 scripts/ci/mock-check.sh 50e37e2b1c6a541db356a007862b29290b83a8af
 scripts/ci/mock-check.sh 589de0922c88f2462088ad13b92a0651294cb61d
 scripts/ci/mock-check.sh 7302182cf90eba8d1dad60b72e157fd2ec07432b
+scripts/ci/mock-check.sh 907ae111eb6570f8d71a8b7ce50c0b2af3f48948
 scripts/ci/mock-check.sh bfc294934f4c0626852742e68d4d71330d10142f
 scripts/ci/mock-lib.sh b9b438c7b6e08608d419486796a2e9aef049cbd5
 scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790

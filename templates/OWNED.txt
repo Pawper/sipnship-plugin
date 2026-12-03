@@ -213,6 +213,8 @@ scripts/design/copy-extract.mjs
 scripts/design/screens.sh
 scripts/ci/design-check.sh
 scripts/ci/mock-check.sh
+scripts/ci/mock-check.mjs
+scripts/ci/mock-check-shell.sh
 scripts/ci/mock-lib.sh
 # The design source and its config are the project's: added once, never replaced.
 default design/tokens.json
