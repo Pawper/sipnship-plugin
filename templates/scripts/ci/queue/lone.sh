@@ -93,8 +93,10 @@ round_land_now() {
 # landing that printed nothing used to leave only "said nothing of it"; the
 # status and step say where it ended and with what (#3153).
 land_child() {
-  rm -f "$flaky_dir/child.step" 2>/dev/null || true
-  { lc_rc=0; lc_out=$(sh "$0" "$@" 2>&1) || lc_rc=$?; [ -z "$lc_out" ] || printf '%s\n' "$lc_out"
+  rm -f "$flaky_dir/child.step" "$flaky_dir/child.rc" 2>/dev/null || true
+  # Each line also reaches the run's log (stderr) as it is said, with its clock time, so a run cut off shows where its time went (#3694); the whole text still comes back below, unmarked.
+  { lc_out=$({ sh "$0" "$@" 2>&1; echo $? > "$flaky_dir/child.rc"; } | while IFS= read -r lc_l || [ -n "$lc_l" ]; do printf '%s\n' "$lc_l"; printf 'live %s %s\n' "$(date +%T)" "$lc_l" >&2; done) || true
+    lc_rc=$(cat "$flaky_dir/child.rc" 2>/dev/null); lc_rc=${lc_rc:-1}; [ -z "$lc_out" ] || printf '%s\n' "$lc_out"
     lc_step=$(cat "$flaky_dir/child.step" 2>/dev/null | tr -d '\r\n')
     printf '%s\t%s\n' "$lc_rc" "$lc_step" >> "$flaky_dir/child.status" 2>/dev/null || true
     # A landing never ends without a line: one that printed nothing says so for each change it held (#3209).

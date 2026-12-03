@@ -3533,6 +3533,24 @@ printf '%s\n' 'echo "hello from the landing"' 'echo "landing #7: merging it" > "
 lc_out=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir; log_file=$DIR/log; land_child --serial 7' "$lc_dir/child.sh")
 eq "land_child returns what the child printed" "hello from the landing" "$lc_out"
 eq "land_child keeps the child's exit status and its last step" "$(printf '3\tlanding #7: merging it')" "$(cat "$lc_dir/child.status")"
+# #3694: a landing's lines reach the run's log (stderr) as they are said, each with a clock time, and still come back whole.
+lc_dir3=.scratch/land-live.$$; mkdir -p "$lc_dir3"
+printf '%s\n' 'echo "first line"' 'n=0; while [ ! -f "$DIR/go" ] && [ "$n" -lt 100 ]; do n=$((n+1)); sleep 0.1; done' 'echo "last line"' > "$lc_dir3/slow.sh"
+printf '%s\n' 'echo "early line"' 'echo "landing #7: assembling" > "$flaky_dir/child.step"' 'kill -9 $$' > "$lc_dir3/cut.sh"
+lc_run() { LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir3" sh -c '. "$LIB"; flaky_dir=$DIR; export flaky_dir DIR; log_file=$DIR/log; land_child --serial 7' "$1" > "$2" 2> "$3"; }
+lc_run "$lc_dir3/slow.sh" "$lc_dir3/slow.out" "$lc_dir3/slow.err" & lc_pid=$!
+lc_n=0; while ! grep -q 'first line' "$lc_dir3/slow.err" 2>/dev/null && [ "$lc_n" -lt 100 ]; do lc_n=$((lc_n+1)); sleep 0.1; done
+lc_early=$(grep -c 'last line' "$lc_dir3/slow.err")
+: > "$lc_dir3/go"; wait "$lc_pid"
+eq "a landing's first line is in the log before its last is printed" "0" "$lc_early"
+eq "each live line is marked and carries a clock time" "2" "$(grep -cE '^live [0-9]{2}:[0-9]{2}:[0-9]{2} (first|last) line$' "$lc_dir3/slow.err")"
+eq "the returned text is the child's lines, unmarked" "first line
+last line" "$(cat "$lc_dir3/slow.out")"
+: > "$lc_dir3/child.status"
+lc_run "$lc_dir3/cut.sh" "$lc_dir3/cut.out" "$lc_dir3/cut.err"
+eq "a landing killed part way leaves its earlier lines in the log" "1" "$(grep -c 'early line' "$lc_dir3/cut.err")"
+eq "its exit status and last step are kept as before" "$(printf '137\tlanding #7: assembling')" "$(tail -n 1 "$lc_dir3/child.status")"
+rm -rf "$lc_dir3"
 # A landing that ends under set -e says so, and leaves its last step.
 lc_end=$(LIB="$root/templates/scripts/ci/queue/lone.sh" DIR="$lc_dir" sh -c 'set -e; . "$LIB"; flaky_dir=$DIR; queue_step="landing #7: merging it"; trap queue_child_exit EXIT; false' 2>&1)
 eq "a landing that stops says its exit status and the step it was at" "merge-queue.sh stopped (exit 1) during: landing #7: merging it" "$lc_end"
