@@ -96,7 +96,7 @@ runner_labels_keep() {
     # The ten-minute keep tick (keep.sh) runs only when no drain is owed, so changes waiting green are then a line
     # that is not moving, and are no reason to keep more machines (#3642).
     rk_stuck=${KEEP_LINE_STUCK:-}; rk_gcount=$rk_green; [ "$rk_stuck" != yes ] || rk_gcount=0
-    rk_want=$(keep_count "$rk_online" "$rk_gcount" "$rk_landing"); rk_why=$(keep_why "$rk_online" "$rk_green" "$rk_landing" "$rk_stuck")
+    rk_want=$(keep_count "$rk_online" "$rk_gcount" "$rk_landing"); rk_why=$(if [ "$rk_stuck" = yes ]; then keep_why_stuck "$rk_online" "$rk_green" "$rk_landing"; else keep_why "$rk_online" "$rk_green" "$rk_landing"; fi)
     keep_idle_apply # a kept machine free ten minutes while checks wait goes back to them (#2906)
     # Called again at each round of a drain, so the labels follow the line (#2856): the reason is said only when it changed.
     [ "$rk_why" = "${rk_last_why:-}" ] || say "runners: $rk_why"

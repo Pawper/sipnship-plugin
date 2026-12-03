@@ -112,17 +112,13 @@ function freeLock(lock) {
 }
 
 /**
- * The repository's own runner wake (specs/025-drive-wake) has a run really working or waiting to work: that run
- * takes the press. Returns the run's id, or 0 for none, so the answer can say which run it is (#3646). A run
- * started by a comment that is not a start request ends skipped, so a waiting one of those is not a wake that will
- * work and is not counted; a run already going always is.
+ * The repository's own runner wake (specs/025-drive-wake) has a run going, or waiting to work: it takes the press.
+ * Returns that run's id, or 0, so the answer can name it. A waiting run a comment started may end skipped, so it
+ * is not counted; a run already going always is (#3646).
  */
 async function runnerWakeBusy(root, run = exec) {
   if (!fs.existsSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'))) return 0;
-  const reads = [
-    ['in_progress', '[.workflow_runs[]] | (.[0].id // 0)'],
-    ['queued', '[.workflow_runs[] | select(.event != "issue_comment")] | (.[0].id // 0)'],
-  ];
+  const reads = [['in_progress', '[.workflow_runs[]] | (.[0].id // 0)'], ['queued', '[.workflow_runs[] | select(.event != "issue_comment")] | (.[0].id // 0)']];
   for (const [status, jq] of reads) {
     const r = await run('gh', ['api', `repos/{owner}/{repo}/actions/workflows/drive-wake.yml/runs?status=${status}&per_page=20`, '--jq', jq], { cwd: root, timeoutMs: 20000 });
     const id = r.status === 0 ? Number(String(r.stdout).trim()) : 0;

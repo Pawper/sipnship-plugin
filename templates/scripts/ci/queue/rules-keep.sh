@@ -162,3 +162,21 @@ runner_labels_json_add() {
   [ -n "$2" ] || { printf '%s' "$1"; return 0; }
   printf '%s' "$1" | sed "s/^{/{\"runnerLabels\":{\"managed\":false,\"note\":$(json_str "$2" | sed 's/[&|\\]/\\&/g')},/"
 }
+
+# kept_say KEPT [LENT]: the Queue's line about the machines kept for landing, and how many are lent to
+# waiting checks while nothing lands (#3642).
+kept_say() {
+  case "$1" in 0|"") return 0 ;; 1) ks_say="1 machine kept for landing" ;; *) ks_say="$1 machines kept for landing" ;; esac
+  case "${2:-0}" in 0|"") echo "$ks_say" ;; *) echo "$ks_say, $2 lent to waiting checks while nothing lands" ;; esac
+}
+
+# keep_why_stuck ONLINE GREEN LANDING: keep_why's line for the keep tick, which runs only when no drain is owed:
+# the changes waiting green are a line that is not moving, so they are no reason to keep more (#3642).
+keep_why_stuck() {
+  kw_k=$(keep_count "$1" 0 "$3")
+  awk -v on="${1:-0}" -v g="${2:-0}" -v l="${3:-0}" -v k="$kw_k" 'BEGIN {
+    if (k + 0 == 0) { print "none kept for landing: fewer than two machines online."; exit }
+    w = "nothing is landing"; if (l + 0 > 0) w = "a batch is in its checks"
+    if (g + 0 > 0 && l + 0 == 0) w = w ", and the " g " " (g + 0 == 1 ? "change" : "changes") " waiting green " (g + 0 == 1 ? "is" : "are") " not moving, so no more are kept for them"
+    print k " of " on " machines kept for landing: " w "." }'
+}
