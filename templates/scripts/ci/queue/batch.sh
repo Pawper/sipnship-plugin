@@ -346,7 +346,7 @@ if [ "$batch_ok" != yes ]; then
 fi
 wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried"; exit 0; }
 merged_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$batch_pr/merge" -f merge_method=merge --jq .sha 2>"$gh_err") || { rate_stop; echo "GitHub refused the batch merge: $(head -n 1 "$gh_err" 2>/dev/null). Nothing merged; run the batch again."; exit 1; }
-echo "batch PR #$batch_pr merged into $base with a merge commit"; ci_dispatch "$base"
+echo "batch PR #$batch_pr merged into $base with a merge commit"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$merged_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi
 batch_moment landed
 # GitHub can show a carried pull request as "closed, not merged", which
 # reads as abandoned. Say on each where it went.

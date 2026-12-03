@@ -251,7 +251,7 @@ ci_dispatch() {
 main_wait_state() {
   [ -n "${1:-}" ] || { echo ""; return 0; }
   mw_r=$(pr_rollup "$1")
-  case "$mw_r" in green|red) echo "$mw_r"; return 0 ;; esac
+  case "$mw_r" in green|red) echo "$mw_r"; return 0 ;; esac; if command -v batch_proves >/dev/null 2>&1 && batch_proves "$1"; then echo green; return 0; fi # the batch's own run proved this code (#3695, queue/old-batch.sh)
   mw_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$1&per_page=10" --jq '.workflow_runs[] | [(.id | tostring), .status, (.conclusion // ""), (.run_number | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
   mw_run=$(printf '%s\n' "$mw_rows" | awk -F'\t' '$2 != "" && $2 != "completed" { print ($4 != "" ? $4 : $1); exit }')
   if [ -n "$mw_run" ]; then [ -z "${flaky_dir:-}" ] || printf '%s\n' "$mw_run" > "$flaky_dir/mainwait-run" 2>/dev/null || true; echo pending; return 0; fi

@@ -3666,6 +3666,19 @@ esac
 GH
 chmod +x "$ap_dir/bin/gh"
 eq "a finished check on main's own head reads straight through" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state abc123 )"
+# A batch's full run stands as main's check when the merge leaves main with the very tree it tested (#3695).
+bp_repo=$(mktemp -d); bp_g() { git -C "$bp_repo" -c core.autocrlf=false -c user.name=maya -c user.email=maya@example.com "$@"; }
+bp_g init -q -b main; echo beds > "$bp_repo/beds.txt"; bp_g add -A; bp_g commit -q -m "the beds"
+bp_g checkout -q -b batch-1; echo frost > "$bp_repo/frost.txt"; bp_g add -A; bp_g commit -q -m "frost alerts"; bp_batch=$(bp_g rev-parse HEAD)
+bp_g checkout -q main; bp_g merge -q --no-ff -m "the batch" batch-1; bp_merge=$(bp_g rev-parse HEAD)
+bp_g checkout -q -b batch-2 "$bp_batch"; echo pump > "$bp_repo/pump.txt"; bp_g add -A; bp_g commit -q -m "the pump"; bp_late=$(bp_g rev-parse HEAD)
+bp_g checkout -q main; echo seeds > "$bp_repo/seeds.txt"; bp_g add -A; bp_g commit -q -m "seeds, landed meanwhile"; bp_g merge -q --no-ff -m "a batch onto a main that moved" batch-2; bp_moved=$(bp_g rev-parse HEAD)
+eq "main merged from a batch whose run passed, with the very same tree, is proven and is not checked again" "yes" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; batch_proves "$bp_merge" && echo yes || echo no )"
+eq "a batch merged onto a main that had moved is not the code its run tested, and is checked" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo green; }; batch_proves "$bp_moved" && echo yes || echo no )"
+eq "a plain commit on main, as a serial landing leaves, is never proven by a batch" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo green; }; batch_proves "$bp_batch" && echo yes || echo no )"
+eq "a batch whose own run did not pass proves nothing" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo red; }; batch_proves "$bp_merge" && echo yes || echo no )"
+eq "main's own head reads green from the batch's run, and no second check is started for it" "green|" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; started=""; ci_dispatch() { started=yes; }; say() { :; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; printf '%s|' "$(main_wait_state "$bp_merge")"; printf '%s' "$started" )"
+eq "the batch asks before it starts main's check after its merge" "1" "$(grep -c 'if batch_proves "$merged_sha"; then say' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "a check already running on main's own head is pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state def456 )"
 : > "$ap_dir/gh.log"
 eq "nothing has checked main's own head yet: it reads as pending once started" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state ghi789 )"
