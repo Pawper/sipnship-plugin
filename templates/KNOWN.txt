@@ -877,6 +877,7 @@ scripts/ci/queue/rules-keep.sh 8ce81d9c70e96d06c42061477981cfbd779298c0
 scripts/ci/queue/rules-keep.sh 96a772aca9ba128761a9332c997c56e7636525a4
 scripts/ci/queue/rules-keep.sh adcbb419802909ebdf4453458ed5da99f5abd301
 scripts/ci/queue/rules-keep.sh cdf24061e34db0ab8aa4cb2b7a0d2c80fcb090a1
+scripts/ci/queue/rules-keep.sh d2c1284f44a08e1a30945ccaa92835a02e16949b
 scripts/ci/queue/rules-place.sh 51e6e76972b9dd244b1c1f41847fcde94bcc3d41
 scripts/ci/queue/rules-place.sh 9ca5d7b0e413bee04911ccc8aaba63f67a70876a
 scripts/ci/queue/rules-place.sh cd9d8c218dc74b0ba4f1de893dbd81e0b5dabf5d
