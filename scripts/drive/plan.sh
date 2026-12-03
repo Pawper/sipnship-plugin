@@ -191,7 +191,7 @@ areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(cat .claude/areas.txt)
 past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/dev/null || gitb log -n 300 --name-only --format='@@ %s' 2>/dev/null)")
 asked=$(asked_cancelled "$drive_comments" "$(asked_issues "$drive_comments")"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_issues "$pull_links" | tr "
-" " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); guesses=""; running=""; plan_listed=""; plan_cr=$(printf '\r'); left_reads=0; plan_left_until=$((SECONDS + ${PLAN_LEFT_SECONDS:-90})); answer_led=""; answer_led_notes=""
+" " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); guesses=""; running=""; plan_listed=""; plan_cr=$(printf '\r'); plan_soft=$(plan_soft_deadline); plan_cut=0; left_reads=0; plan_left_until=$((SECONDS + ${PLAN_LEFT_SECONDS:-90})); answer_led=""; answer_led_notes=""
 # A ready issue that says it comes after another open one is held, naming what it waits on, read afresh each run.
 reasons=$(hold_reasons "$facts" "$held_only")
 # An open pull request that already closes a Ready issue means no agent is started on it again, held or batched (stale-lib.sh).
@@ -215,6 +215,7 @@ while IFS="$us" read -r kind num title a b c d e; do
       case "
 $reasons" in *"
 hold	$num	"*) continue ;; esac
+      case " $asked " in *" $num "*) ;; *) [ "$(plan_time_short "$SECONDS" "$plan_soft")" != yes ] || { plan_cut=$((plan_cut + 1)); continue; } ;; esac  # past the soft deadline the rest of the ready issues wait for the next look (#3714)
       plan_ready_guess; case " $sent_back " in *" $num "*) ;; *) design_held_hold && continue ;; esac; held_draft_hold && continue; left_wait_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh); one whose note says the rest waits on another open owner-waiting issue is held on that issue (#3290)
       case " $asked " in *" $num "*) asked_notes="${asked_notes}asked: ${num} $(asked_line "$left_say")
 " ;; esac; answer_lead_apply "$num" "$asked"
@@ -281,6 +282,7 @@ model=$(setting "$settings" dispatchModel)
 if [ "$aside_after" -gt 0 ] 2>/dev/null; then aside_words="a pull request red $aside_after times is set aside"; else aside_words="a red pull request is never set aside"; fi
 round_model=$(setting "$settings" roundModel)
 [ -z "$asked_notes" ] || printf '%s' "$asked_notes"; [ -z "$answer_led_notes" ] || printf '%s' "$answer_led_notes"  # one line each: a kept request, or an answer, leading the round in plain words (asked-lib.sh, left-lib.sh, #2079)
+plan_cut_line "$plan_cut"
 sized_said=$(sized_words "$(printf '%s\n' "$units" | grep -c '^unit')" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}"); echo "sized: $sized_said"  # what bounded the round, for the Work band
 echo "rounds: at most $units_per_round units a round, one round at a time; each unit's agent on ${model:-the model the agent-model hook allows}; the round itself on ${round_model:-the app's default model}; $aside_words"
 held_wait_note "${held_since:-}" "$(date +%s)"

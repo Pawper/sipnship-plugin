@@ -9053,6 +9053,22 @@ eq "a plan that ended in time with no line at all gets the standing one" "not pu
 eq "an empty plan file with the bound reached says the bound, not that it proposed nothing (#3541)" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line '' 124 180)"
 eq "a plan stopped before it could publish says the bound, whatever stage line it reached" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line 'read the board: 60 issues, 30 pull requests
 stage: board read' 124 180)"
+eq "a plan's soft deadline is half of the bound its look gave it (#3714)" "75" "$(PLAN_SECONDS=150 plan_soft_deadline)"
+eq "a plan run with no bound has no soft deadline" "" "$(env -u PLAN_SECONDS -u PLAN_SOFT_SECONDS sh -c '. "$1"; plan_soft_deadline' x "$root/scripts/drive/plan-bound-lib.sh")"
+eq "PLAN_SOFT_SECONDS sets the soft deadline itself" "40" "$(PLAN_SECONDS=150 PLAN_SOFT_SECONDS=40 plan_soft_deadline)"
+eq "before the deadline the plan is not short of time" "no" "$(plan_time_short 74 75)"
+eq "at the deadline it is" "yes" "$(plan_time_short 75 75)"
+eq "with no deadline it never is" "no" "$(plan_time_short 9999 '')"
+eq "a plan that planned everything says nothing about what it left" "" "$(plan_cut_line 0)"
+eq "a plan that left issues says how many wait for the next look" "left for the next look: 5 ready issues were not planned this look because it ran short of time; the rest of the round is published as it stands." "$(plan_cut_line 5)"
+pk_f=$(mktemp); : > "$pk_f"
+plan_keep_last 'not published: the plan did not finish in 150 seconds' "$pk_f"
+eq "a plan stopped for time is never kept as the last finished plan (#3722)" "" "$(cat "$pk_f")"
+plan_keep_last "proposal for Thursday 2026-12-03, the owner's local day:
+1. dispatch 12" "$pk_f"
+eq "a plan that printed its proposal is kept" "1. dispatch 12" "$(tail -n 1 "$pk_f")"
+rm -f "$pk_f"
+eq "a look that falls back to the last plan says how old it is" "the plan ran out of time, so the last finished plan (7 minutes old) stands in for it and owed requests are still answered." "$(plan_last_line 430)"
 eq "a plan that published and only then ran long keeps the published line: the round did reach the tab" "published: the round is on the Work tab." "$(plan_published_line 'published: the round is on the Work tab.' 124 180)"
 # The chain the bound has to end, as ps gives it: PID, PPID, PGID. Only the
 # bound's own group counts, and the deepest generation is ended first, because

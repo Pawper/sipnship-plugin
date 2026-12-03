@@ -163,3 +163,41 @@ plan_bound_self() {
 plan_bound_stopped() {
   case "${1:-0}" in 124|137) echo yes ;; *) echo no ;; esac
 }
+
+# plan_soft_deadline
+# The second of the plan's own clock after which it stops starting new per-issue work and cuts what is
+# left to the next look (#3714): PLAN_SOFT_SECONDS when set, else half of the bound the look gave it
+# (PLAN_SECONDS), else none (empty), so a plan run by hand with no bound is never cut.
+plan_soft_deadline() {
+  case "${PLAN_SOFT_SECONDS:-}" in ''|*[!0-9]*) ;; *) echo "$PLAN_SOFT_SECONDS"; return 0 ;; esac
+  case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) return 0 ;; esac
+  echo $((PLAN_SECONDS / 2))
+}
+
+# plan_time_short NOW DEADLINE
+# yes when a deadline is set and NOW has reached it.
+plan_time_short() {
+  case "${2:-}" in ''|*[!0-9]*) echo no; return 0 ;; esac
+  [ "${1:-0}" -ge "$2" ] 2>/dev/null && echo yes || echo no
+}
+
+# plan_cut_line COUNT
+# The plain line saying what a plan that ran short left for the next look; nothing when COUNT is 0.
+plan_cut_line() {
+  case "${1:-0}" in ''|0|*[!0-9]*) return 0 ;; esac
+  printf 'left for the next look: %s ready issues were not planned this look because it ran short of time; the rest of the round is published as it stands.\n' "$1"
+}
+
+# plan_keep_last PLAN_TEXT KEEP_FILE
+# Keeps a finished plan's text as the last finished plan (#3722). Only a plan that printed its proposal
+# is kept; one stopped for time never is.
+plan_keep_last() {
+  case "$1" in *"proposal for "*) ;; *) return 0 ;; esac
+  printf '%s\n' "$1" > "$2" 2>/dev/null || true
+}
+
+# plan_last_line AGE_SECONDS
+# What a look says when the plan ran out of time and the last finished plan stands in for it.
+plan_last_line() {
+  printf 'the plan ran out of time, so the last finished plan (%s minutes old) stands in for it and owed requests are still answered.\n' "$(( ${1:-0} / 60 ))"
+}
