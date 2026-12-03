@@ -563,7 +563,9 @@ AP_DIR="$rr3_stub" PATH="$rr3_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO
 eq "the red-main issue is told the checkout step failed, not a test, when a test job's own jobs show nothing but its checkout failed" "yes" "$(grep -q 'the checkout step failed, not a test' "$rr3_stub/calls" && echo yes)"
 rm -rf "$rr3_stub"
 
-eq "this project's own pull request runs no test parts of its own: the own-run line names no class (#3480)" "no no" "$(own_run_decide 'service plugin-code core' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)") $(own_run_decide 'deps mcp cli' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)")"
+# #3589 named the classes again until a failed batch can drop its culprit (step d); this reads "yes yes"
+# while that line is in force, and goes back to "no no" once the pull request that lands step d empties it.
+eq "this project's own pull request runs its test parts of its own again, named on the own-run line (#3589)" "yes yes" "$(own_run_decide 'service plugin-code core' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)") $(own_run_decide 'deps mcp cli' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)")"
 eq "the words a green pull request on its rule checks is told" "Ready for the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
   classify    success
@@ -2094,6 +2096,7 @@ section 'runs_on_diff_changed (#2937: a change that moves which machines a build
 eq "an added runs-on line is a change" "yes" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '+    runs-on: [self-hosted, gpu]')"
 eq "a removed runs-on line is a change" "yes" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '-    runs-on: [self-hosted, windows]')"
 eq "an unrelated line in the same workflow is not" "no" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '+    timeout-minutes: 30')"
+eq "what a pull request changed is read from where it left main, so a runs-on line main moved is not counted against it (#3583)" "1 0" "$(grep -c 'diff "origin/\$base\.\.\.refs/queue/pr-\$1" -- \.github/workflows/' "$root/templates/scripts/ci/queue/choose.sh") $(grep -c 'diff "origin/\$base" "refs/queue/pr-\$1" -- \.github/workflows/' "$root/templates/scripts/ci/queue/choose.sh")"
 eq "no diff at all is not a change" "no" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '')"
 
 # #2868: a change that must land alone (it moves runs-on) was refused from a
@@ -2635,7 +2638,7 @@ eq "the step is read before the round merges, never while its batch runs" "yes" 
 eq "the batch still waits for its own full run" "11" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh")$(grep -c 'wait_for_run "\$batch_pr" "\$branch" || bw_code' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "a batch an earlier run left open is settled by the next drain" "1 1" "$(grep -c 'merged batch #\$bp, left green by an earlier run' "$mq_tpl") $(grep -c 'is still running CI; its members' "$mq_tpl")"
 eq "a batch in its full run ends the drain before anything else is merged or batched, so it is never superseded" "1 1 yes" "$(grep -c 'batch_in_run_ends "\$members" "\$round" && break' "$mq_tpl") $(grep -c '^batch_in_run_ends() {' "$root/templates/scripts/ci/queue/wait.sh") $(awk '/batch_in_run_ends "\$members"/{ g = NR } /listed=\$\(drop_members /{ d = NR } END { print (g && d && g < d) ? "yes" : "no" }' "$mq_tpl")"
-eq "a batch left green by an earlier run tidies its members' worktrees too" "1" "$(sed -n '/left green by an earlier run/,/elif .\$bstate. = failed/p' "$mq_tpl" | grep -c 'tidy_worktree')"
+eq "a batch left green by an earlier run tidies its members' worktrees too (the merge and the tidy are the shared old_batch_land, queue/old-batch.sh, #3576)" "1 1" "$(grep -c 'bsha=\$(old_batch_land "\$bp" "\$bm")' "$mq_tpl") $(grep -c 'tidy_worktree' "$root/templates/scripts/ci/queue/old-batch.sh")"
 eq "the drain loads its waits" "1" "$(grep -c '\. "\$here/queue/wait.sh"' "$mq_tpl")"
 eq "the hold is off by default, its own number, and bounds the hold, its words and its published limit" "1 1 1" "$(grep -c 'hold_minutes=\${QUEUE_HOLD_MINUTES:-0}' "$mq_tpl") $(grep -c '"$last_look" \$((hold_minutes \* 60)))' "$mq_tpl") $(grep -c 'hold_bound_said "$where" "$held_for" \$((hold_minutes \* 60)) .*drain_hold_note "$step" "$pick" "$held_for" \$((hold_minutes \* 60))$' "$mq_tpl")"
 eq "the drain workflow sets the hold from a variable, off by default" "1" "$(grep -c "QUEUE_HOLD_MINUTES: \${{ vars.QUEUE_HOLD_MINUTES || '0' }}" "$root/templates/.github/workflows/queue-drain.yml")"
@@ -3710,7 +3713,7 @@ printf 'refusing to allow an integration to create or update workflow without wo
 eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
 eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
 eq "a dispatched run always runs the gate (the proof the check counts rests on this)" "run" "$(sed -n '/workflow_dispatch/p' "$root/templates/scripts/ci/gate-lib.sh" | grep -q 'echo run' && echo run)"
-eq "the batch and serial merges start CI after a landing" "1 1 1 1" "$(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$branch"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/merge-queue.sh")"
+eq "the batch and serial merges start CI after a landing (old-batch.sh's own dispatch, queue/old-batch.sh, is shared by the drain's settling and batch.sh's landing an earlier green batch instead of closing it, #3576)" "1 1 1 1" "$(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$branch"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/old-batch.sh")"
 eq "the audit and Deploy sign in as the queue App and fall back to their old tokens" "1 1" "$(grep -c 'steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN' "$root/templates/.github/workflows/audit.yml") $(grep -c 'steps.app.outputs.token || secrets.ADMIN_TOKEN' "$root/templates/.github/workflows/deploy.yml")"
 mv "$ap_dir" "$ap_dir.done" 2>/dev/null || true
 
