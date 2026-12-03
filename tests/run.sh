@@ -611,7 +611,7 @@ eq "nothing late when every ready change is in" "" "$(gather_late "41 42" "41 42
 eq "the row says when the run started and how many are in it" "Full run started at 2:14 PM with 3 changes in it" "$(gather_row 3 '2:14 PM')"
 eq "one change reads as one" "Full run started at 2:14 PM with 1 change in it" "$(gather_row 1 '2:14 PM')"
 eq "green never asks this, and reads as done either way" "done" "$(batch_cancel_step green 0 2)"
-eq "the batch only retries a pure stoppage, never a real failure" "1" "$(grep -c 'batch_cancel_step "\$bc_roll" "\$batch_cancel_tries"' "$mq_all")"
+eq "the batch only retries a pure stoppage, never a real failure" "1" "$(grep -c 'batch_cancel_step "$1" "\$batch_cancel_tries"' "$root/templates/scripts/ci/queue/gather.sh")"
 eq "a stopped batch is not halved" "1" "$(grep -c 'not halved' "$mq_all")"
 # The round is the batch: the drain batches exactly the running round's pull requests.
 . "$root/templates/scripts/ci/queue/round.sh"
@@ -1030,7 +1030,7 @@ eq "after the wait, a joining member publishes again" "pp" "$(. "$root/templates
 eq "a batch takes the first eight of a long line, and the rest wait for the next one (#3638)" "1 2 3 4 5 6 7 8|9 10" "$(. "$root/templates/scripts/ci/queue/gather.sh"; printf '%s|%s' "$(batch_cap '1 2 3 4 5 6 7 8 9 10')" "$(batch_over '1 2 3 4 5 6 7 8 9 10' | paste -sd ' ' -)")"
 eq "a short line goes in whole, and the size is the project's to set" "1 2 3||1 2|3" "$(. "$root/templates/scripts/ci/queue/gather.sh"; printf '%s|%s|' "$(batch_cap '1 2 3')" "$(batch_over '1 2 3')"; QUEUE_BATCH_MAX=2; printf '%s|%s' "$(batch_cap '1 2 3')" "$(batch_over '1 2 3')")"
 eq "the halves of a red batch are never cut" "1 2 3 4 5 6 7 8 9|" "$(. "$root/templates/scripts/ci/queue/gather.sh"; QUEUE_HALVING=1; printf '%s|%s' "$(batch_cap '1 2 3 4 5 6 7 8 9')" "$(batch_over '1 2 3 4 5 6 7 8 9')")"
-eq "a full batch gathers no more, and the batch cuts its list before it counts it" "1 1" "$(grep -c 'b_merged:-0}" -lt "$(batch_max)" ] || return 0' "$root/templates/scripts/ci/queue/gather.sh") $(grep -c 'prs=$(batch_cap "$prs"); b_total=' "$root/templates/scripts/ci/queue/batch.sh")"
+eq "a full batch gathers no more, and the batch cuts its list before it counts it" "1 1" "$(grep -c 'b_merged:-0}" -lt "$(batch_max)" ] && ! batch_assembly_over || return 0' "$root/templates/scripts/ci/queue/gather.sh") $(grep -c 'prs=$(batch_cap "$prs"); b_total=' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "what needs a person is said with its error line" "Needs you: #14 failed CI twice: FAIL  the chime rings." "$(publish_say "" "" "" "" "$(printf '14\tfailed CI twice\tits checks stay red\tFAIL  the chime rings')" "" "" idle "" | sed -n 3p)"
 eq "no runner online is said" "No runner is online, so nothing can be tested; start one." "$(publish_say "" "" "" "" "" "$(printf '0\t0\t2\t15')" "" idle "" | sed -n 3p)"
 eq "paused says until when" "The scheduled queue is paused until 2026-10-22T20:00:00Z; a drain run by hand still runs." "$(publish_say "" "" "" "" "" "" "" paused 2026-10-22T20:00:00Z | sed -n 1p)"
@@ -2549,6 +2549,11 @@ eq "a pull request an attempt never mentions keeps its old reason; one it says l
 eq "a green change the attempt never named is said to go back, never left in silence" "  #2836 was green and picked, but the attempt said nothing of it; it is put back for the next round." "$(round_fates 2836 '')"
 eq "one that landed says so, and one that did not says why" "  #51 did not land: GitHub refused the merge
   #52 landed." "$(round_fates '51 52' "$(printf '#51 not merged: GitHub refused the merge\n#52 merged serially: alone\n')")"
+eq "a member merged into a batch branch is added to the batch, never said landed (#3599)" "  #61 was added to the batch; it lands when the batch does." "$(round_fates 61 "$(printf '#61 merged into the batch\n')")"
+eq "and once the batch itself merged, it is landed" "  #61 landed." "$(round_fates 61 "$(printf '#61 merged into the batch\n#61 merged via batch #70\n')")"
+eq "a drain out of working time says that, not a bare exit status" ", because the drain ran out of working time before it finished" "$(QUEUE_DRAIN_DEADLINE=1; child_end_words 61 "$(printf '1\tstarting\n')")"
+eq "a batch with nothing built is never over its assembly time, a long assembly stops taking more (#3599)" "no yes yes no" "$(. "$root/templates/scripts/ci/queue/gather.sh"; b_merged=0; b_asm_start=1; a=$(batch_assembly_over && echo yes || echo no); b_merged=3; b=$(batch_assembly_over && echo yes || echo no); b_asm_start=$(date +%s); QUEUE_DRAIN_DEADLINE=$(( $(date +%s) + 60 )); c=$(batch_assembly_over && echo yes || echo no); QUEUE_DRAIN_DEADLINE=$(( $(date +%s) + 3000 )); d=$(batch_assembly_over && echo yes || echo no); echo "$a $b $c $d")"
+eq "a red part that judged nothing is started again once, a real failure is not (#3635)" "yes no" "$(. "$root/templates/scripts/ci/queue/gather.sh"; gh() { printf '##[error]Nothing in the change was judged; re-run this job.\n##[error]Process completed with exit code 1.\n'; }; a=$(batch_judged_nothing 1 && echo yes || echo no); gh() { printf '##[error]FAIL planter grid\n##[error]Nothing in the change was judged\n'; }; b=$(batch_judged_nothing 1 && echo yes || echo no); echo "$a $b")"
 eq "and it reaches the drain's log through tried_why_record" "1" "$(say() { printf '%s\n' "$*"; }; flaky_dir=$SUITE_TMP_ROOT/fates; mkdir -p "$flaky_dir"; tried_why_record '' 5 2899 | grep -c '#2899 was green and picked')"
 # #2865: a Land next the queue refused was never answered, so it read "Landing next" for hours.
 eq "a refusal's reason is read from the attempt's own output" "it adds migration 0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again" "$(request_refused "$(printf '#187 merged serially: alone\n#188 refused: it adds migration 0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again\n')" 188)"
@@ -6777,8 +6782,9 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   eq "a part command naming a script that is not there, or a part that does not exist, fails, naming each" "1 yes yes" "$(pj_spc > "$pj_sp/out"; printf '%s ' "$?"; grep -q 'no part called bogus' "$pj_sp/out" && printf 'yes '; grep -q 'scripts/ci/missing.sh is not there' "$pj_sp/out" && echo yes)"
   eq "the web part installs the packages first, then runs the type-check and the tests as named steps" "1" "$(class_parts all "$pj_rc" | awk -F'\t' '$1 == "web" && index($2, "install-packages.sh && ")' | grep -c .)"
   pj_ci_repo="$root/../.github/workflows/ci.yml"
-  pj_pr_on=$(for pj_j in checks app tests screens ci-passed; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done)
-  eq "every pull-request job asks for the machines by one expression: a batch or rush test head for any machine (#3733), a change for the ordinary ones, any machine when none is kept" "5 1 1 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && ((startsWith(github.head_ref, 'batch-') || startsWith(github.head_ref, 'rush-')) && '\[\"self-hosted\",\"windows\"\]' || '\[\"self-hosted\",\"windows\",\"pr\"\]') || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && vars.CI_KEEP_RUNNER == 'on'") $(grep -c "a batch's run may take any machine" "$root/templates/scripts/ci/RUNNERS.md")"
+  pj_pr_on=$(for pj_j in checks app tests screens; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done)
+  eq "every pull-request job asks for the machines by one expression: a batch or rush test head for any machine (#3733), a change for the ordinary ones, any machine when none is kept" "4 1 1 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && ((startsWith(github.head_ref, 'batch-') || startsWith(github.head_ref, 'rush-')) && '\[\"self-hosted\",\"windows\"\]' || '\[\"self-hosted\",\"windows\",\"pr\"\]') || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && vars.CI_KEEP_RUNNER == 'on'") $(grep -c "a batch's run may take any machine" "$root/templates/scripts/ci/RUNNERS.md")"
+  eq "the last sign-off job takes any machine, so a change that passed everything never waits in the line for it (#3753)" "    runs-on: [self-hosted, windows]" "$(awk -v j="  ci-passed:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo")"
   eq "the gate, classify and main's jobs take any runner" "0" "$(for pj_j in gate classify full report-red report-green; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done | grep -c 'CI_KEEP_RUNNER')"
   # A run started by hand on a branch other than main (to check it fully
   # before merging) is never read as main going red or green: report-red
@@ -8904,6 +8910,19 @@ qc_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log" sh -c ". '$r
 eq "the queue's gh counts each call that reaches GitHub as the queue's, and passes every call on (#3396)" "2 4" "$(grep -c "^C.*queue$" "$qc_dir/log") $(printf '%s\n' "$qc_out" | grep -c '^real')"
 qw_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log2" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/w' wake; gh api repos/x/y/pulls; gh pr list")
 eq "a caller named wake is counted as wake, not as the queue (#3407)" "2 0" "$(grep -c "^C.*wake$" "$qc_dir/log2") $(grep -c "queue$" "$qc_dir/log2")"
+rf_dir=$(mktemp -d "${TMPDIR:-/tmp}/rf-XXXXXX"); mkdir -p "$rf_dir/bin"
+printf '#!/bin/sh\ncase "$2" in rate_limit) echo 9999999999;; *) echo "API rate limit exceeded" >&2; echo hit >> "$RF_HITS"; exit 1;; esac\n' > "$rf_dir/bin/gh"; chmod +x "$rf_dir/bin/gh"
+rf_run() { PATH="$rf_dir/bin:$PATH" RF_HITS="$rf_dir/hits" SIPNSHIP_BUDGET_LOG="$rf_dir/log" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$rf_dir/q' wake; gh api repos/x/y/pulls; gh api repos/x/y/issues; gh pr list" 2>&1; }
+rf_out=$(rf_run)
+eq "a call refused for the rate limit writes the reset GitHub names, and later callers wait without calling (#3572)" "1 9999999999 2" "$(wc -l < "$rf_dir/hits" | tr -d ' ') $(cat "$rf_dir/gh-refused-until.txt") $(printf '%s\n' "$rf_out" | grep -c 'waiting until')"
+eq "a second caller on the machine reads the mark and never calls" "1" "$(rf_run >/dev/null; wc -l < "$rf_dir/hits" | tr -d ' ')"
+printf '1000\n' > "$rf_dir/gh-refused-until.txt"; rm -f "$rf_dir/hits"
+eq "a mark whose reset has passed is ignored" "yes" "$(rf_run >/dev/null; [ -s "$rf_dir/hits" ] && echo yes || echo no)"
+. "$root/hooks/scripts/budget-rest-lib.sh"
+rf_hist=$(SIPNSHIP_BUDGET_LOG="$rf_dir/h2/log" sh -c ". '$root/hooks/scripts/budget-rest-lib.sh'; budget_refusal_mark 2000; budget_refusal_mark 1500; budget_refusal_until 1000; budget_refusal_until 2000; echo end")
+eq "the lib's mark keeps the later reset, and reads nothing once the reset has passed" "2000 end" "$(printf '%s' "$rf_hist" | tr '\n' ' ' | sed 's/ $//')"
+rf_gate=$(cd "$rf_dir" && mkdir -p g && cd g && printf '2000\n' > "$rf_dir/h2/gh-refused-until.txt" && SIPNSHIP_BUDGET_LOG="$rf_dir/h2/log" LOOK_GATE_NOW=1000 sh "$root/scripts/drive/look-gate.sh" check)
+eq "the drive's look gate skips while a refusal stands, in one line" "skip: GitHub has refused this hour's calls" "$(printf '%s' "$rf_gate" | cut -c1-42)"
 eq "the checks script and the board read count their own calls by name, each in the shipped copy (#3412)" "1 1 1" "$(grep -c 'queue_count_gh_begin "$pc_cdir" checks' "$root/templates/scripts/pr-checks.sh") $(grep -c 'queue_count_gh_begin "$bn_cdir" coordinator' "$root/hooks/scripts/board-now.sh") $(cmp -s "$root/templates/scripts/pr-checks.sh" "$root/../scripts/pr-checks.sh" && echo 1 || echo 0)"
 pc2_dir=$(mktemp -d "${TMPDIR:-/tmp}/pc2-XXXXXX"); mkdir -p "$pc2_dir/bin" "$pc2_dir/scripts/ci/queue"
 printf '#!/bin/sh\ncase "$2" in repos/*/pulls/*) echo abc123;; esac\nexit 0\n' > "$pc2_dir/bin/gh"; chmod +x "$pc2_dir/bin/gh"
