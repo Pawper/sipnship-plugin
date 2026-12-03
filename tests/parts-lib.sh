@@ -48,7 +48,8 @@ part_script() {
       gsub(/'\''"'\''"'\''/, "'\''", name)
       keep = ((name in of) && of[name] == part)
     }
-    keep'
+    keep { print; next }
+    /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/ { print }'
 }
 
 # block_script NAME < run.sh: the script with only the one block called NAME
