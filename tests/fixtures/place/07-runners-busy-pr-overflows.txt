@@ -10,4 +10,4 @@ runner	online	true	self-hosted,linux,pr
 runner	online	true	self-hosted,linux,pr
 runner	online	false	self-hosted,linux
 expect	tenki	tenki-standard-small-2c-4g	no	busy	own:busy
-words	Your runners were busy, so this ran on Tenki.
+words	Your runners were busy, so this ran on Luxor.ai.

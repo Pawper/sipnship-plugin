@@ -17,6 +17,9 @@ here=$(dirname "$0")
 . "$here/wake-lib.sh"
 . "$here/round-lib.sh"
 . "$here/release-lib.sh"
+# The bound this look keeps around its two slow steps, and the words it prints
+# when one runs out of time (plan-bound-lib.sh, #3541).
+. "$here/plan-bound-lib.sh"
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
@@ -69,10 +72,21 @@ if [ "${WAKE_QUICK:-}" = yes ] && [ -z "$fix" ]; then
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=no red change is waiting for an agent" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi
-sh "${WAKE_PLAN:-$here/plan.sh}" --fast 2>/dev/null | tr -d '\000' > .scratch/drive/plan.txt  # a null byte in the plan made later reads warn "ignored null byte in input" (#3297)
+# The plan is bounded by this look, not only by its own inner bound (#3541). A tick allows the whole look a
+# few minutes and ends it by process id; the plan deep in nested reads is a chain of shells several
+# generations long, so that kill orphans the chain and the tick is left with no line at all, which is what
+# happened on a board of about 60 issues and 30 pull requests. The look's bound is reached by `timeout`,
+# which ends the whole process group, and the plan's own bound is set under it so in the ordinary case the
+# plan stops itself and says so in its own words. WAKE_PLAN_SECONDS sets the share the plan may take.
+wc_plan_secs=${WAKE_PLAN_SECONDS:-180}
+if [ -z "${PLAN_SECONDS:-}" ]; then
+  PLAN_SECONDS=$((wc_plan_secs - 30)); [ "$PLAN_SECONDS" -gt 0 ] || PLAN_SECONDS=$wc_plan_secs
+  export PLAN_SECONDS
+fi
+plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
-pub=$(grep -E '^(published|not published):' .scratch/drive/plan.txt | tail -n 1)
-echo "${pub:-not published: the plan printed no proposal, so the Work tab still shows the last round it was given.}"
+# One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
+plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs"
 # The plan's own floor (round-lib.sh, budget_floor_wait, #2863) already stopped before it read anything: the
 # rest of this tick reads the drive issue and its comments afresh too, so it waits for the same reason rather
 # than spending what the plan just refused to.
@@ -111,7 +125,17 @@ elif [ "$idle_long" = yes ]; then
   export DEAD_ROUND_MINUTES=0
   echo "the round named $(printf '%s' "$rk" | sed 's/ /, #/g; s/^/#/') has sat unstarted for fifteen minutes with Ready work waiting; the drive is idle, so its evidence is checked now and the round starts"
 fi
-out=$(sh "${WAKE_APPROVAL:-$here/approval.sh}" 2>&1)
+# Bounded the same way as the plan (#3541), so the other step that reads the drive issue can never be what
+# leaves a tick with no line either. WAKE_APPROVAL_SECONDS sets the share it may take.
+wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
+plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?
+out=$(cat .scratch/drive/approval.txt 2>/dev/null)
+if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
+  : > .scratch/drive/started-goals.txt 2>/dev/null || true  # nothing started this look, so nothing is asked about after it
+  echo "nothing: the approval did not finish in $wc_appr_secs seconds, so no goal is started this look"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=the approval did not finish in $wc_appr_secs seconds" >> "$GITHUB_OUTPUT"; fi
+  exit 0
+fi
 # Goals approved from an older posted proposal that the plan no longer prints start nothing, and the tick says so (#2104).
 stale=$(approved_not_planned "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$out")
 if [ -n "$stale" ]; then

@@ -267,3 +267,30 @@ batch_closed_say() {
 batch_closed_lines() {
   for bc_pr in $(printf '%s' "$1" | cut -f1); do batch_line "$bc_pr" "left for later" "the batch was closed before it could be merged, because a pull request in it changed meanwhile; it is built into the next batch"; done
 }
+
+# gather_step PENDING FIRST NOW [WINDOW]: whether a batch still takes changes
+# (spec 009, "A change's slow tests run once, in its batch"). PENDING is how
+# many open changes are still in their quick checks; FIRST is the second the
+# first member joined; NOW is the second it is read; WINDOW defaults to 300
+# (five minutes). "wait" while a change is still in its quick checks and the
+# window has not passed; "start" otherwise: the full run begins when no change
+# is still in its quick checks, or five minutes after the first member joined,
+# whichever comes first.
+gather_step() {
+  if [ "${1:-0}" -le 0 ]; then echo start; return 0; fi
+  if [ $(( ${3:-0} - ${2:-0} )) -ge "${4:-300}" ]; then echo start; else echo wait; fi
+}
+
+# gather_late CANDIDATES HAVE: the changes that turned ready since the batch
+# was cut. Both are lists of numbers (spaces or newlines); prints each
+# candidate not in HAVE, one per line, in number order.
+gather_late() {
+  printf '%s\n' $1 | awk -v have=" $(printf '%s ' $2 | tr '\n' ' ')" 'NF && index(have, " " $1 " ") == 0 { print $1 }' | sort -n
+}
+
+# gather_row COUNT STARTED: the plain words for the batch's row once its run
+# has really started: how many changes are in it and when it began (STARTED
+# is a clock time such as "2:14 PM").
+gather_row() {
+  printf 'Full run started at %s with %s %s in it\n' "$2" "$1" "$([ "$1" = 1 ] && echo change || echo changes)"
+}

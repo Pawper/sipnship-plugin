@@ -273,7 +273,7 @@ own_run_decide() {
 
 # cheap_gate_say: what a green pull request that has run only its rule
 # checks is told, in the words a person reads (the Queue and Work cards).
-cheap_gate_say() { echo "Its rule checks passed; it lands with the next batch"; }
+cheap_gate_say() { echo "Ready for the next batch"; }
 
 # cheap_gate_held CHECKS: "yes" when a pull request's check lines show the
 # cheap gate and no test jobs: the "checks" job passed and every "tests",

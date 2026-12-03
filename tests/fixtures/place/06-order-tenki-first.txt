@@ -9,4 +9,4 @@ now	1793000000
 runner	online	false	self-hosted,linux,pr
 runner	online	false	self-hosted,linux
 expect	tenki	tenki-standard-small-2c-4g	no	-	-
-words	This ran on Tenki.
+words	This ran on Luxor.ai.

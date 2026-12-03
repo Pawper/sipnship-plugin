@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"
-. "$here/queue/halve.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"
+. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -264,11 +264,11 @@ if [ "$mode" = drain ]; then
         gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, whose required check failed; its members are queued again."
         settled="$settled $bp"
       else
-        # Still running: its members wait with it rather than race it.
         members="$members $bm $bp"
         say "round $round: batch #$bp is still running CI; its members$(printf ' #%s' $bm) wait for it."
       fi
     done
+    batch_in_run_ends "$members" "$round" && break
     queue_step="drain round $round: reading each pull request's state"
     listed=$(drop_members "$listed" "$members $settled")
     open=$(printf '%s\n' "$listed" | while IFS="$tab" read -r o_num o_draft o_sha o_base; do
@@ -282,7 +282,7 @@ if [ "$mode" = drain ]; then
       done
       printf '%s\t%s\t%s\t%s\t%s\n' "$o_num" "$o_draft" "$o_mw" "$(pr_rollup "$o_sha")" "$o_base"
     done)
-    rate_ok
+    rate_ok; timing_ready "$open" # when each change turned ready (queue/timing.sh)
     # While a rush list stands, the others are paused: only the rush ones
     # are read, and only the first of them is merged by the round; one that cannot land yet pauses nothing.
     mkdir -p "$flaky_dir" 2>/dev/null || true

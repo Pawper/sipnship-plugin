@@ -563,7 +563,8 @@ AP_DIR="$rr3_stub" PATH="$rr3_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO
 eq "the red-main issue is told the checkout step failed, not a test, when a test job's own jobs show nothing but its checkout failed" "yes" "$(grep -q 'the checkout step failed, not a test' "$rr3_stub/calls" && echo yes)"
 rm -rf "$rr3_stub"
 
-eq "the words a green pull request on its rule checks is told" "Its rule checks passed; it lands with the next batch" "$(cheap_gate_say)"
+eq "this project's own pull request runs no test parts of its own: the own-run line names no class (#3480)" "no no" "$(own_run_decide 'service plugin-code core' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)") $(own_run_decide 'deps mcp cli' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)")"
+eq "the words a green pull request on its rule checks is told" "Ready for the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
   classify    success
   app         skipped
@@ -598,6 +599,15 @@ eq "a pure stoppage is retried while under the limit" "retry" "$(batch_cancel_st
 eq "and again on its second try" "retry" "$(batch_cancel_step cancelled 1 2)"
 eq "the limit reached with nothing ever failing is a stop, not a failure" "stopped" "$(batch_cancel_step cancelled 2 2)"
 eq "the default limit is two" "stopped" "$(batch_cancel_step cancelled 2)"
+# A batch keeps taking changes until its run really starts (spec 009, step c).
+eq "no change still in its quick checks starts the run at once" "start" "$(gather_step 0 1000 1001)"
+eq "a change still in its quick checks is waited for" "wait" "$(gather_step 1 1000 1100)"
+eq "five minutes after the first member joined the run starts anyway" "start" "$(gather_step 2 1000 1300)"
+eq "four minutes fifty-nine is still waiting" "wait" "$(gather_step 2 1000 1299)"
+eq "a late change is the one not already in the batch" "44" "$(gather_late "41 42 44" "41 42 43")"
+eq "nothing late when every ready change is in" "" "$(gather_late "41 42" "41 42")"
+eq "the row says when the run started and how many are in it" "Full run started at 2:14 PM with 3 changes in it" "$(gather_row 3 '2:14 PM')"
+eq "one change reads as one" "Full run started at 2:14 PM with 1 change in it" "$(gather_row 1 '2:14 PM')"
 eq "green never asks this, and reads as done either way" "done" "$(batch_cancel_step green 0 2)"
 eq "the batch only retries a pure stoppage, never a real failure" "1" "$(grep -c 'batch_cancel_step "\$bc_roll" "\$batch_cancel_tries"' "$mq_all")"
 eq "a stopped batch is not halved" "1" "$(grep -c 'not halved' "$mq_all")"
@@ -1012,6 +1022,13 @@ eq "the batch's wait for a quiet main is noted as its own" "1" "$(grep -c 'wait_
 bm_cl=$(awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\t%s\t%s\tyes\n", $1, $2, $3, $4, $5 }' "$bm_dir/clashes")
 eq "a clash record names the files, the other change and why, never a flag" "dates.ts|2|Water the beds on a schedule|249|conflicts with #249, which goes in this batch|true" "$(bm_json "$bm_land" "$bm_cl" | bm_q '[j.clashes[0].file.split("/").pop(), j.clashes[0].fileCount, j.clashes[0].withTitle, j.clashes[0].with, j.clashes[0].why, j.clashes[0].told].join("|")')"
 eq "the queue publishes at each moment of a batch" "5" "$(grep -c 'batch_moment cut\|batch_moment building\|batch_moment testing\|batch_moment landed' "$mq_all")"
+eq "seventeen members and seven held changes joining a batch publish its picture once, not twenty-four times (#3618)" "p" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; n=0; while [ $n -lt 17 ]; do batch_moment building; n=$((n + 1)); done; n=0; while [ $n -lt 7 ]; do batch_out 9 "left out" held; n=$((n + 1)); done)"
+eq "a change of stage goes out at once, however lately the picture was published" "ppp" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; batch_moment building; batch_moment building; batch_moment testing; batch_moment landed)"
+eq "after the wait, a joining member publishes again" "pp" "$(. "$root/templates/scripts/ci/queue/gather.sh"; flaky_dir=$SUITE_TMP_ROOT/throttle-3618; mkdir -p "$flaky_dir"; pr_field() { echo t; }; batch_line() { :; }; publish_now() { printf p; }; QUEUE_BATCH_PUBLISH_SECONDS=0; batch_moment building; batch_moment building)"
+eq "a batch takes the first eight of a long line, and the rest wait for the next one (#3638)" "1 2 3 4 5 6 7 8|9 10" "$(. "$root/templates/scripts/ci/queue/gather.sh"; printf '%s|%s' "$(batch_cap '1 2 3 4 5 6 7 8 9 10')" "$(batch_over '1 2 3 4 5 6 7 8 9 10' | paste -sd ' ' -)")"
+eq "a short line goes in whole, and the size is the project's to set" "1 2 3||1 2|3" "$(. "$root/templates/scripts/ci/queue/gather.sh"; printf '%s|%s|' "$(batch_cap '1 2 3')" "$(batch_over '1 2 3')"; QUEUE_BATCH_MAX=2; printf '%s|%s' "$(batch_cap '1 2 3')" "$(batch_over '1 2 3')")"
+eq "the halves of a red batch are never cut" "1 2 3 4 5 6 7 8 9|" "$(. "$root/templates/scripts/ci/queue/gather.sh"; QUEUE_HALVING=1; printf '%s|%s' "$(batch_cap '1 2 3 4 5 6 7 8 9')" "$(batch_over '1 2 3 4 5 6 7 8 9')")"
+eq "a full batch gathers no more, and the batch cuts its list before it counts it" "1 1" "$(grep -c 'b_merged:-0}" -lt "$(batch_max)" ] || return 0' "$root/templates/scripts/ci/queue/gather.sh") $(grep -c 'prs=$(batch_cap "$prs"); b_total=' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "what needs a person is said with its error line" "Needs you: #14 failed CI twice: FAIL  the chime rings." "$(publish_say "" "" "" "" "$(printf '14\tfailed CI twice\tits checks stay red\tFAIL  the chime rings')" "" "" idle "" | sed -n 3p)"
 eq "no runner online is said" "No runner is online, so nothing can be tested; start one." "$(publish_say "" "" "" "" "" "$(printf '0\t0\t2\t15')" "" idle "" | sed -n 3p)"
 eq "paused says until when" "The scheduled queue is paused until 2026-10-22T20:00:00Z; a drain run by hand still runs." "$(publish_say "" "" "" "" "" "" "" paused 2026-10-22T20:00:00Z | sed -n 1p)"
@@ -2414,6 +2431,48 @@ eq "with no stated reason, the plain fallback sentence is unchanged" "yes" "$(PA
 eq "the queue settles after a serial merge, a batch merge and a hold" "1 1 1" "$(grep -c 'settle_merged' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'settle_merged' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'settle_held' "$root/templates/scripts/ci/queue/choose.sh")"
 eq "the copies under the templates are the queue's own" "yes" "$(for f in settle choose serial batch; do cmp -s "$root/../scripts/ci/queue/$f.sh" "$root/templates/scripts/ci/queue/$f.sh" || { echo "no $f"; exit; }; done; echo yes)"
 
+section 'the queue counts the wait from ready to landed'
+. "$root/templates/scripts/ci/queue/timing.sh"
+eq "the wait is the seconds from ready to landed" "540" "$(timing_wait 1000 1540)"
+eq "a missing ready time waits nothing, never a made-up wait" "0 0" "$(timing_wait '' 1540) $(timing_wait 1000 '')"
+eq "a landing before its ready time waits nothing" "0" "$(timing_wait 2000 1500)"
+eq "a landed row carries the change, both times, the wait and its quick checks" "501	1000	1540	540	95" "$(timing_row 501 1000 1540 95)"
+tm_rows=$(printf '501\taaa\t1000\t95\n502\tbbb\t1100\t80\n501\tccc\t1900\t70\n')
+eq "a change pushed and ready again counts from its newest commit" "501	ccc	1900	70" "$(timing_ready_of "$tm_rows" 501)"
+eq "a commit already recorded as ready is not recorded twice" "yes no" "$(timing_seen "$tm_rows" 502 bbb) $(timing_seen "$tm_rows" 502 zzz)"
+tm=$(mktemp -d)
+printf '501\taaa\t1000\t95\n' > "$tm/ready.tsv"
+( flaky_dir="$tm"; timing_landed 501; timing_landed 999 )
+eq "a landing writes one row with its wait, and one never seen ready has a zero wait" "yes yes" "$(awk -F'\t' '$1 == 501 && $2 == 1000 && $5 == 95 && $4 > 0 { f = 1 } END { print f ? "yes" : "no" }' "$tm/timing.tsv") $(awk -F'\t' '$1 == 999 && $4 == 0 { f = 1 } END { print f ? "yes" : "no" }' "$tm/timing.tsv")"
+eq "the queue records ready each round and a landing in settle_merged" "1 1" "$(grep -c 'timing_ready "\$open"' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'timing_landed' "$root/templates/scripts/ci/queue/settle.sh")"
+eq "the copies under the templates are the queue's own" "yes" "$(for f in queue/timing queue/settle merge-queue; do cmp -s "$root/../scripts/ci/$f.sh" "$root/templates/scripts/ci/$f.sh" || { echo "no $f"; exit; }; done; echo yes)"
+
+section 'a change to shared code joins the batch, and a failed batch names its culprit'
+. "$root/templates/scripts/ci/queue/shared-batch.sh"
+. "$root/templates/scripts/ci/queue/halve.sh"
+sb_globs='src/lib/*
+# a comment
+scripts/build/*'
+sb_rows=$(printf '601\tsrc/beds.ts\n602\tsrc/lib/water.ts\n603\tsrc/shed.ts\n')
+eq "a change to shared code joins the batch when no one else edits its files" "" "$(shared_defer "$sb_rows" "$sb_globs")"
+sb_rows=$(printf '601\tsrc/lib/water.ts\n602\tsrc/lib/water.ts\n603\tsrc/shed.ts\n')
+eq "a change to shared code waits for the next batch when an earlier member edits one of its files" "602" "$(shared_defer "$sb_rows" "$sb_globs")"
+eq "the later change is the one that waits, even when the earlier is not shared code of its own" "602" "$(shared_defer "$(printf '601\tsrc/water.ts\n602\tsrc/lib/pump.ts\n602\tsrc/water.ts\n')" "$sb_globs")"
+eq "two changes outside shared code that share a file are left to the batch itself" "" "$(shared_defer "$(printf '601\tsrc/water.ts\n602\tsrc/water.ts\n')" "$sb_globs")"
+eq "a change that waits does not hold the files of the ones after it" "602" "$(shared_defer "$(printf '601\tsrc/lib/a.ts\n602\tsrc/lib/a.ts\n602\tsrc/lib/b.ts\n603\tsrc/lib/b.ts\n')" "$sb_globs")"
+eq "an empty list of shared code defers nothing" "" "$(shared_defer "$sb_rows" "")"
+eq "the line a waiting change carries says why, in words" "#602 not tried: it edits shared code that another change in this batch also edits, so it waits for the next batch." "$(shared_hold_said 602)"
+eq "the dropped card says what happened and that the rest are landing" "Its tests failed when tested with the others, so it was taken out and its agent is fixing it. The rest are landing." "$(culprit_say 701 '')"
+cu=$(mktemp -d); mkdir -p "$cu/bin"
+printf '#!/bin/sh\ncase "$*" in\n  *pulls/701/files*) echo "src/beds.ts src/beds.test.ts" ;;\n  *pulls/702/files*) echo "src/shed.ts" ;;\n  *pulls/703/files*) echo "src/water.ts" ;;\nesac\n' > "$cu/bin/gh"; chmod +x "$cu/bin/gh"
+eq "the failed test file names the one member whose files it follows" "701" "$(PATH="$cu/bin:$PATH" batch_culprit "701 702 703" "src/beds.test.ts > a bed keeps its count")"
+eq "a failure that follows no member's files names nobody, so the batch halves" "" "$(PATH="$cu/bin:$PATH" batch_culprit "701 702 703" "packages/other/thing.test.ts > x")"
+eq "a failure that follows two members' files names nobody either" "" "$(PATH="$cu/bin:$PATH" batch_culprit "701 702 703" "src/beds.test.ts > a
+src/shed.ts > b")"
+eq "no failed test names nobody" "" "$(PATH="$cu/bin:$PATH" batch_culprit "701 702" "")"
+eq "the queue runs the shared hold ahead of a round's landing, and names the culprit before halving" "1 1" "$(grep -c 'shared_hold "\$2"' "$root/templates/scripts/ci/queue/lone.sh") $(grep -c 'batch_culprit "\$br_members"' "$root/templates/scripts/ci/queue/halve.sh")"
+eq "the copies under the templates are the queue's own" "yes" "$(for f in queue/shared-batch queue/halve queue/lone merge-queue; do cmp -s "$root/../scripts/ci/$f.sh" "$root/templates/scripts/ci/$f.sh" || { echo "no $f"; exit; }; done; echo yes)"
+
 section 'the batch checks main once per state of main'
 . "$root/templates/scripts/ci/queue/tc-cache.sh"
 tc=$(mktemp -d); mkdir -p "$tc/q"; git init -q "$tc/wt"; git -C "$tc/wt" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
@@ -2575,6 +2634,7 @@ eq "the drain loop takes its step from drain_wait_step and ends on end-hold and 
 eq "the step is read before the round merges, never while its batch runs" "yes" "$(awk '/drain_wait_step /{ s = NR } /round_land "\$n" "\$pick"/{ b = NR } END { print (s && b && s < b) ? "yes" : "no" }' "$mq_tpl")"
 eq "the batch still waits for its own full run" "11" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh")$(grep -c 'wait_for_run "\$batch_pr" "\$branch" || bw_code' "$root/templates/scripts/ci/queue/rescue.sh")"
 eq "a batch an earlier run left open is settled by the next drain" "1 1" "$(grep -c 'merged batch #\$bp, left green by an earlier run' "$mq_tpl") $(grep -c 'is still running CI; its members' "$mq_tpl")"
+eq "a batch in its full run ends the drain before anything else is merged or batched, so it is never superseded" "1 1 yes" "$(grep -c 'batch_in_run_ends "\$members" "\$round" && break' "$mq_tpl") $(grep -c '^batch_in_run_ends() {' "$root/templates/scripts/ci/queue/wait.sh") $(awk '/batch_in_run_ends "\$members"/{ g = NR } /listed=\$\(drop_members /{ d = NR } END { print (g && d && g < d) ? "yes" : "no" }' "$mq_tpl")"
 eq "a batch left green by an earlier run tidies its members' worktrees too" "1" "$(sed -n '/left green by an earlier run/,/elif .\$bstate. = failed/p' "$mq_tpl" | grep -c 'tidy_worktree')"
 eq "the drain loads its waits" "1" "$(grep -c '\. "\$here/queue/wait.sh"' "$mq_tpl")"
 eq "the hold is off by default, its own number, and bounds the hold, its words and its published limit" "1 1 1" "$(grep -c 'hold_minutes=\${QUEUE_HOLD_MINUTES:-0}' "$mq_tpl") $(grep -c '"$last_look" \$((hold_minutes \* 60)))' "$mq_tpl") $(grep -c 'hold_bound_said "$where" "$held_for" \$((hold_minutes \* 60)) .*drain_hold_note "$step" "$pick" "$held_for" \$((hold_minutes \* 60))$' "$mq_tpl")"
@@ -5088,8 +5148,9 @@ eq "a sheet tied to its screens asks only their mock" "settings-style" "$(mock_m
 eq "and passes with that mock" "" "$(mock_missing "$(printf 'src/styles/settings.css\ndesign/mocks/SettingsDark.html')" "$st_each")"
 eq "a shared sheet counts against any mock" "" "$(mock_missing "$(printf 'src/styles/tokens.css\ndesign/mocks/HomeDark.html')" "$st_each")"
 eq "a new sheet beside mapped ones is named until it is mapped" "src/styles/new.css" "$(mock_unmapped 'src/styles/new.css' "$st_each")"
-# The body is read live, three times; when GitHub never answers, the step
-# says so in the check's place instead of judging a body it never saw.
+# The body is read live, six times; when GitHub never answers, the step reads
+# the body the run was started with, and only with no such copy says so in
+# the check's place instead of judging a body it never saw.
 pt=$(mktemp -d)
 mkdir -p "$pt/bin"
 printf '#!/bin/sh\nn=$(cat "%s/n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "%s/n"\n[ "$n" -ge "${GH_OK_AT:-99}" ] || exit 1\nprintf "T\\nMock: unchanged, copy only\\n"\n' "$pt" "$pt" > "$pt/bin/gh"
@@ -5098,9 +5159,15 @@ pt_out=$(PATH="$pt/bin:$PATH" GH_OK_AT=3 PR_TEXT_WAIT=0 RUNNER_TEMP="$pt" sh "$r
 eq "a body read on the third try is the body" "T
 Mock: unchanged, copy only 3" "$pt_out $(cat "$pt/n")"
 rm -f "$pt/n"
-pt_err=$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 7 "the mock check" 2>&1 >/dev/null; echo "rc=$?")
-eq "never read, it says so in the check's place and fails on the read" "yes yes 3" "$(printf '%s' "$pt_err" | grep -q 'could not be read from GitHub (3 tries), so the mock check did not run' && echo yes || echo no) $(printf '%s' "$pt_err" | grep -q 'rc=1' && echo yes || echo no) $(cat "$pt/n")"
+pt_err=$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH= RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 7 "the mock check" 2>&1 >/dev/null; echo "rc=$?")
+eq "never read, it says so in the check's place and fails on the read" "yes yes 6" "$(printf '%s' "$pt_err" | grep -q 'could not be read from GitHub (6 tries), so the mock check did not run' && echo yes || echo no) $(printf '%s' "$pt_err" | grep -q 'rc=1' && echo yes || echo no) $(cat "$pt/n")"
 eq "and the failure report reads the same words" "1" "$(grep -c 'so the mock check did not run' "$pt/check.log")"
+rm -f "$pt/n"; printf '{"pull_request":{"number":7,"title":"Water the beds","body":"Spec: specs/003-watering"}}' > "$pt/event.json"
+pt_ev=$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH="$pt/event.json" RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 7 "the spec check" 2>"$pt/ev.err"; echo "rc=$?")
+eq "GitHub never answering, the body the run was started with is read, and the step passes saying so (#3634)" "Water the beds|Spec: specs/003-watering|rc=0|1" "$(printf '%s' "$pt_ev" | paste -sd '|' -)|$(grep -c 'read the body this run was started with' "$pt/ev.err")"
+rm -f "$pt/n"
+eq "the event of another pull request is never read as this one's" "rc=1" "$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH="$pt/event.json" RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 8 "the spec check" 2>/dev/null; echo "rc=$?")"
+eq "the waits grow, so six tries span minutes, not seconds" "1" "$(grep -c 'wait_s=$((wait_s \* 2))' "$root/templates/scripts/ci/pr-text.sh")"
 eq "no body step falls back to the title alone or skips the retry" "0 5" "$(grep -c 'SPEC_TEXT=\$(gh api\|PR_TEXT=\$(gh api\|PR_BODY=\$(gh api' "$root/templates/.github/workflows/ci.yml") $(grep -c 'scripts/ci/pr-text.sh' "$root/templates/.github/workflows/ci.yml")"
 eq "the CI template runs the mock check where mocks.txt exists" "1" "$(grep -c "hashFiles('scripts/ci/mocks.txt') != ''" "$root/templates/.github/workflows/ci.yml")"
 eq "the template mocks.txt has no live lines" "" "$(mock_lines "$(cat "$root/templates/scripts/ci/mocks.txt")")"
@@ -5440,14 +5507,14 @@ mv "$dt" "$dt.done" 2>/dev/null || true
 
 section 'owner console (node)'
 if command -v node >/dev/null 2>&1; then
-  node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+  node --test --test-timeout=300000 --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
   console_rc=$?
   if [ "$console_rc" -ne 0 ] && [ "$(console_crash_only "$root/tests/console.log")" = yes ]; then
     # A file crashed the process outright, not an assertion of its own: rare,
     # and which file it lands on moves around under load (Windows
     # STATUS_ACCESS_VIOLATION, #2897). Retried once before the block fails.
     printf 'retry  a test file crashed the process outright, not an assertion: retrying once\n'
-    node --test --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
+    node --test --test-timeout=300000 --test-reporter tap "$root"/console/test/*.test.js >"$root/tests/console.log" 2>&1
     console_rc=$?
   fi
   if [ "$console_rc" -eq 0 ]; then
@@ -7340,6 +7407,16 @@ eq "a Ready issue only a held draft refers to holds nothing back" "" "$(carried_
 eq "one referred to by a draft that is not held is not held" "0" "$(carried_holds "$sl_rf" "$sl_rp" | grep -c '	1121	')"
 eq "plan.sh reads the refers-to numbers" "1" "$(grep -c 'refs?|references|spec for' "$root/scripts/drive/pr-read-lib.sh")"
 eq "plan.sh adds the carried issues to its hold lines" "1" "$(grep -c 'carried_holds "\$facts" "\$pull_links"' "$root/scripts/drive/plan.sh")"
+# A held change the builder answered or sent back is the agent's turn: no hold line, so the plan starts an agent on it (#3460).
+. "$root/scripts/drive/left-lib.sh"
+eq "a sent-back issue is not carried as held for a read" "0" "$(carried_holds "$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\n')" "$sl_open" " 1106 " | grep -c '	1106	')"
+eq "an issue not sent back stays carried" "1" "$(carried_holds "$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\n')" "$sl_open" " 1022 " | grep -c '	1106	')"
+sb_dir=$(mktemp -d); mkdir -p "$sb_dir/bin"
+printf '#!/bin/sh\ncase "$*" in *issues/1106/comments*) echo "Which? Recommended."; echo "Maya answered: A\\nBuilder answer: #1106 choice 1 by maya" ;; *issues/1107/comments*) echo "Maya answered: A\\nBuilder answer: #1107 choice 1 by maya"; echo "Which? Recommended." ;; esac\n' > "$sb_dir/bin/gh"; chmod +x "$sb_dir/bin/gh"
+sb_facts=$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\nissue\t1107\tFrost alerts\tstate:ready\tx\tbody\n')
+sb_pulls=$(printf '1204\tyes\t1106\n1205\tyes\t1107\n')
+eq "only the issue whose newest comment is the builder's answer is sent back" "1106" "$(PATH="$sb_dir/bin:$PATH"; sent_back_issues "$sb_facts" "$sb_pulls" | tr -d ' ')"
+eq "plan.sh frees a sent-back issue from the design and carried holds" "1 1" "$(grep -c 'carried_holds "\$facts" "\$pull_links" "\$sent_back"' "$root/scripts/drive/plan.sh") $(grep -c 'case " \$sent_back " in' "$root/scripts/drive/plan.sh")"
 section 'drive runs rounds of units'
 . "$root/scripts/drive/drive-lib.sh"
 . "$root/scripts/drive/auto-lib.sh"
@@ -7538,16 +7615,28 @@ cat > "$dh_dir/bin/gh" <<'DHEOF'
 case "$*" in
   *"pulls?state=open"*) printf '71\n' ;;
   *"pulls/71/files"*) printf 'specs/022-asks/spec.md\n\036\n+## Open decisions\n' ;;
+  *"pulls/71/commits"*) [ -f "$DH_LOG.commits" ] && cat "$DH_LOG.commits" ;;
   *"pulls/71"*) printf 'Closes #301\nLeftover: #302\n' ;;
-  *"issues/71/comments"*) [ -f "$DH_LOG.marked" ] && printf '<!-- sipnship-design-held -->\n' ;;
+  *"issues/71/comments"*) [ -f "$DH_LOG.marked" ] && cat "$DH_LOG.marked" ;;
+  *"commits/c1"*) printf 'packages/core/src/a.ts\nspecs/009-queue-requests/spec.md\n' ;;
+  *"commits/c2"*) printf 'packages/core/src/a.ts\n' ;;
 esac
 DHEOF
-dh_run() { DH_LOG="$dh_dir/log" PATH="$dh_dir/bin:$PATH" sh -c '. "$1"; gh_write() { printf "%s\n" "$*" >> "$DH_LOG"; }; say() { :; }; settle_held() { printf "settled %s\n" "$1" >> "$DH_LOG"; }; queue_note_post() { gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }; hold_designs' sh "$root/templates/scripts/ci/queue/held.sh"; }
+dh_run() { DH_LOG="$dh_dir/log" PATH="$dh_dir/bin:$PATH" sh -c '. "$1"; . "$2"; gh_write() { printf "%s\n" "$*" >> "$DH_LOG"; }; say() { :; }; settle_held() { printf "settled %s\n" "$1" >> "$DH_LOG"; }; queue_note_post() { gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }; hold_designs' sh "$root/templates/scripts/ci/queue/held.sh" "$root/templates/scripts/ci/waiting-hold-lib.sh"; }
 chmod +x "$dh_dir/bin/gh"; : > "$dh_dir/log"; dh_run
 eq "the queue holds a design when it opens: label, a note, and its issue set to waiting" "1 1 1" "$(grep -c 'issues/71/labels.*queue:hold' "$dh_dir/log") $(grep -c 'issues/71/comments.*Held for you to read' "$dh_dir/log") $(grep -c 'settled 71' "$dh_dir/log")"
 eq "the build filed as its leftover is held with a note that it waits on the read" "1" "$(grep -c 'issues/302/comments.*Held because this build waits on the read of its design' "$dh_dir/log")"
-: > "$dh_dir/log"; : > "$dh_dir/log.marked"; dh_run
+# An approval is kept (#3543). The mock's comment list is "TIME<TAB>kind" lines; commits are "sha" lines.
+tab=$(printf '\t')
+: > "$dh_dir/log"; printf '2026-12-01T21:00:00Z%sheld\n' "$tab" > "$dh_dir/log.marked"; dh_run
 eq "a design already held once, then approved, is never held again" "0" "$(grep -c . "$dh_dir/log")"
+: > "$dh_dir/log"; printf '2026-12-01T21:00:00Z%sheld\n2026-12-01T21:19:00Z%sapproved\n' "$tab" "$tab" > "$dh_dir/log.marked"; dh_run
+eq "approve, then a drain: still not held" "0" "$(grep -c . "$dh_dir/log")"
+: > "$dh_dir/log"; : > "$dh_dir/log.commits"; dh_run; printf 'c2\n' > "$dh_dir/log.commits"; : > "$dh_dir/log"; dh_run
+eq "approve, then main brought in or code changed: still not held" "0" "$(grep -c . "$dh_dir/log")"
+: > "$dh_dir/log"; printf 'c1\n' > "$dh_dir/log.commits"; dh_run
+eq "approve, then the design changes: held again, naming what changed" "1 1" "$(grep -c 'issues/71/labels.*queue:hold' "$dh_dir/log") $(grep -c 'Held again for your read: this changed since you approved it: specs/009-queue-requests/spec.md' "$dh_dir/log")"
+: > "$dh_dir/log"; rm -f "$dh_dir/log.marked" "$dh_dir/log.commits"
 eq "the drain reads holds only after holding designs" "1" "$(grep -A1 'reading holds' "$root/templates/scripts/ci/queue/held.sh" | grep -c '^  hold_designs$')"
 eq "green minutes: since the branch's newest finished run" "20" "$(green_minutes "$(printf 'completed\t0\t1000\tci.yml\tpull_request\tbeds\ncompleted\t0\t1300\tci.yml\tpull_request\tbeds\ncompleted\t0\t2000\tci.yml\tpull_request\tother\n')" beds 2500)"
 rd_round=$(printf 'merge-batch 41 42 45\nfix-pr 47\tBroken\nstop: proposal ready for approval\n')
@@ -7716,7 +7805,7 @@ eq "a pull request that only says Part of the issue is not named" "" "$(prs_clos
 eq "nothing waiting names nothing" "" "$(prs_closing_waiting "$wh_pairs" '')"
 eq "the colon form closes too" "804${wh_t}305" "$(prs_closing_waiting "$wh_pairs" '305')"
 eq "approval.sh marks a pull request whose issue waits as held" "1 1" "$(grep -c 'wh_prs=$(prs_closing_waiting' "$root/scripts/drive/approval.sh") $(grep -c '^    . .*waiting-hold-lib.sh' "$root/scripts/drive/approval.sh")"
-eq "the merge queue holds it too, from the same helper" "1 1" "$(grep -c 'held_wait=$(prs_closing_waiting' "$root/templates/scripts/ci/queue/held.sh") $(grep -c 'waiting-hold-lib.sh' "$root/templates/scripts/ci/queue/held.sh")"
+eq "the merge queue holds it too, from the same helper" "1 1" "$(grep -c 'held_wait=$(prs_closing_waiting' "$root/templates/scripts/ci/queue/held.sh") $(grep -c 'waiting-hold-lib.sh' "$root/templates/scripts/ci/queue/held.sh" | sed 's/^[1-9][0-9]*$/1/')"
 wh_dir=$(mktemp -d); mkdir -p "$wh_dir/bin"
 cat > "$wh_dir/bin/gh" <<'WHEOF'
 #!/bin/sh
@@ -8266,7 +8355,7 @@ eq "the outputs are one JSON map each, keyed by the job" '{"checks":["self-hoste
 eq "a refusal is noted for an hour, beside another place's still inside its hour" "refused.github=1792999000 refused.tenki=1793000000" "$(rescue_skip 'refused.github=1792999000 refused.tenki=1792990000' tenki 1793000000)"
 eq "an older refusal is dropped" "refused.tenki=1793000000" "$(rescue_skip 'refused.github=1792990000' tenki 1793000000)"
 eq "the rescue's line for a machine that went off" "Your machine went offline while this build waited for it, so it was started again to find another place." "$(rescue_words own offline)"
-eq "the rescue's line for a hosted place that left a build waiting" "Tenki left this build waiting past your wait limit, so it was started again elsewhere, and Tenki is passed over for an hour." "$(rescue_words tenki stuck)"
+eq "the rescue's line for a hosted place that left a build waiting" "Luxor.ai left this build waiting past your wait limit, so it was started again elsewhere, and Luxor.ai is passed over for an hour." "$(rescue_words tenki stuck)"
 # A batch whose jobs ask for a machine label none of Maya's online machines carries is noticed.
 us_runners=$(printf 'online\tfalse\tself-hosted,windows\nonline\ttrue\tself-hosted,windows,pr\noffline\tfalse\tself-hosted,windows,batch')
 eq "a queued job asking for a label no online machine has is named" "self-hosted,windows,batch" "$(unserved_labels "$(printf 'checks\tqueued\tself-hosted,windows,batch\napp\tqueued\tself-hosted,windows')" "$us_runners")"
@@ -8746,8 +8835,9 @@ rm -rf "$wk_pdir"
 # (node); each block runs its own cases by name, and checks the hook that starts the connection.
 section 'a press wakes the drive on the builder machine'
 . "$root/tests/node-cases-lib.sh"
-node_cases "a wake runs one look, a second waits behind it, nothing approved spends no model, a handled wake and another repository's are no-ops, a refused token is said once, and the connection moves itself to a newer release at its own quiet moment" "$root/console/test/wake.test.js" 'one message|one look|no model|headless|already handled|runner wake|lock|hears a wake|refused token|once per repository|growing|verdict|listener|neither a listener|status says|cannot move'
+node_cases "a wake runs one look, a second waits behind it, nothing approved spends no model, a handled wake and another repository's are no-ops, a refused token is said once, the connection moves itself to a newer release at its own quiet moment, a restart never ends an older copy mid-look, and a lock naming a gone process says the look was lost and is taken again (#3492)" "$root/console/test/wake.test.js" 'one message|one look|no model|headless|already handled|runner wake|lock|hears a wake|refused token|once per repository|growing|verdict|listener|neither a listener|status says|cannot move|mid-look'
 node_cases "an older copy of the listener or the connection never keeps the newer one out: the newer ends it where it may, names it where it may not, says which release it runs, and starts through its own task when elevated (#3390)" "$root/console/test/older-copy.test.js" 'older copy'
+node_cases "the project's own lock tells a look in progress from one left behind, and finds a lock naming a process that has gone (#3492)" "$root/console/test/wake-lock.test.js" 'readLock|lockedBy|takeOverLost'
 node_cases "a coding agent signed out is told apart from other failures, said in its own name, not tried again in a loop, and cleared by the next good look (#3466)" "$root/console/test/wake-signed-out.test.js" 'signed out'
 node_cases "a look says started only for the goals still working when it ends, and a press that started nothing is not counted as taken (#3404)" "$root/console/test/wake.test.js" 'still working|ended with it|names the ones|keeps the check|started nothing'
 sc_dir=$(mktemp -d "${TMPDIR:-/tmp}/sc-XXXXXX"); mkdir -p "$sc_dir/p"
@@ -8831,6 +8921,54 @@ Totals (started / looked but nothing started / heard a press and did not take it
 Plugin wake connected but did not take the start: 2 times, because:
   the runner wake was already on it: 1
   the coding agent could not be started there: 1" "$(wake_report_lines "$(wake_report_rows "$wr_rl")" 0 "$wr_now")"
+
+section 'the look bounds the plan and says when it ran out of time (#3541)'
+. "$root/scripts/drive/plan-bound-lib.sh"
+eq "a plan stopped at its bound says so, naming the seconds it was allowed" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_bound_line 180)"
+eq "timeout's own code for a bound reached is read as one" "yes" "$(plan_bound_stopped 124)"
+eq "and so is the code for one it had to end harder" "yes" "$(plan_bound_stopped 137)"
+eq "a run that ended on its own is not a bound reached" "no" "$(plan_bound_stopped 0)"
+eq "a plan that published its round keeps its own line" "published: the round is on the Work tab." "$(plan_published_line 'read the board: 12 issues
+published: the round is on the Work tab.' 0 180)"
+eq "a plan that said why it published nothing keeps that reason" "not published: the board could not be read, so the Work tab still shows the last round it was given." "$(plan_published_line 'not published: the board could not be read, so the Work tab still shows the last round it was given.' 0 180)"
+eq "a plan that ended in time with no line at all gets the standing one" "not published: the plan printed no proposal, so the Work tab still shows the last round it was given." "$(plan_published_line '' 0 180)"
+eq "an empty plan file with the bound reached says the bound, not that it proposed nothing (#3541)" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line '' 124 180)"
+eq "a plan stopped before it could publish says the bound, whatever stage line it reached" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line 'read the board: 60 issues, 30 pull requests
+stage: board read' 124 180)"
+eq "a plan that published and only then ran long keeps the published line: the round did reach the tab" "published: the round is on the Work tab." "$(plan_published_line 'published: the round is on the Work tab.' 124 180)"
+# The chain the bound has to end, as ps gives it: PID, PPID, PGID. Only the
+# bound's own group counts, and the deepest generation is ended first, because
+# a shell still alive when its child goes can fork a fresh one.
+pb_ps='      PID    PPID    PGID     WINPID TTY         UID    STIME COMMAND
+      100      50     100       1000 ?            20 00:00:01 /usr/bin/timeout
+      101     100     100       1001 ?            20 00:00:01 /usr/bin/sh
+      102     101     100       1002 ?            20 00:00:01 /usr/bin/sh
+      103     102     100       1003 ?            20 00:00:01 /usr/bin/sh
+      200       1     200       2000 ?            20 00:00:01 /usr/bin/sh'
+eq "every generation of the bound's group, deepest first, and nothing from another group" "103
+102
+101
+100" "$(plan_bound_group "$pb_ps" 100)"
+eq "a group that has gone leaves nothing to end" "" "$(plan_bound_group "$pb_ps" 999)"
+# What a kill of the top of the chain leaves behind: msys gives an orphan a
+# parent of 1 but keeps its group, so the rest of the chain is still found.
+pb_orphans='      PID    PPID    PGID     WINPID TTY         UID    STIME COMMAND
+      102       1     100       1002 ?            20 00:00:01 /usr/bin/sh
+      103     102     100       1003 ?            20 00:00:01 /usr/bin/sh'
+eq "an orphaned chain is still read as one group, deepest first (#1794, #3541)" "103
+102" "$(plan_bound_group "$pb_orphans" 100)"
+# End to end: a real chain of nested reads, bounded, and nothing of it left
+# working afterwards. This is the case two sessions read as the plan
+# re-executing itself: ending only the shell at the top left the rest forking.
+pb_dir=$(mktemp -d)
+pb_marker="$pb_dir/alive"
+plan_bound_run 6 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+eq "the bound is reached and reported as such" "124" "$pb_rc"
+eq "the chain really did get deep enough to be working when the bound fired" "yes" "$([ -s "$pb_marker" ] && echo yes || echo no)"
+eq "the look has one line for the tick to report, naming the seconds" "not published: the plan did not finish in 6 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line "$(cat "$pb_dir/plan.txt" 2>/dev/null)" "$pb_rc" 6)"
+pb_at=$(cat "$pb_marker" 2>/dev/null)
+sleep 4
+eq "no generation of the chain is left working once the bound has been reached" "$pb_at" "$(cat "$pb_marker" 2>/dev/null)"
 
 section 'nothing connected'
 . "$root/tests/node-cases-lib.sh"
@@ -9752,6 +9890,11 @@ eq "a build with no held design is not held" "" "$( ( num=5; title="x"; pr_list=
 bf_list="$(printf '321\037plan-garden-tiers\037\037queue:hold\037\037\0374300\n')"
 eq "a held design named by the build's own words holds it, whatever its branch is called" "321" "$(design_held_pr "$bf_list" 4400 "Build the tier rows. Held until the design in #321 lands.")"
 eq "a held pull request the build names without saying design is not its design" "" "$(design_held_pr "$bf_list" 4400 "Rows for the garden app. Related to #321.")"
+# A number inside what the builder said is not a note of the issue's own (#3476): Maya quoted a pull request while reporting a bug in the watering view.
+bq_body=$(printf '%s\n' 'Touches: src/watering.ts' '' '## What the builder said' '' 'Maya: "I clicked "View the design" on the watering card and it did not load. this was for PR #321"' '' '## What was found' '' 'The card gives up when no screen is mapped.')
+eq "a pull request number quoted in what the builder said does not hold the build" "" "$(design_held_pr "$bf_list" 4400 "$bq_body")"
+eq "a quoted line starting with a mark is not the issue's own words either" "" "$(design_held_pr "$bf_list" 4400 "> Maya wrote: the design in #321 never loaded")"
+eq "a design the build's own sentence names still holds it" "321" "$(design_held_pr "$bf_list" 4400 "$(printf '%s\n' '## What was found' '' 'Held until the design in #321 lands.')")"
 eq "a design pull request that names the build as Build: reads as referring to it" "1" "$(grep -c 'builds?|build issue|build is' "$root/scripts/drive/pr-read-lib.sh")"
 eq "a build named by a design on a design branch is held" "322" "$(design_held_pr "$(printf '322\037design-tiers\037\037queue:hold\037\037\0374300\n')" 4300 "")"
 eq "once the design has landed the build is free with no one touching it" "" "$(design_held_pr "" 4300 "Held until the design in #322 lands.")"
@@ -9759,7 +9902,7 @@ eq "the plan holds a build named by its held design in the fixed words" "hold${h
 eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
 eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
-eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue; held_draft_hold' "$root/scripts/drive/plan.sh")"
+eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue ;; esac; held_draft_hold' "$root/scripts/drive/plan.sh")"
 # #3389: a build's own "Design: #N" line, read straight (not something that refers to the build or names it loosely), is followed to the design issue's own state: its held pull request, or its own waiting-on-owner label when it has no pull request open yet.
 eq "a build's own Design line names its issue" "311" "$(design_issue_number "Design: #311")"
 eq "the field is read among other lines in the body" "311" "$(design_issue_number "$(printf 'Build the tier rows.\nDesign: #311\nSpec: specs/042-tiers\n')")"
@@ -10080,7 +10223,7 @@ eq "a look with nothing new still updates when it looked, in place" "published: 
 eq "a look that finds no ready work at all still publishes that it looked" "published: Published the round on #99: 0 agents, proposed.|Proposed next round: nothing to start; your drive looked and found no ready work.|1" "$(pp_pub "$(printf 'stop: nothing to propose\n')" "" "$pp_areas" "" "")|$(sed -n 1p "$pp_dir/comment")|$(grep -c '"units":\[\],"looked":"' "$pp_dir/comment")"
 mkdir -p "$pp_dir/nobin"; printf '#!/bin/sh\nexit 0\n' > "$pp_dir/nobin/gh"; chmod +x "$pp_dir/nobin/gh"
 eq "a publish that cannot go through is said, never passed over" "not published: The round was not published: no open issue is labeled drive. Pass --issue N to name the drive issue." "$(cd "$pp_dir/work" && here="$root/scripts/drive" PATH="$pp_dir/nobin:$PATH" publish_proposal "$pp_round" "$pp_units" "$pp_areas" "$pp_facts" "")"
-eq "plan.sh publishes at its end, a dry run skips it, and a stopped run says it did not" "1 1 2" "$(grep -c '^publish_proposal "\$round" "\$units" "\$areas_text" "\$facts" "\$sized_said"' "$root/scripts/drive/plan.sh") $(grep -c -- '--dry-run) PLAN_PUBLISH=no' "$root/scripts/drive/plan.sh") $(grep -c 'echo "not published: ' "$root/scripts/drive/plan.sh")"
+eq "plan.sh publishes at its end, a dry run skips it, and a stopped run says it did not" "1 1 2" "$(grep -c '^publish_proposal "\$round" "\$units" "\$areas_text" "\$facts" "\$sized_said"' "$root/scripts/drive/plan.sh") $(grep -c -- '--dry-run) PLAN_PUBLISH=no' "$root/scripts/drive/plan.sh") $(( $(grep -c 'echo "not published: ' "$root/scripts/drive/plan.sh") + $(grep -c "printf 'not published: the plan did not finish" "$root/scripts/drive/plan-bound-lib.sh") ))"
 # A guess can place a unit in an area its own area_units check never saw (its files resolve to more, or
 # fewer, areas once read back the way publish-round.sh reads them): the unit publish-round.sh would refuse
 # for a running unit's area still reached round_file as a plain dispatch, and the whole round was refused for

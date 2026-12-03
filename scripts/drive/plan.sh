@@ -16,18 +16,9 @@
 # Open pull requests are read again over REST (round-lib.sh, overlay_rest): one
 # conflicting with main is merge-main, one red too often is set-aside.
 here=$(dirname "$0")
-
-# The whole run is bounded (#1937): one that has not finished in PLAN_SECONDS (600) is stopped and says so in one plain
-# line, so a tick is never lost to a loop. The run starts again once, under the bound, with the same words.
-if [ -z "${PLAN_BOUNDED:-}" ] && command -v timeout >/dev/null 2>&1; then
-  PLAN_BOUNDED=1 timeout "${PLAN_SECONDS:-600}" sh "$0" "$@"; plan_rc=$?
-  if [ "$plan_rc" -eq 124 ]; then
-    echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped; the round has nothing to propose until it does."; echo "not published: the plan did not finish, so the Work tab still shows the last round it was given."
-    echo "stop: plan did not finish"
-    exit 0
-  fi
-  exit "$plan_rc"
-fi
+# The whole run is bounded, and the bound and its words live in plan-bound-lib.sh with the ones the look
+# that bounds this run from outside uses (#1937, #3541). Returns only inside the bounded run itself.
+. "$here/plan-bound-lib.sh"; plan_bound_self "$0" "$@"
 
 . "$here/../../hooks/scripts/lib.sh"; . "$here/../../hooks/scripts/budget-rest-lib.sh"; [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"; budget_floor_stop "$(budget_read_logged .)" "$(date +%s)"  # #2863: an identity of the drive's own where the owner set one, and the floor budget-rest-lib.sh keeps for a look the single-call guard cannot see once it has started
 . "$here/../../hooks/scripts/session-brief-lib.sh"
@@ -204,7 +195,7 @@ held_only=$(held_only_issues "$pull_links" | tr "
 # A ready issue that says it comes after another open one is held, naming what it waits on, read afresh each run.
 reasons=$(hold_reasons "$facts" "$held_only")
 # An open pull request that already closes a Ready issue means no agent is started on it again, held or batched (stale-lib.sh).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(carried_holds "$facts" "$pull_links")" | sed '/^$/d')
+sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n' "$reasons" "$(carried_holds "$facts" "$pull_links" "$sent_back")" | sed '/^$/d')
 # A started unit counts as running while its pull request is open, whatever State its issues show: none of its Ready issues is proposed for dispatch (one hold line each).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$facts" "$snapshot")" | sed '/^$/d')
 # The holds the drive published in its last round, with their reasons still true, take no slot again (held-round-lib.sh): the slots go to the next ready unit.
@@ -224,7 +215,7 @@ while IFS="$us" read -r kind num title a b c d e; do
       case "
 $reasons" in *"
 hold	$num	"*) continue ;; esac
-      plan_ready_guess; design_held_hold && continue; held_draft_hold && continue; left_wait_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh); one whose note says the rest waits on another open owner-waiting issue is held on that issue (#3290)
+      plan_ready_guess; case " $sent_back " in *" $num "*) ;; *) design_held_hold && continue ;; esac; held_draft_hold && continue; left_wait_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh); one whose note says the rest waits on another open owner-waiting issue is held on that issue (#3290)
       case " $asked " in *" $num "*) asked_notes="${asked_notes}asked: ${num} $(asked_line "$left_say")
 " ;; esac; answer_lead_apply "$num" "$asked"
       guesses="${guesses}${num}${tab}${title}${tab}${g}

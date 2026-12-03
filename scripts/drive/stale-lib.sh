@@ -200,7 +200,10 @@ stale_snapshot() {
 # carries), whether the pull request is held for the owner or a member of the
 # queue's running batch. One hold line per such issue, in the shape of
 # bundle-lib's hold_reasons: hold<TAB>NUMBER<TAB>TITLE<TAB>WHY. PULLS are
-# NUMBER<TAB>HELD<TAB>CLOSES, as stale_lines reads them.
+# NUMBER<TAB>HELD<TAB>CLOSES, as stale_lines reads them. SENT_BACK (third
+# argument, space separated, sent_back_issues' output): a Ready issue whose held
+# pull request the builder answered or sent back is the agent's turn, so it gets
+# no hold line and is planned like any ready issue (#3460).
 carried_holds() {
   ch_us=$(printf '\037')
   printf '%s\n' "$1" | tr -d '\r' | tr '\t' '\037' | while IFS="$ch_us" read -r ch_kind ch_num ch_title ch_labels ch_rest; do
@@ -210,6 +213,7 @@ carried_holds() {
     ch_pull=$(printf '%s\n' "$2" | awk -F'\t' -v n="$ch_num" '{ k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1 "\t" $2; exit } }')
     [ -n "$ch_pull" ] || continue
     ch_pr=$(printf '%s' "$ch_pull" | cut -f1); ch_held=$(printf '%s' "$ch_pull" | cut -f2)
+    case " ${3:-} " in *" $ch_num "*) [ "$ch_held" != yes ] || continue ;; esac
     if [ "$ch_held" = yes ]; then ch_why="Its pull request (#$ch_pr) is held for your read; no agent is started on it"
     else ch_why="Its pull request (#$ch_pr) is already open and carries it; no agent is started on it"; fi
     printf 'hold\t%s\t%s\t%s\n' "$ch_num" "$ch_title" "$ch_why"
@@ -230,4 +234,24 @@ pull_link_row() {
     # No field for issues it only refers to (Refs, Part of): the drive reads Closes alone (#2269).
     printf '%s\t%s\t%s\n' "$pl_num" "$(held_by "$pl_labels" "$pl_hold")" "$pl_closes"
   done
+}
+
+# sent_back_issues FACTS PULLS: the Ready issues (space separated) that a pull
+# request held for the builder's read closes and whose newest comment is the
+# builder's answer (answer_leads, left-lib.sh): they asked for changes or sent
+# their answers, so the change is the agent's turn again, never a paused Ready
+# row. REST, one comments read per such issue, at most PLAN_SENT_BACK_READS (20).
+sent_back_issues() {
+  sb_us=$(printf '\037'); sb_n=0
+  for sb_num in $(printf '%s\n' "$1" | tr -d '\r' | tr '\t' "$sb_us" | while IFS="$sb_us" read -r sb_kind sb_i sb_title sb_labels sb_rest; do
+    [ "$sb_kind" = issue ] || continue
+    [ "$(state_of_labels "$sb_labels")" = ready ] || continue
+    printf '%s\n' "$2" | awk -F'\t' -v n="$sb_i" '$2 == "yes" { k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print n; exit } }'
+  done); do
+    [ "$sb_n" -lt "${PLAN_SENT_BACK_READS:-20}" ] || break
+    sb_n=$((sb_n + 1))
+    sb_c=$(gh api "repos/{owner}/{repo}/issues/$sb_num/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\n")' 2>/dev/null)
+    if [ "$(answer_leads "$sb_c")" = yes ]; then printf '%s ' "$sb_num"; fi
+  done
+  return 0
 }

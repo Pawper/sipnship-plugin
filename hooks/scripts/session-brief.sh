@@ -26,6 +26,12 @@ here=$(dirname "$0")
 . "$here/subscribed-lib.sh"
 
 input=$(cat)
+# No git command this session runs may ever wait for a sign-in window: the
+# switches go into the session's own environment, and this hook's own git.
+export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
+  sh "$here/../../scripts/machine/git-signin-check.sh" env >> "$CLAUDE_ENV_FILE" 2>/dev/null || true
+fi
 source=$(json_field "$input" source)
 root=${CLAUDE_PROJECT_DIR:-$(json_field "$input" cwd)}
 [ -n "$root" ] && [ -d "$root" ] && cd "$root" 2>/dev/null || exit 0

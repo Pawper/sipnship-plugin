@@ -1,0 +1,73 @@
+#!/bin/sh
+# The batch's own record (what the Queue tab reads) and how it gathers changes
+# until its run really starts (spec 009). Sourced by queue/batch.sh; functions only.
+
+# The batch as it changes shape, for publish-state.sh (spec 001): one line
+# per fact in batch.state ("stage\tS", "branch\tB", "pr\tN", "run\tID",
+# "member\tN\tTITLE\tSTATE", "dropped\tN\tTITLE\tWHY"); later lines win.
+# batch_note writes one; batch_moment publishes it (see batch_publish), and a
+# moment held back goes with the next publish.
+batch_note() {
+  bn_line=""
+  for bn_f in "$@"; do bn_line="$bn_line${bn_line:+	}$(printf '%s' "$bn_f" | tr '\t\r\n' '   ')"; done
+  printf '%s\n' "$bn_line" >> "$flaky_dir/batch.state" 2>/dev/null || true
+}
+# batch_publish [now]: one publish took about two minutes, and one went out for every change the batch looked at,
+# held ones too, so a batch of seventeen spent its whole drain telling the Queue tab what it was doing and never
+# reached its run (#3618). While members join, the picture goes out at most once every
+# QUEUE_BATCH_PUBLISH_SECONDS (300); a change of stage goes out at once.
+batch_publish() {
+  bp_now=$(date +%s)
+  [ "${1:-}" = now ] || [ $((bp_now - ${bp_last:-0})) -ge "${QUEUE_BATCH_PUBLISH_SECONDS:-300}" ] || return 0
+  bp_last=$bp_now; publish_now batch
+}
+batch_moment() { batch_note stage "$1"; case "$1" in building|gathering) batch_publish ;; *) batch_publish now ;; esac; }
+# batch_out PR WHAT WHY: a member that does not go in, said and published.
+batch_out() {
+  batch_line "$1" "$2" "$3"
+  batch_note dropped "$1" "$(pr_field "$1" 3)" "$2${3:+: $3}"
+  batch_publish
+}
+
+# gather_look: read the open changes aimed at the base once, for the gathering
+# batch (spec 009): "pending<TAB>N" for how many are still in their quick checks,
+# then "ready<TAB>NUMBER" for each whose checks passed and that is not a draft
+# and not a batch itself. One REST list, one rollup each.
+gather_look() {
+  gl_pend=0; gl_ready=""
+  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)"' 2>/dev/null | tr -d '\r') || gl_list=""
+  for gl_row in $gl_list; do
+    gl_n=${gl_row%%:*}; gl_s=${gl_row#*:}
+    case "$(pr_rollup "$gl_s")" in green) gl_ready="$gl_ready $gl_n" ;; pending) gl_pend=$((gl_pend + 1)) ;; esac
+  done
+  printf 'pending\t%s\n' "$gl_pend"
+  for gl_n in $gl_ready; do printf 'ready\t%s\n' "$gl_n"; done
+}
+
+# A batch has a size (#3638): every green change at once made a batch of eighteen that took most of an hour to put
+# together, and one unanswered call then sent all eighteen back. A batch takes the first QUEUE_BATCH_MAX (8) and the
+# rest go in the next one, so a long line lands as several batches. batch_cap LIST prints the ones that go in,
+# batch_over LIST the ones that wait. The halves of a red batch are fixed sets and are never cut.
+batch_max() { echo "${QUEUE_BATCH_MAX:-8}"; }
+batch_cap() { if [ -n "${QUEUE_HALVING:-}" ]; then printf '%s\n' $1; else printf '%s\n' $1 | head -n "$(batch_max)"; fi | tr '\n' ' ' | sed 's/ $//'; }
+batch_over() { [ -z "${QUEUE_HALVING:-}" ] || return 0; printf '%s\n' $1 | tail -n "+$(( $(batch_max) + 1 ))"; }
+
+# gather_more: after a pass of the member loop, look for changes that finished
+# their quick checks meanwhile and set gather_todo to them (empty when the run
+# should start now): the batch takes changes until no change is still in its
+# quick checks or five minutes have passed since the first member joined
+# (gather_step). Halves of a red batch are fixed sets and never gather.
+gather_more() {
+  [ -n "$gather_first" ] || [ -z "$carried" ] || gather_first=$(date +%s)
+  gather_todo=""
+  [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ] || return 0
+  [ "${b_merged:-0}" -lt "$(batch_max)" ] || return 0 # full: its run starts now
+  while :; do
+    gl_out=$(gather_look)
+    gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
+    gather_todo=$(printf '%s\n' $gather_todo | head -n "$(( $(batch_max) - ${b_merged:-0} ))")
+    [ -z "$gather_todo" ] || { b_total=$((b_total + $(printf '%s\n' $gather_todo | grep -c .))); return 0; }
+    [ "$(gather_step "$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p')" "$gather_first" "$(date +%s)")" = wait ] || return 0
+    batch_moment gathering; sleep "${QUEUE_GATHER_SLEEP:-30}"
+  done
+}

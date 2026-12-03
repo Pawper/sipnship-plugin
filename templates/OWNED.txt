@@ -91,7 +91,10 @@ scripts/ci/queue/held.sh
 scripts/ci/queue/serial.sh
 scripts/ci/queue/checkout.sh
 scripts/ci/queue/batch.sh
+scripts/ci/queue/gather.sh
 scripts/ci/queue/halve.sh
+scripts/ci/queue/timing.sh
+scripts/ci/queue/shared-batch.sh
 scripts/ci/queue/round.sh
 scripts/ci/queue/lone.sh
 scripts/ci/queue/deploy.sh
@@ -110,6 +113,7 @@ scripts/ci/queue/rules-rescue.sh
 scripts/ci/queue/rules-due.sh
 scripts/ci/queue/due.sh
 scripts/ci/queue/keep.sh
+scripts/ci/cancel-ended-runs.sh
 scripts/ci/queue/rescue.sh
 scripts/ci/queue/wait.sh
 scripts/ci/queue/passed.sh
