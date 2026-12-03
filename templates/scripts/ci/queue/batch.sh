@@ -129,7 +129,7 @@ cr_lines=$(clash_with_rounds "$(cat "$flaky_dir/clashes" 2>/dev/null)" "$cr_rec"
 # pull request on a slow machine and once looked like a stalled queue:
 # "building MERGED TOTAL CURRENT MEMBER...", cleared when the loop ends.
 for pr in $(batch_over "$prs"); do batch_line "$pr" "waiting" "this batch is full at $(batch_max) changes; it goes in the next one"; done; prs=$(batch_cap "$prs"); b_total=$(printf '%s\n' $prs | grep -c .)
-b_merged=0
+b_merged=0; b_asm_start=$(date +%s)
 # The batch branch is cut: its members in order, the first the anchor.
 : > "$flaky_dir/batch.state" 2>/dev/null || true
 batch_note branch "$branch"
@@ -141,7 +141,7 @@ gather_todo=$prs; gather_have=""; gather_first=""
 while [ -n "$gather_todo" ]; do
 gather_have="$gather_have $gather_todo"
 for pr in $gather_todo; do
-  printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
+  if batch_assembly_over; then batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
   hw=$(pr_held "$pr")
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
@@ -321,11 +321,11 @@ else
   # failure that cancelled its siblings is never re-run here, and the loop never runs for one.
   while [ "$batch_ok" != yes ]; do
     bc_roll=$(rest_rollup_named "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")
-    [ "$(batch_cancel_step "$bc_roll" "$batch_cancel_tries" "${QUEUE_CANCEL_RETRIES:-2}")" = retry ] || break
+    batch_rerun_wanted "$bc_roll" || break # a stopped run, or a red part that judged nothing (#3635)
     batch_cancel_tries=$((batch_cancel_tries + 1))
     run=$(latest_run "$branch"); run_id=${run%%	*}
     [ -n "$run_id" ] && gh_write run rerun "$run_id" --failed >/dev/null 2>&1 || break
-    echo "The batch's checks were stopped before they finished, with nothing wrong so far (try $batch_cancel_tries of ${QUEUE_CANCEL_RETRIES:-2}); re-ran them and waiting again."
+    echo "A part of the batch's checks was stopped or could not judge the change, with nothing wrong found (try $batch_cancel_tries of ${QUEUE_CANCEL_RETRIES:-2}); re-ran them and waiting again."
     sleep 30
     if wait_for_run "$batch_pr" "$branch" && wait_required "$batch_sha"; then batch_ok=yes; fi
   done
