@@ -87,6 +87,17 @@ plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
 plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs"
+# A finished plan is kept; one stopped for time is replaced by the last finished one, so the approval and the
+# owed requests below are still read against a plan (#3722), and a look never ends with nothing but the stop.
+if [ "$(plan_bound_stopped "$wc_plan_rc")" = yes ] && ! grep -q '^published:' .scratch/drive/plan.txt 2>/dev/null; then
+  if [ -s .scratch/drive/plan-last.txt ]; then
+    wc_last_age=$(( $(date +%s) - $(stat -c %Y .scratch/drive/plan-last.txt 2>/dev/null || date +%s) ))
+    plan_last_line "$wc_last_age"
+    cp .scratch/drive/plan-last.txt .scratch/drive/plan.txt 2>/dev/null || true
+  fi
+else
+  plan_keep_last "$(cat .scratch/drive/plan.txt 2>/dev/null)" .scratch/drive/plan-last.txt
+fi
 # The plan's own floor (round-lib.sh, budget_floor_wait, #2863) already stopped before it read anything: the
 # rest of this tick reads the drive issue and its comments afresh too, so it waits for the same reason rather
 # than spending what the plan just refused to.
