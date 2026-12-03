@@ -316,6 +316,7 @@ scripts/ci/batch-lib.sh f5da59099c390faae56dada5e9a47919c649560e
 scripts/ci/batch-lib.sh fa567389e19b830ba7a2c13fad6c6172d591f001
 scripts/ci/built-audit.sh 4a646eb2bb9de603e33ca3cdfaa69f7b85145980
 scripts/ci/built-audit.sh c5184899883ab4d0992d3aa2252c381f5ef15070
+scripts/ci/cancel-ended-runs.sh 11f1ac8bae14822249694f717431ec7de1549149
 scripts/ci/cancel-ended-runs.sh a86d27d64592e7d6983670987377206f0a0f64de
 scripts/ci/check-log.sh e2947cd7ff3d689ac4e7490f47c678ee0c14d844
 scripts/ci/checkout-lib.sh 6c5ae361b2a39143a8c2b18d35f49000e9cfb5be
