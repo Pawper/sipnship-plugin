@@ -41,6 +41,9 @@ look_changed_write() {
 
 case "${1:-check}" in
   check)
+    # GitHub already refused a call and named its reset (#3572): wait for it, read nothing.
+    ru=$(budget_refusal_until "$now")
+    if [ -n "$ru" ]; then printf 'skip: %s\n' "$(budget_refusal_line "$ru" "$now")"; exit 0; fi
     rem=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null | tr -d '\r')
     spent=$(look_gate_drive_spent "$(budget_history_file)" "$now")
     fp=""

@@ -8910,6 +8910,19 @@ qc_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log" sh -c ". '$r
 eq "the queue's gh counts each call that reaches GitHub as the queue's, and passes every call on (#3396)" "2 4" "$(grep -c "^C.*queue$" "$qc_dir/log") $(printf '%s\n' "$qc_out" | grep -c '^real')"
 qw_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log2" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/w' wake; gh api repos/x/y/pulls; gh pr list")
 eq "a caller named wake is counted as wake, not as the queue (#3407)" "2 0" "$(grep -c "^C.*wake$" "$qc_dir/log2") $(grep -c "queue$" "$qc_dir/log2")"
+rf_dir=$(mktemp -d "${TMPDIR:-/tmp}/rf-XXXXXX"); mkdir -p "$rf_dir/bin"
+printf '#!/bin/sh\ncase "$2" in rate_limit) echo 9999999999;; *) echo "API rate limit exceeded" >&2; echo hit >> "$RF_HITS"; exit 1;; esac\n' > "$rf_dir/bin/gh"; chmod +x "$rf_dir/bin/gh"
+rf_run() { PATH="$rf_dir/bin:$PATH" RF_HITS="$rf_dir/hits" SIPNSHIP_BUDGET_LOG="$rf_dir/log" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$rf_dir/q' wake; gh api repos/x/y/pulls; gh api repos/x/y/issues; gh pr list" 2>&1; }
+rf_out=$(rf_run)
+eq "a call refused for the rate limit writes the reset GitHub names, and later callers wait without calling (#3572)" "1 9999999999 2" "$(wc -l < "$rf_dir/hits" | tr -d ' ') $(cat "$rf_dir/gh-refused-until.txt") $(printf '%s\n' "$rf_out" | grep -c 'waiting until')"
+eq "a second caller on the machine reads the mark and never calls" "1" "$(rf_run >/dev/null; wc -l < "$rf_dir/hits" | tr -d ' ')"
+printf '1000\n' > "$rf_dir/gh-refused-until.txt"; rm -f "$rf_dir/hits"
+eq "a mark whose reset has passed is ignored" "yes" "$(rf_run >/dev/null; [ -s "$rf_dir/hits" ] && echo yes || echo no)"
+. "$root/hooks/scripts/budget-rest-lib.sh"
+rf_hist=$(SIPNSHIP_BUDGET_LOG="$rf_dir/h2/log" sh -c ". '$root/hooks/scripts/budget-rest-lib.sh'; budget_refusal_mark 2000; budget_refusal_mark 1500; budget_refusal_until 1000; budget_refusal_until 2000; echo end")
+eq "the lib's mark keeps the later reset, and reads nothing once the reset has passed" "2000 end" "$(printf '%s' "$rf_hist" | tr '\n' ' ' | sed 's/ $//')"
+rf_gate=$(cd "$rf_dir" && mkdir -p g && cd g && printf '2000\n' > "$rf_dir/h2/gh-refused-until.txt" && SIPNSHIP_BUDGET_LOG="$rf_dir/h2/log" LOOK_GATE_NOW=1000 sh "$root/scripts/drive/look-gate.sh" check)
+eq "the drive's look gate skips while a refusal stands, in one line" "skip: GitHub has refused this hour's calls" "$(printf '%s' "$rf_gate" | cut -c1-42)"
 eq "the checks script and the board read count their own calls by name, each in the shipped copy (#3412)" "1 1 1" "$(grep -c 'queue_count_gh_begin "$pc_cdir" checks' "$root/templates/scripts/pr-checks.sh") $(grep -c 'queue_count_gh_begin "$bn_cdir" coordinator' "$root/hooks/scripts/board-now.sh") $(cmp -s "$root/templates/scripts/pr-checks.sh" "$root/../scripts/pr-checks.sh" && echo 1 || echo 0)"
 pc2_dir=$(mktemp -d "${TMPDIR:-/tmp}/pc2-XXXXXX"); mkdir -p "$pc2_dir/bin" "$pc2_dir/scripts/ci/queue"
 printf '#!/bin/sh\ncase "$2" in repos/*/pulls/*) echo abc123;; esac\nexit 0\n' > "$pc2_dir/bin/gh"; chmod +x "$pc2_dir/bin/gh"
