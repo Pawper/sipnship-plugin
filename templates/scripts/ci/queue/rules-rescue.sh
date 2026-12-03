@@ -39,7 +39,7 @@ rescue_runs() {
   { place_providers | sed 's/^/P\t/'; printf '%s\n' "$3" | tr -d '\r' | sed 's/^/R\t/'; printf '%s\n' "$2" | tr -d '\r' | sed 's/^/J\t/'; } \
   | awk -F'\t' -v order="$1" -v now="$4" '
     function tok(k,   n, a, i, v) { v = ""; n = split(order, a, " "); for (i = 1; i <= n; i++) if (index(a[i], k "=") == 1) v = substr(a[i], length(k) + 2); return v }
-    function has(list, x,   n, a, i) { n = split(list, a, ","); for (i = 1; i <= n; i++) if (a[i] == x) return 1; return 0 }
+    function has(list, x,   n, a, i) { n = split(list, a, ","); for (i = 1; i <= n; i++) if (tolower(a[i]) == tolower(x)) return 1; return 0 } # as GitHub matches labels: without regard to case (#3742)
     function served(labels,   n, w, i, j, ok) {
       n = split(labels, w, ",")
       for (j = 1; j <= nr; j++) {
@@ -103,7 +103,7 @@ rescue_words() {
 unserved_labels() {
   { printf '%s\n' "$2" | tr -d '\r' | sed 's/^/R\t/'; printf '%s\n' "$1" | tr -d '\r' | sed 's/^/J\t/'; } \
   | awk -F'\t' '
-    function has(list, x,   n, a, i) { n = split(list, a, ","); for (i = 1; i <= n; i++) if (a[i] == x) return 1; return 0 }
+    function has(list, x,   n, a, i) { n = split(list, a, ","); for (i = 1; i <= n; i++) if (tolower(a[i]) == tolower(x)) return 1; return 0 } # as GitHub matches labels: without regard to case (#3742)
     function served(labels,   n, w, i, j, ok) {
       n = split(labels, w, ",")
       for (j = 1; j <= nr; j++) {

@@ -42,7 +42,7 @@ function fake({ pending = 1, connectStatus = 200, answer } = {}) {
       reply(404, { code: 'not_found' });
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, reads: () => reads, url: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, reads: () => reads, url: `http://127.0.0.1:${server.address().port}` })));
 }
 
 const sink = () => { const s = { text: '', write: (t) => { s.text += t; } }; return s; };

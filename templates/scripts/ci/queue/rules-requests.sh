@@ -236,10 +236,6 @@ green_waiting() {
     END { print c + 0 }'
 }
 
-# kept_say KEPT: the Queue's line about the machines kept for landing.
-kept_say() {
-  case "$1" in 0|"") return 0 ;; 1) echo "1 machine kept for landing" ;; *) echo "$1 machines kept for landing" ;; esac
-}
 
 # runner_label_plan RUNNERS [KEEP]: the label changes that leave exactly
 # KEEP (default one) online runners without the label, one

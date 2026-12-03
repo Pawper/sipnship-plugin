@@ -111,14 +111,20 @@ function freeLock(lock) {
   } catch { /* already gone */ }
 }
 
-/** The repository's own runner wake (specs/025-drive-wake) has a run going or waiting: that run takes the press. */
+/**
+ * The repository's own runner wake (specs/025-drive-wake) has a run going, or waiting to work: it takes the press.
+ * Returns that run's id, or 0, so the answer can name it. A waiting run a comment started may end skipped, so it
+ * is not counted; a run already going always is (#3646).
+ */
 async function runnerWakeBusy(root, run = exec) {
-  if (!fs.existsSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'))) return false;
-  for (const status of ['in_progress', 'queued']) {
-    const r = await run('gh', ['api', `repos/{owner}/{repo}/actions/workflows/drive-wake.yml/runs?status=${status}&per_page=1`, '--jq', '.total_count'], { cwd: root, timeoutMs: 20000 });
-    if (r.status === 0 && Number(r.stdout.trim()) > 0) return true;
+  if (!fs.existsSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'))) return 0;
+  const reads = [['in_progress', '[.workflow_runs[]] | (.[0].id // 0)'], ['queued', '[.workflow_runs[] | select(.event != "issue_comment")] | (.[0].id // 0)']];
+  for (const [status, jq] of reads) {
+    const r = await run('gh', ['api', `repos/{owner}/{repo}/actions/workflows/drive-wake.yml/runs?status=${status}&per_page=20`, '--jq', jq], { cwd: root, timeoutMs: 20000 });
+    const id = r.status === 0 ? Number(String(r.stdout).trim()) : 0;
+    if (id > 0) return id;
   }
-  return false;
+  return 0;
 }
 
 /** wake-check.sh's verdict: its last "start:" or "nothing:" line. */
@@ -226,7 +232,8 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
       return !!(r && r.status === 0);
     } catch { return false; }
   };
-  if (!look && await runnerWakeBusy(root, run)) return { outcome: "the project's own wake is already on it", model: false, recorded: await passed('runner-wake-busy') };
+  const busyRun = look ? 0 : await runnerWakeBusy(root, run);
+  if (busyRun) return { outcome: `the project's own wake (run ${busyRun}) is already working on it`, model: false, recorded: await passed('runner-wake-busy') };
   // The gate (look-gate.sh, #3362): a look with nothing moved since the last quiet one, or with the hour's allowance
   // nearly spent, is not taken, and costs no more than a free reading; with the allowance low or the drive's share
   // used, a press reads less too, the quick check with no plan and no model unless a fix agent is owed.

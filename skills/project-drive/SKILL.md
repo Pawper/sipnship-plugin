@@ -964,6 +964,23 @@ With `healthNote` set, the plan runs its command (which prints one number) and p
 `above`, it recommends a restart: say so in the report and the daily summary. It only recommends; it never
 pauses or holds work, and a figure it cannot read changes nothing. Without it, no note.
 
+## Holding work back for a focus
+
+When changes that speed up landing wait behind other work, the round names a focus (what matters now) and holds the
+rest back so the machines go to it first. In order:
+
+1. What is broken now goes alone ("Land now" on one). Everything else is ordered, not rushed.
+2. What makes every later change faster goes before what does not.
+3. Pause what is outside the focus only while machines are short; with machines free, pause nothing.
+4. Never pause a change that is in a batch's run, and never cancel a run that is about to finish.
+5. When a batch goes red, name the culprit from the failing test before anything else; take only that one out.
+6. Release in batches, oldest first, and stop releasing the moment priority work is waiting again.
+7. Say what was paused and released, and why, in one line each, where the builder will see it.
+
+A pause is nobody's turn: its row says no action is needed, and it is never counted as waiting on the builder.
+Keep the list of what was paused with who, why and since when, so a release is never guesswork; a pause older than a
+day is said once. Answer every request with what the state shows afterwards, never the hopeful first word.
+
 ## What a round never does
 
 It never acts on a goal nobody approved, except asking. It never edits the owner's settings, CLAUDE.md or
