@@ -150,3 +150,14 @@ deploy_state() {
     case "$ds_why" in last*) echo "deploy: held, $ds_why" ;; *) echo "deploy: held, $ds_why; $ds_last" ;; esac
   else echo "deploy: due; $ds_last (interval $4)"; fi
 }
+
+# deploy_refusal COMMIT STARTED
+# One line saying why a second Deploy run for COMMIT is not started, or
+# nothing when it may be. STARTED is how many Deploy runs for that commit are
+# already running, waiting for a machine, or done. A landing starts at most
+# one deploy: a second start for the same commit would take a machine to
+# find the work already done, so the queue refuses it before it does.
+deploy_refusal() {
+  case "${2:-0}" in ''|*[!0-9]*|0) return 0 ;; esac
+  echo "deploy: not started again, $(printf '%s' "$1" | cut -c1-7) already has a Deploy run going or done"
+}

@@ -3369,6 +3369,12 @@ eq "one shipping path among them deploys" "build" "$(. "$root/templates/scripts/
 eq "a change to the design tokens alone is skipped by default" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip 'design/tokens.json' packages)"
 eq "and builds when alsoShips names it" "build" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip 'design/tokens.json' packages '' 'design/tokens.json design/generated')"
 eq "the generated files ship too, and a mock beside them does not" "build skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; echo "$(deploy_skip 'design/generated/design.generated.css' packages '' 'design/tokens.json design/generated') $(deploy_skip 'design/mocks/a.html' packages '' 'design/tokens.json design/generated')")"
+eq "a landing of only the plugin's version and its shipped list starts no deploy" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip "$(printf 'plugin/package.json\nplugin/shipped-manifest.json\nplugin/templates/KNOWN.txt')" packages 'mcp cli' 'design/tokens.json design/generated')"
+eq "a landing of only a spec starts no deploy" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip 'specs/012-garden/plan.md' packages 'mcp cli' 'design/tokens.json design/generated')"
+eq "the app's own source among a release's files still deploys" "build" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip "$(printf 'plugin/shipped-manifest.json\npackages/service/src/index.ts')" packages 'mcp cli' 'design/tokens.json design/generated')"
+eq "a second start for one commit is refused, saying so" "deploy: not started again, 1234567 already has a Deploy run going or done" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; deploy_refusal 1234567890abcdef 1)"
+eq "a commit with no Deploy run yet is not refused" "" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; deploy_refusal 1234567890abcdef 0; deploy_refusal 1234567890abcdef '')"
+eq "the drain's end asks whether the commit has a run before it starts one" "1" "$(sed -n '/^deploy_if_due()/,/^}/p' "$mq_all" | grep -c 'deploy_refusal "\$d_end" "\$d_started"')"
 eq "the gate, health and Deploy read alsoShips like neverShips" "2 1 1" "$(grep -c 'alsoShips' "$root/templates/scripts/ci/deploy-gate.sh" | head -1) $(grep -c 'alsoShips' "$root/templates/scripts/ci/deploy-health.sh") $(grep -c 'alsoShips' "$root/templates/.github/workflows/deploy.yml")"
 eq "the skipped line names the rule it applied" "rule: only packages ships, except mcp cli, plus design/tokens.json; docs, specs, tests, design, the plugin scripts and Markdown never do" "$(mkdir -p "$SUITE_TMP_ROOT/ss/.claude" && cd "$SUITE_TMP_ROOT/ss" && printf '{"appRoot": "packages", "neverShips": ["mcp", "cli"], "alsoShips": ["design/tokens.json"]}' > .claude/deploy.json && . "$root/templates/scripts/ci/deploy-lib.sh" && . "$root/templates/scripts/ci/queue/rules-said.sh" && skip_rule_said)"
 eq "the skipped line names its rule even where only the queue's words are loaded" "rule: only packages ships; docs, specs, tests, design, the plugin scripts and Markdown never do" "$(mkdir -p "$SUITE_TMP_ROOT/ss2/.claude" && cd "$SUITE_TMP_ROOT/ss2" && printf '{"appRoot": "packages"}' > .claude/deploy.json && here="$root/templates/scripts/ci" && . "$root/templates/scripts/ci/queue/rules-said.sh" && skip_rule_said)"
@@ -4503,14 +4509,14 @@ printf 'a/x.sh abc\n' > "$mt_r/plugin/templates/KNOWN.txt"
 cat > "$mt_r/scripts/ci/gen-shipped-manifest.mjs" <<'MJS'
 import { readFileSync, writeFileSync } from "node:fs";
 const n = readFileSync("plugin/templates/KNOWN.txt", "utf8").split("\n").filter(Boolean).length;
-writeFileSync("packages/service/src/shipped-manifest.generated.ts", `export const lines = ${n};\n`);
+writeFileSync("plugin/shipped-manifest.json", `export const lines = ${n};\n`);
 MJS
-printf 'export const lines = 1;\n' > "$mt_r/packages/service/src/shipped-manifest.generated.ts"
+printf 'export const lines = 1;\n' > "$mt_r/plugin/shipped-manifest.json"
 git -C "$mt_r" add -A; git -C "$mt_r" -c user.name=t -c user.email=t@t commit -q -m one
 printf 'a/x.sh abc\na/x.sh def\n' > "$mt_r/plugin/templates/KNOWN.txt"; git -C "$mt_r" add -A
 mt_tree=$(git -C "$mt_r" write-tree); mt_ix=$(mktemp -d)
 mt_new=$(cd "$mt_r" && manifest_in_tree "$mt_tree" "$mt_ix")
-eq "a list that grew gets the manifest made again in its tree" "export const lines = 2;" "$(git -C "$mt_r" show "$mt_new:packages/service/src/shipped-manifest.generated.ts" | tr -d '\r')"
+eq "a list that grew gets the manifest made again in its tree" "export const lines = 2;" "$(git -C "$mt_r" show "$mt_new:plugin/shipped-manifest.json" | tr -d '\r')"
 eq "and the list itself is the one it was made from" "2" "$(git -C "$mt_r" show "$mt_new:plugin/templates/KNOWN.txt" | grep -c .)"
 eq "a tree whose manifest is right is returned as it was" "$(git -C "$mt_r" rev-parse HEAD^{tree})" "$(cd "$mt_r" && manifest_in_tree "$(git rev-parse HEAD^{tree})" "$mt_ix")"
 git -C "$mt_r" rm -q --cached scripts/ci/gen-shipped-manifest.mjs; mt_bare=$(git -C "$mt_r" write-tree)

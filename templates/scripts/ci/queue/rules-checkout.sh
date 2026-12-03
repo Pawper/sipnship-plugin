@@ -202,7 +202,7 @@ known_refresh() {
 # manifest_refresh DIR FROM: after a merge in the checkout at DIR (FROM is the
 # commit before the merge; run after known_refresh, so a KNOWN.txt it just
 # refreshed is reflected too), when the merge changed anything under
-# plugin/templates/, regenerate packages/service/src/shipped-manifest.generated.ts
+# plugin/templates/, regenerate plugin/shipped-manifest.json
 # with the project's own generator and commit it when it differs from the
 # committed one. The manifest holds every shipped file's hash in one block
 # both sides of a merge rewrite (#3083), the same shape of problem
@@ -214,14 +214,14 @@ known_refresh() {
 manifest_refresh() {
   mr_dir=$1
   mr_gen="$mr_dir/scripts/ci/gen-shipped-manifest.mjs"
-  mr_out="$mr_dir/packages/service/src/shipped-manifest.generated.ts"
+  mr_out="$mr_dir/plugin/shipped-manifest.json"
   [ -f "$mr_gen" ] && [ -f "$mr_out" ] || return 0
   command -v node >/dev/null 2>&1 || return 0
   mr_n=$(gitb -C "$mr_dir" diff --name-only "$2" HEAD -- plugin/templates/ 2>/dev/null | grep -c .) || true
   [ "${mr_n:-0}" -gt 0 ] || return 0
   (cd "$mr_dir" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null 2>&1 || return 0
-  gitb -C "$mr_dir" diff --quiet -- packages/service/src/shipped-manifest.generated.ts && return 0
-  git -C "$mr_dir" add packages/service/src/shipped-manifest.generated.ts >/dev/null 2>&1 || return 0
+  gitb -C "$mr_dir" diff --quiet -- plugin/shipped-manifest.json && return 0
+  git -C "$mr_dir" add plugin/shipped-manifest.json >/dev/null 2>&1 || return 0
   git -C "$mr_dir" commit -q -m "Refresh the shipped manifest" >/dev/null 2>&1 || return 0
   echo "refreshed the shipped manifest ($mr_n file(s) changed in the merge)"
 }
@@ -230,7 +230,7 @@ manifest_refresh() {
 # when the project has no generator, no node, or the manifest is already right. Needs no worktree: the generator's
 # few inputs are read out of TREE into a folder of their own. INDEXDIR is a folder to keep a scratch index in.
 manifest_in_tree() {
-  mt_gen=scripts/ci/gen-shipped-manifest.mjs; mt_out=packages/service/src/shipped-manifest.generated.ts
+  mt_gen=scripts/ci/gen-shipped-manifest.mjs; mt_out=plugin/shipped-manifest.json
   if ! command -v node >/dev/null 2>&1 || ! gitb cat-file -e "$1:$mt_gen" 2>/dev/null || ! gitb cat-file -e "$1:$mt_out" 2>/dev/null; then printf '%s\n' "$1"; return 0; fi
   mt_dir=$(mktemp -d) || { printf '%s\n' "$1"; return 0; }
   mt_new=""

@@ -121,6 +121,13 @@ deploy_if_due() {
     say "deploy: skipped, nothing that ships changed since $(printf "%s" "$d_from" | cut -c1-7) ($(skip_rule_said))"
     return 0
   fi
+  # One landing, one deploy: a Deploy run for this commit that is waiting,
+  # running or done means a second start would only take a machine to find
+  # the work already done. Said in the log, never started. A run that failed
+  # does not count, so a retry still goes.
+  d_started=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$d_end&per_page=20" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.status == "completed" and .conclusion == "success"))] | length' 2>/dev/null | tr -dc '0-9')
+  d_refused=$(deploy_refusal "$d_end" "$d_started")
+  if [ -n "$d_refused" ]; then say "$d_refused"; return 0; fi
   say "$gate"
   if [ -f .github/workflows/deploy.yml ] && grep -q '"runner"\|"vercel"' .claude/deploy.json 2>/dev/null; then
     # A project that shows a build id (scripts/ci/build-id.sh) gets it named
