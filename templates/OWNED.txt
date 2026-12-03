@@ -37,6 +37,8 @@ scripts/ci/spec-check.sh
 scripts/ci/setup-check.sh
 scripts/ci/shared-check.sh
 scripts/ci/hotspots-check.sh
+scripts/ci/hotspots-check.mjs
+scripts/ci/hotspots-check-shell.sh
 scripts/ci/checks-local.sh
 scripts/ci/hotspots-lib.sh
 scripts/ci/delete-check.sh
