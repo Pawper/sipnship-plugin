@@ -173,20 +173,21 @@ eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" r
 eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
 eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
 . "$root/tests/generated-landing.sh"
+. "$root/tests/manifest-first-landing.sh"
 # The manifest is made from that list, so the list's tree gets it made again with it (#3608).
 mt_r=$(mktemp -d); git init -q "$mt_r"; mkdir -p "$mt_r/plugin/templates" "$mt_r/scripts/ci" "$mt_r/packages/service/src"
 printf 'a/x.sh abc\n' > "$mt_r/plugin/templates/KNOWN.txt"
 cat > "$mt_r/scripts/ci/gen-shipped-manifest.mjs" <<'MJS'
 import { readFileSync, writeFileSync } from "node:fs";
 const n = readFileSync("plugin/templates/KNOWN.txt", "utf8").split("\n").filter(Boolean).length;
-writeFileSync("packages/service/src/shipped-manifest.generated.ts", `export const lines = ${n};\n`);
+writeFileSync("plugin/shipped-manifest.json", `export const lines = ${n};\n`);
 MJS
-printf 'export const lines = 1;\n' > "$mt_r/packages/service/src/shipped-manifest.generated.ts"
+printf 'export const lines = 1;\n' > "$mt_r/plugin/shipped-manifest.json"
 git -C "$mt_r" add -A; git -C "$mt_r" -c user.name=t -c user.email=t@t commit -q -m one
 printf 'a/x.sh abc\na/x.sh def\n' > "$mt_r/plugin/templates/KNOWN.txt"; git -C "$mt_r" add -A
 mt_tree=$(git -C "$mt_r" write-tree); mt_ix=$(mktemp -d)
 mt_new=$(cd "$mt_r" && manifest_in_tree "$mt_tree" "$mt_ix")
-eq "a list that grew gets the manifest made again in its tree" "export const lines = 2;" "$(git -C "$mt_r" show "$mt_new:packages/service/src/shipped-manifest.generated.ts" | tr -d '\r')"
+eq "a list that grew gets the manifest made again in its tree" "export const lines = 2;" "$(git -C "$mt_r" show "$mt_new:plugin/shipped-manifest.json" | tr -d '\r')"
 eq "and the list itself is the one it was made from" "2" "$(git -C "$mt_r" show "$mt_new:plugin/templates/KNOWN.txt" | grep -c .)"
 eq "a tree whose manifest is right is returned as it was" "$(git -C "$mt_r" rev-parse HEAD^{tree})" "$(cd "$mt_r" && manifest_in_tree "$(git rev-parse HEAD^{tree})" "$mt_ix")"
 git -C "$mt_r" rm -q --cached scripts/ci/gen-shipped-manifest.mjs; mt_bare=$(git -C "$mt_r" write-tree)

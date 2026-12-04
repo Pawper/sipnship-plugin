@@ -150,3 +150,41 @@ deploy_state() {
     case "$ds_why" in last*) echo "deploy: held, $ds_why" ;; *) echo "deploy: held, $ds_why; $ds_last" ;; esac
   else echo "deploy: due; $ds_last (interval $4)"; fi
 }
+
+# deploy_refusal COMMIT STARTED
+# One line saying why a second Deploy run for COMMIT is not started, or
+# nothing when it may be. STARTED is how many Deploy runs for that commit are
+# already running or waiting for a machine (done is what is live, read by
+# the caller). A landing starts at most one deploy: a second start for the
+# same commit would take a machine to find the work already done, so the
+# queue refuses it before it does.
+deploy_refusal() {
+  case "${2:-0}" in ''|*[!0-9]*|0) return 0 ;; esac
+  echo "deploy: not started again, $(printf '%s' "$1" | cut -c1-7) already has a Deploy run waiting or running"
+}
+
+# deploy_rush_refusal COMMIT RUSHED STARTED
+# One line when COMMIT is the main a rushed landing already started its
+# deploy for (RUSHED, queue/rush-levels.sh) and that deploy is still waiting
+# or running (STARTED, as deploy_refusal reads it; unreadable counts, since
+# the start was seen); nothing otherwise. So the drain's end never starts a
+# second deploy for a rushed main, and a rushed deploy that ended without
+# making it live is started again, as any such deploy is. Ends 0 either way.
+deploy_rush_refusal() {
+  [ -n "${1:-}" ] && [ "$1" = "${2:-}" ] || return 0
+  [ "${3:-}" != 0 ] || return 0
+  echo "deploy: already started for the rushed landing."
+}
+
+# deploy_retry_refusal COMMIT TRIES
+# One line when COMMIT, landed but not live, already had QUEUE_DEPLOY_TRIES
+# (default 3) Deploy runs started for it end without making it live: the
+# queue stops starting it by itself and says so each drain, so a deploy that
+# keeps failing never takes a machine every ten minutes. Nothing when it may
+# start again, or when the tries could not be read (the next drain reads
+# them again). Ends 0 either way.
+deploy_retry_refusal() {
+  case "${2:-}" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$2" -ge "${QUEUE_DEPLOY_TRIES:-3}" ] || return 0
+  echo "deploy: $(printf '%s' "$1" | cut -c1-7) is not live after $2 Deploy runs; not started again by itself. Read the last run in Actions, then run Deploy from there, or land a fix."
+}

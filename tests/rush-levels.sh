@@ -218,7 +218,7 @@ eq "its request is answered landed, and its deploy is asked for with the gate's 
 eq "the deploy is remembered for the pause and the drain's end" "48 main-sha" "$(cut -f1 "$rv_dir/q/rush.deploy") $(cat "$rv_dir/q/rush.deployed")"
 rv_reset; mkdir -p "$rv_dir/q"
 eq "an ordinary landing deploys as before: nothing is asked here" "" "$( (set -e; rv_land; rush_round_land 2 "$(printf '50\n53')") 2>&1; cat "$rv_dir/said" 2>/dev/null)"
-eq "the gate lets a rushed landing through, and the drain's end does not start it twice" "1 1" "$(grep -c 'if \[ -n "\${QUEUE_DEPLOY_RUSH:-}" \]; then gate=' "$rv_q/deploy.sh") $(grep -c 'already started for the rushed landing' "$rv_q/deploy.sh")"
+eq "the gate lets a rushed landing through, and the drain's end does not start it twice" "1 1" "$(grep -c 'if \[ -n "\${QUEUE_DEPLOY_RUSH:-}" \]; then gate=' "$rv_q/deploy.sh") $(grep -c 'deploy_rush_refusal "\$d_end" "\$d_rushed" "\$(deploy_runs_for "\$d_end")"' "$rv_q/deploy.sh")"
 eq "the drain picks and lands through the rush levels, and a rush-only batch gathers no one" "1 1 1" "$(grep -c '^    rush_round_pick ' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'rush_round_land "\$n" "\$pick"' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'QUEUE_RUSH_ONLY:-}" \] || return 0' "$rv_q/gather.sh")"
 eq "Land next and Land now on several land nothing at the tick; the round lands them" "2" "$(sed -n '/serial-now)/,/fi ;;/p' "$rv_q/requests.sh" | grep -c '^              :$')"
 eq "unsticking waits while checks are paused for a rushed change, so it never restarts them early" "1" "$(grep -c '&& \[ ! -s "\$flaky_dir/rush.paused" \] || return 0' "$rv_q/choose.sh")"

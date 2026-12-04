@@ -1,7 +1,7 @@
 #!/bin/sh
 # The lists made from the plugin's templates when a change lands, never in the change itself: the known template
 # hashes (plugin/templates/KNOWN.txt) and the shipped manifest made from them
-# (packages/service/src/shipped-manifest.generated.ts). Every change that touched a template used to commit both
+# (plugin/shipped-manifest.json). Every change that touched a template used to commit both
 # again, so two green changes rewrote the same two files and conflicted, or went stale against each other, and
 # batches were lost. Now a pull request only shows they would be made cleanly; the queue makes them once, for the
 # tree that lands: at a batch's end (generated_refresh), on a branch the queue brings up to date
@@ -10,7 +10,7 @@
 # each function does nothing. Every function ends 0, so `x=$(f)` is safe under set -e. Loaded by batch-lib.sh.
 
 # landing_generated_paths: the two lists, one path a line.
-landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt packages/service/src/shipped-manifest.generated.ts; }
+landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt plugin/shipped-manifest.json; }
 
 # generated_since DIR REF: the newest landing on REF's first-parent line that wrote the known-hashes list; nothing
 # when none. Everything that commit reaches is in the list as it stands, so a list made again over SINCE..HEAD is
@@ -30,12 +30,14 @@ generated_refresh() {
 
 # generated_keep DIR GOOD: after a member merges into the batch at DIR, its own copy of either list gives way to
 # GOOD's (the batch before it), in the same merge commit: two members' copies joined line by line can make a
-# manifest that does not even compile, and the batch makes both once at its end. Prints one line when it put
-# one back, nothing otherwise.
+# manifest that is not even whole JSON, and the batch makes both once at its end. A list the member removed stays
+# removed: putting it back would undo a change that retires one. Prints one line when it put one back, nothing
+# otherwise.
 generated_keep() {
   gk_back=""
   for gk_p in $(landing_generated_paths); do
     gitb -C "$1" cat-file -e "$2:$gk_p" 2>/dev/null || continue
+    gitb -C "$1" cat-file -e "HEAD:$gk_p" 2>/dev/null || continue
     if gitb -C "$1" diff --quiet "$2" HEAD -- "$gk_p" 2>/dev/null; then continue; fi
     if git -C "$1" checkout -q "$2" -- "$gk_p" 2>/dev/null; then gk_back="$gk_back $gk_p"; fi
   done

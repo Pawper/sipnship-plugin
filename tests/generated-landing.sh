@@ -24,15 +24,16 @@ mkdir -p "$gl_none/scripts/ci"; printf 'packages/core/*\nrebuild: ./gradlew :cor
 eq "a project's list with no final newline keeps its last line whole" "./gradlew :core:jsPackage" "$(cd "$gl_none" && set -e && eval "$(grep '^gen_cfg=' "$root/templates/scripts/ci/merge-queue.sh")" && rebuild_command "$gen_cfg")"
 if command -v node >/dev/null 2>&1; then
   # A list that is whole with a manifest that is not: the manifest alone is made again on the branch.
-  git -C "$kr" checkout -q -b gl-mf kh-main; mkdir -p "$kr/scripts/ci" "$kr/packages/service/src"
-  printf '%s\n' 'import { readFileSync, writeFileSync } from "node:fs";' 'const n = readFileSync("plugin/templates/KNOWN.txt", "utf8").split("\n").filter(Boolean).length;' 'writeFileSync("packages/service/src/shipped-manifest.generated.ts", `export const lines = ${n};\n`);' > "$kr/scripts/ci/gen-shipped-manifest.mjs"
-  printf 'export const lines = 0;\n' > "$kr/packages/service/src/shipped-manifest.generated.ts"
+  git -C "$kr" checkout -q -b gl-mf kh-main; mkdir -p "$kr/scripts/ci"
+  printf '%s\n' 'import { readFileSync, writeFileSync } from "node:fs";' 'const n = readFileSync("plugin/templates/KNOWN.txt", "utf8").split("\n").filter(Boolean).length;' 'writeFileSync("plugin/shipped-manifest.json", `{ "lines": ${n} }\n`);' > "$kr/scripts/ci/gen-shipped-manifest.mjs"
+  printf '{ "lines": 0 }\n' > "$kr/plugin/shipped-manifest.json"
   git -C "$kr" add -A; git -C "$kr" commit -q -m "a manifest"; git -C "$kr" push -q origin gl-mf
   gl_out=$(cd "$kr" && set -e && known_heal gl-mf kh-main gl-mf)
-  eq "a stale manifest alone is made again on the branch" "1 0" "$(printf '%s\n' "$gl_out" | grep -c 'shipped manifest was not yet made') $(git -C "$kh_o" show gl-mf:packages/service/src/shipped-manifest.generated.ts | grep -c 'lines = 0;')"
+  eq "a stale manifest alone is made again on the branch" "1 0" "$(printf '%s\n' "$gl_out" | grep -c 'shipped manifest was not yet made') $(git -C "$kh_o" show gl-mf:plugin/shipped-manifest.json | grep -c '"lines": 0 ')"
 fi
 # Never an overlap, never main moving, never a clash in a batch.
 eq "the queue's overlap list never names the two lists" "0 1" "$( (here="$root/templates/scripts/ci"; . "$here/queue/overlaps.sh"; queue_open_files() { printf '12\tplugin/templates/KNOWN.txt\n14\tplugin/templates/KNOWN.txt\n12\tbeds.ts\n14\tbeds.ts\n'; }; o=$(queue_overlap_lines 12); printf '%s\n' "$o" | grep -c KNOWN; printf '%s\n' "$o" | grep -c beds.ts) | tr '\n' ' ' | sed 's/ $//')"
-eq "main moving only in the shipped manifest is not main moving" "" "$(. "$root/templates/scripts/ci/queue/choose.sh"; diff_names_quiet_filter 'packages/service/src/shipped-manifest.generated.ts')"
+eq "main moving only in the shipped manifest is not main moving" "" "$(. "$root/templates/scripts/ci/queue/choose.sh"; diff_names_quiet_filter 'plugin/shipped-manifest.json')"
 eq "two changes that clash only in the two lists do not clash in a batch" "yes" "$(generated_only "$(landing_generated_paths)" "$(landing_generated_paths)")"
+eq "the manifest the queue makes is the one a release publishes with the plugin, outside the app" "plugin/shipped-manifest.json" "$(set -e; landing_generated_paths | grep -x 'plugin/shipped-manifest.json'; landing_generated_paths | grep '^packages/' || true)"
 mv "$gl_none" "$gl_none.done" 2>/dev/null || true

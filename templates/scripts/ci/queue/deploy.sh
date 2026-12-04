@@ -82,6 +82,35 @@ release_blocks() {
   release_refusal "$rb_pr" "$rb_main" "$rb_tag"
 }
 
+# deploy_runs_for COMMIT: how many Deploy runs for COMMIT are waiting or running; nothing when GitHub could not
+# be read. Done is read from what is live (refs/deploy/production), never from a run that ended well: a timed run
+# that only said it had nothing to do ends well too, and once took the place of the real deploy. Ends 0 either way.
+deploy_runs_for() {
+  gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending")] | length' 2>/dev/null | tr -dc '0-9'
+  return 0
+}
+
+# deploy_tries_for COMMIT: how many Deploy runs started for COMMIT (by the queue or by a person) have ended,
+# however they ended; nothing when GitHub could not be read. Ends 0 either way.
+deploy_tries_for() {
+  gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$1&event=workflow_dispatch&per_page=20" --jq '[.workflow_runs[] | select(.status == "completed")] | length' 2>/dev/null | tr -dc '0-9'
+  return 0
+}
+
+# deploy_retry_due COMMIT: "yes" when COMMIT, main's head, has landed but is not live, something that ships
+# changed since what is live, and the queue is the one that starts this project's deploys; nothing otherwise.
+# A deploy that failed, was cancelled or never started (a drain that ended early) is then started again at the
+# next drain's end, with nothing new landed: nothing else starts it again. Ends 0 either way.
+deploy_retry_due() {
+  [ -n "${1:-}" ] && [ -f .claude/deploy.json ] && [ -f .github/workflows/deploy.yml ] || return 0
+  grep -q '"runner"\|"vercel"' .claude/deploy.json 2>/dev/null || return 0
+  dr_live=$(gitb ls-remote origin refs/deploy/production 2>/dev/null | cut -f1)
+  [ -n "$dr_live" ] && [ "$dr_live" != "$1" ] || return 0
+  git cat-file -e "$dr_live^{commit}" 2>/dev/null || return 0
+  [ "$(ships_since "$dr_live" "$1")" != skip ] || return 0
+  echo yes
+}
+
 # Defined before the drain, which calls it at its end: defined after it,
 # the drain ended "deploy_if_due: command not found" (exit 127) every time.
 # deploy_if_due BEGIN_SHA: after a landing, the same in every mode. When main
@@ -93,18 +122,29 @@ release_blocks() {
 # run once ended "queue done" with no deploy started: only the drain did this.
 deploy_if_due() {
   d_end=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
-  if [ "$d_end" = "$1" ]; then say "Nothing merged, so nothing to deploy."; return 0; fi
-  # A landing that moved the plugin's version is tagged before any deploy
-  # gate, so a held deploy never holds a release.
-  tag_releases "$1" "$d_end"
-  release_not_published_say
+  d_retry=""
+  if [ "$d_end" = "$1" ]; then
+    # Nothing merged this time; but a landed commit whose deploy did not finish is started again (deploy_retry_due).
+    d_retry=$(deploy_retry_due "$d_end")
+    [ -n "$d_retry" ] || { say "Nothing merged, so nothing to deploy."; return 0; }
+  else
+    # A landing that moved the plugin's version is tagged before any deploy
+    # gate, so a held deploy never holds a release.
+    tag_releases "$1" "$d_end"
+    release_not_published_say
+  fi
   [ -f .claude/deploy.json ] || { say "No .claude/deploy.json; main deploys on its own."; return 0; }
   # The gate: no other green pull request waiting, and the interval passed.
   # A pull request this drain tried and left open never holds it, and the
   # hold is bounded by the drains in a row that held it (a repository
   # variable) and by QUEUE_DEPLOY_MAX_HOLD.
-  # A rushed landing's deploy already started for this very main: nothing more to start (queue/rush-levels.sh).
-  [ -z "$d_end" ] || [ "$d_end" != "$(cat "$flaky_dir/rush.deployed" 2>/dev/null || true)" ] || { say "deploy: already started for the rushed landing."; return 0; }
+  # A rushed landing's deploy already started for this very main: nothing more to start (queue/rush-levels.sh),
+  # by the same count as any second start below, so a rushed deploy that failed is started again here.
+  d_rushed=$(cat "$flaky_dir/rush.deployed" 2>/dev/null || true)
+  if [ -n "$d_end" ] && [ "$d_end" = "$d_rushed" ]; then
+    d_refused=$(deploy_rush_refusal "$d_end" "$d_rushed" "$(deploy_runs_for "$d_end")")
+    if [ -n "$d_refused" ]; then say "$d_refused"; return 0; fi
+  fi
   d_held=$(gh api "repos/{owner}/{repo}/actions/variables/QUEUE_DEPLOY_HELD" --jq .value 2>/dev/null | tr -dc '0-9'); d_held=${d_held:-0}
   # A rushed landing (QUEUE_DEPLOY_RUSH) deploys at once: neither the interval nor another green change holds it.
   if [ -n "${QUEUE_DEPLOY_RUSH:-}" ]; then gate="deploy: due now, for the rushed change(s)$(printf ' #%s' $QUEUE_DEPLOY_RUSH); the interval and other green changes do not hold it"
@@ -124,6 +164,19 @@ deploy_if_due() {
   if [ "$(ships_since "$d_from" "$d_end")" = skip ]; then
     say "deploy: skipped, nothing that ships changed since $(printf "%s" "$d_from" | cut -c1-7) ($(skip_rule_said))"
     return 0
+  fi
+  # One landing, one deploy: a Deploy run for this commit that is waiting,
+  # running means a second start would only take a machine to find the work
+  # already done (done is what is live, read above). Said in the log, never
+  # started. A run that ended without making it live does not count, so a
+  # retry still goes, up to QUEUE_DEPLOY_TRIES runs started for one commit.
+  d_started=$(deploy_runs_for "$d_end")
+  d_refused=$(deploy_refusal "$d_end" "$d_started")
+  if [ -n "$d_refused" ]; then say "$d_refused"; return 0; fi
+  if [ -n "$d_retry" ]; then
+    d_refused=$(deploy_retry_refusal "$d_end" "$(deploy_tries_for "$d_end")")
+    if [ -n "$d_refused" ]; then say "$d_refused"; return 0; fi
+    say "deploy: $(printf '%s' "$d_end" | cut -c1-7) landed but is not live, and no Deploy run for it is going; starting it again."
   fi
   say "$gate"
   if [ -f .github/workflows/deploy.yml ] && grep -q '"runner"\|"vercel"' .claude/deploy.json 2>/dev/null; then

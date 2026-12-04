@@ -458,6 +458,26 @@ eq "one shipping path among them deploys" "build" "$(. "$root/templates/scripts/
 eq "a change to the design tokens alone is skipped by default" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip 'design/tokens.json' packages)"
 eq "and builds when alsoShips names it" "build" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip 'design/tokens.json' packages '' 'design/tokens.json design/generated')"
 eq "the generated files ship too, and a mock beside them does not" "build skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; echo "$(deploy_skip 'design/generated/design.generated.css' packages '' 'design/tokens.json design/generated') $(deploy_skip 'design/mocks/a.html' packages '' 'design/tokens.json design/generated')")"
+eq "a landing of only the plugin's version and its shipped list starts no deploy" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip "$(printf 'plugin/package.json\nplugin/shipped-manifest.json\nplugin/templates/KNOWN.txt')" packages 'mcp cli' 'design/tokens.json design/generated')"
+eq "a landing of only a spec starts no deploy" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip 'specs/012-garden/plan.md' packages 'mcp cli' 'design/tokens.json design/generated')"
+eq "the app's own source among a release's files still deploys" "build" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip "$(printf 'plugin/shipped-manifest.json\npackages/service/src/index.ts')" packages 'mcp cli' 'design/tokens.json design/generated')"
+eq "a second start for one commit is refused, saying so" "deploy: not started again, 1234567 already has a Deploy run waiting or running" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; deploy_refusal 1234567890abcdef 1)"
+eq "a commit with no Deploy run yet is not refused" "" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; deploy_refusal 1234567890abcdef 0; deploy_refusal 1234567890abcdef '')"
+eq "the drain's end asks whether the commit has a run before it starts one" "1" "$(sed -n '/^deploy_if_due()/,/^}/p' "$mq_all" | grep -c 'deploy_refusal "\$d_end" "\$d_started"')"
+# A rushed landing's deploy and the drain's end agree on one count: the drain's end starts no second deploy for the
+# rushed main while that run still counts (or cannot be read), and starts again one that failed. Run as the queue
+# runs it, under set -e, with GitHub and the gate stood in for.
+dd_q=$(mktemp -d); mkdir -p "$dd_q/.claude"; printf '{}\n' > "$dd_q/.claude/deploy.json"; printf 'main-sha\n' > "$dd_q/rush.deployed"
+dd_run() { (cd "$dd_q" && set -e; here="$root/templates/scripts/ci"; . "$here/queue/rules-deploy.sh"; . "$here/queue/deploy.sh"; base=main; flaky_dir=$dd_q; QUEUE_DEPLOY_RUSH=""
+  gitb() { case "$*" in *refs/heads/main*) printf 'main-sha\trefs/heads/main\n' ;; esac; return 0; }; gh() { printf '%s\n' "$DD_RUNS"; }; tag_releases() { :; }; release_not_published_say() { :; }
+  say() { printf '%s\n' "$*"; }; ships_since() { echo skip; }; skip_rule_said() { echo rule; }; set_repo_var() { :; }
+  o=$(DD_RUNS=$1 QUEUE_DEPLOY_RUSH=$2 deploy_if_due begin-sha); printf '%s\n' "$o" | head -n 1; echo survived) 2>/dev/null | tr '\n' '|'; }
+eq "the drain's end starts no second deploy while the rushed one counts, under set -e" "deploy: already started for the rushed landing.|survived|" "$(dd_run 1 '')"
+eq "a rushed deploy whose run could not be read still counts" "deploy: already started for the rushed landing.|survived|" "$(dd_run '' '')"
+eq "a rushed deploy that failed is started again at the drain's end" "deploy: skipped, nothing that ships changed since begin-s (rule)|survived|" "$(dd_run 0 48)"
+eq "a main no rushed landing deployed is not held by that rule" "" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; set -e; deploy_rush_refusal other-sha main-sha 1; deploy_rush_refusal '' '' 1)"
+mv "$dd_q" "$dd_q.done" 2>/dev/null || true
+. "$root/tests/deploy-retry.sh"
 eq "the gate, health and Deploy read alsoShips like neverShips" "2 1 1" "$(grep -c 'alsoShips' "$root/templates/scripts/ci/deploy-gate.sh" | head -1) $(grep -c 'alsoShips' "$root/templates/scripts/ci/deploy-health.sh") $(grep -c 'alsoShips' "$root/templates/.github/workflows/deploy.yml")"
 eq "the skipped line names the rule it applied" "rule: only packages ships, except mcp cli, plus design/tokens.json; docs, specs, tests, design, the plugin scripts and Markdown never do" "$(mkdir -p "$SUITE_TMP_ROOT/ss/.claude" && cd "$SUITE_TMP_ROOT/ss" && printf '{"appRoot": "packages", "neverShips": ["mcp", "cli"], "alsoShips": ["design/tokens.json"]}' > .claude/deploy.json && . "$root/templates/scripts/ci/deploy-lib.sh" && . "$root/templates/scripts/ci/queue/rules-said.sh" && skip_rule_said)"
 eq "the skipped line names its rule even where only the queue's words are loaded" "rule: only packages ships; docs, specs, tests, design, the plugin scripts and Markdown never do" "$(mkdir -p "$SUITE_TMP_ROOT/ss2/.claude" && cd "$SUITE_TMP_ROOT/ss2" && printf '{"appRoot": "packages"}' > .claude/deploy.json && here="$root/templates/scripts/ci" && . "$root/templates/scripts/ci/queue/rules-said.sh" && skip_rule_said)"
