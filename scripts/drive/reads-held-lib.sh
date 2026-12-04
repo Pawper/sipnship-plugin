@@ -10,6 +10,8 @@
 # no code. FILES are the guessed files, comma separated. A body that merely
 # talks about drafts but names code files is code work.
 reads_held() {
+  # A design for the builder's read is named so in its title ("Design: ..."): it is held for the read whatever files its words guess, never in a unit with code work (#3823).
+  case "$1" in "Design:"*|"design:"*) echo yes; return 0 ;; esac
   rh_files=$(printf '%s\n' "$2" | tr ',' '\n' | sed '/^$/d')
   rh_code=no
   rh_any=no

@@ -104,7 +104,7 @@ round_file() {
       sub(/^stall: /, "", stall); if (stall != "") print "stall: " substr(clean(stall), 1, 200)
     }'
   # A unit the limit left out is a hold saying so (round-sizing-lib.sh); its issues are in no unit.
-  rf_defer=$(printf '%s\n' "$1" | sed 's/^[0-9]*\. //' | grep '^defer [0-9]* unit(s):')
+  rf_defer=$(printf '%s\n' "$1" | sed 's/^[0-9]*\. //' | grep '^defer [0-9]* unit(s):' || :)  # none is the usual case, never a failure under set -e
   [ -z "$rf_defer" ] || deferred_holds "$rf_defer" | sed 's/$/ | areas: none/'
 }
 

@@ -127,11 +127,14 @@ changed_paths() {
 # a listed file they share holds it, never the test suite they share (#2444).
 plan_units() {
   { printf '%s\n' "$1" | sed 's/^/G\t/'; printf '%s\n' "$2" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' '
+    # A folder many areas share (a package, its source or test folder) says nothing about which work an issue is: two issues naming only it are not one change (#3823).
+    function broad(p) { return p ~ /^packages\/[^\/]+(\/(src|test|tests))?\/?$/ }
     function ov(a, b, strict, notool,   na, nb, fa, fb, i, j, x, y) {
       na = split(a, fa, ","); nb = split(b, fb, ",")
       for (i = 1; i <= na; i++) for (j = 1; j <= nb; j++) {
         x = fa[i]; y = fb[j]
         if (x == "" || y == "") continue
+        if (strict && (broad(x) || broad(y))) continue
         if (notool && (x == "@tooling" || y == "@tooling")) continue
         if (strict && (x ~ /^(\.\/)?docs(\/|$)/ || y ~ /^(\.\/)?docs(\/|$)/)) continue  # a shared docs folder joins no two issues (#1891)
         if (x == y) return x

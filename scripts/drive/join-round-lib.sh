@@ -67,7 +67,33 @@ keep_running_units() {
 # "held:" line when a dispatch waited. Without PROPOSED (no round on the tab to
 # read areas from) every dispatch waits, as hold_dispatch says.
 join_dispatch() {
-  if [ -z "$2" ]; then printf '%s\n' "$1"; return 0; fi
+  if [ -z "$2" ]; then
+    # LOOSE (the fifth argument, #3823): issues In progress that no started round names, so no unit of theirs says its areas. A
+    # guessed dispatch whose areas are unknown or span more than six areas shows nothing that it is free of them (a unit on nearly
+    # every area meets whatever runs), so it waits, whether or not that tick's plan finished; a narrow one goes ahead as before,
+    # and so does a unit published `listed: yes`, whose own file list is the truth the plan checked (#2452). The held line says
+    # what releases it: that work ending, or its issues listing their files. A dispatch never waits on its own issues (Start now),
+    # and the line names only the issues it waits on. The caller passes only loose work with evidence (approval.sh).
+    if [ -n "${5:-}" ] && [ -n "$4" ]; then
+      printf '%s\n' "$1" | awk -v loose="$5" -v prop="$4" '
+        BEGIN { n = split(prop, a, "\n"); for (i = 1; i <= n; i++) { gsub(/\r/, "", a[i]); if (a[i] == "") continue; split(a[i], f, "\t"); k = split(f[1], t, ","); for (j = 1; j <= k; j++) { pa[t[j]] = f[2]; pl[t[j]] = f[3] } }; nl = split(loose, lw, " ") }
+        /^dispatch / {
+          if (index($0, "	First: ")) { print; next }
+          split(substr($0, 10), w, /[ \t]+/); first = w[1]
+          split("", own); for (j = 1; w[j] ~ /^[0-9]+$/; j++) own[w[j]] = 1
+          other = 0; for (j = 1; j <= nl; j++) if (lw[j] != "" && !(lw[j] in own)) other = 1
+          if (other && pl[first] != "yes" && (!(first in pa) || pa[first] == "" || split(pa[first], q, ",") > 6)) {
+            held++
+            for (j = 1; j <= nl; j++) if (lw[j] != "" && !(lw[j] in own) && !(lw[j] in said)) { said[lw[j]] = 1; names = names (names == "" ? "#" : ", #") lw[j] }
+            next
+          }
+        }
+        NF > 0 { print }
+        END { if (held) print "held: " held " dispatch goal(s) wait: their files are not known well enough to show they stay clear of work already in progress (" names "); they start once that work lands, or once their issues list their files (Touches: PATH PATH)" }'
+      return 0
+    fi
+    printf '%s\n' "$1"; return 0
+  fi
   if [ -z "$4" ]; then hold_dispatch "$1" "$2"; return 0; fi
   printf '%s\n' "$1" | awk -v r="$2" -v run="$3" -v prop="$4" '
     function share(a, b,   x, y, i, j, nx, ny) {

@@ -9,10 +9,8 @@
 # unit_areas LIST FILES
 # The area names (comma separated) of the comma-separated FILES, by the
 # project's areas LIST (the areas file's text). Nothing when LIST is empty or
-# a file is on no area. A file on no area is left out and the others still
-# count: round_areas refuses the whole value for one unplaced path, which
-# would leave a unit with no area at all, and a plan that sees none proposes
-# a start the publisher then refuses.
+# a file is on no area; the others still count. A path of two parts or more is in every area whose path it begins (a folder, or part of a file name), round_file's and publish-round's own
+# rule, so the two never disagree and a wide one is held as files not known, never a unit the publisher refuses (#3823); bundling ignores a package's (broad_free_files). A bare top name ("src") is no folder.
 unit_areas() {
   [ -n "$1" ] && [ -n "$2" ] || return 0
   # One process for the whole unit, never one per file: a unit of many files cost hundreds of starts, which on Windows stalled the plan after "round proposed" (#1926).
@@ -32,7 +30,7 @@ unit_areas() {
         if (v == "") continue
         for (i = 1; i <= na; i++) {
           hit = (v == name[i])
-          for (j = 1; j <= np[i] && !hit; j++) { p = path[i, j]; if (index(v, p) == 1 || (v ~ /[/]$/ && index(p, v) == 1)) hit = 1 }
+          for (j = 1; j <= np[i] && !hit; j++) { p = path[i, j]; if (index(v, p) == 1 || (v ~ /[/]$/ && index(p, v) == 1) || (index(v, "/") && index(p, v) == 1)) hit = 1 }
           if (hit && !(name[i] in seen)) { seen[name[i]] = 1; out = out (out == "" ? "" : ",") name[i] }
         }
       }
@@ -41,9 +39,9 @@ unit_areas() {
 }
 
 # broad_free_files FILES
-# The comma-separated FILES without a project's shared docs folder (docs/ and what is in it). Many unrelated issues name a file there (a mission, a plan, a decision), so such a file places an issue in an area for holds but never joins two issues into one unit (#1891). A spec folder is not broad.
+# The comma-separated FILES without a project's shared docs folder (docs/ and what is in it). Many unrelated issues name a file there (a mission, a plan, a decision), so such a file places an issue in an area for holds but never joins two issues into one unit (#1891). A spec folder is not broad; a package folder, or its source or test folder, by itself is, the folders plan_units' broad() ignores (#3823).
 broad_free_files() {
-  printf '%s\n' "$1" | tr ',' '\n' | awk '$0 != "" && $0 !~ /^(\.\/)?docs(\/|$)/' | paste -sd, -
+  printf '%s\n' "$1" | tr ',' '\n' | awk '$0 != "" && $0 !~ /^(\.\/)?docs(\/|$)/ && $0 !~ /^[ \t]*(\.\/)?packages\/[^\/]+(\/(src|test|tests))?\/?[ \t]*$/' | paste -sd, -
 }
 
 # areas_meet A B
@@ -101,7 +99,7 @@ area_units() {
       for (i = 1; i <= n; i++) {
         held[i] = ""; if (listed_all(num[i])) continue  # its own Touches line is the literal truth; areas alone never hold it (#2452)
         if (split(ar[i], broad, ",") > bmax) {  # no files named, only guessed: a guess spanning many areas clashes with all, so it is held alone (#2766)
-          held[i] = "Its files are not known: " (fl[i] !~ /^([^,]*\/,)*[^,]*\/$/ ? "it names none" : "the folders it names are too wide to place (" fl[i] ")") ", and the guess spans " split(ar[i], broad, ",") " areas. The agent'"'"'s turn: name its files on its first line (Touches: PATH PATH) to place it"; continue }
+          held[i] = "Its files are not known: " (fl[i] !~ /^([^,]*\/[^.,\/]*,)*[^,]*\/[^.,\/]*$/ ? "it names none" : "the folders it names are too wide to place (" fl[i] ")") ", and the guess spans " split(ar[i], broad, ",") " areas. The agent'"'"'s turn: name its files on its first line (Touches: PATH PATH) to place it"; continue }
         for (k = 1; k <= r; k++) if (!inrun(num[i], ri[k]) && (am = meet(ar[i], ra[k])) != "") {
           first = ri[k]; sub(/[ ,].*/, "", first)
           wo = ri[k]; gsub(/[ ,]+/, " ", wo)  # the issues of the running unit, so a reader can tell when the wait ended

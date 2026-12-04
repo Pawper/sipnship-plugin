@@ -259,10 +259,19 @@ hour, once seen only at the next person-run round, is the gap this closes. Claim
 agent claims a pull request's issue (below), so a second look never sends a second agent once the first is on it.
 
 **A fix agent claims before it touches the folder, the same way the unit's own agent did (#3084).** Claim the
-issue the pull request closes with `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim TOKEN` before
-the worktree is touched, so the building agent (should it still be there) and anyone else reading the issue sees
-the fix is claimed too; release it the same way (`claim.sh ISSUE release TOKEN`) once the fix is pushed or the
-turn ends, whichever comes first. If the turn ends with commits made but not pushed (the push was refused and
+issue the pull request closes with `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim TOKEN fix PR` (PR is
+the pull request it was sent to; without `fix PR` the open change itself turns the claim away, #3841, and the same
+form works for `check`) before the worktree is touched, so the building agent (should it still be there) and anyone else reading the issue sees
+the fix is claimed too. Every agent sent to a pull request takes this claim, one sent only to merge main in
+(`merge-main`, `fix-conflict`) too, and stops with one line when it says `taken`: another agent is on that branch, or
+another worktree has it out with work not yet pushed that changed within the claim's time limit (four hours). An older
+worktree is nobody's: the claim goes ahead with a `note:` line naming it. Leave that folder alone: never stage or commit
+anything in it, since its checkout is most often only behind the branch, and committing it would undo the branch's later
+work. Work at the branch's newest commit in its own worktree, or in a new one of yours when only an old folder has it out
+(`git worktree add --force PATH BRANCH`); commits the note names as not yet pushed are on the branch already, so that
+keeps them. Never reset a branch to its remote (`checkout -B`, `branch -f`, `reset --hard origin/...`). Release the claim the same way
+(`claim.sh ISSUE release TOKEN`) when the turn ends: it is kept while the change's checks run, as a builder's is, so
+stay for them, or give the reason you must leave (`claim.sh ISSUE release TOKEN WHY`). If the turn ends with commits made but not pushed (the push was refused and
 no side branch could take it either, or the turn ran out), say so plainly in the last comment, with the
 commits' own hashes, before releasing the claim: the next agent starts from them rather than from the branch's
 last pushed state.
@@ -382,7 +391,8 @@ The goal lines and what each means:
 - **`merge-main N TITLE`.** The pull request conflicts with main and the queue does not hold it. Dispatch one
   agent (isolation, `dispatchModel`) to its branch's worktree: merge origin/main, keep both sides, regenerate
   any generated files, re-run the touched tests per file, and push. Never a second agent on a pull request
-  that already has one; a unit's own pull request goes to that unit's agent.
+  that already has one; a unit's own pull request goes to that unit's agent. The agent's first step is the fix
+  agent's claim (`claim.sh ISSUE claim TOKEN fix PR`, above), and it stops when that says `taken`.
 - **`busy N TITLE`** (unnumbered). The pull request would get `merge-main` or `fix-pr`, but its head commit
   is recent (under 10 minutes when red, 30 when conflicting): an agent is at work. The wait runs from the last push alone; a comment, label or check finishing never restarts it, and once it passes, a fix agent goes at the next tick. Send nobody; a later tick looks again. A red pull request with nobody on it is never a reason to hold the round: dispatch the units in other areas anyway, and say in the proposal's waits-on line what waits and since when once it passes an hour.
 - **`busy N TITLE` and `hold N TITLE` for the rest.** Every open pull request gets one line: one whose checks are

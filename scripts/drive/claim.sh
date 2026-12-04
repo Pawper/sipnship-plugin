@@ -5,6 +5,7 @@
 # Usage, from the project root:
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim [TOKEN]   claim it; prints "claimed TOKEN" (exit 0) or "taken: WHY" (exit 1)
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE check [TOKEN]   only look: "free" (exit 0) or "taken: WHY" (exit 1); an agent's first step, with the token it was given (its own claim is no reason to stop)
+#   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim|check [TOKEN] fix PR   a fix agent's form (#3841): the open pull request PR and its branch are the change the agent was sent to fix, so they are no reason to stop; any other pull request, branch or live claim still is, so a second starter is refused, and so is another worktree that has the change's branch out with work not yet pushed, changed within the claim's time limit (an older one only gets a note naming it). Every agent sent to a pull request takes this claim first, one sent only to merge main in too
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE release TOKEN [WHY]   end the claim, when the agent is done; kept ("kept: ...", exit 1) while an open pull request that closes the issue has checks still running, unless WHY (or CLAIM_RELEASE_REASON) says plainly why the agent cannot stay, which is left on the pull request (#2445)
 # An issue is taken when it is closed, an open pull request closes it, a branch named for it exists, or
 # another live claim (under four hours old; CLAIM_TTL seconds, unless its starter's run has already
@@ -22,9 +23,14 @@ here=$(dirname "$0")
 # (#2863).
 [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
-usage() { echo "usage: claim.sh ISSUE claim [TOKEN] | check | release TOKEN" >&2; exit 2; }
+usage() { echo "usage: claim.sh ISSUE claim [TOKEN] [fix PR] | check [TOKEN] [fix PR] | release TOKEN [WHY]" >&2; exit 2; }
 case "${1:-}" in ''|*[!0-9]*) usage ;; esac
 issue=$1; mode=${2:-}
+# The fix form (#3841): "claim|check [TOKEN] fix PR". tokarg is the token, whichever place it is in.
+fixpr=; tokarg=${3:-}
+if [ "$tokarg" = fix ]; then fixpr=${4:-}; tokarg=; elif [ "${4:-}" = fix ]; then fixpr=${5:-}; fi
+case "$fixpr" in *[!0-9]*) usage ;; esac
+[ "$mode" = check ] || [ "$mode" = claim ] || fixpr=
 ttl=${CLAIM_TTL:-14400}
 command -v gh >/dev/null 2>&1 || { echo "taken: gh is not available, so the claim cannot be checked"; exit 1; }
 
@@ -42,17 +48,56 @@ claim_ended_runs() {
     if [ "$cr_st" = completed ]; then echo "$cr_r"; fi
   done
 }
+# claim_worktrees BRANCH MINUTES: each other worktree of this checkout with BRANCH out and work not pushed (files its
+# status lists, or commits its remote-tracking branch lacks), one line each: "live<TAB>PATH" while its HEAD reflog or a file
+# its status lists changed within MINUTES (an agent is at work there), else "old<TAB>PATH<TAB>KIND<TAB>SHORT HASHES": KIND
+# "behind" when its index differs from the branch's commit (the branch moved on under it: what it lists is no one's work,
+# only an old checkout), "left" when only uncommitted files nobody has touched lately remain, "clean" with none; HASHES the branch's own
+# commits its remote lacks. A worktree whose git read fails, or whose top level is not itself (a folder that lost its .git
+# link inside another checkout reads as that checkout), holds nothing. Status is read without optional locks.
+claim_worktrees() {
+  [ -n "$1" ] || return 0
+  cw_here=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+  gitb worktree list --porcelain 2>/dev/null | tr -d '\r' | awk -v b="refs/heads/$1" 'index($0, "worktree ") == 1 { p = substr($0, 10) } $0 == "branch " b { print p }' | while IFS= read -r cw_p; do
+    [ -n "$cw_p" ] && [ -d "$cw_p" ] && [ "$cw_p" != "$cw_here" ] || continue
+    [ "$(gitb -C "$cw_p" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')" = "$cw_p" ] || continue
+    cw_st=$(gitb --no-optional-locks -C "$cw_p" status --porcelain 2>/dev/null | tr -d '\r')
+    cw_new=$(gitb -C "$cw_p" rev-list --abbrev-commit "refs/remotes/origin/$1..HEAD" 2>/dev/null | tr -d '\r' | tr '\n' ' ' | sed 's/ *$//')
+    [ -n "$cw_st" ] || [ -n "$cw_new" ] || continue
+    cw_gd=$(gitb -C "$cw_p" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
+    cw_live=
+    [ -z "$cw_gd" ] || cw_live=$( { printf '%s\n' "$cw_gd/logs/HEAD"; printf '%s\n' "$cw_st" | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//' | head -n 200 | while IFS= read -r cw_f; do [ -z "$cw_f" ] || printf '%s/%s\n' "$cw_p" "$cw_f"; done; } | while IFS= read -r cw_f; do [ -e "$cw_f" ] && find "$cw_f" -prune -mmin "-$2" 2>/dev/null | head -n 1; done | head -n 1)
+    cw_kind=clean; [ -z "$cw_st" ] || { cw_kind=left; gitb --no-optional-locks -C "$cw_p" diff --cached --quiet 2>/dev/null || cw_kind=behind; }
+    if [ -n "$cw_live" ]; then printf 'live\t%s\n' "$cw_p"; else printf 'old\t%s\t%s\t%s\n' "$cw_p" "$cw_kind" "$cw_new"; fi
+  done
+}
 # Why the issue already has work, or nothing.
 claim_busy() {
   state=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq .state 2>/dev/null) || { echo "the issue could not be read"; return 0; }
   [ "$state" = open ] || { echo "the issue is not open"; return 0; }
   pulls=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
+  # A fix agent's own change (#3841): its pull request and its branch are what it was sent to fix, not other work.
+  fix_head=
+  if [ -n "$fixpr" ]; then
+    pulls=$(printf '%s\n' "$pulls" | tr -d '\r' | awk -F'\t' -v f="$fixpr" '$1 != f')
+    fix_head=$(gh api "repos/{owner}/{repo}/pulls/$fixpr" --jq .head.ref 2>/dev/null | tr -d '\r')
+    # Another worktree of this checkout with the change's branch out and work not yet pushed, changed within the claim's
+    # own time limit, is an agent still on it: a second one that reset the branch to the remote would drop that work, so it
+    # stops here instead. An older one is a folder nobody uses: a note (on stderr) names it as one to leave alone, never
+    # as holding work, and names the branch's own commits not yet pushed, which working from its newest commit keeps.
+    cb_wts=$(claim_worktrees "$fix_head" "$(( ttl / 60 ))")
+    printf '%s\n' "$cb_wts" | awk -F'\t' -v b="$fix_head" -v h="$(( ttl / 3600 ))" '$1 == "old" {
+      printf "note: an old worktree (%s) has the branch %s out, %s; it is no agent. Leave it alone: never stage or commit anything in it, and work from the branch'"'"'s newest commit in a worktree of your own%s\n", $2, b, ($3 == "behind" ? "its checkout behind the branch'"'"'s newest commit (what it lists as changed is only that)" : ($3 == "left" ? "with uncommitted files nobody has changed for over " h " hours" : "with nothing of its own in it")), ($4 != "" ? ". The branch has commits not yet pushed: " $4 "; they are on the branch itself, so its newest commit keeps them" : "") }' >&2
+    cb_wt=$(printf '%s\n' "$cb_wts" | awk -F'\t' '$1 == "live" { print $2; exit }')
+    [ -z "$cb_wt" ] || { echo "a worktree ($cb_wt) has its branch ($fix_head) out with work not yet pushed, changed in the last $(( ttl / 3600 )) hours"; return 0; }
+  fi
   branches=$( { gitb ls-remote --heads origin "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's#.*refs/heads/##'; git branch --list "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's/^[*+ ]*//'; } )
   # Every pull request of this branch, any state (a squash merge leaves no commit of the branch's own that main lacks,
   # so a branch whose only pull requests ended is free of its claim, whatever it is named, #2259).
   # Asked per branch by name (head=OWNER:BRANCH), never by paging the newest pull requests, so a branch whose pull
   # request is older than any page still reads as ended (#3360).
   pr_branches=
+  [ -z "$fix_head" ] || branches=$(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | awk -v h="$fix_head" '$0 != h')
   for cb_b in $(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | sort -u); do
     pr_branches="$pr_branches$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$cb_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
 "
@@ -68,12 +113,12 @@ case "$mode" in
     # A branch named for the issue is the normal result of the starter's own claim (claim, then worktree, then
     # the agent's check), so when the live claim carries the token given, the branch is explained and no reason to
     # stop; a closed issue or an open pull request still is (#2420).
-    case "$why" in "a branch ("*) [ -n "${3:-}" ] && [ "$win" = "$3" ] && why="" ;; esac
+    case "$why" in "a branch ("*) [ -n "$tokarg" ] && [ "$win" = "$tokarg" ] && why="" ;; esac
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
-    [ -z "$win" ] || [ "$win" = "${3:-}" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
+    [ -z "$win" ] || [ "$win" = "$tokarg" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
     echo free ;;
   claim)
-    token=${3:-$$-$(date +%s)}
+    token=${tokarg:-$$-$(date +%s)}
     why=$(claim_busy)
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
     comments=$(claim_comments)
@@ -98,7 +143,8 @@ Another starter claimed this issue first." "$mine_via" >/dev/null 2>&1
     [ -n "${3:-}" ] || usage
     # An agent that opened a change stays with it until its checks have ended, or says plainly why it cannot (#2445): a claim freed on
     # a change whose checks are still running leaves a red one nobody is on.
-    rel_why=${4:-${CLAIM_RELEASE_REASON:-}}
+    # "release TOKEN fix PR [WHY]", written by analogy with the claim form, is the same release: "fix PR" is no reason.
+    if [ "${4:-}" = fix ]; then rel_why=${6:-${CLAIM_RELEASE_REASON:-}}; else rel_why=${4:-${CLAIM_RELEASE_REASON:-}}; fi
     rel_pr=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, .head.sha, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' -v n="$issue" '{ k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1 "\t" $2; exit } }')
     if [ -n "$rel_pr" ]; then
       rel_n=$(printf '%s' "$rel_pr" | cut -f1); rel_sha=$(printf '%s' "$rel_pr" | cut -f2)

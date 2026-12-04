@@ -80,6 +80,15 @@ wake_fix_asked_comment() {
   echo "Fix agent asked: this change's checks ended red with nobody on it, so an agent was sent to fix it. A new push from it, or the next failure, is looked at again."
 }
 
+# fix_ask_current ASKED NOW [TTL]: ASKED (the last "Fix agent asked" time, epoch seconds) while it is under TTL (default
+# four hours, the claim's own limit) old, else nothing. An agent asked for and then turned away by its claim (another
+# worktree live on the branch, claim.sh) pushes nothing; the look only asks again once nobody is on the change, so an ask
+# older than the claim's limit is no longer an agent on the way, and the change is asked for again (#3841).
+fix_ask_current() {
+  case "$1" in ''|*[!0-9]*) return 0 ;; esac
+  [ $(( $2 - $1 )) -ge "${3:-14400}" ] || printf '%s\n' "$1"
+}
+
 # wake_event_wanted EVENT BODY
 # Which events may start a tick. "yes" for a dispatch (by hand or sent by the
 # service), a finished queue drain, and a comment on the drive issue that is

@@ -60,6 +60,7 @@ case "$method $url" in
       *) echo open ;;
     esac ;;
   "GET repos/{owner}/{repo}/pulls?head={owner}:"*) hb=${url#*head=\{owner\}:}; hb=${hb%%&*}; awk -F'\t' -v b="$hb" '$1 == b' "$FAKE/pr-branches" ;;
+  "GET repos/{owner}/{repo}/pulls/"[0-9]*) [ -f "$FAKE/pr-fail" ] && exit 1; echo "issue-217-compost" ;;
   "GET repos/{owner}/{repo}/pulls"*)
     case "$jqexpr" in
       *head.sha*) [ -f "$FAKE/pulls3" ] && cat "$FAKE/pulls3" ;;
@@ -90,7 +91,72 @@ eq "the same branch still turns away a check with another token" "taken: a branc
 eq "and a check with no token" "taken: a branch (issue-217-compost) already works it" "$(cl_runb 217 check)"
 printf '56\t217\n' > "$cl_dir/pulls"
 eq "an open pull request still stops the claim's own agent" "taken: an open pull request (#56) already carries it" "$(cl_runb 217 check drive-1)"
-: > "$cl_dir/pulls"; : > "$cl_dir/comments"
+# #3841: a fix agent claims the issue of the change it was sent to fix: that pull request and its branch are no reason to stop.
+: > "$cl_dir/comments"; printf '56\t217\n' > "$cl_dir/pulls"; printf 'issue-217-compost\topen\t217\n' > "$cl_dir/pr-branches"
+eq "a plain claim on an issue whose change is open is still refused" "taken: an open pull request (#56) already carries it" "$(cl_runb 217 claim fix-1)"
+: > "$cl_dir/pr-fail"
+eq "when the change cannot be read, its branch still counts and the claim is refused" "taken: a branch (issue-217-compost) already works it" "$(cl_runb 217 claim fix-1 fix 56)"
+mv "$cl_dir/pr-fail" "$cl_dir/pr-fail.off"
+eq "a fix agent claims the issue of the change it was sent to" "claimed fix-1" "$(cl_runb 217 claim fix-1 fix 56)"
+eq "the fix agent's own check with its token is free" "free" "$(cl_runb 217 check fix-1 fix 56)"
+eq "a second fix agent on the same issue is refused" "taken: another starter claimed it (fix-1)" "$(cl_runb 217 claim fix-2 fix 56)"
+eq "an agent sent only to merge main in takes the same claim and is refused too" "1" "$(cl_runb 217 claim merge-3 fix 56 >/dev/null; echo $?)"
+eq "naming another change does not excuse the open one" "taken: an open pull request (#56) already carries it" "$(cl_runb 217 check fix-1 fix 57)"
+eq "the fix form takes no token too" "taken: another starter claimed it (fix-1)" "$(cl_runb 217 check fix 56)"
+# A release written in the fix form is the same release: "fix" is never read as the reason it left (the review of #3860).
+: > "$cl_dir/pulls"; : > "$cl_dir/pulls3"; printf 'open\tstate:in-progress\n' > "$cl_dir/issue-info"
+eq "a release with a fix tail releases and leaves no reason note" "released fix-1|0" "$(cl_runb 217 release fix-1 fix 56)|$(grep -c 'Nothing was built here' "$cl_dir/comments")"
+# The evening a second agent reset a branch another agent had unpushed work on (#3841): with the change's branch
+# out in another worktree with work not pushed and changed within the claim's time limit, the fix claim is refused; from
+# that worktree itself, or once pushed, it is free. One nobody has changed for longer is a note, never a refusal: a branch
+# that moved under an old worktree lists every changed file, and refusing it would leave the change red for good.
+cl_g=$(mktemp -d)
+git init -q --bare "$cl_g/origin.git"; git clone -q "$cl_g/origin.git" "$cl_g/main" 2>/dev/null
+git -C "$cl_g/main" -c user.email=maya@example.com -c user.name=Maya commit -q --allow-empty -m "Plant the beds"
+git -C "$cl_g/main" push -q origin HEAD:refs/heads/issue-217-compost 2>/dev/null; git -C "$cl_g/main" fetch -q origin 2>/dev/null
+git -C "$cl_g/main" worktree add -q "$cl_g/wt" issue-217-compost 2>/dev/null
+: > "$cl_dir/comments"; printf '56\t217\n' > "$cl_dir/pulls"
+cl_rung() { (cd "$1" && shift && FAKE="$cl_dir" PATH="$cl_dir/bin:$PATH" sh "$root/scripts/drive/claim.sh" "$@" 2>"$cl_g/err"); }
+cl_taken() { case "$1" in "taken: a worktree ("*") has its branch (issue-217-compost) out with work not yet pushed, changed in the last 4 hours") echo yes ;; *) echo "$1" ;; esac; }
+cl_old() { touch -t 202001010000 "$(git -C "$cl_g/wt" rev-parse --absolute-git-dir)/logs/HEAD" "$cl_g/wt/bed.txt" 2>/dev/null; }
+eq "the branch out in a worktree with nothing unpushed is no reason to stop" "free" "$(cl_rung "$cl_g/main" 217 check fix 56)"
+printf 'compost\n' > "$cl_g/wt/bed.txt"
+eq "uncommitted work just written on the branch in another worktree stops the fix agent" "yes" "$(cl_taken "$(cl_rung "$cl_g/main" 217 check fix 56)")"
+git -C "$cl_g/wt" add -A 2>/dev/null; git -C "$cl_g/wt" -c user.email=maya@example.com -c user.name=Maya commit -q -m "Turn the compost"
+eq "a commit there minutes old and not yet pushed stops a claim too, so nobody resets the branch under it" "yes" "$(cl_taken "$(cl_rung "$cl_g/main" 217 claim merge-4 fix 56)")"
+eq "the agent in that worktree is not stopped by its own work" "free" "$(cl_rung "$cl_g/wt" 217 check fix 56)"
+cl_old; cl_hash=$(git -C "$cl_g/wt" rev-parse --short HEAD)
+eq "the same commit, left there longer than the claim's time limit, is no reason to stop" "free" "$(cl_rung "$cl_g/main" 217 check fix 56)"
+cl_keep="Leave it alone: never stage or commit anything in it, and work from the branch's newest commit in a worktree of your own"
+eq "and a note names the old worktree as one to leave alone, and the branch's commit not yet pushed, which the branch keeps" "1" "$(sed 's/^note: an old worktree ([^)]*)/note: an old worktree (WT)/' "$cl_g/err" | grep -cxF "note: an old worktree (WT) has the branch issue-217-compost out, with nothing of its own in it; it is no agent. $cl_keep. The branch has commits not yet pushed: $cl_hash; they are on the branch itself, so its newest commit keeps them")"
+printf 'mulch\n' > "$cl_g/wt/mulch.txt"; touch -t 202001010000 "$cl_g/wt/mulch.txt"
+eq "uncommitted files nobody has changed lately are named as such, never as work to start from" "free|1" "$(cl_rung "$cl_g/main" 217 check fix 56)|$(grep -c "^note: an old worktree (.*) has the branch issue-217-compost out, with uncommitted files nobody has changed for over 4 hours; it is no agent. Leave it alone" "$cl_g/err")"
+mv "$cl_g/wt/mulch.txt" "$cl_g/mulch.txt"
+git -C "$cl_g/wt" push -q origin issue-217-compost 2>/dev/null
+eq "once the work is pushed, the branch is free to the next agent, with no note" "free|0" "$(cl_rung "$cl_g/main" 217 check fix 56)|$(grep -c . "$cl_g/err")"
+# The branch moves on under the old worktree (another agent pushed): its index still holds the old commit, so its status
+# lists the difference. That is no one's work: the note says its checkout is behind and to leave it alone (the third read of #3860).
+git -C "$cl_g/main" fetch -q origin 2>/dev/null; git -C "$cl_g/main" checkout -q -b side origin/issue-217-compost 2>/dev/null
+printf 'rows\n' > "$cl_g/main/rows.txt"; git -C "$cl_g/main" add rows.txt; git -C "$cl_g/main" -c user.email=maya@example.com -c user.name=Maya commit -q -m "Mark the rows"
+git -C "$cl_g/main" update-ref refs/heads/issue-217-compost side; git -C "$cl_g/main" push -q origin side:issue-217-compost 2>/dev/null; cl_old
+eq "a branch that moved under an old worktree leaves its status listing changes" "yes" "$([ -n "$(git --no-optional-locks -C "$cl_g/wt" status --porcelain)" ] && echo yes || echo no)"
+eq "that old worktree is no reason to stop; the note says its checkout is behind, never that it holds changes" "free|1|0" "$(cl_rung "$cl_g/main" 217 check fix 56)|$(grep -c "^note: an old worktree (.*) has the branch issue-217-compost out, its checkout behind the branch's newest commit (what it lists as changed is only that); it is no agent. Leave it alone: never stage or commit" "$cl_g/err")|$(grep -c 'changes not pushed\|start from them' "$cl_g/err")"
+# A worktree that lost its .git link inside the main checkout reads as the main checkout; it is skipped, never read as live.
+git -C "$cl_g/main" worktree add -q --force "$cl_g/main/wt2" issue-217-compost 2>/dev/null; mv "$cl_g/main/wt2/.git" "$cl_g/wt2-git.moved"
+printf 'fresh\n' > "$cl_g/main/fresh.txt"
+eq "a worktree folder inside the main checkout with no .git link of its own is not read as that checkout" "free" "$(cl_rung "$cl_g/wt" 217 check fix 56 2>/dev/null)"
+# A worktree whose folder is broken or half removed cannot be read, and holds nothing.
+mv "$cl_g/wt/.git" "$cl_g/wt/.git.moved"
+eq "a worktree that cannot be read is no reason to stop" "free" "$(cl_rung "$cl_g/main" 217 check fix 56)"
+# A fix agent turned away by a live worktree pushes nothing; once the ask is older than the claim's limit, with nobody on the change, the look asks again (#3841).
+. "$root/scripts/drive/wake-lib.sh"
+eq "an ask under the claim's limit still counts as asked" "1000" "$(fix_ask_current 1000 5000 14400)"
+eq "an ask past the claim's limit no longer does, so a fix agent is owed again" "" "$(fix_ask_current 1000 20000 14400)"
+eq "no ask is no ask" "" "$(fix_ask_current "" 20000)"
+eq "the look reads the ask that way" "1" "$(grep -c 'asked=\$(fix_ask_current "\$asked" "\$(date +%s)" "\${CLAIM_TTL:-14400}")' "$root/scripts/drive/fix-owed.sh")"
+eq "and so a change red for longer than the limit, with that old ask, is owed a fix agent again" "fix-agent 56" "$(wake_fix_owed 30000 "$(printf '56\tyes\tno\t1000\t%s\t0\n' "$(fix_ask_current 2000 30000 14400)")")"
+eq "the claim reads a worktree without taking its index lock" "1" "$(grep -c 'gitb --no-optional-locks -C "\$cw_p" status --porcelain' "$root/scripts/drive/claim.sh")"
+: > "$cl_dir/pulls"; : > "$cl_dir/comments"; : > "$cl_dir/pr-branches"; : > "$cl_dir/pulls3"
 eq "a bad issue number is refused" "2" "$(cl_run abc claim >/dev/null; echo $?)"
 # #2328: a claim names the run that made it (when started on a runner, GITHUB_RUN_ID set), and a reader frees
 # it once that run has ended, rather than waiting out its four-hour TTL for an agent already gone.

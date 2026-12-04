@@ -258,7 +258,19 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   unsettled=$(sh "$here/settle-round.sh" .scratch/drive/settle-comments.txt .scratch/drive/settle-open.txt)
   ap_round=$(running_round "$comments" "$inprog" "$open_prs" "$all_nums" "$unsettled")
   [ -z "$ap_idle" ] || ap_round=$(printf '%s\n' "$ap_round" | tr ' ' '\n' | grep -vxF "$(printf '%s\n' $ap_idle)" | tr '\n' ' ' | sed 's/ *$//')
-  approved=$(join_dispatch "$approved" "$ap_round" "$(running_units "$comments" "$inprog" "$open_prs" "$all_nums")" "$(proposed_units "$comments")")
+  # Issues In progress that no started round names (work begun another way) hold a wide dispatch too, even when the tick's plan did not finish (#3823).
+  # Only where the project keeps an areas list: without one, areas are file names and nothing places the loose work.
+  # And only work with evidence, the rule the round's own check holds to (#3789): a branch, an open pull request or a live claim; a
+  # stale In-progress label with none of them holds nothing. A freshly started issue has its starter's claim, so it holds from the start.
+  ap_loose=""
+  if [ -z "$ap_round" ] && [ -f .claude/areas.txt ]; then
+    ap_quiet=""
+    for ap_n in $(unattended_round_issues "$ap_now" 0 "$inprog" "$ap_branches" "$pull_lines" 0); do
+      [ -n "$(idle_claimed "$ap_n")" ] || ap_quiet="$ap_quiet $ap_n"
+    done
+    ap_loose=$(without_issues "$inprog" "$(printf '%s\n' $ap_quiet)" | tr -d '\r' | sed '/^$/d' | tr '\n' ' ' | sed 's/ *$//')
+  fi
+  approved=$(join_dispatch "$approved" "$ap_round" "$(running_units "$comments" "$inprog" "$open_prs" "$all_nums")" "$(proposed_units "$comments")" "$ap_loose")
   # A dispatch held for a unit with an open pull request says which pull request (#3740).
   ap_prs=$(round_pull_names "$ap_round" "$pull_lines")
   [ -z "$ap_prs" ] || approved=$(printf '%s\n' "$approved" | sed "s/^\(held: [0-9]* dispatch goal(s) \(wait for\|name no known area\).*\)$/\1 (open pull request $ap_prs)/")

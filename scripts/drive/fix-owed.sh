@@ -110,6 +110,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   # worked the same worktree at once because this quick look read neither.
   [ "$(somebody_on "$n" "$closes" "$pushed")" != yes ] || continue
   asked=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '[.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // empty' 2>/dev/null | tr -d '\r')
+  asked=$(fix_ask_current "$asked" "$(date +%s)" "${CLAIM_TTL:-14400}")  # an ask past the claim's limit, with nobody on it, is asked again (#3841)
   rows="${rows}${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}
 "
 done <<EOF_FIX
