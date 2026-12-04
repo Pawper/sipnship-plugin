@@ -259,6 +259,12 @@ With no drain running, the request starts one. The service leaves the request's 
 
 A drain in a workflow signs in to the service with GitHub's identity token (`service-auth.sh`), and reads and answers requests with it, as a connected machine does with its own.
 
+## A batch goes first (#3893)
+
+GitHub gives a free machine to whichever job has waited longest, so a batch's last parts once waited behind eleven changes' own checks until the queue closed it at its limit. The owner's order: behind what is on the machines, a batch goes ahead of ordinary changes, but only of one none of whose jobs has entered a machine. So while a batch is in its run, every other change's own check run in which no job has started (`queued`) is stopped and remembered for that batch, and started again when it lands or is closed (`queue/turn.sh`). It is the rush's own pause: the same row, a ref `refs/queue/paused-<change>-<run>-<time>-for-<batch>-batch` that the next run reads back if this one ends early, left out of the drain's retry, shown on the Queue tab as paused for the batch, never failed; the log says "kept waiting for batch #N: #M (run R)" and "started again after batch #N: #M (run R)".
+
+It runs in the drain's settling of open batches before the drain ends for a batch in its run, and when the queue opens its own batch and at each tick of its run. It never stops a run with a job on a machine, a batch's or its members' runs, a rushed change's, a rush test head's, main's, a deploy's or a release's, nor a held or paused change's. A stop is a cancel and, five seconds later, a force-cancel of a run not yet ended, since a cancelled run still asks a machine for its sign-off job; a run started again is told apart by its attempt. With no batch in its run it costs nothing; while one is, one list of queued runs a tick, and a failed read stops nothing. `QUEUE_BATCH_FIRST=off` (a repository variable) turns it off. It is moved aside with the rush pause once the line is kept in SipNShip (#3857).
+
 ## When to go serial
 
 By choice, for a change that must land alone: a migration, a change to the deploy, anything whose failure you want to see on its own. Say so:

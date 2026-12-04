@@ -304,6 +304,7 @@ eq "rush_tick marks every one it is given, before pausing the others" "1" "$(gre
 eq "the drain calls the gate once rush_now is read, and the gate reads rush_overdue before deciding" "1 1" "$(grep -c '^    rush_round_gate ' "$mq_all") $(grep -c 'rush_overdue "\$rg_first"' "$mq_all")"
 eq "the machine row says Reserved" '"machines":[{"name":"garden-3","state":"reserved","say":"Reserved for #48"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"machines":\[[^]]*\]')"
 . "$root/tests/rush-levels.sh"
+. "$root/tests/batch-turn.sh"
 # One runner kept for the batch and main: the queue keeps the labels (fixtures/runner-labels).
 rl_dir="$root/tests/fixtures/runner-labels"
 eq "labels already right: no change, so no call" "" "$(runner_label_plan "$(cat "$rl_dir/right.tsv")")"

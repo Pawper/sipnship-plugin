@@ -88,11 +88,11 @@ rush_paused_load() {
   rpl_refs=$(gh api "repos/{owner}/{repo}/git/matching-refs/queue/" --jq '.[] | "\(.ref)\t\(.object.sha)"' 2>/dev/null) || return 0
   printf '%s\n' "$rpl_id" > "$flaky_dir/rush.refs-read" 2>/dev/null || true
   [ -n "$rpl_refs" ] || return 0
-  rush_paused_rows "$rpl_refs" | while IFS="$tab" read -r rpl_pr rpl_run rpl_at rpl_head rpl_for; do
+  rush_paused_rows "$rpl_refs" | while IFS="$tab" read -r rpl_pr rpl_run rpl_at rpl_head rpl_for rpl_kind; do
     [ -n "$rpl_run" ] || continue
     grep -qx "$rpl_run" "$flaky_dir/rush.cancelled" 2>/dev/null && continue
     printf '%s\n' "$rpl_run" >> "$flaky_dir/rush.cancelled"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$rpl_pr" "$rpl_run" "$rpl_at" "$rpl_head" "$rpl_for" >> "$flaky_dir/rush.paused"
+    printf '%s\t%s\t%s\t%s\t%s%s\n' "$rpl_pr" "$rpl_run" "$rpl_at" "$rpl_head" "$rpl_for" "${rpl_kind:+$tab$rpl_kind}" >> "$flaky_dir/rush.paused"
   done
   rush_since_rows "$rpl_refs" | while IFS="$tab" read -r rpl_pr rpl_at; do
     [ -n "$rpl_at" ] || continue
@@ -162,12 +162,13 @@ rush_resume_one() {
   if [ -n "$ro_head" ] && [ "$ro_head" != "$ro_sha" ]; then say "rush: #$1 has a new push since it was paused; its own new checks stand, so nothing is started again."; ro_out=done; return 0; fi
   ro_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$ro_ref&per_page=20" --jq '.workflow_runs[] | [.id, .head_sha, .status, (.conclusion // "")] | @tsv' 2>/dev/null) || { ro_out=keep; return 0; }
   ro_pick=$(rerun_choice "$ro_runs" "$ro_sha" "")
+  ro_kind=$(awk -F'\t' -v p="$1" '$1 == p && $5 != "" { k = $6 } END { print k }' "$flaky_dir/rush.paused" 2>/dev/null || true)
   ro_for=$(awk -F'\t' -v p="$1" '$1 == p && $5 != "" { f = $5 } END { print f }' "$flaky_dir/rush.paused" 2>/dev/null || true)
   case "$ro_pick" in
     rerun\ *)
       ro_id=${ro_pick#rerun }
       if [ "$(printf '%s\n' "$ro_runs" | tr -d '\r' | awk -F'\t' -v i="$ro_id" '$1 == i { print $4; exit }')" = success ]; then ro_out=done; return 0; fi
-      if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$ro_id/rerun-failed-jobs" >/dev/null 2>&1; then say "$(rush_resumed_say "$1" "$ro_for")"; ro_out=done
+      if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$ro_id/rerun-failed-jobs" >/dev/null 2>&1; then say "$(rush_resumed_say "$1" "$ro_for" "$ro_kind" "$ro_id")"; ro_out=done
       else say "rush: #$1's paused checks could not be started again just now; the queue tries again at its next tick."; ro_out=keep; fi ;;
     wait) say "rush: #$1 already has a run going on its head; not re-running an older one."; ro_out=done ;;
     *) ro_out=done ;;

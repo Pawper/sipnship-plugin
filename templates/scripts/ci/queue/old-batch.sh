@@ -17,6 +17,7 @@ close_pr() {
   if gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1; then
     echo "closed batch PR #$1: $2"
     [ -z "$cp_ref" ] || cancel_branch_runs "$cp_ref" "its pull request #$1 was closed"
+    ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" # the changes kept waiting for it start again (queue/turn.sh)
   fi
 }
 

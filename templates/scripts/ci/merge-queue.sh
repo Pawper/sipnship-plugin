@@ -243,7 +243,7 @@ if [ "$mode" = drain ]; then
     queue_step="drain round $round: settling open batches"
     # Open batches: their members are theirs, not the drain's. A batch one of
     # whose members has landed on its own no longer matches main; close it.
-    members=""; settled=""
+    members=""; settled=""; in_run=""
     for bp in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
       bm=$(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$bp" --jq '.body // ""' 2>/dev/null)")
       landed=""
@@ -264,11 +264,11 @@ if [ "$mode" = drain ]; then
         gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, whose required check failed; its members are queued again."
         settled="$settled $bp"
       else
-        members="$members $bm $bp"
+        members="$members $bm $bp"; in_run="$in_run $bp"
         say "round $round: batch #$bp is still running CI; its members$(printf ' #%s' $bm) wait for it."
       fi
     done
-    batch_in_run_ends "$members" "$round" && break
+    turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break # the rest wait their turn behind a batch in its run (queue/turn.sh)
     queue_step="drain round $round: reading each pull request's state"
     listed=$(drop_members "$listed" "$members $settled")
     open=$(printf '%s\n' "$listed" | while IFS="$tab" read -r o_num o_draft o_sha o_base; do

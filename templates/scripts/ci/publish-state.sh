@@ -17,7 +17,7 @@
 here=$(dirname "$0")
 . "$here/publish-lib.sh"
 . "$here/batch-lib.sh"
-. "$here/gate-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh" # the hold's words and fields, the runs GitHub never started (functions only)
+. "$here/gate-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
 mode=idle; open_file=""; print_only=no
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -63,7 +63,7 @@ rush_paused_pr() { awk -F'\t' -v n="$1" -v s="${2:-}" '$1 == n && (s == "" || $4
 rush_tsv=""
 if [ -n "$rush_list" ] || [ -s "$flaky_dir/rush.paused" ]; then # a pause for Land next has no Land now list
   rush_tsv=$(for rl in $rush_list; do printf 'rush\t%s\n' "$rl"; done
-    awk -F'\t' 'NF >= 2 && !seen[$1]++ { printf "paused\t%s\n", $1 }' "$flaky_dir/rush.paused" 2>/dev/null
+    awk -F'\t' 'NF >= 2 && $6 != "batch" && !seen[$1]++ { printf "paused\t%s\n", $1 }' "$flaky_dir/rush.paused" 2>/dev/null # one waiting for a batch says so on its own row
     awk -F'\t' 'NF >= 2 { printf "machine\t%s\t%s\t%s\n", $1, $2, $3 }' "$flaky_dir/rush.machines" 2>/dev/null)
 fi
 open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw roll b; do
@@ -75,7 +75,7 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
   held=$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
 /g')")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
-  elif rush_paused_pr "$n" "$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $5; exit }')"; then s=paused; say=$RUSH_PAUSED_SAY
+  elif rush_paused_pr "$n" "$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $5; exit }')"; then s=paused; say=$(turn_paused_say "$n")
   elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"
   elif [ "$mw" = CONFLICTING ]; then s=conflicts-with-main; say="conflicts with main; its owner merges main in and fixes it before the queue takes it"
   else

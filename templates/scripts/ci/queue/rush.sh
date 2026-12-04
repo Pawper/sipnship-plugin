@@ -130,7 +130,9 @@ rush_proof() {
 rush_resume() {
   [ -s "$flaky_dir/rush.paused" ] || return 0
   ru_done=""
-  for ru_pr in $(rush_reruns "$(cat "$flaky_dir/rush.paused")"); do
+  # With no list the rush has ended; a change kept waiting for a batch's run starts again with the batch (queue/turn.sh).
+  if [ -n "${1:-}" ]; then ru_rows=$(cat "$flaky_dir/rush.paused"); else ru_rows=$(awk -F'\t' '$6 != "batch"' "$flaky_dir/rush.paused"); fi
+  for ru_pr in $(rush_reruns "$ru_rows"); do
     if [ -n "${1:-}" ]; then case " $1 " in *" $ru_pr "*) ;; *) continue ;; esac; fi
     rush_resume_one "$ru_pr"; if [ "${ro_out:-}" = done ]; then ru_done="$ru_done $ru_pr"; fi
   done
@@ -187,6 +189,8 @@ rush_tick() {
 # The queue's own steps for the three ways to rush. Read whenever the queue's folder is known: a queue missing it
 # would stop at every round, so it stops here at once, saying which file.
 [ -z "${here:-}" ] || . "$here/queue/rush-levels.sh"
+# While a batch is in its run, the rest wait their turn (queue/turn.sh, spec 009, "A batch goes first").
+[ -z "${here:-}" ] || . "$here/queue/turn.sh"
 
 # rush_stuck SINCE NOW [MINUTES]: "yes" once a rush change has stood,
 # unlanded, for MINUTES (default 60, "one full check's time") or longer

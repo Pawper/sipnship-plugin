@@ -21,7 +21,12 @@ batch_publish() {
   [ "${1:-}" = now ] || [ $((bp_now - ${bp_last:-0})) -ge "${QUEUE_BATCH_PUBLISH_SECONDS:-300}" ] || return 0
   bp_last=$bp_now; publish_now batch
 }
-batch_moment() { batch_note stage "$1"; case "$1" in building|gathering) batch_publish ;; *) batch_publish now ;; esac; }
+# At "testing" the batch is in its run, so the rest wait their turn; at "landed" they start again (queue/turn.sh).
+batch_moment() {
+  batch_note stage "$1"
+  case "$1" in testing) ! command -v turn_now >/dev/null 2>&1 || turn_now ;; landed) ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$(rush_batch_pr)" ;; esac
+  case "$1" in building|gathering) batch_publish ;; *) batch_publish now ;; esac
+}
 # batch_out PR WHAT WHY: a member that does not go in, said and published.
 batch_out() {
   batch_line "$1" "$2" "$3"
