@@ -25,6 +25,9 @@ behind_overlap() {
 # origin/base); the one write is GitHub's update-branch, REST. Not asked of a
 # halving's fixed halves, and at most one update runs at a time.
 behind_main_blocks() {
+  # Off unless a project turns it on (#3821): while most changes add to the same few shared files, every change is
+  # behind main in one of them after every landing, and this rule lands them one at a time.
+  [ "${QUEUE_BEHIND_CHECK:-off}" = on ] || return 0
   [ -z "${QUEUE_HALVING:-}" ] || return 0
   bm_ref="refs/queue/pr-$1"
   bm_mb=$(gitb -C "$2" merge-base "origin/$base" "$bm_ref" 2>/dev/null) || return 0
