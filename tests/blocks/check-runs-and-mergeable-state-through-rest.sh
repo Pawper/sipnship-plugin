@@ -57,6 +57,14 @@ eq "a hold label holds" "held by its label" "$(held_reason "$(printf 'bug\nqueue
 eq "so does the short label" "held by its label" "$(held_reason 'Hold' '')"
 eq "and a Queue: hold line" 'held by its "Queue: hold" line' "$(held_reason '' "$(printf 'Fix the chime.\n  Queue: hold until #301 lands')")"
 eq "a body that only mentions holding is not held" "" "$(held_reason 'bug' 'We should hold off on the cache.')"
+eq "a pause label holds, in its own words" "paused, asking nobody" "$(held_reason "$(printf 'bug\nqueue:paused')" '')"
+eq "a hold label beside a pause is said first, since it asks for a read" "held by its label" "$(held_reason "$(printf 'queue:paused\nqueue:hold')" '')"
+eq "a paused change is held without asking the owner anything; a held one asks" "paused, asking nobody|0 held by its label|1" "$( . "$root/templates/scripts/ci/queue/choose.sh"; settled=0; settle_held() { settled=$((settled + 1)); }
+  gh() { printf '%s\036Water the beds at dawn.' "$PH_LABELS"; }
+  PH_LABELS=queue:paused; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s ' "$w" "$settled"
+  settled=0; PH_LABELS=queue:hold; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s' "$w" "$settled")"
+eq "a paused design is not held for a read while it is paused" "1" "$(grep -c 'index("queue:hold") // index("hold") // index("queue:paused")' "$root/templates/scripts/ci/queue/held.sh")"
+eq "the published state says paused, not held, of a paused change" "1" "$(grep -c 's=paused; say="paused on purpose' "$root/templates/scripts/ci/publish-state.sh")"
 printf '\n# requests to the queue\n'
 eq "a release strips the Queue: hold line and keeps the rest" "Fix the chime.
 Closes #5" "$(hold_line_stripped "$(printf 'Fix the chime.\n  Queue: hold until #301 lands\nCloses #5')")"
@@ -236,7 +244,7 @@ eq "land now is a request in the fixed form" "91	land-now	48	maya	" "$(request_f
 eq "land now answers in the same form" "Queue answer: land-now #48: after-drain" "$(request_answer_form land-now 48 after-drain)"
 eq "land next is not a rush: it cancels nobody's checks" "" "$(rush_order "$(printf '91\tland-next\t48\tmaya\t')" "")"
 eq "the tick lands it by the same serial path" "1" "$(grep -c 'land-next|land-now)$' "$mq_all")"
-eq "a land request on a change held for the builder is answered held and never reaches the serial merge" "1 1" "$(awk '/Never past a hold/ { f = 1 } f && /held_reason/ { a++ } f && /requests_answer "\$rq_id" "\$rq_kind" "\$rq_pr" held/ { b++ } /serial-now\)/ { f = 0 } END { print a + 0, b + 0 }' "$root/templates/scripts/ci/queue/requests.sh")"
+eq "a land request on a change held for the builder is answered held (or paused) and never reaches the serial merge" "1 1" "$(awk '/Never past a hold/ { f = 1 } f && /held_reason/ { a++ } f && /requests_answer "\$rq_id" "\$rq_kind" "\$rq_pr" "\$\(held_answer "\$rq_held"\)"/ { b++ } /serial-now\)/ { f = 0 } END { print a + 0, b + 0 }' "$root/templates/scripts/ci/queue/requests.sh")"
 eq "the hold the queue checks is the label or the Queue: hold line" "held by its label" "$(held_reason 'state:ready
 queue:hold' '')"
 qr_lines=$(printf '91\tland-now\t48\tmaya\t\n92\tland-next\t52\tmaya\t\n93\tland-next\t60\tmaya\t\n94\thold\t61\tmaya\t')

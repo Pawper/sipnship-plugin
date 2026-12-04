@@ -157,7 +157,7 @@ hold_designs() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
   hd_rs=$(printf '\036')
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
-  for hd_pr in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | .number' 2>/dev/null | tr -d '\r'); do
+  for hd_pr in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold") // index("queue:paused")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | .number' 2>/dev/null | tr -d '\r'); do
     hd_raw=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r')
     hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")
     [ -n "$hd_why" ] || continue

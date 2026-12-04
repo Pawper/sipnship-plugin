@@ -133,7 +133,7 @@ pr_held() {
   # labels come first, then a record separator, then the body.
   ph_rs=$(printf '\036')
   ph_raw=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '([.labels[].name] | join("\n")) + "\u001e" + (.body // "")' 2>/dev/null)
-  ph_why=$(held_reason "${ph_raw%%"$ph_rs"*}" "${ph_raw#*"$ph_rs"}"); [ -z "$ph_why" ] || settle_held "$1"; printf '%s' "$ph_why"
+  ph_why=$(held_reason "${ph_raw%%"$ph_rs"*}" "${ph_raw#*"$ph_rs"}"); [ -z "$ph_why" ] || [ "$ph_why" = "${PAUSED_WHY:-}" ] || settle_held "$1"; printf '%s' "$ph_why" # a pause asks nobody
 }
 
 # why_red PR: the failing check runs on the pull request's head, by name,
