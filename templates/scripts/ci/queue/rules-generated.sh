@@ -9,8 +9,10 @@
 # batch (generated_keep), so it never conflicts the batch. Only the plugin's home has either list; everywhere else
 # each function does nothing. Every function ends 0, so `x=$(f)` is safe under set -e. Loaded by batch-lib.sh.
 
-# landing_generated_paths: the two lists, one path a line.
-landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt plugin/shipped-manifest.json; }
+# landing_generated_paths: the two lists, one path a line, and the manifest's old home, kept and never made: open
+# changes still carry their own copy of it, which git joins line by line with main's (merge=union) into a key twice,
+# so it gives way to the batch's like the lists. It goes from here with the file when the file is retired.
+landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt plugin/shipped-manifest.json packages/service/src/shipped-manifest.generated.ts; }
 
 # generated_since DIR REF: the newest landing on REF's first-parent line that wrote the known-hashes list; nothing
 # when none. Everything that commit reaches is in the list as it stands, so a list made again over SINCE..HEAD is

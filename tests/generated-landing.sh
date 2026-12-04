@@ -35,5 +35,22 @@ fi
 eq "the queue's overlap list never names the two lists" "0 1" "$( (here="$root/templates/scripts/ci"; . "$here/queue/overlaps.sh"; queue_open_files() { printf '12\tplugin/templates/KNOWN.txt\n14\tplugin/templates/KNOWN.txt\n12\tbeds.ts\n14\tbeds.ts\n'; }; o=$(queue_overlap_lines 12); printf '%s\n' "$o" | grep -c KNOWN; printf '%s\n' "$o" | grep -c beds.ts) | tr '\n' ' ' | sed 's/ $//')"
 eq "main moving only in the shipped manifest is not main moving" "" "$(. "$root/templates/scripts/ci/queue/choose.sh"; diff_names_quiet_filter 'plugin/shipped-manifest.json')"
 eq "two changes that clash only in the two lists do not clash in a batch" "yes" "$(generated_only "$(landing_generated_paths)" "$(landing_generated_paths)")"
-eq "the manifest the queue makes is the one a release publishes with the plugin, outside the app" "plugin/shipped-manifest.json" "$(set -e; landing_generated_paths | grep -x 'plugin/shipped-manifest.json'; landing_generated_paths | grep '^packages/' || true)"
+eq "the manifest the queue makes is the one a release publishes with the plugin, outside the app; the old home is only kept" "plugin/shipped-manifest.json" "$(set -e; landing_generated_paths | grep -x 'plugin/shipped-manifest.json'; grep -h 'shipped-manifest.generated' "$root/templates/scripts/ci/queue/rules-checkout.sh" || true)"
+# The manifest's old home, until it is retired: a member's copy joined line by line with main's (one key on two
+# lines, which no type-check passes) gives way to the batch's, byte for byte, in its merge commit; never made again.
+gl_old=packages/service/src/shipped-manifest.generated.ts
+git -C "$kr" checkout -q -b gl-old kh-main; mkdir -p "$kr/packages/service/src"; printf 'export const m = {\n  "a/x.sh": "0001",\n};\n' > "$kr/$gl_old"
+git -C "$kr" add -A; git -C "$kr" commit -q -m "the old home"; gl_good=$(git -C "$kr" rev-parse HEAD)
+git -C "$kr" checkout -q -b gl-old-m gl-old; printf 'export const m = {\n  "a/x.sh": "0001",\n  "a/x.sh": "0002",\n};\n' > "$kr/$gl_old"; printf 'rain barrels\n' > "$kr/plugin/templates/a/x.sh"; git -C "$kr" commit -q -am "joined"
+git -C "$kr" checkout -q -b gl-old-b gl-old
+gl_out=$( (set -e; git -C "$kr" merge -q --no-ff --no-edit gl-old-m; k=$(generated_keep "$kr" "$gl_good"); echo "survived $(printf '%s\n' "$k" | grep -c "$gl_old")") 2>&1 | tail -n 1)
+eq "a member's joined copy of the old home gives way to the batch's, byte for byte, in its merge commit, under set -e" "survived 1 same 2 rain" "$gl_out $([ "$(git -C "$kr" rev-parse "HEAD:$gl_old")" = "$(git -C "$kr" rev-parse "$gl_good:$gl_old")" ] && echo same) $(git -C "$kr" rev-list --parents -n 1 HEAD | wc -w | awk '{ print $1 - 1 }') $(git -C "$kr" show HEAD:plugin/templates/a/x.sh | cut -d' ' -f1)"
+git -C "$kr" checkout -q -b gl-old-r gl-old; git -C "$kr" rm -q "$gl_old"; git -C "$kr" commit -q -m "retired"
+git -C "$kr" checkout -q -b gl-old-b2 gl-old
+gl_out=$( (set -e; git -C "$kr" merge -q --no-ff --no-edit gl-old-r; generated_keep "$kr" "$gl_good" >/dev/null; echo survived) 2>&1 | tail -n 1)
+eq "a member that removed the old home leaves it removed, under set -e" "survived gone" "$gl_out $(git -C "$kr" cat-file -e "HEAD:$gl_old" 2>/dev/null && echo present || echo gone)"
+git -C "$kr" checkout -q -b gl-old-n kh-main; printf 'a trellis\n' > "$kr/plugin/templates/a/x.sh"; git -C "$kr" commit -q -am trellis
+git -C "$kr" checkout -q -b gl-old-b3 kh-main; gl_good=$(git -C "$kr" rev-parse HEAD)
+gl_out=$( (set -e; git -C "$kr" merge -q --no-ff --no-edit gl-old-n; h=$(git -C "$kr" rev-parse HEAD); k=$(generated_keep "$kr" "$gl_good"); [ "$h" = "$(git -C "$kr" rev-parse HEAD)" ] && echo "survived untouched$k") 2>&1 | tail -n 1)
+eq "a project with no old home is untouched, under set -e" "survived untouched gone" "$gl_out $(git -C "$kr" cat-file -e "HEAD:$gl_old" 2>/dev/null && echo present || echo gone)"
 mv "$gl_none" "$gl_none.done" 2>/dev/null || true
