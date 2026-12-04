@@ -82,7 +82,7 @@ What never changes: one home per kind of thing, nothing appended to a shared pag
 | The status skill | `skills/project-status/SKILL.md`, `scripts/board/`, `workflows/board-digest.js` | Where every open issue and pull request really stands, from bodies and comments, read by light subagents and only when an item changed |
 | The handoff skill | `skills/handoff/SKILL.md`, `scripts/drive/handoff.sh` | A coordinator stops starting, waits up to 30 minutes for its agents, writes the handoff as one comment on the drive issue, starts the next session where the runtime can, and stays idle |
 | The drive skill | `skills/project-drive/SKILL.md`, `scripts/drive/` | One round: read the board and the checks, propose what to do next, pursue only what a person approved |
-| The tests | `tests/run.sh` | One test per pure function in every script, plus the console's Node tests |
+| The tests | `tests/run.sh`, one file a block in `tests/blocks/` | One test per pure function in every script, plus the console's Node tests |
 
 ## Install
 
