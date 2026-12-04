@@ -261,8 +261,8 @@ if [ "$mode" = drain ]; then
         bp_err=$(old_batch_refused); queue_note_post "$bp" "Left open by an earlier run with its required check passed, but the queue's merge was refused: ${bp_err:-no detail given}. Trying again next round." >/dev/null 2>&1 || true; say "round $round: batch #$bp's required check passed, but it did not merge: ${bp_err:-no detail given}; its members$(printf ' #%s' $bm) wait for it, and it is tried again next round."; members="$members $bm $bp"
       elif [ "$bstate" = failed ]; then
         queue_note_post "$bp" "Closed by the queue: left open by an earlier run with its required check failed. Its members are queued again on their own." >/dev/null 2>&1 || true
-        gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, whose required check failed; its members are queued again."
-        settled="$settled $bp"
+        gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$bp" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$bp, whose required check failed; its members are queued again."; settled="$settled $bp"
+      elif [ "$(turn_batch_live "$bp")" = over ]; then turn_over_say "$bp" over # one time limit for an open batch everywhere (#3952): it holds no one past QUEUE_TURN_BATCH_MINUTES
       else
         members="$members $bm $bp"; in_run="$in_run $bp"
         say "round $round: batch #$bp is still running CI; its members$(printf ' #%s' $bm) wait for it."

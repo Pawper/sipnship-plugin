@@ -107,6 +107,8 @@ With a session open as well, `/loop 20m sh scripts/ci/merge-queue.sh --drain` st
 
 At start the queue copies `scripts/ci` and the worktree scripts to a temporary folder and runs from there. A shell reads a script as it goes, so an agent switching the main checkout to another branch during a drain could otherwise change the queue's code mid-run.
 
+A queue run's workflow file comes from the commit of the request, while its scripts come from main as it is when the run starts (the checkout names the default branch, never the commit). For a run that waited across a landing, the two can differ: the steps, their order and their environment are the older file's, the code they call is the newer. That can make a step call a script option the older file does not pass, or leave a new step out; it cannot make the run build over an older main, merge on an older rule or skip a gate, since every gate lives in the scripts. The audit and the place rescue take main the same way.
+
 ## Reading a drain while it runs
 
 `sh scripts/ci/merge-queue.sh --status` prints one line: `running: a --drain started 12 minute(s) ago is still running (pid 4242); last line: ...` or `idle; last line: ...`. Every run's last line in the log is `queue done (exit N); lock released`, written after the deploy and after the lock goes, so a script that waits on the log waits on that line; the lock is logged when taken, too.

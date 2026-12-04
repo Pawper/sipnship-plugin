@@ -37,6 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Main as it is when the run starts, never the commit the run was asked for at (#3952).
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
           sparse-checkout: scripts/ci
       - name: Sign in as the queue
         id: app

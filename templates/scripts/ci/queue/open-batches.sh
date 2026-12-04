@@ -63,13 +63,22 @@ batch_open_known() {
 }
 
 # batch_open_end: ends the batch step after a stop. Each change already merged into the batch is said to be left for
-# later, never "merged", and its own check, cancelled for this batch, is started again; the Queue tab's batch is
-# cleared. Exits 4 inside a red batch's halving, where 0 would read as a green half and blame the other half; else 0.
+# later, never "merged", and its own check, cancelled for this batch, is started again unless it belongs to the batch
+# that caused the stop or has been paused or held (#3952); the Queue tab's batch is cleared. A stop before the batch
+# was cut carried nothing, so it names every change it was asked for (prs), each left for later and why; otherwise,
+# inside a red batch's halving, the earlier line "merged into the batch" would stand for each. Exits 4 inside a red
+# batch's halving, where 0 would read as a green half and blame the other half; else 0.
 batch_open_end() {
-  for boe_pr in $(printf '%s' "${carried:-}" | cut -f1); do
-    batch_line "$boe_pr" "left for later" "${ob_why:-this batch was not opened}"
-    batch_open_rerun "$boe_pr"
-  done
+  boe_list=$(printf '%s' "${carried:-}" | cut -f1)
+  if [ -n "$boe_list" ]; then
+    for boe_pr in $boe_list; do
+      batch_line "$boe_pr" "left for later" "${ob_why:-this batch was not opened}"
+      batch_open_rerun "$boe_pr"
+    done
+  else
+    # Nothing was cut, so no check of theirs was cancelled for this batch: each is named, none is started again.
+    for boe_pr in $(printf '%s\n' ${prs:-}); do batch_line "$boe_pr" "left for later" "${ob_why:-this batch was not opened}"; done
+  fi
   : > "$flaky_dir/batch.state" 2>/dev/null || true
   : > "$flaky_dir/batch.members" 2>/dev/null || true
   : > "$flaky_dir/now" 2>/dev/null || true
@@ -77,10 +86,17 @@ batch_open_end() {
   exit 0
 }
 
-# batch_open_rerun PR: start PR's own check again when its newest run ended cancelled (the batch cancelled it).
+# batch_open_rerun PR: start PR's own check again when its newest run ended cancelled (the batch cancelled it), unless
+# PR is a member of an open batch read by the last look (the batch that caused the stop lands it, or its halving runs it:
+# a run of its own competes with that batch for machines), or it has since been paused or held, or that cannot be read.
 batch_open_rerun() {
   bor_b=$(pr_field "$1" 1 2>/dev/null) || bor_b=""
   [ -n "$bor_b" ] || return 0
+  bor_l=$(gh api "repos/{owner}/{repo}/issues/$1" --jq '[.labels[].name | ascii_downcase] | join(",")' 2>/dev/null) || return 0
+  case ",$(printf '%s' "$bor_l" | tr -d '\r')," in *,queue:paused,*|*,queue:hold,*|*,hold,*) echo "  #$1: its own check is not started again while it is paused or held."; return 0 ;; esac
+  for bor_x in ${ob_seen:-}; do
+    case " $(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$bor_x" --jq '.body // ""' 2>/dev/null)") " in *" $1 "*) echo "  #$1: its own check is not started again; it belongs to batch #$bor_x, which lands it or runs it."; return 0 ;; esac
+  done
   bor_r=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$bor_b&per_page=1" --jq '.workflow_runs[0] | "\(.id)\t\(.conclusion // "")"' 2>/dev/null) || return 0
   bor_r=$(printf '%s' "$bor_r" | tr -d '\r')
   case "$bor_r" in

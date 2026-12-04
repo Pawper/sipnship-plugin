@@ -6,7 +6,7 @@
 bo_q=${BO_Q:-"$root/templates/scripts/ci/queue"}
 bo_b="$bo_q/batch.sh"
 bo_dir=$(mktemp -d)
-bo_src() { . "$root/templates/scripts/ci/batch-lib.sh"; . "$bo_q/turn.sh"; . "$bo_q/open-batches.sh"; }
+bo_src() { . "$root/templates/scripts/ci/batch-lib.sh"; . "$bo_q/turn.sh"; . "$bo_q/rules-serial.sh"; . "$bo_q/open-batches.sh"; }
 bo_stub() {
   flaky_dir=$bo_dir/q; mkdir -p "$flaky_dir"; tab=$(printf '\t')
   gh() {
@@ -14,6 +14,8 @@ bo_stub() {
     if [ -s "$bo_dir/fail.txt" ]; then while IFS= read -r bo_p; do case "$*" in *"$bo_p"*) echo "HTTP 502: Bad Gateway" >&2; return 1 ;; esac; done < "$bo_dir/fail.txt"; fi
     case "$*" in
       *"pulls?state=open"*) cat "$bo_dir/open.txt" 2>/dev/null || true ;;
+      *"/pulls/"*".body"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); cat "$bo_dir/body-$bo_n" 2>/dev/null || true ;;
+      *"/issues/"*"labels"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/issues/\([0-9]*\) .*#\1#p'); cat "$bo_dir/labels-$bo_n" 2>/dev/null || true ;;
       *"/pulls/"*"created_at"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); printf '%s\tbatch-%s\n' "$(cat "$bo_dir/created-$bo_n" 2>/dev/null || echo $(( $(date +%s) - 600 )))" "$bo_n" ;;
       *"runs?branch=batch-"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*branch=batch-\([0-9]*\).*#\1#p'); cat "$bo_dir/runs-$bo_n" 2>/dev/null || true ;;
       *"runs?branch=branch-"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*branch=branch-\([0-9]*\).*#\1#p'); printf '7%s\tcancelled\n' "$bo_n" ;;
@@ -23,7 +25,7 @@ bo_stub() {
   gh_write() { printf '%s\n' "$*" >> "$bo_dir/write.calls"; return 0; }
   pr_field() { echo "branch-$1"; }
 }
-bo_reset() { rm -rf "$bo_dir/q" "$bo_dir"/*.calls "$bo_dir/fail.txt" "$bo_dir/open.txt" "$bo_dir"/created-* "$bo_dir"/runs-* "$bo_dir/out"; mkdir -p "$bo_dir/q"; }
+bo_reset() { rm -rf "$bo_dir/q" "$bo_dir"/*.calls "$bo_dir/fail.txt" "$bo_dir/open.txt" "$bo_dir"/created-* "$bo_dir"/runs-* "$bo_dir"/body-* "$bo_dir"/labels-* "$bo_dir/out"; mkdir -p "$bo_dir/q"; }
 # bo_run CODE: CODE inside a subshell with set -e, the queue's way; prints what it said and, last, "rc=" its exit status.
 bo_run() { (set -e; bo_src; bo_stub; prs="40 42"; carried=""; eval "$1") > "$bo_dir/out" 2>"$bo_dir/stderr"; bo_rc=$?; cat "$bo_dir/out"; echo "rc=$bo_rc"; }
 bo_live() { printf '900\n' > "$bo_dir/open.txt"; echo $(( $(date +%s) - 60 )) > "$bo_dir/created-900"; }
@@ -100,6 +102,20 @@ bo_said=$(bo_run ". \"\$bo_q/halve.sh\"; batch_failed_test() { :; }; batch_faile
   batch_red batch-2026-12-04-000000 \"\$bo_two\" ''")
 eq "a halving whose first half the gate stopped blames nobody: no note, no suspect, no change dropped" "0 0 0 0" \
   "$(bo_has 'half 40 tested' "$bo_said") $(bo_has '#42 dropped' "$bo_said") $( [ -f "$bo_dir/suspects" ] && wc -l < "$bo_dir/suspects" | tr -d ' ' || echo 0) $(bo_wc issues/42/comments write.calls)"
+
+# A stop before the batch was cut carried nothing; it still names every change it was asked for (#3952).
+bo_reset; bo_live
+bo_said=$(bo_run "$bo_cut; echo built")
+eq "a stop before the cut says each change it was asked for is left for later, and why" "1 1 0" "$(bo_has '#40 left for later: another batch opened while this one was being built' "$bo_said") $(bo_has '#42 left for later: another batch opened while this one was being built' "$bo_said") $(bo_line built "$bo_said")"
+# A change that is a member of the batch behind the stop, or paused or held, is not started again.
+bo_reset; printf -- '- #40 Water the beds\n' > "$bo_dir/body-900"
+bo_said=$(bo_run "carried=\"\$bo_two\"; $bo_cut; bo_live; $bo_opn; echo opened")
+eq "a member of the batch that caused the stop is not started again, the other one is" "1 1 1" "$(bo_has '#40: its own check is not started again; it belongs to batch #900' "$bo_said") $(bo_has '#42: its own check, cancelled for this batch, is started again' "$bo_said") $(bo_wc "actions/runs/7[0-9]*/rerun-failed-jobs" write.calls)"
+bo_reset; printf 'queue:paused\n' > "$bo_dir/labels-42"
+bo_said=$(bo_run "carried=\"\$bo_two\"; $bo_cut; bo_live; $bo_opn; echo opened")
+eq "a change paused since is not started again" "1 1" "$(bo_has '#42: its own check is not started again while it is paused or held' "$bo_said") $(bo_wc "actions/runs/7[0-9]*/rerun-failed-jobs" write.calls)"
+# One time limit: the queue run's settling of open batches gives up on a batch after the same QUEUE_TURN_BATCH_MINUTES.
+eq "the settling in the drain reads the same time limit before it keeps members waiting" "1" "$(grep -c 'elif \[ "\$(turn_batch_live "\$bp")" = over \]' "$root/templates/scripts/ci/merge-queue.sh")"
 
 # Where batch.sh looks: after main is fetched and before the branch is cut; before any batch is closed or the branch
 # pushed; and each batch it would close was read by that look.

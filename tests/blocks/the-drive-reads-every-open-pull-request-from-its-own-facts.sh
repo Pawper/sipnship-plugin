@@ -1,4 +1,5 @@
 section 'the drive reads every open pull request from its own facts (drive)'
+. "$root/hooks/scripts/board-checks-lib.sh"
 . "$root/scripts/drive/plan-green-lib.sh"
 . "$root/scripts/drive/stale-lib.sh"
 gp_t=$(printf '\t')
@@ -15,6 +16,12 @@ eq "plan.sh reads each age from the head commit and never from a window of runs"
 eq "all finished with a failure and a cancelled part: red" "yes" "$(settled_red "$(printf 'completed\tfailure\ncompleted\tcancelled\ncompleted\tsuccess\n')")"
 eq "one still running: not settled" "no" "$(settled_red "$(printf 'completed\tfailure\nin_progress\t\n')")"
 eq "all passed: not red" "no" "$(settled_red "$(printf 'completed\tsuccess\ncompleted\tskipped\n')")"
+# A stopped run (jobs cancelled, no job failed) is never red (#3946); a failed part among the cancelled is, naming it.
+eq "every job cancelled: stopped, not red" "no" "$(settled_red "$(printf 'completed\tcancelled\tchecks\ncompleted\tcancelled\ttests\n')")"
+eq "a summary job failed beside a stopped job: only the stop reported" "no" "$(settled_red "$(printf 'completed\tfailure\tchecks passed\ncompleted\tcancelled\ttests\n')")"
+eq "one part failed and the rest cancelled: red" "yes" "$(settled_red "$(printf 'completed\tfailure\ttests\ncompleted\tcancelled\tapp\ncompleted\tfailure\tchecks passed\n')")"
+eq "a summary alone failed with nothing stopped: red" "yes" "$(settled_red "$(printf 'completed\tfailure\tchecks passed\ncompleted\tsuccess\ttests\n')")"
+eq "fix-owed.sh skips a paused change" "1" "$(grep -c 'paused on purpose' "$root/scripts/drive/fix-owed.sh")"
 # Every open pull request has exactly one line.
 gp_snap=$(printf 'pr\t60\tWatering page\tpending\tmergeable\tapp\t0\tno\tno\tno\tnone\npr\t61\tSeed list\tgreen\tmergeable\tapp\t0\tyes\tno\tno\tnone\npr\t62\tBed map\tred\tmergeable\tapp\t0\tno\tno\tno\tnone\n')
 gp_out=$(say_every_pr "$(propose_round "$gp_snap" 2 4 2)" "$gp_snap")
