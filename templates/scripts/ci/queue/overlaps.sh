@@ -104,9 +104,17 @@ queue_overlap_lines() {
 queue_busy_lines() {
   printf '%s\n' "$1" | awk -F'\t' -v min="${2:-4}" '
     { sub(/\r$/, ""); gsub(/\\/, "/", $2); k = $1 SUBSEP $2; if ($2 != "" && !(k in seen)) { seen[k] = 1; n[$2]++ } }
-    END { for (p in n) if (n[p] >= min) printf "%d\t%s\n", n[p], p }' | sort -t"$(printf '\t')" -k1,1nr -k2 | head -n 3 | while IFS="$(printf '\t')" read -r qb_n qb_p; do
-    if [ -n "$qb_p" ]; then printf '  %s open pull requests edit %s\n' "$qb_n" "$(basename "$qb_p")"; fi
-  done
+    END {
+      # The three most edited files, most first and then by path, in this one awk:
+      # a sort, a head and a basename for each line would cost the reading three more tools.
+      for (r = 1; r <= 3; r++) {
+        best = ""
+        for (p in n) if (n[p] >= min && !(p in said) && (best == "" || n[p] > n[best] || (n[p] == n[best] && p < best))) best = p
+        if (best == "") break
+        said[best] = 1; name = best; sub(/.*\//, "", name)
+        printf "  %d open pull requests edit %s\n", n[best], name
+      }
+    }'
 }
 
 # say_round_pick ROUND COUNT PICK
