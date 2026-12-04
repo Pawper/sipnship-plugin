@@ -55,11 +55,11 @@ if [ -n "$open_file" ] && [ -f "$open_file" ]; then rows=$(cat "$open_file"); el
     printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$d" "$mw" "$roll" "$b"
   done)
 fi
-titles=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.title)\t\([.labels[].name] | join(","))\t\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r')
+titles=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.title)\t\([.labels[].name] | join(","))\t\((.body // "") | gsub("[\r\n]+"; " | "))\t\(.head.sha)"' 2>/dev/null | tr -d '\r')
 batch_pr=""; batch_members=""
 # A rush (merge-queue.sh's rush_tick): the list, the paused, the machines.
 rush_list=$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')
-rush_paused_pr() { awk -F'\t' -v n="$1" '$1 == n { f = 1 } END { exit !f }' "$flaky_dir/rush.paused" 2>/dev/null; }
+rush_paused_pr() { awk -F'\t' -v n="$1" -v s="${2:-}" '$1 == n && (s == "" || $4 == "" || $4 == "-" || $4 == s) { f = 1 } END { exit !f }' "$flaky_dir/rush.paused" 2>/dev/null; } # a new push since: not paused
 rush_tsv=""
 if [ -n "$rush_list" ] || [ -s "$flaky_dir/rush.paused" ]; then # a pause for Land next has no Land now list
   rush_tsv=$(for rl in $rush_list; do printf 'rush\t%s\n' "$rl"; done
@@ -75,7 +75,7 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
   held=$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
 /g')")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
-  elif rush_paused_pr "$n"; then s=paused; say=$RUSH_PAUSED_SAY
+  elif rush_paused_pr "$n" "$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $5; exit }')"; then s=paused; say=$RUSH_PAUSED_SAY
   elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"
   elif [ "$mw" = CONFLICTING ]; then s=conflicts-with-main; say="conflicts with main; its owner merges main in and fixes it before the queue takes it"
   else

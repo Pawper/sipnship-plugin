@@ -294,4 +294,4 @@ runner_label_problem() {
 }
 
 # The three ways to rush (#3697): their pure rules live beside these.
-[ -z "${bl_dir:-}" ] || [ ! -f "$bl_dir/queue/rules-rush.sh" ] || . "$bl_dir/queue/rules-rush.sh"
+[ -z "${bl_dir:-}" ] || . "$bl_dir/queue/rules-rush.sh"

@@ -21,19 +21,28 @@ requests_road_set() {
   return 0
 }
 
-# requests_open: the open requests, one "id kind pr asked_by reason" a line.
+# requests_open: the open requests, one "id kind pr asked_by reason" a line. A read that fails leaves the flag
+# requests.unread, so the tick never takes "could not read" for "nothing asked" (it then leaves every rush as it is).
 requests_open() {
+  rm -f "$flaky_dir/requests.unread" 2>/dev/null || true
   case "$req_road" in
     service)
-      if ! printf 'Authorization: Bearer %s\n' "$req_token" | curl -s -f --max-time 5 -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$req_id/queue/requests/open" 2>/dev/null | tr -d '\r'; then
+      if ro_raw=$(printf 'Authorization: Bearer %s\n' "$req_token" | curl -s -f --max-time 5 -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$req_id/queue/requests/open" 2>/dev/null); then
+        printf '%s' "$ro_raw" | tr -d '\r'; [ -z "$ro_raw" ] || echo
+      else
+        : > "$flaky_dir/requests.unread" 2>/dev/null || true
         [ -f "$flaky_dir/requests.unreachable" ] || { say "Requests to the queue could not be read from SipNShip; going on without them." >&2; : > "$flaky_dir/requests.unreachable"; }
       fi ;;
     issue)
-      [ -n "$req_issue" ] || req_issue=$(gh api "repos/{owner}/{repo}/issues?labels=queue&state=all&per_page=20" --jq '[.[] | select(.title == "Merge queue")] | .[0].number // empty' 2>/dev/null | tr -d '\r')
+      if [ -z "$req_issue" ]; then
+        req_issue=$(gh api "repos/{owner}/{repo}/issues?labels=queue&state=all&per_page=20" --jq '[.[] | select(.title == "Merge queue")] | .[0].number // empty' 2>/dev/null) || { : > "$flaky_dir/requests.unread" 2>/dev/null || true; return 0; }
+        req_issue=$(printf '%s' "$req_issue" | tr -d '\r')
+      fi
       [ -n "$req_issue" ] || return 0
       # Only a one-line comment in the exact form, whose author is the one it names.
-      gh api "repos/{owner}/{repo}/issues/$req_issue/comments?per_page=100&since=$(iso_utc $(( $(date +%s) - 2 * 86400 )))" \
-        --jq '.[] | select((.body | test("[\r\n]")) | not) | "\(.id)\t\(.user.login)\t\(.body)"' 2>/dev/null | tr -d '\r' \
+      ro_raw=$(gh api "repos/{owner}/{repo}/issues/$req_issue/comments?per_page=100&since=$(iso_utc $(( $(date +%s) - 2 * 86400 )))" \
+        --jq '.[] | select((.body | test("[\r\n]")) | not) | "\(.id)\t\(.user.login)\t\(.body)"' 2>/dev/null) || { : > "$flaky_dir/requests.unread" 2>/dev/null || true; return 0; }
+      printf '%s\n' "$ro_raw" | tr -d '\r' \
         | while IFS="$tab" read -r ro_id ro_login ro_body; do
           ro_l=$(request_from_comment "$ro_id" "$ro_body")
           [ -n "$ro_l" ] || continue
@@ -162,6 +171,8 @@ requests_tick_body() {
   [ "$1" != drain ] || rule_issues_file
   rt_at "reading the open requests (requests_open)"
   rt_lines=$(requests_open)
+  # Unread is not "nothing asked": every rush, pause and restart stays as it was until a read succeeds.
+  [ ! -f "$flaky_dir/requests.unread" ] || return 0
   # A rush reserves the machines first, at the very tick it is read.
   rt_at "reading the rush order (rush_order)"
   rt_rush=$(rush_order "$rt_lines" "$(cat "$flaky_dir/requests.done" 2>/dev/null)")

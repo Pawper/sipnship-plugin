@@ -43,12 +43,45 @@ rush_group_step() {
 # or a later run starts it again: queue/paused-PR-RUN-EPOCH-for-FOR.
 rush_paused_ref() { printf 'queue/paused-%s-%s-%s-for-%s\n' "$1" "$2" "$3" "$4"; }
 
-# rush_paused_rows REFS: the pause records read back from GitHub's refs, one "pr<TAB>run<TAB>epoch<TAB>-<TAB>for" a
-# line (the rush.paused shape; the head, "-", is read again at the restart, and is never an empty column, which a
-# tab-separated read would close up). Anything else is left out.
+# rush_paused_rows REFS: the pause records read back from GitHub's refs, one "pr<TAB>run<TAB>epoch<TAB>head<TAB>for"
+# a line (the rush.paused shape). REFS is a ref a line, with the commit it points at after a tab when known: the
+# paused head; "-" when not known, never an empty column, which a tab-separated read would close up. Anything
+# else is left out.
 rush_paused_rows() {
-  printf '%s\n' "$1" | tr -d '\r' | awk '{ sub(/^refs\//, "") } /^queue\/paused-[0-9]+-[0-9]+-[0-9]+-for-[0-9]+$/ {
-    sub(/^queue\/paused-/, ""); n = split($0, f, "-"); printf "%s\t%s\t%s\t-\t%s\n", f[1], f[2], f[3], f[5] }'
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '{ r = $1; sub(/^refs\//, "", r) } r ~ /^queue\/paused-[0-9]+-[0-9]+-[0-9]+-for-[0-9]+$/ {
+    sub(/^queue\/paused-/, "", r); split(r, f, "-"); printf "%s\t%s\t%s\t%s\t%s\n", f[1], f[2], f[3], ($2 != "" ? $2 : "-"), f[5] }'
+}
+
+# rush_since_rows REFS: when each rushed change was first asked for, read back from the refs
+# queue/rush-since-PR-EPOCH, one "pr<TAB>epoch" a line, the earliest for each. The marks outlive a run and a resume,
+# so the 20-minute gather and the 60-minute bound count from the request, never from the run.
+rush_since_rows() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '{ r = $1; sub(/^refs\//, "", r) } r ~ /^queue\/rush-since-[0-9]+-[0-9]+$/ {
+    sub(/^queue\/rush-since-/, "", r); split(r, f, "-"); if (!(f[1] in e) || f[2] + 0 < e[f[1]] + 0) e[f[1]] = f[2] }
+    END { for (p in e) printf "%s\t%s\n", p, e[p] }' | sort -n
+}
+
+# rush_waiting_count ROWS NOW [SECONDS]: how many check runs wait for a machine. ROWS is "status<TAB>started epoch"
+# a line. Only a queued one older than SECONDS (60) counts: every new run, and every stage behind a "needs:", is
+# queued for a moment, and that is no reason to pause anyone.
+rush_waiting_count() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v now="${2:-0}" -v age="${3:-60}" '$1 == "queued" && $2 ~ /^[0-9]+$/ && now - $2 > age { c++ } END { print c + 0 }'
+}
+
+# rush_idle_count RUNNERS: how many online machines have no job. RUNNERS is "name<TAB>status<TAB>busy" a line.
+rush_idle_count() { printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$2 == "online" && $3 == "false" { c++ } END { print c + 0 }'; }
+
+# rush_deploy_step STATUS CREATED NOW: what the deploy of a rushed landing means for the pauses. "wait" while it is
+# queued for a machine past a minute; "end" once it has a machine (in_progress) or has ended, or when no run is
+# listed five minutes after it was asked for; "hold" otherwise. A deploy pending or waiting behind another in its
+# concurrency group waits for that deploy, not for a machine, so it pauses no one.
+rush_deploy_step() {
+  case "${1:-}" in
+    queued) if [ -n "${2:-}" ] && [ $(( ${3:-0} - ${2:-0} )) -gt 60 ]; then echo wait; else echo hold; fi ;;
+    in_progress|completed) echo end ;;
+    pending|waiting|requested) echo hold ;;
+    *) if [ -n "${2:-}" ] && [ $(( ${3:-0} - ${2:-0} )) -gt 300 ]; then echo end; else echo hold; fi ;;
+  esac
 }
 
 # rush_resume_step LANDNOW NEXT_STANDING DEPLOY_WAITING NEED: what the tick does with the paused checks. "pause"

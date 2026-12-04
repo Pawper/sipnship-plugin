@@ -3201,12 +3201,12 @@ eq "a test head of another tree is not proof: its own checks decide" "wait" "$(r
 eq "a red rush one is never merged" "red" "$(rush_step red "" "" green yes)"
 eq "the one ahead went red: tested without it on its own green checks" "serial-now" "$(rush_step green "" "" "" "")"
 eq "after the merge, every paused one re-runs once, oldest first" "51 53" "$(rush_reruns "$(cat "$qr_dir/paused.tsv")" | tr '\n' ' ' | sed 's/ $//')"
-eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume()/,/^}/p' "$qs_mq" | grep -c 'rr_pick=\$(rerun_choice "\$ru_runs" "\$ru_sha" "")')"
+eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume_one()/,/^}/p' "$root/templates/scripts/ci/queue/rush-levels.sh" | grep -c 'ro_pick=$(rerun_choice "$ro_runs" "$ro_sha" "")')"
 eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "$rt_rush" "$rt_next"$' "$qs_mq")"
 eq "a proven one merges with no further run" "1" "$(grep -c 'QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no' "$qs_mq")"
 eq "the paused row is muted with the agent's badge, never red" '"paused":[{"number":51,"say":"Paused for a rush change","role":"muted","badge":"agent"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\npaused\t51\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"paused":\[[^]]*\]')"
 # A rush that cannot land does not pause the rest forever (#3073).
-rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; }
+rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; . "$root/templates/scripts/ci/queue/rush-levels.sh"; gh() { return 0; }; gh_write() { return 0; }; say() { :; }; }
 eq "well inside the bound: not stuck" "" "$(rs_src; rush_stuck 1000 1900 60)"
 eq "past the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 5000 60)"
 eq "right at the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 4600 60)"
