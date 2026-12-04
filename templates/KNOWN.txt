@@ -456,8 +456,11 @@ scripts/ci/git-bounded-lib.sh 7842085d0a1525942aa966716f2bd3c70dc6a752
 scripts/ci/green-stuck-audit.sh 6427b7414c4cae961425750d1e7e5183bfce99f2
 scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
 scripts/ci/held-change-audit.sh 80fb88b11a45844c26b7b4de74e839e3ebc9d7cf
+scripts/ci/hotspots-check-shell.sh 2929ddea85c0eec715a6dabf3fbfc4baa5c06a4e
+scripts/ci/hotspots-check.mjs 15c7eaee0213dc03b58e0c08f2c77159e449e646
 scripts/ci/hotspots-check.sh 22aa834cdfc90ad8525c5145629e3340dca547b9
 scripts/ci/hotspots-check.sh 2929ddea85c0eec715a6dabf3fbfc4baa5c06a4e
+scripts/ci/hotspots-check.sh b4d68ff031a6e2b1e36dad7ee7170b26bf2f3ab2
 scripts/ci/hotspots-lib.sh 2a6a2017b45fb37b20e2bda6829a69790691eb5c
 scripts/ci/in-progress-audit.sh ea368e4bc41f8dc113fc1498fc08491858031f2e
 scripts/ci/installed-copy-audit.sh 2bdee4464bce5d6398873df999c59a1cd2b84421

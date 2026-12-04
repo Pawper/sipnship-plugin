@@ -55,7 +55,7 @@ hk=$(mktemp -d)
 (
   cd "$hk" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
   mkdir -p scripts/ci src
-  cp "$root/templates/scripts/ci/hotspots-lib.sh" "$root/templates/scripts/ci/hotspots-check.sh" scripts/ci/
+  cp "$root/templates/scripts/ci/hotspots-lib.sh" "$root/templates/scripts/ci/hotspots-check.sh" "$root/templates/scripts/ci/hotspots-check.mjs" "$root/templates/scripts/ci/hotspots-check-shell.sh" scripts/ci/
   printf 'limit 40 *.ts\nshrink src/garden-beds.ts\nwarn-at 80\n' > scripts/ci/hotspots.txt
   seq 1 60 | sed 's/^/const bed = /' > src/garden-beds.ts
   seq 1 10 | sed 's/^/const water = /' > src/watering.ts
@@ -82,6 +82,24 @@ eq "a file at 80 percent passes with a warning" "1 1" "$(hc base fine | grep -c 
 printf '348\tsrc/watering.ts\n362\tsrc/watering.ts\n' > "$hk/others.tsv"
 eq "an overlap with two other pull requests warns and names them" "1" "$(hc base fine "$hk/others.tsv" | grep -c '::warning::Overlaps #348 and #362 in watering.ts')"
 eq "no hotspots file means the check passes" "1" "$(cd "$hk" && mv scripts/ci/hotspots.txt scripts/ci/hotspots.off && sh scripts/ci/hotspots-check.sh base grow 2>&1 | grep -c 'passed (no hotspots.txt)'; mv scripts/ci/hotspots.off scripts/ci/hotspots.txt)"
+
+# The same check in Node: each case above, run through the shell it replaced and through the
+# Node program on the same repository, gives the same words and the same exit.
+if command -v node >/dev/null 2>&1; then
+  hn_n=0; hn_same=0
+  for hn_case in "base grow" "base shrink" "base fine" "base fine $hk/others.tsv" "base onlyshrink" "base nosuchhead"; do
+    set -- $hn_case
+    hn_a=$(cd "$hk" && HOTSPOTS_OTHERS="${3:-}" node scripts/ci/hotspots-check.mjs "$1" "$2" 2>&1); hn_a="$hn_a rc=$?"
+    hn_b=$(cd "$hk" && HOTSPOTS_OTHERS="${3:-}" sh scripts/ci/hotspots-check-shell.sh "$1" "$2" 2>&1); hn_b="$hn_b rc=$?"
+    hn_a=$(printf '%s\n' "$hn_a" | grep -v "^fatal:\|^Use '--'\|^'git <command>"); hn_b=$(printf '%s\n' "$hn_b" | grep -v "^fatal:\|^Use '--'\|^'git <command>")
+    hn_n=$((hn_n + 1))
+    if [ "$hn_a" = "$hn_b" ]; then hn_same=$((hn_same + 1)); else printf 'differs on %s:\n  node:  %s\n  shell: %s\n' "$hn_case" "$hn_a" "$hn_b"; fi
+  done
+  eq "each of the hotspots check's cases gives the same words and exit as the shell" "$hn_n" "$hn_same"
+  eq "the pure parts answer alike: limits, verdicts, join, overlaps" "same" "$(node "$root/tests/hotspots-node-compare.mjs" "$root" 2>&1 | head -n 3)"
+else
+  printf 'skip  node is not installed, so the node hotspots check did not run\n'
+fi
 
 # The queue says an overlap in the row's words.
 here_before=$here; here="$root/templates/scripts/ci"
