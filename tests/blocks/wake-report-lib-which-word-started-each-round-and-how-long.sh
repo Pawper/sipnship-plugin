@@ -1,0 +1,56 @@
+# The service's side, that its reading then falls back to the timed drive's words, is packages/core/test/work-wake.test.ts.
+section 'wake-report-lib: which word started each round, and how long it ran (#2957)'
+. "$root/scripts/drive/wake-report-lib.sh"
+wr_nl="
+"
+wr_c1='2026-11-26T10:00:00Z	drive-bot	Round started: 1 agent at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[10],"areas":["x"]}],"held":[]} -->\n<!-- sipnship-started-by timed-drive -->'
+wr_c2='2026-11-26T11:30:00Z	drive-bot	Proposed next round: 1 agent.\n\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[11],"areas":["y"]}],"looked":"2026-11-26T11:30:00Z","held":[]} -->\n<!-- sipnship-started-by wake -->'
+wr_c3='2026-11-26T12:00:00Z	drive-bot	Round started: 1 agent at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[11],"areas":["y"]}],"held":[]} -->\n<!-- sipnship-started-by wake -->'
+wr_c4='2026-11-26T13:15:00Z	drive-bot	Round started: 1 agent at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[12],"areas":["z"]}],"held":[]} -->\n<!-- sipnship-started-by runner-wake -->'
+wr_c5='2026-11-26T09:00:00Z	drive-bot	Round started: 1 agent at work.'
+wr_fixture="$wr_c1$wr_nl$wr_c2$wr_nl$wr_c3$wr_nl$wr_c4"
+wr_now=$(date -u -d "2026-11-26T14:00:00Z" +%s)
+eq "a comment with no marker at all is skipped" "" "$(wake_report_rows "$wr_c5")"
+eq "each marked comment reads its word and whether its round started" "1795687200	2026-11-26T10:00:00Z	timed-drive	started
+1795692600	2026-11-26T11:30:00Z	wake	looked
+1795694400	2026-11-26T12:00:00Z	wake	started
+1795698900	2026-11-26T13:15:00Z	runner-wake	started" "$(wake_report_rows "$wr_fixture")"
+eq "the full report: each round's word, roughly how long it ran, totals, and that no pass is recorded" "4 event(s) on record in this window:
+  2026-11-26T10:00:00Z  started  by: timed-drive  (ran 2h 0m, until wake started)
+  2026-11-26T11:30:00Z  looked  by: wake
+  2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
+  2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
+Totals (started / looked but nothing started / heard a press and did not take it):
+  timed-drive: 1 started, 0 looked, 0 passed
+  wake: 1 started, 1 looked, 0 passed
+  runner-wake: 1 started, 0 looked, 0 passed
+Plugin wake connected but did not take the start: none recorded in this window." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" 0 "$wr_now")"
+wr_since=$(date -u -d "2026-11-26T12:00:00Z" +%s)
+eq "--since drops events strictly before the cutoff, keeping the cutoff instant itself" "2 event(s) on record in this window:
+  2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
+  2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
+Totals (started / looked but nothing started / heard a press and did not take it):
+  wake: 1 started, 0 looked, 0 passed
+  runner-wake: 1 started, 0 looked, 0 passed
+Plugin wake connected but did not take the start: none recorded in this window." "$(wake_report_lines "$(wake_report_rows "$wr_fixture")" "$wr_since" "$wr_now")"
+eq "nothing to report says so plainly, not a blank line dressed as an event" "0 events: no comment in this window carries the sipnship-started-by or sipnship-wake-passed marker." "$(wake_report_lines "$(wake_report_rows "$wr_c5")" 0 "$wr_now")"
+# #3013: the three cases told apart, a start, a quiet look, and a connected plugin wake that passed.
+wr_p1="2026-11-26T13:14:00Z	maya	$(wake_passed_comment wake runner-wake-busy "Maya's laptop" | tr '\n' '~' | sed 's/~/\\n/g')"
+wr_p2="2026-11-26T13:40:00Z	maya	$(wake_passed_comment wake agent-not-started '' | tr '\n' '~' | sed 's/~/\\n/g')"
+wr_rl="$wr_c3$wr_nl$wr_p1$wr_nl$wr_c4$wr_nl$wr_p2"
+eq "a pass reads as its own row: who heard it, and why, with the machine" "1795694400	2026-11-26T12:00:00Z	wake	started
+1795698840	2026-11-26T13:14:00Z	wake	passed	runner-wake-busy on Maya's laptop
+1795698900	2026-11-26T13:15:00Z	runner-wake	started
+1795700400	2026-11-26T13:40:00Z	wake	passed	agent-not-started" "$(wake_report_rows "$wr_rl")"
+eq "the report lists each pass beside the starts, never as a start, and counts them by reason" "4 event(s) on record in this window:
+  2026-11-26T12:00:00Z  started  by: wake  (ran 1h 15m, until runner-wake started)
+  2026-11-26T13:14:00Z  passed  by: wake  (the runner wake was already on it, on Maya's laptop)
+  2026-11-26T13:15:00Z  started  by: runner-wake  (still running, started 45m ago)
+  2026-11-26T13:40:00Z  passed  by: wake  (the coding agent could not be started there)
+Totals (started / looked but nothing started / heard a press and did not take it):
+  wake: 1 started, 0 looked, 2 passed
+  runner-wake: 1 started, 0 looked, 0 passed
+Plugin wake connected but did not take the start: 2 times, because:
+  the runner wake was already on it: 1
+  the coding agent could not be started there: 1" "$(wake_report_lines "$(wake_report_rows "$wr_rl")" 0 "$wr_now")"
+

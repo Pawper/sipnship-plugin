@@ -1,0 +1,15 @@
+section 'delete_reason'
+eq "rm" "rm" "$(delete_reason 'rm -rf build')"
+eq "rm after cd" "rm" "$(delete_reason 'cd x && rm -r y')"
+eq "rm by full path" "rm" "$(delete_reason '/bin/rm x')"
+eq "rmdir" "rmdir" "$(delete_reason 'rmdir empty')"
+eq "del" "del" "$(delete_reason 'del /q file.txt')"
+eq "Remove-Item" "Remove-Item" "$(delete_reason 'Remove-Item -Recurse out')"
+eq "Remove-Item inside powershell" "remove-item" "$(delete_reason 'powershell -Command "Remove-Item out"')"
+eq "del inside cmd /c" "del" "$(delete_reason 'cmd /c del x.txt')"
+eq "git clean" "git clean" "$(delete_reason 'git clean -fdx')"
+eq "git status is fine" "" "$(delete_reason 'git status && ls')"
+eq "a word containing rm is fine" "" "$(delete_reason 'npm run format')"
+eq "git rm is not a delete of history" "" "$(delete_reason 'git rm --cached x')"
+eq "removing in a string is fine" "" "$(delete_reason 'echo "do not rm this"')"
+
