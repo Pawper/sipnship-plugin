@@ -2100,13 +2100,13 @@ eq "a record past the timeout is given up on, even while it still looks pending"
 section 'behind_overlap, behind_main_blocks (#3701: a change behind main in files it touches is brought up to date and checked again before it joins a batch)'
 bm_rules=$(printf '!rerun-free specs\nspecs specs/*\n')
 eq "a file both the change and main changed counts; a spec and a file only one changed do not" "scripts/a.sh" "$(. "$root/templates/scripts/ci/queue/behind.sh"; . "$root/templates/scripts/ci/lib.sh"; behind_overlap "$(printf 'scripts/a.sh\nscripts/b.sh\nspecs/x.md')" "$(printf 'scripts/a.sh\nscripts/c.sh\nspecs/x.md')" "$bm_rules" specs)"
-bm_run() { ( set -e; base=main; rules=$bm_rules; flaky_dir=$(mktemp -d); gh_err=$flaky_dir/e; QUEUE_HALVING=$1
+bm_run() { ( set -e; base=main; rules=$bm_rules; flaky_dir=$(mktemp -d); gh_err=$flaky_dir/e; QUEUE_HALVING=$1; QUEUE_BEHIND_CHECK=${2-on}
     . "$root/templates/scripts/ci/lib.sh"; . "$root/templates/scripts/ci/queue/choose.sh"; . "$root/templates/scripts/ci/queue/behind.sh"
     gitb() { case "$*" in *merge-base*) echo old ;; *rev-parse*) echo new ;; *"old refs/queue"*) echo scripts/a.sh ;; *) echo scripts/a.sh ;; esac; }
     pr_field() { echo h; }; gh_write() { echo "update $*" >> "$flaky_dir/w"; }
     out=$(behind_main_blocks 5 .); printf '%s|%s' "${out%%:*}" "$(cat "$flaky_dir/w" 2>/dev/null | cut -c1-30)" ); }
 eq "a stale change is brought up to date by one REST call and held back with the reason" "being checked against main|update api -X PUT repos/{owner" "$(bm_run "")"
-eq "a halving's fixed halves are never refreshed" "|" "$(bm_run yes)"
+eq "a halving's fixed halves are never refreshed, and the rule does nothing unless a project turns it on (#3821)" "| |" "$(bm_run yes) $(bm_run "" "")"
 
 section 'runs_on_diff_changed (#2937: a change that moves which machines a build asks for)'
 eq "an added runs-on line is a change" "yes" "$(. "$root/templates/scripts/ci/queue/choose.sh"; runs_on_diff_changed '+    runs-on: [self-hosted, gpu]')"
@@ -8823,6 +8823,7 @@ eq "a task naming none says so" "wrong: no model named" "$(round_model_check '/p
 
 section 'a landing wakes the drive'
 . "$root/scripts/drive/wake-lib.sh"
+. "$root/scripts/drive/dead-round-lib.sh"
 wk_tab=$(printf '\t')
 eq "approved goals start a tick" "start${wk_tab}2 goals" "$(wake_decision "$(printf 'dispatch 301 302\ndispatch 303\napproved by Auto Drive\n')")"
 eq "one goal is said in the singular" "start${wk_tab}1 goal" "$(wake_decision "$(printf 'merge 41\napproved by Maya, with Start this round\n')")"
@@ -8920,6 +8921,19 @@ eq "MINUTES of 0 checks a round for evidence moments after it started, not after
 eq "approval.sh's dead-round check reads DEAD_ROUND_MINUTES from the environment, 20 by default" "1" "$(grep -c 'dead_round_issues .*DEAD_ROUND_MINUTES:-20' "$root/scripts/drive/approval.sh")"
 eq "the wake check sets it to 0 once a round has gone two looks running with nothing started, or fifteen minutes idle" "2" "$(grep -c 'export DEAD_ROUND_MINUTES=0' "$root/scripts/drive/wake-check.sh")"
 eq "the dead round's restart is said in one line" "1" "$(dead_round_comment | wc -l | tr -d ' ')"
+# #3740: a unit with an open pull request is never one that left nothing, however long its checks wait in line.
+dr_pulls=$(printf '3731\tno\t3622,3730\t\n3728\tno\t\t3714\n')
+dr_open_units=$(printf '\t3622\n\t3714 3722\n\t3572\n')
+eq "an open pull request that closes or refers to an issue of a unit is its evidence: only the unit with none is dead" "3572" "$(dead_round_issues 2400 1000 "" "$dr_open_units" 20 "$dr_pulls")"
+eq "with no pull request lines the same units are all dead, as before" "3622 3714 3722 3572" "$(dead_round_issues 2400 1000 "" "$dr_open_units" 20)"
+eq "a held dispatch names the open pull requests of the running round" "#3731, #3728" "$(round_pull_names "3622 3714" "$dr_pulls")"
+eq "no open pull request on the round names none" "" "$(round_pull_names "3572" "$dr_pulls")"
+eq "approval.sh hands the pull lines to the dead-round check and names the pull request on a held line" "2" "$(grep -c 'dead_round_issues .*"\$pull_lines"\|round_pull_names' "$root/scripts/drive/approval.sh")"
+# #3789: a round never waits on work nobody is on.
+ur_inprog=$(printf '3500\n3501\n3502\n')
+eq "an In progress issue with no branch and no open pull request is unattended once the round has had its grace" "3501" "$(unattended_round_issues 2000 1000 "$ur_inprog" "$(printf 'issue-3500-x\nissue-35020\n')" "$(printf '3731\tno\t3502\t\n')")"
+eq "a round younger than its grace, or of an unknown start, frees nothing" "" "$(unattended_round_issues 1100 1000 "$ur_inprog" "" ""; unattended_round_issues 2000 '' "$ur_inprog" "" "")"
+eq "wake-check.sh does not let a plan that ran out of time take a goal back, and says it put it right" "1 1" "$(grep -c 'plan_bound_stopped "\$wc_plan_rc")" = yes \] || \[ "\$wc_heal" = yes' "$root/scripts/drive/wake-check.sh") $(grep -c 'put right:' "$root/scripts/drive/wake-check.sh")"
 eq "the tick says how many agents it left running" "Left running when this tick ended: no agents.|Left running when this tick ended: 1 agent.|Left running when this tick ended: 3 agents." "$(wake_agents_left 0)|$(wake_agents_left 1)|$(wake_agents_left 3)"
 wk_yml="$root/../.github/workflows/drive-wake.yml"
 if [ -f "$wk_yml" ]; then
