@@ -1,0 +1,121 @@
+section 'an issue never waits behind one whose pull request is held for the owner (drive)'
+. "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
+. "$root/scripts/drive/hold-reasons-lib.sh"
+. "$root/scripts/drive/areas-lib.sh"
+. "$root/scripts/drive/area-plan-lib.sh"
+. "$root/scripts/drive/held-running-lib.sh"
+hr_t=$(printf '\t')
+# Maya's rooftop-garden app: the irrigation redesign is in progress, its only pull request a spec draft held for the owner's read.
+hr_pulls=$(printf '201\tyes\t\t31\n202\tno\t32\n')
+eq "an issue only a held pull request only refers to holds nothing (Closes alone reads)" "" "$(held_only_issues "$hr_pulls")"
+eq "an issue a pull request not held closes is not held-only, even when a held one names it" "" "$(held_only_issues "$(printf '201\tyes\t\t32\n202\tno\t32\n')")"
+eq "a held pull request that closes an issue makes it held-only" "31" "$(held_only_issues "$(printf '201\tyes\t31\n')")"
+eq "no pull requests, none held-only" "" "$(held_only_issues '')"
+rh_list="$(printf '301\037branch\037\037queue:hold\037\037\0373050,77\n302\037branch\037\037\037\037\03788\n')"
+eq "an issue only a held pull request refers to is read as waiting on that draft" "301" "$(refs_held_pr "$rh_list" 3050)"
+eq "a pull request not held that refers to an issue holds nothing" "" "$(refs_held_pr "$rh_list" 88)"
+eq "an issue no pull request refers to is not held" "" "$(refs_held_pr "$rh_list" 5)"
+# #3208: a part-left issue whose draft an open pull request already carries is held, never proposed every round.
+eq "a pull request that is not held and refers to the issue is found" "302" "$(refs_open_pr "$rh_list" 88)"
+eq "an issue no pull request refers to is not found" "" "$(refs_open_pr "$rh_list" 5)"
+hd_left=$(printf 'left\tWrite the irrigation spec draft\t')
+hd_hold() { ( num=88; title="Irrigation redesign"; left_say=$1; pr_list=$rh_list; reasons=""; held_draft_hold && printf '%s\n' "$reasons" ); }
+eq "an open pull request that refers to the issue holds it, in the words an open carrier gets" "hold${hr_t}88${hr_t}Irrigation redesign${hr_t}Its pull request (#302) is already open and carries it; no agent is started on it" "$(hd_hold "$hd_left")"
+eq "a held draft keeps its own words" "hold${hr_t}3050${hr_t}Irrigation redesign${hr_t}Its draft is waiting for your read (#301); no agent is started on it" "$( ( num=3050; title="Irrigation redesign"; left_say=$hd_left; pr_list=$rh_list; reasons=""; held_draft_hold && printf '%s\n' "$reasons" ) )"
+eq "an issue with nothing left is not held by a pull request that refers to it" "" "$(hd_hold '')"
+eq "the pull request list reads a Follows line and a Spec line as naming an issue" "1 1" "$(grep -c 'follows|continues' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'select(test("^spec:"' "$root/scripts/drive/pr-read-lib.sh")"
+eq "the plan holds a part-left issue with a held draft in the fixed words" "1" "$(grep -c 'Its draft is waiting for your read' "$root/scripts/drive/held-running-lib.sh")"
+# #3230: answering a design's decisions is not approving it; the build waits while the design's pull request is held.
+dd_list="$(printf '311\037design-work-tab\037\037queue:hold\037\037\0374100\n312\037fix-irrigation\037\037queue:hold\037\037\0374200\n')"
+eq "an issue a held design pull request refers to is waiting on that design" "311" "$(design_held_pr "$dd_list" 4100)"
+eq "a held pull request not on a design branch is not a design" "" "$(design_held_pr "$dd_list" 4200)"
+eq "an issue no design refers to is not held" "" "$(design_held_pr "$dd_list" 5)"
+eq "a design that has landed holds nothing" "" "$(design_held_pr "$(printf '313\037design-x\037\037\037\037\0374100\n')" 4100)"
+eq "the plan holds a build whose design awaits the read, in the fixed words" "hold${hr_t}4100${hr_t}Work tab rows${hr_t}Its design is waiting for your read (#311); no agent is started on it" "$( ( num=4100; title="Work tab rows"; pr_list=$dd_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "a build with no held design is not held" "" "$( ( num=5; title="x"; pr_list=$dd_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+# #3367: a build filed ahead of its design waits while the design is held, whichever of the two names the other, and goes free when the design lands.
+bf_list="$(printf '321\037plan-garden-tiers\037\037queue:hold\037\037\0374300\n')"
+eq "a held design named by the build's own words holds it, whatever its branch is called" "321" "$(design_held_pr "$bf_list" 4400 "Build the tier rows. Held until the design in #321 lands.")"
+eq "a held pull request the build names without saying design is not its design" "" "$(design_held_pr "$bf_list" 4400 "Rows for the garden app. Related to #321.")"
+# A number inside what the builder said is not a note of the issue's own (#3476): Maya quoted a pull request while reporting a bug in the watering view.
+bq_body=$(printf '%s\n' 'Touches: src/watering.ts' '' '## What the builder said' '' 'Maya: "I clicked "View the design" on the watering card and it did not load. this was for PR #321"' '' '## What was found' '' 'The card gives up when no screen is mapped.')
+eq "a pull request number quoted in what the builder said does not hold the build" "" "$(design_held_pr "$bf_list" 4400 "$bq_body")"
+eq "a quoted line starting with a mark is not the issue's own words either" "" "$(design_held_pr "$bf_list" 4400 "> Maya wrote: the design in #321 never loaded")"
+eq "a design the build's own sentence names still holds it" "321" "$(design_held_pr "$bf_list" 4400 "$(printf '%s\n' '## What was found' '' 'Held until the design in #321 lands.')")"
+eq "a design pull request that names the build as Build: reads as referring to it" "1" "$(grep -c 'builds?|build issue|build is' "$root/scripts/drive/pr-read-lib.sh")"
+eq "a build named by a design on a design branch is held" "322" "$(design_held_pr "$(printf '322\037design-tiers\037\037queue:hold\037\037\0374300\n')" 4300 "")"
+eq "once the design has landed the build is free with no one touching it" "" "$(design_held_pr "" 4300 "Held until the design in #322 lands.")"
+eq "the plan holds a build named by its held design in the fixed words" "hold${hr_t}4400${hr_t}Tier rows${hr_t}Its design is waiting for your read (#321); no agent is started on it" "$( ( num=4400; title="Tier rows"; issue_text="Held until the design in #321 lands."; pr_list=$bf_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
+# #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
+eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
+eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue ;; esac; held_draft_hold' "$root/scripts/drive/plan.sh")"
+# #3389: a build's own "Design: #N" line, read straight (not something that refers to the build or names it loosely), is followed to the design issue's own state: its held pull request, or its own waiting-on-owner label when it has no pull request open yet.
+eq "a build's own Design line names its issue" "311" "$(design_issue_number "Design: #311")"
+eq "the field is read among other lines in the body" "311" "$(design_issue_number "$(printf 'Build the tier rows.\nDesign: #311\nSpec: specs/042-tiers\n')")"
+eq "a mention of redesign is never read as the field" "" "$(design_issue_number "Redesign: #311")"
+eq "prose that just mentions the design is not the field" "" "$(design_issue_number "See the design discussion in #311.")"
+di_list="$(printf '350\037design-queue\037\037queue:hold\037\0373312\037\n')"
+eq "a build's Design line followed to a held pull request that closes the design" "Its design is waiting for your read (#350); no agent is started on it" "$(design_issue_hold "" "$di_list" "Design: #3312")"
+eq "a design issue with no held pull request and no waiting label holds nothing" "" "$(design_issue_hold "$(printf 'issue\t3312\tQueue redesign\tstate:ready\tx\tbody\n')" "" "Design: #3312")"
+di_facts=$(printf 'issue\t3312\tQueue redesign\tstate:waiting-on-owner\tx\tbody\n')
+eq "a design issue itself waiting on the owner holds the build, with no pull request to read yet" "Its design (#3312) waits on your answer; no agent is started on it" "$(design_issue_hold "$di_facts" "" "Design: #3312")"
+eq "no Design line, nothing to follow" "" "$(design_issue_hold "$di_facts" "$di_list" "Build the tier rows.")"
+eq "the plan holds a build whose Design line names a design held for the read, in the fixed words" "hold${hr_t}4500${hr_t}Queue rows${hr_t}Its design is waiting for your read (#350); no agent is started on it" "$( ( num=4500; title="Queue rows"; issue_text="Design: #3312"; pr_list=$di_list; facts=""; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "the plan holds a build whose Design line names a design waiting on the owner, in the fixed words" "hold${hr_t}4600${hr_t}Tier work${hr_t}Its design (#3312) waits on your answer; no agent is started on it" "$( ( num=4600; title="Tier work"; issue_text="Design: #3312"; pr_list=""; facts=$di_facts; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "a build not naming a Design line is never held by this path alone" "" "$( ( num=5; title="x"; issue_text="Build the tier rows."; pr_list=""; facts=$di_facts; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
+eq "the held pull requests are named by number" "201" "$(held_pull_numbers "$hr_pulls")"
+eq "without_issues drops the named numbers" "32" "$(without_issues "$(printf '31\n32\n')" "31")"
+hr_guess=$(printf '41\tWater the roof beds on a timer\tsrc/water/timer.ts\n')
+hr_run=$(printf 'Redesign the irrigation plan\tsrc/water/timer.ts\n')
+hr_list=$(printf 'water\tsrc/water/\n')
+hr_titles=$(printf '31\tRedesign the irrigation plan\n')
+hr_unit=$(printf 'unit\t41\tWater the roof beds on a timer\t\tsrc/water/timer.ts\n')
+eq "an issue overlapping a live unit's files waits behind it" "hold${hr_t}41${hr_t}Water the roof beds on a timer${hr_t}After: Redesign the irrigation plan [shares: src/water/timer.ts]" "$(plan_units "$hr_guess" "$hr_run")"
+eq "the same issue with the held-read unit left out of what is running starts" "unit${hr_t}41${hr_t}Water the roof beds on a timer${hr_t}${hr_t}src/water/timer.ts" "$(plan_units "$hr_guess" "")"
+eq "an issue in the area of a live unit waits behind it" "hold${hr_t}41${hr_t}Water the roof beds on a timer${hr_t}After: Redesign the irrigation plan [area: water] (after: 31)" "$(area_units "$hr_list" "$hr_unit" "$(printf '31\twater\n')" "$hr_titles")"
+eq "an issue in the area of a unit that is not running starts" "$hr_unit" "$(area_units "$hr_list" "$hr_unit" "" "$hr_titles")"
+eq "plan.sh leaves a held-only issue and a held pull request out of what is running" "4" "$(grep -c 'held_only\|held_pull_numbers' "$root/scripts/drive/plan.sh")"
+eq "approval.sh reads the running round through the plan's held-only rule" "2" "$(grep -c 'held_only_issues "$pull_lines"\|PULL_LINES_JQ' "$root/scripts/drive/approval.sh")"
+# The Saturday case: an agent ended its unit by opening a held pull request, leaving the irrigation issue In progress; the approval must not read that label as a running round.
+ap_in=$(printf '31\n32\n')
+eq "an In progress issue whose only pull request is held is left out of what is running" "32" "$(without_issues "$ap_in" "$(held_only_issues "$(printf '201\tyes\t31\n202\tno\t32\n')")")"
+eq "the approval's pull-line query keeps the number, the hold and what the body closes" "yes" "$(grep -q 'PULL_LINES_JQ=.*closes|fixes|resolves' "$root/scripts/drive/round-state-lib.sh" && echo yes)"
+# A design/spec/mocks pull request held for the owner's read by its own words, not a label or a
+# "Queue: hold" line, is read as held too (#2598): the running round it belongs to then holds nothing
+# but its own area, instead of blocking every later round that shares no file with it.
+eq "the approval's pull-line query also reads a design change held by its own words, not only a label" "yes" "$(grep -q 'PULL_LINES_JQ=.*draft\[' "$root/scripts/drive/round-state-lib.sh" && echo yes)"
+eq "the plan's pull-list query reads the same held-by-its-words wording" "yes" "$(grep -q 'draft\[' "$root/scripts/drive/pr-read-lib.sh" && echo yes)"
+eq "the plan and the approval never disagree: both read the exact same held-by-its-words wording" "1" "$(printf '%s\n%s\n' "$(grep -o 'draft\[\^\.\]{0,80}[^"]*' "$root/scripts/drive/round-state-lib.sh" | head -n 1)" "$(grep -o 'draft\[\^\.\]{0,80}[^"]*' "$root/scripts/drive/pr-read-lib.sh" | head -n 1)" | sort -u | wc -l | tr -d ' ')"
+# issue_titles was once set by a statement hidden after a trailing # comment,
+# so it was always empty and an area hold named the issue it waits behind by
+# number, never by title (#2066).
+hr_facts=$(printf 'issue\t31\tRedesign the irrigation plan\tstate: in-progress\t\t\n')
+eq "issue_titles_from_facts reads NUMBER and TITLE from an issue fact" "31${hr_t}Redesign the irrigation plan" "$(issue_titles_from_facts "$hr_facts")"
+eq "issue_titles_from_facts is never empty when a fact names an issue (#2066)" "no" "$([ -z "$(issue_titles_from_facts "$hr_facts")" ] && echo yes || echo no)"
+eq "an area hold built from issue_titles_from_facts still names the issue it waits behind, by title" "hold${hr_t}41${hr_t}Water the roof beds on a timer${hr_t}After: Redesign the irrigation plan [area: water] (after: 31)" "$(area_units "$hr_list" "$hr_unit" "$(printf '31\twater\n')" "$(issue_titles_from_facts "$hr_facts")")"
+eq "plan.sh sets issue_titles on its own reachable statement, not inside a trailing comment" "1" "$(grep -c 'issue_titles=\$(issue_titles_from_facts "\$facts")' "$root/scripts/drive/plan.sh")"
+# The general pattern (#2066): a statement hidden after a trailing # comment,
+# of the shape "# ...; name=$(", never runs. A real trailing comment is
+# preceded by whitespace; a parameter expansion's own # (as in ${v#pattern})
+# is not, so it is not mistaken for one.
+hc_bad=$(cd "$root" && grep -nE '[[:space:]]#.*; *[A-Za-z_][A-Za-z0-9_]*=\$\(' scripts/drive/*.sh)
+eq "no drive script hides a statement after a trailing comment" "" "$hc_bad"
+eq "the check itself still catches the shape of the bug it guards against" "1" "$(printf '%s\n' 'x=$(f "a")  # a note (#1); y=$(g "b")' | grep -cE '[[:space:]]#.*; *[A-Za-z_][A-Za-z0-9_]*=\$\(')"
+# A chain of three names its first cause: the held read at the end, not the issue in the middle.
+hr_facts=$(printf 'issue\t51\tAdd a rain sensor\tstate: ready\t\tafter #52\nissue\t52\tShow sensor history\tstate: ready\t\tafter #53\nissue\t53\tRedesign the irrigation plan\tstate: in-progress\t\t\n')
+eq "a chain of three names its first cause, a held read" "hold${hr_t}51${hr_t}Add a rain sensor${hr_t}Waits on your read of \"Redesign the irrigation plan\" (after: 52)
+hold${hr_t}52${hr_t}Show sensor history${hr_t}Waits on your read of \"Redesign the irrigation plan\" (after: 53)" "$(hold_reasons "$hr_facts" "53")"
+eq "the same chain with an agent at work names the live unit" "hold${hr_t}51${hr_t}Add a rain sensor${hr_t}Waits for \"Redesign the irrigation plan\" to land (after: 52)
+hold${hr_t}52${hr_t}Show sensor history${hr_t}Waits for \"Redesign the irrigation plan\" to land (after: 53)" "$(hold_reasons "$hr_facts")"
+hr_ask=$(printf 'issue\t51\tAdd a rain sensor\tstate: ready\t\tafter #52\nissue\t52\tShow sensor history\tstate: ready\t\tafter #53\nissue\t53\tHow often may beds be watered?\tstate: waiting-on-owner\t\t\n')
+eq "a chain ending at a question names the answer" "Waits on your answer on \"How often may beds be watered?\" (after: 52)" "$(hold_reasons "$hr_ask" | sed -n 1p | cut -f4)"
+# Every ready issue held and runners free is a stall, naming the actions that free the most.
+hr_round=$(hold_reasons "$hr_ask" | sed 's/^hold\t\([0-9]*\)\t/hold \1\t/')
+eq "a stall names the answer that frees the most, with the count" "stall: every ready issue is held; answering \"How often may beds be watered?\" frees 2 issues" "$(stall_note "$hr_round")"
+eq "no stall when an issue is dispatched" "" "$(stall_note "$(printf 'dispatch 9\tWater\n%s\n' "$hr_round")")"
+# Eleven issues held for one reason, with runners free: the round says so (#2047), and not when no runner is online.
+hr_part=$(printf 'hold 1469\tFrost alerts\tPart of it landed; the drive has a reader working out what is left of it this round\nhold 1752\tSeed list\tPart of it landed; the drive has a reader working out what is left of it this round\n')
+eq "a round holding every issue says so as a stall" "stall: every ready issue is held (2), and nothing in it waits on you" "$(stall_note "$hr_part" 6)"
+eq "no runner online is a different cause, so no stall line here" "" "$(stall_note "$hr_part" 0)"
+block_end
