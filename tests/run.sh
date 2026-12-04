@@ -390,6 +390,7 @@ eq() {
 . "$root/tests/blocks/the-plugin-only-email-notice-while-the-project-is-not.sh"
 . "$root/tests/blocks/a-failing-job-says-what-failed-and-a-failed-check-cancels.sh"
 . "$root/tests/blocks/main-is-gated-by-one-full-run-after-a-quiet-hour.sh"
+. "$root/tests/blocks/full-runs-of-main-stand-aside-only-when-safe.sh"
 . "$root/tests/blocks/a-hook-that-runs-out-of-time-is-named-bounded-and-logged.sh"
 . "$root/tests/blocks/the-brief-says-when-the-installed-plugin-lags.sh"
 . "$root/tests/blocks/no-test-fails-on-how-long-something-took.sh"

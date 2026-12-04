@@ -6,7 +6,7 @@
 # gate_decide HEAD LAST_GATED PUSHED_EPOCH NOW_EPOCH QUIET_MINUTES [EVENT]
 # "run" or "skip: <why>". It runs when main's head is not the last head a
 # gate ran on and main has been quiet (no landing) for QUIET_MINUTES. A
-# workflow_dispatch run always runs.
+# workflow_dispatch run always runs here (gate.sh may stand a landing's run of main aside first).
 gate_decide() {
   [ "${6:-}" = workflow_dispatch ] && { echo run; return; }
   if [ -n "$2" ] && [ "$1" = "$2" ]; then echo "skip: main has not moved since the last gate"; return; fi

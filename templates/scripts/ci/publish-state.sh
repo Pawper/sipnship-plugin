@@ -17,7 +17,7 @@
 here=$(dirname "$0")
 . "$here/publish-lib.sh"
 . "$here/batch-lib.sh"
-. "$here/gate-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
+. "$here/gate-lib.sh"; [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
 mode=idle; open_file=""; print_only=no
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -194,14 +194,14 @@ if [ -n "$rr" ]; then
   longest=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=50" --jq --arg now "$now_epoch" '[.workflow_runs[] | (($now | tonumber) - (.created_at | fromdate)) / 60 | floor] | max // 0' 2>/dev/null || echo 0)
   runners_tsv=$(printf '%s\t%s\t%s' "$rr" "${queued:-0}" "${longest:-0}")
 fi
-# A run on main that GitHub left queued over ten minutes with every runner
-# idle is said as GitHub's wait, not a machine's.
+# A run on main that GitHub left queued over ten minutes with every runner idle is said as GitHub's wait.
 main_waiting=""
 main_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$base&status=queued&per_page=10" --jq '.workflow_runs[] | [.id, "main", .status, .event, (.created_at | fromdate)] | @tsv' 2>/dev/null | tr -d '\r')
 if [ -n "$main_runs" ] && [ -n "$rr" ]; then
   main_idle=no; [ "${rr%%	*}" -gt 0 ] 2>/dev/null && [ "${rr#*	}" = 0 ] && main_idle=yes
   main_waiting=$(main_waiting_said "$(main_unassigned "$main_runs" "$now_epoch" "$main_idle")")
 fi
+main_waiting=$(printf '%s %s' "$main_waiting" "$(command -v main_covers_for >/dev/null && main_covers_for "$main_runs" "$here/gate.sh" "$flaky_dir" "$now_epoch")" | sed 's/^ *//; s/ *$//') # the landings a waiting landing's run covers (#4002)
 deploy_line=""; [ -f .claude/deploy.json ] && [ -f "$here/deploy-gate.sh" ] && deploy_line=$(sh "$here/deploy-gate.sh" --last "$base" 2>/dev/null | head -n 1)
 
 # 4. Compose.

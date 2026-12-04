@@ -18,6 +18,7 @@ case "${GITHUB_REF:-refs/heads/main}" in
 esac
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
+[ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh" # a project with the new script and not the new library carries on without the list
 . "$here/checkout-lib.sh"
 repo=${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)}
 server=${GITHUB_SERVER_URL:-https://github.com}
@@ -62,6 +63,9 @@ say() {
   tests=
   [ "$1" != test ] || tests=$(red_tests "$2")
   note=$(red_note "$1" "$3" "$url" "$4" "$tests")
+  # Runs for older landings stood aside for this one, so every landing since the last green full run is named (#4002).
+  lands=; ! command -v red_landings_note >/dev/null || lands=$(red_landings_note "$(sh "$here/gate.sh" landings "$3" 2>/dev/null)")
+  [ -z "$lands" ] || note=$(printf '%s\n%s' "$note" "$lands")
   open=$(gh api "repos/$repo/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')
   if [ -z "$open" ]; then
     gh issue create --title "main is red" --label "ci-red,state:ready" --body "$note"
@@ -78,8 +82,8 @@ say() {
 
 # run_again KIND SHA ISSUE: a run red with no failed job is started again,
 # once per commit (gate-lib.sh: rerun_due). Its own run is still going, so it
-# cannot be re-run: a new run of the workflow is started, and a run started
-# by hand always runs its tests. Needs actions: write; a refusal is said and
+# cannot be re-run: a new run of the workflow is started (a dispatch on main may
+# stand aside for a newer landing's run that proves the commit too, gate.sh). Needs actions: write; a refusal is said and
 # the next hourly gate runs the check anyway. Only the "result" report calls
 # it for a run of the workflow; "early" is itself the check run once more.
 run_again() {

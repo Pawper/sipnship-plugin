@@ -118,6 +118,7 @@ shell-3 test parts: only for the classes touched, side by side, stopping at the 
 shell-2 the plugin-only email notice, while the project is not connected (#2116)
 shell-2 a failing job says what failed, and a failed check cancels the run
 shell-2 main is gated by one full run after a quiet hour
+shell-2 full runs of main stand aside only when safe
 shell-2 a hook that runs out of time is named, bounded and logged
 shell-2 the brief says when the installed plugin lags
 shell-2 every unattended git is bound in time and ends with its caller

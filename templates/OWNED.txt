@@ -25,6 +25,7 @@ scripts/ci/pr-text.sh
 scripts/ci/failure-lib.sh
 scripts/ci/gate.sh
 scripts/ci/gate-lib.sh
+scripts/ci/main-cover-lib.sh
 scripts/ci/required-parts-lib.sh
 scripts/ci/checkout-lib.sh
 scripts/ci/report-red.sh
