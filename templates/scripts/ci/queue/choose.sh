@@ -82,9 +82,9 @@ migration_blocks() {
   printf '%s\n' "$mb_pending" | head -n 1 | awk -F'\t' -v m="$mb_manual" '{ printf "it adds migration %s, which is %s in %s; run it, mark it Done in the manual on this branch, then queue it again\n", $1, $2, m }'
 }
 
-# release_quiet_paths: a plugin release's own files, all four bump.sh
-# writes; main moving only in them is not main moving at all (#2915, #3144).
-release_quiet_paths() { printf '%s\n' "plugin/package.json" "plugin/templates/KNOWN.txt" "plugin/.claude-plugin/plugin.json" "plugin/README.md"; }
+# release_quiet_paths: a plugin release's own files, and the lists the queue makes when a change lands
+# (#3608); main moving only in them is not main moving at all (#2915, #3144).
+release_quiet_paths() { printf '%s\n' "plugin/package.json" "plugin/templates/KNOWN.txt" "plugin/.claude-plugin/plugin.json" "plugin/README.md" "packages/service/src/shipped-manifest.generated.ts"; }
 
 # diff_names_quiet_filter NAMES: NAMES (one changed path a line) with
 # release_quiet_paths left out, so classify_paths never reads a release's
@@ -133,7 +133,7 @@ pr_held() {
   # labels come first, then a record separator, then the body.
   ph_rs=$(printf '\036')
   ph_raw=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '([.labels[].name] | join("\n")) + "\u001e" + (.body // "")' 2>/dev/null)
-  ph_why=$(held_reason "${ph_raw%%"$ph_rs"*}" "${ph_raw#*"$ph_rs"}"); [ -z "$ph_why" ] || settle_held "$1"; printf '%s' "$ph_why"
+  ph_why=$(held_reason "${ph_raw%%"$ph_rs"*}" "${ph_raw#*"$ph_rs"}"); [ -z "$ph_why" ] || [ "$ph_why" = "${PAUSED_WHY:-}" ] || settle_held "$1"; printf '%s' "$ph_why" # a pause asks nobody
 }
 
 # why_red PR: the failing check runs on the pull request's head, by name,
