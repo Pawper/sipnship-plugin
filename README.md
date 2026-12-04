@@ -9,7 +9,7 @@
 A Claude Code plugin for projects where many coding agents work at once.</p>
 
 <p align="center">
-  <a href="https://github.com/Pawper/sipnship-plugin/releases"><img alt="Version 0.43.216" src="https://img.shields.io/badge/version-0.43.216-110F17?labelColor=110F17&color=FFB347"></a>
+  <a href="https://github.com/Pawper/sipnship-plugin/releases"><img alt="Version 0.43.219" src="https://img.shields.io/badge/version-0.43.219-110F17?labelColor=110F17&color=FFB347"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-110F17?labelColor=110F17&color=FF6EC7"></a>
   <a href="#tests"><img alt="1,007 tests" src="https://img.shields.io/badge/tests-1,007%20passed-110F17?labelColor=110F17&color=3FD6FF"></a>
   <a href="https://bitblitzin.com/bootstrap"><img alt="bitblitzin.com/bootstrap" src="https://img.shields.io/badge/site-bitblitzin.com%2Fbootstrap-110F17?labelColor=110F17&color=A8E36B"></a>
@@ -82,7 +82,7 @@ What never changes: one home per kind of thing, nothing appended to a shared pag
 | The status skill | `skills/project-status/SKILL.md`, `scripts/board/`, `workflows/board-digest.js` | Where every open issue and pull request really stands, from bodies and comments, read by light subagents and only when an item changed |
 | The handoff skill | `skills/handoff/SKILL.md`, `scripts/drive/handoff.sh` | A coordinator stops starting, waits up to 30 minutes for its agents, writes the handoff as one comment on the drive issue, starts the next session where the runtime can, and stays idle |
 | The drive skill | `skills/project-drive/SKILL.md`, `scripts/drive/` | One round: read the board and the checks, propose what to do next, pursue only what a person approved |
-| The tests | `tests/run.sh` | One test per pure function in every script, plus the console's Node tests |
+| The tests | `tests/run.sh`, one file a block in `tests/blocks/` | One test per pure function in every script, plus the console's Node tests |
 
 ## Install
 
