@@ -166,7 +166,7 @@ mg_run serial_landed_note > /dev/null
 mg_out=$(mg_run main_gate_now)
 mg_calls_after=$(wc -l < "$mg_dir/calls" | tr -d ' ')
 eq "one landing starts one full check of main, never two for the same commit" "yes" "$(printf '%s' "$mg_out" | grep -q 'already started directly' && [ "$mg_calls_after" = "$((mg_calls_before + 1))" ] && echo yes)"
-eq "a half that is one change in a red batch gets its own full run, not the batch-of-one serial merge" "yes" "$(grep -q 'QUEUE_HALVING:-' "$root/templates/scripts/ci/queue/batch.sh" && echo yes)"
+eq "a half that is one change in a red batch gets its own full run, not the batch-of-one serial merge" "yes" "$(grep -qF 'if [ "$(batch_one_serial "$carried")" = yes ]' "$root/templates/scripts/ci/queue/batch.sh" && grep -qF -- '-z "${QUEUE_HALVING:-}"' "$root/templates/scripts/ci/queue/gather.sh" && echo yes)"
 eq "the failing test is named in the queue's words" "yes" "$(printf '%s' "$hv_two" | grep -q 'failed at: watering.test.ts > waters the beds' && echo yes)"
 hv_one=$(
   batch_failed_test() { echo; }

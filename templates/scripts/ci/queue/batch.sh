@@ -58,7 +58,7 @@ echo "batch branch $branch in $wt from origin/$base"
 # installed, generated types stale) made every pull request look red
 # after its merge, and all of them were dropped for a fault none of them
 # had. Nothing is dropped for that; the batch stops and says what is red.
-if [ -n "$typecheck" ] && ! tc_base_ok "$wt" "$(git -C "$wt" ls-files)"; then
+if [ -n "$typecheck" ] && ! tc_base_ok "$wt" "$(git -C "$wt" ls-files)" && ! tc_base_fix_goes_on; then
   tc_first=$(grep -v '^[[:space:]]*$' "$flaky_dir/typecheck.err" 2>/dev/null | head -n 1 | tr -d '\r')
   case "$tc_first" in
     *"not the tsc command"*|*"Cannot find module"*|*"ENOENT"*|*"command not found"*)
@@ -137,7 +137,7 @@ while [ -n "$gather_todo" ]; do
 gather_have="$gather_have $gather_todo"
 for pr in $gather_todo; do
   if batch_assembly_over; then batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
-  hw=$(pr_held "$pr")
+  hw=$(pr_held "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac # a by-hand --serial with a reason (#3863)
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
   # the list was made has nothing left to merge.
@@ -198,7 +198,7 @@ for pr in $gather_todo; do
 $changed" in *"
 package-lock.json"*|*"/package-lock.json"*|*"pnpm-lock.yaml"*|*"yarn.lock"*|*"
 package.json"*|*"/package.json"*) ensure_modules ;; esac
-  if [ -n "$typecheck" ] && ! typecheck_ok "$changed" "$wt"; then
+  if [ -n "$typecheck" ] && [ "${tc_redfix:-}" != yes ] && ! typecheck_ok "$changed" "$wt"; then
     git -C "$wt" reset -q --hard "$good"
     batch_out "$pr" "dropped" "the type-check went red after merging it: $(head -n 1 "$flaky_dir/typecheck.err" 2>/dev/null | tr -d '\r')"
     dropped="$dropped $pr"
@@ -251,10 +251,8 @@ gather_more
 done
 : > "$flaky_dir/now" 2>/dev/null || true
 
-# One member is not a batch: GitHub refused a one-member batch pull request because its required check had not run yet,
-# and the member's own green run already proves it. Merge it serially instead, but not inside a red batch's halving: there
-# a half that is one change gets its own full run, since its pull request checks do not run the tests.
-if [ -n "$carried" ] && [ -z "${QUEUE_HALVING:-}" ] && [ "$(printf '%s\n' "$carried" | grep -c .)" -eq 1 ]; then
+# One member left: merged serially or opened as a batch of one with its own full run (batch_one_serial, queue/gather.sh).
+if [ "$(batch_one_serial "$carried")" = yes ]; then
   only=$(printf '%s' "$carried" | cut -f1)
   echo "Only #$only survived the batch; merging it serially instead of opening a batch of one."
   because="batch of one"
@@ -282,7 +280,7 @@ fi
 
 batch_open_gate open || batch_open_end # read again: one opened since the cut is never superseded
 for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
-  batch_open_known "$old" || batch_open_end; if [ -n "$old" ] && [ "$(required_on "$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null)")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
+  batch_open_known "$old" || batch_open_end; if [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
 
 git -C "$wt" push -q -u origin "$branch"
 body=$(batch_pr_body "$carried" "$refs")
@@ -312,7 +310,7 @@ else
     [ -n "$run_id" ] && gh_write run rerun "$run_id" --failed >/dev/null 2>&1 || break
     echo "A part of the batch's checks was stopped or could not judge the change, with nothing wrong found (try $batch_cancel_tries of ${QUEUE_CANCEL_RETRIES:-2}); re-ran them and waiting again."
     sleep 30
-    if wait_for_run "$batch_pr" "$branch" && wait_required "$batch_sha"; then batch_ok=yes; fi
+    if wait_for_run "$batch_pr" "$branch" && wait_required "$batch_sha" && batch_proof_or_hold; then batch_ok=yes; fi
   done
 fi
 printf '%s\n' "$(( $(date +%s) - bt_run_begin ))" > "$flaky_dir/batch-run.seconds" 2>/dev/null || true
@@ -323,10 +321,10 @@ if [ "$batch_ok" != yes ]; then
   bc_final=$(rest_rollup_named "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")
   if [ "$(batch_cancel_step "$bc_final" "$batch_cancel_tries" "${QUEUE_CANCEL_RETRIES:-2}")" = stopped ]; then
     close_pr "$batch_pr" "The batch's checks were stopped before they finished, even after $batch_cancel_tries re-run(s), and no check ever failed: nothing was wrong with it. Closed so the next batch starts clean; the member pull requests are untouched and are tried again, not halved."
-    for pr in $dropped; do serial_one "$pr"; done
+    [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $dropped; do serial_one "$pr"; done
     exit 0
   fi
-  close_pr "$batch_pr" "$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")"
+  close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")}"
   batch_red "$branch" "$carried" "$dropped"
 fi
 wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried"; exit 0; }
@@ -336,7 +334,7 @@ batch_moment landed
 # GitHub can show a carried pull request as "closed, not merged", which
 # reads as abandoned. Say on each where it went.
 for pr in $(printf '%s' "$carried" | cut -f1); do
-  queue_note_post "$pr" "Merged into $base in batch #$batch_pr (commit ${merged_sha:-unknown}), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true
+  queue_note_post "$pr" "$(batch_member_note "$batch_pr" "${merged_sha:-unknown}")" >/dev/null 2>&1 || true
   echo "#$pr merged via batch #$batch_pr"; settle_merged "$pr"
 done
 for pr in $(printf '%s' "$carried" | cut -f1); do

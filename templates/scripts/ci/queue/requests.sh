@@ -268,12 +268,23 @@ requests_tick_body() {
             elif [ "$(rush_count "$rt_rush")" -ge 2 ]; then
               # Land now on several: one batch of only them, landed by the round (rush_round_pick), never one after another.
               :
+            elif [ "$(prove_once_on "$rules")" = yes ] && { [ "$1" = batch ] || ! batch_open_gate cut >/dev/null 2>&1; }; then
+              # Proven once (#3863): it would land as a batch of its own, and none opens while another batch is in its
+              # run (this tick runs inside its wait, or a batch an earlier run opened is still in its run).
+              requests_answer "$rq_id" "$rq_kind" "$rq_pr" next-after-batch
+            elif [ "$(prove_once_on "$rules")" = yes ] && grep -qx "$rq_pr	$rq_sha" "$flaky_dir/suspects.tsv" 2>/dev/null; then
+              # Its batch went red on this very commit: answered red once, never run again until a new commit.
+              requests_answer "$rq_id" "$rq_kind" "$rq_pr" red
             else
               say "request: landing #$rq_pr now, as $rq_by asked${rq_why:+ ($rq_why)}"
               rq_before=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1 || true)
               rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing now at the request of $rq_by" "$rq_pr" 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
               rm -f "$flaky_dir/pr-$rq_pr.tsv" 2>/dev/null
-              if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; rush_deploy_after "$rq_before" "$rq_pr"; elif [ -n "$(request_refused "$rq_out" "$rq_pr")" ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused; fi
+              if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ] || printf '%s\n' "$rq_out" | grep -q "^#$rq_pr merged via batch"; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; rush_deploy_after "$rq_before" "$rq_pr"; elif [ -n "$(request_refused "$rq_out" "$rq_pr")" ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused
+              # Its batch of one went red, or dropped it for a red check: answered once (#3863), not started again for this commit.
+              elif [ "$(prove_once_on "$rules")" = yes ] && printf '%s\n' "$rq_out" | grep -qE "^#$rq_pr dropped: .*went red|^The batch run is not green"; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" red
+              # Its batch stopped before merging, on the checkout's own type-check: answered once, not tried every tick.
+              elif [ "$(prove_once_on "$rules")" = yes ] && printf '%s\n' "$rq_out" | grep -q "^Nothing was dropped for it\."; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused; fi
             fi ;;
           *) : ;;
         esac ;;

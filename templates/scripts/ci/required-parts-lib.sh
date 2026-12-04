@@ -34,6 +34,37 @@ required_parts_say() {
   done
 }
 
+# proof_missing CLASSES RULES CHECKS: under "!prove-once" (gate-lib.sh's
+# prove_once_on, #3863), what a change's head lacks before it may land on its
+# own checks: required_parts_say's lines for its test parts, and a line for
+# "app" or "screens" when its classes call for that job (the classes ci.yml's
+# own "if" lines name, matched as whole words, so it never asks for a job
+# ci.yml would not run). Nothing when everything its files need passed on this
+# commit. Ends 0 on any input, an empty or unreadable CHECKS included.
+proof_missing() {
+  required_parts_say "$1" "$2" "$3" || true
+  for pm_job in app screens; do
+    pm_want="app core deps tests other"; [ "$pm_job" = app ] || pm_want="app other"
+    pm_hit=no; for pm_c in $1; do case " $pm_want " in *" $pm_c "*) pm_hit=yes ;; esac; done
+    [ "$pm_hit" = yes ] || continue
+    pm_state=$(printf '%s\n' "$3" | tr -d '\r' | awk -F'\t' -v n="$pm_job" '$1 == n { s = tolower($2) } END { print (s == "" ? "missing" : s) }')
+    case "$pm_state" in
+      success) ;;
+      missing) echo "$pm_job: its classes call for the \"$pm_job\" job, which has not run on this commit" ;;
+      *) echo "$pm_job: its classes call for the \"$pm_job\" job, which is $pm_state on this commit, not passed" ;;
+    esac
+  done
+  return 0
+}
+
+# proof_refusal_say MISSING: the line a change is told when it would land on
+# its own checks with its tests not run there (#3863): the checks that did not
+# pass, by the names its page shows, and what happens next. Never fails.
+proof_refusal_say() {
+  prs_names=$(printf '%s\n' "$1" | tr -d '\r' | awk -F': ' 'NF > 1 { n = ($1 == "app" || $1 == "screens") ? $1 : "tests (" $1 ")"; o = o (o == "" ? "" : ", ") n } END { print o }')
+  printf 'its tests have not run on this exact version yet, and a change lands only where they passed; it goes into a batch, whose one full run tests it (checks not yet passed: %s)\n' "${prs_names:-none named}"
+}
+
 # parts_run_decide FULL CLASSES RULES: "yes" when a run of a change of CLASSES
 # holds its test parts (the "tests" job's matrix is not []): a full run
 # (FULL "yes"), or a class on the "!own-run" line of RULES. The one rule the

@@ -40,6 +40,14 @@ old_batch_members() {
   batch_members "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null)"
 }
 
+# batch_member_note BP SHA: the note each member of batch BP gets once it merged as SHA. Under "!prove-once" (#3863) it
+# says the batch's run proved the change; without it, the words are as they were, since a change then often ran its
+# own tests too, and a batch on an ordinary branch had no full run at all. Never fails.
+batch_member_note() {
+  if [ "$(prove_once_on "${rules:-}")" = yes ]; then bmn_lead="Proven in batch #$1, whose one full run tested this change; merged into $base (commit $2)"; else bmn_lead="Merged into $base in batch #$1 (commit $2)"; fi
+  printf '%s, with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on %s.\n' "$bmn_lead" "$base"
+}
+
 # old_batch_land BP BM: merge BP (its members BM, space separated) and
 # start CI on $base unless the merge left main exactly the code BP's own
 # full run passed (batch_proves, as batch.sh's own landing; #3891); note and
@@ -49,10 +57,29 @@ old_batch_members() {
 # refused merge, whose first line old_batch_refused then reads back from
 # $gh_err.
 old_batch_land() {
-  ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge --jq .sha 2>"$gh_err") || return 1
+  # Proven once (#3863): only a batch branch's head is landed, the head whose required check its caller read (READ_SHA,
+  # third), read with main's own rules first (batch_proof_ok) and merged at that very head. One its proof finds
+  # wanting is closed, so its changes go to a new batch where the one at fault is found; one that cannot be read
+  # waits. The reason is said back through old_batch_refused. Called in $(...) only.
+  ob_pin=""
+  if [ "$(prove_once_on "$rules")" = yes ]; then
+    ob_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.ref)\t\(.head.sha)"' 2>/dev/null | tr -d '\r') || ob_head=""
+    case "${ob_head%%	*}" in batch-*|rush-*) ;; *) echo "the queue held it: an open batch lands only from a batch branch, and its branch is not one or could not be read" > "$gh_err"; return 1 ;; esac
+    ob_pin=${ob_head#*	}
+    if [ -n "${3:-}" ] && [ "$3" != "$ob_pin" ]; then echo "the queue held it: its branch moved after its check was read" > "$gh_err"; return 1; fi
+    batch_sha=$ob_pin; fetch_base "pull/$1/head" >/dev/null 2>&1 || true
+    ob_rc=0; batch_proof_ok >/dev/null 2>&1 || ob_rc=$?
+    case $ob_rc in
+      0) ;;
+      2) echo "the queue held it: its checks could not be read to prove it" > "$gh_err"; return 1 ;;
+      *) close_pr "$1" "${bpo_said:-Its tests did not all pass.} Closed, so its changes go into a new batch." >/dev/null 2>&1 || true
+         echo "the queue closed it: ${bpo_said:-its tests did not all pass}" > "$gh_err"; return 1 ;;
+    esac
+  fi
+  ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge ${ob_pin:+-f "sha=$ob_pin"} --jq .sha 2>"$gh_err") || return 1
   { fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; } >&2
   for ob_m in $2; do
-    queue_note_post "$ob_m" "Merged into $base in batch #$1 (commit $ob_sha), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true
+    queue_note_post "$ob_m" "$(batch_member_note "$1" "$ob_sha")" >/dev/null 2>&1 || true
     tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2
   done
   ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" >&2 # landed: the changes kept waiting for it start again (queue/turn.sh)

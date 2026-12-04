@@ -227,7 +227,7 @@ halving_next() {
 # halving_say PR WHERE: the one line a member dropped by halving gets, with
 # the failing test named when it is known.
 halving_say() {
-  printf '#%s was dropped from the batch: the full run went red with it and green without it%s. It goes through the serial queue.\n' "$1" "${2:+ ($2)}"
+  printf '#%s was dropped from the batch: the full run went red with it and green without it%s. It lands in a later batch once a new push fixes it.\n' "$1" "${2:+ ($2)}"
 }
 
 # batch_cancel_step ROLLUP TRIES LIMIT: what the batch does about a run that

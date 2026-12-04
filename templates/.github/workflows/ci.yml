@@ -336,9 +336,9 @@ jobs:
           # checks job and this one); its test parts, "app" and "screens"
           # run once, in the batch, current with main. A full run of its own
           # only for a batch or rush head, a "ci:full" label read when the
-          # run starts, or a change to CI itself (the gate changed).
+          # run starts, or a change to CI itself unless classes.txt says "!prove-once" (#3863).
           . scripts/ci/gate-lib.sh
-          full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes")
+          full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes" "$(cat scripts/ci/classes.txt)")
           echo "full=$full" >> "$GITHUB_OUTPUT"
           if [ "$full" = yes ]; then echo "Full run: yes"; else echo "Full run: no; its tests run in the batch, current with main."; fi
           # The test parts of those classes (the "!parts" lines of

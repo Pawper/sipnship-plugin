@@ -11,6 +11,14 @@
 # not invalidate one another on every merge.
 !rerun-free docs specs status
 #
+# A "!prove-once" line, off by default, proves each change once: a change to
+# CI itself gets no full run of its own, a change that would land alone lands
+# as a batch of one with its own full run, and the queue lands nothing on its
+# quick checks alone, only where the tests its files need passed on its exact
+# head (a batch's run, or its own run with the "ci:full" label). To turn it
+# on, add the line:
+#   !prove-once
+#
 # A "!parts" line names a class's test parts, each a command run from the
 # repository root (no "#" in a command):
 #   !parts CLASS[,CLASS...] NAME=COMMAND; NAME=COMMAND

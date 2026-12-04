@@ -44,3 +44,15 @@ typecheck_ok() {
   done
   return 0
 }
+
+# tc_base_fix_goes_on: 0 when a batch whose base type-check is red goes on anyway: under "!prove-once" (#3863), a
+# batch taken alone (QUEUE_RUSH_ONLY) while a red-main issue is open is the fix for that main, and it has no other way
+# to land. It says so, sets tc_redfix so its member's own type-check does not drop it for the base's fault, and its own
+# full run is the proof. 1 otherwise, so the batch stops as before. Never fails.
+tc_base_fix_goes_on() {
+  [ "$(prove_once_on "${rules:-}")" = yes ] && [ "${QUEUE_RUSH_ONLY:-}" = yes ] || return 1
+  [ -n "$(main_red_issue 2>/dev/null || true)" ] || return 1
+  echo "Main's own type-check is red here before any merge ($(grep -v '^[[:space:]]*$' "$flaky_dir/typecheck.err" 2>/dev/null | head -n 1 | tr -d '\r')); this batch is the fix for the red main, taken alone, so it goes on and its own full run is the proof."
+  tc_redfix=yes
+  return 0
+}

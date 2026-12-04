@@ -42,7 +42,7 @@ serial_one() {
   # the pull request's labels changed, must not let a part the files still
   # call for stand skipped.
   pr_own=$(own_run_decide "$pr_classes" "$rules")
-  pr_full=$(full_run_decide "$hb" "$(pr_field "$pr" 8)" "$pr_classes")
+  pr_full=$(full_run_decide "$hb" "$(pr_field "$pr" 8)" "$pr_classes" "$rules")
   # A conflict with main is said as one, with its files, instead of
   # "updated" round after round while nothing can merge.
   if [ "$(mergeable_word "$(pr_field "$pr" 5)")" = CONFLICTING ] || ! gitb merge-tree --write-tree origin/"$base" "$head" >/dev/null 2>&1; then
@@ -94,6 +94,20 @@ serial_one() {
     batch_line "$pr" "waiting" "$why"
     return 0
   fi
+  # Proven once (#3863): under "!prove-once" a change lands here only when the tests its files need passed on exactly
+  # this head (its own full run, or a rush test head of the same tree: QUEUE_CHAIN_PROVEN). Otherwise it is never merged
+  # on its quick checks, whoever called: it is told why and goes into a batch (queue_serial lands it as one at once; a
+  # member a batch dropped waits for the next drain's batch, keeping the reason it was dropped: no second line). Read
+  # before main-moved, so it is never updated for nothing.
+  po_on=$(prove_once_on "$rules")
+  if [ "$po_on" = yes ] && [ "${QUEUE_CHAIN_PROVEN:-}" != yes ]; then
+    queue_step="landing #$pr: reading where its tests passed"
+    po_miss=$(proof_missing "$pr_classes" "$rules" "$(check_lines "$head")")
+    if [ -n "$po_miss" ]; then
+      [ "${because:-}" = "dropped from batch" ] || batch_line "$pr" "not merged" "$(proof_refusal_say "$po_miss")"
+      serial_unproven="${serial_unproven:-} $pr"; return 0
+    fi
+  fi
   queue_step="landing #$pr: deciding whether main moved under it"
   nr=$(needs_rerun "$pr_classes" "$main_classes" "$(rerun_free_classes "$rules")")
   ms=""; [ "$nr" = yes ] && ms=$(main_wait_state "$(gitb rev-parse origin/"$base" 2>/dev/null)")
@@ -112,7 +126,8 @@ serial_one() {
       ms=none; ms_say=none; say "Main's own check (run $(cat "$flaky_dir/mainwait-run")) has been waited on over ${QUEUE_MAIN_WAIT_MINUTES:-45} minutes; not waiting on it again."
     fi
   fi
-  rerun_say=$(rerun_decision "$nr" "$ms" "${QUEUE_RERUN:-green-main}")
+  po_policy=${QUEUE_RERUN:-green-main}; [ "$po_on" != yes ] || po_policy=classes # proven once: main moved in its classes is tested again (#3863)
+  rerun_say=$(rerun_decision "$nr" "$ms" "$po_policy")
   # Main's own check is in flight, or was just started for it: wait for it
   # instead of running this pull request through CI again, so a green
   # change is never sent back through its checks for main's sake (#2973).
@@ -202,7 +217,7 @@ serial_one() {
   queue_step="landing #$pr: waiting for a quiet main"
   wait_quiet_main
   queue_step="landing #$pr: merging it"
-  gh_write api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f merge_method=squash -f commit_title="$(serial_title "$(pr_field "$pr" 3)" "$pr" "${because:-alone}")" >/dev/null 2>"$gh_err" || { rate_stop; batch_line "$pr" "not merged" "GitHub refused the merge: $(head -n 1 "$gh_err" 2>/dev/null)$(workflow_wait_note "$gh_err")"; return 0; }
+  gh_write api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f merge_method=squash -f sha="$head" -f commit_title="$(serial_title "$(pr_field "$pr" 3)" "$pr" "${because:-alone}")" >/dev/null 2>"$gh_err" || { rate_stop; batch_line "$pr" "not merged" "GitHub refused the merge: $(head -n 1 "$gh_err" 2>/dev/null)$(workflow_wait_note "$gh_err")"; return 0; }
   batch_line "$pr" "merged serially" "$merged_why"; ci_dispatch "$base"; serial_landed_note; settle_merged "$pr"
   tidy_worktree "$head_branch"
 }
@@ -238,7 +253,39 @@ queue_serial() {
   fi
   [ -n "$because" ] || { [ -n "$QUEUE_IN_DRAIN" ] && because=drain; }
   s_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
+  serial_unproven=""
   for pr in $prs; do serial_one "$pr"; done
+  serial_unproven_batch
   if [ -z "$QUEUE_IN_DRAIN" ]; then main_gate_now; deploy_if_due "$s_begin"; fi
   exit 0
+}
+
+# serial_unproven_batch: the changes serial_one would not merge on their quick checks (#3863) land now, as one batch
+# whose full run tests them (a batch of one when one): a drain's lone change, the change that must land alone, "Land
+# now" on one change, and a by-hand --serial all take this way. Only a drain's own lone pick lets the batch gather
+# changes that finish their quick checks meanwhile; one asked for by name, a rushed one, one that must land alone, and
+# the fix for a red main take no one else (QUEUE_RUSH_ONLY). None opens while another batch is in its run, or while
+# the open batches cannot be read (batch_open_gate, queue/open-batches.sh): the changes wait for it. A by-hand --serial with a reason carries that reason past a hold
+# (QUEUE_HELD_OK). Never fails; the batch says its own outcome.
+serial_unproven_batch() {
+  [ -n "$(printf '%s' "${serial_unproven:-}" | tr -d ' ')" ] || return 0
+  if ! batch_open_gate cut >/dev/null 2>&1; then
+    for su_p in $serial_unproven; do batch_line "$su_p" "waiting" "another batch is being tested or could not be read, and two are never tested at once; this lands as a batch of its own after it"; done
+    serial_unproven=""; return 0
+  fi
+  say "Not proven on their own checks:$(printf ' #%s' $serial_unproven); landing them now as a batch, whose one full run tests them."
+  # Whether main is red: a failed read counts as red, so a fix is never mixed with others on a guess.
+  su_red=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null) || su_red=unread
+  su_red=$(printf '%s' "$su_red" | tr -d '\r')
+  su_only=$(serial_unproven_alone "${because:-}" "$serial_unproven" "$su_red" "$(cat "$flaky_dir/rush.list" 2>/dev/null || true)")
+  su_held=""; [ -n "$QUEUE_IN_DRAIN" ] || [ -z "${because:-}" ] || su_held=$(echo $serial_unproven)
+  QUEUE_RUSH_ONLY=$su_only QUEUE_HELD_OK=$su_held sh "$0" --batch --base "$base" $serial_unproven 2>&1 | tee -a "$log_file" || true
+  serial_unproven=""
+  return 0
+}
+
+# serial_unproven_alone BECAUSE PRS RED_ISSUE RUSH_LIST: "yes" when the batch of PRS takes no one else; "" only for a
+# drain's own lone pick (BECAUSE "drain") with no red-main issue open (RED_ISSUE empty) and none of PRS rushed. Pure.
+serial_unproven_alone() {
+  if [ "$1" = drain ] && [ -z "$3" ] && [ -z "$(printf '%s\n' $2 | grep -xF "$(printf '%s\n' "$4" | tr -d '\r' | sed '/^$/d')" 2>/dev/null)" ]; then echo ""; else echo yes; fi
 }

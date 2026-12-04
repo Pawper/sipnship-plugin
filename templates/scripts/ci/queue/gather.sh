@@ -81,6 +81,13 @@ batch_rerun_wanted() {
   batch_judged_tries=1
 }
 batch_max() { echo "${QUEUE_BATCH_MAX:-8}"; }
+# batch_one_serial CARRIED: "yes" when the one member left in a batch is merged serially, on its own green run, instead
+# of opening a batch of one. Never inside a red batch's halving, nor under "!prove-once" (#3863), where its own checks do
+# not run the tests: there it opens a batch of one and waits for that batch's own full run and required check
+# (batch_first_wait), as one-member batches #3692 and #3702 landed. "no" otherwise, and for none or several. Never fails.
+batch_one_serial() {
+  if [ -n "$1" ] && [ -z "${QUEUE_HALVING:-}" ] && [ "$(prove_once_on "${rules:-}")" != yes ] && [ "$(printf '%s\n' "$1" | grep -c .)" -eq 1 ]; then echo yes; else echo no; fi
+}
 batch_cap() { if [ -n "${QUEUE_HALVING:-}" ]; then printf '%s\n' $1; else printf '%s\n' $1 | head -n "$(batch_max)"; fi | tr '\n' ' ' | sed 's/ $//'; }
 batch_over() { [ -z "${QUEUE_HALVING:-}" ] || return 0; printf '%s\n' $1 | tail -n "+$(( $(batch_max) + 1 ))"; }
 

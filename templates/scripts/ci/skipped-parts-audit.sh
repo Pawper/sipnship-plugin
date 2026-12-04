@@ -22,7 +22,7 @@ printf '%s\n' "$merged" | tr -d '\r' | while IFS="$(printf '\t')" read -r sp_num
   [ -n "$files" ] || continue
   classes=$(classify_paths "$files" "$rules")
   own=$(own_run_decide "$classes" "$rules")
-  full=$(full_run_decide "$sp_ref" "$sp_labels" "$classes")
+  full=$(full_run_decide "$sp_ref" "$sp_labels" "$classes" "$rules")
   [ "$own" = yes ] || [ "$full" = yes ] || continue
   checks=$(gh api "repos/{owner}/{repo}/commits/$sp_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.conclusion // .status)"' 2>/dev/null)
   miss=$(required_parts_say "$classes" "$rules" "$checks")

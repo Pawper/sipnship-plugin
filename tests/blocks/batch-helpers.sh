@@ -26,6 +26,10 @@ eq "an ordinary pull request's own run is the cheap gate" "no" "$(full_run_decid
 eq "a ci:full label asks for its own full run" "yes" "$(full_run_decide pr-rooftop-watering 'state:ready,ci:full' 'app')"
 eq "a label that only contains the words does not" "no" "$(full_run_decide pr-rooftop-watering 'ci:fuller,notci:full' 'app')"
 eq "a change to CI itself gets its own full run before batching" "yes" "$(full_run_decide pr-rooftop-watering '' 'app ci')"
+eq "the same with rules that do not say prove-once" "yes" "$(full_run_decide pr-rooftop-watering '' 'app ci' "$(printf '!rerun-free docs\n')")"
+eq "under !prove-once a change to CI itself is proven in its batch, not on its own (#3863)" "no" "$(full_run_decide pr-rooftop-watering '' 'app ci' "$(printf '!rerun-free docs\n!prove-once\n')")"
+eq "a line that only begins with the words does not turn it on" "yes" "$(full_run_decide pr-rooftop-watering '' 'app ci' "$(printf '!prove-once-later\n# !prove-once\n')")"
+eq "under !prove-once the ci:full label still asks for its own full run" "yes" "$(full_run_decide pr-rooftop-watering 'ci:full' 'app ci' '!prove-once')"
 eq "a class that only begins with ci does not" "no" "$(full_run_decide pr-rooftop-watering '' 'circuit docs')"
 eq "a batch head runs the full run" "yes" "$(full_run_decide batch-2026-11-10 '' 'app')"
 eq "a rush head runs the full run" "yes" "$(full_run_decide rush-beds-fix '' 'docs')"
@@ -154,7 +158,7 @@ eq "a test job that ran is not the cheap gate" "no" "$(cheap_gate_held '  checks
   CI passed   success')"
 eq "rule checks not green is not the cheap gate" "no" "$(cheap_gate_held '  checks      failure
   app         skipped')"
-eq "the classify job reads the label, the branch and the class" "1 1 1" "$(grep -c 'LABELS: \${{ join(github.event.pull_request.labels.\*.name' "$root/templates/.github/workflows/ci.yml") $(grep -c 'full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes")' "$root/templates/.github/workflows/ci.yml") $(grep -c 'if \[ "$(parts_run_decide "\$full" "\$classes" ' "$root/templates/.github/workflows/ci.yml")"
+eq "the classify job reads the label, the branch and the class" "1 1 1" "$(grep -c 'LABELS: \${{ join(github.event.pull_request.labels.\*.name' "$root/templates/.github/workflows/ci.yml") $(grep -c 'full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes" "$(cat scripts/ci/classes.txt)")' "$root/templates/.github/workflows/ci.yml") $(grep -c 'if \[ "$(parts_run_decide "\$full" "\$classes" ' "$root/templates/.github/workflows/ci.yml")"
 eq "app and screens wait on the full run; tests get no parts without it" "2" "$(grep -c "needs.classify.outputs.full == 'yes'" "$root/templates/.github/workflows/ci.yml")"
 # A red batch finds its member by halving.
 . "$root/templates/scripts/ci/queue/rules-batch.sh"
@@ -167,7 +171,7 @@ eq "a red half with several members is halved again" "again 41 42" "$(halving_ne
 eq "a red half that is one pull request is the culprit" "culprit 41" "$(halving_next red '41' '42 45')"
 eq "a green half sends the search to the other half" "other 45 47" "$(halving_next green '41 42' '45 47')"
 eq "a green half beside a lone member names that member" "culprit 47" "$(halving_next green '41 42 45' '47')"
-eq "a member dropped by halving is told which test" "#42 was dropped from the batch: the full run went red with it and green without it (the watering test). It goes through the serial queue." "$(halving_say 42 'the watering test')"
+eq "a member dropped by halving is told which test" "#42 was dropped from the batch: the full run went red with it and green without it (the watering test). It lands in a later batch once a new push fixes it." "$(halving_say 42 'the watering test')"
 # A batch whose checks were only stopped, nothing ever failing, is retried rather than halved (#2776): twice in
 # forty minutes the drain closed a batch as "not green" when its checks job had cancelled its own run after a real
 # check failed inside it; that already reads as a failure (job_outcome, rest_rollup_named), so batch_cancel_step
@@ -219,5 +223,7 @@ eq "a unit not yet built holds a green member" "1" "$(rd_out open-members-green.
 eq "nothing of the round left to land: nothing is waited on" "0" "$(rd_out open-round-done.tsv '411 412' 1)"
 eq "one member that goes ahead says its round is still being built" "Landing alone: the rest of its round is still being built." "$(round_alone_line 411 1)"
 eq "no line when nothing of the round is outstanding" "" "$(round_alone_line 411 0)"
+# Proven once (#3863): every landing path, as a small scenario with stubbed gh and git, in the queue's own call form.
+. "$root/tests/prove-once.sh"
 
 . "$root/tests/batch-open.sh"

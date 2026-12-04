@@ -231,24 +231,28 @@ last_gated_run() {
   printf '%s\n' "$1" | awk -F '\t' '$4 == "yes" && ($2 == "success" || $2 == "failure") { print $5; exit }'
 }
 
-# full_run_decide HEAD_REF LABELS CLASSES
-# "yes" when a pull request's own run is a full run, otherwise "no". Batch
-# first: a pull request's own CI is the cheap gate (the checks job and
-# classify), and its test parts and app run once, in the batch, current with
-# main. A full run of its own: a batch or rush head (the batch's one run is
-# the full one), a "ci:full" label (read when the run starts), or a change
-# to CI itself (.github/ or scripts/ci/, the class "ci"), since it changes
-# the gate and nothing else proves it. A change held for the builder to read
-# (the label "queue:hold") runs only its rule checks, whatever its paths, a
-# change to CI itself included; its full tests run in the batch once the
-# builder lets it land. A "ci:full" label is still the builder's own ask.
-# LABELS is comma separated and CLASSES space separated.
+# full_run_decide HEAD_REF LABELS CLASSES [RULES]
+# "yes" when a pull request's own run is a full run, otherwise "no". Its own
+# CI is the cheap gate (the checks job and classify); its tests and app run
+# in the batch. A full run of its own: a batch or rush head, a "ci:full" label
+# (the builder's own ask, read when the run starts), or a change to CI itself
+# (class "ci"), unless RULES (classes.txt) say "!prove-once" (#3863): then it
+# is proven in its batch like any other change. A change held for the builder
+# ("queue:hold") runs only its rule checks. LABELS comma, CLASSES space separated.
 full_run_decide() {
   case "$1" in batch-*|rush-*) echo yes; return ;; esac
   case ",$2," in *,ci:full,*) echo yes; return ;; esac
   case ",$2," in *,queue:hold,*) echo no; return ;; esac
-  case " $3 " in *" ci "*) echo yes; return ;; esac
+  case " $3 " in *" ci "*) [ "$(prove_once_on "${4:-}")" = yes ] || { echo yes; return; } ;; esac
   echo no
+}
+
+# prove_once_on RULES: "yes" when classes.txt (RULES) has a "!prove-once" line:
+# a change lands only where its tests ran and passed on exactly its content (a
+# batch's run, or its own full run), never on its quick checks (#3863). "no"
+# otherwise, the shipped default. Never fails.
+prove_once_on() {
+  if printf '%s\n' "$1" | tr -d '\r' | grep -q '^[[:space:]]*!prove-once[[:space:]]*$'; then echo yes; else echo no; fi
 }
 
 # own_run_decide CLASSES RULES
@@ -265,11 +269,8 @@ own_run_decide() {
   echo no
 }
 
-# required_parts_say (#2318, "says which rule decided a part was not
-# needed"): its own file, required-parts-lib.sh, so this one stays under
-# its line limit. Not sourced here: each caller (queue/serial.sh,
-# skipped-parts-audit.sh) loads it beside this file, since not every
-# caller of gate-lib.sh needs it.
+# required_parts_say (#2318) and proof_missing (#3863) live in required-parts-lib.sh,
+# loaded by each caller that needs them (queue/serial.sh, skipped-parts-audit.sh).
 
 # cheap_gate_say: what a green pull request that has run only its rule
 # checks is told, in the words a person reads (the Queue and Work cards).

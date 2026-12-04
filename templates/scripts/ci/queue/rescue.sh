@@ -112,10 +112,48 @@ batch_first_wait() {
     # The Queue tab says it too, in the builder's words (#2881), not only the log.
     queue_notice "${unserved_said:-This batch asks for a kind of machine none of yours is, so it was taken apart.}"
     close_pr "$batch_pr" "${unserved_said:-This batch asks for a kind of machine none of yours is, so it was taken apart.}"
-    for pr in $(printf '%s' "$carried" | cut -f1) $dropped; do serial_one "$pr"; done
+    [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $(printf '%s' "$carried" | cut -f1) $dropped; do serial_one "$pr"; done
     exit 0
   fi
-  [ "$bw_code" -eq 0 ] && wait_required "$batch_sha"
+  [ "$bw_code" -eq 0 ] && wait_required "$batch_sha" && batch_proof_or_hold
+}
+
+# batch_proof_ok: under "!prove-once" (#3863), a batch that changes the gate itself (class "ci" by main's own rules) is
+# read with main's classes.txt, never only with the rules it brings: every test part main's rules call for over the
+# batch's files must have passed on the batch's head (batch_sha), so a change that makes the gate skip its own tests
+# cannot pass by skipping them. Not asked for: a part the batch's own classes.txt no longer names (a rename or removal,
+# in its diff), and the parts of files main's rules do not know ("other", new files). 0 when proven; 1 with bpo_said set
+# (the batch's closing note) when a part did not pass; 2 when its files or its checks cannot be read, since unreadable
+# is never proven. Never ends the queue.
+batch_proof_ok() {
+  bpo_said=""
+  [ "$(prove_once_on "$rules")" = yes ] || return 0
+  bpo_main=$(gitb show "origin/$base:scripts/ci/classes.txt" 2>/dev/null) || bpo_main=$rules
+  bpo_files=$(gitb diff --name-only "origin/$base...$batch_sha" 2>/dev/null) || return 2
+  bpo_cls=$(classify_paths "$bpo_files" "$bpo_main" | tr ' ' '\n' | grep -vxE 'other|all' | tr '\n' ' ') || true
+  case " $bpo_cls " in *" ci "*) ;; *) return 0 ;; esac
+  bpo_own=$(gitb show "$batch_sha:scripts/ci/classes.txt" 2>/dev/null) || bpo_own=$bpo_main
+  bpo_own=$(class_parts all "$bpo_own" | cut -f1 | tr '\n' ' ')
+  bpo_checks=$(check_lines "$batch_sha" 2>/dev/null) || true
+  [ -n "$bpo_checks" ] || { sleep "${QUEUE_PROOF_RETRY_SECONDS:-30}"; bpo_checks=$(check_lines "$batch_sha" 2>/dev/null) || true; }
+  [ -n "$bpo_checks" ] || return 2
+  bpo_miss=$(required_parts_say "$bpo_cls" "$bpo_main" "$bpo_checks" | while IFS= read -r bpo_l; do case " $bpo_own " in *" ${bpo_l%%:*} "*) printf '%s\n' "$bpo_l" ;; esac; done)
+  [ -n "$bpo_miss" ] || return 0
+  bpo_said="The batch changes the checks themselves, and main's own rules call for test parts its run did not pass ($(printf '%s\n' "$bpo_miss" | sed 's/:.*//' | sed 's/^/tests (/; s/$/)/' | paste -sd, - | sed 's/,/, /g')). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land."
+  echo "$bpo_said"
+  return 1
+}
+
+# batch_proof_or_hold: batch_proof_ok for the batch being landed now. When its checks cannot be read, the batch is
+# neither merged nor closed: it stays open, each member is told so, and the queue run ends; the next drain's settling
+# of open batches reads it again (old_batch_land). Inside a red batch's halving it ends 4, never 0, so a half that was
+# only held is never read as a green half. Else 0 proven, 1 not.
+batch_proof_or_hold() {
+  bph_rc=0; batch_proof_ok || bph_rc=$?
+  [ "$bph_rc" -eq 2 ] || return "$bph_rc"
+  for bph_pr in $(printf '%s' "${carried:-}" | cut -f1); do batch_line "$bph_pr" "waiting" "its batch passed, but whether its tests ran could not be read yet; the batch stays open and is landed once that can be read"; done
+  [ -z "${QUEUE_HALVING:-}" ] || exit 4
+  exit 0
 }
 
 # A part of main's own check runs for hours and nobody is told (#3092).

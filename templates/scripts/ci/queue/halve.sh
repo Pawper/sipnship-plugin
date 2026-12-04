@@ -1,15 +1,8 @@
 #!/bin/sh
-# A red batch finds its member by halving. Sourced by scripts/ci/merge-queue.sh;
-# functions only. The pure rules (batch_halves, halving_next, halving_say) are
-# in rules-batch.sh; this is the part that calls git and gh.
-#
-# The batch's full run went red. Its pull request is closed (the caller did
-# that); here the members are split in two and each half is run as a batch of
-# its own, by the same script, so a red half halves itself in turn. A half
-# that is one pull request goes through the serial queue as a batch of one
-# does. When the first half lands green and the second is one pull request,
-# that one is the culprit without another run: it is named with the failing
-# test and goes through the serial queue.
+# A red batch finds its member by halving. Sourced by scripts/ci/merge-queue.sh; functions only. The pure rules
+# (batch_halves, halving_next, halving_say) are in rules-batch.sh. The red batch's pull request is closed by the
+# caller; here each half runs as a batch of its own, so a red half halves itself in turn. When the first half lands
+# green and the second is one pull request, that one is the culprit without another run, and waits for a new push.
 
 # batch_failed_test BRANCH: the first failing test of the batch's latest run,
 # read from its log, or nothing.
@@ -148,13 +141,20 @@ batch_red() {
   br_test=$(batch_failed_test "$1"); br_why=$br_test; [ -n "$br_why" ] || br_why=$(batch_failed_why "$1")
   [ -z "$br_test" ] || echo "The batch's full run failed at: $br_test"
   br_main=$(main_red_issue)
-  if [ -n "$br_main" ]; then
+  if [ -n "$br_main" ] && [ "$br_n" -eq 1 ] && [ "$(prove_once_on "$rules")" = yes ]; then br_one=$(echo $br_members)
+    # A batch of one on a red main is the fix for it, or a change pressed to land now (#3863): it is recorded and told
+    # once, so it is not tried again until a new push.
+    echo "The batch run is not green while main is red (issue #$br_main); nothing merged."
+    batch_suspect "$br_one" "$br_why"
+    batch_line "$br_one" "dropped" "its own test run went red while main is red, so it did not repair main; it waits for a new push"
+    exit 1
+  elif [ -n "$br_main" ]; then
     echo "Main is already red (issue #$br_main), so this batch is red for main's reasons and no member is blamed. Nothing merged; repair main first, and the members are tried again after."
     exit 1
   fi
   if [ "$br_n" -lt 2 ] || [ -n "${QUEUE_NO_HALVING:-}" ]; then
     echo "The batch run is not green; nothing merged. Fix it on $1 or drop a PR and run again."
-    [ "$br_n" -ne 1 ] || batch_suspect "$br_members" "$br_why"; red_batch_main_cause
+    [ "$br_n" -ne 1 ] || { batch_suspect "$(echo $br_members)" "$br_why"; batch_line "$(echo $br_members)" "waits for a new push" "its batch of one went red; it goes into a later batch when a fix is pushed"; }; red_batch_main_cause
     exit 1
   fi
   # The failed test files name the member whose files they follow: it is dropped
@@ -169,7 +169,7 @@ batch_red() {
     batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
     batch_half_run "$br_rest" || true
     red_batch_main_cause
-    for pr in $br_dropped; do serial_one "$pr"; done
+    [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $br_dropped; do serial_one "$pr"; done
     if [ -z "$QUEUE_IN_DRAIN" ]; then deploy_if_due "$b_begin"; fi
     exit 0
   fi
@@ -189,7 +189,7 @@ batch_red() {
     batch_half_run "$br_b" || br_rc=$?
   fi
   red_batch_main_cause
-  for pr in $br_dropped; do serial_one "$pr"; done
+  [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $br_dropped; do serial_one "$pr"; done
   if [ -z "$QUEUE_IN_DRAIN" ]; then deploy_if_due "$b_begin"; fi
   exit 0
 }
