@@ -1,0 +1,117 @@
+section 'a dispatched run never reports a false green'
+# scripts/ci/dispatched-run.sh as ci.yml's dispatched job calls it: from a
+# copy of the dispatched ref's scripts/ci, in a checkout of that ref with an
+# origin, from a set -e shell, with a gh that can refuse.
+dr_dir=$(mktemp -d "$root/../.scratch/dr.XXXXXX")
+mkdir -p "$dr_dir/bin" "$dr_dir/line-ci" "$dr_dir/seed/scripts/ci"
+# gh: DR_PR_FAIL=1 refuses the pull request read, DR_STATUS_FAIL=1 refuses
+# every status; each status posted is logged as "STATE DESCRIPTION". A pull
+# request reads as its head, its head and base repositories, base and head
+# branch, labels, title and body, one a line, as the script's --jq asks.
+cat > "$dr_dir/bin/gh" <<'DRGHEOF'
+#!/bin/sh
+case "$*" in
+  *pulls/*)
+    [ "${DR_PR_FAIL:-0}" = 1 ] && exit 1
+    case "$*" in *pulls/8*) h=$DR_HEAD8 ;; *) h=$DR_HEAD ;; esac
+    printf '%s\n%s\no/r\nmain\nchange\n%s\nRaised beds\nCloses #1\n' "$h" "${DR_HEAD_REPO:-o/r}" "${DR_LABELS:-}"; exit 0 ;;
+  *statuses/*)
+    [ "${DR_STATUS_FAIL:-0}" = 1 ] && exit 1
+    st=""; ds=""
+    for a in "$@"; do case "$a" in state=*) st=${a#state=} ;; description=*) ds=${a#description=} ;; esac; done
+    printf '%s %s\n' "$st" "$ds" >> "$DR_LOG"; exit 0 ;;
+esac
+exit 0
+DRGHEOF
+chmod +x "$dr_dir/bin/gh"
+# The trusted copy: the script, and the rules it reads (what the change's
+# classes are, the parts they call for, whether it is a full run).
+cp "$root/templates/scripts/ci/dispatched-run.sh" "$dr_dir/line-ci/dispatched-run.sh"
+# DR_CLASSIFY=fail or empty and DR_MATRIX_FAIL=1 make them fail or answer nothing.
+printf '#!/bin/sh\n[ "${DR_CLASSIFY:-}" = fail ] && exit 1\n[ "${DR_CLASSIFY:-}" = empty ] && exit 0\nprintf "%%s\\n" "${DR_CLASSES:-scripts}"\n' > "$dr_dir/line-ci/classify.sh"
+printf '#!/bin/sh\n[ "${DR_MATRIX_FAIL:-}" = 1 ] && exit 1\nprintf "%%s\\n" "${DR_MATRIX:-[]}"\n' > "$dr_dir/line-ci/test-parts.sh"
+printf 'full_run_decide() { echo "${DR_FULL:-no}"; }\n' > "$dr_dir/line-ci/gate-lib.sh"
+# The project's own parts, which run on the merge: checks-local exits
+# DR_CHECKS (0 pass, 1 fail, 3 out of time) and records the merge's parents,
+# or with DR_KILL=1 stops the run that started it, as a cancel would;
+# test-parts passes "beds" and knows no other part.
+printf '#!/bin/sh\n[ "${DR_KILL:-}" = 1 ] && kill -9 "$PPID"\ngit rev-parse HEAD^1 HEAD^2 > "$DR_PARENTS"\nexit "${DR_CHECKS:-0}"\n' > "$dr_dir/seed/scripts/ci/checks-local.sh"
+printf '#!/bin/sh\n[ "$2" = beds ] && exit 0\necho "no test part named $2" >&2\nexit 2\n' > "$dr_dir/seed/scripts/ci/test-parts.sh"
+# origin: main, the change as pull request 7, a change that conflicts with
+# main as pull request 8, and main moved on after both.
+(
+  git init -q --bare "$dr_dir/origin.git"
+  cd "$dr_dir/seed" && git init -q -b main . && git config user.email t@example.com && git config user.name t
+  echo beds > plan.txt && git add -A && git commit -q -m base && git remote add origin "$dr_dir/origin.git"
+  git checkout -q -b change && echo soil > soil.txt && git add soil.txt && git commit -q -m soil
+  git push -q origin change:refs/pull/7/head
+  git checkout -q main && git checkout -q -b clash && echo rocks > plan.txt && git commit -q -am rocks
+  git push -q origin clash:refs/pull/8/head
+  git checkout -q main && echo water > water.txt && echo herbs > plan.txt && git add -A && git commit -q -m water
+  git push -q origin main
+  git clone -q "$dr_dir/origin.git" "$dr_dir/repo"
+) >/dev/null 2>&1
+dr_head=$(git -C "$dr_dir/seed" rev-parse change)
+dr_head8=$(git -C "$dr_dir/seed" rev-parse clash)
+dr_main=$(git -C "$dr_dir/seed" rev-parse main)
+# dr_run ARGS... -- [VAR=VALUE ...]: "CODE|STATUSES" as the job would end.
+dr_run() {
+  : > "$dr_dir/log"; : > "$dr_dir/summary"
+  (
+    set -e
+    cd "$dr_dir/repo"
+    export PATH="$dr_dir/bin:$PATH" DR_LOG="$dr_dir/log" DR_HEAD="$dr_head" DR_HEAD8="$dr_head8" DR_PARENTS="$dr_dir/parents"
+    dr_args=""
+    while [ "$#" -gt 0 ] && [ "$1" != -- ]; do dr_args="$dr_args$1
+"; shift; done
+    [ "$#" -eq 0 ] || shift
+    for kv in "$@"; do export "$kv"; done
+    export GITHUB_STEP_SUMMARY="$dr_dir/summary" DISPATCHED_STATE="${DR_STATE:-$dr_dir/state}"
+    code=0
+    set -f
+    IFS='
+'
+    sh "$dr_dir/line-ci/dispatched-run.sh" $dr_args >/dev/null 2>&1 || code=$?
+    printf '%s|%s' "$code" "$(tr '\n' ';' < "$DR_LOG")"
+  )
+}
+eq "every part the change needs passed: success, naming what passed" "0|pending Running: checks beds;success Passed: checks beds;" "$(dr_run 7 'checks beds' -- 'DR_MATRIX=["beds"]')"
+eq "it tested the change merged into main as main is now" "$dr_main $dr_head" "$(tr '\n' ' ' < "$dr_dir/parents" | sed 's/ $//')"
+eq "a parts list of only spaces or tabs posts a failure, never a green" "2|failure No parts were named, so nothing was checked.;" "$(dr_run 7 '  	 ')"
+eq "a test part the change needs and was not asked for fails, and nothing runs" "1|pending Running: checks;failure Not asked to run what this change needs: beds. Nothing was run.;" "$(dr_run 7 checks -- 'DR_MATRIX=["beds"]')"
+eq "the quick checks are always needed" "1|pending Running: beds;failure Not asked to run what this change needs: checks. Nothing was run.;" "$(dr_run 7 beds)"
+eq "a full run's app build and screens cannot be dispatched yet, so they fail" "1|pending Running: checks;failure Needs what a dispatched run cannot do yet: app screens. Nothing was run.;" "$(dr_run 7 checks -- DR_FULL=yes DR_CLASSES=app)"
+eq "a part it does not know fails the status" "1|pending Running: checks compost;failure Failed: compost. Passed: checks.;" "$(dr_run 7 'checks compost')"
+eq "a part with odd characters fails the status" "1|pending Running: checks b*ds;failure Failed: b*ds. Passed: checks.;" "$(dr_run 7 'checks b*ds')"
+eq "a failing checks part fails the status" "1|pending Running: checks;failure Failed: checks. Passed: none.;" "$(dr_run 7 checks -- DR_CHECKS=1)"
+eq "checks that ran out of time are an error, not a failure and never a pass" "1|pending Running: checks beds;error Did not finish in time (not a failure): checks. Passed: beds.;" "$(dr_run 7 'checks beds' -- DR_CHECKS=3)"
+eq "a status GitHub refused ends the job red" "1|" "$(dr_run 7 checks -- DR_STATUS_FAIL=1)"
+eq "a pull request it cannot read ends red, posts nothing, and says so on the run's page" "1|1" "$(dr_run 7 checks -- DR_PR_FAIL=1 | cut -c1-2)$(grep -c 'Could not read pull request 7' "$dr_dir/summary")"
+eq "a head newer than the one fetched is never passed" "1|pending Running: checks;failure A newer commit arrived while this ran; it gets its own run.;" "$(dr_run 7 checks -- DR_HEAD=0123456789abcdef0123456789abcdef01234567)"
+eq "a change that conflicts with main fails, saying so" "1|pending Running: checks;failure This change conflicts with main; bring it up to date first.;" "$(dr_run 8 checks)"
+eq "a change from a fork is refused before anything of it runs" "1|failure This change comes from another copy of the project, so only its own push checks it.;" "$(dr_run 7 checks -- DR_HEAD_REPO=someone/r)"
+mkdir -p "$dr_dir/hung/dispatched-7" && printf '%s\n' "$dr_head" > "$dr_dir/hung/dispatched-7/sha"
+eq "a run that ended before its verdict leaves an error, never a pending status" "1|error The run ended before it reached a verdict; run it again.;" "$(dr_run --ended 7 -- "DR_STATE=$dr_dir/hung")"
+eq "after a verdict, the end says nothing more" "0|" "$(dr_run --ended 7 -- "DR_STATE=$dr_dir/state")"
+eq "a class list it could not work out is an error, never a pass on the quick checks alone" "1|pending Running: checks;error Could not work out what this change needs; run it again.;" "$(dr_run 7 checks -- DR_CLASSIFY=fail)"
+eq "an empty class list is refused the same way" "1|pending Running: checks;error Could not work out what this change needs; run it again.;" "$(dr_run 7 checks -- DR_CLASSIFY=empty)"
+eq "a parts list it could not work out is refused the same way" "1|pending Running: checks;error Could not work out what this change needs; run it again.;" "$(dr_run 7 checks -- DR_MATRIX_FAIL=1)"
+dr_run 7 checks >/dev/null
+dr_stopped=$(dr_run 7 checks -- DR_KILL=1)
+eq "a run stopped after an earlier run's verdict never keeps that verdict's marks" "pending Running: checks; 1|error The run ended before it reached a verdict; run it again.;" "${dr_stopped#*|} $(dr_run --ended 7)"
+eq "the repository's copy is the template's" "same" "$([ -f "$root/../scripts/ci/dispatched-run.sh" ] || { echo same; exit 0; }; cmp -s "$root/templates/scripts/ci/dispatched-run.sh" "$root/../scripts/ci/dispatched-run.sh" && echo same)"
+# "CI passed" is decided by what ran in its own run, never by the switch as it
+# is read later; the dispatched job runs its decider from the dispatched ref.
+for dr_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$root/../.github/workflows/ci.yml"; do
+  dr_label=${dr_pair%%:*}; dr_ci=${dr_pair#*:}
+  [ -f "$dr_ci" ] || continue
+  dr_job=$(awk '/^  ci-passed:/{on=1; next} on && /^  [a-z]/{exit} on' "$dr_ci")
+  eq "CI passed reads no switch ($dr_label)" "0" "$(printf '%s\n' "$dr_job" | grep -c "CI_LINE ==\|CI_LINE !=")"
+  eq "CI passed fails when the checks, classify or the parts it named did not run ($dr_label)" "1" "$(printf '%s\n' "$dr_job" | grep -cF "if: needs.checks.result == 'skipped' || needs.classify.result == 'skipped' || (needs.classify.result == 'success' && needs.classify.outputs.parts != '[]' && needs.tests.result == 'skipped')")"
+  # Not named as a rule check: the queue starts again a run that was only
+  # stopped, and never one whose "Fail when" step failed.
+  eq "that step is not named as a rule check, so a stopped run is started again ($dr_label)" "1 0" "$(printf '%s\n' "$dr_job" | grep -c '^      - name: Stop here when the checks this change needs did not run$') $(printf '%s\n' "$dr_job" | grep -c '^      - name: Fail when')"
+  dr_job=$(awk '/^  dispatched:/{on=1; next} on && /^  [a-z]/{exit} on' "$dr_ci")
+  eq "the dispatched job checks out no pull request code, copies its decider first, has the tests' limit and always ends with a word ($dr_label)" "0 1 1 1" "$(printf '%s\n' "$dr_job" | grep -c 'refs/pull') $(printf '%s\n' "$dr_job" | grep -c 'cp -R scripts/ci "\$RUNNER_TEMP/line-ci"') $(printf '%s\n' "$dr_job" | grep -c 'timeout-minutes: 180') $(printf '%s\n' "$dr_job" | grep -c 'dispatched-run.sh" --ended')"
+done
+mv "$dr_dir" "$dr_dir.done"

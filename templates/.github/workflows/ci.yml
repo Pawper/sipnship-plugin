@@ -43,8 +43,19 @@ on:
   # Main's full gate: hourly, on the same runners as everything else.
   schedule:
     - cron: '0 * * * *'
-  # By hand, the gate runs whatever the quiet time.
+  # By hand, the gate runs whatever the quiet time. With a pull request
+  # number it is instead one change's checks, started by the runner line
+  # (spec 009, "How GitHub runs only what we send"): the "dispatched" job.
   workflow_dispatch:
+    inputs:
+      pr:
+        description: 'A pull request number: run only its named parts and report "CI passed" on its commit as a status. Empty: the gate of main.'
+        required: false
+        default: ''
+      parts:
+        description: 'The parts to run for that pull request, separated by spaces: "checks" and test part names.'
+        required: false
+        default: ''
 
 env:
   # How long main must go without a landing before the gate runs on it.
@@ -69,7 +80,7 @@ permissions:
 # shared the schedule's own group, so a hung hourly gate held every later
 # landing's own proof run cancelled unrun for as long as it ran.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}', inputs.pr) || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
@@ -87,7 +98,7 @@ jobs:
     # Main's full gate, on a scheduled or by-hand run only: decides in
     # seconds whether every test part runs (gate.sh, gate-lib.sh). The
     # last gated head is read from GitHub, never kept in a file.
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && inputs.pr == ''
     runs-on: RUNS_ON
     permissions:
       contents: read
@@ -127,7 +138,7 @@ jobs:
   checks:
     # Every cheap rule, one checkout. Each step names the rule it enforces;
     # the step that failed is the rule that was broken. Pull requests only.
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && vars.CI_LINE != 'on'
     runs-on: RUNS_ON
     permissions:
       # The workflow's own, plus actions: write so a failure can name its
@@ -299,7 +310,7 @@ jobs:
     # Which classes and test parts the change touches, in seconds, so
     # "app", "tests" and "screens" join the runner line beside "checks"
     # rather than after it.
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && vars.CI_LINE != 'on'
     runs-on: RUNS_ON
     permissions:
       contents: read
@@ -526,6 +537,17 @@ jobs:
     runs-on: RUNS_ON
     steps:
       - uses: actions/checkout@v4
+      # Decided by what happened in this run, never by a setting read now: a
+      # skipped job reads as fine below, and "CI passed" green reads as passed
+      # to GitHub and to the queue. So when the quick checks or the classify
+      # job did not run (the runner line's switch, CI_LINE, was on when they
+      # were due, even if it is off by a re-run), or classify named test parts
+      # and the tests did not run, nothing was proven and this fails.
+      - name: Stop here when the checks this change needs did not run
+        if: needs.checks.result == 'skipped' || needs.classify.result == 'skipped' || (needs.classify.result == 'success' && needs.classify.outputs.parts != '[]' && needs.tests.result == 'skipped')
+        run: |
+          echo "The checks this change needs did not run in this run, so it cannot say they passed. Running all of its checks again, or a new push, starts them." >&2
+          exit 1
       - name: Name the failed job and its lines
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         env:
@@ -552,6 +574,50 @@ jobs:
           [ "$failed" -eq 0 ] || { echo "A check failed; see the jobs above." >&2; exit 1; }
           [ "$stopped" -eq 0 ] || { echo "Cancelled, not failed: the checks were stopped to make room and run again; nothing is wrong." >&2; exit 1; }
           echo "Every check that ran is green."
+
+  dispatched:
+    # One change's checks, started by the runner line (spec 009, "How GitHub
+    # runs only what we send") and never by a push. A dispatched run's job
+    # checks are not counted toward a required check and are not listed on
+    # the pull request, so this job reports "CI passed" itself, as a commit
+    # status on the pull request's head commit, saying which parts it
+    # carried. The script that decides comes from the dispatched ref, copied
+    # before anything of the pull request is on disk; it refuses a change
+    # from a fork, merges the head into its base as the base is now, and
+    # names what the change needs (scripts/ci/dispatched-run.sh). The same
+    # time limit as the tests job's.
+    if: github.event_name == 'workflow_dispatch' && inputs.pr != ''
+    timeout-minutes: 180
+    runs-on: RUNS_ON
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run the named parts and report "CI passed" on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+          PARTS: ${{ inputs.parts }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          cp -R scripts/ci "$RUNNER_TEMP/line-ci"
+          sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" "$PR" "$PARTS" "$RUN_URL"
+      - name: Say when the run ended before its verdict
+        # Cancelled, out of time or broken: an error, never a status left pending.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -f "$RUNNER_TEMP/line-ci/dispatched-run.sh" ] || exit 0
+          sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" --ended "$PR" "$RUN_URL"
 
   full:
     # Main's gate, beside the "tests" matrix: what is not a test part of

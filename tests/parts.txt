@@ -129,6 +129,7 @@ shell-4 the suite split one file a block reads as the one script it was
 shell-4 a release builds only what is new since the published head (#3911)
 shell-5 an ask with choices recommends one
 shell-3 a job says what it is for
+shell-3 a dispatched run never reports a false green
 shell-5 the drive reads answers
 shell-5 a timed round runs on a model that fits it
 shell-5 a landing wakes the drive

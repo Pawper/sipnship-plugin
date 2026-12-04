@@ -19,6 +19,7 @@ tests (packages) | Checks the service's and the shared rules' code for mistakes 
 tests (web) | Checks the dashboard's own code for mistakes and runs its tests, on main's full run, so a broken screen is seen even when no pull request ran them.
 screens | Draws the screens beside their mocks, so a change to how something looks is seen before it lands.
 CI passed | The one final check the merge rule waits on. It turns green once every other job on the change has passed.
+dispatched | One change's checks, started on request rather than by a push, so its "CI passed" is reported on the change itself.
 full | Runs every test on main after a quiet hour, to be sure that what already landed still works together.
 report-red | Opens a note for the owner when the full tests on main fail, so a broken main is seen.
 report-green | Closes that note when the full tests on main pass again.

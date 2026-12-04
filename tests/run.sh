@@ -380,6 +380,7 @@ eq() {
 . "$root/tests/blocks/a-part-of-mains-own-check-that-overruns-is-ended-and-tried.sh"
 . "$root/tests/blocks/an-ask-with-choices-recommends-one.sh"
 . "$root/tests/blocks/a-job-says-what-it-is-for.sh"
+. "$root/tests/blocks/a-dispatched-run-never-reports-a-false-green.sh"
 . "$root/tests/blocks/the-drive-reads-answers.sh"
 . "$root/tests/blocks/a-timed-round-runs-on-a-model-that-fits-it.sh"
 . "$root/tests/blocks/a-landing-wakes-the-drive.sh"

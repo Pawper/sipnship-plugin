@@ -8,11 +8,12 @@ app
 tests
 screens
 ci-passed
+dispatched
 full
 report-red
 report-green" "$(workflow_jobs "$ciy")"
 eq "CI passed waits on checks, classify, app, tests and screens" "1" "$(printf '%s\n' "$ciy" | grep -c 'needs: \[checks, classify, app, tests, screens]')"
-eq "one checkout in gate, checks, classify, app, tests, screens, CI passed, full and report-red and report-green" "10" "$(printf '%s\n' "$ciy" | grep -c 'uses: actions/checkout@v4')"
+eq "one checkout in gate, checks, classify, app, tests, screens, CI passed, dispatched, full and report-red and report-green" "11" "$(printf '%s\n' "$ciy" | grep -c 'uses: actions/checkout@v4')"
 eq "a newer push cancels an older pull request run, never a gate" "1" "$(printf '%s\n' "$ciy" | grep -c "cancel-in-progress: \${{ github.event_name == 'pull_request' }}")"
 eq "gate runs share one group" "1" "$(printf '%s\n' "$ciy" | grep -c "|| 'gate' }}")"
 eq "every rule script still runs" "8" "$(for f in classify.sh line-endings.sh status/check.sh numbering-check.sh spec-check.sh setup-check.sh shared-check.sh delete-check.sh; do printf '%s\n' "$ciy" | grep -q "$f" && echo x; done | grep -c x)"
