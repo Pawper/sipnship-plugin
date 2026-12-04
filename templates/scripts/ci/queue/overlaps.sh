@@ -91,6 +91,20 @@ queue_overlap_lines() {
     }' | while IFS="$(printf '\t')" read -r qo_pr qo_p qo_nums; do
     if [ -n "$qo_p" ]; then printf '  #%s %s\n' "$qo_pr" "$(hotspot_overlap_say "$qo_p" "$qo_nums")"; fi
   done
+  queue_busy_lines "$qo_all"
+}
+
+# queue_busy_lines FILES [MIN]
+# FILES is "NUMBER<TAB>PATH" for every open pull request's files. One line
+# for each of the three files that MIN (four) or more open pull requests edit
+# at once, the most edited first, so a file the whole round trips over is
+# named, not only the pair that meets in it. Pure; nothing when none.
+queue_busy_lines() {
+  printf '%s\n' "$1" | awk -F'\t' -v min="${2:-4}" '
+    { sub(/\r$/, ""); gsub(/\\/, "/", $2); k = $1 SUBSEP $2; if ($2 != "" && !(k in seen)) { seen[k] = 1; n[$2]++ } }
+    END { for (p in n) if (n[p] >= min) printf "%d\t%s\n", n[p], p }' | sort -t"$(printf '\t')" -k1,1nr -k2 | head -n 3 | while IFS="$(printf '\t')" read -r qb_n qb_p; do
+    if [ -n "$qb_p" ]; then printf '  %s open pull requests edit %s\n' "$qb_n" "$(basename "$qb_p")"; fi
+  done
 }
 
 # say_round_pick ROUND COUNT PICK

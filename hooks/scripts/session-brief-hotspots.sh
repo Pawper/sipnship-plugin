@@ -12,7 +12,7 @@ if has leftover && [ -f scripts/ci/hotspots.txt ] && [ -f scripts/ci/hotspots-li
   hs_near=$(printf '%s\n' "$hs_scan" | awk -F'\t' '$1 == "near" { print $2 }')
   hs_busy=$(printf '%s\n' "$facts" | awk -F'\t' '$1 == "pr" && $6 != "" { print $6 }' | head -n 15 | while read -r hs_h; do
     git diff --name-only "origin/main...origin/$hs_h" 2>/dev/null
-  done | sort | uniq -c | awk '$1 >= 2 { print $2 "\t" $1 }')
+  done | sort | uniq -c | sort -rn | awk '$1 >= 4 { print $2 "\t" $1 }')
   hs_jobs=""
   if [ -n "$ml_file" ] && [ -f "$(dirname "$ml_file")/timings.tsv" ]; then
     hs_jobs=$(hotspot_jobs_over "$(hotspot_job_averages "$(cat "$(dirname "$ml_file")/timings.tsv")")" "$hs_spec")
