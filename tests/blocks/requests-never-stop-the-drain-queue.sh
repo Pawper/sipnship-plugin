@@ -134,7 +134,7 @@ eq "resume takes the pause label off and keeps the others" "0 1" "$(grep -cx 'qu
 eq "and answers with the state read back: resumed" "1" "$(grep -c '{\"outcome\":\"resumed\"}.*requests/r1/outcome' "$rn/log")"
 eq "resume asks nobody either" "0 0" "$(grep -c 'comments' "$rn/log") $(grep -c 'state:' "$rn/log")"
 eq "nothing is left that holds it" "" "$(held_reason "$(cat "$rn/labels")" 'Water the beds at dawn.')"
-RN_OPEN=$(printf 'l2\tland-next\t48\tmaya\t') rn_run
+RN_OPEN=$(printf 'l2\tland-now\t48\tmaya\t') rn_run
 eq "once resumed, a land request lands it" "1" "$(grep -c '^serial --serial.* 48' "$rn/log")"
 eq "a resume whose label stays answers still paused, never resumed" "still-paused" "$( . "$root/templates/scripts/ci/queue/pause.sh"; pause_outcome resume "$(printf 'bug\nqueue:paused')")"
 eq "a pause whose label is not on yet answers nothing, so it is tried again" "" "$( . "$root/templates/scripts/ci/queue/pause.sh"; pause_outcome pause 'bug')"
