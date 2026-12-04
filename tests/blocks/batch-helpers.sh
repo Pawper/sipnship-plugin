@@ -220,3 +220,4 @@ eq "nothing of the round left to land: nothing is waited on" "0" "$(rd_out open-
 eq "one member that goes ahead says its round is still being built" "Landing alone: the rest of its round is still being built." "$(round_alone_line 411 1)"
 eq "no line when nothing of the round is outstanding" "" "$(round_alone_line 411 0)"
 
+. "$root/tests/batch-open.sh"

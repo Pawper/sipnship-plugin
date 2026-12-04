@@ -98,6 +98,7 @@ scripts/ci/queue/checkout.sh
 scripts/ci/queue/batch.sh
 scripts/ci/queue/behind.sh
 scripts/ci/queue/old-batch.sh
+scripts/ci/queue/open-batches.sh
 scripts/ci/queue/gather.sh
 scripts/ci/queue/halve.sh
 scripts/ci/queue/timing.sh

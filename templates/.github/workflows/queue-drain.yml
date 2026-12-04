@@ -137,10 +137,29 @@ jobs:
               echo "skip=yes" >> "$GITHUB_OUTPUT"
             fi
           fi
+      # Main as it is when the run starts, never the commit it was asked for at: a run that waited in line for a machine
+      # once used the queue's rules from before a landing that changed them, and built over a batch already open.
       - uses: actions/checkout@v4
         if: steps.recent.outputs.skip != 'yes'
         with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
           fetch-depth: 0
+      # The run's first line: which commit its rules are from, and how long this attempt waited to start (for a
+      # machine, or behind the queue's previous run). A start that cannot be read is said so, never a made-up wait.
+      - name: Say which rules this run uses
+        if: steps.recent.outputs.skip != 'yes'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED_AT: ${{ github.sha }}
+        run: |
+          now_sha=$(git rev-parse HEAD 2>/dev/null || true)
+          made=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq '.run_started_at // ""' 2>/dev/null || true)
+          made_s=""; case "$made" in [0-9][0-9][0-9][0-9]-*) made_s=$(date -u -d "$made" +%s 2>/dev/null || true) ;; esac
+          waited="how long it waited to start could not be read"
+          if [ -n "$made_s" ]; then mins=$(( ($(date -u +%s) - made_s) / 60 )); [ "$mins" -ge 0 ] || mins=0; waited="it waited $mins minute(s) to start"; fi
+          moved=""; [ -z "$now_sha" ] || [ "$now_sha" = "$ASKED_AT" ] || moved=" Main moved while it waited (it was asked for at $(printf '%s' "$ASKED_AT" | cut -c1-8)); it uses main as it is now."
+          echo "This run uses the queue's rules from main at $(printf '%s' "$now_sha" | cut -c1-8); $waited.$moved"
       # On the frequent schedule only: is a drain owed (queue/due.sh)? Every
       # other kind of run goes on. The steps below read its skip output.
       - name: Ask whether a drain is owed

@@ -1,7 +1,7 @@
 section 'the drain reads with its own token and merges with the queue token'
 qt_mq="$mq_all"
 eq "the workflow may read checks and statuses" "1 1" "$(printf '%s\n' "$qd_live" | grep -c '^  checks: read$') $(printf '%s\n' "$qd_live" | grep -c '^  statuses: read$')"
-eq "the drain steps (and the ask whether one is owed, and the kept machines following the need) read with the workflow's token and pass the queue token apart" "4 2" "$(printf '%s\n' "$qd_live" | grep -c '^          GH_TOKEN: \${{ github.token }}$') $(printf '%s\n' "$qd_live" | grep -c '^          QUEUE_MERGE_TOKEN: \${{ steps.app.outputs.token }}$')"
+eq "the drain steps (and the ask whether one is owed, the kept machines following the need, and the line saying which rules the run uses) read with the workflow's token and pass the queue token apart" "5 2" "$(printf '%s\n' "$qd_live" | grep -c '^          GH_TOKEN: \${{ github.token }}$') $(printf '%s\n' "$qd_live" | grep -c '^          QUEUE_MERGE_TOKEN: \${{ steps.app.outputs.token }}$')"
 eq "with no queue token the drain no longer stops; it lands with its own token" "0 2" "$(printf '%s\n' "$qd_live" | grep -c 'if \[ -z "\$QUEUE_MERGE_TOKEN" \]') $(printf '%s\n' "$qd_live" | grep -c "QUEUE_OWN_TOKEN:")"
 eq "the drain signs in as the queue App, then QUEUE_TOKEN, and asks for an identity token" "1 1 1" "$(printf '%s\n' "$qd_live" | grep -c 'queue-app-token.sh') $(printf '%s\n' "$qd_live" | grep -c '\[ -n "\$t" \] || t=\$QUEUE_TOKEN') $(printf '%s\n' "$qd_live" | grep -c '^  id-token: write$')"
 qt_dir=".scratch/qt-stub.$$"

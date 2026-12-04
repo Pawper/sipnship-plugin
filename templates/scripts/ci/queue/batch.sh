@@ -3,16 +3,14 @@
 # packages linked or installed there, the type-check, the one full run, and
 # the merge. Sourced by scripts/ci/merge-queue.sh; functions only.
 
-# typecheck_ok (used here, and by the base check before the batch starts) now
-# lives in queue/tc-cache.sh, sourced by merge-queue.sh alongside this file.
+# typecheck_ok (used here, and by the base check before the batch starts) lives in queue/tc-cache.sh.
 
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
 . "$here/queue/gather.sh"
-. "$here/queue/checkout.sh"
+. "$here/queue/checkout.sh"; . "$here/queue/open-batches.sh" # a look at the open batches before cutting and opening (#3908)
 
-# close_pr and cancel_branch_runs (an earlier batch superseded, a red batch closed, and the run that goes with it)
-# live in queue/old-batch.sh.
+# close_pr and cancel_branch_runs (an earlier batch superseded, a red batch closed, its run) live in queue/old-batch.sh.
 
 # queue_batch: the --batch mode, run by merge-queue.sh once the lock is taken.
 queue_batch() {
@@ -30,6 +28,7 @@ if ! fetch_base; then
   echo "Nothing merged this round: main could not be fetched. These are tried again:$(printf ' #%s' $prs)"
   exit 1
 fi
+batch_open_gate cut || batch_open_end # a batch in its run, or a failed read, builds nothing (queue/open-batches.sh)
 day=$(date +%Y-%m-%d)  # the owner's local day, like every date in the repository
 n=1
 stamp=$(date +%H%M%S)
@@ -281,8 +280,9 @@ if [ -f "$wt/status/build.sh" ]; then
   fi
 fi
 
+batch_open_gate open || batch_open_end # read again: one opened since the cut is never superseded
 for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
-  if [ -n "$old" ] && [ "$(required_on "$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null)")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
+  batch_open_known "$old" || batch_open_end; if [ -n "$old" ] && [ "$(required_on "$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null)")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
 
 git -C "$wt" push -q -u origin "$branch"
 body=$(batch_pr_body "$carried" "$refs")
