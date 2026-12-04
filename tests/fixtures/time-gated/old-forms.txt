@@ -1,0 +1,5 @@
+ir_cap=$( (cd "$ir_t" && PATH="$ir_t/slow:$PATH" sh -c '. "$1/x.sh"
+  unset SECONDS; PLAN_SECONDS=150; s=$(date +%s); plan_gh_run api x; r=$?; echo "$r $(( $(date +%s) - s ))"' sh "$root") )
+eq "a call is stopped after five" "124 yes" "${ir_cap% *} $([ "${ir_cap#* }" -le 8 ] && echo yes)"
+  printf "%s %s" "$([ $(( $(date +%s) - s )) -le 6 ] && echo yes)" "x"
+PLAN_T0=$(( $(date +%s) - 135 )); [ "$PLAN_SECONDS" -le 8 ]

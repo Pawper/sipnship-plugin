@@ -208,20 +208,27 @@ eq "past the late mark a read is not made and reads as not known, a write still 
   gh api -X POST "repos/{owner}/{repo}/issues/7/comments" -f body=x >/dev/null
   printf "%s|%s|%s" "$r" "$(wc -l < "'"$ir_t"'/calls" | tr -d " ")" "$(issue_reads_late)"' sh "$root") )"
 eq "each plan writes its answer in a file of its own process" "1" "$(grep -c 'ir_tmp="\$ir_f.new.\$\$"' "$root/scripts/drive/issue-reads-lib.sh")"
-# #3876: a GitHub call never runs past ten seconds before the plan's own bound, however long its own limit, so a call begun
-# just before the late mark cannot carry the plan past the bound. Fifteen seconds left: the call is stopped after five.
-mkdir -p "$ir_t/slow"; printf '#!/bin/sh\nsleep 30\n' > "$ir_t/slow/gh"; chmod +x "$ir_t/slow/gh"
-ir_cap=$( (cd "$ir_t" && PATH="$ir_t/slow:$PATH" sh -c '. "$1/scripts/drive/plan-bound-lib.sh"; . "$1/scripts/drive/issue-reads-lib.sh"
-  unset SECONDS; PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 135 )); s=$(date +%s); plan_gh_run api x 2>/dev/null; r=$?; echo "$r $(( $(date +%s) - s ))"' sh "$root") )
-eq "a call with fifteen seconds left before the bound is stopped after five" "124 yes" "${ir_cap% *} $([ "${ir_cap#* }" -le 8 ] && echo yes)"
+# #3876, #3990: a GitHub call never runs past ten seconds before the plan's own bound, however long its own limit, so a call
+# begun just before the late mark cannot carry the plan past the bound. The time the plan has run is handed in (plan_tick
+# stands in for the clock) and `timeout` is a stand-in that writes the limit it was given and answers as the call would: the
+# test reads the limit the plan chose and the words it said, never how long anything took.
+ir_cap_run() { (cd "$ir_t" && sh -c '. "$1/scripts/drive/plan-bound-lib.sh"; . "$1/scripts/drive/issue-reads-lib.sh"
+  el=$2; lim=$3; rc=$4; plan_gh_bin=gh-stand-in; plan_tick() { plan_el=$el; }; timeout() { printf "%s" "$1" > "$lim"; return "$rc"; }
+  PLAN_SECONDS=150; plan_gh_run api "repos/{owner}/{repo}/issues/5/comments" 2>"$lim.err"; printf "%s|%s|%s" "$?" "$(cat "$lim")" "$(grep -c "did not answer in $(cat "$lim") seconds" "$lim.err")"' sh "$root" "$1" "$(mktemp)" "$2"); }
+eq "fifteen seconds left: the call is given five, and a call stopped there is said so" "124|5|1" "$(ir_cap_run 135 124)"
+eq "two seconds left: never under five; a hundred and forty left: its own two minutes" "0|5|0 0|120|0" "$(ir_cap_run 148 0) $(ir_cap_run 10 0)"
 # The clock costs no process where the shell keeps SECONDS: it is asked on every GitHub call and every ready issue.
 eq "the plan's clock is a variable, read with no process where the shell keeps SECONDS" "7|0" "$( . "$root/scripts/drive/plan-bound-lib.sh"; ir_dc=$(mktemp); date() { echo used >> "$ir_dc"; }; SECONDS=7; plan_tick; printf '%s|%s' "$plan_el" "$(wc -l < "$ir_dc" | tr -d ' ')")"
 # The publish the plan starts gets the time left less five seconds, since the cap on the plan's own calls does not reach it.
-ir_pub=$(mktemp -d); mkdir -p "$ir_pub/h"; printf '#!/bin/sh\nsleep 30\n' > "$ir_pub/h/publish-round.sh"
-eq "a publish that hangs with eight seconds left is stopped after three, and says the round was not published" "yes yes" "$( (cd "$ir_pub" && for f in drive-lib round-lib round-words-lib propose-lib plan-bound-lib round-notes-lib areas-lib; do . "$root/scripts/drive/$f.sh" 2>/dev/null; done
-  here=$ir_pub/h; PLAN_PUBLISH=yes; unset SECONDS; PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 142 )); s=$(date +%s)
-  o=$(publish_proposal "$(printf 'stop: proposal ready for approval\n')" "" "" "" "sized words" "")
-  printf '%s %s' "$([ $(( $(date +%s) - s )) -le 6 ] && echo yes)" "$(printf '%s' "$o" | grep -q 'did not finish in the 3 seconds the look had left, so this round was not published' && echo yes)") )"
+# The same stand-ins: the publish is never run for real; the test reads the limit given and the words said.
+ir_pub_run() { (ir_el=$1; ir_rc=$2; ir_pub=$(mktemp -d); mkdir -p "$ir_pub/h"; printf '#!/bin/sh\nexit 0\n' > "$ir_pub/h/publish-round.sh"; cd "$ir_pub" || exit 1
+  for f in drive-lib round-lib round-words-lib propose-lib plan-bound-lib round-notes-lib areas-lib; do . "$root/scripts/drive/$f.sh" 2>/dev/null; done
+  here=$ir_pub/h; PLAN_PUBLISH=yes; PLAN_SECONDS=150; ir_lim=$(mktemp)
+  plan_tick() { plan_el=$ir_el; }; timeout() { printf '%s' "$1" > "$ir_lim"; [ "$ir_rc" != 124 ] || return 124; echo "the round is on the Work tab"; return 0; }
+  ir_o=$(publish_proposal "$(printf 'stop: proposal ready for approval\n')" "" "" "" "sized words" "")
+  printf '%s|%s' "$(cat "$ir_lim")" "$ir_o"); }
+eq "eight seconds left and the publish stopped: given three, and it says the round was not published" "3|not published: the publish did not finish in the 3 seconds the look had left, so this round was not published" "$(ir_pub_run 142 124)"
+eq "a hundred seconds left: given ninety-five, and it publishes" "95|published: the round is on the Work tab" "$(ir_pub_run 50 0)"
 eq "the late marker is this plan's own, so a slower plan in the same folder never makes another late" "no" "$( (cd "$ir_t" && sh -c '. "$1/scripts/drive/issue-reads-lib.sh"; ir_dir=$2; : > "$ir_dir/late.999999"; issue_reads_late' sh "$root" "$ir_t/kept") )"
 eq "the summary check reads every page" "1" "$(grep -c 'gh api --paginate .*issues/$drive_issue/comments' "$root/scripts/drive/round-notes-lib.sh")"
 

@@ -41,8 +41,8 @@ eq "what the loop made goes back in the board's order" "1003 1150|1003 x|1150 y"
 eq "the round's sized line says how many were not looked at" "; 110 ready issues were not looked at this time|; 1 ready issue was not looked at this time|" "$(plan_unread_words 110)|$(plan_unread_words 1)|$(plan_unread_words 0)"
 # The cut reads the time the plan has run; dash, the sh of Debian and Ubuntu, keeps no SECONDS, so the clock against the
 # plan's own start stands in, and no counter is never read as past the deadline.
-eq "with no SECONDS: the clock against the plan's start, and with neither, no time at all" "no yes 0" "$( (unset SECONDS; PLAN_T0=$(date +%s); plan_time_short "$(plan_elapsed)" 100) ) $( (unset SECONDS; PLAN_T0=$(( $(date +%s) - 200 )); plan_time_short "$(plan_elapsed)" 100) ) $( (unset SECONDS PLAN_T0; plan_elapsed) )"
-eq "time left before the bound, and none with no bound" "50|" "$( (unset SECONDS; PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 100 )); plan_time_left) )|$( (PLAN_SECONDS=; plan_time_left) )"
+eq "with no SECONDS: the clock against the plan's start, and with neither, no time at all" "no yes 0" "$( (unset SECONDS; date() { echo 2000; }; PLAN_T0=1990; plan_time_short "$(plan_elapsed)" 100) ) $( (unset SECONDS; date() { echo 2000; }; PLAN_T0=1800; plan_time_short "$(plan_elapsed)" 100) ) $( (unset SECONDS PLAN_T0; plan_elapsed) )"  # the clock is a stand-in: no test waits on the real one (#3990)
+eq "time left before the bound, and none with no bound" "50|" "$( (unset SECONDS; date() { echo 2000; }; PLAN_SECONDS=150; PLAN_T0=1900; plan_time_left) )|$( (PLAN_SECONDS=; plan_time_left) )"
 # What the plan proposes when it cut ready issues: only issues it looked at may be proposed to start; when the drive issue
 # could not be read, nothing is, and a note says why.
 po_round=$(printf 'dispatch 11\tBeds\ndispatch 12 13\tSeeds | Tiers\nfix-pr 40\tFrost\nstop: proposal ready for approval\n')
@@ -55,16 +55,16 @@ eq "the drive issue's lookup failing, or a page of it, is not read; none at all 
 po_wt=$(mktemp -d); mkdir -p "$po_wt/bin"
 printf '#!/bin/sh\ncase "$*" in *"${PO_FAIL:-no such call}"*) exit 1 ;; esac\nexit 0\n' > "$po_wt/bin/gh"; chmod +x "$po_wt/bin/gh"
 printf 'issue\t11\tShow the bed map\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/beds.ts\tsrc/beds.ts\nissue\t12\tSeed list\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/seeds.ts\tsrc/seeds.ts\nissue\t13\tTier rows\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/tiers.ts\tsrc/tiers.ts\n' > "$po_wt/facts.tsv"
-po_out=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_SOFT_SECONDS=0 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+po_out=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_SOFT_SECONDS=0 PLAN_LATE_SECONDS=100000 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
 eq "the whole plan under a limit: the issue asked for is proposed, the two not looked at are said and not proposed" "1 0 1" "$(printf '%s\n' "$po_out" | grep -c '^[0-9]*\. *dispatch 12') $(printf '%s\n' "$po_out" | grep -c '^[0-9]*\. *dispatch .*1[13]') $(printf '%s\n' "$po_out" | grep -c '2 ready issues were not looked at this time')"
-po_out2=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" PLAN_SECONDS=150 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+po_out2=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" PLAN_SECONDS=150 PLAN_SOFT_SECONDS=100000 PLAN_LATE_SECONDS=100000 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
 eq "the same plan with a limit not yet reached cuts nothing, in any sh, dash's included" "0 yes" "$(printf '%s\n' "$po_out2" | grep -c 'were not looked at') $(printf '%s\n' "$po_out2" | grep -q 'dispatch' && echo yes)"
 # Not known is not no (#3876): a list of open pull requests that could not be read starts nothing and says why in the line that
 # reaches the person; an issue asked for whose own notes could not be read waits for the next look, never proposed whole.
-po_out3=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" PO_FAIL='pulls?state=open' PLAN_SECONDS=150 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+po_out3=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" PO_FAIL='pulls?state=open' PLAN_SECONDS=150 PLAN_SOFT_SECONDS=100000 PLAN_LATE_SECONDS=100000 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
 eq "the open pull requests not read: no start, and the sized line says the work in flight could not be read" "0 1" "$(printf '%s\n' "$po_out3" | grep -c '^[0-9]*\. *dispatch') $(printf '%s\n' "$po_out3" | grep -c '^sized: the notes of the work in flight could not be read, so nothing starts this time')"
 po_wt2=$(mktemp -d); mkdir -p "$po_wt2/bin"; cp "$po_wt/bin/gh" "$po_wt2/bin/"; cp "$po_wt/facts.tsv" "$po_wt2/"  # a fresh folder: no read of #12 kept from the looks above
-po_out4=$(cd "$po_wt2" && PATH="$po_wt2/bin:$PATH" PO_FAIL='issues/12/comments' RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+po_out4=$(cd "$po_wt2" && PATH="$po_wt2/bin:$PATH" PO_FAIL='issues/12/comments' RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_SOFT_SECONDS=100000 PLAN_LATE_SECONDS=100000 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
 eq "an issue asked for whose notes could not be read is held, the others still start" "0 1 yes" "$(printf '%s\n' "$po_out4" | grep -c '^[0-9]*\. *dispatch 12') $(printf '%s\n' "$po_out4" | grep -c '^hold 12.*could not be read this look') $(printf '%s\n' "$po_out4" | grep -q '^[0-9]*\. *dispatch 1[13]' && echo yes)"
 # #3876: a look that was given 150 seconds stops reading forty seconds before its end and publishes what it has, saying what it
 # left; a plan run by hand with no bound never does.

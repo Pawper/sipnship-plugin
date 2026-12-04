@@ -224,7 +224,7 @@ eq "the same claim, its run now ended, is not live, with no four-hour wait" "" "
 # #3876: a claim read that failed, or was not made because the look ran late, is not no claim: the issue is read as claimed.
 eq "a claim read that fails reads as claimed, never as nobody on it" "61 " "$(gh() { return 1; }; idle_claimed 61)"
 eq "a look that could not read its drive issue, or ran late, or left a read unmade, sets nothing right" "no no no yes" "$( . "$root/scripts/drive/plan-bound-lib.sh"; . "$root/scripts/drive/issue-reads-lib.sh"; . "$root/scripts/drive/plan-read-lib.sh"; . "$root/scripts/drive/plan-order-lib.sh"
-  ir_dir=$(mktemp -d); printf '%s ' "$(plan_may_settle no)" "$(PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 120 )); unset SECONDS; plan_may_settle yes)" "$(: > "$ir_dir/late.$$"; plan_may_settle yes)" "$(rm -f "$ir_dir/late.$$"; plan_may_settle yes)" | sed 's/ $//')"
+  ir_dir=$(mktemp -d); printf '%s ' "$(plan_may_settle no)" "$(PLAN_SECONDS=150; unset SECONDS; plan_tick() { plan_el=120; }; plan_may_settle yes)" "$(: > "$ir_dir/late.$$"; plan_may_settle yes)" "$(rm -f "$ir_dir/late.$$"; plan_may_settle yes)" | sed 's/ $//')"
 eq "the plan says so in one plain line and frees nothing then" "1 1" "$(grep -c 'plan_may_settle "\$plan_drive_read")" = yes \] || { plan_settle_note; stale=""; }' "$root/scripts/drive/plan.sh") $( . "$root/scripts/drive/plan-order-lib.sh"; plan_settle_note | grep -c 'left every issue in progress as it was')"
 # The settle step speaks only for an issue the pull request's body names.
 eq "the settle step comments only on an issue the pull request names" "1" "$(grep -c "grep -qx \"\$sm_n\"; then" "$root/templates/scripts/ci/queue/settle.sh")"
