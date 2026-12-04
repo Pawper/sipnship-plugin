@@ -38,14 +38,11 @@ here=$(dirname "$0")
 . "$here/comment-lib.sh"
 . "$here/round-state-lib.sh"
 . "$here/wake-lib.sh"
-. "$here/dead-round-lib.sh"
 . "$here/worktree-access-lib.sh"
 . "$here/done-lib.sh"
 . "$here/held-running-lib.sh"
 . "$here/closed-lib.sh"
 . "$here/settle-lib.sh"
-. "$here/claim-lib.sh"
-. "$here/idle-lib.sh"
 
 if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
   echo "nothing: gh is not available or not signed in"
@@ -233,35 +230,17 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # DEAD_ROUND_MINUTES (environment), when set, overrides the usual twenty minutes: wake-check.sh sets
   # it to 0 once a round has been proposed with nothing started two looks running, so a unit with no
   # real evidence is freed at once rather than making a third identical "held:" line (#2513).
-  # A unit with an open pull request is never one that left nothing, however long its checks wait in line (#3740): the pull lines are evidence too.
-  ap_branches=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/issue-" --jq '.[].ref' 2>/dev/null)
-  ap_now=$(date -u +%s); ap_started=$(started_at "$comments")
-  dead=$(dead_round_issues "$ap_now" "$ap_started" "$ap_branches" "$(started_units "$comments")" "${DEAD_ROUND_MINUTES:-20}" "$pull_lines")
+  dead=$(dead_round_issues "$(date -u +%s)" "$(started_at "$comments")" "$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/issue-" --jq '.[].ref' 2>/dev/null)" "$(started_units "$comments")" "${DEAD_ROUND_MINUTES:-20}")
   if [ -n "$dead" ]; then
     inprog=$(printf '%s\n' "$inprog" | grep -vxF "$(printf '%s\n' $dead)")
     echo "the running round's units left nothing in twenty minutes (#$(printf '%s' "$dead" | sed 's/ /, #/g')); it no longer holds the next round" >&2
-  fi
-  # A round never waits on work nobody is on (#3789): an issue In progress with no branch, no open pull request and no live claim
-  # is no running work, so it no longer holds the round; the plan sets it back to Ready when it finishes, and this look does not wait for that.
-  ap_idle=""
-  for ap_n in $(unattended_round_issues "$ap_now" "$ap_started" "$inprog" "$ap_branches" "$pull_lines" "${IDLE_GRACE:-300}"); do
-    [ -n "$(idle_claimed "$ap_n")" ] || ap_idle="$ap_idle $ap_n"
-  done
-  if [ -n "$ap_idle" ]; then
-    inprog=$(without_issues "$inprog" "$(printf '%s\n' $ap_idle)")
-    echo "the running round waited on work nobody is on (#$(printf '%s' "$ap_idle" | sed 's/^ //; s/ /, #/g')); it no longer holds the next round" >&2
   fi
   # A running round takes a unit that conflicts with none of its running units, as a unit of itself; one that shares an area waits for that unit alone (join-round-lib.sh, #2122).
   all_nums=$(printf '%s\n' "$all_open" | cut -f1)
   # A round is over when every issue it took is settled (settle-lib.sh, #2128): the drive settles what its landed pull requests left open in Ready, here, in the same run, and an issue it cannot settle holds the round and is said.
   mkdir -p .scratch/drive; printf '%s\n' "$comments" > .scratch/drive/settle-comments.txt; printf '%s\n' "$all_nums" > .scratch/drive/settle-open.txt
   unsettled=$(sh "$here/settle-round.sh" .scratch/drive/settle-comments.txt .scratch/drive/settle-open.txt)
-  ap_round=$(running_round "$comments" "$inprog" "$open_prs" "$all_nums" "$unsettled")
-  [ -z "$ap_idle" ] || ap_round=$(printf '%s\n' "$ap_round" | tr ' ' '\n' | grep -vxF "$(printf '%s\n' $ap_idle)" | tr '\n' ' ' | sed 's/ *$//')
-  approved=$(join_dispatch "$approved" "$ap_round" "$(running_units "$comments" "$inprog" "$open_prs" "$all_nums")" "$(proposed_units "$comments")")
-  # A dispatch held for a unit with an open pull request says which pull request (#3740).
-  ap_prs=$(round_pull_names "$ap_round" "$pull_lines")
-  [ -z "$ap_prs" ] || approved=$(printf '%s\n' "$approved" | sed "s/^\(held: [0-9]* dispatch goal(s) \(wait for\|name no known area\).*\)$/\1 (open pull request $ap_prs)/")
+  approved=$(join_dispatch "$approved" "$(running_round "$comments" "$inprog" "$open_prs" "$all_nums" "$unsettled")" "$(running_units "$comments" "$inprog" "$open_prs" "$all_nums")" "$(proposed_units "$comments")")
 fi
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
