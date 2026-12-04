@@ -88,6 +88,7 @@ scripts/ci/queue/settle.sh
 scripts/ci/queue/tc-cache.sh
 scripts/ci/queue/rush.sh
 scripts/ci/queue/rush-levels.sh
+scripts/ci/queue/turn.sh
 scripts/ci/queue/runs.sh
 scripts/ci/queue/quiet-main.sh
 scripts/ci/queue/choose.sh

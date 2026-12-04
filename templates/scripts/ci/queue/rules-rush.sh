@@ -46,10 +46,11 @@ rush_paused_ref() { printf 'queue/paused-%s-%s-%s-for-%s\n' "$1" "$2" "$3" "$4";
 # rush_paused_rows REFS: the pause records read back from GitHub's refs, one "pr<TAB>run<TAB>epoch<TAB>head<TAB>for"
 # a line (the rush.paused shape). REFS is a ref a line, with the commit it points at after a tab when known: the
 # paused head; "-" when not known, never an empty column, which a tab-separated read would close up. Anything
-# else is left out.
+# else is left out. A pause kept for a batch's run (queue/turn.sh) ends "-for-BATCH-batch", and its row has a sixth
+# column, "batch".
 rush_paused_rows() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '{ r = $1; sub(/^refs\//, "", r) } r ~ /^queue\/paused-[0-9]+-[0-9]+-[0-9]+-for-[0-9]+$/ {
-    sub(/^queue\/paused-/, "", r); split(r, f, "-"); printf "%s\t%s\t%s\t%s\t%s\n", f[1], f[2], f[3], ($2 != "" ? $2 : "-"), f[5] }'
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '{ r = $1; sub(/^refs\//, "", r) } r ~ /^queue\/paused-[0-9]+-[0-9]+-[0-9]+-for-[0-9]+(-batch)?$/ {
+    sub(/^queue\/paused-/, "", r); split(r, f, "-"); printf "%s\t%s\t%s\t%s\t%s%s\n", f[1], f[2], f[3], ($2 != "" ? $2 : "-"), f[5], (f[6] == "batch" ? "\tbatch" : "") }'
 }
 
 # rush_since_rows REFS: when each rushed change was first asked for, read back from the refs
@@ -96,8 +97,9 @@ rush_resume_step() {
 # rush_paused_say PR RUN FOR WHAT: the log's line for one pause.
 rush_paused_say() { printf "rush: paused #%s's checks (run %s) for the rushed change #%s, %s; they start again by themselves once it has landed.\n" "$1" "$2" "$3" "${4:-which goes first}"; }
 
-# rush_resumed_say PR FOR: the log's line for one restart.
+# rush_resumed_say PR FOR [KIND RUN]: the log's line for one restart; KIND "batch" when it waited for batch FOR.
 rush_resumed_say() {
-  if [ -n "${2:-}" ]; then printf "rush: started #%s's paused checks again; #%s, the rushed change they were paused for, has landed or let go.\n" "$1" "$2"
+  if [ "${3:-}" = batch ]; then printf 'started again after batch #%s: #%s (run %s), now the batch has landed or been closed.\n' "$2" "$1" "${4:-}"
+  elif [ -n "${2:-}" ]; then printf "rush: started #%s's paused checks again; #%s, the rushed change they were paused for, has landed or let go.\n" "$1" "$2"
   else printf "rush: started #%s's paused checks again, now the rush has landed.\n" "$1"; fi
 }
