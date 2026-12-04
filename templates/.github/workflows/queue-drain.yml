@@ -208,6 +208,7 @@ jobs:
           QUEUE_DRAIN_MINUTES: ${{ vars.QUEUE_DRAIN_MINUTES || '25' }}
           QUEUE_WAIT_MINUTES: ${{ vars.QUEUE_WAIT_MINUTES || '30' }}
           QUEUE_HOLD_MINUTES: ${{ vars.QUEUE_HOLD_MINUTES || '0' }}
+          QUEUE_BATCH_FIRST: ${{ vars.QUEUE_BATCH_FIRST }}
           DEPLOY_INTERVAL_MINUTES: ${{ vars.DEPLOY_INTERVAL_MINUTES }}
         run: |
           git config user.name "merge-queue"

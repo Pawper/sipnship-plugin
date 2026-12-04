@@ -46,10 +46,11 @@ turn_release_rows() {
 turn_said() { printf 'kept waiting for batch #%s: #%s (run %s); it starts again by itself once the batch lands or is closed.\n' "$1" "$2" "$3"; }
 
 # turn_paused_say N: the Queue tab's words for paused change N (publish-state.sh): one kept waiting only for a
-# batch's run names the batch; any other pause keeps the rush's words.
+# batch's run says so, with the time limit and no number (the row has no secondary field for it); any other pause
+# keeps the rush's words.
 turn_paused_say() {
   tps_b=$(awk -F'\t' -v n="$1" '$1 == n { if ($6 == "batch") b = $5; else r = 1 } END { if (!r) print b }' "$flaky_dir/rush.paused" 2>/dev/null || true)
-  if [ -n "$tps_b" ]; then printf 'Paused, waiting its turn while batch #%s runs its check; it starts again by itself once the batch lands or is closed' "$tps_b"; else printf '%s' "${RUSH_PAUSED_SAY:-Paused for a rush change}"; fi
+  if [ -n "$tps_b" ]; then printf 'Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, or after %s minutes.' "${QUEUE_TURN_BATCH_MINUTES:-30}"; else printf '%s' "${RUSH_PAUSED_SAY:-Paused for a rush change}"; fi
   return 0
 }
 
@@ -188,6 +189,8 @@ turn_settle() {
 # waiting changes to that batch (turn_now takes them at its start), rather than start them seconds before the new
 # batch stops them again; any other close starts them again.
 turn_closed() {
+  # The queue's own batch closed: its record says so, so its wait's later ticks hold nobody (turn_now).
+  [ -z "${1:-}" ] || [ "$1" != "$(rush_batch_pr)" ] || printf 'turn\tclosed\n' >> "$flaky_dir/batch.state" 2>/dev/null || true
   case "${2:-}" in
     Superseded*) if turn_on; then printf '%s\n' "$1" >> "$flaky_dir/turn.handover"; return 0; fi ;;
   esac
@@ -203,6 +206,8 @@ turn_now() {
   turn_on || return 0
   tn_pr=$(rush_batch_pr)
   [ -n "$tn_pr" ] || return 0
+  # A batch that has landed or been closed holds nobody, though its record stays while the queue lands its dropped ones.
+  case "$({ cat "$flaky_dir/batch.state" 2>/dev/null || true; } | awk -F'\t' '$1 == "stage" { s = $2 } $1 == "turn" && $2 == "closed" { c = 1 } END { print (c ? "closed" : s) }')" in landed|closed) return 0 ;; esac
   tn_now=$(date +%s)
   if [ "${1:-}" = tick ]; then
     tn_last=$(cat "$flaky_dir/turn.tick" 2>/dev/null || echo 0)

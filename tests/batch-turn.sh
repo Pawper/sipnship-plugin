@@ -70,7 +70,7 @@ eq "never the held change, the one already on a machine, nor the batch's member"
 eq "each stop is remembered on GitHub for the batch, pointing at the change's head" "1 8" "$(grep -c 'git/refs -f ref=refs/queue/paused-51-751-[0-9]*-for-900-batch -f sha=sha51' "$tw_dir/write.calls") $(grep -c 'for-900-batch' "$tw_dir/write.calls")"
 eq "and said in the queue's log, one line a stop" "8 kept waiting for batch #900: #51 (run 751); it starts again by itself once the batch lands or is closed." "$(grep -c '^kept waiting for batch #900' "$tw_dir/said") $(grep '#51 ' "$tw_dir/said")"
 eq "the rows are the rush's own, kind batch, and the drain's retry leaves them out" "8 batch 61" "$(tw_rows) $(awk -F'\t' 'NR == 1 { print $6 }' "$tw_dir/q/rush.paused") $( (tw_src; tw_stub; rush_unpaused "$(printf '51\tfalse\tMERGEABLE\tred\tmain\n61\tfalse\tMERGEABLE\tred\tmain')" | cut -f1) )"
-eq "the Queue tab names the batch it waits for" "Paused, waiting its turn while batch #900 runs its check; it starts again by itself once the batch lands or is closed" "$(tw_src; tw_stub; turn_paused_say 51)"
+eq "the Queue tab says it waits for a batch, with the time limit as set and no number in the sentence" "Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, or after 45 minutes.|0" "$(tw_src; tw_stub; QUEUE_TURN_BATCH_MINUTES=45; x=$(turn_paused_say 51); printf '%s|%s' "$x" "$(printf '%s' "$x" | grep -c '#')")"
 eq "a pause for a rush keeps the rush's words" "Paused for a rush change" "$(tw_src; tw_stub; printf '61\t761\t1\tsha61\t48\n' >> "$flaky_dir/rush.paused"; turn_paused_say 61)"
 # The next tick: the same runs at the same attempt are not stopped again; one started again by a person is.
 : > "$tw_dir/write.calls"; tw_line 751 51 2 > "$tw_dir/queued.tsv"; tw_line 752 52 >> "$tw_dir/queued.tsv"
@@ -131,7 +131,26 @@ eq "the queue's own batch in its run: the rest wait, its member does not" "0 1 0
 tw_mq=$root/templates/scripts/ci/merge-queue.sh
 eq "the settling keeps the line before it ends for a batch in its run" "1" "$(grep -c '^    turn_settle "\$in_run" "\$members"; batch_in_run_ends "\$members" "\$round" && break' "$tw_mq")"
 eq "a batch still running is named as in its run" "1" "$(grep -c 'members="\$members \$bm \$bp"; in_run="\$in_run \$bp"' "$tw_mq")"
-eq "the queue's own batch: kept at its run's start and each tick, released when landed or closed" "1 1 1 1 1" "$(grep -c 'testing) ! command -v turn_now' "$tw_q/gather.sh") $(grep -c 'landed) ! command -v turn_release_for' "$tw_q/gather.sh") $(grep -c 'turn_closed "\$1" "\$2"' "$tw_q/old-batch.sh") $(grep -c 'turn_release_for "\$1" >&2' "$tw_q/old-batch.sh") $(grep -cF 'requests_tick batch; fi; [ ! -s "$flaky_dir/batch.members" ] || ! command -v turn_now >/dev/null 2>&1 || turn_now tick' "$tw_q/runs.sh")"
+eq "the queue's own batch: kept at its run's start and each tick, released when landed or closed" "1 1 1 1 1" "$(grep -c 'testing) ! command -v turn_now' "$tw_q/gather.sh") $(grep -c 'landed) ! command -v turn_release_for' "$tw_q/gather.sh") $(grep -c 'turn_closed "\$1" "\$2"' "$tw_q/old-batch.sh") $(grep -c 'turn_release_for "\$1" >&2' "$tw_q/old-batch.sh") $(grep -cF 'requests_tick batch; fi; [ "$2" != "${branch:-}" ] || [ ! -s "$flaky_dir/batch.members" ] || ! command -v turn_now >/dev/null 2>&1 || turn_now tick' "$tw_q/runs.sh")"
+# The wait loop's tick holds the rest only for the batch's own run: its line, run as wait_for_run runs it, for the
+# batch's branch and then for a dropped change landed serially by the same batch child.
+tw_tick() { tw_tl=$(grep -F 'turn_now tick' "$tw_q/runs.sh" | sed 's/^ *if \[ -s "$flaky_dir\/batch.members" \]; then requests_tick batch; fi; //; s/ #.*$//'); eval "tw_w() { $tw_tl; }"; tw_w "$@"; }
+tw_reset; tw_line 751 51 > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\n' > "$tw_dir/q/batch.state"; echo 40 > "$tw_dir/q/batch.members"
+eq "the wait's tick on the batch's own run holds the rest" "0 1" "$(TW_DRAIN=41 tw_run 'branch=batch-900; tw_tick 900 batch-900') $(tw_has 'runs/751/cancel' write.calls)"
+tw_reset; tw_line 751 51 > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\n' > "$tw_dir/q/batch.state"; echo 40 > "$tw_dir/q/batch.members"
+eq "the same child waiting on a dropped change's own run holds nobody" "0 0 0" "$(TW_DRAIN=42 tw_run 'branch=batch-900; tw_tick 52 branch-52') $(tw_count write.calls) $(tw_has 'runs?status=queued' gh.calls)"
+# A batch that has landed or been closed holds nobody, though its record stays.
+for tw_st in 'stage	landed' 'turn	closed'; do
+  tw_reset; tw_line 751 51 > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\n%s\n' "$tw_st" > "$tw_dir/q/batch.state"
+  eq "the queue's own batch's record says ${tw_st#*	}: turn_now ends 0 and stops nothing" "0 0 0" "$(TW_DRAIN=43 tw_run 'turn_now; turn_now tick') $(tw_count write.calls) $(tw_has 'runs?status=queued' gh.calls)"
+done
+tw_reset; tw_line 751 51 > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\n' > "$tw_dir/q/batch.state"
+eq "closing the queue's own batch marks its record, so its later ticks hold nobody" "0 0" "$(TW_DRAIN=44 tw_run 'turn_closed 900 "Closed by the queue: its required check failed."; turn_now') $(tw_has 'runs/751/cancel' write.calls)"
+eq "closing an older batch leaves the current one's record alone" "0 1" "$(rm -f "$tw_dir/write.calls"; TW_DRAIN=45 tw_run 'printf "stage\ttesting\npr\t901\n" > "$flaky_dir/batch.state"; turn_closed 899 "Closed by the queue: its required check failed."; turn_now') $(tw_has 'runs/751/cancel' write.calls)"
+# The off switch reaches the drain: the drain step passes the repository variable, in both copies.
+tw_wf=$root/templates/.github/workflows/queue-drain.yml; tw_wf_here=$root/../.github/workflows/queue-drain.yml
+eq "the drain's step passes QUEUE_BATCH_FIRST from the repository variable, in the shipped copy and this project's own" "1 1" "$(grep -c '^          QUEUE_BATCH_FIRST: \${{ vars.QUEUE_BATCH_FIRST }}$' "$tw_wf") $(if [ -f "$tw_wf_here" ]; then grep -c '^          QUEUE_BATCH_FIRST: \${{ vars.QUEUE_BATCH_FIRST }}$' "$tw_wf_here"; else echo 1; fi)"
+eq "and in the step that runs the drain" "1" "$(awk '/- name: Drain the queue/ { f = 1 } f && /QUEUE_BATCH_FIRST:/ { print "1"; exit } f && /^      - name:/ && !/Drain the queue/ { exit }' "$tw_wf")"
 eq "the settling reads the open batches through the step that marks a failed read" "1 1" "$(grep -c 'in_run=""; turn_open_batches' "$tw_mq") $(grep -c '^    for bp in \$turn_batches; do' "$tw_mq")"
 
 # Review fixes. 1. A batch whose check never comes or never ends holds nobody for ever.
