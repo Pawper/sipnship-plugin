@@ -18,7 +18,7 @@ T=$PO_ROOT/templates/scripts/ci
 . "$T/lib.sh"; . "$T/gate-lib.sh"; . "$T/required-parts-lib.sh"
 . "$T/queue/rules-drain.sh"; . "$T/queue/rules-batch.sh"; . "$T/queue/rules-serial.sh"; . "$T/queue/rules-said.sh"
 . "$T/queue/rules-requests.sh"; . "$T/queue/requests.sh"; . "$T/queue/halve.sh"; . "$T/queue/old-batch.sh"
-. "$T/queue/state.sh"; . "$T/queue/serial.sh"; . "$T/queue/rescue.sh"; . "$T/queue/gather.sh"; . "$T/queue/passed.sh"
+. "$T/queue/rules-checkout.sh"; . "$T/queue/rules-generated.sh"; . "$T/queue/state.sh"; . "$T/queue/serial.sh"; . "$T/queue/rescue.sh"; . "$T/queue/gather.sh"; . "$T/queue/passed.sh"
 flaky_dir=$PO_DIR/q; mkdir -p "$flaky_dir"; log_file=$flaky_dir/log; gh_err=$flaky_dir/gh.err; base=main; tab=$(printf '\t')
 rules=$(cat "$PO_DIR/rules")
 

@@ -243,7 +243,7 @@ unstick_one() {
     us_head=$(fetch_pr_head "$us_pr") || continue
     us_behind=$(gitb rev-list --count "$us_head..origin/$base" 2>/dev/null || echo 0)
     us_merges=yes; us_files=""
-    us_mt=$(gitb merge-tree --write-tree --name-only "origin/$base" "$us_head" 2>/dev/null) && us_rc=0 || us_rc=$?
+    us_mt=$(merge_tree_plain --write-tree --name-only "origin/$base" "$us_head" 2>/dev/null) && us_rc=0 || us_rc=$?
     case $us_rc in
       0) ;;
       1) us_merges=no; us_files=$(printf '%s\n' "$us_mt" | sed -n '2,$p' | sed '/^$/,$d') ;;
@@ -262,9 +262,9 @@ unstick_one() {
     us_act=$(unstick_action "$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$us_mw" "$us_roll" "$us_head" "$us_behind" "$us_merges" "$us_cause" "$us_run")" "$us_marks" "$us_busy")
     case "$us_act" in
       clash)
-        # A comment costs no runner, so every real clash is named in the same pass, not one per drain.
-        say "Unsticking: #$us_pr conflicts with $base for real; asking its agent to merge $base in."
-        notify_conflict "$us_pr" "$us_files" main
+        # A comment costs no runner, so every real clash is named in the same pass, not one per drain; a clash only in the
+        # generated lists is healed instead (unstick_clash), and that starts CI like an update.
+        unstick_clash "$us_pr" "$us_head" "$us_files" "$us_busy" "$us_started" && us_started=yes
         continue ;;
       update)
         [ "$us_started" = no ] || { say "Unsticking: #$us_pr is also behind $base and merges cleanly; its turn is next drain, once this one's CI is running."; continue; }

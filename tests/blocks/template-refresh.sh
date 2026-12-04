@@ -172,7 +172,21 @@ kh_out=$(cd "$kr" && known_heal kh-cur kh-main kh-cur)
 eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-cur | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-cur:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
 eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
 eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
+# A change that still carries its own copy of the known list, which conflicts with main's, lands alone without a
+# conflict: main's copy is taken in the merge the queue pushes (#3837). A conflict in any other file is left alone.
+git -C "$kr" checkout -q -b kc-main kh-main; printf 'b/y.sh 1111\n' >> "$kr/plugin/templates/KNOWN.txt"; git -C "$kr" commit -q -am "main lists y"
+git -C "$kr" checkout -q -b kc-mine kh-main; printf 'b/z.sh 2222\n' >> "$kr/plugin/templates/KNOWN.txt"; git -C "$kr" commit -q -am "mine lists z"
+git -C "$kr" push -q origin kc-main kc-mine
+kc_out=$(cd "$kr" && known_heal kc-mine kc-main kc-mine)
+eq "a conflict only in the list is said, and main's copy taken" "1" "$(printf '%s\n' "$kc_out" | grep -c "the generated list conflicted with main's, so the queue took main's copy on the branch, and CI runs again")"
+eq "the pushed merge has two parents" "2" "$(git -C "$kh_o" rev-list --parents -n 1 kc-mine | wc -w | awk '{ print $1 - 1 }')"
+eq "and holds main's list, not its own" "$(git -C "$kr" rev-parse kc-main:plugin/templates/KNOWN.txt)" "$(git -C "$kh_o" rev-parse kc-mine:plugin/templates/KNOWN.txt)"
+git -C "$kr" checkout -q -b kc-own kh-main; printf 'mine\n' > "$kr/README.md"; printf 'b/w.sh 3333\n' >> "$kr/plugin/templates/KNOWN.txt"; git -C "$kr" commit -q -am "own file and list"
+git -C "$kr" checkout -q -b kc-clash kc-main; printf 'theirs\n' > "$kr/README.md"; git -C "$kr" commit -q -am "clash"
+git -C "$kr" push -q origin kc-own
+eq "a conflict in another file is the change's own and left alone" "" "$(cd "$kr" && known_heal kc-own kc-clash kc-own)"
 . "$root/tests/generated-landing.sh"
+. "$root/tests/serial-list-landing.sh"
 . "$root/tests/manifest-first-landing.sh"
 # The manifest is made from that list, so the list's tree gets it made again with it (#3608).
 mt_r=$(mktemp -d); git init -q "$mt_r"; mkdir -p "$mt_r/plugin/templates" "$mt_r/scripts/ci" "$mt_r/packages/service/src"

@@ -45,9 +45,19 @@ serial_one() {
   pr_full=$(full_run_decide "$hb" "$(pr_field "$pr" 8)" "$pr_classes" "$rules")
   # A conflict with main is said as one, with its files, instead of
   # "updated" round after round while nothing can merge.
-  if [ "$(mergeable_word "$(pr_field "$pr" 5)")" = CONFLICTING ] || ! gitb merge-tree --write-tree origin/"$base" "$head" >/dev/null 2>&1; then
-    files=$(gitb merge-tree --write-tree --name-only origin/"$base" "$head" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d')
-    if [ "$(mergeable_word "$(pr_field "$pr" 5)")" = CONFLICTING ] || [ -n "$files" ]; then
+  lists_only=""
+  if [ "$(mergeable_word "$(pr_field "$pr" 5)")" = CONFLICTING ] || ! merge_tree_plain --write-tree origin/"$base" "$head" >/dev/null 2>&1; then
+    files=$(merge_tree_plain --write-tree --name-only origin/"$base" "$head" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d')
+    if [ "$(generated_lists_only "$files")" = yes ]; then
+      # Only the generated lists conflict (#3837): that is no conflict for the change. The queue merges main into the
+      # branch, takes main's copy of the lists, makes them again and pushes that (known_heal); the checks of the new
+      # head then decide, here by hand or in the next round of a drain. The head as it stands is neither landed nor
+      # updated nor waited on (GitHub starts no checks for a head that does not merge, so its checks are not read first).
+      lists_only=yes
+      queue_step="landing #$pr: taking main's generated lists"
+      serial_heal "$pr" "$head" "$hb" || true
+      return 0
+    elif [ "$(mergeable_word "$(pr_field "$pr" 5)")" = CONFLICTING ] || [ -n "$files" ]; then
       batch_line "$pr" "not merged" "$(conflict_line "$files")"
       notify_conflict "$pr" "$files" main
       return 0
@@ -210,8 +220,7 @@ serial_one() {
   # The generated template lists are made for what main would hold, on the
   # branch, first (#3608): a change no longer commits them.
   queue_step="landing #$pr: making the generated template lists"
-  kh_line=$(known_heal "$head" "origin/$base" "$hb")
-  if [ -n "$kh_line" ]; then batch_line "$pr" "waiting" "$kh_line"; return 0; fi
+  if serial_heal "$pr" "$head" "$hb"; then return 0; fi
   queue_step="landing #$pr: recording its checks"
   record_flaky "$pr" "" passed
   queue_step="landing #$pr: waiting for a quiet main"

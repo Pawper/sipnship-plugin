@@ -234,10 +234,13 @@ manifest_in_tree() {
   if ! command -v node >/dev/null 2>&1 || ! gitb cat-file -e "$1:$mt_gen" 2>/dev/null || ! gitb cat-file -e "$1:$mt_out" 2>/dev/null; then printf '%s\n' "$1"; return 0; fi
   mt_dir=$(mktemp -d) || { printf '%s\n' "$1"; return 0; }
   mt_new=""
-  if gitb archive "$1" plugin/templates "$mt_gen" "$mt_out" | tar -x -C "$mt_dir" 2>/dev/null && (cd "$mt_dir" && node "$mt_gen") >/dev/null 2>&1 \
-     && mt_blob=$(git hash-object -w "$mt_dir/$mt_out" 2>/dev/null) && [ "$mt_blob" != "$(gitb rev-parse "$1:$mt_out")" ] \
-     && GIT_INDEX_FILE=$2/m git read-tree "$1" && GIT_INDEX_FILE=$2/m git update-index --cacheinfo "100644,$mt_blob,$mt_out"; then
-    mt_new=$(GIT_INDEX_FILE=$2/m git write-tree 2>/dev/null)
+  if gitb archive "$1" plugin/templates "$mt_gen" "$mt_out" | tar -x -C "$mt_dir" 2>/dev/null && (cd "$mt_dir" && node "$mt_gen") >/dev/null 2>&1; then
+    if mt_blob=$(git hash-object -w "$mt_dir/$mt_out" 2>/dev/null) && [ "$mt_blob" != "$(gitb rev-parse "$1:$mt_out")" ] \
+       && GIT_INDEX_FILE=$2/m git read-tree "$1" && GIT_INDEX_FILE=$2/m git update-index --cacheinfo "100644,$mt_blob,$mt_out"; then
+      mt_new=$(GIT_INDEX_FILE=$2/m git write-tree 2>/dev/null)
+    fi
+  else
+    : > "$2/failed" 2>/dev/null || true # the generator was there and did not make it: the file "failed" in INDEXDIR says so
   fi
   rm -rf "$mt_dir"
   printf '%s\n' "${mt_new:-$1}"
