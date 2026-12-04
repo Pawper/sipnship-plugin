@@ -116,7 +116,7 @@ wk_yml="$root/../.github/workflows/drive-wake.yml"
 if [ -f "$wk_yml" ]; then
   eq "the wake runs on the drive's own runner, never a hosted one" "1 0" "$(grep -c 'runs-on: \[drive\]' "$wk_yml") $(grep -cE 'runs-on:.*(ubuntu|macos|windows-latest)' "$wk_yml")"
   eq "the wake is started by the four events" "4" "$(grep -cE '^  (workflow_dispatch|repository_dispatch|workflow_run|issue_comment):' "$wk_yml")"
-  eq "the model step runs only when something is approved, in a job of its own that a look never waits for (#2443)" "1 1 2" "$(grep -c "if: \${{ needs.look.outputs.start == 'yes' }}" "$wk_yml") $(grep -c "^  group: .*&& 'drive-look' ||" "$wk_yml") $(grep -cE '^  (look|drive):' "$wk_yml")"
+  eq "the model step runs only when something is approved, in a job of its own that a look never waits for (#2443)" "1 1 2" "$(grep -c "if: \${{ needs.look.outputs.start == 'yes' }}" "$wk_yml") $(sed -n '/^concurrency:/,/^jobs:/p' "$wk_yml" | grep -c "&& 'drive-look' ||") $(grep -cE '^  (look|drive):' "$wk_yml")"
   eq "the look never takes the drive's runner, and the work has no place in line with the look (#2443)" "1 0" "$(grep -c 'runs-on: \[self-hosted, windows\]' "$wk_yml") $(grep -c 'group: drive-wake' "$wk_yml")"
 fi
 

@@ -30,7 +30,10 @@ tl_yml="$root/../.github/workflows/drive-wake.yml"
 if [ -f "$tl_yml" ]; then
   eq "a comment the look would skip has a place in line of its own, so a burst of them never cancels a wake that will work (#3646)" "1 1" "$(grep -c "format('drive-look-skipped-{0}', github.run_id)" "$tl_yml") $(sed -n '/^concurrency:/,/^jobs:/p' "$tl_yml" | grep -c 'cancel-in-progress: false')"
   eq "the place-in-line test names the same comments the look's own condition does" "$(grep -o "startsWith(github.event.comment.body, '[^']*')" "$tl_yml" | sort -u | wc -l | tr -d ' ')" "$(grep -o "startsWith(github.event.comment.body, '[^']*')" "$tl_yml" | sort | uniq -c | awk '$1 == 2' | wc -l | tr -d ' ')"
-  eq "the look and the work are two jobs; only the look has a place in line" "1 2" "$(grep -c "^  group: .*&& 'drive-look' ||" "$tl_yml") $(grep -cE '^  (look|drive):' "$tl_yml")"
+  eq "the look and the work are two jobs; only the look has a place in line" "1 2" "$(sed -n '/^concurrency:/,/^jobs:/p' "$tl_yml" | grep -c "&& 'drive-look' ||") $(grep -cE '^  (look|drive):' "$tl_yml")"
+  # The value stands in a block of text. On one plain line its "Queue request: ..." (a colon, then a space) made
+  # the whole file unreadable to GitHub, which then ran nothing from it: no wake at all, and a failed run on every push.
+  eq "the place in line is written as a block of text, never a plain line holding a colon and a space" "1 0" "$(grep -c '^  group: >-$' "$tl_yml") $(grep -cE '^  group: [^>|].*: ' "$tl_yml")"
   eq "the work starts only when the look says so, with no group of its own" "1 0" "$(grep -c "needs.look.outputs.start == 'yes'" "$tl_yml") $(sed -n '/^  drive:/,$p' "$tl_yml" | grep -c 'concurrency')"
 fi
 eq "the skill says a look never waits and what ends an agent that outlives it" "1" "$(grep -c 'A look never waits behind an agent' "$root/skills/project-drive/SKILL.md")"
