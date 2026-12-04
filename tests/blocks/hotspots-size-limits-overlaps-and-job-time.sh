@@ -107,6 +107,9 @@ here_before=$here; here="$root/templates/scripts/ci"
 queue_open_files() { printf '14\tsrc/watering.ts\n15\tsrc/watering.ts\n12\tsrc/watering.ts\n12\tsrc/beds.css\n'; }
 eq "the queue names the pull requests a picked one overlaps" "  #12 Overlaps #14 and #15 in watering.ts" "$(queue_overlap_lines 12)"
 eq "a picked pull request alone on its files says nothing" "" "$(queue_overlap_lines 99)"
+eq "a file four open pull requests edit is named, three is not" "  4 open pull requests edit garden-beds.ts" "$(queue_busy_lines "$(printf '1\tsrc/garden-beds.ts\n2\tsrc/garden-beds.ts\n3\tsrc/garden-beds.ts\n4\tsrc/garden-beds.ts\n1\tsrc/watering.ts\n2\tsrc/watering.ts\n3\tsrc/watering.ts\n')")"
+eq "the most edited file comes first" "  5 open pull requests edit a.ts
+  4 open pull requests edit b.ts" "$(queue_busy_lines "$(for n in 1 2 3 4; do printf '%s\tsrc/b.ts\n' $n; done; for n in 1 2 3 4 5; do printf '%s\tsrc/a.ts\n' $n; done)")"
 say() { printf '%s\n' "$1"; }
 eq "the drain's round line keeps its words and adds the overlaps" "round 3: 1 green pull request(s): 12
   #12 Overlaps #14 and #15 in watering.ts" "$(say_round_pick 3 1 12 | grep -v 'reading the other open')"
