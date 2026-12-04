@@ -1,0 +1,103 @@
+section 'a drive look reads each GitHub answer once (#2863)'
+. "$root/scripts/drive/look-cache-lib.sh"
+eq "a REST read may be kept for the look" "yes" "$(look_read api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --jq '.[].number')"
+eq "a list read with fields and GET named is a read too" "yes" "$(look_read api -X GET 'repos/{owner}/{repo}/issues' -f state=closed -f per_page=100 --jq '.[].number')"
+eq "a comment posted is never kept" "no" "$(look_read api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Hello)"
+eq "fields with no method are a POST, so never kept" "no" "$(look_read api 'repos/{owner}/{repo}/issues/20/labels' -f 'labels[]=state:ready')"
+eq "nor GraphQL, nor the budget's own free reading" "no no" "$(look_read api graphql -f query=x) $(look_read api rate_limit)"
+eq "an endpoint is found past the options and their values" "repos/{owner}/{repo}/issues/900/comments?page=2" "$(look_path api --jq '.[] | .body' 'repos/{owner}/{repo}/issues/900/comments?page=2' --paginate)"
+eq "an issue's comments, a pull request and its issue share one part" "issue-900 issue-42 issue-42" "$(look_bucket 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2') $(look_bucket 'repos/{owner}/{repo}/pulls/42') $(look_bucket 'repos/{owner}/{repo}/issues/42')"
+eq "lists, commits and the rest each have their own" "lists lists lists commits actions other" "$(look_bucket 'repos/{owner}/{repo}/pulls?state=open&per_page=100') $(look_bucket 'repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1') $(look_bucket 'repos/{owner}/{repo}/issues/comments?since=2026-11-28T08:00:00Z') $(look_bucket 'repos/{owner}/{repo}/commits/sha42/check-runs?per_page=100') $(look_bucket 'repos/{owner}/{repo}/actions/runs/5001/jobs') $(look_bucket user)"
+eq "a write to an issue empties it and the lists; any other write empties everything" "issue-900 lists|all|all" "$(look_drops 'repos/{owner}/{repo}/issues/900/comments' | tr '\n' ' ' | sed 's/ $//')|$(look_drops 'repos/{owner}/{repo}/issues/comments/123')|$(look_drops 'repos/{owner}/{repo}/merges')"
+eq "a request's own key is the same whatever --jq reads from it" "same" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')" = "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.title')" ] && echo same || echo different)"
+eq "a different path, or different fields, keys differently" "different different" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41')" = "$(look_key api 'repos/{owner}/{repo}/pulls/42')" ] && echo same || echo different) $([ "$(look_key api 'repos/{owner}/{repo}/issues' -f state=open)" = "$(look_key api 'repos/{owner}/{repo}/issues' -f state=closed)" ] && echo same || echo different)"
+eq "cond_get's own --include and -H never make the look's own count see a different request (#3203)" "same" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')" = "$(look_key api 'repos/{owner}/{repo}/pulls/41' --include -H 'If-None-Match: x')" ] && echo same || echo different)"
+# The look's own gh, in front of the suite's stand-in: a repeat is answered from the look's folder, a write empties what it changed.
+lc_dir=$(mktemp -d); mkdir -p "$lc_dir/cache"; : > "$lc_dir/log"
+lc_gh() { LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[].body' >/dev/null
+lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[] | .id' >/dev/null
+lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
+eq "the same request read twice is one call, whatever --jq reads from it" "call cached call" "$(cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "...and its answer is the same both times" "branch41 branch41" "$(lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref') $(lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')"
+: > "$lc_dir/log"
+lc_gh api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Proposed >/dev/null
+lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[].body' >/dev/null
+lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
+eq "after a comment is posted the issue is read afresh, and another issue's answer is kept" "POST call|GET call|GET cached" "$(cut -f2,5 "$lc_dir/log" | tr '\t' ' ' | tr '\n' '|' | sed 's/|$//')"
+eq "the budget's reading is never kept, and goes straight through" "call call" "$(: > "$lc_dir/log"; lc_gh api rate_limit >/dev/null; lc_gh api rate_limit >/dev/null; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "outside a look its gh is the real one, untouched" "call call" "$(: > "$lc_dir/log"; for i in 1 2; do LOOK_LOG="$lc_dir/log" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/gone" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/41' >/dev/null; done; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "turned off, or already inside a look, no cache is started" "| |" "$(LOOK_CACHE=off; look_cache_begin "$root/scripts/drive"; printf '%s|' "${SIPNSHIP_LOOK_CACHE:-}"; SIPNSHIP_LOOK_CACHE="$lc_dir/cache"; HOME="$lc_dir"; LOOK_CACHE=on; look_cache_begin "$root/scripts/drive"; [ "$SIPNSHIP_LOOK_CACHE" = "$lc_dir/cache" ] && printf ' |')"
+eq "begun where the wrapper is already first on the path, a look keeps the real gh it was given and never names the wrapper (#3685)" "$fx/look-count/gh" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$root/scripts/drive/look-gh:$PATH"; SIPNSHIP_REAL_GH="$fx/look-count/gh"; SIPNSHIP_HOME="$lc_dir/home-3685"; . "$root/scripts/drive/look-cache-lib.sh"; look_cache_begin "$root/scripts/drive"; printf '%s' "$SIPNSHIP_REAL_GH") )"
+eq "with no real gh named there, no cache is begun rather than the wrapper named as itself" "none" "$( (unset SIPNSHIP_LOOK_CACHE SIPNSHIP_REAL_GH; PATH="$root/scripts/drive/look-gh:/usr/bin:/bin"; SIPNSHIP_HOME="$lc_dir/home-3685b"; . "$root/scripts/drive/look-cache-lib.sh"; look_cache_begin "$root/scripts/drive"; printf '%s' "${SIPNSHIP_LOOK_CACHE:-none}") )"
+eq "the wrapper named as its own real gh says so and ends, never runs itself again" "127 1" "$(SIPNSHIP_REAL_GH="$root/scripts/drive/look-gh/gh" sh "$root/scripts/drive/look-gh/gh" api repos/x/y/tags 2>"$lc_dir/self.err"; printf '%s ' "$?"; grep -c 'its own wrapper' "$lc_dir/self.err")"
+eq "a look's folder is the plugin's own, never the project's, and goes when the look ends" "yes yes" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$fx/look-count:$PATH"; SIPNSHIP_HOME="$lc_dir/home"; look_cache_begin "$root/scripts/drive"; case "$SIPNSHIP_LOOK_CACHE" in "$lc_dir/home/look-cache/"*) [ -d "$SIPNSHIP_LOOK_CACHE" ] && printf 'yes ' ;; esac; look_cache_end; [ -d "$SIPNSHIP_LOOK_CACHE" ] || echo yes) )"
+eq "the wake check starts the cache, empties it after the plan, and service posts empty it too" "1 1 1 1" "$(grep -c '^\. "\$here/look-cache-lib.sh"; look_cache_begin' "$root/scripts/drive/wake-check.sh") $(grep -c '^look_cache_drop all' "$root/scripts/drive/wake-check.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/note-post-lib.sh") $(grep -c 'SIPNSHIP_LOOK_CACHE' "$root/scripts/drive/log-post-lib.sh")"
+# cond_get: a read a look repeats from the look before it (#3203). cg_dir's home folder stands in for
+# ~/.sipnship across several separate "looks" (each its own cond_get call, PATH pointing straight at the
+# stand-in as a look between two others would, outside any one look's own folder), so its kept ETag and
+# answer survive from one call to the next the way look-cache's own folder, wiped at look_cache_end, never
+# does. cond_get calls through to whatever `gh` is on PATH (not a look's own gh directly), so a call made
+# from inside a real look still shares that look's own cache with a plain `gh api` call to the same
+# request; that is proven by the whole-look measurement below, unaffected by cond_get's own calls.
+cg_dir=$(mktemp -d); cg_home="$cg_dir/home"; mkdir -p "$cg_home"
+cg_log="$cg_dir/log"; cg_bin="$cg_dir/bin"; mkdir -p "$cg_bin"
+cp "$fx/look-count/gh" "$cg_bin/gh"; chmod +x "$cg_bin/gh"
+cg_env() { SIPNSHIP_HOME="$cg_home" LOOK_LOG="$cg_log" LOOK_FIXTURES="$fx/look-count" PATH="$cg_bin:$PATH" "$@"; }
+: > "$cg_log"
+cg_a=$(cg_env cond_get api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')
+cg_b=$(cg_env cond_get api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')
+eq "the same read repeated from a later look answers the same both times" "branch41 branch41" "$cg_a $cg_b"
+eq "...and GitHub is still asked each time, once changed and once not" "2" "$(grep -c "pulls/41" "$cg_log")"
+eq "a kept answer survives only under the plugin's home folder, outside any one look's own folder" "0" "$(find "$cg_home/look-cache" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
+: > "$cg_log"
+cg_c=$(cg_env cond_get api 'repos/{owner}/{repo}/pulls/41' --jq '.title')
+eq "a different --jq keeps its own answer, kept from gh's own already-filtered output, not a kept answer re-filtered with no jq on the machine" "$(printf 'Change 41\thttps://github.com/maya/rooftop-garden/pull/41')" "$cg_c"
+eq "with no gh at all, and nothing kept yet, it fails like a plain call rather than hanging or crashing" "rc=1" "$(SIPNSHIP_HOME="$cg_dir/empty" PATH=/nonexistent cond_get api x 2>/dev/null; echo "rc=$?")"
+cg_lc_dir=$(mktemp -d); mkdir -p "$cg_lc_dir/cache"; : > "$cg_lc_dir/log"
+cg_lc_env() { LOOK_LOG="$cg_lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$cg_lc_dir/cache" SIPNSHIP_HOME="$cg_home" PATH="$root/scripts/drive/look-gh:$PATH" "$@"; }
+cg_lc_env sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/42' --jq '.head.ref' >/dev/null
+cg_lc_env cond_get api 'repos/{owner}/{repo}/pulls/42' --jq '.title' >/dev/null
+eq "inside a real look, cond_get's own read still shares that look's own cache with a plain gh api call to the same request" "call cached" "$(cut -f5 "$cg_lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+# One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
+# the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
+lk_dir=$(mktemp -d)
+lk_out=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null)
+eq "a look answers repeated reads from its own folder" "yes" "$(printf '%s\n' "$lk_out" | sed -n 's/^calls: [0-9]* (answered from the look.s own reads: \([0-9]*\))$/\1/p' | awk '{ print ($1 > 0) ? "yes" : "no" }')"
+eq "...the drive issue's newest page is read twice, before the round is posted and after, not five times" "2" "$(awk -F'\t' '$3 ~ /issues\/900\/comments\?per_page=100&page=2$/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
+eq "...the drive issue and its comments are at most 7 calls of the look" "yes" "$(printf '%s\n' "$lk_out" | awk -F'\t' '$1 == "kind" && $2 == "the drive issue and its comments" { print ($3 <= 7) ? "yes" : "no" }')"
+eq "...and the look still publishes its round and starts what was asked" "1 1" "$(grep -c '^published: Published the round on #900' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"
+eq "...and leaves no kept answer behind" "0" "$(find "$lk_dir/home/.sipnship/look-cache" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
+eq "...a red change's comments are read once by the fix-owed look, not once a question" "1" "$(awk -F'\t' '$1 == "fix-owed" && $3 ~ /issues\/42\/comments/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
+eq "a set drive token is the look's sign-in, and an unset one leaves the builder's" "tok|" "$(printf '#!/bin/sh\nprintf "%%s" "${GH_TOKEN:-}"\n' > "$lc_dir/tokgh"; SIPNSHIP_DRIVE_TOKEN=tok SIPNSHIP_REAL_GH="$lc_dir/tokgh" sh "$root/scripts/drive/look-gh/gh" auth status; printf '|'; (unset SIPNSHIP_DRIVE_TOKEN GH_TOKEN; SIPNSHIP_REAL_GH="$lc_dir/tokgh" sh "$root/scripts/drive/look-gh/gh" auth status))"
+# The look's own calls, counted by kind too (#3186), so Cost shows the drive beside check polling, the queue and
+# the coordinator: a real call counted once, whatever --jq reads it with the second time; a write counted every
+# time, never cached; the budget's own free reading never counted; nothing counted outside a look.
+tab=$(printf '\t')
+budget_log="$lc_dir/budget-history.txt"
+lc_gh_budget() { LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache3" SIPNSHIP_LOOK_BUDGET_LIB="$root/hooks/scripts/budget-rest-lib.sh" SIPNSHIP_BUDGET_LOG="$budget_log" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+mkdir -p "$lc_dir/cache3"
+: > "$budget_log"
+lc_gh_budget api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
+lc_gh_budget api 'repos/{owner}/{repo}/pulls/41' --jq '.title' >/dev/null
+eq "a real read is counted once by kind, whatever --jq reads it with the second time" "1" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
+: > "$budget_log"
+lc_gh_budget api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Proposed >/dev/null
+lc_gh_budget api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Another >/dev/null
+eq "a write is counted every time, never cached" "2" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
+: > "$budget_log"
+lc_gh_budget api rate_limit >/dev/null
+lc_gh_budget api rate_limit >/dev/null
+eq "the budget's own free reading is never counted" "0" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
+: > "$budget_log"
+lc_gh_budget api graphql -f query=x >/dev/null
+eq "the board's one GraphQL read is counted too" "1" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
+: > "$budget_log"
+LOOK_LOG="$lc_dir/log" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/gone" SIPNSHIP_LOOK_BUDGET_LIB="$root/hooks/scripts/budget-rest-lib.sh" SIPNSHIP_BUDGET_LOG="$budget_log" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/41' >/dev/null
+eq "outside a look nothing is counted" "0" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
+# The whole look above (lk_dir): every real call the stand-in made, but the budget's own free reading, is counted
+# by kind in the look's own history file, which drive/spend-send.sh posts to the service next tick.
+lk_budget="$lk_dir/home/.sipnship/gh-budget-history.txt"
+lk_expected=$(awk -F'\t' '$5 == "call" && $3 != "rate_limit" { n++ } END { print n + 0 }' "$lk_dir/log")
+eq "the whole look's own real calls are all counted by kind, as many as it made" "yes" "$([ "$lk_expected" -gt 0 ] && [ "$(grep -c "${tab}drive\$" "$lk_budget")" = "$lk_expected" ] && echo yes || echo "no: expected $lk_expected, counted $(grep -c "${tab}drive\$" "$lk_budget" 2>/dev/null)")"
+

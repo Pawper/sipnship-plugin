@@ -19,6 +19,49 @@ parts_data() { tr -d '\r' < "$(parts_file)" | grep -v '^[ 	]*\(#\|$\)'; }
 # part_names: the parts CI runs side by side, in the file's order.
 part_names() { parts_data | awk '{ if (!($1 in s)) { s[$1] = 1; print $1 } }'; }
 
+# The suite is split one file a block: run.sh keeps the prelude, then one line
+#   . "$root/tests/blocks/FILE.sh"
+# a block, in order, then the summary; each file starts at its block's section
+# line (comment lines right above it come with it). tests/split-suite.mjs makes
+# the split. Everything below reads the suite as one script, the files put
+# back in their places, which is the one file the suite was before the split.
+
+# suite_text RUN_SH: the whole suite as one script, each block line replaced
+# by its file (read beside RUN_SH). A run.sh that sources no block file is
+# printed as it is. Fails, naming the file, when a listed file is missing.
+suite_text() {
+  awk -v d="$(dirname "$1")" '
+    /^\. "\$root\/tests\/blocks\/[^"\/]+\.sh"$/ {
+      f = $0; sub(/^\. "\$root\/tests\//, "", f); sub(/"$/, "", f); f = d "/" f; n = 0
+      while ((getline l < f) > 0) { print l; n++ }
+      close(f)
+      if (!n) { printf "the suite lists a block file that is missing or empty: %s\n", f > "/dev/stderr"; bad = 1 }
+      next
+    }
+    { print }
+    END { exit bad }' "$1"
+}
+
+# suite_text_at REV TOP: the whole suite as one script as it was at commit REV
+# of the repository at TOP (the plugin folder is plugin/ there).
+suite_text_at() {
+  git -C "$2" show "$1:plugin/tests/run.sh" 2>/dev/null | awk -v rev="$1" -v top="$2" '
+    /^\. "\$root\/tests\/blocks\/[^"\/]+\.sh"$/ {
+      f = $0; sub(/^\. "\$root\/tests\//, "", f); sub(/"$/, "", f)
+      c = "git -C \"" top "\" show \"" rev ":plugin/tests/" f "\""
+      while ((c | getline l) > 0) print l
+      close(c); next
+    }
+    { print }'
+}
+
+# block_file_name FILE: the name of the block a block file holds (its first
+# section line), or nothing.
+block_file_name() {
+  [ -f "$1" ] || return 0
+  suite_blocks < "$1" | head -n 1
+}
+
 # suite_blocks < run.sh: the name of every block, one per line.
 suite_blocks() {
   awk '/^section '\''/ {
@@ -70,9 +113,10 @@ block_script() {
     /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/ { print }'
 }
 
-# parts_touching FILE... < run.sh: the parts with a block that names any of
+# parts_touching FILE... < suite: the parts with a block that names any of
 # the files (a path under plugin/ is looked for without that prefix, as
-# the suite writes it), one per line, in the parts file's order.
+# the suite writes it), one per line, in the parts file's order. A block's
+# own file (tests/blocks/*.sh) selects that block's part.
 parts_touching() {
   pt_script=$(cat)
   for pt_part in $(part_names); do
@@ -80,6 +124,10 @@ parts_touching() {
       pt_rel=${pt_file#plugin/}; pt_rel=${pt_rel#./}
       # The console's own files are run whole by the one console block.
       case "$pt_rel" in console/*) [ "$pt_part" = console ] && { printf '%s\n' console; break; } ;; esac
+      case "$pt_rel" in tests/blocks/*.sh)
+        pt_name=$(block_file_name "${root:-.}/$pt_rel")
+        if [ -n "$pt_name" ] && [ "$(part_of "$pt_name")" = "$pt_part" ]; then printf '%s\n' "$pt_part"; break; fi ;;
+      esac
       if printf '%s\n' "$pt_script" | part_script "$pt_part" | grep -qF -- "$pt_rel"; then
         printf '%s\n' "$pt_part"; break
       fi

@@ -1,0 +1,42 @@
+section 'temp files stay in the run, and nothing it starts outlives it'
+eq "every block's temp folder is inside the run's own root" "yes" "$(case "$TMPDIR" in */.scratch/tests-tmp/run-*) echo yes ;; *) echo no ;; esac)"
+tt_probe=$(mktemp -d)
+eq "mktemp lands in the run's root" "$TMPDIR" "$(dirname "$tt_probe")"
+eq "no script the suite runs writes to the system Temp folder, only through TMPDIR" "" "$(cd "$root" && grep -rn '/tmp' --include='*.sh' hooks scripts templates 2>/dev/null | grep -v 'TMPDIR:-/tmp' | grep -v '^[^:]*:[0-9]*:[ 	]*#' | head -n 5)"
+mkdir -p "$TMPDIR/keep-me"
+eq "the clean-up refuses a folder that is not a run's root" "yes" "$(SUITE_TMP_ROOT="$TMPDIR/keep-me" suite_tmp_clean; [ -d "$TMPDIR/keep-me" ] && echo yes)"
+tt_runs() { ls "$(dirname "$TMPDIR")" | grep -c '^run-'; }
+tt_before=$(tt_runs)
+env -u SUITE_TMP_ROOT -u RUN_PART sh "$root/tests/run.sh" --part nothing-here >/dev/null 2>&1
+eq "a run that ends removes its own root, even when it fails" "$tt_before" "$(tt_runs)"
+tt_start=$(date +%s)
+tt_rc=$(bounded 1 sh -c 'sleep 60' >/dev/null 2>&1; echo $?)
+eq "a hung command is ended at its time bound" "124" "$tt_rc"
+eq "and it was not left waiting for the full minute" "yes" "$([ $(( $(date +%s) - tt_start )) -lt 30 ] && echo yes)"
+eq "nothing the suite started is still running after that" "" "$(spawned_alive)"
+tt_pid=$(sleep 120 >/dev/null 2>&1 & echo $!)
+spawn_note "$tt_pid" "sleep 120"
+eq "a process the suite started and left running is named" "$tt_pid" "$(spawned_alive | awk '{ print $1 }' | head -n 1)"
+tt_pid=$(sleep 120 >/dev/null 2>&1 & echo $!)
+spawn_note "$tt_pid" "sleep 120"
+eq "and it is named with the command that started it, so a failure is plain to read" "1" "$(spawned_alive | grep -c 'started as: sleep 120')"
+tt_pid=$(sleep 3 >/dev/null 2>&1 & echo $!)
+spawn_note "$tt_pid" "sleep 3"
+eq "a process on its way out is waited for a bounded moment before it is called left behind" "" "$(spawned_alive)"
+tt_pid=$(sleep 120 >/dev/null 2>&1 & echo $!)
+printf '%s\t%s\t%s\n' "$tt_pid" "Thu Jan  1 00:00:00 1970 not-this-one" "a process that ended long ago" >> "$SUITE_TMP_ROOT/.spawned"
+eq "a number that now belongs to another process is not ours to name" "" "$(spawned_alive)"
+eq "and the other process is left running, never ended" "yes" "$(kill -0 "$tt_pid" 2>/dev/null && echo yes)"
+kill -9 "$tt_pid" 2>/dev/null
+printf '%s\t%s\t%s\n' "$$" "" "this shell" >> "$SUITE_TMP_ROOT/.spawned"
+printf '%s\t%s\t%s\n' "$PPID" "" "the shell that started this one" >> "$SUITE_TMP_ROOT/.spawned"
+eq "the shell running the check and the one that started it are never named or ended" "" "$(spawned_alive)"
+eq "a Temp folder over the limit is named with its count" "1" "$(temp_entries_warning 31000 5000 | grep -c "holds 31000 entries (more than 5000)")"
+eq "a Temp folder under the limit says nothing" "" "$(temp_entries_warning 40 5000)"
+eq "an unreadable count says nothing" "" "$(temp_entries_warning '' 5000)"
+eq "kernel memory over the limit is named in gigabytes" "1" "$(kernel_pool_warning 25769803776 4294967296 | grep -c "holds 24 GB of non-paged memory (more than 4 GB)")"
+eq "kernel memory under the limit says nothing" "" "$(kernel_pool_warning 1073741824 4294967296)"
+eq "shells older than a day are counted and the oldest named" "1" "$(old_shells_warning "$(printf '11\t30\tsh.exe\n12\t2\tsh.exe\n13\t52\tbash.exe\n')" 24 | grep -c "has 2 shell processes running for more than 24 hours.*13 (bash.exe, 52 hours), 11 (sh.exe, 30 hours)")"
+eq "no shell older than a day says nothing" "" "$(old_shells_warning "$(printf '12\t2\tsh.exe\n')" 24)"
+eq "the audit runs the machine check and the CI tests step sets the job's temp folder" "2 1" "$(grep -c 'machine-upkeep.sh' "$root/templates/.github/workflows/audit.yml" | tr '\n' ' ')$(grep -c 'TMPDIR: ${{ runner.temp }}' "$root/templates/.github/workflows/ci.yml")"
+
