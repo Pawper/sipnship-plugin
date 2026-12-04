@@ -87,7 +87,7 @@ batch_over() { [ -z "${QUEUE_HALVING:-}" ] || return 0; printf '%s\n' $1 | tail 
 gather_more() {
   [ -n "$gather_first" ] || [ -z "$carried" ] || gather_first=$(date +%s)
   gather_todo=""
-  [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ] || return 0
+  [ -n "$gather_first" ] && [ -z "${QUEUE_HALVING:-}" ] && [ -z "${QUEUE_RUSH_ONLY:-}" ] || return 0 # Land now on several takes no one else
   [ "${b_merged:-0}" -lt "$(batch_max)" ] && ! batch_assembly_over || return 0 # full: its run starts now
   while :; do
     gl_out=$(gather_look)

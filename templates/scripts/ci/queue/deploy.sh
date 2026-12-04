@@ -103,8 +103,12 @@ deploy_if_due() {
   # A pull request this drain tried and left open never holds it, and the
   # hold is bounded by the drains in a row that held it (a repository
   # variable) and by QUEUE_DEPLOY_MAX_HOLD.
+  # A rushed landing's deploy already started for this very main: nothing more to start (queue/rush-levels.sh).
+  [ -z "$d_end" ] || [ "$d_end" != "$(cat "$flaky_dir/rush.deployed" 2>/dev/null || true)" ] || { say "deploy: already started for the rushed landing."; return 0; }
   d_held=$(gh api "repos/{owner}/{repo}/actions/variables/QUEUE_DEPLOY_HELD" --jq .value 2>/dev/null | tr -dc '0-9'); d_held=${d_held:-0}
-  if gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
+  # A rushed landing (QUEUE_DEPLOY_RUSH) deploys at once: neither the interval nor another green change holds it.
+  if [ -n "${QUEUE_DEPLOY_RUSH:-}" ]; then gate="deploy: due now, for the rushed change(s)$(printf ' #%s' $QUEUE_DEPLOY_RUSH); the interval and other green changes do not hold it"
+  elif gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
     [ "$d_held" = 0 ] || set_repo_var QUEUE_DEPLOY_HELD 0 || true
   else
     case "$gate" in *"green PR"*) set_repo_var QUEUE_DEPLOY_HELD "$((d_held + 1))" || true ;; esac
@@ -126,7 +130,7 @@ deploy_if_due() {
     # A project that shows a build id (scripts/ci/build-id.sh) gets it named
     # here, so the line matches what Settings will show.
     d_build=""; if [ -f scripts/ci/build-id.sh ]; then d_build=$(sh scripts/ci/build-id.sh "$d_end" 2>/dev/null | head -n 1); fi
-    gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 && say "Started the Deploy workflow for what was merged${d_build:+, build $d_build}." || say "$(deploy_refused_message "$base")"
+    gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 && { deploy_started=$(date +%s); say "Started the Deploy workflow for what was merged${d_build:+, build $d_build}."; } || say "$(deploy_refused_message "$base")"
     return 0
   fi
   say "This project deploys from Git (the guard path) or has no Deploy workflow; main deploys on its own."

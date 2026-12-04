@@ -17,16 +17,19 @@ rush_keep() {
   gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null | tr -d '\r' | tr '\n' ' '
 }
 
-# rush_pause_others RUSH: cancel and note every other pull request's checks.
+# rush_pause_others KEEP [WHAT [FOR]]: cancel and note every other pull request's checks, for FOR (the first of
+# KEEP when not given), the rushed change WHAT says why. Each pause is also remembered on GitHub (rush_pause_record).
 rush_pause_others() {
+  rp_for=${3:-$(printf '%s\n' $1 | awk 'NF { print; exit }')}
   rp_runs=$(for rp_s in in_progress queued; do gh api "repos/{owner}/{repo}/actions/runs?status=$rp_s&per_page=100" --jq '.workflow_runs[] | [.id, .status, .event, .head_branch, ((.pull_requests[0].number // "") | tostring), .head_sha] | @tsv' 2>/dev/null; done | tr -d '\r')
   rush_cancel_pick "$rp_runs" "$base" "$1 $(rush_keep)" | while IFS="$tab" read -r rp_run rp_pr rp_head; do
     [ -n "$rp_run" ] || continue
     grep -qx "$rp_run" "$flaky_dir/rush.cancelled" 2>/dev/null && continue
     if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$rp_run/cancel" >/dev/null 2>&1; then
       printf '%s\n' "$rp_run" >> "$flaky_dir/rush.cancelled"
-      printf '%s\t%s\t%s\t%s\n' "$rp_pr" "$rp_run" "$(date +%s)" "$rp_head" >> "$flaky_dir/rush.paused"
-      say "rush: paused #$rp_pr's checks (run $rp_run) for #$(printf '%s' "$1" | awk '{print $1}'); they run again once the rush list has landed."
+      printf '%s\t%s\t%s\t%s\t%s\n' "$rp_pr" "$rp_run" "$(date +%s)" "${rp_head:--}" "$rp_for" >> "$flaky_dir/rush.paused"
+      rush_pause_record "$rp_pr" "$rp_run" "$rp_head" "$rp_for"
+      say "$(rush_paused_say "$rp_pr" "$rp_run" "$rp_for" "${2:-which goes first}")"
     fi
   done
   return 0
@@ -126,14 +129,16 @@ rush_resume() {
     ru_rest=${ru_info#*	}; ru_ref=${ru_rest%%	*}; ru_sha=${ru_rest#*	}
     ru_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$ru_ref&per_page=20" --jq '.workflow_runs[] | [.id, .head_sha, .status, (.conclusion // "")] | @tsv' 2>/dev/null)
     rr_pick=$(rerun_choice "$ru_runs" "$ru_sha" "")
+    ru_for=$(awk -F'\t' -v p="$ru_pr" '$1 == p && $5 != "" { f = $5 } END { print f }' "$flaky_dir/rush.paused")
     case "$rr_pick" in
       rerun\ *)
-        if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/${rr_pick#rerun }/rerun-failed-jobs" >/dev/null 2>&1; then say "rush: re-ran #$ru_pr's paused checks, now the rush list has landed."; fi ;;
+        if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/${rr_pick#rerun }/rerun-failed-jobs" >/dev/null 2>&1; then say "$(rush_resumed_say "$ru_pr" "$ru_for")"; fi ;;
       wait) say "rush: #$ru_pr already has a run going on its head; not re-running an older one." ;;
     esac
   done
   cat "$flaky_dir/rush.paused" >> "$flaky_dir/rush.resumed"
   : > "$flaky_dir/rush.paused"; : > "$flaky_dir/rush.cancelled"; : > "$flaky_dir/rush.machines"
+  rush_paused_clear
   return 0
 }
 
@@ -151,20 +156,26 @@ rush_since_mark() {
 # one first entered the list (rush_since_mark), and clears those marks once
 # the list is empty: a rush that cannot land does not pause the rest
 # forever (#3073).
+# NEXT, the Land next changes, are kept from being paused, and with no Land now standing they pause the rest only
+# while they would otherwise wait for a machine (rush_next_tick, queue/rush-levels.sh). Land now on several is one
+# batch of only them now, never a chain of test heads: a head left from before is closed.
 rush_tick() {
   printf '%s\n' $1 | sed '/^$/d' > "$flaky_dir/rush.list"
+  rush_paused_load
   if [ -z "$(printf '%s' "$1" | tr -d ' \n')" ]; then
     [ -s "$flaky_dir/rush.heads" ] && rush_heads ""
-    rush_resume
+    rush_next_tick "${2:-}"
     rm -f "$flaky_dir"/rush-since-* 2>/dev/null || true
     return 0
   fi
   rush_since_mark "$1"
-  rush_pause_others "$1"
-  rush_heads "$1"
+  rush_pause_others "$1 ${2:-}" "which lands now"
+  rush_heads "$(printf '%s\n' $1 | awk 'NF { print; exit }')"
   rush_machines "$1"
   return 0
 }
+
+[ -z "${here:-}" ] || [ ! -f "$here/queue/rush-levels.sh" ] || . "$here/queue/rush-levels.sh"
 
 # rush_stuck SINCE NOW [MINUTES]: "yes" once a rush change has stood,
 # unlanded, for MINUTES (default 60, "one full check's time") or longer

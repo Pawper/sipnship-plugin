@@ -1167,8 +1167,8 @@ rn_run
 eq "a land-now open on the service road lands the change" "1" "$(grep -c '^serial --serial.* 1336' "$rn/log")"
 eq "the landed request is answered" "1" "$(grep -c 'requests/r9/outcome' "$rn/log")"
 eq "the tick returns to the drain" "1" "$(grep -c '^carried-on' "$rn/log")"
-# Land next is a list, not one slot (#2757): two asked for, both green and no batch
-# running, land together as one batch rather than one serial lock cycle each.
+# Land next goes into the next batch, at its front (#3697): the tick lands nothing for it; it notes every
+# open landing request, in the order asked, and the round that follows puts them first in its pick.
 cat > "$rn/bin/gh" <<'GH'
 #!/bin/sh
 printf 'gh %s\n' "$*" >> "$RN_LOG"
@@ -1190,11 +1190,11 @@ exit 0
 CURL
 chmod +x "$rn/bin/gh" "$rn/bin/curl"
 rn_run
-eq "two land-next asks land together as one batch, not one serial run each" "1" "$(grep -c '^batch --batch.* 48 51' "$rn/log")"
+eq "two land-next asks land nothing at the tick: the round that follows takes them" "0" "$(grep -c '^batch ' "$rn/log")"
 eq "nothing of them runs a separate serial merge" "0" "$(grep -c '^serial ' "$rn/log")"
-eq "each is answered landed" "2" "$(grep -cE 'requests/r[12]/outcome' "$rn/log")"
-eq "the log names both together, in the order asked" "1" "$(grep -c 'landing next, together: #48 #51' "$rn/log")"
-# One land-next alone still lands on its own, as before: no batch for a single one.
+eq "neither is answered yet: each is answered once it has landed" "0" "$(grep -cE 'requests/r[12]/outcome' "$rn/log")"
+eq "the round reads both, in the order asked" "48 51" "$(cut -f3 "$rn/q/rush.asked" | tr '\n' ' ' | sed 's/ $//')"
+# One land-next alone lands nothing at the tick either: the round puts it first.
 cat > "$rn/bin/curl" <<'CURL'
 #!/bin/sh
 cat > /dev/null
@@ -1206,7 +1206,7 @@ exit 0
 CURL
 chmod +x "$rn/bin/curl"
 rn_run
-eq "one land-next alone is a single serial merge, not a batch" "1 0" "$(grep -c '^serial --serial.* 48' "$rn/log") $(grep -c '^batch ' "$rn/log")"
+eq "one land-next alone lands nothing at the tick either" "0 0" "$(grep -c '^serial --serial.* 48' "$rn/log") $(grep -c '^batch ' "$rn/log")"
 # A land-next not yet green when the queue looks says why instead of staying
 # silent, and nothing lands for it; it is not the end, so it is read fresh
 # again next tick rather than closed out (#2757).
@@ -2569,7 +2569,7 @@ eq "and it reaches the drain's log through tried_why_record" "1" "$(say() { prin
 # #2865: a Land next the queue refused was never answered, so it read "Landing next" for hours.
 eq "a refusal's reason is read from the attempt's own output" "it adds migration 0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again" "$(request_refused "$(printf '#187 merged serially: alone\n#188 refused: it adds migration 0026_frost_alerts.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again\n')" 188)"
 eq "a change that landed, or another's refusal, is no refusal" "|" "$(request_refused '#188 merged serially: alone' 188)|$(request_refused '#1880 refused: it releases 1.4.0' 188)"
-eq "every Land next and Land now path answers a refusal, in both copies" "3 3" "$(grep -c 'request_refused "$rq_out"' "$root/templates/scripts/ci/queue/requests.sh" | tr -d ' ') $(grep -c 'request_refused "$rq_out"' "$root/../scripts/ci/queue/requests.sh" | tr -d ' ')"
+eq "every path that lands a request (Land now alone, a proven one) answers a refusal, in both copies; Land next and Land now on several land in the round" "2 2" "$(grep -c 'request_refused "$rq_out"' "$root/templates/scripts/ci/queue/requests.sh" | tr -d ' ') $(grep -c 'request_refused "$rq_out"' "$root/../scripts/ci/queue/requests.sh" | tr -d ' ')"
 eq "a draft, another base and a change in its checks are not named" """$(drain_passed_over "$po_open" main "$(printf '51\n52\n53')" '' '' '' | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 eq "with main red, the green changes not landing say the fix lands first" "51	main is red (issue #60); the change that fixes it lands first" "$(drain_passed_over "$po_open" main '' '52 53' '' 60 | sed -n 1p)"
 eq "with a rush standing, they say it lands first" "51	a rush change (#57) lands first, and this one right after" "$(drain_passed_over "$po_open" main '' '52 53' 57 '' | sed -n 1p)"
@@ -2785,7 +2785,7 @@ eq "green is not stuck" "" "$(unstick_action "$(us_row MERGEABLE green fff999 6 
 eq "the re-run comment carries its cause and its mark" "1 rerun fff999" "$(unstick_rerun_note 'an install error (EPERM)' fff999 | grep -c 'stopped for an install error (EPERM)') $(unstick_marks "$(unstick_rerun_note x fff999)")"
 eq "the drain's end unsticks once, after its deploy and its held steps, and not after a held step's merge" "1 1" "$(grep -c '^  \[ "\$held_merged" = yes \] || .*drain_over_budget.*|| unstick_one$' "$mq_all") $(sed -n '/deploy_if_due "\$d_begin"/,/|| unstick_one/p' "$mq_all" | grep -c '^  .*drain_over_budget.* || held_steps$')"
 eq "a clash costs no runner, so naming it never stops the pass; only update and rerun are capped at one (#2565)" "0 3 2" "$(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c 'return 0 ;;') $(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c '^      \(clash\|update\|rerun\))$') $(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c 'us_started=yes')"
-eq "a missing rush list means no rush, so the drain does not fail at its end" "1" "$(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c '^  \[ ! -f "\$flaky_dir/rush.list" \] ||')"
+eq "a missing rush list means no rush, so the drain does not fail at its end" "1" "$(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c '^  { \[ ! -f "\$flaky_dir/rush.list" \] ||')"
 rl_dir=$(mktemp -d)
 rl_out=$( ( flaky_dir=$rl_dir; base=main; gh_err=/dev/null; tab=$(printf '	'); say() { :; }; gh() { echo ghcalled >> "$rl_dir/gh"; return 1; }; . "$root/templates/scripts/ci/queue/choose.sh"; unstick_one; echo "rc=$?"; cat "$rl_dir/gh" ) 2>&1 )
 eq "unstick_one with no rush.list neither errors nor stops, and goes on to list pull requests" "rc=0 ghcalled" "$(printf '%s' "$rl_out" | tr '
@@ -3025,7 +3025,7 @@ eq "land next: beside a batch whose classes it does not share, at once" "serial-
 eq "land next: sharing the batch's classes, first after it" "after-batch" "$(land_next_step green "" yes yes)"
 eq "the drain reads requests at each round's start" "1" "$(grep -c 'requests_tick drain' "$mq_all")"
 eq "a batch's run reads them every two minutes" "1" "$(grep -c 'then requests_tick batch; fi' "$mq_all")"
-eq "land next runs the serial path, nothing else (a proven chain one too)" "3" "$(grep -c 'QUEUE_IN_REQUEST=1 sh "\$0" --serial' "$mq_all")"
+eq "land now runs the serial path, nothing else (a proven chain one too); land next goes into the next batch" "2" "$(grep -c 'QUEUE_IN_REQUEST=1 sh "\$0" --serial' "$mq_all")"
 eq "a take-out goes through the close path with its reason" "1" "$(grep -c 'worktrees.sh" close "\$rq_pr" "Taken out of the queue at the request of \$rq_by: \$rq_why"' "$mq_all")"
 eq "a request never merges through the API itself" "0" "$(sed -n '/^requests_tick()/,/^}/p' "$mq_all" | grep -c '/merge')"
 eq "pause for two hours" "7200" "$(( $(pause_until 0 2h) ))"
@@ -3202,7 +3202,7 @@ eq "a red rush one is never merged" "red" "$(rush_step red "" "" green yes)"
 eq "the one ahead went red: tested without it on its own green checks" "serial-now" "$(rush_step green "" "" "" "")"
 eq "after the merge, every paused one re-runs once, oldest first" "51 53" "$(rush_reruns "$(cat "$qr_dir/paused.tsv")" | tr '\n' ' ' | sed 's/ $//')"
 eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume()/,/^}/p' "$qs_mq" | grep -c 'rr_pick=\$(rerun_choice "\$ru_runs" "\$ru_sha" "")')"
-eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "\$rt_rush"$' "$qs_mq")"
+eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "$rt_rush" "$rt_next"$' "$qs_mq")"
 eq "a proven one merges with no further run" "1" "$(grep -c 'QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no' "$qs_mq")"
 eq "the paused row is muted with the agent's badge, never red" '"paused":[{"number":51,"say":"Paused for a rush change","role":"muted","badge":"agent"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\npaused\t51\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"paused":\[[^]]*\]')"
 # A rush that cannot land does not pause the rest forever (#3073).
@@ -3224,6 +3224,7 @@ eq "the rush list going empty clears every mark" "0" "$(ls "$rs_dir" | grep -c '
 eq "rush_tick marks every one it is given, before pausing the others" "1" "$(grep -c 'rush_since_mark "\$1"' "$mq_all")"
 eq "the drain calls the gate once rush_now is read, and the gate reads rush_overdue before deciding" "1 1" "$(grep -c '^    rush_round_gate ' "$mq_all") $(grep -c 'rush_overdue "\$rg_first"' "$mq_all")"
 eq "the machine row says Reserved" '"machines":[{"name":"garden-3","state":"reserved","say":"Reserved for #48"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"machines":\[[^]]*\]')"
+. "$root/tests/rush-levels.sh"
 # One runner kept for the batch and main: the queue keeps the labels (fixtures/runner-labels).
 rl_dir="$root/tests/fixtures/runner-labels"
 eq "labels already right: no change, so no call" "" "$(runner_label_plan "$(cat "$rl_dir/right.tsv")")"

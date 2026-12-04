@@ -291,19 +291,19 @@ if [ "$mode" = drain ]; then
     queue_step="drain round $round: re-running failed jobs"
     drain_rescue # a build stuck on a machine that went offline starts again elsewhere (queue/rescue.sh)
     # A red pull request gets one retry; a second red, or a conflict, is named when the drain ends.
-    for r in $(drain_retry "$open" "$base" "$retried"); do
+    for r in $(drain_retry "$(rush_unpaused "$open")" "$base" "$retried"); do # a pause for a rush is never retried early
       drain_rerun_one "$r"
       retried="$retried $r"
     done
     attention=$(printf '%s
 %s
-' "$attention" "$(drain_attention "$open" "$base" "$retried")" | sed '/^$/d' | sort -u -n)
+' "$attention" "$(drain_attention "$(rush_unpaused "$open")" "$base" "$retried")" | sed '/^$/d' | sort -u -n)
     printf '%s\n' "$open" > "$flaky_dir/open.tsv" 2>/dev/null || true
     printf '%s\n' "$attention" | sed '/^$/d' | awk -F'\t' '{ w = ($2 != "" ? $2 : "failed CI twice"); printf "%s\t%s\t%s\t\n", $1, w, (w ~ /cancelled/ ? "every job was cancelled again" : "its checks stay red") }' > "$flaky_dir/attention.tsv" 2>/dev/null || true
     publish_now draining "$flaky_dir/open.tsv"
     queue_step="drain round $round: choosing what to merge"; round_read "$open"
     pick=$(drain_candidates "$round_pool_list" "$base" "$tried")
-    if [ -n "$(printf '%s' "$rush_now" | tr -d ' ')" ]; then pick=$(rush_pick "$pick" "$(printf '%s' "$rush_now" | awk '{print $1}')"); fi
+    rush_round_pick # Land now on one: alone; on several: one batch of only them; Land next: at the front (queue/rush-levels.sh)
     redmain_round; passed_round; waiting=$(( $(drain_waiting "$round_pool_list" "$base" "$retried") + round_out ))
     n=$(printf '%s\n' "$pick" | sed '/^$/d' | wc -l | tr -d ' ')
     elapsed=$(( $(date +%s) - d_start ))
@@ -335,7 +335,7 @@ if [ "$mode" = drain ]; then
     QUEUE_IN_DRAIN=1; export QUEUE_IN_DRAIN
     : > "$flaky_dir/untried" 2>/dev/null || true
     : > "$flaky_dir/batch.why" 2>/dev/null || true
-    r_start=$(date +%s); round_land "$n" "$pick"; tried_why_record "$round_out" "$(( $(date +%s) - r_start ))" "$pick"  # the real reason a pull request did not land outlives this round, so the next one can say it (queue/passed.sh, #2398)
+    r_start=$(date +%s); rush_round_land "$n" "$pick"; tried_why_record "$round_out" "$(( $(date +%s) - r_start ))" "$pick"  # the real reason a pull request did not land outlives this round, so the next one can say it (queue/passed.sh, #2398)
     # A pull request the round could not even try (main would not fetch)
     # is not tried: it stays in for the next round.
     untried=$(tr -d '\r' < "$flaky_dir/untried" 2>/dev/null | tr '\n' ' ')

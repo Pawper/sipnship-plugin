@@ -61,7 +61,7 @@ batch_pr=""; batch_members=""
 rush_list=$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')
 rush_paused_pr() { awk -F'\t' -v n="$1" '$1 == n { f = 1 } END { exit !f }' "$flaky_dir/rush.paused" 2>/dev/null; }
 rush_tsv=""
-if [ -n "$rush_list" ]; then
+if [ -n "$rush_list" ] || [ -s "$flaky_dir/rush.paused" ]; then # a pause for Land next has no Land now list
   rush_tsv=$(for rl in $rush_list; do printf 'rush\t%s\n' "$rl"; done
     awk -F'\t' 'NF >= 2 && !seen[$1]++ { printf "paused\t%s\n", $1 }' "$flaky_dir/rush.paused" 2>/dev/null
     awk -F'\t' 'NF >= 2 { printf "machine\t%s\t%s\t%s\n", $1, $2, $3 }' "$flaky_dir/rush.machines" 2>/dev/null)
@@ -75,7 +75,7 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
   held=$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
 /g')")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
-  elif [ -n "$rush_list" ] && rush_paused_pr "$n"; then s=paused; say=$RUSH_PAUSED_SAY
+  elif rush_paused_pr "$n"; then s=paused; say=$RUSH_PAUSED_SAY
   elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"
   elif [ "$mw" = CONFLICTING ]; then s=conflicts-with-main; say="conflicts with main; its owner merges main in and fixes it before the queue takes it"
   else
