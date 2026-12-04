@@ -814,6 +814,7 @@ scripts/ci/queue/lone.sh 3b6a0fd1f36b22dc69837df108c6504660fcee7f
 scripts/ci/queue/lone.sh 68c3068fb642f186e340cc1223e6d01b38f38c81
 scripts/ci/queue/lone.sh d8bc1110cf897ba9aa9533ef91d4c828b583fea3
 scripts/ci/queue/note-post.sh 33046b7e586e1593af8fe4bdb8392575da0744eb
+scripts/ci/queue/old-batch.sh 0d5bdc40eaddad5f490f175bdbae9c2b6d2a9588
 scripts/ci/queue/old-batch.sh 39c64843043638624a74e9b6e10e8559e95fb60d
 scripts/ci/queue/old-batch.sh 4f3895becf0f72416aaa516acb527bd49b314eea
 scripts/ci/queue/old-batch.sh cdf191c091f8896a5fee643f68c27965d9417b42
