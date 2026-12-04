@@ -200,7 +200,12 @@ publish_proposal() {
   if [ "$pp_ok" = no ]; then echo "not published: the round file came out with $(round_file_check < "$pp_tmp"); the plan is read again next run"; return 0; fi
   mv -f "$pp_tmp" .scratch/drive/round.txt
   if [ "${PLAN_PUBLISH:-yes}" = no ]; then echo "not published: this run was told not to publish (a dry run); the round is in .scratch/drive/round.txt"; return 0; fi
-  pp_out=$(sh "$here/publish-round.sh" --areas "$pp_areas" .scratch/drive/round.txt 2>&1); pp_rc=$?
+  # Under the look's bound the publish gets the time left less five seconds: the cap on the plan's own GitHub calls does not
+  # reach a script it starts, and a publish cut by the outer bound would lose the round the plan made (#3876).
+  pp_t=""; case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) ;; *) if command -v plan_tick >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then plan_tick; pp_t=$((PLAN_SECONDS - plan_el - 5)); [ "$pp_t" -ge 1 ] || pp_t=1; fi ;; esac
+  if [ -n "$pp_t" ]; then pp_out=$(timeout "$pp_t" sh "$here/publish-round.sh" --areas "$pp_areas" .scratch/drive/round.txt 2>&1); pp_rc=$?
+  else pp_out=$(sh "$here/publish-round.sh" --areas "$pp_areas" .scratch/drive/round.txt 2>&1); pp_rc=$?; fi
   pp_first=$(printf '%s\n' "$pp_out" | sed -n 1p)
+  [ "$pp_rc" -ne 124 ] || pp_first="the publish did not finish in the $pp_t seconds the look had left, so this round was not published"
   if [ "$pp_rc" -eq 0 ]; then echo "published: $pp_first"; else echo "not published: ${pp_first:-publish-round.sh ended with $pp_rc}"; fi
 }

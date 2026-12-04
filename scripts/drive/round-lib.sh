@@ -60,7 +60,7 @@ overlay_rest() {
       m = $6
       if (st[$3] == "dirty") m = "conflicting"
       else if (st[$3] != "" && st[$3] != "unknown") m = "mergeable"
-      line = $2 OFS $3 OFS $4 OFS $5 OFS m OFS $7 OFS (reds[$3] == "" ? 0 : reds[$3] + 0) OFS (held[$3] == "yes" ? "yes" : "no") OFS (busy[$3] == "yes" ? "yes" : "no") OFS (pend[$3] == "yes" ? "yes" : "no") OFS (mred[$3] == "" ? "none" : mred[$3])
+      line = $2 OFS $3 OFS $4 OFS $5 OFS m OFS $7 OFS (reds[$3] == "" ? 0 : reds[$3] + 0) OFS (held[$3] == "yes" ? "yes" : "no") OFS (busy[$3] == "yes" ? "yes" : "no") OFS (pend[$3] == "yes" || pend[$3] == "paused" ? pend[$3] : "no") OFS (mred[$3] == "" ? "none" : mred[$3])
       if (ps[$3] != "" || rw[$3] != "") line = line OFS ps[$3] OFS gs[$3] OFS rw[$3]
       print line
       next
@@ -121,13 +121,13 @@ main_now_green() {
     END { print ((n > 0 && !bad) ? "yes" : "no") }'
 }
 
-# held_by LABELS BODY
-# "yes" when the queue holds the pull request: a queue:hold or hold label
-# (LABELS comma separated) or a "Queue: hold" line in its body; else "no".
+# held_by LABELS BODY: "yes" when the queue holds the pull request (a queue:hold or hold label, LABELS comma separated, or a "Queue: hold" line in BODY), else "no"; also left in hb with no process started, for a loop that reads it per pull request per issue as `held_by L B >/dev/null; [ "$hb" = yes ]` (#3876).
 held_by() {
-  if printf '%s\n' "$1" | tr ',' '\n' | tr -d '\r' | grep -qixE 'queue:hold|hold'; then echo yes; return 0; fi
-  if printf '%s\n' "$2" | tr -d '\r' | grep -qiE '^Queue: hold'; then echo yes; return 0; fi
-  echo no
+  hb_o=$IFS; hb_f=$-; IFS=,; set -f; hb=no; hb_q='[Qq][Uu][Ee][Uu][Ee]:'; hb_h='[Hh][Oo][Ll][Dd]'
+  for hb_l in $1; do case "$hb_l" in $hb_h|$hb_h[[:cntrl:]]|$hb_q$hb_h|$hb_q$hb_h[[:cntrl:]]) hb=yes ;; esac; done
+  IFS=$hb_o; case "$hb_f" in *f*) ;; *) set +f ;; esac; case "
+$2" in *"
+"$hb_q\ $hb_h*) hb=yes ;; esac; echo "$hb"
 }
 
 # green_minutes RUNS BRANCH NOW

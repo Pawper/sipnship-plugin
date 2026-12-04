@@ -10,6 +10,15 @@ issue_state_of() {
   gh api "repos/{owner}/{repo}/issues/$1" --jq .state 2>/dev/null | tr -d '\r'
 }
 
+# issue_states_read N...: "N<TAB>open" or "N<TAB>closed" for each, in one GraphQL read (#3876), lower case as REST says it;
+# nothing for one GitHub did not answer, and nothing at all when the read fails.
+issue_states_read() {
+  isr_q=""; for isr_n in "$@"; do case "$isr_n" in ''|*[!0-9]*) ;; *) isr_q="$isr_q i$isr_n: issueOrPullRequest(number: $isr_n) { ... on Issue { number state } ... on PullRequest { number state } }" ;; esac; done
+  [ -n "$isr_q" ] || return 0
+  gh api graphql -F owner='{owner}' -F name='{repo}' -f query="query(\$owner:String!,\$name:String!){repository(owner:\$owner,name:\$name){$isr_q}}" \
+    --jq '.data.repository | to_entries[] | .value | select(. != null and .number != null) | [(.number | tostring), (.state | ascii_downcase | if . == "merged" then "closed" else . end)] | @tsv' 2>/dev/null | tr -d '\r'
+}
+
 # closed_among NUMBERS: the numbers (one a line or space separated) that are closed. One that cannot be read is not closed.
 closed_among() {
   for ca_n in $(printf '%s\n' "$1" | tr -d '\r'); do
@@ -21,9 +30,18 @@ closed_among() {
 # facts_without_closed FACTS: the board facts without the lines of an In progress issue that has closed, so the rest of the
 # plan reads the board as it is: nothing running, nothing waiting on it. Only In progress issues are asked about (a few calls).
 facts_without_closed() {
-  fc_gone=""
-  for fc_n in $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && tolower($4) ~ /(^|,)state: ?in[- ]progress(,|$)/ { print $2 }'); do
-    if [ "$(issue_state_of "$fc_n")" = closed ]; then fc_gone="$fc_gone $fc_n"; fi
+  fc_gone=""; fc_nums=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && tolower($4) ~ /(^|,)state: ?in[- ]progress(,|$)/ { print $2 }')
+  # All of them in one read (issue_states_read, #3876); one call each only when that read cannot be made.
+  fc_states=""; [ -z "$fc_nums" ] || [ -n "${ISSUE_STATE_CMD:-}" ] || fc_states=$(issue_states_read $fc_nums)
+  for fc_n in $fc_nums; do
+    case "
+$fc_states" in
+      *"
+$fc_n	closed"*) fc_gone="$fc_gone $fc_n" ;;
+      *"
+$fc_n	"*) ;;
+      *) if [ "$(issue_state_of "$fc_n")" = closed ]; then fc_gone="$fc_gone $fc_n"; fi ;;
+    esac
   done
   [ -n "$fc_gone" ] || { printf '%s\n' "$1"; return 0; }
   # Closing takes the State label off: do it now for the ones met here, unless the plan runs dry.
@@ -42,7 +60,9 @@ closed_labels_json() {
 
 # closed_unlabel N: take the State label off a closed issue (REST); says what it did, in one line.
 closed_unlabel() {
-  cu_labels=$(gh api "repos/{owner}/{repo}/issues/$1" --jq '.labels[].name' 2>/dev/null | tr -d '\r')
+  # Labels that could not be read are not no labels: nothing is written over them (#3876).
+  cu_raw=$(gh api "repos/{owner}/{repo}/issues/$1" --jq '.labels[].name' 2>/dev/null) || { echo "closed: could not read #$1's labels, so its State label is left for the next look."; return 0; }
+  cu_labels=$(printf '%s\n' "$cu_raw" | tr -d '\r')
   closed_labels_json "$cu_labels" | gh api -X PUT "repos/{owner}/{repo}/issues/$1/labels" --input - >/dev/null 2>&1 \
     && echo "closed: #$1 is closed, so its State label is off." \
     || echo "closed: could not take the State label off #$1."

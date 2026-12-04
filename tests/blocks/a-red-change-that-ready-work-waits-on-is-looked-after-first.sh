@@ -1,7 +1,7 @@
 section 'a red change that ready work waits on is looked after first, and its waiting cards say so (#2445)'
 # The case: Monday 2:41 PM, a change opened at 2:28 PM went red on two checks while others still ran, its agent had freed its claim,
 # and the round of 2:35 PM held eight ready issues behind it and started nothing (fixtures/red-wait, Maya's rooftop-garden app).
-. "$root/scripts/drive/red-wait-lib.sh"; . "$root/scripts/drive/wake-lib.sh"
+. "$root/scripts/drive/plan-green-lib.sh"; . "$root/scripts/drive/red-wait-lib.sh"; . "$root/scripts/drive/wake-lib.sh"
 rw_t=$(printf '\t'); rw_fix="$root/tests/fixtures/red-wait"
 rw_round=$(cat "$rw_fix/round.txt"); rw_snap=$(cat "$rw_fix/snapshot.tsv"); rw_pulls=$(cat "$rw_fix/pulls.tsv")
 eq "eight held issues wait on the change that closes issue 300, counted from the plan's lines and from the published round file" "8 8" "$(red_waiters "$rw_round" 300) $(red_waiters "$(cat "$rw_fix/round-file.txt")" "300,9")"

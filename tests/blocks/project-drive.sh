@@ -72,7 +72,7 @@ printf '1522\tonly the verb\n1600\n' > "$od_note"
 eq "an issue the drive judged needs no ask is declined, one never judged is not" "yes no" "$(owner_decision_declined 1522 "$od_note") $(owner_decision_declined 1523 "$od_note")"
 eq "a missing note declines nothing" "no" "$(owner_decision_declined 7 "$od_note.none")"
 eq "the ask-owner line carries what matched" "ask-owner 13	Set the price of the plan	matched \"prices\" in: Set the prices" "$(propose_round "$(printf 'issue\t13\tSet the price of the plan\tready\tyes\tmatched \"prices\" in: Set the prices\n')" 2 4 2 | grep '^ask-owner')"
-eq "the owner-decision line reads the declined note and says what matched" "1 1" "$(grep -c 'owner_decision_declined "\$1" .scratch/drive/no-ask.txt' "$root/scripts/drive/owner-lib.sh") $(grep -c 'owner_issue_fields' "$root/scripts/drive/plan-read-lib.sh")"
+eq "the owner-decision line reads the declined note and says what matched" "1 1" "$(grep -c 'OD_NOASK=$oi_noask' "$root/scripts/drive/owner-lib.sh") $(grep -c 'owner_fields($2, $3, $6)' "$root/scripts/drive/snapshot-rows-lib.sh")"
 od_t1="Spec the cost page"; od_b1="Page B prices it as a hosted agent. Nothing else is open."
 eq "a phrase in passing asks nobody" "" "$(owner_decision_open "$od_t1" "$od_b1" prices)"
 eq "the phrase as a whole word in the title is a decision" "prices" "$(owner_decision_open "Set the prices for the plan" "Nothing." prices)"
@@ -86,6 +86,9 @@ eq "the snapshot says yes for a titled decision" "yes" "$(owner_issue_fields 165
 eq "an empty owner phrase is never found and never loops" "no" "$(timeout 20 sh -c '. "$0/scripts/drive/owner-lib.sh"; if owner_phrase_in_open "Pick the planter? Yes." "" body || owner_phrase_in_open "Pick the planter" "" title; then echo yes; else echo no; fi' "$root")"
 od_bound=$(mktemp -d); mkdir -p "$od_bound/bin"; printf '#!/bin/sh\nsleep 30\n' > "$od_bound/bin/gh"; chmod +x "$od_bound/bin/gh"
 eq "a plan that does not finish is stopped with one plain line" "stop: plan did not finish" "$(cd "$od_bound" && PATH="$od_bound/bin:$PATH" PLAN_SECONDS=2 timeout 60 sh "$root/scripts/drive/plan.sh" 2>/dev/null | grep '^stop:')"
+# #3876: and it ends with timeout's own word, so the look reads it as stopped and keeps the last finished plan, never as a
+# plan that finished proposing nothing (which dropped every approved start).
+eq "a plan stopped at its own bound ends as stopped, as the look reads it" "124 yes" "$(cd "$od_bound" && PATH="$od_bound/bin:$PATH" PLAN_SECONDS=2 timeout 60 sh "$root/scripts/drive/plan.sh" >/dev/null 2>&1; od_rc=$?; . "$root/scripts/drive/plan-bound-lib.sh"; echo "$od_rc $(plan_bound_stopped "$od_rc")")"
 # The floor a look keeps for itself (#2863): the hook that refuses a single gh call never sees the many a
 # look's own process makes once it has started, so the look checks the same floor before it reads anything.
 bf_clock=$(date -d @1760001540 '+%I:%M %p' 2>/dev/null | sed 's/^0//'); [ -n "$bf_clock" ] || bf_clock=09:19Z

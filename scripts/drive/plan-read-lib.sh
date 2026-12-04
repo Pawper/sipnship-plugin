@@ -82,13 +82,17 @@ audit_unless_part_of() {
 read_drive_comments() {
   rdc_n=$(printf '%s\n' "$1" | head -n 1 | cut -f1)
   case "$rdc_n" in ""|*[!0-9]*) return 0 ;; esac
-  rdc_all=""
+  rdc_all=""; rdc_bad=no
   for rdc_page in $(comment_pages "$(printf '%s\n' "$1" | head -n 1 | cut -f3)"); do
-    rdc_all="${rdc_all}$(cond_get api "repos/{owner}/{repo}/issues/$rdc_n/comments?per_page=100&page=$rdc_page" --jq '.[] | .created_at + "\t" + .user.login + "\t" + (.body | gsub("\t"; " ") | gsub("\r"; "") | gsub("\n"; "\\n"))' 2>/dev/null)  # not @tsv, which doubles every backslash and cut a reason at its quote (#2104); a newline stays the two characters \n as @tsv wrote it
+    rdc_one=$(cond_get api "repos/{owner}/{repo}/issues/$rdc_n/comments?per_page=100&page=$rdc_page" --jq '.[] | .created_at + "\t" + .user.login + "\t" + (.body | gsub("\t"; " ") | gsub("\r"; "") | gsub("\n"; "\\n"))' 2>/dev/null) || rdc_bad=yes  # not @tsv, which doubles every backslash and cut a reason at its quote (#2104); a newline stays the two characters \n as @tsv wrote it
+    rdc_all="${rdc_all}${rdc_one}
 "
   done
   without_bare_path_comments "$rdc_all" | sed '/^$/d'  # a body that is only a file name is no comment
+  # A page that could not be read is said on a line of its own (#3876): no comments is not the same as comments not read.
+  [ "$rdc_bad" = no ] || echo "$DRIVE_UNREAD_MARK"
 }
+DRIVE_UNREAD_MARK='drive-comments-not-read'
 
 # service_plan_reads
 # The service's own answer for what pr-read-lib.sh would otherwise ask
@@ -161,11 +165,12 @@ audit_last_line() {
 plan_say() { printf 'plan: %s\n' "$1" >&2; }
 # plan_stage NAME: where the plan is, with the seconds it has run, on its error stream, so a run that stops answering shows the stage it stopped in (#1794).
 plan_stage() {
-  printf 'plan: stage %s, %ss in\n' "$1" "${SECONDS:-0}" >&2
+  if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi  # the plan's run in seconds, in any sh (#3876)
+  printf 'plan: stage %s, %ss in\n' "$1" "$plan_el" >&2
   # A plan that has run past its bound ends itself, naming the stage, instead of being killed from outside: a plan stopped by hand left its shells running and still starting new ones (#1794).
-  if [ "${SECONDS:-0}" -gt "${PLAN_MAX_SECONDS:-900}" ] 2>/dev/null; then
-    printf 'plan: stopped after stage %s: %ss is past the %ss bound (PLAN_MAX_SECONDS)\n' "$1" "${SECONDS:-0}" "${PLAN_MAX_SECONDS:-900}" >&2
-    echo "stop: the plan ran past its time bound (${SECONDS}s, after the stage \"$1\"); nothing is proposed from a partial read"
+  if [ "$plan_el" -gt "${PLAN_MAX_SECONDS:-900}" ] 2>/dev/null; then
+    printf 'plan: stopped after stage %s: %ss is past the %ss bound (PLAN_MAX_SECONDS)\n' "$1" "$plan_el" "${PLAN_MAX_SECONDS:-900}" >&2
+    echo "stop: the plan ran past its time bound (${plan_el}s, after the stage \"$1\"); nothing is proposed from a partial read"
     exit 0
   fi
 }
@@ -185,39 +190,4 @@ queue_state_of() {
     fi
   fi
   printf '%s\n' "$qs_state"
-}
-
-# snapshot_rows FACTS RULES OWNER_PHRASES
-# Turn the board facts into the snapshot's rows (pr, red and issue lines), with no further network calls.
-snapshot_rows() {
-  sr_rules=$2; sr_owner=$3; sr_us=$(printf '\037')
-  printf '%s\n' "$1" | tr '\t' '\037' | while IFS="$sr_us" read -r kind num title a b c d e; do
-    case "$kind" in
-      pr)
-        case "$a" in SUCCESS) ci=green ;; FAILURE|ERROR) ci=red ;; *) ci=pending ;; esac
-        merge=$(printf '%s' "$b" | tr 'A-Z' 'a-z')
-        class=app
-        if [ -n "$sr_rules" ]; then
-          cls=$(sh -c '. scripts/ci/lib.sh; classify_paths "$1" "$2"' sh "$(printf '%s' "$d" | tr ',' '\n')" "$sr_rules")
-          case " $cls " in *" app "*|*" other "*|*" tests "*|*" data "*) class=app ;; *) class=other ;; esac
-        fi
-        printf 'pr\t%s\t%s\t%s\t%s\t%s\n' "$num" "$title" "$ci" "$merge" "$class"
-        ;;
-      issue)
-        if command -v labels_facts >/dev/null 2>&1; then labels_facts "$a"
-        else lf_standing=$(standing_issue "$a"); case ",$a," in *",ci-red,"*) lf_red=yes ;; *) lf_red=no ;; esac; lf_state=$(state_of_labels "$a"); fi
-        state=$lf_state
-        # A red main's issue is the fix-main goal alone: it is never also a ready issue to dispatch (#1879).
-        [ "$lf_red" = no ] || { printf 'red\t%s\n' "$num"; [ "$state" != ready ] || continue; }
-        [ "$lf_standing" = yes ] && [ "$state" = ready ] && continue  # the drive and audit issues are never dispatched
-        case "$state" in
-          ready)
-            # Title and the start of the body, both from the one call; an owner-decision match is a candidate with its sentence.
-            printf 'issue\t%s\t%s\tready\t%s\n' "$num" "$title" "$(owner_issue_fields "$num" "$title" "$c" "$sr_owner")" ;;
-          in-progress|waiting-on-owner|blocked)
-            printf 'issue\t%s\t%s\t%s\tno\n' "$num" "$title" "$state" ;;
-        esac
-        ;;
-    esac
-  done
 }

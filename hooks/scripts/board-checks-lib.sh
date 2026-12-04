@@ -42,12 +42,14 @@ rollup_of() {
     END { print (n == 0) ? "NONE" : bad ? "FAILURE" : open ? "PENDING" : "SUCCESS" }'
 }
 
-# head_check_lines SHA: "STATUS<TAB>CONCLUSION" for the commit's checks. Check
-# runs first; when GitHub refuses them, the workflow runs for the commit and
-# its commit statuses (two REST calls, no Checks permission).
+# head_check_lines SHA: "STATUS<TAB>CONCLUSION<TAB>NAME<TAB>RUN" for the commit's
+# checks (RUN the Actions run a check belongs to, when it is one; the drive reads
+# the name to tell a summary job from a real failure). Check runs first; when
+# GitHub refuses them, the workflow runs for the commit and its commit statuses
+# (two REST calls, no Checks permission).
 head_check_lines() {
-  hc_out=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | [.status, (.conclusion // "")] | @tsv' 2>/dev/null) && { printf '%s\n' "$hc_out" | tr -d '\r'; return 0; }
-  gh api "repos/{owner}/{repo}/actions/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[] | [.status, (.conclusion // "")] | @tsv' 2>/dev/null | tr -d '\r'
+  hc_out=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | [.status, (.conclusion // ""), (.name // ""), ([(.details_url // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | @tsv' 2>/dev/null) && { printf '%s\n' "$hc_out" | tr -d '\r'; return 0; }
+  gh api "repos/{owner}/{repo}/actions/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[] | [.status, (.conclusion // ""), (.name // ""), (.id | tostring)] | @tsv' 2>/dev/null | tr -d '\r'
   status_lines "$(gh api "repos/{owner}/{repo}/commits/$1/status" --jq '.statuses[].state' 2>/dev/null | tr -d '\r')"
 }
 

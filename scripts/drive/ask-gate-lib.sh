@@ -83,7 +83,9 @@ ask_answered() {
 answered_for() {
   for an_n in $(printf '%s\n' "$1" | sed -n 's/^mark-waiting \([0-9]*\).*/\1/p'); do
     # Every page, so an ask and its answer on a long thread are both seen; a note that returns the issue to Ready, or says the drive read the answer, ends the ask too (#1798).
-    an_k=$(gh api --paginate "repos/{owner}/{repo}/issues/$an_n/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | if test("(^|\n)[ \t>*_]*Builder answer:[ *_]* #[0-9]+ choice [0-9]") then "a" elif test("Recommended\\.") then "q" elif test("(^|\n)[^\n]*(nothing (is|was) (being )?asked|[Ww]ithdr[ae]w|[Bb]ack to Ready|[Rr]eturned to Ready|left by mistake|(do|does|did) not stand)") then "r" elif test("(^|\n)[ \t]*(Read your answer|I read your answer|Read the answer)") then "r" else "-" end' 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+    # A thread that could not be read is named too, so its mark-waiting goal is dropped for this look: not read is not unanswered (#3876).
+    an_k=$(gh api --paginate "repos/{owner}/{repo}/issues/$an_n/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | if test("(^|\n)[ \t>*_]*Builder answer:[ *_]* #[0-9]+ choice [0-9]") then "a" elif test("Recommended\\.") then "q" elif test("(^|\n)[^\n]*(nothing (is|was) (being )?asked|[Ww]ithdr[ae]w|[Bb]ack to Ready|[Rr]eturned to Ready|left by mistake|(do|does|did) not stand)") then "r" elif test("(^|\n)[ \t]*(Read your answer|I read your answer|Read the answer)") then "r" else "-" end' 2>/dev/null) || { printf '%s\n' "$an_n"; continue; }
+    an_k=$(printf '%s' "$an_k" | tr -d '\r' | tr '\n' ' ')
     if [ "$(ask_answered "$an_k")" = yes ]; then printf '%s\n' "$an_n"; fi
   done
   return 0
@@ -105,7 +107,8 @@ closing_note() {
 # EXTRA whose newest comment is a closing note; REST, one call per such issue.
 closing_notes_for() {
   for cn_n in $(printf '%s\n' "$1" | sed -n 's/^mark-waiting \([0-9]*\).*/\1/p'); do
-    cn_b=$(gh api "repos/{owner}/{repo}/issues/$cn_n/comments?per_page=100" --jq '.[-1].body // ""' 2>/dev/null | tr -d '\r')
+    cn_b=$(gh api "repos/{owner}/{repo}/issues/$cn_n/comments?per_page=100" --jq '.[-1].body // ""' 2>/dev/null) || { printf '%s\n' "$cn_n"; continue; }  # not read: no goal on it this look (#3876)
+    cn_b=$(printf '%s' "$cn_b" | tr -d '\r')
     if [ "$(closing_note "$cn_b")" = yes ]; then printf '%s\n' "$cn_n"; fi
   done
   return 0
@@ -125,6 +128,8 @@ held_answered_say() {
 # that closes an issue whose newest ask has been answered; REST, one call per
 # such issue. A pull request is named once.
 held_answered_lines() {
+  # Their last updates in one read, so the plan's gh keeps a thread nobody touched since the last look (issue-reads-lib.sh, #3876).
+  ! command -v issue_reads_know >/dev/null 2>&1 || issue_reads_know $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$2 == "yes" { gsub(/,/, " ", $3); print $3 }')
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$(printf '\t')" read -r ha_pr ha_held ha_closes ha_rest; do
     [ "$ha_held" = yes ] || continue
     for ha_n in $(printf '%s' "$ha_closes" | tr ',' ' '); do
@@ -185,9 +190,19 @@ ask_verdicts_for() {
 unasked_goals() {
   ug_tab=$(printf '\t')
   ug_rows=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" { print $2 "\t" $4 "\t" $3 }' | while IFS="$ug_tab" read -r ug_n ug_l ug_t; do
-    [ "$(state_of_labels "$ug_l")" = waiting-on-owner ] && printf '%s\t%s\n' "$ug_n" "$ug_t"; done)
+    if command -v labels_facts >/dev/null 2>&1; then labels_facts "$ug_l"; else lf_state=$(state_of_labels "$ug_l"); fi; [ "$lf_state" = waiting-on-owner ] && printf '%s\t%s\n' "$ug_n" "$ug_t"; done)
   [ -n "$ug_rows" ] && [ -f "$2" ] || return 0
-  ug_none=$(sh "$2" --verdicts $(printf '%s\n' "$ug_rows" | cut -f1) | awk -F'\t' '$2 == "none" { print $1 }')
+  # A verdict is kept with the issue's last update (and the audit's own text) in ASK_VERDICTS_FILE, so an issue nobody has
+  # touched since the last look is not read again: two calls an issue, a minute a look on a board of a dozen waiting (#3876).
+  # The plan names the file; with none named nothing is kept.
+  ug_cf=${ASK_VERDICTS_FILE:-/dev/null/none}; ug_now=${ir_now:-0}; [ "$ug_now" -gt 0 ] 2>/dev/null || ug_now=$(date +%s); ug_key=$(cat "$2" "$(dirname "$2")/ask-lib.sh" 2>/dev/null | cksum | tr -d ' \t')
+  ug_known=$(UG_FACTS=$1 UG_KEY=$ug_key UG_NOW=$ug_now awk -F'\t' 'BEGIN { n = split(ENVIRON["UG_FACTS"], f, "\n"); for (i = 1; i <= n; i++) { split(f[i], c, "\t"); if (c[1] == "issue") up[c[2]] = c[5] } }
+    FNR == 1 && $0 != "# " ENVIRON["UG_KEY"] { exit } ($1 in up) && up[$1] != "" && up[$1] == $2 && $4 ~ /^[0-9]+$/ && ENVIRON["UG_NOW"] - $4 <= (ENVIRON["IR_KEEP_SECONDS"] ? ENVIRON["IR_KEEP_SECONDS"] : 1800) { print $1 "\t" $3 "\t" $4 }' "$ug_cf" 2>/dev/null)
+  ug_ask=$(printf '%s\n' "$ug_rows" | cut -f1 | awk -v k=" $(printf '%s\n' "$ug_known" | cut -f1 | tr '\n' ' ') " 'NF && !index(k, " " $1 " ")' | tr '\n' ' ')
+  ug_said=""; [ -z "${ug_ask% }" ] || ug_said=$(sh "$2" --verdicts $ug_ask)
+  { echo "# $ug_key"; printf '%s\n%s\n' "$ug_known" "$ug_said" | UG_FACTS=$1 UG_NOW=$ug_now awk -F'\t' 'BEGIN { n = split(ENVIRON["UG_FACTS"], f, "\n"); for (i = 1; i <= n; i++) { split(f[i], c, "\t"); if (c[1] == "issue") up[c[2]] = c[5] } } NF >= 2 && up[$1] != "" { print $1 "\t" up[$1] "\t" $2 "\t" (NF >= 3 ? $3 : ENVIRON["UG_NOW"]) }'; } 2>/dev/null > "$ug_cf.$$" && mv -f "$ug_cf.$$" "$ug_cf" 2>/dev/null
+  # In the waiting issues' own order, as the audit printed them when it read them all.
+  ug_none=$(printf '%s\n%s\n' "$ug_known" "$ug_said" | awk -F'\t' -v order="$(printf '%s\n' "$ug_rows" | cut -f1 | tr '\n' ' ')" '$2 == "none" { none[$1] = 1 } END { n = split(order, o, " "); for (i = 1; i <= n; i++) if (o[i] in none) print o[i] }')
   for ug_n in $ug_none; do
     printf 'unasked %s\t%s (waits on you, but no question is on it for you)\n' "$ug_n" "$(printf '%s\n' "$ug_rows" | awk -F'\t' -v n="$ug_n" '$1 == n { print $2; exit }')"
   done

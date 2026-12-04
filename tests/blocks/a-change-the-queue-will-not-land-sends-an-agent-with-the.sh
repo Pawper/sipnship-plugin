@@ -78,6 +78,7 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/git/matching-refs/"*) ;;
+  "GET repos/{owner}/{repo}/actions/runs/"*"/jobs"*) [ ! -f "$FAKE/jobs-fail" ] || exit 1; cat "$FAKE/jobs" 2>/dev/null ;;
   "POST repos/{owner}/{repo}/issues/"*"/comments") n=${url#*issues/}; printf '%s\n' "$body" >> "$FAKE/posted-${n%%/*}" ;;
 esac
 RFGHEOF2
@@ -97,6 +98,46 @@ printf '%s\n' "$rf_recent" > "$rf_dir/pushed"
 eq "a push under twenty minutes old is not owed either, with no claim at all" "" "$(rf_look)"
 printf '%s\n' "$rf_old" > "$rf_dir/pushed"
 eq "once the claim is released and the push ages past twenty minutes, it is owed again" "fix-agent 190" "$(rf_look)"
+# A change whose checks were only stopped or queued is waiting, never owed a fix (#3876). Reproduced first: the queue
+# cancelled five changes' checks to give a batch the machines, and the look named all five as red with nobody on it.
+# Job lists as GitHub gives them for one head commit, read through the same stand-in.
+printf 'queued\t\nqueued\t\nwaiting\t\n' > "$rf_dir/checks"
+eq "every job queued or waiting: not owed" "" "$(rf_look)"
+printf 'completed\tcancelled\ncompleted\tcancelled\ncompleted\tskipped\ncompleted\tsuccess\n' > "$rf_dir/checks"
+eq "jobs cancelled or skipped with nothing failed: not owed" "" "$(rf_look)"
+printf 'completed\tcancelled\ncompleted\tfailure\ncompleted\tskipped\n' > "$rf_dir/checks"
+eq "one job really failed beside cancelled ones: owed" "fix-agent 190" "$(rf_look)"
+printf 'completed\tcancelled\nin_progress\t\n' > "$rf_dir/checks"
+eq "cancelled beside one still running: not owed" "" "$(rf_look)"
+printf '#!/bin/sh\n[ "$1" = auth ] && exit 0\nexit 1\n' > "$rf_dir/bin/gh.fail"; mv "$rf_dir/bin/gh" "$rf_dir/bin/gh.ok"; mv "$rf_dir/bin/gh.fail" "$rf_dir/bin/gh"; chmod +x "$rf_dir/bin/gh"
+eq "a gh that fails every read owes nothing and ends cleanly" "|0" "$(rf_look)|$(rf_look >/dev/null; echo $?)"
+mv "$rf_dir/bin/gh" "$rf_dir/bin/gh.fail"; mv "$rf_dir/bin/gh.ok" "$rf_dir/bin/gh"
+# The job list a stopped run really leaves (recorded from this project's own head, names kept): every job cancelled or skipped,
+# and the summary job "CI passed" failed, by design, to say "Cancelled, not failed". Stopped, so nothing is owed.
+rf_stop=$(printf 'completed\tcancelled\tchecks\t71\ncompleted\tcancelled\tshell (1)\t71\ncompleted\tskipped\tweb\t71\ncompleted\tfailure\tCI passed\t71\n')
+printf '%s\n' "$rf_stop" > "$rf_dir/checks"; : > "$rf_dir/jobs"
+eq "a stopped run whose summary job failed by design: not owed" "" "$(rf_look)"
+# This project's checks job cancels its own run after a check fails, so a really red run can show it cancelled: one of its own
+# steps failed, which the run's job list says.
+printf '71\tchecks\n' > "$rf_dir/jobs"
+eq "the same, but the checks job's own step failed before it cancelled the run: owed" "fix-agent 190" "$(rf_look)"
+printf 'completed\tfailure\tchecks\t71\ncompleted\tcancelled\tshell (1)\t71\ncompleted\tfailure\tCI passed\t71\n' > "$rf_dir/checks"; : > "$rf_dir/jobs"
+eq "a job that really failed beside the summary: owed" "fix-agent 190" "$(rf_look)"
+printf '%s\n' "$rf_stop" > "$rf_dir/checks"
+printf 'completed\tfailure\tchecks\t71\ncompleted\tfailure\tCI passed\t71\n' > "$rf_dir/checks"
+printf '190\037def456\037queue:paused\037\03762\n' > "$rf_dir/pulls"
+eq "a change paused on purpose is never owed an agent, red as it is" "" "$(rf_look)"
+printf '190\037def456\037Queue:Paused\037\03762\n' > "$rf_dir/pulls"
+eq "the pause is read in any case, as the queue reads it" "" "$(rf_look)"
+printf '190\037def456\037\037\03762\n' > "$rf_dir/pulls"
+# A cancelled job whose run's job list could not be read is not known: never owed a fix on a guess, since past the late mark every such read is refused.
+printf '%s\n' "$rf_stop" > "$rf_dir/checks"; : > "$rf_dir/jobs-fail"
+eq "a stopped-looking run whose job list could not be read: not owed this look; read again at the next" "" "$(rf_look)"
+mv "$rf_dir/jobs-fail" "$rf_dir/jobs-read"; : > "$rf_dir/jobs"
+printf 'completed\tfailure\n' > "$rf_dir/checks"; . "$root/scripts/drive/plan-green-lib.sh"; . "$root/scripts/drive/red-wait-lib.sh"
+eq "the reading itself: summary beside stopped, summary alone, timed out, a stopped job with a failed step" "no no|yes yes|yes yes|yes yes" "$(settled_red "$rf_stop") $(any_failed "$rf_stop")|$(settled_red "$(printf 'completed\tsuccess\tchecks\ncompleted\tfailure\tCI passed\n')") $(any_failed "$(printf 'completed\tsuccess\tchecks\ncompleted\tfailure\tCI passed\n')")|$(settled_red "$(printf 'completed\ttimed_out\tweb\n')") $(any_failed "$(printf 'completed\ttimed_out\tweb\n')")|$(settled_red "$(printf 'completed\tcancelled\tchecks\t71\tyes\ncompleted\tfailure\tCI passed\n')") $(any_failed "$(printf 'completed\tcancelled\tchecks\t71\tyes\n')")"
+eq "a failed summary beside jobs running again is not red; a fork's run waiting for approval, a stale one or no end yet is not red" "no|no no no|no unknown" "$(any_failed "$(printf 'completed\tsuccess\tlint\nin_progress\t\ttests\ncompleted\tfailure\tCI passed\n')")|$(any_failed "$(printf 'completed\taction_required\tchecks\n')") $(any_failed "$(printf 'completed\tstale\tchecks\n')") $(any_failed "$(printf 'completed\t\tchecks\n')")|$(settled_red "$(printf 'completed\tcancelled\tchecks\t71\tunknown\n')") $(checks_say "$(printf 'completed\tcancelled\tchecks\t71\tunknown\n')" | cut -d' ' -f3)"
+eq "the checks' own words: a cancelled job is no failure, a failed one is, a queued one waits" "no no yes|no no yes" "$(settled_red "$(printf 'completed\tcancelled\n')") $(settled_red "$(printf 'queued\t\ncompleted\tfailure\n')") $(settled_red "$(printf 'completed\tcancelled\ncompleted\ttimed_out\n')")|$(any_failed "$(printf 'completed\tcancelled\n')") $(any_failed "$(printf 'completed\tskipped\nqueued\t\n')") $(any_failed "$(printf 'completed\tfailure\nqueued\t\n')")"
 
 # A change the queue set aside for a conflict gets an agent by itself, and "somebody is on it" is true only while an
 # agent is working it (#3379). Reproduced first: blocked by a clash, its issue In progress, its agent gone and saying

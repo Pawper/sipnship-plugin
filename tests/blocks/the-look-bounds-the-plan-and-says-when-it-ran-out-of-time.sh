@@ -11,12 +11,66 @@ eq "a plan that ended in time with no line at all gets the standing one" "not pu
 eq "an empty plan file with the bound reached says the bound, not that it proposed nothing (#3541)" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line '' 124 180)"
 eq "a plan stopped before it could publish says the bound, whatever stage line it reached" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line 'read the board: 60 issues, 30 pull requests
 stage: board read' 124 180)"
-eq "a plan's soft deadline is half of the bound its look gave it (#3714)" "75" "$(PLAN_SECONDS=150 plan_soft_deadline)"
+eq "a plan's soft deadline is ten seconds before its late mark on a long bound, or half of a short one (#3714, #3876)" "100 30" "$(PLAN_SECONDS=150 plan_soft_deadline) $(PLAN_SECONDS=60 plan_soft_deadline)"
 eq "a plan run with no bound has no soft deadline" "" "$(env -u PLAN_SECONDS -u PLAN_SOFT_SECONDS sh -c '. "$1"; plan_soft_deadline' x "$root/scripts/drive/plan-bound-lib.sh")"
 eq "PLAN_SOFT_SECONDS sets the soft deadline itself" "40" "$(PLAN_SECONDS=150 PLAN_SOFT_SECONDS=40 plan_soft_deadline)"
 eq "before the deadline the plan is not short of time" "no" "$(plan_time_short 74 75)"
 eq "at the deadline it is" "yes" "$(plan_time_short 75 75)"
 eq "with no deadline it never is" "no" "$(plan_time_short 9999 '')"
+# #3876: a look short of time plans the ready issues asked for first in the next round, then the fixes for a red main, then the
+# rest by number from a place the clock turns, so none waits for ever: a look keeps nothing between runs (its checkout is
+# cleaned, the next may run in another folder). Maya's board: 150 ready issues, time for 40 a look, a look every twenty minutes.
+. "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; . "$root/scripts/drive/plan-order-lib.sh"
+po_facts=$(awk 'BEGIN { for (i = 1; i <= 150; i++) printf "issue\t%d\tBed %d\tstate:ready\t2026-12-0%dT09:00:00Z\tb\n", 1000 + i, i, 1 + i % 9; print "issue\t2000\tRoof map\tstate:in-progress\tt\tb"; print "issue\t2001\tThe drive\tdrive,state:ready\tt\tb" }')
+po_seen=""; po_first=yes; po_p=2950000
+for po_look in 1 2 3 4 5; do
+  po_dir=$(mktemp -d)  # a fresh, empty folder each look, as a cleaned checkout on any machine is
+  po_order=$(cd "$po_dir" && plan_ready_order "$po_facts" "1150 1003" "1077" "$po_p" | awk -F'\t' '{ print $2 }')
+  [ "$(printf '%s\n' "$po_order" | head -n 3 | tr '\n' ' ')" = "1003 1150 1077 " ] || po_first=no
+  po_n=0; for po_i in $po_order; do
+    case "$po_i" in 2000|2001) continue ;; esac
+    case " 1150 1003 " in *" $po_i "*) po_seen="$po_seen $po_i"; continue ;; esac
+    [ "$po_n" -lt 40 ] || continue; po_n=$((po_n + 1)); po_seen="$po_seen $po_i"
+  done
+  po_p=$((po_p + 2))
+done
+eq "five looks keeping nothing between them reach every one of the 150, asked-for first and the fix for main next every time" "150 yes" "$(printf '%s\n' $po_seen | sort -u | wc -l | tr -d ' ') $po_first"
+eq "the order lists each issue once, and two periods start in different places" "152 yes" "$(plan_ready_order "$po_facts" "" "" 7 | wc -l | tr -d ' ') $([ "$(plan_ready_order "$po_facts" "" "" 7 | head -n 1)" != "$(plan_ready_order "$po_facts" "" "" 8 | head -n 1)" ] && echo yes)"
+eq "the period is the clock's ten minutes, or the one a test gives" "2950000|yes" "$(PLAN_PERIOD=2950000 plan_period)|$([ "$(PLAN_PERIOD= plan_period)" -ge $(( 1764800000 / 600 )) ] && echo yes)"
+eq "what the loop made goes back in the board's order" "1003 1150|1003 x|1150 y" "$(plan_by_facts "$po_facts" "$(printf '1150\tB\n1003\tA\n')" 1 | cut -f1 | tr '\n' ' ' | sed 's/ $//')|$(plan_by_facts "$po_facts" "$(printf 'asked: 1150 y\nasked: 1003 x\n')" 2 ' ' | sed 's/^asked: //' | tr '\n' '|' | sed 's/|$//')"
+eq "the round's sized line says how many were not looked at" "; 110 ready issues were not looked at this time|; 1 ready issue was not looked at this time|" "$(plan_unread_words 110)|$(plan_unread_words 1)|$(plan_unread_words 0)"
+# The cut reads the time the plan has run; dash, the sh of Debian and Ubuntu, keeps no SECONDS, so the clock against the
+# plan's own start stands in, and no counter is never read as past the deadline.
+eq "with no SECONDS: the clock against the plan's start, and with neither, no time at all" "no yes 0" "$( (unset SECONDS; PLAN_T0=$(date +%s); plan_time_short "$(plan_elapsed)" 100) ) $( (unset SECONDS; PLAN_T0=$(( $(date +%s) - 200 )); plan_time_short "$(plan_elapsed)" 100) ) $( (unset SECONDS PLAN_T0; plan_elapsed) )"
+eq "time left before the bound, and none with no bound" "50|" "$( (unset SECONDS; PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 100 )); plan_time_left) )|$( (PLAN_SECONDS=; plan_time_left) )"
+# What the plan proposes when it cut ready issues: only issues it looked at may be proposed to start; when the drive issue
+# could not be read, nothing is, and a note says why.
+po_round=$(printf 'dispatch 11\tBeds\ndispatch 12 13\tSeeds | Tiers\nfix-pr 40\tFrost\nstop: proposal ready for approval\n')
+eq "a cut look keeps only the starts it looked at" "dispatch 12 13|fix-pr 40" "$(plan_keep_looked "$po_round" 1 yes "$(printf '12\tSeeds\tx\n13\tTiers\tx\n')" | grep -v '^stop' | cut -f1 | tr '\n' '|' | sed 's/|$//')"
+eq "a look that cut nothing keeps them all" "3" "$(plan_keep_looked "$po_round" 0 yes '' | grep -vc '^stop')"
+eq "the drive issue not read: no start at all, and it says why" "0 1" "$(plan_keep_looked "$po_round" 0 no '' | grep -c '^dispatch') $(plan_keep_looked "$po_round" 0 no '' | grep -c "work in flight could not be read")"
+eq "the drive issue's lookup failing, or a page of it, is not read; none at all is read" "no no yes" "$(plan_drive_read_word lookup-failed '') $(plan_drive_read_word "$(printf '7\tx\t1\n')" "$(printf 'a\nb\n%s\n' "$DRIVE_UNREAD_MARK")") $(plan_drive_read_word '' '')"
+# The whole plan, run as a look runs it with a limit: three ready issues, one asked for, the soft deadline already past. The one
+# asked for is planned and proposed; the two not looked at are said, and neither is proposed to start.
+po_wt=$(mktemp -d); mkdir -p "$po_wt/bin"
+printf '#!/bin/sh\ncase "$*" in *"${PO_FAIL:-no such call}"*) exit 1 ;; esac\nexit 0\n' > "$po_wt/bin/gh"; chmod +x "$po_wt/bin/gh"
+printf 'issue\t11\tShow the bed map\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/beds.ts\tsrc/beds.ts\nissue\t12\tSeed list\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/seeds.ts\tsrc/seeds.ts\nissue\t13\tTier rows\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/tiers.ts\tsrc/tiers.ts\n' > "$po_wt/facts.tsv"
+po_out=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_SOFT_SECONDS=0 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+eq "the whole plan under a limit: the issue asked for is proposed, the two not looked at are said and not proposed" "1 0 1" "$(printf '%s\n' "$po_out" | grep -c '^[0-9]*\. *dispatch 12') $(printf '%s\n' "$po_out" | grep -c '^[0-9]*\. *dispatch .*1[13]') $(printf '%s\n' "$po_out" | grep -c '2 ready issues were not looked at this time')"
+po_out2=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" PLAN_SECONDS=150 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+eq "the same plan with a limit not yet reached cuts nothing, in any sh, dash's included" "0 yes" "$(printf '%s\n' "$po_out2" | grep -c 'were not looked at') $(printf '%s\n' "$po_out2" | grep -q 'dispatch' && echo yes)"
+# Not known is not no (#3876): a list of open pull requests that could not be read starts nothing and says why in the line that
+# reaches the person; an issue asked for whose own notes could not be read waits for the next look, never proposed whole.
+po_out3=$(cd "$po_wt" && PATH="$po_wt/bin:$PATH" PO_FAIL='pulls?state=open' PLAN_SECONDS=150 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+eq "the open pull requests not read: no start, and the sized line says the work in flight could not be read" "0 1" "$(printf '%s\n' "$po_out3" | grep -c '^[0-9]*\. *dispatch') $(printf '%s\n' "$po_out3" | grep -c '^sized: the notes of the work in flight could not be read, so nothing starts this time')"
+po_wt2=$(mktemp -d); mkdir -p "$po_wt2/bin"; cp "$po_wt/bin/gh" "$po_wt2/bin/"; cp "$po_wt/facts.tsv" "$po_wt2/"  # a fresh folder: no read of #12 kept from the looks above
+po_out4=$(cd "$po_wt2" && PATH="$po_wt2/bin:$PATH" PO_FAIL='issues/12/comments' RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
+eq "an issue asked for whose notes could not be read is held, the others still start" "0 1 yes" "$(printf '%s\n' "$po_out4" | grep -c '^[0-9]*\. *dispatch 12') $(printf '%s\n' "$po_out4" | grep -c '^hold 12.*could not be read this look') $(printf '%s\n' "$po_out4" | grep -q '^[0-9]*\. *dispatch 1[13]' && echo yes)"
+# #3876: a look that was given 150 seconds stops reading forty seconds before its end and publishes what it has, saying what it
+# left; a plan run by hand with no bound never does.
+eq "late at 110 of 150 seconds, not before, and never with no bound" "no yes no yes" "$(PLAN_SECONDS=150 plan_late_now 109) $(PLAN_SECONDS=150 plan_late_now 110) $(PLAN_SECONDS= plan_late_now 9999) $(PLAN_SECONDS= PLAN_LATE_SECONDS=5 plan_late_now 5)"
+eq "the late line says what was not read, as a note the round file carries" "note: this look ran short of time, so it stopped reading GitHub partway and did not check whether finished changes are waiting to land, a release is due, or whether landed work has gone live" "$(plan_late_note)"
+eq "the plan skips those reads when late and adds that line" "2 1 1" "$(grep -c '\[ "\$plan_late" = no \]; then' "$root/scripts/drive/plan.sh") $(grep -c 'add_release "\$round" "\$(plan_late_note)"' "$root/scripts/drive/plan.sh") $(grep -c '\[ "\$plan_late" = yes \] || round=\$(add_deploy' "$root/scripts/drive/plan.sh")"
 eq "a plan that planned everything says nothing about what it left" "" "$(plan_cut_line 0)"
 eq "a plan that left issues says how many wait for the next look" "left for the next look: 5 ready issues were not planned this look because it ran short of time; the rest of the round is published as it stands." "$(plan_cut_line 5)"
 pk_f=$(mktemp); : > "$pk_f"

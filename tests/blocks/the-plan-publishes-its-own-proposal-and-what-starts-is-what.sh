@@ -118,7 +118,7 @@ pp_k=$(printf '2026-11-20T13:00:00Z\tsipnship[bot]\tQueue request: start-next #2
 eq "a request stands after its answer, until the builder cancels it" "212" "$(asked_cancelled "$pp_k" "$(asked_issues "$pp_k")")"
 eq "a new press after a cancel asks again" "212 217" "$(asked_cancelled "$pp_k
 2026-11-20T15:00:00Z${pp_t}sipnship[bot]${pp_t}Queue request: start-next #217 by maya" "212 217")"
-eq "plan.sh reads cancels and owed Start now requests" "1 2" "$(grep -c 'asked=$(asked_cancelled "$drive_comments"' "$root/scripts/drive/plan.sh") $(grep -c 'asked_now "$drive_comments"' "$root/scripts/drive/plan.sh")"
+eq "plan.sh reads cancels and owed Start now requests (the third is the order a short look plans in, #3876)" "1 3" "$(grep -c 'asked=$(asked_cancelled "$drive_comments"' "$root/scripts/drive/plan.sh") $(grep -c 'asked_now "$drive_comments"' "$root/scripts/drive/plan.sh")"
 # A Start this next for an issue outside the round the plan already proposed joins that very round, not only the
 # one after it (#2944): the comment is read fresh every look (asked_issues, asked_cancelled), leads the units
 # (rush_first) and takes a slot ahead of a bundle nobody asked for (apply_units), the same chain plan.sh runs.

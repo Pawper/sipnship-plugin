@@ -154,7 +154,7 @@ eq "plan.sh prints the behind line from one release read, before the proposal's 
 eq "a goal naming the drive or audit issue is dropped, whatever it asks" "ask-owner 9	Water schedule row" "$(drop_standing_goals "$(printf 'ask-owner 5\tDrive\nmark-waiting 6\tAudit\nunasked 5\tDrive\nask-fix 5\tDrive\nask-owner 9\tWater schedule row')" "$(printf 'issue\t5\tDrive\tdrive,state:ready\nissue\t6\tAudit\taudit,state:ready\nissue\t9\tWater schedule row\tstate:ready\n')")"
 eq "plan.sh drops goals for the standing issues before it proposes" "1" "$(grep -c 'extra=$(drop_standing_goals' "$root/scripts/drive/plan.sh")"
 eq "a pending head commit is read from its check runs: any not completed" "yes no" "$(checks_pending "$(printf 'completed\tfailure\nqueued\t\n')") $(checks_pending "$(printf 'completed\tfailure\ncompleted\tsuccess\n')")"
-eq "plan.sh reads the head commit's check runs before it proposes set-aside" "1" "$(grep -c 'head_checks_pending "\$p_sha"' "$root/scripts/drive/pr-read-lib.sh")"
+eq "plan.sh reads the head commit's check runs before it proposes set-aside" "1" "$(grep -c 'p_pend=\${p_say#\* }' "$root/scripts/drive/pr-read-lib.sh")"
 rd_held_green=$(printf 'pr\t61\tSeed list\tgreen\tmergeable\tapp\t0\tyes\tno\tno\npr\t62\tBed map\tgreen\tmergeable\tapp\t0\tyes\tno\tno\npr\t63\tFrost alert\tgreen\tmergeable\tapp\t0\tyes\tno\tno\nqueue\tnone\n')
 eq "green pull requests that are all held for the owner propose no merge and no drain" "stop: nothing to propose" "$(propose_round "$rd_held_green" 2 4 2)"
 eq "a held green one is left out and the rest still lands" "merge 64" "$(propose_round "$(printf '%s\npr\t64\tWatering copy\tgreen\tmergeable\tapp\t0\tno\tno\tno\n' "$rd_held_green")" 2 4 2 | grep '^merge')"
@@ -543,13 +543,22 @@ eq "an issue naming a workflow, the queue's drain or a check of the CI is guesse
 eq "an issue about a bed's watering workflow in the app is not" "" "$(bd_guess "Maya's watering reminders arrive late on the rooftop beds")"
 rm_t=$(printf '	')
 rm_facts=$(printf 'issue\t90\tMain is red: the bed map test fails\tci-red,state:ready\t2026-11-16T10:00:00Z\tThe bed map test fails on main.\nissue\t91\tShow the next watering\tstate:ready\t2026-11-16T10:00:00Z\tShows the next watering\n')
-rm_snap=$( . "$root/hooks/scripts/session-brief-lib.sh"; . "$root/scripts/drive/auto-lib.sh"; . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/plan-read-lib.sh"; snapshot_rows "$rm_facts" '' '' )
+rm_snap=$( . "$root/hooks/scripts/session-brief-lib.sh"; . "$root/scripts/drive/auto-lib.sh"; . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/plan-read-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; snapshot_rows "$rm_facts" '' '' )
 eq "a ready ci-red issue is a red line" "90" "$(printf '%s\n' "$rm_snap" | awk -F'\t' '$1 == "red" { print $2 }')"
 eq "and the only issue line left is the ordinary one" "91" "$(printf '%s\n' "$rm_snap" | awk -F'\t' '$1 == "issue" { print $2 }')"
-rm_snap2=$( . "$root/hooks/scripts/session-brief-lib.sh"; . "$root/scripts/drive/auto-lib.sh"; . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/labels-lib.sh"; . "$root/scripts/drive/plan-read-lib.sh"; snapshot_rows "$rm_facts" '' '' )
+rm_snap2=$( . "$root/hooks/scripts/session-brief-lib.sh"; . "$root/scripts/drive/auto-lib.sh"; . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/labels-lib.sh"; . "$root/scripts/drive/plan-read-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; snapshot_rows "$rm_facts" '' '' )
 eq "the same snapshot comes from the label reader that starts no process" "$rm_snap" "$rm_snap2"
 eq "the label reader names the state, the standing issues and a red main, in any case and spacing" "ready no no|in-progress yes no|waiting-on-owner yes yes|none no no" "$( . "$root/scripts/drive/labels-lib.sh"; for rm_l in 'state:ready,bug' 'State: In Progress, drive' ' state: waiting on owner ,audit,ci-red' 'bug'; do labels_facts "$rm_l"; printf '%s %s %s|' "$lf_state" "$lf_standing" "$lf_red"; done | sed 's/|$//')"
 eq "the label reader starts no outside tool for a plain label list" "0" "$( . "$root/scripts/drive/labels-lib.sh"; rm_n=0; tr() { rm_n=$((rm_n + 1)); }; awk() { rm_n=$((rm_n + 1)); }; sed() { rm_n=$((rm_n + 1)); }; grep() { rm_n=$((rm_n + 1)); }; labels_facts 'state:ready,bug,drive'; echo "$rm_n")"
+# #3876: the snapshot is one pass over the board, and reads a pull request's class as classify_paths does, the first rule a path
+# matches deciding, a path matching none "other", and the pull request "app" when any of its paths is app, other, tests or data.
+rm_rules=$(printf '!rerun-free docs specs\nplugin plugin/*\nspecs specs/*\ndocs docs/* *.md\ntests tests/* test?/*\nweb packages/[!c]*/*\n')
+rm_prs=$(printf 'pr\t1\tBed map\tSUCCESS\tMERGEABLE\tb\tspecs/x/spec.md,docs/a.md\tt\npr\t2\tSeed list\tFAILURE\tCONFLICTING\tb\tsrc/app.ts\tt\npr\t3\tTiers\tPENDING\tUNKNOWN\tb\t\tt\npr\t4\tNotes\tERROR\tMERGEABLE\tb\tREADME.md,packages/core/x.ts\tt\npr\t5\tHub\tSUCCESS\tMERGEABLE\tb\ttestx/a.sh\tt\npr\t6\tWeb\tSUCCESS\tMERGEABLE\tb\tpackages/web/a.ts\tt\n')
+rm_rows=$( . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; snapshot_rows "$rm_prs" "$rm_rules" '' | cut -f2,4,5,6 | tr '\t\n' ' |')
+eq "pull request rows: checks word, merge state and class, as the rules read them" "1 green mergeable other|2 red conflicting app|3 pending unknown other|4 red mergeable app|5 green mergeable app|6 green mergeable other|" "$rm_rows"
+rm_cls=$( . "$root/templates/scripts/ci/lib.sh"; for rm_p in 'specs/x/spec.md docs/a.md' 'src/app.ts' 'README.md packages/core/x.ts' 'testx/a.sh' 'packages/web/a.ts'; do classify_paths "$(printf '%s\n' $rm_p)" "$rm_rules"; printf '|'; done)
+eq "and classify_paths itself agrees, path by path" "docs specs|other|docs other|tests|web|" "$rm_cls"
+eq "the snapshot starts one process for the whole board" "1" "$( . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; rm_f=$(mktemp); awk() { echo awk >> "$rm_f"; cat >/dev/null; }; snapshot_rows "$rm_facts$(printf '\n')$rm_prs" "$rm_rules" 'prices' >/dev/null; wc -l < "$rm_f" | tr -d ' ')"
 eq "the plan's loop of ready issues passes over a ci-red one too" "1" "$(grep -c 'lf_red" = yes ] && continue' "$root/scripts/drive/plan.sh")"
 eq "the red main's goal leads every other, and the stop line stays last" "fix-main 90
 merge 41

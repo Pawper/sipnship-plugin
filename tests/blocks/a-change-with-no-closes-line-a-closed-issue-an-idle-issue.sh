@@ -92,6 +92,15 @@ cl_board=$(printf 'issue\t31\tShow the bed map\tstate:in-progress\t2026-11-21T09
 cl_left=$(PLAN_PUBLISH=no facts_without_closed "$cl_board" | cut -f2 | tr '\n' ' ')
 eq "a closed In progress issue is left out of the board, an open one and a ready one stay" "32 41 " "$cl_left"
 eq "closed_among names the closed ones" "31" "$(closed_among "$(printf '31\n32\n')")"
+# #3876: the In progress issues are asked about in one read; one that read leaves out, or a read that fails, is asked alone.
+cl_one=$( unset ISSUE_STATE_CMD; cl_calls=0
+  gh() { case "$2" in graphql) cl_calls=$((cl_calls + 1)); printf '31\tclosed\n' ;; *) cl_calls=$((cl_calls + 10)); echo open ;; esac; }
+  cl_l=$(PLAN_PUBLISH=no facts_without_closed "$cl_board" | cut -f2 | tr '\n' ' '); printf '%s|' "$cl_l"
+  gh() { case "$2" in graphql) return 1 ;; *) case "$2" in *issues/31) echo closed ;; *) echo open ;; esac ;; esac; }
+  PLAN_PUBLISH=no facts_without_closed "$cl_board" | cut -f2 | tr '\n' ' ' )
+eq "one read names the closed one; with the read failing each is asked alone, to the same board" "32 41 |32 41 " "$cl_one"
+eq "labels that could not be read are never written over with none" "closed: could not read #31's labels, so its State label is left for the next look.|0" "$(cl_put=$(mktemp); gh() { case "$*" in *"-X PUT"*) echo put >> "$cl_put" ;; *) return 1 ;; esac; }; closed_unlabel 31 | tr -d '\n'; printf '|%s' "$(wc -l < "$cl_put" | tr -d ' ')")"
+eq "the one read asks GitHub for every number at once and reads a merged change as closed" "1 1" "$(grep -c 'issueOrPullRequest(number: \$isr_n)' "$root/scripts/drive/closed-lib.sh") $(grep -c 'if . == "merged" then "closed"' "$root/scripts/drive/closed-lib.sh")"
 cl_round=$(printf '%s\n' '2026-11-21T08:00:00Z	me	<!-- sipnship-proposal {"status":"proposed","held":[{"issues":[41],"why":"Waits on a change that has not landed","waitsOn":[31]}]} -->')
 eq "an issue waiting on one still open keeps its hold" "1" "$(published_holds "$cl_round" "$cl_board" | grep -c '^hold	41	')"
 eq "the same hold, once what it waits on has closed, is dropped as the board is read" "0" "$(published_holds "$cl_round" "$(PLAN_PUBLISH=no facts_without_closed "$cl_board")" | grep -c '^hold	41	')"
@@ -212,6 +221,11 @@ printf '901\t%s\tClaim: drive-5\t555\n' "$((cle_now - 60))" > "$cle_dir/comments
 eq "a claim naming a run still going is live, so the issue is claimed" "61 " "$(FAKE="$cle_dir" PATH="$cle_dir/bin:$PATH" idle_claimed 61)"
 printf '555\tcompleted\n' > "$cle_dir/runs"
 eq "the same claim, its run now ended, is not live, with no four-hour wait" "" "$(FAKE="$cle_dir" PATH="$cle_dir/bin:$PATH" idle_claimed 61)"
+# #3876: a claim read that failed, or was not made because the look ran late, is not no claim: the issue is read as claimed.
+eq "a claim read that fails reads as claimed, never as nobody on it" "61 " "$(gh() { return 1; }; idle_claimed 61)"
+eq "a look that could not read its drive issue, or ran late, or left a read unmade, sets nothing right" "no no no yes" "$( . "$root/scripts/drive/plan-bound-lib.sh"; . "$root/scripts/drive/issue-reads-lib.sh"; . "$root/scripts/drive/plan-read-lib.sh"; . "$root/scripts/drive/plan-order-lib.sh"
+  ir_dir=$(mktemp -d); printf '%s ' "$(plan_may_settle no)" "$(PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 120 )); unset SECONDS; plan_may_settle yes)" "$(: > "$ir_dir/late.$$"; plan_may_settle yes)" "$(rm -f "$ir_dir/late.$$"; plan_may_settle yes)" | sed 's/ $//')"
+eq "the plan says so in one plain line and frees nothing then" "1 1" "$(grep -c 'plan_may_settle "\$plan_drive_read")" = yes \] || { plan_settle_note; stale=""; }' "$root/scripts/drive/plan.sh") $( . "$root/scripts/drive/plan-order-lib.sh"; plan_settle_note | grep -c 'left every issue in progress as it was')"
 # The settle step speaks only for an issue the pull request's body names.
 eq "the settle step comments only on an issue the pull request names" "1" "$(grep -c "grep -qx \"\$sm_n\"; then" "$root/templates/scripts/ci/queue/settle.sh")"
 # The stall line counts what waits on the builder's read.

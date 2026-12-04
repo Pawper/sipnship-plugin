@@ -152,7 +152,7 @@ plan_bound_self() {
     echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped; the round has nothing to propose until it does."
     plan_bound_line "${PLAN_SECONDS:-600}"
     echo "stop: plan did not finish"
-    exit 0
+    exit 124  # timeout's own word, so the look reads a stopped plan as stopped and keeps the last finished one (#3876)
   fi
   exit "$pbself_rc"
 }
@@ -166,12 +166,15 @@ plan_bound_stopped() {
 
 # plan_soft_deadline
 # The second of the plan's own clock after which it stops starting new per-issue work and cuts what is
-# left to the next look (#3714): PLAN_SOFT_SECONDS when set, else half of the bound the look gave it
-# (PLAN_SECONDS), else none (empty), so a plan run by hand with no bound is never cut.
+# left to the next look (#3714): PLAN_SOFT_SECONDS when set, else ten seconds before the late mark (plan_late_at,
+# forty seconds before the bound the look gave it, PLAN_SECONDS), or half that bound when it is short; else none,
+# so a plan run by hand with no bound is never cut. Not half of a long bound (#3876): on a busy machine the
+# reads before the ready issues already took more than half, so no ready issue was ever planned, and what
+# follows the loop took fifteen to twenty-five seconds once the late mark had stopped the reads.
 plan_soft_deadline() {
   case "${PLAN_SOFT_SECONDS:-}" in ''|*[!0-9]*) ;; *) echo "$PLAN_SOFT_SECONDS"; return 0 ;; esac
   case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) return 0 ;; esac
-  echo $((PLAN_SECONDS / 2))
+  if [ "$PLAN_SECONDS" -gt 80 ]; then echo $(($(plan_late_at) - 10)); else echo $((PLAN_SECONDS / 2)); fi
 }
 
 # plan_time_short NOW DEADLINE
@@ -179,6 +182,44 @@ plan_soft_deadline() {
 plan_time_short() {
   case "${2:-}" in ''|*[!0-9]*) echo no; return 0 ;; esac
   [ "${1:-0}" -ge "$2" ] 2>/dev/null && echo yes || echo no
+}
+
+# plan_late_now SECONDS_RUN
+# "yes" once the plan has run to its late mark: PLAN_LATE_SECONDS when set, else forty seconds before the bound the look
+# gave it (PLAN_SECONDS), else never (a plan run by hand with no bound). Past it the plan reads nothing more (whether
+# green work waits for a drain, a release, a deploy) and publishes what it has, so a slow look still publishes (#3876).
+plan_late_now() {
+  plan_time_short "${1:-0}" "$(plan_late_at)"
+}
+
+# plan_elapsed: the seconds the plan has run: SECONDS where the shell keeps it, else the clock against PLAN_T0 (the
+# plan's start, set by plan.sh), since dash, the sh of Debian and Ubuntu, has no SECONDS; 0 when neither is known.
+plan_elapsed() {
+  plan_tick; echo "$plan_el"
+}
+
+# plan_tick: plan_elapsed's answer left in plan_el, with no process started where the shell keeps SECONDS, so a step
+# that asks on every GitHub call or every issue costs nothing for it (#3876); only dash reads the clock.
+plan_tick() {
+  if [ -n "${SECONDS:-}" ]; then plan_el=$SECONDS
+  else case "${PLAN_T0:-}" in ''|*[!0-9]*) plan_el=0 ;; *) plan_el=$(( $(date +%s) - PLAN_T0 )) ;; esac; fi
+}
+
+# plan_time_left: the seconds left before the bound the look gave the plan (PLAN_SECONDS), or nothing with no bound.
+plan_time_left() {
+  case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) return 0 ;; esac
+  ptl=$(( PLAN_SECONDS - $(plan_elapsed) )); [ "$ptl" -ge 0 ] || ptl=0; echo "$ptl"
+}
+
+# plan_late_at: the late mark in seconds of the plan's run, or nothing with no bound. Past it the plan's gh makes no more
+# reads (issue-reads-lib.sh) and reads them as not known, so a slow look publishes inside its bound.
+plan_late_at() {
+  case "${PLAN_LATE_SECONDS:-}" in ''|*[!0-9]*) case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) ;; *) [ "$PLAN_SECONDS" -le 40 ] || echo $((PLAN_SECONDS - 40)) ;; esac ;; *) echo "$PLAN_LATE_SECONDS" ;; esac
+}
+
+# plan_late_note: the plain line a late plan adds, saying what it did not read.
+plan_late_note() {
+  printf 'note: this look ran short of time, so it stopped reading GitHub partway and did not check whether finished changes are waiting to land, a release is due, or whether landed work has gone live\n'
 }
 
 # plan_cut_line COUNT

@@ -37,7 +37,8 @@ propose_round() {
     $1 == "pr" && $4 == "red" {
       # A red from an older commit is not the newest commit failing: while the head commit is under 30
       # minutes old (busy) or its checks are still running (pending), it is neither fixed nor set aside.
-      if ($10 == "yes") waiting[++wz] = $2 "\t" $3 "\tits newest commit is still waiting on its checks"
+      if ($10 == "paused") waiting[++wz] = $2 "\t" $3 "\tit is paused on purpose, so no agent is sent to it until it is resumed"
+      else if ($10 == "yes") waiting[++wz] = $2 "\t" $3 "\tits newest commit is still waiting on its checks"
       else if ($9 == "yes") { busy[++bz] = $2 "\t" $3; bw[bz] = ($12 != "" ? $12 "\t" $13 : "") }
       # Reds that came from a test broken on main are not its own: once main is right it needs main merged in, never a fix or a set-aside.
       else if ($11 == "fixed") behind[++bm] = $2 "\t" $3

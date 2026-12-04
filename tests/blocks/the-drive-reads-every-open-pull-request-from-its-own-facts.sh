@@ -23,7 +23,52 @@ eq "a held one gets a hold line" "hold 61${gp_t}Seed list${gp_t}Its pull request
 eq "a red one still gets its fix-pr, and exactly one line each" "1 1 1" "$(printf '%s\n' "$gp_out" | grep -c ' 60') $(printf '%s\n' "$gp_out" | grep -c ' 61') $(printf '%s\n' "$gp_out" | grep -c '^fix-pr 62')"
 eq "a pull request already named is not said twice" "1" "$(say_every_pr "$(printf 'busy 60\tWatering page\tpushed\nstop: work is in flight\n')" "$gp_snap" | grep -c ' 60')"
 eq "the extra lines come before the stop line" "stop: proposal ready for approval" "$(printf '%s\n' "$gp_out" | tail -n 1)"
-eq "plan.sh says every pull request, and reads a settled red from the head commit" "1 1" "$(grep -c 'say_every_pr "' "$root/scripts/drive/plan.sh") $(grep -c 'head_settled_red "' "$root/scripts/drive/pr-read-lib.sh")"
+eq "plan.sh says every pull request, and reads a settled red from the head commit" "1 1" "$(grep -c 'say_every_pr "' "$root/scripts/drive/plan.sh") $(grep -c 'checks_say "\$phj_lines"' "$root/scripts/drive/pr-read-lib.sh")"
+# The board calls a change red when its jobs were only cancelled (#3876): its head commit's jobs are read once, and a red with
+# nothing failed is waiting, never red; a pending rollup whose jobs all ended with one failed is red; queued jobs still run.
+eq "the head commit's jobs in three words: cancelled only, one failed, queued, none" "no no waiting|yes no failed|no yes waiting|no no none" "$(checks_say "$(printf 'completed\tcancelled\ncompleted\tskipped\n')")|$(checks_say "$(printf 'completed\tcancelled\ncompleted\tfailure\n')")|$(checks_say "$(printf 'queued\t\nwaiting\t\n')")|$(checks_say '')"
+. "$root/scripts/drive/round-lib.sh"; . "$root/scripts/drive/pr-read-lib.sh"
+pj_list=$(printf '70\tbeds\tabc\t\t\t5\t\n71\tseeds\tdef\tqueue:hold\t\t6\t\n' | tr '\t' '\037')
+eq "each open pull request's row carries the service's state for its head and the board's checks word" "70|beds|abc|||5||clean|red|||/71|seeds|def|queue:hold||6|||green|||" "$(pr_rows_joined "$pj_list" "$(printf 'pull\t70\tabc\tclean\npull\t71\told\tdirty\n')" "$(printf 'pr\t70\tBeds\tred\tmergeable\tapp\npr\t71\tSeeds\tgreen\tmergeable\tapp\n')" | tr '\037\n' '|/' | sed 's,/$,,')"
+# The reading itself, with a gh that answers from recorded job lists: the board says red for both, the queue cancelled 80's jobs
+# to give a batch the machines, and 81 really failed. Only 81 is read red; 80 is waiting.
+pj_dir=$(mktemp -d); mkdir -p "$pj_dir/bin"
+cat > "$pj_dir/bin/gh" <<'PJGH'
+#!/bin/sh
+printf '%s\n' "$*" | cut -c1-100 >> "$PJ_CALLS"
+case "$*" in
+  *graphql*) [ -n "${PJ_ONE_READ:-}" ] || exit 1
+    cat "$PJ_GQL" ;;
+  *commits/sha80/check-runs*) printf 'completed\tcancelled\ncompleted\tcancelled\ncompleted\tskipped\n' ;;
+  *commits/sha81/check-runs*) printf 'completed\tcancelled\ncompleted\tfailure\n' ;;
+  *commits/sha82/check-runs*) printf 'completed\tsuccess\tchecks\ncompleted\tskipped\tweb\ncompleted\tsuccess\tCI passed\n' ;;
+  *commits/sha83/check-runs*) printf 'completed\tfailure\tchecks\ncompleted\tfailure\tCI passed\n' ;;
+  *commits/sha84/check-runs*) printf 'completed\tcancelled\tchecks\t91\ncompleted\tfailure\tCI passed\t91\n' ;;
+  *pulls/8[0-4]*) n="$*"; n=${n#*pulls/}; n=${n%% *}; printf 'clean\tsha%s\n' "$n" ;;
+  *"pulls?state=open"*) printf '80\037beds\037sha80\037\037\0375\037\n81\037seeds\037sha81\037\037\0376\037\n'
+    [ -z "${PJ_MORE:-}" ] || printf '82\037tiers\037sha82\037\037\0377\037\n83\037frost\037sha83\037queue:paused\037\0378\037\n84\037hub\037sha84\037\037\0379\037\n' ;;
+  *) exit 1 ;;
+esac
+PJGH
+chmod +x "$pj_dir/bin/gh"
+printf 'PR\t80\tsha80\tclean\t1700000000\nCK\03780\037sha80\037completed\037cancelled\037checks\037\nCK\03780\037sha80\037completed\037skipped\037web\037\nPR\t81\tsha81\tclean\t1700000000\nCK\03781\037sha81\037completed\037cancelled\037shell\037\nCK\03781\037sha81\037completed\037failure\037checks\037\n' > "$pj_dir/gql"
+pj_run() { : > "$pj_dir/calls"; (cd "$pj_dir" && PJ_GQL="$pj_dir/gql" PJ_CALLS="$pj_dir/calls" PATH="$pj_dir/bin:$PATH" SIPNSHIP_HOME="$pj_dir/home" sh -c '
+  root=$1; here=$root/scripts/drive; . "$root/hooks/scripts/lib.sh"; . "$root/hooks/scripts/board-checks-lib.sh"
+  for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib pr-read-lib; do . "$here/$f.sh"; done
+  service_plan_reads() { :; }; main_finished_checks() { :; }
+  tab=$(printf "\t"); us=$(printf "\037")
+  snapshot=$(printf "pr\t80\tBeds\tred\tmergeable\tapp\npr\t81\tSeeds\tred\tmergeable\tapp\n${PJ_MORE:+pr\t82\tTiers\tred\tmergeable\tapp\npr\t83\tFrost\tred\tmergeable\tapp\npr\t84\tHub\tred\tmergeable\tapp\n}")
+  read_open_pull_requests >/dev/null 2>&1; printf "%s\n" "$snapshot" | cut -f"${PJ_COLS:-2,4}" | tr "\t\n" ":," ' sh "$root"); }
+eq "the board's red with only cancelled jobs is read as waiting; a real failure stays red" "80:pending,81:red," "$(pj_run)"
+# #3876: every open pull request's merge state, head and jobs come from one read; only when that read fails is each asked alone.
+eq "with the one read: the same answer, and no pull request asked alone for its state or its jobs" "80:pending,81:red,|0" "$(PJ_ONE_READ=1 pj_run)|$(grep -cE 'pulls/8|check-runs' "$pj_dir/calls")"
+eq "with the one read failing: each asked alone, to the same answer" "80:pending,81:red,|4" "$(pj_run)|$(grep -cE 'pulls/8|check-runs' "$pj_dir/calls")"
+# A red the board gives when every job passed comes from outside the jobs (a preview deploy's commit status): it stays red. A red
+# change paused on purpose is waiting on that, never owed a fix.
+eq "every job passed and the board says red: red; paused and failed: red but paused; a job list that could not be read: unread, never red" "82:red:no,83:red:paused,84:unread:no," "$(PJ_MORE=1 PJ_COLS=2,4,10 pj_run | tr ',' '\n' | grep '^8[234]:' | tr '\n' ',')"
+eq "the round says so of an unread change in plain words" "busy 84${gp_t}Hub${gp_t}its checks could not be read this look; they are read again at the next" "$(say_every_pr 'stop: x' "$(printf 'pr\t84\tHub\tunread\tmergeable\tapp\t0\tno\tno\tno\tnone\n')" | grep '^busy 84')"
+eq "the round says a paused red change waits on purpose, and sends nobody" "1 0" "$(propose_round "$(printf 'pr\t83\tFrost\tred\tmergeable\tapp\t1\tno\tno\tpaused\tnone\n')" 2 4 2 | grep -c '^busy 83.*paused on purpose') $(propose_round "$(printf 'pr\t83\tFrost\tred\tmergeable\tapp\t1\tno\tno\tpaused\tnone\n')" 2 4 2 | grep -c '^fix-pr 83')"
+eq "checks_say tells passed from stopped; every job skipped keeps a red that comes from outside the jobs" "no no passed|no no waiting|no no passed" "$(checks_say "$(printf 'completed\tsuccess\tchecks\ncompleted\tskipped\tweb\n')")|$(checks_say "$(printf 'completed\tcancelled\tchecks\ncompleted\tfailure\tCI passed\n')")|$(checks_say "$(printf 'completed\tskipped\tweb\n')")"
 # An issue of a running unit is not stale while its unit is at work.
 gs_now=1793926800
 gs_old=$(date -u -d "@$(( gs_now - 18000 ))" +%Y-%m-%dT%H:%M:%SZ)

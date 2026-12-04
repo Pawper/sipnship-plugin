@@ -180,6 +180,48 @@ eq "no summary in the day still says it is due" "1" "$(sm_run | grep -c '^summar
 gh() { return 1; }
 eq "a failed read of the drive issue's comments says the summary is not read, never that it is due" "summary: not read; GitHub could not be reached, so whether today's summary is posted is not known" "$(sm_run)"
 unset -f gh
-eq "the plan bounds every GitHub call it makes, and names one it stopped" "1 1" "$(grep -c 'timeout "${PLAN_GH_SECONDS:-120}" "$plan_gh_bin"' "$root/scripts/drive/plan.sh") $(grep -c 'did not answer in' "$root/scripts/drive/plan.sh")"
+eq "the plan bounds every GitHub call it makes, and names one it stopped" "1 1" "$(grep -c 'timeout "$pgr_t" "$plan_gh_bin"' "$root/scripts/drive/issue-reads-lib.sh") $(grep -c 'did not answer in' "$root/scripts/drive/issue-reads-lib.sh")"
+# #3876: a read of one issue's comments is kept for the next look while the board gives the issue the same last update, for
+# half an hour at most; anything else, and any write, goes to GitHub every time.
+ir_t=$(mktemp -d); mkdir -p "$ir_t/bin"
+printf '#!/bin/sh\necho call >> "%s/calls"\necho "comments of Maya'"'"'s bed map"\n' "$ir_t" > "$ir_t/bin/gh"; chmod +x "$ir_t/bin/gh"
+ir_run() { (cd "$ir_t" && PATH="$ir_t/bin:$PATH" sh -c '
+  . "$1/scripts/drive/issue-reads-lib.sh"
+  issue_reads_start "$(printf "issue\t5\tBed map\tstate:ready\t$2\tb\n")" "'"$ir_t"'/kept"
+  [ -z "$3" ] || ir_now=$3
+  gh api "repos/{owner}/{repo}/issues/5/comments?per_page=100" --jq ".[].body"; gh api --paginate "repos/{owner}/{repo}/issues/5/comments?per_page=100" --jq ".[].body"
+  gh api -X POST "repos/{owner}/{repo}/issues/${4:-6}/comments" -f body=x >/dev/null; [ -z "$4" ] || gh api "repos/{owner}/{repo}/issues/5/comments?per_page=100" --jq ".[].body" >/dev/null
+  gh api "repos/{owner}/{repo}/pulls/5" >/dev/null' sh "$root" "$1" "${2:-}" "${3:-}"); wc -l < "$ir_t/calls" | tr -d ' '; }
+eq "first look: the read and the write both go to GitHub, and the answer is the one GitHub gave" "comments of Maya's bed map|comments of Maya's bed map|4" "$(ir_run 2026-11-21T09:00:00Z | tr '\n' '|' | sed 's/|$//')"
+eq "next look, the issue unchanged: the read is kept, the write and the other read still go" "comments of Maya's bed map|comments of Maya's bed map|6" "$(ir_run 2026-11-21T09:00:00Z | tr '\n' '|' | sed 's/|$//')"
+eq "the issue changed: read again" "10" "$(ir_run 2026-11-21T09:05:00Z | tail -n 1)"
+eq "half an hour on, unchanged: read again" "14" "$(ir_run 2026-11-21T09:05:00Z "$(( $(date +%s) + 1900 ))" | tail -n 1)"
+mv "$ir_t/bin/gh" "$ir_t/gh.ok"; printf '#!/bin/sh\necho call >> "%s/calls"\nexit 1\n' "$ir_t" > "$ir_t/bin/gh"; chmod +x "$ir_t/bin/gh"
+ir_failed=$(ir_run 2026-11-21T09:10:00Z | tail -n 1); mv "$ir_t/gh.ok" "$ir_t/bin/gh"
+eq "a failed read is never kept: the next look reads again" "18 22" "$ir_failed $(ir_run 2026-11-21T09:10:00Z | tail -n 1)"
+eq "a write to the issue in the same look drops what was kept of it, and no answer is left half written" "25 0" "$(ir_run 2026-11-21T09:10:00Z '' 5 | tail -n 1) $(ls "$ir_t/kept" | grep -c '\.new')"
+: > "$ir_t/calls"
+eq "past the late mark a read is not made and reads as not known, a write still goes, and the plan learns it was late" "1|1|yes" "$( (cd "$ir_t" && PATH="$ir_t/bin:$PATH" PLAN_LATE_SECONDS=0 sh -c '
+  . "$1/scripts/drive/plan-bound-lib.sh"; . "$1/scripts/drive/issue-reads-lib.sh"
+  issue_reads_start "$(printf "issue\t7\tTiers\tstate:ready\tt\tb\n")" "'"$ir_t"'/kept"
+  gh api "repos/{owner}/{repo}/issues/7/comments" >/dev/null; r=$?
+  gh api -X POST "repos/{owner}/{repo}/issues/7/comments" -f body=x >/dev/null
+  printf "%s|%s|%s" "$r" "$(wc -l < "'"$ir_t"'/calls" | tr -d " ")" "$(issue_reads_late)"' sh "$root") )"
+eq "each plan writes its answer in a file of its own process" "1" "$(grep -c 'ir_tmp="\$ir_f.new.\$\$"' "$root/scripts/drive/issue-reads-lib.sh")"
+# #3876: a GitHub call never runs past ten seconds before the plan's own bound, however long its own limit, so a call begun
+# just before the late mark cannot carry the plan past the bound. Fifteen seconds left: the call is stopped after five.
+mkdir -p "$ir_t/slow"; printf '#!/bin/sh\nsleep 30\n' > "$ir_t/slow/gh"; chmod +x "$ir_t/slow/gh"
+ir_cap=$( (cd "$ir_t" && PATH="$ir_t/slow:$PATH" sh -c '. "$1/scripts/drive/plan-bound-lib.sh"; . "$1/scripts/drive/issue-reads-lib.sh"
+  unset SECONDS; PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 135 )); s=$(date +%s); plan_gh_run api x 2>/dev/null; r=$?; echo "$r $(( $(date +%s) - s ))"' sh "$root") )
+eq "a call with fifteen seconds left before the bound is stopped after five" "124 yes" "${ir_cap% *} $([ "${ir_cap#* }" -le 8 ] && echo yes)"
+# The clock costs no process where the shell keeps SECONDS: it is asked on every GitHub call and every ready issue.
+eq "the plan's clock is a variable, read with no process where the shell keeps SECONDS" "7|0" "$( . "$root/scripts/drive/plan-bound-lib.sh"; ir_dc=$(mktemp); date() { echo used >> "$ir_dc"; }; SECONDS=7; plan_tick; printf '%s|%s' "$plan_el" "$(wc -l < "$ir_dc" | tr -d ' ')")"
+# The publish the plan starts gets the time left less five seconds, since the cap on the plan's own calls does not reach it.
+ir_pub=$(mktemp -d); mkdir -p "$ir_pub/h"; printf '#!/bin/sh\nsleep 30\n' > "$ir_pub/h/publish-round.sh"
+eq "a publish that hangs with eight seconds left is stopped after three, and says the round was not published" "yes yes" "$( (cd "$ir_pub" && for f in drive-lib round-lib round-words-lib propose-lib plan-bound-lib round-notes-lib areas-lib; do . "$root/scripts/drive/$f.sh" 2>/dev/null; done
+  here=$ir_pub/h; PLAN_PUBLISH=yes; unset SECONDS; PLAN_SECONDS=150; PLAN_T0=$(( $(date +%s) - 142 )); s=$(date +%s)
+  o=$(publish_proposal "$(printf 'stop: proposal ready for approval\n')" "" "" "" "sized words" "")
+  printf '%s %s' "$([ $(( $(date +%s) - s )) -le 6 ] && echo yes)" "$(printf '%s' "$o" | grep -q 'did not finish in the 3 seconds the look had left, so this round was not published' && echo yes)") )"
+eq "the late marker is this plan's own, so a slower plan in the same folder never makes another late" "no" "$( (cd "$ir_t" && sh -c '. "$1/scripts/drive/issue-reads-lib.sh"; ir_dir=$2; : > "$ir_dir/late.999999"; issue_reads_late' sh "$root" "$ir_t/kept") )"
 eq "the summary check reads every page" "1" "$(grep -c 'gh api --paginate .*issues/$drive_issue/comments' "$root/scripts/drive/round-notes-lib.sh")"
 

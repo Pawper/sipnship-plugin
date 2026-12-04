@@ -142,11 +142,16 @@ left_wait_hold() {
 # so an issue the owner just answered leads the next round without a second
 # read. At most PLAN_LEFT_READS reads a plan (12), so the plan stays quick.
 plan_ready_guess() {
-  left_say=""; ready_answer_led=no
-  # The reads share one time budget (plan_left_until, a count of SECONDS set by plan.sh): a slow GitHub never holds the plan on the issues' comments, and an issue not read is planned from its whole body (#1926).
-  if [ "$left_reads" -lt "${PLAN_LEFT_READS:-12}" ] && [ "${SECONDS:-0}" -lt "${plan_left_until:-999999}" ]; then
+  left_say=""; ready_answer_led=no; prg_read=no
+  if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi
+  # The reads share one time budget (plan_left_until, in seconds of the plan's run set by plan.sh): a slow GitHub never holds the plan on the issues' comments, and an issue not read is planned from its whole body (#1926).
+  # An issue asked for first (plan.sh's plan_first) is always read, whatever the budget: what is left of it decides what starts.
+  case " ${plan_first:-} " in *" $num "*) prg_must=yes ;; *) prg_must=no ;; esac
+  if [ "$prg_must" = yes ] || { [ "$left_reads" -lt "${PLAN_LEFT_READS:-12}" ] && [ "$plan_el" -lt "${plan_left_until:-999999}" ]; }; then
     left_reads=$((left_reads + 1))
-    prg_comments=$(gh api "repos/{owner}/{repo}/issues/$num/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null)
+    # prg_read says whether the read was made and answered: an issue asked for first whose notes were not read is held
+    # for a later look by plan.sh, never proposed from its whole body with a "Left:" note unseen (#3876).
+    prg_comments=$(gh api "repos/{owner}/{repo}/issues/$num/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null) && prg_read=yes
     left_say=$(left_comments_say "$prg_comments")
     ready_answer_led=$(answer_leads "$prg_comments")
   fi

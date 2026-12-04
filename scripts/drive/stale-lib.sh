@@ -146,8 +146,12 @@ stale_apply() {
     sa_slug=ready; [ "$sa_kind" = waiting ] && sa_slug=waiting-on-owner
     if [ "$sa_kind" = waiting ]; then
       sa_cmts=$(gh api "repos/{owner}/{repo}/issues/$sa_num/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null)
+      # Already asked (a look that posted it may have been cut before its State write): no second ask, the State still set (#3876).
       if printf '%s' "$sa_cmts" | grep -qF "$(held_ask_mark "$sa_pr")"; then
-        echo "stale: #$sa_num already carries the question about #$sa_pr; it is left as it is."; continue
+        echo "stale: #$sa_num already carries the question about #$sa_pr, so only its State is set."
+        stale_labels_json "$sa_labels" "$sa_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$sa_num/labels" --input - >/dev/null 2>&1 \
+          || echo "stale: could not change #$sa_num's State; it is read as $sa_slug for this plan only."
+        continue
       fi
       sa_pull=$(gh api "repos/{owner}/{repo}/pulls/$sa_pr" --jq '[.title, .html_url] | @tsv' 2>/dev/null | tr -d '\r')
       [ -n "$sa_pull" ] || { echo "stale: could not read pull request #$sa_pr; #$sa_num is left In progress."; continue; }
@@ -208,16 +212,31 @@ carried_holds() {
   ch_us=$(printf '\037')
   printf '%s\n' "$1" | tr -d '\r' | tr '\t' '\037' | while IFS="$ch_us" read -r ch_kind ch_num ch_title ch_labels ch_rest; do
     [ "$ch_kind" = issue ] || continue
-    [ "$(state_of_labels "$ch_labels")" = ready ] || continue
+    if command -v labels_facts >/dev/null 2>&1; then labels_facts "$ch_labels"; else lf_state=$(state_of_labels "$ch_labels"); fi; [ "$lf_state" = ready ] || continue  # no process an issue where labels-lib.sh is loaded (#3876)
     # Only a Closes line holds an issue; a pull request that says Part of or Refs holds nothing (#2269).
-    ch_pull=$(printf '%s\n' "$2" | awk -F'\t' -v n="$ch_num" '{ k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1 "\t" $2; exit } }')
-    [ -n "$ch_pull" ] || continue
-    ch_pr=$(printf '%s' "$ch_pull" | cut -f1); ch_held=$(printf '%s' "$ch_pull" | cut -f2)
+    pull_closing "$2" "$ch_num"; [ "$pc_found" = yes ] || continue
+    ch_pr=$pc_pr; ch_held=$pc_held
     case " ${3:-} " in *" $ch_num "*) [ "$ch_held" != yes ] || continue ;; esac
     if [ "$ch_held" = yes ]; then ch_why="Its pull request (#$ch_pr) is held for your read; no agent is started on it"
     else ch_why="Its pull request (#$ch_pr) is already open and carries it; no agent is started on it"; fi
     printf 'hold\t%s\t%s\t%s\n' "$ch_num" "$ch_title" "$ch_why"
   done
+}
+
+# pull_closing PULLS N [HELD]: the first of PULLS ("NUMBER<TAB>HELD<TAB>CLOSES" lines) whose Closes list holds issue N, held
+# for the builder when HELD is given, left in pc_pr and pc_held with pc_found=yes; no process started (#3876).
+pc_t=$(printf '\t')
+pull_closing() {
+  pc_found=no
+  while IFS= read -r pc_l; do
+    case "$pc_l" in *"$pc_t"*"$pc_t"*) ;; *) continue ;; esac
+    pc_pr=${pc_l%%"$pc_t"*}; pc_r=${pc_l#*"$pc_t"}; pc_held=${pc_r%%"$pc_t"*}; pc_c=${pc_r#*"$pc_t"}; pc_c=${pc_c%%"$pc_t"*}
+    [ -z "${3:-}" ] || [ "$pc_held" = yes ] || continue
+    case ",$pc_c," in *",$2,"*) pc_found=yes; return 0 ;; esac
+  done <<EOF_PULL_CLOSING
+$1
+EOF_PULL_CLOSING
+  pc_pr=""; pc_held=""; return 0
 }
 
 # pull_link_row LIST_LINE: the open pull request the plan reads from REST as one
@@ -232,7 +251,7 @@ pull_link_row() {
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$pl_us" read -r pl_num pl_ref pl_sha pl_labels pl_hold pl_closes pl_refs; do
     [ -n "$pl_num" ] || continue
     # No field for issues it only refers to (Refs, Part of): the drive reads Closes alone (#2269).
-    printf '%s\t%s\t%s\n' "$pl_num" "$(held_by "$pl_labels" "$pl_hold")" "$pl_closes"
+    held_by "$pl_labels" "$pl_hold" >/dev/null; printf '%s\t%s\t%s\n' "$pl_num" "$hb" "$pl_closes"
   done
 }
 
@@ -245,8 +264,8 @@ sent_back_issues() {
   sb_us=$(printf '\037'); sb_n=0
   for sb_num in $(printf '%s\n' "$1" | tr -d '\r' | tr '\t' "$sb_us" | while IFS="$sb_us" read -r sb_kind sb_i sb_title sb_labels sb_rest; do
     [ "$sb_kind" = issue ] || continue
-    [ "$(state_of_labels "$sb_labels")" = ready ] || continue
-    printf '%s\n' "$2" | awk -F'\t' -v n="$sb_i" '$2 == "yes" { k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print n; exit } }'
+    if command -v labels_facts >/dev/null 2>&1; then labels_facts "$sb_labels"; else lf_state=$(state_of_labels "$sb_labels"); fi; [ "$lf_state" = ready ] || continue
+    pull_closing "$2" "$sb_i" held; [ "$pc_found" != yes ] || printf '%s\n' "$sb_i"
   done); do
     [ "$sb_n" -lt "${PLAN_SENT_BACK_READS:-20}" ] || break
     sb_n=$((sb_n + 1))

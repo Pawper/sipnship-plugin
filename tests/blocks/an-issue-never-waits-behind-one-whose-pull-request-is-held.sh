@@ -45,6 +45,13 @@ eq "a design the build's own sentence names still holds it" "321" "$(design_held
 eq "a design pull request that names the build as Build: reads as referring to it" "1" "$(grep -c 'builds?|build issue|build is' "$root/scripts/drive/pr-read-lib.sh")"
 eq "a build named by a design on a design branch is held" "322" "$(design_held_pr "$(printf '322\037design-tiers\037\037queue:hold\037\037\0374300\n')" 4300 "")"
 eq "once the design has landed the build is free with no one touching it" "" "$(design_held_pr "" 4300 "Held until the design in #322 lands.")"
+# #3876: the plan asks this for every ready issue, so it reads the words in one process, and only when a held number is in them.
+dn_old() { own_words "$1" | tr '\n' ' ' | grep -oiE '(design|spec)[^#]{0,60}#[0-9]+' | grep -oE '[0-9]+$' | tr '\n' ','; }
+dn_texts="Held until the design in #321 lands.|SPEC for the beds: #12 and the design #13, and spec#14|design $(printf '%070d' 0) #15 then spec #16|design #x then spec #17|\"design #18\" quoted; design in #19|no number at all"
+dn_same=yes; dn_old_ifs=$IFS; IFS='|'; for dn_t in $dn_texts; do IFS=$dn_old_ifs; [ "$(design_named "$dn_t")" = "$(dn_old "$dn_t")" ] || dn_same="no: $dn_t"; IFS='|'; done; IFS=$dn_old_ifs
+eq "the one-process reading of the design numbers matches the old pipeline's" "yes" "$dn_same"
+eq "the numbers read: one a match, left to right, none past sixty characters" "321,|12,13,14,|16,|17,|19," "$(design_named 'Held until the design in #321 lands.')|$(design_named 'SPEC for the beds: #12 and the design #13, and spec#14')|$(design_named "design $(printf '%070d' 0) #15 then spec #16")|$(design_named 'design #x then spec #17')|$(design_named '"design #18" quoted; design in #19')"
+eq "a held pull request's labels are read once for the list, and an issue that names none of them starts no process" "0|" "$( held_rows_of "$bf_list"; dn_n=0; awk() { dn_n=$((dn_n + 1)); }; grep() { dn_n=$((dn_n + 1)); }; tr() { dn_n=$((dn_n + 1)); }; design_held_pick "$bf_list" 4400 "Rows for the garden beds"; printf '%s|%s' "$dn_n" "$dd_pick")"
 eq "the plan holds a build named by its held design in the fixed words" "hold${hr_t}4400${hr_t}Tier rows${hr_t}Its design is waiting for your read (#321); no agent is started on it" "$( ( num=4400; title="Tier rows"; issue_text="Held until the design in #321 lands."; pr_list=$bf_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
 eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.

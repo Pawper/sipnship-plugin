@@ -2,6 +2,60 @@
 # Sourced by plan.sh, which sets snapshot, tab, us and the other round variables; the function leaves rest_lines, pr_shas,
 # held_since, pull_links, pr_list and the overlaid snapshot set for the caller (one shell, no subshell).
 
+# pr_rows_joined PR_LIST SERVICE SNAPSHOT [HEADS]
+# PR_LIST's rows (fields split by \037), each with more fields: the merge state the service holds for that pull
+# request at that head commit (the first such answer; empty when it holds none or the row has no head), the
+# snapshot's checks word for it (the pr row's fourth field; empty when the board does not have it), and what
+# pr_heads_read's HEADS say of it: its merge state, head commit and that commit's time (empty when they say
+# nothing). One process.
+pr_rows_joined() {
+  printf '%s\n' "$1" | tr -d '\r' | PRJ_SVC=$2 PRJ_SNAP=$3 PRJ_HEADS=${4:-} awk -F'\037' -v OFS='\037' '
+    BEGIN {
+      n = split(ENVIRON["PRJ_SVC"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); k = f[2] SUBSEP f[3]; if (f[1] == "pull" && !(k in svc)) svc[k] = f[4] }
+      n = split(ENVIRON["PRJ_SNAP"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); if (f[1] == "pr" && !(f[2] in ci)) ci[f[2]] = f[4] }
+      n = split(ENVIRON["PRJ_HEADS"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); if (f[1] == "PR" && !(f[2] in hs)) { hs[f[2]] = f[4]; hh[f[2]] = f[3]; ht[f[2]] = f[5] } }
+    }
+    $1 != "" { st = ($3 != "" && (($1 SUBSEP $3) in svc)) ? svc[$1, $3] : ""; print $1, $2, $3, $4, $5, $6, $7, st, ci[$1], hs[$1], hh[$1], ht[$1] }'
+}
+
+# pr_heads_read
+# Every open pull request's merge state (GitHub's mergeStateStatus, the REST mergeable_state in lower case), head
+# commit (headRefOid), that commit's time and its check runs, in one GraphQL read (#3876): "PR<TAB>N<TAB>SHA<TAB>STATE
+# <TAB>EPOCH" a pull request, then "CK", N, SHA, STATUS, CONCLUSION, NAME and RUN split by \037, a check run as the REST
+# check runs read them. The time and the check runs are given only when the commit GitHub lists last is the head;
+# otherwise that pull request is asked alone. Commit statuses are left out, as the REST read of check runs leaves
+# them. Nothing when the read fails: every pull request is then asked alone, as before.
+pr_heads_read() {
+  gh api graphql -F owner='{owner}' -F name='{repo}' -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+  pullRequests(states:OPEN,first:100){nodes{
+    number headRefOid mergeStateStatus
+    commits(last:1){nodes{commit{oid committedDate statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl}}}}}}}
+  }}}}' --jq '.data.repository.pullRequests.nodes[] | . as $p | ($p.commits.nodes[0].commit // {}) as $c
+    | (($c.oid // "") == ($p.headRefOid // "-")) as $same
+    | (["PR", ($p.number | tostring), ($p.headRefOid // ""), (($p.mergeStateStatus // "") | ascii_downcase),
+        (if $same then (($c.committedDate // "") | if . == "" then "" else (fromdateiso8601 | tostring) end) else "" end)] | @tsv),
+      ((if $same then ($c.statusCheckRollup.contexts.nodes // [])[] else empty end) | select(.__typename == "CheckRun")
+        | ["CK", ($p.number | tostring), $p.headRefOid, ((.status // "") | ascii_downcase), ((.conclusion // "") | ascii_downcase),
+           (.name // ""), ([(.detailsUrl // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | join("\u001f"))' 2>/dev/null | tr -d '\r'
+}
+
+# pr_head_jobs N SHA: phj_lines, the check runs pr_heads_read gave for pull request N at head SHA ("STATUS<TAB>CONCLUSION
+# <TAB>NAME<TAB>RUN" a line, as head_check_lines prints them), and phj_found=yes when it gave any; no process started.
+# Its lines are split by \037, so a check still running (no conclusion yet) keeps its fields in place.
+pr_head_jobs() {
+  phj_lines=""; phj_found=no
+  while IFS="$us" read -r phj_k phj_n phj_s phj_st phj_c phj_nm phj_r; do
+    [ "$phj_k" = CK ] && [ "$phj_n" = "$1" ] && [ "$phj_s" = "$2" ] || continue
+    phj_lines="${phj_lines}${phj_st}${tab}${phj_c}${tab}${phj_nm}${tab}${phj_r}
+"; phj_found=yes
+  done <<EOF_HEAD_JOBS
+${pr_heads:-}
+EOF_HEAD_JOBS
+  phj_lines=${phj_lines%"
+"}
+  return 0
+}
+
 read_open_pull_requests() {
   rest_lines=""; pr_shas=""; unread_prs=0
   # A design/spec/mocks change that says in its own title or body it is held for the owner's (or
@@ -9,30 +63,49 @@ read_open_pull_requests() {
   # a synthetic "Queue: hold" line is reported so held_by() below needs no change.
   # A conditional read (look-cache-lib.sh's cond_get, #3203): a look that repeats this list from the
   # look before it asks GitHub only whether it changed.
-  pr_list=$(cond_get api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.ref, .head.sha, ([.labels[].name] | join(",")), (if (((.title // "") + " " + (.body // "")) | test("draft[^.]{0,80}(for (the )?(owner|builder|your)('"'"'s)? read|to read)|(held|waits?) for (the )?(owner|builder|your)('"'"'s)? read|(owner|builder)('"'"'s)? (to )?read (it|the draft)|its (own )?design[^.]{0,40}(held|waiting|waits|awaits)"; "i")) then "Queue: hold" else ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // "") end), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), ((.body // "") | ([scan("(?i)\\b(?:refs?|references|spec for|part of|relates to|related to|follows|continues|builds?|build issue|build is|implementation|implemented in):? #([0-9]+)") | .[0]] + [splits("\r?\n") | select(test("^spec:"; "i")) | scan("#([0-9]+)") | .[0]]) | join(","))] | join("\u001f")' 2>/dev/null | tr -d '\r')
+  plan_prs_read=yes; pr_list=$(cond_get api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.ref, .head.sha, ([.labels[].name] | join(",")), (if (((.title // "") + " " + (.body // "")) | test("draft[^.]{0,80}(for (the )?(owner|builder|your)('"'"'s)? read|to read)|(held|waits?) for (the )?(owner|builder|your)('"'"'s)? read|(owner|builder)('"'"'s)? (to )?read (it|the draft)|its (own )?design[^.]{0,40}(held|waiting|waits|awaits)"; "i")) then "Queue: hold" else ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // "") end), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), ((.body // "") | ([scan("(?i)\\b(?:refs?|references|spec for|part of|relates to|related to|follows|continues|builds?|build issue|build is|implementation|implemented in):? #([0-9]+)") | .[0]] + [splits("\r?\n") | select(test("^spec:"; "i")) | scan("#([0-9]+)") | .[0]]) | join(","))] | join("\u001f")' 2>/dev/null) || plan_prs_read=no  # a list that could not be read is not "no open pull requests" (#3876)
+  pr_list=$(printf '%s\n' "$pr_list" | tr -d '\r')
   # One separator that is not whitespace, so a pull request with no hold line or no labels keeps its empty field; a tab would collapse it and shift the Closes numbers left.
   pull_links=$(pull_link_row "$pr_list")
   # The service's own answer for a pull request's merge state (#3203), read once: GitHub is asked again
   # only for one whose head here does not match what the service last heard, or that it holds nothing for.
   pr_svc=$(service_plan_reads)
-  while IFS="$us" read -r p_num p_ref p_sha0 p_labels p_hold p_closes p_refs; do
+  # Every open pull request's merge state, head commit, its time and its jobs, in one read (pr_heads_read, #3876): asked one
+  # pull request at a time, those were three calls each, over a minute of a 150-second plan on a board of 30. A pull request
+  # that read leaves out is asked alone, as before.
+  pr_heads=$(pr_heads_read)
+  # Each row carries the service's answer for its head, the board's checks word and the one read's answers, joined in one
+  # pass, so the loop starts no process of its own for them.
+  while IFS="$us" read -r p_num p_ref p_sha0 p_labels p_hold p_closes p_refs p_svc_state p_ci p_gstate p_gsha p_gtime; do
     [ -n "$p_num" ] || continue
     plan_say "reading pull request $p_num"
-    p_svc_state=$([ -n "$p_sha0" ] && printf '%s\n' "$pr_svc" | awk -F'\t' -v n="$p_num" -v h="$p_sha0" '$1 == "pull" && $2 == n && $3 == h { print $4; exit }')
     if [ -n "$p_svc_state" ]; then
       p_state=$p_svc_state; p_sha=$p_sha0
+    elif [ -n "$p_gstate" ] && [ -n "$p_gsha" ]; then
+      p_state=$p_gstate; p_sha=$p_gsha
     else
       p_info=$(gh api "repos/{owner}/{repo}/pulls/$p_num" --jq '[(.mergeable_state // ""), .head.sha] | @tsv' 2>/dev/null | tr -d '\r')
-      p_state=$(printf '%s' "$p_info" | cut -f1); p_sha=$(printf '%s' "$p_info" | cut -f2)
+      p_state=${p_info%%"$tab"*}; p_sha=${p_info#*"$tab"}  # cut -f1 and -f2, a line with no tab read whole by both
     fi
     if [ -z "$p_sha" ] || [ -z "$p_state" ]; then  # GitHub returned it half read: left out of this round, said in one line (#2074)
       unread_prs=$((unread_prs + 1)); echo "could not read pull request $p_num from GitHub this round, so it is left out of the round's goals"
       snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v n="$p_num" '!($1 == "pr" && $2 == n)'); continue
     fi
     pr_shas="${pr_shas}${p_num}${tab}${p_sha}
-  "; p_reds=0; p_ci=$(printf '%s\n' "$snapshot" | awk -F'\t' -v n="$p_num" '$1 == "pr" && $2 == n { print $4 }')
-    # A rollup still reading pending after every check ended and one failed or was cancelled is red.
-    if [ "$p_ci" = pending ] && [ "$(head_settled_red "$p_sha")" = yes ]; then p_ci=red; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "red" } { print }'); fi
+  "; p_reds=0; p_say="no no no"
+    # The head commit's jobs, read once for one whose board word is pending or red (plan-green-lib.sh's checks_say): a rollup still
+    # reading pending after every job ended and one failed is red; one the board calls red whose jobs were only cancelled or
+    # are still queued, the queue having stopped them for a batch, is waiting, never red; one whose jobs all passed keeps the
+    # board's red, which then comes from outside them (a commit status). A change paused on purpose is never owed a fix (#3876).
+    case "$p_ci" in pending|red)
+      pr_head_jobs "$p_num" "$p_sha"; [ "$phj_found" = yes ] || phj_lines=$(head_check_lines "$p_sha")
+      case "$phj_lines" in *"	cancelled"*) phj_lines=$(check_lines_steps "$phj_lines") ;; esac
+      p_say=$(checks_say "$phj_lines") ;;
+    esac
+    if [ "$p_ci" = pending ] && [ "${p_say%% *}" = yes ] && [ "${p_say##* }" = failed ]; then p_ci=red; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "red" } { print }'); fi
+    if [ "$p_ci" = red ] && [ "${p_say##* }" = waiting ]; then p_ci=pending; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "pending" } { print }'); fi
+    # A cancelled job whose own steps could not be read: neither red nor stopped this look, and read again at the next.
+    if [ "$p_ci" = red ] && [ "${p_say##* }" = unknown ]; then p_ci=unread; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "unread" } { print }'); fi
     p_mainred=none; p_redsay=""; p_mainn=0
     if [ "$p_ci" = red ]; then
       p_runs=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$p_ref&event=pull_request&status=failure&per_page=100" --jq '.workflow_runs[] | [(.id | tostring), .head_sha, (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
@@ -57,9 +130,9 @@ read_open_pull_requests() {
     # Someone else on it? Only for one the drive would send an agent to (it conflicts or is red): a head commit under 10 minutes (red) or 30 (conflicting)
     # old means an agent is at work. Comments, the drive's own posts, a worktree and a check re-run never count: none ends when an
     # agent does, so a pull request nobody works would wait for ever.
-    p_busy=no; p_head=; p_wait=$( [ "$p_ci" = red ] && echo 10 || echo 30)
+    p_busy=no; p_head=; p_wait=30; [ "$p_ci" != red ] || p_wait=10
     if [ "$p_state" = dirty ] || [ "$p_ci" = red ]; then
-      p_head=$(gh api "repos/{owner}/{repo}/commits/$p_sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+      p_head=$p_gtime; [ -n "$p_head" ] && [ "$p_gsha" = "$p_sha" ] || p_head=$(gh api "repos/{owner}/{repo}/commits/$p_sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
       p_busy=$(recently_touched "$p_head" "" "$(date +%s)" "$p_wait")
       # An agent that ended (every claim on the issue the change closes released, the last one after the push) is nobody: no wait at all.
       p_issue=${p_closes%%,*}
@@ -68,17 +141,20 @@ read_open_pull_requests() {
         [ "$(claim_ended "$p_cl" "$p_head")" = yes ] && p_busy=no
       fi
     fi
-    p_pend=no; [ "$p_ci" = red ] && p_pend=$(head_checks_pending "$p_sha")  # a red from an older commit is not the newest commit failing
+    p_pend=no; if [ "$p_ci" = red ]; then p_pend=${p_say#* }; p_pend=${p_pend%% *}; case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_pend=paused ;; esac; fi  # a red from an older commit is not the newest commit failing; a paused one is not owed a fix (#3876)
     # A red the round waits on (its newest commit's checks still running, or its reds from main) is timed from that commit.
     if [ "$p_ci" = red ] && { [ "$p_pend" = yes ] || [ "$p_mainred" = waiting ]; }; then
-      [ -n "$p_head" ] || p_head=$(gh api "repos/{owner}/{repo}/commits/$p_sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+      [ -n "$p_head" ] || { [ -n "$p_gtime" ] && [ "$p_gsha" = "$p_sha" ] && p_head=$p_gtime; } || p_head=$(gh api "repos/{owner}/{repo}/commits/$p_sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
       held_since="${held_since:-}${p_num}${tab}${p_head}
 "
     fi
-    rest_lines="${rest_lines}${p_num}${tab}${p_state}${tab}${p_reds}${tab}$(held_by "$p_labels" "$p_hold")${tab}${p_busy}${tab}${p_pend}${tab}${p_mainred}${tab}$(clock_of "$p_head")${tab}$(clock_of "$( [ -n "$p_head" ] && echo $(( p_head + p_wait * 60 )) )")${tab}$(reds_words "$p_redsay" "$p_mainn")
+    held_by "$p_labels" "$p_hold" >/dev/null; p_at=""; p_go=""; p_rw=""
+    case "$p_head" in ''|*[!0-9]*) ;; *) p_at=$(clock_of "$p_head"); p_go=$(clock_of "$(( p_head + p_wait * 60 ))") ;; esac
+    [ -z "$p_redsay" ] || p_rw=$(reds_words "$p_redsay" "$p_mainn")
+    rest_lines="${rest_lines}${p_num}${tab}${p_state}${tab}${p_reds}${tab}${hb}${tab}${p_busy}${tab}${p_pend}${tab}${p_mainred}${tab}${p_at}${tab}${p_go}${tab}${p_rw}
 "
   done <<EOF_PRS
-$pr_list
+$(pr_rows_joined "$pr_list" "$pr_svc" "$snapshot" "$pr_heads")
 EOF_PRS
   [ -n "$rest_lines" ] && snapshot=$(overlay_rest "$snapshot" "$rest_lines")
 }

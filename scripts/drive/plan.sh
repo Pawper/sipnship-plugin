@@ -18,7 +18,7 @@
 here=$(dirname "$0")
 # The whole run is bounded, and the bound and its words live in plan-bound-lib.sh with the ones the look
 # that bounds this run from outside uses (#1937, #3541). Returns only inside the bounded run itself.
-. "$here/plan-bound-lib.sh"; plan_bound_self "$0" "$@"
+. "$here/plan-bound-lib.sh"; plan_bound_self "$0" "$@"; PLAN_T0=$(date +%s)  # the run's own start, for a shell with no SECONDS (plan_elapsed)
 
 . "$here/../../hooks/scripts/lib.sh"; . "$here/../../hooks/scripts/budget-rest-lib.sh"; [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"; budget_floor_stop "$(budget_read_logged .)" "$(date +%s)"  # #2863: an identity of the drive's own where the owner set one, and the floor budget-rest-lib.sh keeps for a look the single-call guard cannot see once it has started
 . "$here/../../hooks/scripts/session-brief-lib.sh"
@@ -36,7 +36,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/areas-lib.sh"; . "$here/join-round-lib.sh"
 . "$here/area-plan-lib.sh"
-. "$here/look-cache-lib.sh"; . "$here/plan-read-lib.sh"
+. "$here/look-cache-lib.sh"; . "$here/plan-read-lib.sh"; . "$here/owner-lib.sh"; . "$here/snapshot-rows-lib.sh"; . "$here/plan-order-lib.sh"  # the snapshot in one pass, the ready issues in priority order (#3876)
 . "$here/plan-green-lib.sh"
 . "$here/comment-lib.sh"
 . "$here/priority-lib.sh"
@@ -49,18 +49,13 @@ here=$(dirname "$0")
 . "$here/deploy-goal-lib.sh"
 . "$here/rank-lib.sh"
 . "$here/red-batch-lib.sh"
-. "$here/claim-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/owner-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
+. "$here/claim-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
-# names it on its error stream, and reads what that call would have told as not known, as for any failed call.
-plan_gh_bin=$(command -v gh 2>/dev/null)
-if [ -n "$plan_gh_bin" ] && command -v timeout >/dev/null 2>&1; then
-  gh() {
-    timeout "${PLAN_GH_SECONDS:-120}" "$plan_gh_bin" "$@"; gh_rc=$?
-    [ "$gh_rc" -ne 124 ] || echo "plan: a GitHub call (gh $(printf '%s' "$*" | cut -c1-80)) did not answer in ${PLAN_GH_SECONDS:-120} seconds and was stopped" >&2
-    return "$gh_rc"
-  }
-fi
+# names it on its error stream, and reads what that call would have told as not known, as for any failed call. A read
+# of one issue's comments or events is kept for the next look while the issue is unchanged (#3876). Both are the
+# plan's own gh, in issue-reads-lib.sh.
+. "$here/issue-reads-lib.sh"
 
 show_snapshot=no; fast=no; facts_file=""
 while [ $# -gt 0 ]; do
@@ -106,14 +101,14 @@ if [ -z "$facts" ]; then
 fi
 grep -q "can't read check results" "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null && plan_say "this token can't read check results; the checks are read from the Actions runs and commit statuses instead"
 rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
-facts=$(facts_without_closed "$facts"); plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
+facts=$(facts_without_closed "$facts"); issue_reads_start "$facts" .scratch/drive/issue-reads; plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
 
 rules=""
 [ -f scripts/ci/classes.txt ] && [ -f scripts/ci/lib.sh ] && rules=$(cat scripts/ci/classes.txt)
 tab=$(printf '\t'); us=$(printf '\037')
 tmp=$(mktemp)
 
-# Turn the facts into a snapshot (plan-read-lib.sh).
+# Turn the facts into a snapshot (snapshot-rows-lib.sh).
 snapshot_rows "$facts" "$rules" "$owner_phrases" >> "$tmp"
 
 # The audit issue's latest comment: one extra call, skipped with --fast.
@@ -135,7 +130,8 @@ extra=""
 # The drive issue's comments, read once: the started round's units and the time it started.
 plan_stage "pull requests read"
 drive_line=$(drive_issue_line)
-drive_comments=$(read_drive_comments "$drive_line")
+drive_comments=$(read_drive_comments "$drive_line"); plan_drive_read=$(plan_drive_read_word "$drive_line" "$drive_comments"); [ "$plan_drive_read" = yes ] || drive_comments=$(printf '%s\n' "$drive_comments" | grep -vx "$DRIVE_UNREAD_MARK")  # not read is never read as no comments (#3876)
+[ "${plan_prs_read:-yes}" = yes ] || plan_drive_read=no  # nor an open pull request list that could not be read: the work in flight is not known, so nothing is set right or started
 if [ -f .scratch/board/digest.tsv ] && [ -f "$here/../board/board-lib.sh" ]; then
   . "$here/../board/board-lib.sh"
   saved=$(cat .scratch/board/digest.tsv)
@@ -155,7 +151,7 @@ else
   note="digest: none yet; run /project-status so the proposal reads bodies and comments, not only labels"
 fi
 # An issue waiting on the builder with no question on it is the drive's to set right, never the builder's (ask-gate-lib.sh).
-extra=$(printf '%s\n%s\n' "$extra" "$(unasked_goals "$facts" "$here/../../templates/scripts/ci/ask-audit.sh")" | sed '/^$/d')
+extra=$(printf '%s\n%s\n' "$extra" "$(ASK_VERDICTS_FILE=.scratch/drive/ask-verdicts.tsv; mkdir -p .scratch/drive 2>/dev/null; unasked_goals "$facts" "$here/../../templates/scripts/ci/ask-audit.sh")" | sed '/^$/d')
 extra=$(drop_standing_goals "$extra" "$facts")  # the drive and audit issues are never proposed as work or as a question (#1845)
 
 # Runners are looked at once, for the round as a whole (how many are online, for the sized line); they never set how many agents start.
@@ -167,6 +163,7 @@ echo "proposal for $(date '+%A %Y-%m-%d'), the owner's local day (at most $max_a
 drive_started_at=$(started_at "$drive_comments"); stale=$(stale_lines "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null | grep -v 'fixside/')" "$(date +%s)" 2 "$(started_units "$drive_comments")" "$drive_started_at")  # the round's own start, read once: stale_lines and the idle check below both grace a unit's issues from it, never forever (#2451)
 # An issue In progress with no claim, no branch, no open pull request and no unit of the round, past a short grace, has nobody on it: it is set to Ready and planned as ready work in this same run, so the drive never says "no ready work" with it waiting (#2365).
 stale=$(idle_freed "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(started_units "$drive_comments")" "$stale" "$drive_started_at")
+[ -z "$stale" ] || [ "$(plan_may_settle "$plan_drive_read")" = yes ] || { plan_settle_note; stale=""; }  # a claim or a round not read is never no claim (#3876)
 if [ -n "$stale" ]; then
   stale_say "$stale" 2; bundle_idle_notes "$(started_units "$drive_comments")" "$(printf '%s\n' "$stale" | awk -F'\t' '$1 == "stale" && $6 == "idle" { print $2 }')"  # a started bundle nobody works is picked up, or no longer waited for, said plainly (#2828)
   stale_apply "$stale" "$facts"
@@ -191,7 +188,7 @@ areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(cat .claude/areas.txt)
 past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/dev/null || gitb log -n 300 --name-only --format='@@ %s' 2>/dev/null)")
 asked=$(asked_cancelled "$drive_comments" "$(asked_issues "$drive_comments")"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_issues "$pull_links" | tr "
-" " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); guesses=""; running=""; plan_listed=""; plan_cr=$(printf '\r'); plan_soft=$(plan_soft_deadline); plan_cut=0; left_reads=0; plan_left_until=$((SECONDS + ${PLAN_LEFT_SECONDS:-90})); answer_led=""; answer_led_notes=""
+" " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); guesses=""; running=""; plan_listed=""; plan_cr=$(printf '\r'); plan_soft=$(plan_soft_deadline); plan_cut=0; left_reads=0; plan_left_until=$(( $(plan_elapsed) + ${PLAN_LEFT_SECONDS:-90} )); answer_led=""; answer_led_notes=""
 # A ready issue that says it comes after another open one is held, naming what it waits on, read afresh each run.
 reasons=$(hold_reasons "$facts" "$held_only")
 # An open pull request that already closes a Ready issue means no agent is started on it again, held or batched (stale-lib.sh).
@@ -203,6 +200,7 @@ published=$(published_holds "$drive_comments" "$facts" "$(printf '%s\n' "$pr_lis
 published=$(printf '%s\n' "$published" | awk -F'\t' -v r="$reasons" 'BEGIN { n = split(r, a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); if (f[1] == "hold") seen[f[2]] = 1 } } NF && !($2 in seen)')  # an issue a hold line already names is not held twice
 reasons=$(printf '%s\n%s\n' "$reasons" "$published" | sed '/^$/d')
 published_count=$(printf '%s\n' "$published" | sed '/^$/d' | cut -f2 | sort -u | wc -l | tr -d ' ')
+plan_owner_asks=" $(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $5 == "yes" { printf "%s ", $2 }')"; plan_reasons0=$reasons; plan_first="$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments")"  # read once, not once an issue; the issues asked for first lead a short look and are never cut (#3876)
 while IFS="$us" read -r kind num title a b c d e; do
   [ "$kind" = issue ] || continue
   labels_facts "$a"  # no process started per issue (labels-lib.sh, #1794)
@@ -211,12 +209,12 @@ while IFS="$us" read -r kind num title a b c d e; do
   [ "$lf_red" = yes ] && continue  # a red main's issue is the fix-main goal alone, never a dispatch or a bundle member (#1879)
   case "$lf_state" in
     ready)
-      case "$(printf '%s\n' "$snapshot" | awk -F'\t' -v n="$num" '$1 == "issue" && $2 == n { print $5 }')" in yes) continue ;; esac
+      case "$plan_owner_asks" in *" $num "*) continue ;; esac  # an owner-decision candidate is an ask, not a dispatch
       case "
 $reasons" in *"
 hold	$num	"*) continue ;; esac
-      case " $asked " in *" $num "*) ;; *) [ "$(plan_time_short "$SECONDS" "$plan_soft")" != yes ] || { plan_cut=$((plan_cut + 1)); continue; } ;; esac  # past the soft deadline the rest of the ready issues wait for the next look (#3714)
-      plan_ready_guess; case " $sent_back " in *" $num "*) ;; *) design_held_hold && continue ;; esac; held_draft_hold && continue; left_wait_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh); one whose note says the rest waits on another open owner-waiting issue is held on that issue (#3290)
+      case " $plan_first " in *" $num "*) ;; *) { [ -z "$plan_soft" ] || { plan_tick; [ "$plan_el" -lt "$plan_soft" ]; }; } || { plan_cut=$((plan_cut + 1)); continue; } ;; esac  # past the soft deadline the rest of the ready issues wait for a later look (#3714); a shell with no SECONDS (dash) reads the clock (#3876)
+      plan_ready_guess; case " $plan_first " in *" $num "*) [ "$prg_read" = yes ] || { reasons=$(printf '%s\nhold\t%s\t%s\tIts notes could not be read this look, so it waits for the next rather than start from its whole text\n' "$reasons" "$num" "$title" | sed '/^$/d'); continue; } ;; esac; case " $sent_back " in *" $num "*) ;; *) design_held_hold && continue ;; esac; held_draft_hold && continue; left_wait_hold && continue  # a part-left issue whose draft awaits the builder's read is held with it (#3102); sets g and title; an issue a merged pull request worked on is planned from what is left (left-lib.sh); one whose note says the rest waits on another open owner-waiting issue is held on that issue (#3290)
       case " $asked " in *" $num "*) asked_notes="${asked_notes}asked: ${num} $(asked_line "$left_say")
 " ;; esac; answer_lead_apply "$num" "$asked"
       guesses="${guesses}${num}${tab}${title}${tab}${g}
@@ -229,8 +227,9 @@ hold	$num	"*) continue ;; esac
 " ;;
   esac
 done <<EOF_FACTS
-$(printf '%s\n' "$facts" | tr '\t' '\037')
+$(if [ -n "$plan_soft" ]; then plan_ready_order "$facts" "$plan_first" "$MAINFIX_ISSUES" "$(plan_period)"; else printf "%s\n" "$facts"; fi | tr "\t" "\037")
 EOF_FACTS
+[ -z "$plan_soft" ] || plan_restore_order "$facts" "$plan_reasons0"  # planned asked-for first, then main's fixes, then the rest from a place the clock turns, put back in the board's order (plan-order-lib.sh, #3876)
 if [ -n "$guesses" ] || [ -n "$reasons" ]; then
   PLAN_LISTED=$plan_listed; export PLAN_LISTED; units=$(READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units "$guesses" "$running")  # exported, so area_units reads it too: a listed issue is never held or bundled by area alone (#2452)
   # The running round's areas, read as publish-round.sh reads them: an issue in an area a running unit owns is a hold behind it, and units sharing an area are one unit, so the proposal publishes as it stands.
@@ -252,10 +251,10 @@ if [ -n "$guesses" ] || [ -n "$reasons" ]; then
 fi
 round=$(drop_asks_for_after_holds "$round")  # an issue that names what it follows is a hold, never also an ask (#1875)
 # A project whose queue lands green work by itself: rely on it; propose one drain only when green work has sat 15 minutes.
-plan_stage "ready issues placed"; round=$(red_wait_lead "$round" "$snapshot" "$pull_links")  # a red change that ready work waits on gets its fix agent first, ahead of new work (red-wait-lib.sh, #2445)
+plan_stage "ready issues placed"; round=$(plan_keep_looked "$round" "$plan_cut" "$plan_drive_read" "$guesses"); round=$(red_wait_lead "$round" "$snapshot" "$pull_links")  # a red change that ready work waits on gets its fix agent first, ahead of new work (red-wait-lib.sh, #2445)
 green_prs=$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "pr" && $4 == "green" && $5 == "mergeable" && $8 != "yes" { print $2 }')
-runs=""
-if [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ]; then
+runs=""; plan_late=$(plan_late_now "$(plan_elapsed)"); [ "$(issue_reads_late)" = no ] || plan_late=yes; plan_left=$(plan_time_left); [ -z "$plan_left" ] || [ "$plan_left" -ge 70 ] || plan_late=yes  # with under seventy seconds left the release and deploy reads (git fetches of up to 55 s) could pass the bound; past its late mark the plan reads no more and publishes what it has, saying what it left (plan-bound-lib.sh, #3876)
+if [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ] && [ "$plan_late" = no ]; then
   runs=$(gh api "repos/{owner}/{repo}/actions/workflows/queue-drain.yml/runs?per_page=20" --jq '.workflow_runs[] | [.status, (.run_started_at // .created_at | fromdateiso8601), (.updated_at | fromdateiso8601), .path, .event, .head_branch] | @tsv' 2>/dev/null | tr -d '\r')
   ages=$(green_ages "$(printf '%s' "$green_prs" | tr '\n' ' ')" "$pr_shas" "$(date +%s)")  # each head commit's own check runs (plan-green-lib.sh), never a window of recent runs
   round=$(plan_landing "$round" "$ages" "$batch_pr" "$snapshot" "$runs")  # batch members and held pull requests never count toward a drain
@@ -264,9 +263,9 @@ if [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ]; then
 fi
 round=$(held_green_line "$round" "$snapshot")  # green pull requests held for the builder's read: one line of their own, never landing and never toward a drain
 # Unreleased plugin work, read from the remote's main (release-lib.sh): one release goal, or a hold naming the pull request or issue already making it.
-round=$(add_release "$round" "$(release_proposal "$facts" "$pull_links")")
+if [ "$plan_late" = no ]; then round=$(add_release "$round" "$(release_proposal "$facts" "$pull_links")"); else round=$(add_release "$round" "$(plan_late_note)"); fi
 # Landed changes that are not live (deploy-goal-lib.sh): one deploy goal when production is behind main for ten minutes and none is running.
-round=$(add_deploy "$round" "$(deploy_proposal)")
+[ "$plan_late" = yes ] || round=$(add_deploy "$round" "$(deploy_proposal)")
 # A goal declined after a reader looked at the issue is not proposed again until the issue changes (goal-seen.sh).
 round=$(quiet_declined_goals "$round" "$facts" .scratch/drive/declined.tsv); extra=$(quiet_declined_goals "$extra" "$facts" .scratch/drive/declined.tsv)
 [ -z "$extra" ] || round=$(add_owner_goals "$round" "$extra" "$facts" .scratch/drive/ask-fix.txt)  # an ask-fix the drive already tried stays a hold (ask-fix-seen.sh)
@@ -283,7 +282,7 @@ if [ "$aside_after" -gt 0 ] 2>/dev/null; then aside_words="a pull request red $a
 round_model=$(setting "$settings" roundModel)
 [ -z "$asked_notes" ] || printf '%s' "$asked_notes"; [ -z "$answer_led_notes" ] || printf '%s' "$answer_led_notes"  # one line each: a kept request, or an answer, leading the round in plain words (asked-lib.sh, left-lib.sh, #2079)
 plan_cut_line "$plan_cut"
-sized_said=$(sized_words "$(printf '%s\n' "$units" | grep -c '^unit')" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}"); echo "sized: $sized_said"  # what bounded the round, for the Work band
+sized_said=$(sized_words "$(printf '%s\n' "$units" | grep -c '^unit')" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}")$(plan_unread_words "$plan_cut"); [ "$plan_drive_read" = yes ] || sized_said=$(plan_unread_sized); echo "sized: $sized_said"  # what bounded the round, for the Work band
 echo "rounds: at most $units_per_round units a round, one round at a time; each unit's agent on ${model:-the model the agent-model hook allows}; the round itself on ${round_model:-the app's default model}; $aside_words"
 held_wait_note "${held_since:-}" "$(date +%s)"
 summary_note

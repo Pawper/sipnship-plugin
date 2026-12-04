@@ -60,7 +60,7 @@ idle_freed() {
 # plan's own look, not only claim-stale.sh's separate pass).
 idle_claimed() {
   for ic_n in $1; do
-    ic_c=$(gh api "repos/{owner}/{repo}/issues/$ic_n/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+    ic_c=$(gh api "repos/{owner}/{repo}/issues/$ic_n/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || { printf '%s ' "$ic_n"; continue; }  # a claim read that failed is read as claimed: not known is never no claim (#3876)
     ic_ended=""
     for ic_r in $(claim_run_ids "$ic_c"); do
       if [ -n "${IDLE_OWN_RUN:-}" ] && [ "$ic_r" = "${IDLE_OWN_RUN:-}" ]; then ic_ended="$ic_ended

@@ -74,7 +74,7 @@ refs_held_pr() {
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$rh_us" read -r rh_num rh_ref rh_sha rh_labels rh_hold rh_closes rh_refs; do
     [ -n "$rh_num" ] || continue
     case ",$rh_refs," in *",$2,"*) ;; *) continue ;; esac
-    [ "$(held_by "$rh_labels" "$rh_hold")" = yes ] || continue
+    held_by "$rh_labels" "$rh_hold" >/dev/null; [ "$hb" = yes ] || continue
     echo "$rh_num"; break
   done
 }
@@ -106,16 +106,71 @@ own_words() {
 
 # design_held_pr PR_LIST NUMBER [TEXT]: the number of an open pull request held for the owner's read, on a design branch (its name says design, spec or mock), that refers to the issue, or nothing. Answering that design's open decisions is not approving it: the build waits for the design to land (#3230). TEXT is the issue's own words: a held pull request it names as its design (the word design or spec within sixty characters before the number) is the design too, whatever its branch is called, so a build filed ahead of its design waits whichever of the two names the other (#3367).
 design_held_pr() {
-  dh_us=$(printf '\037')
-  dh_named=$(own_words "${3:-}" | tr '\n' ' ' | grep -oiE '(design|spec)[^#]{0,60}#[0-9]+' | grep -oE '[0-9]+$' | tr '\n' ',')
-  printf '%s\n' "$1" | tr -d '\r' | while IFS="$dh_us" read -r dh_num dh_ref dh_sha dh_labels dh_hold dh_closes dh_refs; do
-    [ -n "$dh_num" ] || continue
-    [ "$(held_by "$dh_labels" "$dh_hold")" = yes ] || continue
-    case ",$dh_named" in *",$dh_num,"*) echo "$dh_num"; break ;; esac
-    case ",$dh_refs," in *",$2,"*) ;; *) continue ;; esac
-    case "$dh_ref" in *[Dd]esign*|*[Ss]pec*|*[Mm]ock*) ;; *) continue ;; esac
-    echo "$dh_num"; break
-  done
+  design_held_pick "$@"; [ -z "$dd_pick" ] || echo "$dd_pick"
+}
+
+# design_held_pick PR_LIST NUMBER [TEXT]: design_held_pr's answer left in dd_pick, with no process started unless a held
+# pull request's number is in TEXT (#3876). The plan asks it for every ready issue: reading every open pull request's labels
+# and the issue's words with a handful of tools each time was thousands of process starts on a board of 70 ready issues.
+hr_us=$(printf '\037')
+design_held_pick() {
+  held_rows_of "$1"; dd_pick=""; dp_named_read=no
+  while IFS="$hr_us" read -r dp_num dp_ref dp_refs; do
+    [ -n "$dp_num" ] || continue
+    # Only a number the text holds can be one it names; its own words are read once, and only then.
+    case "${3:-}" in *"$dp_num"*)
+      [ "$dp_named_read" = yes ] || { dp_named=$(design_named "${3:-}"); dp_named_read=yes; }
+      case ",$dp_named" in *",$dp_num,"*) dd_pick=$dp_num; return 0 ;; esac ;;
+    esac
+    case ",$dp_refs," in *",$2,"*) ;; *) continue ;; esac
+    case "$dp_ref" in *[Dd]esign*|*[Ss]pec*|*[Mm]ock*) ;; *) continue ;; esac
+    dd_pick=$dp_num; return 0
+  done <<EOF_HELD_ROWS
+$hr_rows
+EOF_HELD_ROWS
+  return 0
+}
+
+# held_rows_of PR_LIST: hr_rows, the held pull requests of PR_LIST in order ("NUMBER US BRANCH US REFS" a line), read
+# once for a list and kept while the same list is asked again. No process started.
+held_rows_of() {
+  [ "${hr_set:-}" = 1 ] && [ "${hr_in-}" = "$1" ] && return 0
+  hr_in=$1; hr_set=1; hr_rows=""
+  while IFS="$hr_us" read -r hr_num hr_ref hr_sha hr_labels hr_hold hr_closes hr_refs; do
+    [ -n "$hr_num" ] || continue
+    held_by "$hr_labels" "$hr_hold" >/dev/null; [ "$hb" = yes ] || continue
+    hr_rows="${hr_rows}${hr_num}${hr_us}${hr_ref}${hr_us}${hr_refs}
+"
+  done <<EOF_PR_ROWS
+$1
+EOF_PR_ROWS
+  return 0
+}
+
+# design_named TEXT: the numbers TEXT's own words (own_words) name as a design, "N," each: "design" or "spec" with at
+# most sixty characters but no "#" before "#N", ignoring case, read left to right as grep -o reads them. One process.
+design_named() {
+  printf '%s\n' "$1" | awk '
+    { gsub(/\r/, "") }
+    /^#+[ \t]/ { skip = ($0 ~ /[Ww]hat (the builder said|was seen)/) }
+    skip || /^[ \t]*>/ { next }
+    { gsub(/"[^"]*"/, ""); t = t $0 " " }
+    END {
+      s = tolower(t); L = length(s); i = 1
+      while (i <= L) {
+        w = 0
+        if (substr(s, i, 6) == "design") w = 6; else if (substr(s, i, 4) == "spec") w = 4
+        if (w) {
+          rest = substr(s, i + w); j = index(rest, "#")
+          if (j > 0 && j - 1 <= 60 && substr(rest, j + 1, 1) ~ /[0-9]/) {
+            d = substr(rest, j + 1); match(d, /^[0-9]+/); out = out substr(d, 1, RLENGTH) ","
+            i += w + j + RLENGTH; continue
+          }
+        }
+        i++
+      }
+      printf "%s", out
+    }'
 }
 
 # design_issue_number TEXT: the design issue a build names in its own literal
@@ -159,7 +214,7 @@ design_issue_hold() {
 
 # design_held_hold: for the issue the plan loop is on (num, title, issue_text, pr_list, reasons, and facts): adds a hold line and returns 0 when a pull request carrying its design is open and held for the builder's read, whatever the state of the design's decisions (#3230), or when its own "Design: #N" line names a design issue held or waiting on the owner (design_issue_hold, #3389). It runs before held_draft_hold, so a part-left issue gets these words too. The design landing frees the build with no one touching it: its pull request is no longer open, so it is no longer in the list.
 design_held_hold() {
-  dd_pr=$(design_held_pr "$pr_list" "$num" "${issue_text:-}")
+  design_held_pick "$pr_list" "$num" "${issue_text:-}"; dd_pr=$dd_pick
   if [ -n "$dd_pr" ]; then
     reasons=$(printf '%s\nhold\t%s\t%s\tIts design is waiting for your read (#%s); no agent is started on it\n' "$reasons" "$num" "$title" "$dd_pr" | sed '/^$/d')
     return 0

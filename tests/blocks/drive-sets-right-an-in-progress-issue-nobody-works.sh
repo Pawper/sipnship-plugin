@@ -57,7 +57,7 @@ sa_line=$(printf 'stale\t1106\twaiting\t1201\tReview drawer')
 (PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line" "$sl_facts" >/dev/null)
 eq "a waiting issue gets the ask naming the held change, then its State" "1 1 1 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c '\[Frost alerts for the rooftop beds\](https://github.com/maya/rooftop-garden/pull/1201)' "$sa_dir/log") $(grep -c 'sipnship-held-ask #1201' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
 : > "$sa_dir/log"; held_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" > "$sa_dir/comments"
-eq "an issue that already carries that ask is never asked twice" "0 stale: #1106 already carries the question about #1201; it is left as it is." "$(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; sa_out=$(stale_apply "$sa_line" "$sl_facts"); printf '%s %s' "$(wc -l < "$sa_dir/log" | tr -d ' ')" "$sa_out")"
+eq "an issue that already carries that ask is never asked twice, and its State is still set (#3876)" "1 stale: #1106 already carries the question about #1201, so only its State is set." "$(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; sa_out=$(stale_apply "$sa_line" "$sl_facts"); printf '%s %s' "$(wc -l < "$sa_dir/log" | tr -d ' ')" "$sa_out")"
 # stale_apply names which of the three the hold is, when it can tell (#3115): a pull
 # request whose own title reads as a design draft (reads_held), or an issue that
 # already carries a stated reason comment, each in the ask's first sentence.
@@ -109,7 +109,7 @@ sl_open=$(pull_link_row "$sl_list")
 sl_two=$(printf 'issue\t1022\tWatering follows the season\tstate:in-progress\t%s\tbody\nissue\t1069\tBed photos in the list\tstate:in-progress\t%s\tbody\n' "$sl_old" "$sl_old")
 eq "so the issues of those open pull requests are not stale" "" "$(stale_lines "$sl_two" "$sl_open" '' "$sl_now" 2)"
 eq "and read through the old tab-collapsing way they were" "stale	1022	ready		Watering follows the season" "$(stale_lines "$sl_two" "$(printf '1201\tno\t\n')" '' "$sl_now" 2 | head -n 1)"
-eq "plan.sh reads the list with a separator that is not whitespace" "1 1 0" "$(grep -c 'join("\\u001f")' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'pull_link_row "\$pr_list"' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'IFS="\$tab" read -r p_num' "$root/scripts/drive/pr-read-lib.sh")"
+eq "plan.sh reads the list (and the one read's check runs) with a separator that is not whitespace" "2 1 0" "$(grep -c 'join("\\u001f")' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'pull_link_row "\$pr_list"' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'IFS="\$tab" read -r p_num' "$root/scripts/drive/pr-read-lib.sh")"
 # A Ready issue an open pull request already closes is never started again.
 sl_ready=$(printf 'issue\t1022\tWatering follows the season\tstate:ready\t%s\tbody\nissue\t1069\tBed photos in the list\tstate:ready\t%s\tbody\nissue\t1110\tFrost alerts\tstate:ready\t%s\tbody\nissue\t1112\tCompost reminders\tstate:ready\t%s\tbody\n' "$sl_old" "$sl_old" "$sl_old" "$sl_old")
 sl_carried=$(carried_holds "$sl_ready" "$sl_open")

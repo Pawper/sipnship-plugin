@@ -134,6 +134,16 @@ eq "the plan names an issue waiting with no question as its own goal" "unasked 2
   "$(AK_COMMENTS="$ak_fx/no-question.md" PATH="$ak_dir/bin:$PATH" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")"
 eq "and none when its ask is in force" "" \
   "$(AK_COMMENTS="$ak_fx/one-recommended.md" PATH="$ak_dir/bin:$PATH" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")"
+# #3876: a verdict is kept with the issue's last update, so an issue nobody touched since is not read again; a touched one is.
+ak_cache=$(mktemp)
+ak_first=$(AK_COMMENTS="$ak_fx/no-question.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")
+ak_kept=$(AK_COMMENTS="$ak_fx/one-recommended.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")
+ak_moved=$(AK_COMMENTS="$ak_fx/one-recommended.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$(printf '%s\n' "$ak_facts" | sed 's/\tx\t/\ty\t/')" "$root/templates/scripts/ci/ask-audit.sh")
+eq "kept while the issue is unchanged, read again once it changes" "1|1|" "$(printf '%s' "$ak_first" | grep -c '^unasked 207')|$(printf '%s' "$ak_kept" | grep -c '^unasked 207')|$ak_moved"
+ak_cold=$(AK_COMMENTS="$ak_fx/no-question.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh"; sed -i 's/\t[0-9]*$/\t1/' "$ak_cache")
+eq "a verdict kept longer than half an hour is read again" "" "$(AK_COMMENTS="$ak_fx/one-recommended.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")"
+printf '# another audit\n207\tx\tnone\n' > "$ak_cache"
+eq "a verdict kept by another version of the audit is read again" "" "$(AK_COMMENTS="$ak_fx/one-recommended.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")"
 eq "plan.sh adds those goals, and the skill says what to do with one" "1 1" "$(grep -c 'unasked_goals "\$facts"' "$root/scripts/drive/plan.sh") $(grep -c '^- \*\*`unasked N`.\*\*' "$root/skills/project-drive/SKILL.md")"
 eq "the audit workflow runs it and adds its lines" "1 1" "$(grep -c 'asks=\$(sh scripts/ci/ask-audit.sh' "$root/templates/.github/workflows/audit.yml") $(grep -c 'if \[ -n "\$asks" \]' "$root/templates/.github/workflows/audit.yml")"
 

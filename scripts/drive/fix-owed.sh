@@ -65,7 +65,8 @@ round_text=$(cat .scratch/drive/round.txt 2>/dev/null)
 us=$(printf '\037')  # not whitespace, so an empty hold field keeps its place and the Closes numbers are not shifted into it
 while IFS="$us" read -r n sha labels hold closes; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
-  [ "$(held_by "$labels" "$hold")" = yes ] && continue
+  held_by "$labels" "$hold" >/dev/null; [ "$hb" = yes ] && continue
+  case ",$labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) continue ;; esac  # paused on purpose: never owed an agent, as the service reads it (#3876)
   waiters=0; [ -z "$closes" ] || waiters=$(red_waiters "$round_text" "$closes")
   # Set aside for a conflict with main (#3379): the queue labels it blocked and leaves one note for this head commit. Read only
   # for a blocked change, so the look costs no call for the rest. With nobody on it and no agent asked since, one is owed, with
@@ -81,7 +82,7 @@ while IFS="$us" read -r n sha labels hold closes; do
         continue
       fi ;;
   esac
-  checks=$(head_check_lines "$sha")
+  checks=$(head_check_lines "$sha"); case "$checks" in *"	cancelled"*) checks=$(check_lines_steps "$checks") ;; esac  # a cancelled job whose own step failed is red (plan-green-lib.sh)
   # Green, and the queue may have said it will not land it: its own note on this head commit is read, never a log.
   if [ "$(settled_green "$checks")" = yes ]; then
     notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')

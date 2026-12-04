@@ -26,12 +26,7 @@ red_waiters() {
     END { print n + 0 }'
 }
 
-# any_failed LINES
-# LINES are a head commit's check runs, "STATUS<TAB>CONCLUSION" each. "yes" when at least one has ended failed, whether or
-# not others still run: a red change that other work waits on is not left until its slowest check ends.
-any_failed() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "completed" && ($2 == "failure" || $2 == "cancelled" || $2 == "timed_out") { bad = 1 } END { print (bad ? "yes" : "no") }'
-}
+# any_failed LINES is in plan-green-lib.sh, beside the one reading of a head commit's jobs it shares (#3876).
 
 # red_wait_goal SNAPSHOT PULLS ROUND
 # The red changes nobody is on that ready work waits on, as "NUMBER<TAB>TITLE<TAB>WAITERS" lines, the one most issues wait on
@@ -39,7 +34,7 @@ any_failed() {
 # from main at 11); PULLS "NUMBER<TAB>HELD<TAB>CLOSES"; ROUND the goal lines. A change held for the builder, one an agent is
 # on (a recent push), and one whose reds came from main wait for something else and are left out.
 red_wait_goal() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "pr" && $4 == "red" && $8 != "yes" && $9 != "yes" && $11 != "waiting" && $11 != "fixed" { print $2 "\t" $3 }' \
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "pr" && $4 == "red" && $8 != "yes" && $9 != "yes" && $10 != "paused" && $11 != "waiting" && $11 != "fixed" { print $2 "\t" $3 }' \
     | while IFS="$(printf '\t')" read -r rw_n rw_title; do
       [ -n "$rw_n" ] || continue
       rw_closes=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v n="$rw_n" '$1 == n { print $3; exit }')
