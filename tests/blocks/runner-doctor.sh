@@ -1,0 +1,15 @@
+section 'runner doctor'
+. "$root/templates/scripts/ci/doctor-lib.sh"
+eq "WSL bash on PATH warns" "warn" "$(bash_verdict 'C:\Windows\System32\bash.exe')"
+eq "Git bash is fine" "ok" "$(bash_verdict '/c/Program Files/Git/usr/bin/bash')"
+eq "no bash warns" "warn" "$(bash_verdict '')"
+eq "a tool whose folder is on the machine PATH" "ok" "$(tool_on_machine_path '/c/Program Files/nodejs/node' 'C:\Windows;C:\Program Files\nodejs\;C:\Program Files\Git\cmd')"
+eq "a tool missing from the machine PATH" "warn" "$(tool_on_machine_path '/c/Users/me/AppData/Roaming/npm/node' 'C:\Windows;C:\Program Files\Git\cmd')"
+eq "a restricted machine policy warns" "warn" "$(policy_verdict 'MachinePolicy=Undefined UserPolicy=Undefined Process=Undefined CurrentUser=Undefined LocalMachine=Restricted')"
+eq "an open policy is fine" "ok" "$(policy_verdict 'MachinePolicy=Undefined LocalMachine=RemoteSigned')"
+eq "a shell that sets NoDefaultCurrentDirectoryInExePath warns" "warn" "$(exepath_verdict 1)"
+eq "a shell that does not set it is fine" "ok" "$(exepath_verdict '')"
+eq "a covered runner folder is fine" "ok    scan exclusion: C:\actions-runner-garden" "$(exclusion_lines "$(printf 'C:\\actions-runner-garden\tpresent')")"
+eq "an uncovered one by hand is named and points at RUNNERS.md" "1 1" "$(exclusion_lines "$(printf 'C:\\actions-runner-drive\tmissing')" | grep -c '^warn  scan exclusion: C:\\actions-runner-drive is still scanned') $(exclusion_lines "$(printf 'C:\\actions-runner-drive\tmissing')" | grep -c 'scripts/ci/RUNNERS.md')"
+eq "a machine with nothing to say for Defender has nothing to say" "" "$(exclusion_lines '')"
+

@@ -1,0 +1,147 @@
+section 'template refresh, the sync in a throwaway project'
+. "$root/scripts/sync/sync-lib.sh"
+. "$root/scripts/sync/known-lib.sh"
+fixtures_sync="$root/tests/fixtures/sync"
+ss_new() {
+  ss_d=$(mktemp -d)
+  git -C "$ss_d" init -q -b main
+  git -C "$ss_d" config user.email t@example.com; git -C "$ss_d" config user.name t
+  mkdir -p "$ss_d/scripts" "$ss_d/.github/workflows"
+  cp "$root/templates/scripts/board-lib.sh" "$ss_d/scripts/board-lib.sh"
+  echo "$ss_d"
+}
+# A filled workflow the project edited is not kept whole: a template step
+# its copy lacks is carried in by name, and its own steps stay.
+cs_tpl=$(filled_text "$(cat "$root/templates/.github/workflows/ci.yml")" '[self-hosted, windows]' bash)
+cs_p=$(cat "$fixtures_sync/ci-lacks-steps.yml")
+eq "the steps a job lacks are named" "yes" "$(missing_steps "$cs_tpl" "$cs_p" | grep -qxF "$(printf 'checks\tFail when a screen changes and its mock does not')" && echo yes || echo no)"
+eq "a job the project lacks is not a step it lacks" "0" "$(missing_steps "$cs_tpl" "$cs_p" | grep -c '^app	')"
+eq "a step the project has is not missing" "0" "$(missing_steps "$cs_tpl" "$cs_p" | grep -c 'Classify the change')"
+cs_out=$(carry_steps "$cs_tpl" "$cs_p")
+eq "after carrying, the job lacks nothing" "" "$(missing_steps "$cs_tpl" "$cs_out" | grep '^checks	')"
+eq "its own step and its runner are kept" "1 2" "$(printf '%s\n' "$cs_out" | grep -c 'name: Our own lint') $(printf '%s\n' "$cs_out" | grep -c 'runs-on: \[self-hosted, windows\]')"
+eq "a carried step lands after the one before it in the template" "Classify the change|Fail when a text file has CRLF endings" "$(printf '%s\n' "$cs_out" | sed -n 's/^      [ -]*name: //p' | sed -n '1,2p' | tr '\n' '|' | sed 's/|$//')"
+eq "the next job is untouched" "Report once for every job" "$(printf '%s\n' "$cs_out" | awk '/^  ci-passed:/{f=1} f && /name:/{sub(/.*name: /,""); print; exit}')"
+eq "carrying into a complete copy changes nothing" "same" "$([ "$(carry_steps "$cs_tpl" "$cs_tpl")" = "$cs_tpl" ] && echo same || echo differs)"
+ss_d=$(ss_new)
+cp "$fixtures_sync/ci-lacks-steps.yml" "$ss_d/.github/workflows/ci.yml"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
+eq "the dry run names the step ci.yml lacks" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'step:     .github/workflows/ci.yml job checks lacks the template.s step "Fail when a screen changes and its mock does not"')"
+(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit >/dev/null 2>&1)
+eq "and --apply carries it into ci.yml, keeping its own step" "1 1" "$(grep -c 'Fail when a screen changes and its mock does not' "$ss_d/.github/workflows/ci.yml") $(grep -c 'Our own lint' "$ss_d/.github/workflows/ci.yml")"
+
+# A template step whose body is only a placeholder is not carried into a
+# copy that replaced it with its own steps; the report says so.
+pl_p=$(cat "$fixtures_sync/ci-replaced-placeholder.yml")
+eq "a placeholder step is named, marked as one" "full	Run everything	placeholder" "$(missing_steps "$cs_tpl" "$pl_p" | grep 'Run everything')"
+eq "a placeholder step is not carried" "0" "$(carry_steps "$cs_tpl" "$pl_p" | grep -c 'Run everything')"
+eq "the copy's own steps stay when a placeholder is skipped" "same" "$([ "$(carry_steps "$cs_tpl" "$pl_p")" = "$pl_p" ] && echo same || echo differs)"
+ss_d=$(ss_new)
+cp "$fixtures_sync/ci-replaced-placeholder.yml" "$ss_d/.github/workflows/ci.yml"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
+eq "the dry run says the placeholder is not carried" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'step:     .github/workflows/ci.yml job full lacks the template.s step "Run everything"; placeholder, not carried')"
+(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit >/dev/null 2>&1)
+eq "and --apply leaves it out of ci.yml" "0" "$(grep -c 'Run everything\|replace with' "$ss_d/.github/workflows/ci.yml")"
+# A filled workflow must read back as a released version, whatever the
+# project's runner and shell: the fill leaves comments alone, the
+# templates hold no literal line a fill could produce, and a workflow an
+# earlier sync filled with its comments still matches.
+km_known=$(cat "$root/templates/KNOWN.txt")
+km_bad=""
+for km_wf in audit board-sync state-label deploy queue-drain runner-watch runner-check; do
+  [ -f "$root/templates/.github/workflows/$km_wf.yml" ] || continue
+  for km_sh in bash "'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -eo pipefail {0}'"; do
+    km_t=$(filled_text "$(cat "$root/templates/.github/workflows/$km_wf.yml")" "[self-hosted, windows]" "$km_sh")
+    [ "$(known_match "$km_known" ".github/workflows/$km_wf.yml" "$km_t" "[self-hosted, windows]" "$km_sh")" = yes ] || km_bad="$km_bad $km_wf($km_sh)"
+  done
+done
+eq "every filled workflow reads back as the plugin's, with a bash or a Windows shell" "" "$km_bad"
+eq "a comment that names the placeholders is not filled" "# RUNS_ON and RUN_SHELL here
+    runs-on: [self-hosted]
+    shell: bash" "$(filled_text "$(printf '# RUNS_ON and RUN_SHELL here\n    runs-on: RUNS_ON\n    shell: RUN_SHELL')" '[self-hosted]' bash)"
+km_old=$(fill_placeholder "$(fill_placeholder "$(cat "$root/templates/.github/workflows/audit.yml")" RUNS_ON '[self-hosted, windows]')" RUN_SHELL bash)
+eq "a workflow an earlier sync filled, comments included, still matches" "yes" "$(known_match "$km_known" .github/workflows/audit.yml "$km_old" '[self-hosted, windows]' bash)"
+eq "but a changed one does not" "no" "$(known_match "$km_known" .github/workflows/audit.yml "$(printf '%s\n      - run: echo mine\n' "$km_old")" '[self-hosted, windows]' bash)"
+# On the guard path Deploy has nothing to do, and its scheduled plan still
+# starts on a hosted machine: deploy.yml is neither offered nor kept.
+eq "the deploy path is read from deploy.json" "guard" "$(deploy_path_of '{ "path": "guard", "appRoot": "." }')"
+ss_d=$(ss_new)
+printf 'jobs:\n  checks:\n    runs-on: [self-hosted, windows]\n    defaults:\n      run:\n        shell: bash\n' > "$ss_d/.github/workflows/ci.yml"
+mkdir -p "$ss_d/.claude" "$ss_d/scripts/ci"
+printf '{\n  "path": "guard",\n  "appRoot": ".",\n  "intervalMinutes": 0\n}\n' > "$ss_d/.claude/deploy.json"
+for gf in deploy-lib.sh deploy-health.sh deploy-gate.sh lib.sh; do cp "$root/templates/scripts/ci/$gf" "$ss_d/scripts/ci/$gf"; done
+filled_text "$(cat "$root/templates/.github/workflows/deploy.yml")" "[self-hosted, windows]" bash > "$ss_d/.github/workflows/deploy.yml"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
+eq "a guard-path project's plugin deploy.yml is said to go, once" "1 0" "$(printf '%s\n' "$ss_dry" | grep -c 'deploy:   .github/workflows/deploy.yml goes') $(printf '%s\n' "$ss_dry" | grep -c 'missing:  .github/workflows/deploy.yml\|differs:  .github/workflows/deploy.yml')"
+ss_out=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1)
+eq "and --apply removes it, staged" "1 no D" "$(printf '%s\n' "$ss_out" | grep -c 'removed:  .github/workflows/deploy.yml') $([ -f "$ss_d/.github/workflows/deploy.yml" ] && echo yes || echo no) $(git -C "$ss_d" status --porcelain -- .github/workflows/deploy.yml | cut -c1-1)"
+git -C "$ss_d" reset -q --hard; git -C "$ss_d" checkout -q main
+git -C "$ss_d" rm -q .github/workflows/deploy.yml; git -C "$ss_d" commit -q -m "no deploy workflow"
+ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --only deploy 2>&1)
+eq "a guard-path project is not offered deploy.yml" "1 0" "$(printf '%s\n' "$ss_dry" | grep -c 'deploy:   .github/workflows/deploy.yml is not offered') $(printf '%s\n' "$ss_dry" | grep -c 'missing:  .github/workflows/deploy.yml')"
+eq "a placeholder inside a longer name is left alone" "vars.DEPLOY_RUNS_ON and [self-hosted]" "$(fill_placeholder 'vars.DEPLOY_RUNS_ON and RUNS_ON' RUNS_ON '[self-hosted]')"
+eq "an ampersand in the value is literal" "runs-on: a & b" "$(fill_placeholder 'runs-on: RUNS_ON' RUNS_ON 'a & b')"
+eq "every occurrence on a line is filled" "x [self-hosted] y [self-hosted]" "$(fill_placeholder 'x RUNS_ON y RUNS_ON' RUNS_ON '[self-hosted]')"
+eq "lines without the name are untouched" "a
+b" "$(fill_placeholder 'a
+b' RUNS_ON z)"
+eq "a backspace byte is a control byte" "yes" "$(control_bytes "$(printf 'shell: C:\bin')")"
+eq "tabs and newlines are not" "no" "$(control_bytes "$(printf 'a\tb\nc')")"
+eq "a Windows checkout is the same text" "yes" "$(same_text "$(printf 'a\r\nb\r\n')" "$(printf 'a\nb')")"
+eq "a changed line is not" "no" "$(same_text 'a
+b' 'a
+c')"
+tplyml='name: CI
+on: [push]
+jobs:
+  classify:
+    runs-on: x
+  numbering-check:
+    runs-on: x
+  ci-passed:
+    name: CI passed
+    needs: [classify]'
+projyml='name: CI
+jobs:
+  classify:
+    runs-on: x
+  ci-passed:
+    runs-on: x
+env:
+  numbering-check: not a job'
+eq "jobs a workflow defines" "classify
+numbering-check
+ci-passed" "$(workflow_jobs "$tplyml")"
+eq "jobs the project's ci.yml lacks" "numbering-check" "$(missing_jobs "$tplyml" "$projyml")"
+eq "a default belongs to the feature it sits under" "core:.claude/numbering.txt design:design/tokens.json" "$(printf 'core:%s design:%s' "$(default_paths "$(printf 'scripts/ci/lib.sh\ndefault .claude/numbering.txt\nfeature design\nscripts/design/design-lib.sh\ndefault design/tokens.json')" core)" "$(default_paths "$(printf 'scripts/ci/lib.sh\ndefault .claude/numbering.txt\nfeature design\nscripts/design/design-lib.sh\ndefault design/tokens.json')" design)")"
+eq "every default without a feature" "2" "$(default_paths "$(printf 'default a\nfeature d\ndefault b')" | wc -l | tr -d ' ')"
+eq "lines the project's file lacks, comments ignored" "tasks.md merge=union" "$(missing_lines '# comment
+* text=auto eol=lf
+tasks.md merge=union' '* text=auto eol=lf')"
+
+eq "a ci.yml with one job per rule is reported" "classify
+line-endings
+status-page" "$(split_checks "$(printf 'jobs:\n  classify:\n    x: 1\n  line-endings:\n    x: 1\n  status-page:\n    x: 1\n  app:\n    x: 1\n')")"
+eq "a ci.yml with one checks job is not" "" "$(split_checks "$(printf 'jobs:\n  checks:\n    x: 1\n  app:\n    x: 1\n')")"
+eq "the template itself is not" "" "$(split_checks "$(cat "$root/templates/.github/workflows/ci.yml")")"
+eq "sync points a split ci.yml, and one without pull-requests: read, at the migration page" "2" "$(grep -c 'plugin/CI-MIGRATION.md' "$root/scripts/sync/sync-templates.sh")"
+eq "the migration page ships with the plugin" "yes" "$([ -f "$root/CI-MIGRATION.md" ] && echo yes || echo no)"
+
+# What a sync report keeps for the brief's "setup is current" item (#2703):
+# older splits from edited when the known list judged the files, and the
+# item reads "beyond the list" rather than a guessed count when the
+# installed plugin has no known-hash list to judge by at all. Missing, left
+# out and kept-as-a-family ride beside them (#2767).
+. "$root/scripts/sync/sync-shipped.sh"
+ks_d=$(mktemp -d)
+git -C "$ks_d" init -q -b main; git -C "$ks_d" config user.email t@example.com; git -C "$ks_d" config user.name t; git -C "$ks_d" commit -q --allow-empty -m start
+ks_head=$(git -C "$ks_d" rev-parse HEAD)
+ks_json() { (cd "$ks_d" && only="" && apply=no && changed="a.sh b.sh" && edited="b.sh" && missing="c.sh" && known="$1" && left_out="$2" && kept_all="$3" && version=9.9.9 && keep_shipped && cat .git/sipnship-shipped.json); }
+eq "older (one changed, one missing) splits from edited, with the head and version" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":2,\"edited\":1,\"missing\":1,\"leftOut\":0,\"keptFamily\":0}" "$(ks_json 'a.sh deadbeef')"
+eq "left out and kept as a family ride beside the rest" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":2,\"edited\":1,\"missing\":1,\"leftOut\":2,\"keptFamily\":3}" "$(ks_json 'a.sh deadbeef' "$(printf 'x.yml\ty\ty\ny.yml\ty\ty\n')" 'q.sh r.sh s.sh')"
+eq "no known list on this machine: beyond the list, not a guessed count" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":0,\"edited\":0,\"beyondList\":true}" "$(ks_json '')"
+rm -rf "$ks_d"
+
