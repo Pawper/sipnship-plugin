@@ -175,7 +175,12 @@ foreach ($runnerName in $names) {
     $zip = Join-Path $dir $asset.name
     Write-Output "Downloading $($asset.name) to $dir"
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
-    Expand-Archive -Path $zip -DestinationPath $dir -Force
+    # Unpacked by Windows' own tar, which reads a zip. Expand-Archive is not used: when this shell was started from
+    # a newer PowerShell it can load that shell's Archive module and stop with 'Cannot find an overload for
+    # "ExtractToDirectory"', after the download and before anything is installed.
+    $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+    if (Test-Path $tar) { & $tar -xf $zip -C $dir; if ($LASTEXITCODE -ne 0) { throw "Could not unpack $zip (tar ended with $LASTEXITCODE)." } }
+    else { Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir) }
     Move-Item -Path $zip -Destination "$zip.downloaded" -Force
 
     # Nothing a runner starts may ever wait for a sign-in window: its own
