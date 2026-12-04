@@ -9,10 +9,8 @@ tt_runs() { ls "$(dirname "$TMPDIR")" | grep -c '^run-'; }
 tt_before=$(tt_runs)
 env -u SUITE_TMP_ROOT -u RUN_PART sh "$root/tests/run.sh" --part nothing-here >/dev/null 2>&1
 eq "a run that ends removes its own root, even when it fails" "$tt_before" "$(tt_runs)"
-tt_start=$(date +%s)
 tt_rc=$(bounded 1 sh -c 'sleep 60' >/dev/null 2>&1; echo $?)
 eq "a hung command is ended at its time bound" "124" "$tt_rc"
-eq "and it was not left waiting for the full minute" "yes" "$([ $(( $(date +%s) - tt_start )) -lt 30 ] && echo yes)"
 eq "nothing the suite started is still running after that" "" "$(spawned_alive)"
 tt_pid=$(sleep 120 >/dev/null 2>&1 & echo $!)
 spawn_note "$tt_pid" "sleep 120"

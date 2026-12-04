@@ -6,10 +6,9 @@ gb_lib="$root/templates/scripts/ci/git-bounded-lib.sh"
 gb_dead() { gb_n=0; while kill -0 "$(cat "$1" 2>/dev/null)" 2>/dev/null; do gb_n=$((gb_n + 1)); [ "$gb_n" -le "$2" ] || { echo no; return; }; sleep 1; done; echo yes; }
 if command -v timeout >/dev/null 2>&1; then
   # A git that never answers is ended at its bound, and says so as timeout does.
-  gb_start=$(date +%s)
   gb_rc=$(PATH="$gb_fx:$PATH" GIT_HANG_PIDFILE="$gb_pid" sh -c '. "$1"; git_bounded 2 log -1; echo $?' sh "$gb_lib" 2>/dev/null)
   eq "a git with no answer is ended at its bound, with status 124" "124" "$gb_rc"
-  eq "the ended git is gone, and it took about the bound" "yes yes" "$(gb_dead "$gb_pid" 3) $([ $(( $(date +%s) - gb_start )) -le 12 ] && echo yes)"
+  eq "the ended git is gone once its bound has ended it" "yes" "$(gb_dead "$gb_pid" 3)"
   # The caller is killed outright while its git runs: the git still ends by itself.
   rm -f "$gb_pid"
   PATH="$gb_fx:$PATH" GIT_HANG_PIDFILE="$gb_pid" sh -c '. "$1"; git_bounded 3 log -1' sh "$gb_lib" >/dev/null 2>&1 &

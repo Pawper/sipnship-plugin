@@ -31,6 +31,6 @@ nt_find() {
       for (i = 1; i <= NR; i++) if (i in hit) print i ": " line[i]
     }'
 }
-# Three older tests of this shape are known until #3991 changes them; nothing new may join them.
-eq "no test compares a number taken from the clock with a number of seconds" "" "$(suite_text "$root/tests/run.sh" | nt_find | grep -vE 'gb_start|tt_start|ld_t')"
+# No test of this shape is known; nothing may join them.
+eq "no test compares a number taken from the clock with a number of seconds" "" "$(suite_text "$root/tests/run.sh" | nt_find)"
 eq "the old forms of the capped-call and publish tests are found, a start set in the past is not" "3 4" "$(nt_find < "$fx/time-gated/old-forms.txt" | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//')"

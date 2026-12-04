@@ -77,8 +77,19 @@ ld_o=$(ld_run ok part ok-everywhere differs-in-linux needs-node sees-the-tree)
 eq "a part says once how many blocks ran the usual way and why, and adds up its checks" "yes yes yes" "$(printf '%s\n' "$ld_o" | grep -c '^tests: 2 of 4 blocks ran the usual way (1 checks differ there; that Linux has no Node)$' | grep -q '^1$' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^4 passed, 0 failed$' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes)"
 ld_o=$(ld_run none block ok-everywhere)
 eq "no Linux: one line, then the usual way, the same result" "1 yes yes" "$(printf '%s\n' "$ld_o" | grep -c '^tests: ') $(printf '%s\n' "$ld_o" | grep -q 'no Linux beside Windows here' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes)"
-ld_t=$(date +%s); ld_o=$(ld_run hang block ok-everywhere); ld_t=$(( $(date +%s) - ld_t ))
-eq "a wsl.exe that hangs means none, within the bound, and the usual way runs" "yes yes" "$([ "$ld_t" -le 8 ] && echo yes) $(printf '%s\n' "$ld_o" | grep -q '(usual)' && echo yes)"
+# A stand-in timeout, used only for the hanging wsl.exe: it records the limit it was given and answers 124 at once, so the test
+# checks what was asked of the bound and not how many seconds went by. For every other case it hands over to the real timeout.
+cat > "$ld_bin/timeout" <<'LDEOF'
+#!/bin/sh
+[ "$LD_WSL" = hang ] || { PATH=${PATH#"$(dirname "$0")":}; exec timeout "$@"; }
+[ "$1" = -k ] && shift 2
+echo "$1" >> "$LD_LOG.limits"
+exit 124
+LDEOF
+chmod +x "$ld_bin/timeout"
+rm -f "$ld/log.limits"
+ld_o=$(ld_run hang block ok-everywhere); mv "$ld_bin/timeout" "$ld/timeout.off"
+eq "a wsl.exe that hangs means none, bound by the probe's limit, and the usual way runs" "yes yes" "$(grep -q '^2$' "$ld/log.limits" 2>/dev/null && echo yes) $(printf '%s\n' "$ld_o" | grep -q '(usual)' && echo yes)"
 ld_o=$(LD_PLACE=usual ld_run ok block ok-everywhere)
 eq "the forcing switch skips the Linux entirely, saying nothing, never asking it" "0 0 yes" "$(printf '%s\n' "$ld_o" | grep -c '^tests: ') $(wc -l < "$ld/log" | tr -d ' ') $(printf '%s\n' "$ld_o" | grep -q '(usual)' && echo yes)"
 # The real runner, the real door: a small real block, with the stand-in on the path.
