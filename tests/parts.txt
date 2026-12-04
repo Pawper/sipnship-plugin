@@ -176,3 +176,4 @@ shell-6 the app posts the drive's notes, and a fallback is said on the next one 
 shell-6 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
 shell-1 a test process that crashes is run again once, and never read as a failed test (#3664)
 queue no machine works for something that has ended (#3659)
+shell-4 the suite tries a Linux beside Windows first, and the usual way judges

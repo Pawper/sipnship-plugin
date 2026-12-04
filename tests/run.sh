@@ -11,6 +11,13 @@
 #                 gives): the way on when a whole part is not yours to run
 #   --part NAME   run only one part: one of the names in tests/parts.txt (CI runs the
 #                 three side by side); the prelude and summary run in each
+#
+# Where the machine has a Linux beside Windows (WSL), a block or part is tried
+# there first, from a copy of the working tree as it stands, because Windows
+# starts a block's many small processes 15 to 25 times slower; a block that
+# fails or cannot run there is run the usual way and that is its result, and
+# the run says which. Nothing is installed or set up. SIPNSHIP_TEST_PLACE=usual
+# runs everything the usual way. See tests/linux-door.sh.
 
 root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/hooks/scripts/lib.sh"
@@ -21,6 +28,7 @@ root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/templates/scripts/ci/git-bounded-lib.sh"
 . "$root/tests/parts-lib.sh"
 . "$root/tests/turn-lib.sh"
+. "$root/tests/linux-door.sh"
 # Sourced again by their blocks; here too, so each part has them.
 . "$root/templates/scripts/ci/batch-lib.sh"
 . "$root/templates/scripts/ci/run-lib.sh"
@@ -180,6 +188,17 @@ spawned_alive() {
     kill -9 "$sa_pid" 2>/dev/null
   done < "$SUITE_TMP_ROOT/.spawned"
 }
+# door_usual_block NAME: one block the usual way, in this machine's own shell;
+# its output and exit code are the block's own.
+door_usual_block() {
+  ub_file=$(mktemp)
+  suite_text "$root/tests/run.sh" | block_script "$1" > "$ub_file"
+  ub_ff=; [ "$fail_fast" = yes ] && ub_ff=--fail-fast
+  RUN_ROOT=$root RUN_PART="block:$1" sh "$ub_file" $ub_ff
+  ub_rc=$?
+  mv "$ub_file" "$ub_file.done" 2>/dev/null || true
+  return $ub_rc
+}
 if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
   if [ -z "$touched" ]; then printf 'touching: name at least one file\n'; exit 2; fi
   ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
@@ -204,13 +223,13 @@ if [ -n "$block_only" ] && [ -z "$RUN_PART" ]; then
     printf 'unknown block: %s (the name its section line gives)\n' "$block_only"
     exit 2
   fi
-  block_file=$(mktemp)
-  suite_text "$root/tests/run.sh" | block_script "$block_only" > "$block_file"
-  ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
-  RUN_ROOT=$root RUN_PART="block:$block_only" sh "$block_file" $ff
-  block_rc=$?
-  mv "$block_file" "$block_file.done" 2>/dev/null || true
-  exit $block_rc
+  # The machine's own Linux first, when it has one (tests/linux-door.sh); the usual way judges.
+  if door_place; then
+    door_run_blocks "$root" block "$block_only"; block_rc=$?
+    [ "$block_rc" -ne 98 ] && exit "$block_rc"
+  fi
+  door_usual_block "$block_only"
+  exit $?
 fi
 if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   if ! part_names | grep -qxF -- "$part"; then
@@ -221,6 +240,14 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   turn_take || exit 3
   trap 'turn_give; [ "$suite_tmp_owner" = yes ] && suite_tmp_clean; true' EXIT
   trap 'exit 130' INT TERM HUP
+  if door_place; then
+    # Block by block: the Linux where a block passes there, the usual way where not.
+    part_names_list=$(parts_data | awk -v p="$part" '$1 == p { n = $0; sub(/^[^ ]+ /, "", n); print n }')
+    set -f; IFS='
+'; set -- $part_names_list; unset IFS; set +f
+    door_run_blocks "$root" part "$@"; part_rc=$?
+    [ "$part_rc" -ne 98 ] && exit "$part_rc"
+  fi
   part_file=$(mktemp)
   suite_text "$root/tests/run.sh" | part_script "$part" > "$part_file"
   ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
@@ -425,6 +452,7 @@ eq() {
 . "$root/tests/blocks/a-test-process-that-crashes-is-run-again-once-and-never-read.sh"
 . "$root/tests/blocks/no-machine-works-for-something-that-has-ended-3659.sh"
 . "$root/tests/blocks/a-release-builds-only-what-is-new-since-the-published-head.sh"
+. "$root/tests/blocks/the-suite-tries-a-linux-beside-windows-first-and-the-usual-way-judges.sh"
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
