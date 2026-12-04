@@ -101,3 +101,13 @@ lk_budget="$lk_dir/home/.sipnship/gh-budget-history.txt"
 lk_expected=$(awk -F'\t' '$5 == "call" && $3 != "rate_limit" { n++ } END { print n + 0 }' "$lk_dir/log")
 eq "the whole look's own real calls are all counted by kind, as many as it made" "yes" "$([ "$lk_expected" -gt 0 ] && [ "$(grep -c "${tab}drive\$" "$lk_budget")" = "$lk_expected" ] && echo yes || echo "no: expected $lk_expected, counted $(grep -c "${tab}drive\$" "$lk_budget" 2>/dev/null)")"
 
+# A finished run's jobs are read once and kept for the next look, whichever reader asks (#3870): one answer, filtered two ways.
+rj_dir=$(mktemp -d); rj_calls="$rj_dir/calls"; : > "$rj_calls"
+rj_out=$( (cd "$rj_dir" && . "$root/scripts/drive/plan-read-lib.sh"
+  gh() { echo call >> "$rj_calls"; printf 'failure\ttests\nsuccess\tapp\ncancelled\tfull\n'; }
+  run_failed_checks "$(printf '5001\tsha1\t100\n')"; main_finished_checks_jobs=$(run_jobs 5001); printf '%s\n' "$main_finished_checks_jobs" | awk -F'\t' -v a=200 '$1 == "failure" || $1 == "success" { print a "\t" $2 "\t" $1 }'
+  run_failed_checks "$(printf '5001\tsha1\t100\n')" >/dev/null) )
+eq "a run's jobs read for two readers and a later look are one call" "1" "$(wc -l < "$rj_calls" | tr -d ' ')"
+eq "...and each reader still gets its own filter of the one answer" "sha1	100	tests|200	tests	failure|200	app	success" "$(printf '%s' "$rj_out" | tr '\n' '|')"
+: > "$rj_calls"
+eq "a failed read keeps nothing, so the next one asks again" "2" "$( (cd "$rj_dir" && . "$root/scripts/drive/plan-read-lib.sh"; gh() { echo call >> "$rj_calls"; return 1; }; run_jobs 6002 >/dev/null; run_jobs 6002 >/dev/null; wc -l < "$rj_calls" | tr -d ' ') )"

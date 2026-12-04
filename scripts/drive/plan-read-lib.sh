@@ -113,13 +113,29 @@ service_plan_reads() {
     "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/plan-reads" 2>/dev/null
 }
 
+# run_jobs RUN_ID
+# "CONCLUSION<TAB>NAME" for each job of a finished workflow run, read once (#3870): the two readers below filter the one
+# answer, and an answer read in the last RUN_JOBS_KEEP_SECONDS (1800) is kept in .scratch/drive/job-reads for the next
+# look, since a finished run's jobs do not change (a re-run is a new attempt, and half an hour is the longest this is
+# held). A read that fails keeps nothing and prints nothing, as a failed call is read as not known.
+run_jobs() {
+  rj_f=.scratch/drive/job-reads/$1; rj_now=$(date +%s)
+  if [ -f "$rj_f" ]; then
+    IFS= read -r rj_at < "$rj_f"
+    case "$rj_at" in ''|*[!0-9]*) ;; *) if [ $((rj_now - rj_at)) -le "${RUN_JOBS_KEEP_SECONDS:-1800}" ]; then tail -n +2 "$rj_f"; return 0; fi ;; esac
+  fi
+  rj_out=$(gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100" --jq '.jobs[] | [(.conclusion // ""), .name] | @tsv' 2>/dev/null | tr -d '\r')
+  [ -z "$rj_out" ] || { mkdir -p .scratch/drive/job-reads 2>/dev/null && { printf '%s\n%s\n' "$rj_now" "$rj_out" > "$rj_f.$$" && mv -f "$rj_f.$$" "$rj_f"; } 2>/dev/null; }
+  printf '%s\n' "$rj_out" | sed '/^$/d'
+}
+
 # run_failed_checks RUNS_JQ_LINES
 # RUNS are "ID<TAB>SHA<TAB>EPOCH" lines of workflow runs. Prints "SHA<TAB>EPOCH<TAB>CHECK"
 # for each job of those runs that failed (one REST call per run).
 run_failed_checks() {
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$(printf '\t')" read -r rfc_id rfc_sha rfc_at; do
     [ -n "$rfc_id" ] || continue
-    gh api "repos/{owner}/{repo}/actions/runs/$rfc_id/jobs?per_page=100" --jq ".jobs[] | select(.conclusion == \"failure\") | [\"$rfc_sha\", \"$rfc_at\", .name] | @tsv" 2>/dev/null | tr -d '\r'
+    run_jobs "$rfc_id" | awk -F'\t' -v s="$rfc_sha" -v a="$rfc_at" '$1 == "failure" { print s "\t" a "\t" $2 }'
   done
 }
 
@@ -129,7 +145,7 @@ main_finished_checks() {
   gh api "repos/{owner}/{repo}/actions/runs?branch=main&event=push&status=completed&per_page=12" --jq '.workflow_runs[] | [(.id | tostring), (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r' \
     | while IFS="$(printf '\t')" read -r mfc_id mfc_at; do
       [ -n "$mfc_id" ] || continue
-      gh api "repos/{owner}/{repo}/actions/runs/$mfc_id/jobs?per_page=100" --jq ".jobs[] | select(.conclusion == \"failure\" or .conclusion == \"success\") | [\"$mfc_at\", .name, .conclusion] | @tsv" 2>/dev/null | tr -d '\r'
+      run_jobs "$mfc_id" | awk -F'\t' -v a="$mfc_at" '$1 == "failure" || $1 == "success" { print a "\t" $2 "\t" $1 }'
     done
 }
 
