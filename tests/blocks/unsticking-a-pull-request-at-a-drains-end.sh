@@ -93,7 +93,7 @@ eq "green is not stuck" "" "$(unstick_action "$(us_row MERGEABLE green fff999 6 
 eq "the re-run comment carries its cause and its mark" "1 rerun fff999" "$(unstick_rerun_note 'an install error (EPERM)' fff999 | grep -c 'stopped for an install error (EPERM)') $(unstick_marks "$(unstick_rerun_note x fff999)")"
 eq "the drain's end unsticks once, after its deploy and its held steps, and not after a held step's merge" "1 1" "$(grep -c '^  \[ "\$held_merged" = yes \] || .*drain_over_budget.*|| unstick_one$' "$mq_all") $(sed -n '/deploy_if_due "\$d_begin"/,/|| unstick_one/p' "$mq_all" | grep -c '^  .*drain_over_budget.* || held_steps$')"
 eq "a clash costs no runner, so naming it never stops the pass; only update and rerun are capped at one (#2565)" "0 3 2" "$(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c 'return 0 ;;') $(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c '^      \(clash\|update\|rerun\))$') $(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c 'us_started=yes')"
-eq "a missing rush list means no rush, so the drain does not fail at its end" "1" "$(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c '^  \[ ! -f "\$flaky_dir/rush.list" \] ||')"
+eq "a missing rush list means no rush, so the drain does not fail at its end" "1" "$(sed -n '/^unstick_one()/,/^}/p' "$mq_all" | grep -c '^  { \[ ! -f "\$flaky_dir/rush.list" \] ||')"
 rl_dir=$(mktemp -d)
 rl_out=$( ( flaky_dir=$rl_dir; base=main; gh_err=/dev/null; tab=$(printf '	'); say() { :; }; gh() { echo ghcalled >> "$rl_dir/gh"; return 1; }; . "$root/templates/scripts/ci/queue/choose.sh"; unstick_one; echo "rc=$?"; cat "$rl_dir/gh" ) 2>&1 )
 eq "unstick_one with no rush.list neither errors nor stops, and goes on to list pull requests" "rc=0 ghcalled" "$(printf '%s' "$rl_out" | tr '

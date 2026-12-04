@@ -104,7 +104,7 @@ eq "land next: beside a batch whose classes it does not share, at once" "serial-
 eq "land next: sharing the batch's classes, first after it" "after-batch" "$(land_next_step green "" yes yes)"
 eq "the drain reads requests at each round's start" "1" "$(grep -c 'requests_tick drain' "$mq_all")"
 eq "a batch's run reads them every two minutes" "1" "$(grep -c 'then requests_tick batch; fi' "$mq_all")"
-eq "land next runs the serial path, nothing else (a proven chain one too)" "3" "$(grep -c 'QUEUE_IN_REQUEST=1 sh "\$0" --serial' "$mq_all")"
+eq "land now runs the serial path, nothing else (a proven chain one too); land next goes into the next batch" "2" "$(grep -c 'QUEUE_IN_REQUEST=1 sh "\$0" --serial' "$mq_all")"
 eq "a take-out goes through the close path with its reason" "1" "$(grep -c 'worktrees.sh" close "\$rq_pr" "Taken out of the queue at the request of \$rq_by: \$rq_why"' "$mq_all")"
 eq "a request never merges through the API itself" "0" "$(sed -n '/^requests_tick()/,/^}/p' "$mq_all" | grep -c '/merge')"
 eq "pause for two hours" "7200" "$(( $(pause_until 0 2h) ))"
@@ -280,12 +280,12 @@ eq "a test head of another tree is not proof: its own checks decide" "wait" "$(r
 eq "a red rush one is never merged" "red" "$(rush_step red "" "" green yes)"
 eq "the one ahead went red: tested without it on its own green checks" "serial-now" "$(rush_step green "" "" "" "")"
 eq "after the merge, every paused one re-runs once, oldest first" "51 53" "$(rush_reruns "$(cat "$qr_dir/paused.tsv")" | tr '\n' ' ' | sed 's/ $//')"
-eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume()/,/^}/p' "$qs_mq" | grep -c 'rr_pick=\$(rerun_choice "\$ru_runs" "\$ru_sha" "")')"
-eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "\$rt_rush"$' "$qs_mq")"
+eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume_one()/,/^}/p' "$root/templates/scripts/ci/queue/rush-levels.sh" | grep -c 'ro_pick=$(rerun_choice "$ro_runs" "$ro_sha" "")')"
+eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "$rt_rush" "$rt_next"$' "$qs_mq")"
 eq "a proven one merges with no further run" "1" "$(grep -c 'QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no' "$qs_mq")"
 eq "the paused row is muted with the agent's badge, never red" '"paused":[{"number":51,"say":"Paused for a rush change","role":"muted","badge":"agent"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\npaused\t51\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"paused":\[[^]]*\]')"
 # A rush that cannot land does not pause the rest forever (#3073).
-rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; }
+rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; . "$root/templates/scripts/ci/queue/rush-levels.sh"; gh() { return 0; }; gh_write() { return 0; }; say() { :; }; }
 eq "well inside the bound: not stuck" "" "$(rs_src; rush_stuck 1000 1900 60)"
 eq "past the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 5000 60)"
 eq "right at the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 4600 60)"
@@ -303,6 +303,7 @@ eq "the rush list going empty clears every mark" "0" "$(ls "$rs_dir" | grep -c '
 eq "rush_tick marks every one it is given, before pausing the others" "1" "$(grep -c 'rush_since_mark "\$1"' "$mq_all")"
 eq "the drain calls the gate once rush_now is read, and the gate reads rush_overdue before deciding" "1 1" "$(grep -c '^    rush_round_gate ' "$mq_all") $(grep -c 'rush_overdue "\$rg_first"' "$mq_all")"
 eq "the machine row says Reserved" '"machines":[{"name":"garden-3","state":"reserved","say":"Reserved for #48"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"machines":\[[^]]*\]')"
+. "$root/tests/rush-levels.sh"
 # One runner kept for the batch and main: the queue keeps the labels (fixtures/runner-labels).
 rl_dir="$root/tests/fixtures/runner-labels"
 eq "labels already right: no change, so no call" "" "$(runner_label_plan "$(cat "$rl_dir/right.tsv")")"

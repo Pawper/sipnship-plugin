@@ -44,8 +44,8 @@ rn_run
 eq "a land-now open on the service road lands the change" "1" "$(grep -c '^serial --serial.* 1336' "$rn/log")"
 eq "the landed request is answered" "1" "$(grep -c 'requests/r9/outcome' "$rn/log")"
 eq "the tick returns to the drain" "1" "$(grep -c '^carried-on' "$rn/log")"
-# Land next is a list, not one slot (#2757): two asked for, both green and no batch
-# running, land together as one batch rather than one serial lock cycle each.
+# Land next goes into the next batch, at its front (#3697): the tick lands nothing for it; it notes every
+# open landing request, in the order asked, and the round that follows puts them first in its pick.
 cat > "$rn/bin/gh" <<'GH'
 #!/bin/sh
 printf 'gh %s\n' "$*" >> "$RN_LOG"
@@ -67,11 +67,11 @@ exit 0
 CURL
 chmod +x "$rn/bin/gh" "$rn/bin/curl"
 rn_run
-eq "two land-next asks land together as one batch, not one serial run each" "1" "$(grep -c '^batch --batch.* 48 51' "$rn/log")"
+eq "two land-next asks land nothing at the tick: the round that follows takes them" "0" "$(grep -c '^batch ' "$rn/log")"
 eq "nothing of them runs a separate serial merge" "0" "$(grep -c '^serial ' "$rn/log")"
-eq "each is answered landed" "2" "$(grep -cE 'requests/r[12]/outcome' "$rn/log")"
-eq "the log names both together, in the order asked" "1" "$(grep -c 'landing next, together: #48 #51' "$rn/log")"
-# One land-next alone still lands on its own, as before: no batch for a single one.
+eq "neither is answered yet: each is answered once it has landed" "0" "$(grep -cE 'requests/r[12]/outcome' "$rn/log")"
+eq "the round reads both, in the order asked" "48 51" "$(cut -f3 "$rn/q/rush.asked" | tr '\n' ' ' | sed 's/ $//')"
+# One land-next alone lands nothing at the tick either: the round puts it first.
 cat > "$rn/bin/curl" <<'CURL'
 #!/bin/sh
 cat > /dev/null
@@ -83,7 +83,7 @@ exit 0
 CURL
 chmod +x "$rn/bin/curl"
 rn_run
-eq "one land-next alone is a single serial merge, not a batch" "1 0" "$(grep -c '^serial --serial.* 48' "$rn/log") $(grep -c '^batch ' "$rn/log")"
+eq "one land-next alone lands nothing at the tick either" "0 0" "$(grep -c '^serial --serial.* 48' "$rn/log") $(grep -c '^batch ' "$rn/log")"
 # A land-next not yet green when the queue looks says why instead of staying
 # silent, and nothing lands for it; it is not the end, so it is read fresh
 # again next tick rather than closed out (#2757).

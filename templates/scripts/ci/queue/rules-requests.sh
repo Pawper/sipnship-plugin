@@ -292,3 +292,6 @@ runner_label_problem() {
       else { most = int(online / 2); if (most < 2) most = 2; if (most > online - 1) most = online - 1
         if (bare > most) print "More than half the online runners lack the " lab " label; at most " most " of " online " are kept for the batch and main. The merge queue sets the labels at its next drain." } }'
 }
+
+# The three ways to rush (#3697): their pure rules live beside these.
+[ -z "${bl_dir:-}" ] || . "$bl_dir/queue/rules-rush.sh"

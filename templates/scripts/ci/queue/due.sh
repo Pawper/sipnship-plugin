@@ -36,6 +36,8 @@ stuck=$(GREEN_STUCK_MINUTES="${QUEUE_DUE_STUCK_MINUTES:-10}" sh "$here/../green-
 
 facts=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$lock" "$active" "$last_c" "$last_age" "$mode" "$(drain_due_hold "$body")" "$(drain_due_green "$body")" "$since" "$now" "${stuck:-0}")
 why=$(drain_due_reason "$facts")
+# Checks paused for a rushed change are started again by a drain: one is owed while a pause is remembered (queue/rush-levels.sh).
+if [ -z "$why" ] && [ "$lock" = no ] && [ "$(gh api "repos/$GH_REPO/git/matching-refs/queue/paused-" --jq 'length' 2>/dev/null | tr -dc '0-9')" -gt 0 ] 2>/dev/null; then why="checks paused for a rushed change wait to be started again"; fi
 if [ -n "$why" ]; then
   echo "A drain is owed: $why."
 else
