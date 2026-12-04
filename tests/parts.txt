@@ -125,6 +125,7 @@ shell-4 hotspots: size limits, overlaps and job time
 shell-4 quick checks before a push
 shell-4 the suite runs the parts a change touches, and says where it is
 shell-4 the suite split one file a block reads as the one script it was
+shell-4 a release builds only what is new since the published head (#3911)
 shell-5 an ask with choices recommends one
 shell-3 a job says what it is for
 shell-5 the drive reads answers

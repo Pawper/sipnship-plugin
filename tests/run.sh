@@ -422,6 +422,7 @@ eq() {
 . "$root/tests/blocks/a-standing-issue-rolls-over-before-githubs-2-500-comment-cap.sh"
 . "$root/tests/blocks/a-test-process-that-crashes-is-run-again-once-and-never-read.sh"
 . "$root/tests/blocks/no-machine-works-for-something-that-has-ended-3659.sh"
+. "$root/tests/blocks/a-release-builds-only-what-is-new-since-the-published-head.sh"
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
