@@ -93,6 +93,28 @@ queue_overlap_lines() {
     }' | while IFS="$(printf '\t')" read -r qo_pr qo_p qo_nums; do
     if [ -n "$qo_p" ]; then printf '  #%s %s\n' "$qo_pr" "$(hotspot_overlap_say "$qo_p" "$qo_nums")"; fi
   done
+  queue_busy_lines "$qo_all"
+}
+
+# queue_busy_lines FILES [MIN]
+# FILES is "NUMBER<TAB>PATH" for every open pull request's files. One line
+# for each of the three files that MIN (four) or more open pull requests edit
+# at once, the most edited first, so a file the whole round trips over is
+# named, not only the pair that meets in it. Pure; nothing when none.
+queue_busy_lines() {
+  printf '%s\n' "$1" | awk -F'\t' -v min="${2:-4}" '
+    { sub(/\r$/, ""); gsub(/\\/, "/", $2); k = $1 SUBSEP $2; if ($2 != "" && !(k in seen)) { seen[k] = 1; n[$2]++ } }
+    END {
+      # The three most edited files, most first and then by path, in this one awk:
+      # a sort, a head and a basename for each line would cost the reading three more tools.
+      for (r = 1; r <= 3; r++) {
+        best = ""
+        for (p in n) if (n[p] >= min && !(p in said) && (best == "" || n[p] > n[best] || (n[p] == n[best] && p < best))) best = p
+        if (best == "") break
+        said[best] = 1; name = best; sub(/.*\//, "", name)
+        printf "  %d open pull requests edit %s\n", n[best], name
+      }
+    }'
 }
 
 # say_round_pick ROUND COUNT PICK

@@ -668,3 +668,16 @@ test('a join or a fetch is a repository id, checked again here, and its facts ar
   assert.strictEqual(rules.refusal({ ...GOOD, param: 'maya/x' }, { ghAs: 'maya', can: ['fetch-project'], now: NOW }), 'refused');
   assert.strictEqual(rules.refusal(GOOD, { ghAs: 'sam', can: ['fetch-project'], now: NOW }), 'refused-person');
 });
+
+// #3677: a listener whose own release folder was cleaned away still knows it is behind and moves.
+test('a listener whose own release folder is gone still moves to the newer one it was not started from', () => {
+  const root = home();
+  const env = { SIPNSHIP_HOME: home() };
+  const gone = path.join(root, '0.43.112');
+  const next = release(root, '0.43.204');
+  assert.strictEqual(update.newerBeside(gone), undefined);
+  assert.deepStrictEqual(update.newerBeside(gone, { loaded: '0.43.112' }), { version: '0.43.204', dir: next });
+  const started = [];
+  assert.deepStrictEqual(update.move({ dir: gone, env, loaded: '0.43.112', start: (d) => { started.push(d); return true; } }), { moved: '0.43.204' });
+  assert.deepStrictEqual(started, [next]);
+});

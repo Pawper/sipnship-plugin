@@ -14,10 +14,13 @@ const older = (a, b) => { const x = parts(a), y = parts(b); for (let i = 0; i < 
 
 // The release folder this copy runs from: .../sipnship/<version>/console.
 const ownDir = (dir = __dirname) => path.resolve(dir, '..');
+// The version this copy had when it started: read once, so a release folder the plugin has since cleaned away
+// (the usual fate of an old copy that keeps running) never leaves the listener unable to tell it is behind (#3677).
+const LOADED = versionOf(path.join(ownDir(), '.claude-plugin', 'plugin.json'));
 
 // The newest release installed beside this copy that is newer than it, as { version, dir }; undefined when this is the newest or nothing can be read.
-function newerBeside(dir = ownDir()) {
-  const own = versionOf(path.join(dir, '.claude-plugin', 'plugin.json'));
+function newerBeside(dir = ownDir(), { loaded = dir === ownDir() ? LOADED : undefined } = {}) {
+  const own = versionOf(path.join(dir, '.claude-plugin', 'plugin.json')) || loaded;
   if (!own) return undefined;
   let best;
   let names = [];
@@ -45,13 +48,13 @@ function startFrom(dir, { env = process.env, spawnFn = spawn, execPath = process
 }
 
 // At a listener's quiet moment: { moved: version } when it started the newer one (this copy then ends), { failed } when it could not (this copy keeps listening), {} when there is nothing newer.
-function move({ dir = ownDir(), env = process.env, start = startFrom } = {}) {
-  const next = newerBeside(dir);
+function move({ dir = ownDir(), env = process.env, start = startFrom, loaded } = {}) {
+  const next = newerBeside(dir, loaded === undefined ? undefined : { loaded });
   if (!next) return {};
   // The note goes first: the new copy may read it the moment it starts.
   leaveNote(next.version, env);
   if (start(next.dir, { env })) return { moved: next.version };
-  return { failed: `release ${next.version} could not be started, so it keeps running ${versionOf(path.join(dir, '.claude-plugin', 'plugin.json')) || 'its own release'}` };
+  return { failed: `release ${next.version} could not be started, so it keeps running ${versionOf(path.join(dir, '.claude-plugin', 'plugin.json')) || loaded || LOADED || 'its own release'}` };
 }
 
 // The one line the copy that moved leaves for the copy it started, so the new one can say "Now on 0.43.121"; read once.
