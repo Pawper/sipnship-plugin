@@ -373,6 +373,7 @@ eq() {
 . "$root/tests/blocks/temp-files-stay-in-the-run-and-nothing-it-starts-outlives-it.sh"
 . "$root/tests/blocks/hotspots-size-limits-overlaps-and-job-time.sh"
 . "$root/tests/blocks/quick-checks-before-a-push.sh"
+. "$root/tests/blocks/quick-checks-side-by-side-in-ci.sh"
 . "$root/tests/blocks/the-suite-runs-the-parts-a-change-touches-and-says-where-it.sh"
 . "$root/tests/blocks/the-suite-split-one-file-a-block-reads-as-the-one-script-it.sh"
 . "$root/tests/blocks/builds-that-find-a-place-and-the-rescue-of-a-build-stuck-on.sh"

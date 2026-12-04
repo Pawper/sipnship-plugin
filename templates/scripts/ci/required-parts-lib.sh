@@ -33,3 +33,12 @@ required_parts_say() {
     esac
   done
 }
+
+# parts_run_decide FULL CLASSES RULES: "yes" when a run of a change of CLASSES
+# holds its test parts (the "tests" job's matrix is not []): a full run
+# (FULL "yes"), or a class on the "!own-run" line of RULES. The one rule the
+# classify job decides the matrix by, and a check that leaves its work to a
+# test part of the same run asks; needs gate-lib.sh's own_run_decide.
+parts_run_decide() {
+  if [ "$1" = yes ] || [ "$(own_run_decide "$2" "$3")" = yes ]; then echo yes; else echo no; fi
+}

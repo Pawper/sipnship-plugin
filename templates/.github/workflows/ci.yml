@@ -1,5 +1,6 @@
 # CI skeleton. Three runner jobs on a pull request: "checks" (every cheap
-# rule, as steps after one checkout), "app" (one install, then the
+# rule, as steps after one checkout, run side by side by one step first and
+# each shown under its own name), "app" (one install, then the
 # type-check, the tests and the build, only when the change touches the
 # app) and "CI passed". Main gets no run per landing: each landing's own
 # green pull-request run, on the merged head, is its record. Once an hour a
@@ -155,6 +156,23 @@ jobs:
           classes=$(sh scripts/ci/classify.sh "$base" "${{ github.sha }}")
           echo "classes=$classes" >> "$GITHUB_OUTPUT"
           echo "Classes: $classes"
+      - id: quick
+        name: Run the quick checks side by side
+        # The "Fail when ..." steps below, all at once, as before a push
+        # (scripts/ci/checks-local.sh reads them from this file: one list).
+        # Each result is kept, and each step below shows its own under its own
+        # name without running it again, so a failure is named as before. A
+        # step marked "# In order:", or one needing a setting this step does
+        # not carry, runs in its own place. Never fails: the check's step does.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RULES_OFF: ${{ vars.RULES_OFF }}
+          RULES_LOCKS: ${{ vars.RULES_LOCKS }}
+        # The runner's own folder is named by a GitHub expression on this line on purpose:
+        # a checks-local.sh from before this step skips a line it cannot fill, so it never
+        # reads this step as one of its checks and starts itself.
+        run: CHECKS_DONE='${{ runner.temp }}/checks-done' sh scripts/ci/checks-local.sh --ci "$BASE" "${{ github.sha }}" || echo "The quick checks could not all run side by side; each step below runs its own."
       - name: Fail when a text file has CRLF endings
         # Every pull request: mixed endings make every diff a conflict.
         run: sh scripts/ci/check-log.sh sh scripts/ci/line-endings.sh
@@ -316,8 +334,10 @@ jobs:
           # classes.txt), as the "tests" job's matrix; [] when none.
           # A change whose only other full read would be on main (a class on
           # the "!own-run" line of classes.txt) runs its own parts here too.
-          own=$(own_run_decide "$classes" "$(cat scripts/ci/classes.txt)")
-          if [ "$full" = yes ] || [ "$own" = yes ]; then parts=$(sh scripts/ci/test-parts.sh matrix "$classes"); else parts='[]'; fi
+          # One rule (parts_run_decide), which a check that leaves its work
+          # to a test part of this run asks too.
+          . scripts/ci/required-parts-lib.sh
+          if [ "$(parts_run_decide "$full" "$classes" "$(cat scripts/ci/classes.txt)")" = yes ]; then parts=$(sh scripts/ci/test-parts.sh matrix "$classes"); else parts='[]'; fi
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
           echo "Test parts: $parts"
 

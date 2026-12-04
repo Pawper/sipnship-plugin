@@ -17,3 +17,7 @@
 # a drive look reads each GitHub answer once: one whole wake-check look against the stand-in gh, about
 # 30 s of process starts on Windows, measured 2026-11-29.
 90 a drive look reads each GitHub answer once (#2863)
+# quick checks side by side in CI: two whole checks-job runs, a push-guard run and two step lists in a
+# small repository, each a few hundred process starts on Windows; measured 44 s and 80 s on 2026-12-04
+# while the machine was busy with other work.
+120 quick checks side by side in CI

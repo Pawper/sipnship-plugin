@@ -154,7 +154,7 @@ eq "a test job that ran is not the cheap gate" "no" "$(cheap_gate_held '  checks
   CI passed   success')"
 eq "rule checks not green is not the cheap gate" "no" "$(cheap_gate_held '  checks      failure
   app         skipped')"
-eq "the classify job reads the label, the branch and the class" "1 1 1" "$(grep -c 'LABELS: \${{ join(github.event.pull_request.labels.\*.name' "$root/templates/.github/workflows/ci.yml") $(grep -c 'full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes")' "$root/templates/.github/workflows/ci.yml") $(grep -c 'if \[ "\$full" = yes \] || \[ "\$own" = yes \]; then parts=' "$root/templates/.github/workflows/ci.yml")"
+eq "the classify job reads the label, the branch and the class" "1 1 1" "$(grep -c 'LABELS: \${{ join(github.event.pull_request.labels.\*.name' "$root/templates/.github/workflows/ci.yml") $(grep -c 'full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes")' "$root/templates/.github/workflows/ci.yml") $(grep -c 'if \[ "$(parts_run_decide "\$full" "\$classes" ' "$root/templates/.github/workflows/ci.yml")"
 eq "app and screens wait on the full run; tests get no parts without it" "2" "$(grep -c "needs.classify.outputs.full == 'yes'" "$root/templates/.github/workflows/ci.yml")"
 # A red batch finds its member by halving.
 . "$root/templates/scripts/ci/queue/rules-batch.sh"

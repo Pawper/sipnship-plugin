@@ -21,6 +21,9 @@ jq_text='.title + "\n" + (.body // "")'
 mode=text
 if [ "${1:-}" = --body ]; then jq_text='.body // ""'; mode=body; shift; fi
 pr=${1:?usage: pr-text.sh [--body] PR_NUMBER CHECK_NAME}; check=${2:-this check}
+# Already read once in this job by the quick checks run side by side
+# (checks-local.sh --ci), so every step judges the same body.
+if [ -n "${CHECKS_DONE:-}" ] && [ -f "$CHECKS_DONE/pr-$mode.txt" ]; then cat "$CHECKS_DONE/pr-$mode.txt"; exit 0; fi
 tries=${PR_TEXT_TRIES:-6}; wait_s=${PR_TEXT_WAIT:-5}
 repo=${GITHUB_REPOSITORY:-'{owner}/{repo}'}
 errf=$(mktemp 2>/dev/null) || errf=/dev/null

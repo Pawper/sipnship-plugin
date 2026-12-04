@@ -20,7 +20,7 @@ eq "a step the project has is not missing" "0" "$(missing_steps "$cs_tpl" "$cs_p
 cs_out=$(carry_steps "$cs_tpl" "$cs_p")
 eq "after carrying, the job lacks nothing" "" "$(missing_steps "$cs_tpl" "$cs_out" | grep '^checks	')"
 eq "its own step and its runner are kept" "1 2" "$(printf '%s\n' "$cs_out" | grep -c 'name: Our own lint') $(printf '%s\n' "$cs_out" | grep -c 'runs-on: \[self-hosted, windows\]')"
-eq "a carried step lands after the one before it in the template" "Classify the change|Fail when a text file has CRLF endings" "$(printf '%s\n' "$cs_out" | sed -n 's/^      [ -]*name: //p' | sed -n '1,2p' | tr '\n' '|' | sed 's/|$//')"
+eq "a carried step lands after the one before it in the template" "Classify the change|Run the quick checks side by side" "$(printf '%s\n' "$cs_out" | sed -n 's/^      [ -]*name: //p' | sed -n '1,2p' | tr '\n' '|' | sed 's/|$//')"
 eq "the next job is untouched" "Report once for every job" "$(printf '%s\n' "$cs_out" | awk '/^  ci-passed:/{f=1} f && /name:/{sub(/.*name: /,""); print; exit}')"
 eq "carrying into a complete copy changes nothing" "same" "$([ "$(carry_steps "$cs_tpl" "$cs_tpl")" = "$cs_tpl" ] && echo same || echo differs)"
 ss_d=$(ss_new)
