@@ -30,12 +30,14 @@ generated_refresh() {
 
 # generated_keep DIR GOOD: after a member merges into the batch at DIR, its own copy of either list gives way to
 # GOOD's (the batch before it), in the same merge commit: two members' copies joined line by line can make a
-# manifest that is not even whole JSON, and the batch makes both once at its end. Prints one line when it put
-# one back, nothing otherwise.
+# manifest that is not even whole JSON, and the batch makes both once at its end. A list the member removed stays
+# removed: putting it back would undo a change that retires one. Prints one line when it put one back, nothing
+# otherwise.
 generated_keep() {
   gk_back=""
   for gk_p in $(landing_generated_paths); do
     gitb -C "$1" cat-file -e "$2:$gk_p" 2>/dev/null || continue
+    gitb -C "$1" cat-file -e "HEAD:$gk_p" 2>/dev/null || continue
     if gitb -C "$1" diff --quiet "$2" HEAD -- "$gk_p" 2>/dev/null; then continue; fi
     if git -C "$1" checkout -q "$2" -- "$gk_p" 2>/dev/null; then gk_back="$gk_back $gk_p"; fi
   done

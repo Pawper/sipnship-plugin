@@ -173,6 +173,7 @@ eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" r
 eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
 eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
 . "$root/tests/generated-landing.sh"
+. "$root/tests/manifest-first-landing.sh"
 # The manifest is made from that list, so the list's tree gets it made again with it (#3608).
 mt_r=$(mktemp -d); git init -q "$mt_r"; mkdir -p "$mt_r/plugin/templates" "$mt_r/scripts/ci" "$mt_r/packages/service/src"
 printf 'a/x.sh abc\n' > "$mt_r/plugin/templates/KNOWN.txt"
