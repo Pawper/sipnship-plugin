@@ -37,6 +37,8 @@ scripts/ci/spec-check.sh
 scripts/ci/setup-check.sh
 scripts/ci/shared-check.sh
 scripts/ci/hotspots-check.sh
+scripts/ci/hotspots-check.mjs
+scripts/ci/hotspots-check-shell.sh
 scripts/ci/checks-local.sh
 scripts/ci/hotspots-lib.sh
 scripts/ci/delete-check.sh
@@ -81,9 +83,11 @@ scripts/ci/log-post-lib.sh
 scripts/ci/note-post-lib.sh
 scripts/ci/queue/requests.sh
 scripts/ci/queue/rule-issues.sh
+scripts/ci/queue/pause.sh
 scripts/ci/queue/settle.sh
 scripts/ci/queue/tc-cache.sh
 scripts/ci/queue/rush.sh
+scripts/ci/queue/rush-levels.sh
 scripts/ci/queue/runs.sh
 scripts/ci/queue/quiet-main.sh
 scripts/ci/queue/choose.sh
@@ -108,8 +112,10 @@ scripts/ci/queue/rerun.sh
 scripts/ci/queue/rules-serial.sh
 scripts/ci/queue/rules-keep.sh
 scripts/ci/queue/rules-requests.sh
+scripts/ci/queue/rules-rush.sh
 scripts/ci/queue/rules-deploy.sh
 scripts/ci/queue/rules-checkout.sh
+scripts/ci/queue/rules-generated.sh
 scripts/ci/queue/rules-place.sh
 scripts/ci/queue/rules-rescue.sh
 scripts/ci/queue/rules-due.sh

@@ -227,6 +227,16 @@ waits on, so the dashboard's waiting line ends; a request still printed on the n
 it then. A request nobody answers tells the person it did not happen: a start after a day, a hold after an hour
 (`send-agent` too, within the hour).
 
+**Rushing a change through the queue.** There are three ways, asked with `npx sipnship land-next N` or
+`npx sipnship land-now N`, and the dashboard's buttons say the same words in their tips. Pick the gentlest one that
+does the job: Land next for a change that should be in the next landing, Land now only when it must not wait for
+anything (an agent's machine token may ask Land next; Land now needs the builder's own sign-in, so propose it to
+them). A Land next on a change still in its checks is kept and goes in once its checks pass.
+
+- Land next: Puts this change at the front of the next batch, with whatever else is ready. Nothing is paused while it waits. Only when its checks or its batch would otherwise wait for a machine do other changes' checks pause, and they start again by themselves once it has landed. No run of its own: it shares the next batch's one full run. If its checks have not passed yet, it joins as soon as they do.
+- Land now, on one change: Lands this change by itself, before everything else. Other changes' checks pause until it has landed, then start again by themselves. One full run for this change alone. It runs its checks first if they have not passed.
+- Land now, on more than one change: Lands those changes together, as one batch of only them, before everything else. Other changes' checks pause until they have landed, then start again by themselves. One full run for all of them together, never one after another.
+
 **A red change with nobody on it comes first (#1897).** The wake check also prints `fix agents owed: N, M` and a
 `fix-agent N` line for each pull request whose checks ended red, that is not held, with a last push about five
 minutes old and no `Fix agent asked` comment since that push (`scripts/drive/fix-owed.sh`; a quick look every ten

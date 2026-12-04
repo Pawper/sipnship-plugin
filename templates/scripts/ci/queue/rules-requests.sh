@@ -15,7 +15,7 @@ request_from_comment() {
   rc_body=$(printf '%s' "$2" | tr -d '\r')
   [ "$(printf '%s\n' "$rc_body" | wc -l | tr -d ' ')" = 1 ] || return 0
   rc_t=$(printf '\t')
-  rc_l=$(printf '%s\n' "$rc_body" | sed -nE "s/^Queue request: (land-next|land-now|hold|drop|release) #([0-9]+) by ([A-Za-z0-9][A-Za-z0-9-]{0,38})(: (.+))?\$/\\1${rc_t}\\2${rc_t}\\3${rc_t}\\5/p")
+  rc_l=$(printf '%s\n' "$rc_body" | sed -nE "s/^Queue request: (land-next|land-now|hold|drop|release|pause|resume) #([0-9]+) by ([A-Za-z0-9][A-Za-z0-9-]{0,38})(: (.+))?\$/\\1${rc_t}\\2${rc_t}\\3${rc_t}\\5/p")
   # "Deploy now" names no pull request; it is kept as 0.
   [ -n "$rc_l" ] || rc_l=$(printf '%s\n' "$rc_body" | sed -nE "s/^Queue request: deploy-now by ([A-Za-z0-9][A-Za-z0-9-]{0,38})(: (.+))?\$/deploy-now${rc_t}0${rc_t}\\1${rc_t}\\3/p")
   [ -n "$rc_l" ] || return 0
@@ -292,3 +292,6 @@ runner_label_problem() {
       else { most = int(online / 2); if (most < 2) most = 2; if (most > online - 1) most = online - 1
         if (bare > most) print "More than half the online runners lack the " lab " label; at most " most " of " online " are kept for the batch and main. The merge queue sets the labels at its next drain." } }'
 }
+
+# The three ways to rush (#3697): their pure rules live beside these.
+[ -z "${bl_dir:-}" ] || . "$bl_dir/queue/rules-rush.sh"

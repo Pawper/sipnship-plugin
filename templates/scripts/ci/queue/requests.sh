@@ -13,6 +13,7 @@
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
 [ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
+[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$here/service-auth.sh"; QUEUE_SERVICE_AUTH_LOADED=1; }
@@ -21,19 +22,28 @@ requests_road_set() {
   return 0
 }
 
-# requests_open: the open requests, one "id kind pr asked_by reason" a line.
+# requests_open: the open requests, one "id kind pr asked_by reason" a line. A read that fails leaves the flag
+# requests.unread, so the tick never takes "could not read" for "nothing asked" (it then leaves every rush as it is).
 requests_open() {
+  rm -f "$flaky_dir/requests.unread" 2>/dev/null || true
   case "$req_road" in
     service)
-      if ! printf 'Authorization: Bearer %s\n' "$req_token" | curl -s -f --max-time 5 -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$req_id/queue/requests/open" 2>/dev/null | tr -d '\r'; then
+      if ro_raw=$(printf 'Authorization: Bearer %s\n' "$req_token" | curl -s -f --max-time 5 -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$req_id/queue/requests/open" 2>/dev/null); then
+        printf '%s' "$ro_raw" | tr -d '\r'; [ -z "$ro_raw" ] || echo
+      else
+        : > "$flaky_dir/requests.unread" 2>/dev/null || true
         [ -f "$flaky_dir/requests.unreachable" ] || { say "Requests to the queue could not be read from SipNShip; going on without them." >&2; : > "$flaky_dir/requests.unreachable"; }
       fi ;;
     issue)
-      [ -n "$req_issue" ] || req_issue=$(gh api "repos/{owner}/{repo}/issues?labels=queue&state=all&per_page=20" --jq '[.[] | select(.title == "Merge queue")] | .[0].number // empty' 2>/dev/null | tr -d '\r')
+      if [ -z "$req_issue" ]; then
+        req_issue=$(gh api "repos/{owner}/{repo}/issues?labels=queue&state=all&per_page=20" --jq '[.[] | select(.title == "Merge queue")] | .[0].number // empty' 2>/dev/null) || { : > "$flaky_dir/requests.unread" 2>/dev/null || true; return 0; }
+        req_issue=$(printf '%s' "$req_issue" | tr -d '\r')
+      fi
       [ -n "$req_issue" ] || return 0
       # Only a one-line comment in the exact form, whose author is the one it names.
-      gh api "repos/{owner}/{repo}/issues/$req_issue/comments?per_page=100&since=$(iso_utc $(( $(date +%s) - 2 * 86400 )))" \
-        --jq '.[] | select((.body | test("[\r\n]")) | not) | "\(.id)\t\(.user.login)\t\(.body)"' 2>/dev/null | tr -d '\r' \
+      ro_raw=$(gh api "repos/{owner}/{repo}/issues/$req_issue/comments?per_page=100&since=$(iso_utc $(( $(date +%s) - 2 * 86400 )))" \
+        --jq '.[] | select((.body | test("[\r\n]")) | not) | "\(.id)\t\(.user.login)\t\(.body)"' 2>/dev/null) || { : > "$flaky_dir/requests.unread" 2>/dev/null || true; return 0; }
+      printf '%s\n' "$ro_raw" | tr -d '\r' \
         | while IFS="$tab" read -r ro_id ro_login ro_body; do
           ro_l=$(request_from_comment "$ro_id" "$ro_body")
           [ -n "$ro_l" ] || continue
@@ -162,11 +172,14 @@ requests_tick_body() {
   [ "$1" != drain ] || rule_issues_file
   rt_at "reading the open requests (requests_open)"
   rt_lines=$(requests_open)
+  # Unread is not "nothing asked": every rush, pause and restart stays as it was until a read succeeds.
+  [ ! -f "$flaky_dir/requests.unread" ] || return 0
   # A rush reserves the machines first, at the very tick it is read.
   rt_at "reading the rush order (rush_order)"
   rt_rush=$(rush_order "$rt_lines" "$(cat "$flaky_dir/requests.done" 2>/dev/null)")
+  rt_next=$(rush_next_order "$rt_lines" "$(cat "$flaky_dir/requests.done" 2>/dev/null)"); rush_asked_note "$rt_lines"
   rt_at "reserving the machines for a rush (rush_tick)"
-  rush_tick "$rt_rush"
+  rush_tick "$rt_rush" "$rt_next"
   [ -n "$rt_lines" ] || return 0
   # Open requests are known: a drain that fails from here on is retried once.
   : > "$flaky_dir/requests.open" 2>/dev/null || true
@@ -185,6 +198,7 @@ requests_tick_body() {
     case "$rq_kind" in
       hold)
         gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/labels" -f "labels[]=queue:hold" >/dev/null 2>&1 && requests_answer "$rq_id" hold "$rq_pr" held ;;
+      pause|resume) requests_pause "$rq_id" "$rq_kind" "$rq_pr" ;;
       release)
         # The one release: the hold comes off wherever it is written, its labels and the "Queue: hold" line in
         # its own text, and "released" is said only when none is left (#2514).
@@ -212,9 +226,9 @@ requests_tick_body() {
         # Never past a hold: a change held for the builder to read is landed only by the builder letting it land
         # (the hold goes), never by a land request, whoever asked. A second guard beside the service's own refusal.
         rq_hold=$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq '([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null || true)
-        if [ -n "$(held_reason "${rq_hold%%$(printf '\001')*}" "${rq_hold#*$(printf '\001')}")" ]; then
-          say "request: not landing #$rq_pr, it is held for the builder to read; $rq_by's ${rq_kind#land-} request is answered held"
-          requests_answer "$rq_id" "$rq_kind" "$rq_pr" held
+        if rq_held=$(held_reason "${rq_hold%%$(printf '\001')*}" "${rq_hold#*$(printf '\001')}") && [ -n "$rq_held" ]; then
+          say "request: not landing #$rq_pr, it is $rq_held; $rq_by's ${rq_kind#land-} request is answered $(held_answer "$rq_held")"
+          requests_answer "$rq_id" "$rq_kind" "$rq_pr" "$(held_answer "$rq_held")"
           continue
         fi
         # A rush has the machines alone: a Land next, already green, goes straight after it.
@@ -247,50 +261,23 @@ requests_tick_body() {
           wait) requests_answer "$rq_id" "$rq_kind" "$rq_pr" not-green ;;
           serial-now)
             if [ "$rq_kind" = land-next ]; then
-              # Land next is a list, not one slot: every one this tick finds ready
-              # goes to the front together (requests_land_next_ready), one run for
-              # all of them rather than one lock cycle each, in the order asked
-              # (#2757). Land now stays immediate and alone: it reserves the
-              # machines for itself, which batching it with another would undo.
-              printf '%s\t%s\t%s\n' "$rq_id" "$rq_pr" "$rq_by" >> "$flaky_dir/requests.land-next-ready"
+              # Land next goes into the next batch, at its front: the round that follows
+              # this tick takes it first with whatever else is ready (rush_round_pick), one
+              # run for all of them (#3697). Nothing lands here.
+              :
+            elif [ "$(rush_count "$rt_rush")" -ge 2 ]; then
+              # Land now on several: one batch of only them, landed by the round (rush_round_pick), never one after another.
+              :
             else
               say "request: landing #$rq_pr now, as $rq_by asked${rq_why:+ ($rq_why)}"
+              rq_before=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1 || true)
               rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing now at the request of $rq_by" "$rq_pr" 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
               rm -f "$flaky_dir/pr-$rq_pr.tsv" 2>/dev/null
-              if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; elif [ -n "$(request_refused "$rq_out" "$rq_pr")" ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused; fi
+              if [ "$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" landed; rush_deploy_after "$rq_before" "$rq_pr"; elif [ -n "$(request_refused "$rq_out" "$rq_pr")" ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" refused; fi
             fi ;;
           *) : ;;
         esac ;;
     esac
   done
-  requests_land_next_ready
   return 0
 }
-
-# requests_land_next_ready: lands every "land next" request this tick found
-# ready to go (requests_tick_body's "serial-now" case, kept in
-# requests.land-next-ready instead of landed inline), together: one serial
-# merge for a single one, one batch for two or more, in the order asked, so
-# several asked for close together cost one run and one lock cycle rather
-# than one each (#2757). Never for "land now", which lands on its own.
-requests_land_next_ready() {
-  [ -s "$flaky_dir/requests.land-next-ready" ] || return 0
-  rl_rows=$(cat "$flaky_dir/requests.land-next-ready")
-  : > "$flaky_dir/requests.land-next-ready"
-  rl_prs=$(printf '%s\n' "$rl_rows" | cut -f2 | tr '\n' ' ')
-  rl_n=$(printf '%s\n' "$rl_rows" | grep -c .)
-  if [ "$rl_n" -gt 1 ]; then
-    say "request: landing next, together:$(printf ' #%s' $rl_prs)"
-    rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --batch --base "$base" $rl_prs 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
-  else
-    rl_by=$(printf '%s\n' "$rl_rows" | cut -f3)
-    say "request: landing #$rl_prs next, as $rl_by asked"
-    rq_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 sh "$0" --serial --base "$base" --because "landing next at the request of $rl_by" $rl_prs 2>&1 | tee -a "$log_file") || true; printf '%s\n' "$rq_out"
-  fi
-  printf '%s\n' "$rl_rows" | while IFS="$tab" read -r rl_id rl_pr rl_by2; do
-    rm -f "$flaky_dir/pr-$rl_pr.tsv" 2>/dev/null
-    if [ "$(gh api "repos/{owner}/{repo}/pulls/$rl_pr" --jq .merged 2>/dev/null)" = true ]; then requests_answer "$rl_id" land-next "$rl_pr" landed; elif [ -n "$(request_refused "$rq_out" "$rl_pr")" ]; then requests_answer "$rl_id" land-next "$rl_pr" refused; fi
-  done
-  return 0
-}
-

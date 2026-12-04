@@ -57,6 +57,14 @@ eq "a hold label holds" "held by its label" "$(held_reason "$(printf 'bug\nqueue
 eq "so does the short label" "held by its label" "$(held_reason 'Hold' '')"
 eq "and a Queue: hold line" 'held by its "Queue: hold" line' "$(held_reason '' "$(printf 'Fix the chime.\n  Queue: hold until #301 lands')")"
 eq "a body that only mentions holding is not held" "" "$(held_reason 'bug' 'We should hold off on the cache.')"
+eq "a pause label holds, in its own words" "paused, asking nobody" "$(held_reason "$(printf 'bug\nqueue:paused')" '')"
+eq "a hold label beside a pause is said first, since it asks for a read" "held by its label" "$(held_reason "$(printf 'queue:paused\nqueue:hold')" '')"
+eq "a paused change is held without asking the owner anything; a held one asks" "paused, asking nobody|0 held by its label|1" "$( . "$root/templates/scripts/ci/queue/choose.sh"; settled=0; settle_held() { settled=$((settled + 1)); }
+  gh() { printf '%s\036Water the beds at dawn.' "$PH_LABELS"; }
+  PH_LABELS=queue:paused; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s ' "$w" "$settled"
+  settled=0; PH_LABELS=queue:hold; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s' "$w" "$settled")"
+eq "a paused design is not held for a read while it is paused" "1" "$(grep -c 'index("queue:hold") // index("hold") // index("queue:paused")' "$root/templates/scripts/ci/queue/held.sh")"
+eq "the published state says paused, not held, of a paused change" "1" "$(grep -c 's=paused; say="paused on purpose' "$root/templates/scripts/ci/publish-state.sh")"
 printf '\n# requests to the queue\n'
 eq "a release strips the Queue: hold line and keeps the rest" "Fix the chime.
 Closes #5" "$(hold_line_stripped "$(printf 'Fix the chime.\n  Queue: hold until #301 lands\nCloses #5')")"
@@ -104,7 +112,7 @@ eq "land next: beside a batch whose classes it does not share, at once" "serial-
 eq "land next: sharing the batch's classes, first after it" "after-batch" "$(land_next_step green "" yes yes)"
 eq "the drain reads requests at each round's start" "1" "$(grep -c 'requests_tick drain' "$mq_all")"
 eq "a batch's run reads them every two minutes" "1" "$(grep -c 'then requests_tick batch; fi' "$mq_all")"
-eq "land next runs the serial path, nothing else (a proven chain one too)" "3" "$(grep -c 'QUEUE_IN_REQUEST=1 sh "\$0" --serial' "$mq_all")"
+eq "land now runs the serial path, nothing else (a proven chain one too); land next goes into the next batch" "2" "$(grep -c 'QUEUE_IN_REQUEST=1 sh "\$0" --serial' "$mq_all")"
 eq "a take-out goes through the close path with its reason" "1" "$(grep -c 'worktrees.sh" close "\$rq_pr" "Taken out of the queue at the request of \$rq_by: \$rq_why"' "$mq_all")"
 eq "a request never merges through the API itself" "0" "$(sed -n '/^requests_tick()/,/^}/p' "$mq_all" | grep -c '/merge')"
 eq "pause for two hours" "7200" "$(( $(pause_until 0 2h) ))"
@@ -236,7 +244,7 @@ eq "land now is a request in the fixed form" "91	land-now	48	maya	" "$(request_f
 eq "land now answers in the same form" "Queue answer: land-now #48: after-drain" "$(request_answer_form land-now 48 after-drain)"
 eq "land next is not a rush: it cancels nobody's checks" "" "$(rush_order "$(printf '91\tland-next\t48\tmaya\t')" "")"
 eq "the tick lands it by the same serial path" "1" "$(grep -c 'land-next|land-now)$' "$mq_all")"
-eq "a land request on a change held for the builder is answered held and never reaches the serial merge" "1 1" "$(awk '/Never past a hold/ { f = 1 } f && /held_reason/ { a++ } f && /requests_answer "\$rq_id" "\$rq_kind" "\$rq_pr" held/ { b++ } /serial-now\)/ { f = 0 } END { print a + 0, b + 0 }' "$root/templates/scripts/ci/queue/requests.sh")"
+eq "a land request on a change held for the builder is answered held (or paused) and never reaches the serial merge" "1 1" "$(awk '/Never past a hold/ { f = 1 } f && /held_reason/ { a++ } f && /requests_answer "\$rq_id" "\$rq_kind" "\$rq_pr" "\$\(held_answer "\$rq_held"\)"/ { b++ } /serial-now\)/ { f = 0 } END { print a + 0, b + 0 }' "$root/templates/scripts/ci/queue/requests.sh")"
 eq "the hold the queue checks is the label or the Queue: hold line" "held by its label" "$(held_reason 'state:ready
 queue:hold' '')"
 qr_lines=$(printf '91\tland-now\t48\tmaya\t\n92\tland-next\t52\tmaya\t\n93\tland-next\t60\tmaya\t\n94\thold\t61\tmaya\t')
@@ -280,12 +288,12 @@ eq "a test head of another tree is not proof: its own checks decide" "wait" "$(r
 eq "a red rush one is never merged" "red" "$(rush_step red "" "" green yes)"
 eq "the one ahead went red: tested without it on its own green checks" "serial-now" "$(rush_step green "" "" "" "")"
 eq "after the merge, every paused one re-runs once, oldest first" "51 53" "$(rush_reruns "$(cat "$qr_dir/paused.tsv")" | tr '\n' ' ' | sed 's/ $//')"
-eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume()/,/^}/p' "$qs_mq" | grep -c 'rr_pick=\$(rerun_choice "\$ru_runs" "\$ru_sha" "")')"
-eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "\$rt_rush"$' "$qs_mq")"
+eq "the re-runs keep the newest-run-on-current-head rule" "1" "$(sed -n '/^rush_resume_one()/,/^}/p' "$root/templates/scripts/ci/queue/rush-levels.sh" | grep -c 'ro_pick=$(rerun_choice "$ro_runs" "$ro_sha" "")')"
+eq "a rush is read at the very tick, before the other requests" "1" "$(grep -c '^  rush_tick "$rt_rush" "$rt_next"$' "$qs_mq")"
 eq "a proven one merges with no further run" "1" "$(grep -c 'QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no' "$qs_mq")"
 eq "the paused row is muted with the agent's badge, never red" '"paused":[{"number":51,"say":"Paused for a rush change","role":"muted","badge":"agent"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\npaused\t51\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"paused":\[[^]]*\]')"
 # A rush that cannot land does not pause the rest forever (#3073).
-rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; }
+rs_src() { . "$root/templates/scripts/ci/queue/rush.sh"; . "$root/templates/scripts/ci/queue/rush-levels.sh"; gh() { return 0; }; gh_write() { return 0; }; say() { :; }; }
 eq "well inside the bound: not stuck" "" "$(rs_src; rush_stuck 1000 1900 60)"
 eq "past the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 5000 60)"
 eq "right at the bound: stuck" "yes" "$(rs_src; rush_stuck 1000 4600 60)"
@@ -303,6 +311,7 @@ eq "the rush list going empty clears every mark" "0" "$(ls "$rs_dir" | grep -c '
 eq "rush_tick marks every one it is given, before pausing the others" "1" "$(grep -c 'rush_since_mark "\$1"' "$mq_all")"
 eq "the drain calls the gate once rush_now is read, and the gate reads rush_overdue before deciding" "1 1" "$(grep -c '^    rush_round_gate ' "$mq_all") $(grep -c 'rush_overdue "\$rg_first"' "$mq_all")"
 eq "the machine row says Reserved" '"machines":[{"name":"garden-3","state":"reserved","say":"Reserved for #48"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "" "" "" "" "" draining "" "" "" 2026-10-30T21:00:00Z "$(printf 'rush\t48\nmachine\tgarden-3\treserved\tReserved for #48')" | grep -o '"machines":\[[^]]*\]')"
+. "$root/tests/rush-levels.sh"
 # One runner kept for the batch and main: the queue keeps the labels (fixtures/runner-labels).
 rl_dir="$root/tests/fixtures/runner-labels"
 eq "labels already right: no change, so no call" "" "$(runner_label_plan "$(cat "$rl_dir/right.tsv")")"
@@ -454,6 +463,19 @@ eq "the app's own source among a release's files still deploys" "build" "$(. "$r
 eq "a second start for one commit is refused, saying so" "deploy: not started again, 1234567 already has a Deploy run going or done" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; deploy_refusal 1234567890abcdef 1)"
 eq "a commit with no Deploy run yet is not refused" "" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; deploy_refusal 1234567890abcdef 0; deploy_refusal 1234567890abcdef '')"
 eq "the drain's end asks whether the commit has a run before it starts one" "1" "$(sed -n '/^deploy_if_due()/,/^}/p' "$mq_all" | grep -c 'deploy_refusal "\$d_end" "\$d_started"')"
+# A rushed landing's deploy and the drain's end agree on one count: the drain's end starts no second deploy for the
+# rushed main while that run still counts (or cannot be read), and starts again one that failed. Run as the queue
+# runs it, under set -e, with GitHub and the gate stood in for.
+dd_q=$(mktemp -d); mkdir -p "$dd_q/.claude"; printf '{}\n' > "$dd_q/.claude/deploy.json"; printf 'main-sha\n' > "$dd_q/rush.deployed"
+dd_run() { (cd "$dd_q" && set -e; here="$root/templates/scripts/ci"; . "$here/queue/rules-deploy.sh"; . "$here/queue/deploy.sh"; base=main; flaky_dir=$dd_q; QUEUE_DEPLOY_RUSH=""
+  gitb() { case "$*" in *refs/heads/main*) printf 'main-sha\trefs/heads/main\n' ;; esac; return 0; }; gh() { printf '%s\n' "$DD_RUNS"; }; tag_releases() { :; }; release_not_published_say() { :; }
+  say() { printf '%s\n' "$*"; }; ships_since() { echo skip; }; skip_rule_said() { echo rule; }; set_repo_var() { :; }
+  o=$(DD_RUNS=$1 QUEUE_DEPLOY_RUSH=$2 deploy_if_due begin-sha); printf '%s\n' "$o" | head -n 1; echo survived) 2>/dev/null | tr '\n' '|'; }
+eq "the drain's end starts no second deploy while the rushed one counts, under set -e" "deploy: already started for the rushed landing.|survived|" "$(dd_run 1 '')"
+eq "a rushed deploy whose run could not be read still counts" "deploy: already started for the rushed landing.|survived|" "$(dd_run '' '')"
+eq "a rushed deploy that failed is started again at the drain's end" "deploy: skipped, nothing that ships changed since begin-s (rule)|survived|" "$(dd_run 0 48)"
+eq "a main no rushed landing deployed is not held by that rule" "" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; set -e; deploy_rush_refusal other-sha main-sha 1; deploy_rush_refusal '' '' 1)"
+mv "$dd_q" "$dd_q.done" 2>/dev/null || true
 eq "the gate, health and Deploy read alsoShips like neverShips" "2 1 1" "$(grep -c 'alsoShips' "$root/templates/scripts/ci/deploy-gate.sh" | head -1) $(grep -c 'alsoShips' "$root/templates/scripts/ci/deploy-health.sh") $(grep -c 'alsoShips' "$root/templates/.github/workflows/deploy.yml")"
 eq "the skipped line names the rule it applied" "rule: only packages ships, except mcp cli, plus design/tokens.json; docs, specs, tests, design, the plugin scripts and Markdown never do" "$(mkdir -p "$SUITE_TMP_ROOT/ss/.claude" && cd "$SUITE_TMP_ROOT/ss" && printf '{"appRoot": "packages", "neverShips": ["mcp", "cli"], "alsoShips": ["design/tokens.json"]}' > .claude/deploy.json && . "$root/templates/scripts/ci/deploy-lib.sh" && . "$root/templates/scripts/ci/queue/rules-said.sh" && skip_rule_said)"
 eq "the skipped line names its rule even where only the queue's words are loaded" "rule: only packages ships; docs, specs, tests, design, the plugin scripts and Markdown never do" "$(mkdir -p "$SUITE_TMP_ROOT/ss2/.claude" && cd "$SUITE_TMP_ROOT/ss2" && printf '{"appRoot": "packages"}' > .claude/deploy.json && here="$root/templates/scripts/ci" && . "$root/templates/scripts/ci/queue/rules-said.sh" && skip_rule_said)"

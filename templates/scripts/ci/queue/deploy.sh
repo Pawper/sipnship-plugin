@@ -82,6 +82,13 @@ release_blocks() {
   release_refusal "$rb_pr" "$rb_main" "$rb_tag"
 }
 
+# deploy_runs_for COMMIT: how many Deploy runs for COMMIT are waiting, running or done; nothing when GitHub
+# could not be read. A run that failed does not count, so a retry still goes. Ends 0 either way.
+deploy_runs_for() {
+  gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.status == "completed" and .conclusion == "success"))] | length' 2>/dev/null | tr -dc '0-9'
+  return 0
+}
+
 # Defined before the drain, which calls it at its end: defined after it,
 # the drain ended "deploy_if_due: command not found" (exit 127) every time.
 # deploy_if_due BEGIN_SHA: after a landing, the same in every mode. When main
@@ -103,8 +110,17 @@ deploy_if_due() {
   # A pull request this drain tried and left open never holds it, and the
   # hold is bounded by the drains in a row that held it (a repository
   # variable) and by QUEUE_DEPLOY_MAX_HOLD.
+  # A rushed landing's deploy already started for this very main: nothing more to start (queue/rush-levels.sh),
+  # by the same count as any second start below, so a rushed deploy that failed is started again here.
+  d_rushed=$(cat "$flaky_dir/rush.deployed" 2>/dev/null || true)
+  if [ -n "$d_end" ] && [ "$d_end" = "$d_rushed" ]; then
+    d_refused=$(deploy_rush_refusal "$d_end" "$d_rushed" "$(deploy_runs_for "$d_end")")
+    if [ -n "$d_refused" ]; then say "$d_refused"; return 0; fi
+  fi
   d_held=$(gh api "repos/{owner}/{repo}/actions/variables/QUEUE_DEPLOY_HELD" --jq .value 2>/dev/null | tr -dc '0-9'); d_held=${d_held:-0}
-  if gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
+  # A rushed landing (QUEUE_DEPLOY_RUSH) deploys at once: neither the interval nor another green change holds it.
+  if [ -n "${QUEUE_DEPLOY_RUSH:-}" ]; then gate="deploy: due now, for the rushed change(s)$(printf ' #%s' $QUEUE_DEPLOY_RUSH); the interval and other green changes do not hold it"
+  elif gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
     [ "$d_held" = 0 ] || set_repo_var QUEUE_DEPLOY_HELD 0 || true
   else
     case "$gate" in *"green PR"*) set_repo_var QUEUE_DEPLOY_HELD "$((d_held + 1))" || true ;; esac
@@ -125,7 +141,7 @@ deploy_if_due() {
   # running or done means a second start would only take a machine to find
   # the work already done. Said in the log, never started. A run that failed
   # does not count, so a retry still goes.
-  d_started=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$d_end&per_page=20" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.status == "completed" and .conclusion == "success"))] | length' 2>/dev/null | tr -dc '0-9')
+  d_started=$(deploy_runs_for "$d_end")
   d_refused=$(deploy_refusal "$d_end" "$d_started")
   if [ -n "$d_refused" ]; then say "$d_refused"; return 0; fi
   say "$gate"
@@ -133,7 +149,7 @@ deploy_if_due() {
     # A project that shows a build id (scripts/ci/build-id.sh) gets it named
     # here, so the line matches what Settings will show.
     d_build=""; if [ -f scripts/ci/build-id.sh ]; then d_build=$(sh scripts/ci/build-id.sh "$d_end" 2>/dev/null | head -n 1); fi
-    gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 && say "Started the Deploy workflow for what was merged${d_build:+, build $d_build}." || say "$(deploy_refused_message "$base")"
+    gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 && { deploy_started=$(date +%s); say "Started the Deploy workflow for what was merged${d_build:+, build $d_build}."; } || say "$(deploy_refused_message "$base")"
     return 0
   fi
   say "This project deploys from Git (the guard path) or has no Deploy workflow; main deploys on its own."

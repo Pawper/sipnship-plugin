@@ -161,3 +161,16 @@ deploy_refusal() {
   case "${2:-0}" in ''|*[!0-9]*|0) return 0 ;; esac
   echo "deploy: not started again, $(printf '%s' "$1" | cut -c1-7) already has a Deploy run going or done"
 }
+
+# deploy_rush_refusal COMMIT RUSHED STARTED
+# One line when COMMIT is the main a rushed landing already started its
+# deploy for (RUSHED, queue/rush-levels.sh) and that deploy still counts
+# (STARTED, as deploy_refusal reads it; unreadable counts, since the start was
+# seen); nothing otherwise. So the drain's end never starts a second deploy
+# for a rushed main, and a rushed deploy that failed is started again, as any
+# failed deploy is. Ends 0 either way.
+deploy_rush_refusal() {
+  [ -n "${1:-}" ] && [ "$1" = "${2:-}" ] || return 0
+  [ "${3:-}" != 0 ] || return 0
+  echo "deploy: already started for the rushed landing."
+}

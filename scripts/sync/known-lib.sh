@@ -55,6 +55,6 @@ known_missing() {
 known_missing_words() {
   [ -n "$1" ] || return 0
   printf '%s\n' "Every current template must be in KNOWN.txt (the list of known template hashes), and these are not:" "$1" \
-    "Run scripts/sync/known-hashes.sh before a release, and commit plugin/templates/KNOWN.txt:" \
+    "The merge queue makes it when a change lands, so a change need not commit it; to make it here (a release, or a test run on a change), run:" \
     "  sh plugin/scripts/sync/known-hashes.sh origin/main..HEAD > plugin/templates/KNOWN.txt.new && cat plugin/templates/KNOWN.txt.new > plugin/templates/KNOWN.txt && rm -f plugin/templates/KNOWN.txt.new"
 }

@@ -191,14 +191,8 @@ for pr in $gather_todo; do
       continue
     fi
   fi
-  # A merge that joins template changes makes a version nobody hashed:
-  # derive the known-hashes list again and commit it before the run.
-  kr_line=$(known_refresh "$wt" "$good")
-  [ -z "$kr_line" ] || batch_line "$pr" "merged" "$kr_line"
-  # The same for the shipped manifest (#3083): it goes stale the same way,
-  # and is regenerated rather than left for an agent to notice.
-  mr_line=$(manifest_refresh "$wt" "$good")
-  [ -z "$mr_line" ] || batch_line "$pr" "merged" "$mr_line";   b_lap "#$pr: merge and bookkeeping"
+  # The generated template lists are the batch's to make, once, at its end (#3608): a member's own copy gives way.
+  gk_line=$(generated_keep "$wt" "$good"); [ -z "$gk_line" ] || batch_line "$pr" "merged" "$gk_line";   b_lap "#$pr: merge and bookkeeping"
   changed=$(gitb -C "$wt" diff --name-only "origin/$base...$head")
   # a member that changes dependencies gets them installed before its check
   case "
@@ -279,6 +273,7 @@ if [ -z "$carried" ]; then
   exit 0
 fi
 
+gr_line=$(generated_refresh "$wt" "origin/$base"); [ -z "$gr_line" ] || echo "$gr_line"  # made once, for what lands (#3608)
 if [ -f "$wt/status/build.sh" ]; then
   (cd "$wt" && sh status/build.sh) >/dev/null
   if ! gitb -C "$wt" diff --quiet -- STATUS.md; then
