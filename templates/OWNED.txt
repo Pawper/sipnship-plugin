@@ -113,6 +113,7 @@ scripts/ci/queue/rules-requests.sh
 scripts/ci/queue/rules-rush.sh
 scripts/ci/queue/rules-deploy.sh
 scripts/ci/queue/rules-checkout.sh
+scripts/ci/queue/rules-generated.sh
 scripts/ci/queue/rules-place.sh
 scripts/ci/queue/rules-rescue.sh
 scripts/ci/queue/rules-due.sh

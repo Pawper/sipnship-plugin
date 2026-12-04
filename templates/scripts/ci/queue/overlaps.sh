@@ -74,9 +74,11 @@ queue_overlap_lines() {
   [ -n "$qo_all" ] || return 0
   # One awk for every picked pull request, not a set of small tools for each:
   # "PICK<TAB>PATH<TAB>NUMBERS" for each path a pick shares with another.
+  # The lists the queue makes when a change lands are never an overlap: no change commits them (#3608).
+  qo_skip=" $(command -v landing_generated_paths >/dev/null 2>&1 && landing_generated_paths | tr '\n' ' ' || true) "
   set -- $1
-  printf '%s\n' "$qo_all" | awk -F'\t' -v picks="$*" '
-    { sub(/\r$/, ""); gsub(/\\/, "/", $2); k = $1 SUBSEP $2
+  printf '%s\n' "$qo_all" | awk -F'\t' -v picks="$*" -v skip="$qo_skip" '
+    { sub(/\r$/, ""); gsub(/\\/, "/", $2); if (index(skip, " " $2 " ")) next; k = $1 SUBSEP $2
       if (!(k in seen)) { seen[k] = 1; mine[$1] = mine[$1] "\n" $2; by[$2] = by[$2] " " $1 } }
     END {
       np = split(picks, P, " ")

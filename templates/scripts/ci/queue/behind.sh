@@ -35,10 +35,9 @@ behind_main_blocks() {
   bm_over=$(behind_overlap "$(gitb -C "$2" diff --name-only "$bm_mb" "$bm_ref" 2>/dev/null)" "$(diff_names_quiet_filter "$(gitb -C "$2" diff --name-only "$bm_mb" "origin/$base" 2>/dev/null)")" "$rules" "$(rerun_free_classes "$rules")")
   [ -n "$bm_over" ] || return 0
   bm_first=$(printf '%s\n' "$bm_over" | head -n 1)
-  # The queue runs under set -e, and a read that finds nothing (no update recorded yet) must not end the batch.
-  bm_ib=$(update_inflight_block "$1" || true)
+  bm_ib=$(update_inflight_block "$1")
   if [ -n "$bm_ib" ]; then printf 'main has changed %s, which this change also changes; %s\n' "$bm_first" "$bm_ib"; return 0; fi
-  bm_head=$(pr_field "$1" 2 || true)
+  bm_head=$(pr_field "$1" 2)
   if ! gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/update-branch" >/dev/null 2>"$gh_err"; then
     rate_stop
     printf 'main has changed %s, which this change also changes, and GitHub would not bring it up to date: %s\n' "$bm_first" "$(head -n 1 "$gh_err" 2>/dev/null)"

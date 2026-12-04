@@ -140,16 +140,13 @@ serial_one() {
       return 0
     fi
     sync_worktree "$hb"
-    # Main brought template changes in: derive the known-hashes list in the
-    # branch's own worktree, commit it there and push, so the run sees it.
+    # The generated template lists, made in the branch's own worktree for
+    # everything since main last made them (#3608), committed there and
+    # pushed, so the run that follows sees them and the landing needs no
+    # second run for them (known_heal below finds nothing left to make).
     kr_note=""; kr_path=$(worktree_of "$hb")
     if [ -n "$kr_path" ]; then
-      kr_line=$(known_refresh "$kr_path" "$head")
-      # The same for the shipped manifest (#3083): it goes stale the same
-      # way, in the same worktree, so it is refreshed alongside and pushed
-      # with it, never left for an agent to notice by hand.
-      mr_line=$(manifest_refresh "$kr_path" "$head")
-      kr_both=$(printf '%s\n%s' "$kr_line" "$mr_line" | sed '/^$/d' | tr '\n' ';' | sed 's/;/; /g; s/; $//')
+      kr_both=$(generated_refresh "$kr_path" "origin/$base" | sed '/^$/d' | tr '\n' ';' | sed 's/;/; /g; s/; $//')
       if [ -n "$kr_both" ]; then
         if git -C "$kr_path" push -q origin "HEAD:$hb" >/dev/null 2>&1; then kr_note="; $kr_both"; else kr_note="; $kr_both, but the push was refused, so push it from its worktree"; fi
       fi
@@ -195,9 +192,9 @@ serial_one() {
       return 0
     fi
   fi
-  # A template main would hold that its list lacks (a clean merge of two
-  # changes to one template) is added on the branch first, never by hand.
-  queue_step="landing #$pr: checking the known template list"
+  # The generated template lists are made for what main would hold, on the
+  # branch, first (#3608): a change no longer commits them.
+  queue_step="landing #$pr: making the generated template lists"
   kh_line=$(known_heal "$head" "origin/$base" "$hb")
   if [ -n "$kh_line" ]; then batch_line "$pr" "waiting" "$kh_line"; return 0; fi
   queue_step="landing #$pr: recording its checks"
