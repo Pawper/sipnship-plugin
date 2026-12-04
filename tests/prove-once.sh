@@ -1,8 +1,8 @@
-# Proven once (#3863), sourced by the "batch helpers" block: every path that can land a change, as a small scenario
-# with stubbed gh and git (tests/prove-once-queue.sh), run in the queue's own call form under set -e, and the new
-# landing paths through the real merge-queue.sh and batch.sh in a git sandbox (tests/prove-once-sandbox.sh). The rule
-# they hold: under "!prove-once" nothing lands on its quick checks alone; it lands where the tests its files need passed
-# on exactly its content, its batch's run or its own full run. A project without the line keeps the older rule.
+# Proven once (#3863), sourced by its own block: every path that can land a change, as a small scenario with stubbed
+# gh and git (tests/prove-once-queue.sh), run in the queue's own call form under set -e. The landing paths through
+# the real merge-queue.sh and batch.sh in a git sandbox are tests/prove-once-landings.sh, a block of their own. The
+# rule they hold: under "!prove-once" nothing lands on its quick checks alone; it lands where the tests its files need
+# passed on exactly its content, its batch's run or its own full run. A project without the line keeps the older rule.
 . "$root/templates/scripts/ci/required-parts-lib.sh"; . "$root/templates/scripts/ci/queue/gather.sh"
 po_base=$(pwd)/.scratch/prove-once.$$
 po_rules='!rerun-free docs
@@ -182,42 +182,3 @@ eq "a proven open batch lands at the head that was read" "landed 1" "$(po_obl) $
 eq "the new helpers end 0 on empty input under set -e" "ok no yes" "$( ( set -e; a=$(prove_once_on ''); b=$(proof_missing '' '' ''); c=$(proof_refusal_say ''); d=$(rules=''; batch_one_serial ''); e=$(. "$root/templates/scripts/ci/queue/serial.sh"; serial_unproven_alone '' '' '' ''); echo "ok $d $e" ) 2>&1)"
 eq "proof_missing reads an unreadable check list as nothing passed" "web: its class (app) calls for this test part, on its \"!parts\" line of classes.txt, but \"tests (web)\" has not run on this commit" "$(proof_missing 'app' "$po_rules" '' | head -n 1)"
 rm -rf "$po_base"
-
-# The new landing paths through the real queue and the real batch.sh, in a git sandbox: each opens a batch of one,
-# waits on its run and lands it, under set -e, with a gh that can fail.
-. "$root/tests/prove-once-sandbox.sh"
-po_sbx() {
-  po_sd=$po_base-sbx-$1; shift; pos_setup "$po_sd" >/dev/null 2>&1
-  pos_pr "$po_sd" 12 src/beds.ts 'export const beds = 4;' 'Water the rooftop beds on a timer' >/dev/null
-  printf '14:%s\n' "$(pos_pr "$po_sd" 14 docs/beds.md 'The beds, watered.' 'Say how the beds are watered')" > "$po_sd/gh/open-list"
-  pos_pr "$po_sd" 16 src/beds.ts 'export const beds = 5;' 'Add a fifth bed' >/dev/null
-  printf 'checks\tsuccess\nclassify\tsuccess\napp\tsuccess\nscreens\tsuccess\ntests (web)\tsuccess\nCI passed\tsuccess\n' > "$po_sd/gh/checks-batch"
-}
-po_sbx_said() { echo "12=$(pos_landed "$po_sd" 12) 14=$(pos_landed "$po_sd" 14) 16=$(pos_landed "$po_sd" 16) alone=$(pos_serial_merges "$po_sd") $(printf '%s\n' "$1" | tail -n 1)"; }
-po_sbx lone; po_out=$(QUEUE_IN_DRAIN=1 pos_queue "$po_sd" --serial 12)
-eq "for real: a drain's lone change lands as a batch, with what finished meanwhile, none on its quick checks" "12=yes 14=yes 16=no alone=0 rc 0" "$(po_sbx_said "$po_out")"
-po_sbx landnow; po_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 pos_queue "$po_sd" --serial --because "landing now at the request of maya" 12)
-eq "for real: Land now on one change lands it as a batch of only it" "12=yes 14=no 16=no alone=0 rc 0" "$(po_sbx_said "$po_out")"
-po_sbx redfix; echo 77 > "$po_sd/gh/red-main"; po_out=$(QUEUE_IN_DRAIN=1 pos_queue "$po_sd" --serial 12)
-eq "for real: the fix for a red main lands as a batch of exactly it" "12=yes 14=no 16=no alone=0 rc 0" "$(po_sbx_said "$po_out")"
-po_sbx last; : > "$po_sd/gh/open-list"; po_out=$(QUEUE_IN_DRAIN=1 pos_queue "$po_sd" --batch 12 16)
-eq "for real: the last change left in a batch opens a batch of one and lands" "12=yes 14=no 16=no alone=0 rc 0" "$(po_sbx_said "$po_out")"
-po_sbx red; printf 'checks\tsuccess\ntests (web)\tfailure\nCI passed\tfailure\n' > "$po_sd/gh/checks-batch"; echo failure > "$po_sd/gh/batch-conclusion"
-po_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 pos_queue "$po_sd" --serial --because "landing now at the request of maya" 12)
-eq "for real: a batch of one whose run went red lands nothing and says so" "12=no 14=no 16=no alone=0 rc 0 1" "$(po_sbx_said "$po_out") $(printf '%s\n' "$po_out" | grep -c '^The batch run is not green')"
-eq "for real: and it is recorded by its bare number, so the suspects filter and a Land now both match it" "1" "$(cut -f1 "$po_sd/work/.scratch/queue/suspects.tsv" 2>/dev/null | grep -cx 12)"
-po_sbx ghfail; printf 'check-runs\n' > "$po_sd/gh/fail.txt"; po_out=$(QUEUE_IN_DRAIN=1 pos_queue "$po_sd" --serial 12)
-eq "for real: with GitHub failing every check read, nothing lands and the queue ends without an error" "12=no 14=no 16=no alone=0 rc 0" "$(po_sbx_said "$po_out")"
-po_sbx redfix-red; echo 77 > "$po_sd/gh/red-main"; printf 'checks\tsuccess\ntests (web)\tfailure\nCI passed\tfailure\n' > "$po_sd/gh/checks-batch"; echo failure > "$po_sd/gh/batch-conclusion"
-po_out=$(QUEUE_IN_DRAIN=1 pos_queue "$po_sd" --serial 12)
-eq "for real: a red main's fix whose own run goes red is recorded and told, so the next drain does not run it again" "12=no 14=no 16=no alone=0 rc 0 1 1" "$(po_sbx_said "$po_out") $(cut -f1 "$po_sd/work/.scratch/queue/suspects.tsv" 2>/dev/null | grep -cx 12) $(printf '%s\n' "$po_out" | grep -c '^#12 dropped: its own test run went red while main is red')"
-po_sbx redfix-base; echo 77 > "$po_sd/gh/red-main"
-po_out=$(QUEUE_IN_DRAIN=1 QUEUE_TYPECHECK_COMMAND='grep -q "beds = 4" src/beds.ts' pos_queue "$po_sd" --serial 12)
-eq "for real: a red main's fix lands though main's own type-check is red, its own full run the proof" "12=yes 14=no 16=no alone=0 rc 0 1" "$(po_sbx_said "$po_out") $(printf '%s\n' "$po_out" | grep -c 'this batch is the fix for the red main, taken alone, so it goes on')"
-po_sbx base-stop
-po_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 QUEUE_TYPECHECK_COMMAND='grep -q "beds = 4" src/beds.ts' pos_queue "$po_sd" --serial --because "landing now at the request of maya" 12)
-eq "for real: with main green, a red base type-check still stops a batch before it merges anything, as before" "12=no 14=no 16=no alone=0 rc 0 1" "$(po_sbx_said "$po_out") $(printf '%s\n' "$po_out" | grep -c '^Nothing was dropped for it')"
-po_sbx in-run; printf '900\n' > "$po_sd/gh/open-batches"; echo in_progress > "$po_sd/gh/runs-900"
-po_out=$(QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 pos_queue "$po_sd" --serial --because "landing now at the request of maya" 12)
-eq "for real: Land now while another batch is in its run opens no second batch and closes nothing" "12=no 14=no 16=no alone=0 rc 0 0 0 1" "$(po_sbx_said "$po_out") $(grep -c 'X POST repos/{owner}/{repo}/pulls ' "$po_sd/gh/calls") $(grep -c 'pulls/900 -f state=closed' "$po_sd/gh/calls") $(printf '%s\n' "$po_out" | grep -c '^#12 waiting: another batch is being tested')"
-rm -rf "$po_base"-sbx-*

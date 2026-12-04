@@ -21,3 +21,9 @@
 # small repository, each a few hundred process starts on Windows; measured 44 s and 80 s on 2026-12-04
 # while the machine was busy with other work.
 120 quick checks side by side in CI
+# proven once (#3863, #3981): the landing rules against stubbed gh and git, about fifty small queue runs, each
+# sourcing the queue's files; measured 69 s on Windows on 2026-12-04. The real landings: ten real queue runs in a
+# sandbox built once and copied, side by side (PROVE_ONCE_JOBS); measured 99 s with all at once and 163 s six at a
+# time on 2026-12-04, against 482 s one after another inside "batch helpers" before. Both in part shell-7.
+120 proven once: the landing rules, with gh and git stubbed
+240 proven once: real landings through the queue, in a sandbox

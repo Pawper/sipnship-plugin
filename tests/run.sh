@@ -289,6 +289,8 @@ eq() {
 . "$root/tests/blocks/state-label-reason.sh"
 . "$root/tests/blocks/batch-merge-reason.sh"
 . "$root/tests/blocks/batch-helpers.sh"
+. "$root/tests/blocks/proven-once-the-landing-rules-with-gh-and-git-stubbed.sh"
+. "$root/tests/blocks/proven-once-real-landings-through-the-queue-in-a-sandbox.sh"
 . "$root/tests/blocks/timing-lines-of-the-drain.sh"
 . "$root/tests/blocks/session-brief.sh"
 . "$root/tests/blocks/the-machine-probe-line-in-the-brief.sh"

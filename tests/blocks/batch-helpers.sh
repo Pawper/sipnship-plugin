@@ -46,7 +46,7 @@ if [ -f "$root/../scripts/ci/classes.txt" ] && grep -q '^!own-run' "$root/../scr
   od_m() { parts_matrix "$(class_parts "$(classify_paths "$1" "$od_repo")" "$od_repo")"; }
   for od_path in plugin/scripts/drive/comment-lib.sh plugin/tests/run.sh plugin/hooks/scripts/session-brief.sh plugin/console/cli.js; do
     eq "a change to $od_path is the plugin-code class and runs every plugin part on its pull request" "plugin-code yes" "$(classify_paths "$od_path" "$od_repo") $(own_run_decide "$(classify_paths "$od_path" "$od_repo")" "$od_repo")"
-    eq "its parts for $od_path are the shell parts" '["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6"]' "$(od_m "$od_path")"
+    eq "its parts for $od_path are the shell parts" '["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7"]' "$(od_m "$od_path")"
   done
   # A change to the service or core package runs its tests on its pull request (#2316).
   for od_path in packages/service/src/github-writes.ts packages/service/test/github-writes.test.ts packages/core/src/index.ts packages/core/test/index.test.ts pnpm-lock.yaml; do
@@ -223,7 +223,5 @@ eq "a unit not yet built holds a green member" "1" "$(rd_out open-members-green.
 eq "nothing of the round left to land: nothing is waited on" "0" "$(rd_out open-round-done.tsv '411 412' 1)"
 eq "one member that goes ahead says its round is still being built" "Landing alone: the rest of its round is still being built." "$(round_alone_line 411 1)"
 eq "no line when nothing of the round is outstanding" "" "$(round_alone_line 411 0)"
-# Proven once (#3863): every landing path, as a small scenario with stubbed gh and git, in the queue's own call form.
-. "$root/tests/prove-once.sh"
 
 . "$root/tests/batch-open.sh"

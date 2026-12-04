@@ -7,6 +7,8 @@
 console owner console (node)
 queue batch_merge_reason
 queue batch helpers
+shell-7 proven once: the landing rules, with gh and git stubbed
+shell-7 proven once: real landings through the queue, in a sandbox
 queue timing lines of the drain
 queue the queue runs a test file with its own runner
 queue reading a run
