@@ -243,8 +243,8 @@ if [ "$mode" = drain ]; then
     queue_step="drain round $round: settling open batches"
     # Open batches: their members are theirs, not the drain's. A batch one of
     # whose members has landed on its own no longer matches main; close it.
-    members=""; settled=""; in_run=""
-    for bp in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
+    members=""; settled=""; in_run=""; turn_open_batches # sets turn_batches; a failed read sets in_run to "unread" (queue/turn.sh)
+    for bp in $turn_batches; do
       bm=$(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$bp" --jq '.body // ""' 2>/dev/null)")
       landed=""
       for m in $bm; do if [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" = true ]; then landed="$landed #$m"; fi; done

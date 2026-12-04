@@ -50,7 +50,7 @@ eq "a batch body starts with the queue's marker" "<!-- merge-queue:batch -->" "$
 eq "a batch is known by its marker" "yes" "$(is_batch_body "$(batch_pr_body "$(printf '41\tA\n')")")"
 eq "and by the sentence older batches had" "yes" "$(is_batch_body 'One integration run for the pull requests below, merged in this order')"
 eq "a branch named batch-something is not a batch" "" "$(is_batch_body 'Carry escape lines into batch bodies. Closes #483')"
-eq "the queue finds batches by body, not branch (the rush keep list too)" "0 3" "$(grep -c 'startswith("batch-")' "$mq_all") $(grep -c 'contains("<!-- merge-queue:batch -->")' "$mq_all")"
+eq "the queue finds batches by body, not branch (the rush keep list and the batch-first wait too)" "0 4" "$(cat "$mq_all" "$root/templates/scripts/ci/queue/turn.sh" | grep -c 'startswith("batch-")') $(cat "$mq_all" "$root/templates/scripts/ci/queue/turn.sh" | grep -c 'contains("<!-- merge-queue:batch -->")')"
 eq "each run's batch branch is its own" "batch-2026-10-15-041200" "$(batch_branch_name 2026-10-15 1 041200)"
 eq "and the second that minute" "batch-2026-10-15-041200-2" "$(batch_branch_name 2026-10-15 2 041200)"
 eq "a hold label holds" "held by its label" "$(held_reason "$(printf 'bug\nqueue:hold')" '')"

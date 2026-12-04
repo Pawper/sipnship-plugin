@@ -54,10 +54,10 @@ turn_paused_say() {
 }
 
 # turn_keep BATCH MEMBERS: every pull request never kept waiting: BATCH and MEMBERS, the rushed changes, and from one
-# list of the open pull requests the batches, rush test heads, and held or paused changes. Ends non-zero when the
-# list cannot be read, so a failed read stops nothing.
+# list of the open pull requests (every page) the batches, rush test heads, and held or paused changes. Ends non-zero
+# when the list cannot be read, so a failed read stops nothing.
 turn_keep() {
-  tk_open=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below") or (gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))))) or ([.labels[].name | ascii_downcase] | any(. == "queue:hold" or . == "hold" or . == "queue:paused"))) | .number' 2>/dev/null) || return 1
+  tk_open=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below") or (gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))))) or ([.labels[].name | ascii_downcase] | any(. == "queue:hold" or . == "hold" or . == "queue:paused"))) | .number' 2>/dev/null) || return 1
   printf '%s %s %s %s %s' "$1" "${2:-}" "$(printf '%s' "$tk_open" | tr -d '\r' | tr '\n' ' ')" \
     "$({ cat "$flaky_dir/rush.list" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ')" "$({ cut -f3 "$flaky_dir/rush.asked" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ')"
 }
@@ -116,23 +116,108 @@ turn_release_for() {
   return 0
 }
 
-# turn_settle IN_RUN MEMBERS: the drain's settling of open batches, before it ends for a batch in its run
-# (merge-queue.sh). IN_RUN are the batches still in their run, MEMBERS every open batch's members and itself. The
-# pauses a dead run left are read back first (rush_paused_load); every change kept waiting for a batch no longer in
-# its run starts again; then, for the first batch in its run, the rest are kept waiting.
-turn_settle() {
-  rush_paused_load
-  if [ -s "$flaky_dir/rush.paused" ]; then turn_release "$(turn_release_rows "$(cat "$flaky_dir/rush.paused" 2>/dev/null || true)" "${1:-}" "${2:-}" | tr '\n' ' ')"; fi
-  turn_hold "$(printf '%s\n' ${1:-} | awk 'NF { print; exit }')" "${2:-}"
+# turn_open_batches: the settling's one list of the open batch pull requests (merge-queue.sh), as a step: sets
+# turn_batches; a failed read sets in_run to "unread", so the settling neither stops nor starts anything this round.
+turn_open_batches() {
+  turn_batches=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null) || { turn_batches=""; in_run=unread; }
   return 0
 }
 
-# turn_now: the queue's own batch, at its start and at each tick of its run: the batch from its record, its members
-# (planned, merged or dropped) kept.
+# turn_live_step AGE STATUSES [LIMIT SETTLE]: whether a batch AGE seconds old counts as in its run, for keeping the
+# rest waiting. "over" once LIMIT seconds (QUEUE_TURN_BATCH_MINUTES, 30) have passed: a batch whose check never comes
+# or never ends holds nobody for ever; "live" within SETTLE seconds (QUEUE_TURN_START_MINUTES, 3) of opening, before its
+# run is listed, or while one of its runs (STATUSES, a status a line) is queued, waiting or in progress; "no-run"
+# otherwise. STATUSES "-" means not read yet: "read" asks for them. Pure.
+turn_live_step() {
+  case "${1:-}" in ''|*[!0-9]*) echo over; return 0 ;; esac
+  if [ "$1" -ge "${3:-1800}" ]; then echo over; return 0; fi
+  if [ "$1" -lt "${4:-180}" ]; then echo live; return 0; fi
+  if [ "${2:-}" = - ]; then echo read; return 0; fi
+  if printf '%s\n' "${2:-}" | tr -d '\r' | grep -qxE 'queued|in_progress|waiting|pending|requested'; then echo live; else echo no-run; fi
+}
+
+# turn_batch_live BATCH: "live", "over", "no-run" (turn_live_step), or "unread" when GitHub could not be read.
+turn_batch_live() {
+  tbl=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.created_at | fromdateiso8601)\t\(.head.ref)"' 2>/dev/null) || { echo unread; return 0; }
+  tbl=$(printf '%s' "$tbl" | tr -d '\r'); tbl_at=${tbl%%	*}; tbl_ref=${tbl#*	}
+  case "$tbl_at" in ''|*[!0-9]*) echo unread; return 0 ;; esac
+  tbl_lim=$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 )); tbl_set=$(( ${QUEUE_TURN_START_MINUTES:-3} * 60 )); tbl_age=$(( $(date +%s) - tbl_at ))
+  tbl_s=$(turn_live_step "$tbl_age" - "$tbl_lim" "$tbl_set")
+  if [ "$tbl_s" = read ]; then
+    tbl_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$tbl_ref&per_page=5" --jq '.workflow_runs[].status' 2>/dev/null) || { echo unread; return 0; }
+    tbl_s=$(turn_live_step "$tbl_age" "$tbl_runs" "$tbl_lim" "$tbl_set")
+  fi
+  echo "$tbl_s"
+}
+
+# turn_over_say BATCH WHY: said once for each batch no longer counted as in its run.
+turn_over_say() {
+  [ ! -f "$flaky_dir/turn.over-$1" ] || return 0
+  : > "$flaky_dir/turn.over-$1" 2>/dev/null || true
+  case "$2" in
+    over) say "batch #$1 has not finished its check within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes; the changes kept waiting for it start again, and none is stopped for it any more." ;;
+    *) say "batch #$1 has no check running; the changes kept waiting for it start again, and none is stopped for it while it has none." ;;
+  esac
+  return 0
+}
+
+# turn_settle IN_RUN MEMBERS: the drain's settling of open batches, before it ends for a batch in its run
+# (merge-queue.sh). IN_RUN are the open batches whose check has not ended, or "unread" when the open batches could not
+# be read; MEMBERS every open batch's members and itself. Nothing is stopped or started again on a failed read. The
+# pauses a dead run left are read back (rush_paused_load); a batch counts as in its run only while turn_batch_live says
+# so; every change kept waiting for a batch not in its run starts again; then, for the first batch in its run, the
+# rest are kept waiting.
+turn_settle() {
+  case " ${1:-} " in *" unread "*) say "the open batches could not be read; nothing is stopped or started again at this tick."; return 0 ;; esac
+  rush_paused_load
+  ts_live=""; ts_in=${1:-}; turn_on || ts_in="" # switched off: no batch holds anyone, and whoever waits starts again
+  for ts_b in $ts_in; do
+    ts_s=$(turn_batch_live "$ts_b")
+    case "$ts_s" in
+      live) ts_live="$ts_live $ts_b" ;;
+      unread) say "batch #$ts_b could not be read; nothing is stopped or started again at this tick."; return 0 ;;
+      *) turn_over_say "$ts_b" "$ts_s" ;;
+    esac
+  done
+  if [ -s "$flaky_dir/rush.paused" ]; then turn_release "$(turn_release_rows "$(cat "$flaky_dir/rush.paused" 2>/dev/null || true)" "$ts_live" "${2:-}" | tr '\n' ' ')"; fi
+  turn_hold "$(printf '%s\n' $ts_live | awk 'NF { print; exit }')" "${2:-}"
+  return 0
+}
+
+# turn_closed BATCH WHY: close_pr's step (queue/old-batch.sh). A batch superseded by the queue's new one hands its
+# waiting changes to that batch (turn_now takes them at its start), rather than start them seconds before the new
+# batch stops them again; any other close starts them again.
+turn_closed() {
+  case "${2:-}" in
+    Superseded*) if turn_on; then printf '%s\n' "$1" >> "$flaky_dir/turn.handover"; return 0; fi ;;
+  esac
+  turn_release_for "$1"
+  return 0
+}
+
+# turn_now [tick]: the queue's own batch, at its start and, at most every QUEUE_TURN_TICK_SECONDS (120), at the ticks
+# of its run: the batch from its record, its members (planned, merged or dropped) kept. Changes a superseded batch
+# handed over wait for this one now. Past QUEUE_TURN_BATCH_MINUTES (30) from its start, the changes waiting for it
+# start again, once, said, and none is stopped for it any more.
 turn_now() {
   turn_on || return 0
   tn_pr=$(rush_batch_pr)
   [ -n "$tn_pr" ] || return 0
+  tn_now=$(date +%s)
+  if [ "${1:-}" = tick ]; then
+    tn_last=$(cat "$flaky_dir/turn.tick" 2>/dev/null || echo 0)
+    case "$tn_last" in ''|*[!0-9]*) tn_last=0 ;; esac
+    [ $((tn_now - tn_last)) -ge "${QUEUE_TURN_TICK_SECONDS:-120}" ] || return 0
+  fi
+  printf '%s\n' "$tn_now" > "$flaky_dir/turn.tick" 2>/dev/null || true
+  if [ -s "$flaky_dir/turn.handover" ] && [ -s "$flaky_dir/rush.paused" ]; then
+    awk -F'\t' -v OFS='\t' -v h=" $(tr '\n' ' ' < "$flaky_dir/turn.handover") " -v b="$tn_pr" 'NF >= 6 && $6 == "batch" && index(h, " " $5 " ") { $5 = b } { print }' "$flaky_dir/rush.paused" > "$flaky_dir/rush.paused.new" 2>/dev/null && mv "$flaky_dir/rush.paused.new" "$flaky_dir/rush.paused" || true
+  fi
+  : > "$flaky_dir/turn.handover" 2>/dev/null || true
+  tn_at=$({ cat "$flaky_dir/batch.state" 2>/dev/null || true; } | awk -F'\t' '$1 == "started" && $2 ~ /^[0-9]+$/ { s = $2 } END { print s }')
+  if [ "$(turn_live_step "$((tn_now - ${tn_at:-$tn_now}))" "queued" "$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 ))" 0)" = over ]; then
+    turn_over_say "$tn_pr" over; turn_release_for "$tn_pr"; return 0
+  fi
   turn_hold "$tn_pr" "$({ cat "$flaky_dir/batch.state" 2>/dev/null || true; } | awk -F'\t' '($1 == "member" || $1 == "dropped") && $2 != "" { printf "%s ", $2 }')"
   return 0
 }

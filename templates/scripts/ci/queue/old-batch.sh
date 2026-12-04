@@ -17,7 +17,7 @@ close_pr() {
   if gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1; then
     echo "closed batch PR #$1: $2"
     [ -z "$cp_ref" ] || cancel_branch_runs "$cp_ref" "its pull request #$1 was closed"
-    ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" # the changes kept waiting for it start again (queue/turn.sh)
+    ! command -v turn_closed >/dev/null 2>&1 || turn_closed "$1" "$2" # its waiting changes start again, or wait for the batch superseding it (queue/turn.sh)
   fi
 }
 
@@ -55,6 +55,7 @@ old_batch_land() {
     queue_note_post "$ob_m" "Merged into $base in batch #$1 (commit $ob_sha), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true
     tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2
   done
+  ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" >&2 # landed: the changes kept waiting for it start again (queue/turn.sh)
   printf '%s\n' "$ob_sha"
 }
 

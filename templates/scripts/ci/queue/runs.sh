@@ -272,7 +272,7 @@ wait_for_run() {
       # A batch whose jobs have waited ten minutes for a machine says which label it waits for (#3003): on the drain and on its card.
       if [ "$2" = "${branch:-}" ] && [ "$jq_counts" -gt 0 ] 2>/dev/null; then batch_label_wait "$run_id"; fi
       # A batch's full run is a tick too: a request takes effect within two minutes.
-      if [ -s "$flaky_dir/batch.members" ]; then requests_tick batch; fi; [ ! -s "$flaky_dir/batch.members" ] || ! command -v turn_now >/dev/null 2>&1 || turn_now # the rest wait their turn (queue/turn.sh)
+      if [ -s "$flaky_dir/batch.members" ]; then requests_tick batch; fi; [ ! -s "$flaky_dir/batch.members" ] || ! command -v turn_now >/dev/null 2>&1 || turn_now tick # the rest wait their turn (queue/turn.sh)
       # Keep each wait in the local log: when it began, which job, how busy.
       if [ "$jq_counts" -gt 0 ] 2>/dev/null; then
         [ -n "${w_seen:-}" ] || { w_seen=$(date +%s); w_job="run $run_id: ${jq_info#*	}"; }
