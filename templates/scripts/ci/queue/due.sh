@@ -34,7 +34,7 @@ since=0
 # Green and unheld per change, from each one's own check runs, so a state that is rewritten often cannot hide it.
 stuck=$(GREEN_STUCK_MINUTES="${QUEUE_DUE_STUCK_MINUTES:-10}" sh "$here/../green-stuck-audit.sh" 2>/dev/null | grep -c . || true)
 
-facts=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s'"$lock" "$active" "$last_c" "$last_age" "$mode" "$(drain_due_hold "$body")" "$(drain_due_green "$body")" "$since" "$now" "${stuck:-0}")
+facts=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$lock" "$active" "$last_c" "$last_age" "$mode" "$(drain_due_hold "$body")" "$(drain_due_green "$body")" "$since" "$now" "${stuck:-0}")
 why=$(drain_due_reason "$facts")
 if [ -n "$why" ]; then
   echo "A drain is owed: $why."

@@ -10,6 +10,7 @@ eq "a green change waiting twenty minutes with nothing running starts one" "1 ch
 eq "a drain already running or queued means none is owed" "" "$(drain_due_reason "$(cat "$sl_fx/due-drain-running.tsv")")"
 eq "a drain that failed only to name what needs attention is not started again" "" "$(drain_due_reason "$(cat "$sl_fx/due-failed-needs-attention.tsv")")"
 eq "no facts, no drain" "" "$(drain_due_reason "")"
+eq "the real line that builds the facts puts each value in its own field, so a locked queue is read as locked" "yes|0|failure|600|drain|0|1|60|1000000|0 a drain ended without finishing and left the queue locked" "$(drain_due_hold() { echo 0; }; drain_due_green() { echo 1; }; lock=yes active=0 last_c=failure last_age=600 mode=drain body= since=60 now=1000000 stuck=0; eval "$(grep '^facts=' "$root/templates/scripts/ci/queue/due.sh")"; printf '%s ' "$(printf '%s' "$facts" | tr '\t' '|')"; drain_due_reason "$facts")"
 eq "a change green and unheld per its own checks starts a drain though the state was just rewritten (#2406)" "2 change(s) have been green and unheld for over 10 minutes and did not land" "$(drain_due_reason "$(cat "$sl_fx/due-green-stuck-fresh-state.tsv")")"
 eq "nothing green and unheld, nothing stuck, no drain" "" "$(drain_due_reason "$(cat "$sl_fx/due-nothing-stuck.tsv")")"
 eq "due.sh reads the stuck fact from the green-stuck audit" "1" "$(grep -c 'green-stuck-audit.sh' "$root/templates/scripts/ci/queue/due.sh")"
