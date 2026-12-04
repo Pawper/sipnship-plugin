@@ -129,10 +129,13 @@ pk=$(printf '%s' "$prev" | cut -f1); pc=$(printf '%s' "$prev" | cut -f2)
 case "$pc" in ''|*[!0-9]*) pc=0 ;; esac
 psince=$(wake_repeat_since "$wc_rows"); now_s=$(date -u +%s)
 idle_long=no; [ -z "$rk" ] || [ "$rk" != "$pk" ] || idle_long=$(wake_idle_long "$psince" "$now_s")  # the same round left unstarted for fifteen minutes is an idle drive with Ready work waiting (#3030)
+wc_heal=no
 if [ -n "$rk" ] && [ "$rk" = "$pk" ] && [ "$pc" -ge 2 ]; then
+  wc_heal=yes
   export DEAD_ROUND_MINUTES=0
   echo "the round named $(printf '%s' "$rk" | sed 's/ /, #/g; s/^/#/') was proposed with nothing started $((pc + 1)) times running; its evidence is checked now, not after twenty minutes"
 elif [ "$idle_long" = yes ]; then
+  wc_heal=yes
   export DEAD_ROUND_MINUTES=0
   echo "the round named $(printf '%s' "$rk" | sed 's/ /, #/g; s/^/#/') has sat unstarted for fifteen minutes with Ready work waiting; the drive is idle, so its evidence is checked now and the round starts"
 fi
@@ -149,6 +152,13 @@ if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
 fi
 # Goals approved from an older posted proposal that the plan no longer prints start nothing, and the tick says so (#2104).
 stale=$(approved_not_planned "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$out")
+# A plan that ran out of time says nothing about what is still true: what it holds is the last round it finished, so a goal
+# it does not print is not one it dropped. The approval already read the round on the board by its issues, so that round
+# starts, and the look says why (#3789). Only a plan that finished may take a goal back.
+if [ -n "$stale" ] && { [ "$(plan_bound_stopped "$wc_plan_rc")" = yes ] || [ "$wc_heal" = yes ]; }; then
+  echo "put right: the plan ran out of time or has held this round back for two looks with nothing in progress, so its older words no longer hold the round back (#$(printf '%s' "$stale" | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')); the round the builder approved starts as it stands"
+  stale=""
+fi
 if [ -n "$stale" ]; then
   out=$(drop_stale_goals "$out" "$stale")
   out="nothing: the approval names goals the plan no longer prints (#$(printf '%s' "$stale" | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')); none of them is started
