@@ -95,6 +95,14 @@ eq "a plain commit on main, as a serial landing leaves, is never proven by a bat
 eq "a batch whose own run did not pass proves nothing" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo red; }; batch_proves "$bp_merge" && echo yes || echo no )"
 eq "main's own head reads green from the batch's run, and no second check is started for it" "green|" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; started=""; ci_dispatch() { started=yes; }; say() { :; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; printf '%s|' "$(main_wait_state "$bp_merge")"; printf '%s' "$started" )"
 eq "the batch asks before it starts main's check after its merge" "1" "$(grep -c 'if batch_proves "$merged_sha"; then say' "$root/templates/scripts/ci/queue/batch.sh")"
+# ol_case ROLLUP MAIN: a batch left green by an earlier run, landed by the settling path, in the queue's own call form (#3891).
+ol_case() { ( set -e; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; ol_r=$1; ol_n="$bp_repo/dispatched"; : > "$ol_n"
+  gh() { case "$*" in *"/pulls/7/merge"*) echo "$bp_merge" ;; *dispatches*) echo started >> "$ol_n" ;; esac; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo "$ol_r"; }
+  if [ "$2" = down ]; then gitb() { return 128; }; fetch_base() { return 1; }; else gitb() { git -C "$bp_repo" "$@"; }; fetch_base() { return 0; }; fi
+  x=$(old_batch_land 7 ""); printf '%s|%s' "$x" "$(grep -c started "$ol_n")" ) 2>/dev/null; }
+eq "a settled batch that proves main starts no second check, and prints only the merge's sha" "$bp_merge|0" "$(ol_case green up)"
+eq "a settled batch that does not prove main starts main's check once" "$bp_merge|1" "$(ol_case red up)"
+eq "a settled batch whose main cannot be read starts main's check once, never skipped on a guess" "$bp_merge|1" "$(ol_case green down)"
 eq "a check already running on main's own head is pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state def456 )"
 : > "$ap_dir/gh.log"
 eq "nothing has checked main's own head yet: it reads as pending once started" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state ghi789 )"

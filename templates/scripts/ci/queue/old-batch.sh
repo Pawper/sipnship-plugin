@@ -40,16 +40,19 @@ old_batch_members() {
 }
 
 # old_batch_land BP BM: merge BP (its members BM, space separated) and
-# start CI on $base; note and tidy each member's worktree. Prints the
-# merge commit's sha and returns 0 on success; prints nothing and returns
-# 1 on a refused merge, whose first line old_batch_refused then reads
-# back from $gh_err.
+# start CI on $base unless the merge left main exactly the code BP's own
+# full run passed (batch_proves, as batch.sh's own landing; #3891); note and
+# tidy each member's worktree. Prints only the merge commit's sha on
+# standard output (its callers capture it; what it says goes to standard
+# error) and returns 0 on success; prints nothing and returns 1 on a
+# refused merge, whose first line old_batch_refused then reads back from
+# $gh_err.
 old_batch_land() {
   ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge --jq .sha 2>"$gh_err") || return 1
-  ci_dispatch "$base"
+  { fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; } >&2
   for ob_m in $2; do
     queue_note_post "$ob_m" "Merged into $base in batch #$1 (commit $ob_sha), with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on $base." >/dev/null 2>&1 || true
-    tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')"
+    tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2
   done
   printf '%s\n' "$ob_sha"
 }
