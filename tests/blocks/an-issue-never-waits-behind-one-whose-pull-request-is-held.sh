@@ -82,7 +82,7 @@ eq "an issue overlapping a live unit's files waits behind it" "hold${hr_t}41${hr
 eq "the same issue with the held-read unit left out of what is running starts" "unit${hr_t}41${hr_t}Water the roof beds on a timer${hr_t}${hr_t}src/water/timer.ts" "$(plan_units "$hr_guess" "")"
 eq "an issue in the area of a live unit waits behind it" "hold${hr_t}41${hr_t}Water the roof beds on a timer${hr_t}After: Redesign the irrigation plan [area: water] (after: 31)" "$(area_units "$hr_list" "$hr_unit" "$(printf '31\twater\n')" "$hr_titles")"
 eq "an issue in the area of a unit that is not running starts" "$hr_unit" "$(area_units "$hr_list" "$hr_unit" "" "$hr_titles")"
-eq "plan.sh leaves a held-only issue and a held pull request out of what is running" "4" "$(grep -c 'held_only\|held_pull_numbers' "$root/scripts/drive/plan.sh")"
+eq "plan.sh leaves a held-only issue and a held pull request out of what is running" "5" "$(grep -c 'held_only\|held_pull_numbers' "$root/scripts/drive/plan.sh")"
 eq "approval.sh reads the running round through the plan's held-only rule" "2" "$(grep -c 'held_only_issues "$pull_lines"\|PULL_LINES_JQ' "$root/scripts/drive/approval.sh")"
 # The Saturday case: an agent ended its unit by opening a held pull request, leaving the irrigation issue In progress; the approval must not read that label as a running round.
 ap_in=$(printf '31\n32\n')

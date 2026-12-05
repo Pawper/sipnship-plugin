@@ -39,11 +39,11 @@ The drive works the ready list in rounds, so many issues land in little time wit
   hand. An agent filing a leftover names the files it just worked in, the same way it would for any other
   issue. A filer with no files to name yet (the coordinator, taking down a person's feedback before it has
   been read in full) sets `ISSUE_OPEN_TOUCHES_LATER=1` and works the files out as its very next step, writing
-  the `Touches:` line onto the issue itself (`gh api -X PATCH .../issues/N -f body=...`, or a comment naming
-  them, which the plan reads the same way) before the drive plans it; never leave such an issue unplanned with
+  the `Touches:` line onto the first line of the issue itself (`scripts/drive/name-files.sh N PATH PATH`; only the
+  first line of the issue's own text is read, by the plan and by the service, never a comment) before the drive plans it; never leave such an issue unplanned with
   no line at all. The plan places an issue by the paths in its whole text, and by its spec line or its title
-  when they say an area; an issue that still names none when the plan reads it is held behind running work,
-  and the Work tab tells the builder it is the agent's turn to name its files.
+  when they say an area; an issue that still names none when the plan reads it is held, and a `name-files` goal
+  (below) proposes the agent that names its files.
 - **Feedback during a round joins the plan, not a new agent.** When a person brings up a change while a round
   runs, the coordinator files it as a ready issue (`scripts/issue-open.sh`, State ready) and leaves the
   planning to the drive. The files are rarely known yet at that moment, so file with
@@ -679,6 +679,18 @@ The goal lines and what each means:
   every tick. When the one reader finds the comment is only a note of what was left, not a question, run
   the digest's `no-question` word for that issue (as for `mark-waiting`) and leave the issue as it is. An issue with an `ask-fix` or `mark-waiting` line is never in a `dispatch` line of the same
   proposal; it is a `hold` that says it waits on the owner.
+- **`name-files N`.** A ready issue is held because its files are not known: it names none, or only folders too
+  wide to place (#3759). Never leave it waiting for a person to notice. Start one agent on the cheapest model that
+  fits (a reading task, no code), and first run `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/goal-seen.sh" name-files N`, so
+  the plan knows an agent is on it and says so in plain words on the Work tab. The agent reads the issue and the
+  repository and runs `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/name-files.sh" N PATH PATH` with the files the
+  change would touch: that writes them as the first line of the issue's own text (`Touches: PATH PATH`, the only
+  place the plan and the service read; a comment is never read), so the next look places the issue. It changes no
+  file in the repository and opens no pull request. When it cannot tell, it leaves one comment saying what it
+  needs to know (`scripts/comment.sh`), then runs `name-files.sh N --cannot-tell`, and the issue stays held. Either
+  way the plan proposes no second agent for the issue until the issue changes. A round starts at most one such
+  agent, and none when its dispatches and the agents already working have used the builder's limit on agents
+  (`maxAgents`).
 - **`unasked N`.** The issue is set to waiting on the owner, but no ask or `Instructions:` comment is in force
   on it (none was left since the State was set or in the ten minutes before), so the builder's card has nothing
   to answer. It is the drive's to set right on this tick, never the builder's, and it runs without approval.

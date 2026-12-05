@@ -422,6 +422,7 @@ eq() {
 . "$root/tests/blocks/the-look-bounds-the-plan-and-says-when-it-ran-out-of-time.sh"
 . "$root/tests/blocks/nothing-connected.sh"
 . "$root/tests/blocks/the-plan-reads-areas-like-publish-round-and-no-second.sh"
+. "$root/tests/blocks/the-plan-names-the-files-of-a-held-change-once-drive.sh"
 . "$root/tests/blocks/a-drain-is-not-proposed-again-after-its-batches-went-red-on.sh"
 . "$root/tests/blocks/the-drive-reads-a-red-pull-request-nobody-works-a-stale-main.sh"
 . "$root/tests/blocks/the-plan-names-a-release-already-underway-and-asks-nothing.sh"

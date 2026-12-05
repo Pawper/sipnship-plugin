@@ -199,7 +199,7 @@ eq "an idle issue that holds a claim is left alone" "" "$(idle_stale_lines "$cl_
 eq "the stale line says so in plain words" "stale: #52 \"Check the rain sensor wiring\" was In progress with no claim, no branch and no pull request, so nobody is on it; it is back to Ready and planned as ready work." "$(stale_say "$(idle_stale_lines "$cl_ten" "52 " "")")"
 eq "the plan reads idle issues as stale before it plans" "1" "$(grep -c 'idle_freed' "$root/scripts/drive/plan.sh")"
 eq "a side branch named for a change is no commit on an issue's branch" "51" "$(idle_in_progress "$cl_idle" "" "$(printf '1780000000\torigin/fixside/pr-51\n')" "$cl_now" "")"
-eq "plan.sh keeps an idle issue out of what is running" "2" "$(grep -c 'held_only \$idle' "$root/scripts/drive/plan.sh")"
+eq "plan.sh keeps an idle issue out of what is running" "3" "$(grep -c 'held_only \$idle' "$root/scripts/drive/plan.sh")"
 # A claim is not live for hours on its own word: idle_claimed checks the run it names too, not only the
 # four-hour TTL and an explicit release (#2328, widened by #2451 to the plan's own look).
 . "$root/scripts/drive/claim-lib.sh"
