@@ -35,7 +35,7 @@ runs=$(printf '%s\n' "$runs" | sed '/^$/d')
 say_line() {
   l_q=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\")] | length" 2>/dev/null) || l_q=0
   l_r=$(gh api "repos/{owner}/{repo}/actions/runs?status=in_progress&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\")] | length" 2>/dev/null) || l_r=0
-  l_m=$(gh api "repos/{owner}/{repo}/actions/runners" --jq '[.runners[] | select(.status == "online")] as $o | "\($o | length) \([$o[] | select(.busy)] | length)"' 2>/dev/null) || l_m="? 0"
+  l_m=$(build_runner_counts | cut -f1,2 | tr '\t' ' ') # build machines only: never the sign-off place
   [ -n "$l_m" ] || l_m="? 0"
   checks_line_say "${l_q:-0}" "${l_r:-0}" "${l_m% *}" "${l_m#* }"
 }

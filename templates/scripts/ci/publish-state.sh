@@ -188,7 +188,7 @@ done)
 # The steps agents held until another pull request lands, as the drain's end last read them.
 waits_tsv=$(awk -F'\t' 'NF >= 3' "$flaky_dir/after.tsv" 2>/dev/null)
 runners_tsv=""
-rr=$(gh api "repos/{owner}/{repo}/actions/runners" --jq '"\([.runners[] | select(.status == "online")] | length)\t\([.runners[] | select(.busy)] | length)"' 2>/dev/null | tr -d '\r')
+rr=$(build_runner_counts | cut -f1,2) # build machines only: the sign-off place is never one
 if [ -n "$rr" ]; then
   queued=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=50" --jq '.workflow_runs | length' 2>/dev/null || echo 0)
   longest=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=50" --jq --arg now "$now_epoch" '[.workflow_runs[] | (($now | tonumber) - (.created_at | fromdate)) / 60 | floor] | max // 0' 2>/dev/null || echo 0)

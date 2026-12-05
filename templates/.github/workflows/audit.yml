@@ -59,6 +59,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           ADMIN_TOKEN: ${{ steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN }}
           KEEP_RUNNER: ${{ vars.CI_KEEP_RUNNER }}
+          SIGNOFF_RUNNER: ${{ vars.CI_SIGNOFF_RUNNER }}
         shell: RUN_SHELL
         run: |
           . scripts/ci/lib.sh
@@ -149,9 +150,11 @@ jobs:
               runner=$(printf 'Runs queued for more than ten minutes, which usually means no runner is picking them up:\n%s' \
                 "$(printf '%s\n' "$stuck" | awk -F'\t' '{ printf "- %s on %s, queued %s minutes (run %s)\n", $2, $3, $4, $1 }')")
             fi
+            # The build machines alone are counted and said: never the sign-off place (signoff-lib.sh), which idles.
+            build_only() { if [ -f scripts/ci/signoff-lib.sh ]; then (. scripts/ci/signoff-lib.sh; signoff_build_runners "$1" "$(signoff_marks)"); else printf '%s\n' "$1"; fi; }
             if [ -n "$ADMIN_TOKEN" ]; then
-              problems=$(runner_problems "$(GH_TOKEN="$ADMIN_TOKEN" gh api "repos/$GH_REPO/actions/runners" \
-                --jq '.runners[] | [.name, .status, (.busy | tostring)] | @tsv' 2>/dev/null || true)")
+              problems=$(runner_problems "$(build_only "$(GH_TOKEN="$ADMIN_TOKEN" gh api "repos/$GH_REPO/actions/runners" \
+                --jq '.runners[] | [.name, .status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null || true)")")
               if [ -n "$problems" ]; then runner=$(printf '%s\n\n%s' "$runner" "$problems" | sed '/./,$!d'); fi
               # A queued Queue drain whose own runs-on label matches no registered runner: a
               # QUEUE_RUNS_ON written as a list can name a machine nobody has (#2817).
@@ -176,10 +179,24 @@ jobs:
               kept=""
               [ "$KEEP_RUNNER" != off ] || kept="The merge queue's token cannot manage this repository's runners, so no runner is kept for the batch and main and pull requests take any runner; give the queue's token Administration: write."
               if [ -z "$kept" ] && [ -n "$ADMIN_TOKEN" ]; then
-                kept=$(runner_label_problem "$(GH_TOKEN="$ADMIN_TOKEN" gh api "repos/$GH_REPO/actions/runners" \
-                  --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null || true)")
+                kept=$(runner_label_problem "$(build_only "$(GH_TOKEN="$ADMIN_TOKEN" gh api "repos/$GH_REPO/actions/runners" \
+                  --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null || true)")")
               fi
               if [ -n "$kept" ]; then runner=$(printf '%s\n\n- %s' "$runner" "$kept" | sed '/./,$!d'); fi
+            fi
+            # The last sign-off step never stands behind a test: where ci.yml gives it a place of its own and the
+            # place is on, say how many recent runs it waited more than a minute after the tests. Only a sign-off
+            # that ran is counted, never one cancelled while it waited; a project with no place hears nothing.
+            if [ "$SIGNOFF_RUNNER" = on ] && grep -q 'vars.CI_SIGNOFF_RUNNER' .github/workflows/ci.yml 2>/dev/null && [ -f scripts/ci/signoff-lib.sh ]; then
+              . scripts/ci/signoff-lib.sh
+              so_rows=""
+              for so in $(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=pull_request&status=completed&per_page=20" --jq '.workflow_runs[].id' 2>/dev/null || true); do
+                so_lag=$(signoff_lag "$(gh api "repos/$GH_REPO/actions/runs/$so/jobs?per_page=100" \
+                  --jq '.jobs[] | [.name, ((.completed_at // "") | if . == "" then "" else fromdate end), (.conclusion // "")] | @tsv' 2>/dev/null || true)")
+                so_rows=$(printf '%s\n%s\t%s' "$so_rows" "$so" "$so_lag")
+              done
+              so_line=$(signoff_slow_line "$(signoff_slow_runs "$so_rows" 60)")
+              if [ -n "$so_line" ]; then runner=$(printf '%s\n\n- %s' "$runner" "$so_line" | sed '/./,$!d'); fi
             fi
             failed=$(gh api "repos/$GH_REPO/actions/runs?status=failure&per_page=5" --jq '.workflow_runs[].check_suite_id' 2>/dev/null || true)
             notes=""

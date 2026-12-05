@@ -84,7 +84,8 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   pj_ci_repo="$root/../.github/workflows/ci.yml"
   pj_pr_on=$(for pj_j in checks app tests screens; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done)
   eq "every pull-request job asks for the machines by one expression: a batch or rush test head for any machine (#3733), a change for the ordinary ones, any machine when none is kept" "4 1 1 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && ((startsWith(github.head_ref, 'batch-') || startsWith(github.head_ref, 'rush-')) && '\[\"self-hosted\",\"windows\"\]' || '\[\"self-hosted\",\"windows\",\"pr\"\]') || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && vars.CI_KEEP_RUNNER == 'on'") $(grep -c "a batch's run may take any machine" "$root/templates/scripts/ci/RUNNERS.md")"
-  eq "the last sign-off job takes any machine, so a change that passed everything never waits in the line for it (#3753)" "    runs-on: [self-hosted, windows]" "$(awk -v j="  ci-passed:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo")"
+  # The last check of a change has a place of its own where ci.yml gives it one (tests/signoff-place.sh).
+  . "$root/tests/signoff-place.sh"
   eq "the gate, classify and main's jobs take any runner" "0" "$(for pj_j in gate classify full report-red report-green; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done | grep -c 'CI_KEEP_RUNNER')"
   # A run started by hand on a branch other than main (to check it fully
   # before merging) is never read as main going red or green: report-red

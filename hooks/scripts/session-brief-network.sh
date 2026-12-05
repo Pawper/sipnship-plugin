@@ -103,7 +103,10 @@ s_board() {
 # made only in such a project.
 s_runners() {
   grep -qs 'self-hosted' .github/workflows/*.yml 2>/dev/null && [ "$have_gh" = yes ] || return 0
-  rr=$(run_bounded 5 gh api 'repos/{owner}/{repo}/actions/runners' --jq '.runners[] | [.name, .status, (.busy | tostring)] | @tsv' 2>/dev/null | tr -d '\r' || true)
+  rr=$(run_bounded 5 gh api 'repos/{owner}/{repo}/actions/runners?per_page=100' --jq '.runners[] | [.name, .status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r' || true)
+  # The build machines alone: never the sign-off place, which idles and would
+  # hide that no build machine is online (build-machines-lib.sh).
+  . "$here/build-machines-lib.sh"; rr=$(build_machines "$rr" "$here/../../templates/scripts/ci/signoff-lib.sh")
   # Judged from the registered runners ($rr, read once for this run) and
   # this machine's cores; the repository holds no count.
   rr_cores=$(nproc 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-0}")

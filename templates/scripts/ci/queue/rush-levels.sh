@@ -12,9 +12,10 @@
 # rushed change was first asked for (queue/rush-since-PR-EPOCH), so the gather wait and the 60-minute bound count
 # from the request, never from the run.
 
-# rush_machine_free: "yes" when an online machine has no job; nothing when none, or when the machines cannot be read.
+# rush_machine_free: "yes" when an online build machine (build_runners: never the sign-off place) has no job; nothing
+# when none, or when the machines cannot be read.
 rush_machine_free() {
-  rmf=$(gh api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | "\(.name)\t\(.status)\t\(.busy)"' 2>/dev/null) || return 0
+  rmf=$(build_runners) || return 0; rmf=$(printf '%s\n' "$rmf" | cut -f2,3,5)
   [ "$(rush_idle_count "$rmf")" = 0 ] || echo yes
   return 0
 }

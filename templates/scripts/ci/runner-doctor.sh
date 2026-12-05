@@ -96,8 +96,10 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     # Judged from what GitHub has registered and this machine's cores; the
     # repository holds no count.
     cores=$(machine_cores)
-    have=$(printf '%s\n' "$runners" | grep -c .)
-    say "$( [ "$have" -lt 2 ] && echo warn || echo ok )" "runners: $(runner_status "$(printf '%s\n' "$runners" | cut -f1-3)" "$cores")$( [ "$have" -lt 2 ] && printf ' (one runner makes every job wait for the last; add one with scripts/ci/add-runner.ps1)')"
+    # Counted as build machines: never the sign-off place (signoff-lib.sh), which only signs off.
+    build=$(if [ -f "$here/signoff-lib.sh" ]; then . "$here/signoff-lib.sh"; signoff_build_runners "$runners" "$(signoff_marks)"; else printf '%s\n' "$runners"; fi)
+    have=$(printf '%s\n' "$build" | grep -c . || true)
+    say "$( [ "$have" -lt 2 ] && echo warn || echo ok )" "runners: $(runner_status "$(printf '%s\n' "$build" | cut -f1-3)" "$cores")$( [ "$have" -lt 2 ] && printf ' (one runner makes every job wait for the last; add one with scripts/ci/add-runner.ps1)')"
     keynote=$(runner_key_note "$(cat .claude/runners.json 2>/dev/null)")
     [ -n "$keynote" ] && note "$keynote"
   fi

@@ -18,7 +18,7 @@ rv_stub() {
     case "$*" in
       *matching-refs/queue/paused-*) { cat "$rv_dir/refs.txt" 2>/dev/null || true; } | cut -f1 | grep 'paused-' || true ;;
       *matching-refs/queue/*) cat "$rv_dir/refs.txt" 2>/dev/null || true ;;
-      *actions/runners*) cat "$rv_dir/runners" 2>/dev/null || printf 'garden-1\tonline\ttrue\ngarden-2\toffline\tfalse\n' ;;
+      *actions/runners*) cat "$rv_dir/runners" 2>/dev/null || printf '1\tgarden-1\tonline\tself-hosted\ttrue\n2\tgarden-2\toffline\tself-hosted\tfalse\n' ;; # id, name, status, labels, busy: what build_runners asks GitHub for
       *"commits/main "*) echo base-sha ;;
       *commits/sha48/check-runs*) cat "$rv_dir/queued48" 2>/dev/null || true ;;
       *commits/sha900/check-runs*) cat "$rv_dir/queued900" 2>/dev/null || true ;;
@@ -155,8 +155,11 @@ eq "and pauses nothing that tick, saying so" "0 1" "$(rv_has '/cancel' write.cal
 # 7. Land next pauses only for a real wait: a run queued past a minute with no machine free; a deploy only while queued.
 rv_reset; printf 'queued\t%s\n' "$(rv_old 10)" > "$rv_dir/queued48"
 eq "a run queued for a moment: nothing to pause for" "" "$(set -e; rv_src; rv_stub; x=$(rush_next_need "48"); echo "$x")"
-printf 'queued\t%s\n' "$(rv_old 120)" > "$rv_dir/queued48"; printf 'garden-1\tonline\tfalse\n' > "$rv_dir/runners"
+printf 'queued\t%s\n' "$(rv_old 120)" > "$rv_dir/queued48"; printf '1\tgarden-1\tonline\tself-hosted\tfalse\n' > "$rv_dir/runners"
 eq "a free machine takes the job by itself: nothing to pause for" "" "$(set -e; rv_src; rv_stub; x=$(rush_next_need "48"); echo "$x")"
+eq "the machine reader the rush asks is loaded with the queue's helpers" "build_runners" "$(command -v build_runners)"
+printf '1\tgarden-1\tonline\tself-hosted\ttrue\n9\tgarden-signoff\tonline\tself-hosted,signoff\tfalse\n' > "$rv_dir/runners"
+eq "the sign-off place idle beside a busy build machine is no free machine: the wait still pauses" "48" "$(set -e; rv_src; rv_stub; signoff_marks() { echo signoff; }; x=$(rush_next_need "48"); echo "$x" | cut -f1)"
 echo 'actions/runners' > "$rv_dir/fail.txt"
 eq "machines that cannot be read: the wait alone decides, and the read ends 0" "48" "$(set -e; rv_src; rv_stub; x=$(rush_next_need "48"); echo "$x" | cut -f1)"
 rv_reset; printf '48\t%s\n' "$(rv_old 120)" > "$rv_dir/q/rush.deploy"; printf 'in_progress\t%s\n' "$(rv_old 100)" > "$rv_dir/deploy"

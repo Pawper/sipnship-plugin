@@ -157,7 +157,7 @@ extra=$(drop_standing_goals "$extra" "$facts")  # the drive and audit issues are
 
 # Runners are looked at once, for the round as a whole (how many are online, for the sized line); they never set how many agents start.
 plan_stage "answers and asks read"
-runners_online=$(gh api 'repos/{owner}/{repo}/actions/runners?per_page=100' --jq '[.runners[] | select(.status == "online")] | length' 2>/dev/null | tr -d '\r')
+. "$here/../../hooks/scripts/build-machines-lib.sh"; runners_online=$(build_machines_online "$here/../../templates/scripts/ci/signoff-lib.sh")  # build machines only: never the sign-off place
 [ "$fast" = yes ] || plugin_note  # first line of the output: a proposal made by an old plan is read as such (#1846)
 echo "proposal for $(date '+%A %Y-%m-%d'), the owner's local day (at most $max_agents agents, at most $max_minutes minutes; $note):"
 # In progress is not taken on faith: an issue nobody works, or whose pull request is held for the owner, is set right first (./stale-lib.sh).

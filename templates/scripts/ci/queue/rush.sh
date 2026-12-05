@@ -40,10 +40,10 @@ rush_pause_others() {
   return 0
 }
 
-# rush_machines RUSH: one row a machine in rush.machines, for the published
-# state. A machine is free only when GitHub lists no job on it.
+# rush_machines RUSH: one row a build machine (never the sign-off place) in
+# rush.machines, for the published state. Free only when GitHub lists no job on it.
 rush_machines() {
-  rm_runners=$(gh api "repos/{owner}/{repo}/actions/runners" --jq '.runners[] | "\(.name)\t\(.status)"' 2>/dev/null | tr -d '\r')
+  rm_runners=$(build_runners 2>/dev/null | cut -f2,3)
   if [ -z "$rm_runners" ]; then : > "$flaky_dir/rush.machines"; return 0; fi
   rm_jobs=$(gh api "repos/{owner}/{repo}/actions/runs?status=in_progress&per_page=50" --jq '.workflow_runs[].id' 2>/dev/null | tr -d '\r' | while read -r rm_id; do
     [ -n "$rm_id" ] || continue

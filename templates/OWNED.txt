@@ -116,6 +116,7 @@ scripts/ci/queue/rules-rerun.sh
 scripts/ci/queue/rerun.sh
 scripts/ci/queue/rules-serial.sh
 scripts/ci/queue/rules-keep.sh
+scripts/ci/signoff-lib.sh
 scripts/ci/queue/rules-requests.sh
 scripts/ci/queue/rules-rush.sh
 scripts/ci/queue/rules-deploy.sh

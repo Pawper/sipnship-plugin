@@ -60,3 +60,18 @@ eq "the watch counts CI runs and agent sessions into the pool record" "1 1 1" "$
 eq "the brief reads the waits log and the machine file" "1 1" "$(grep -c 'waits_line "$(tail -n 500' "$root/hooks/scripts/session-brief-local.sh") $(grep -c 'machine_brief_line "$(head -n 1' "$root/hooks/scripts/session-brief-local.sh")"
 mv "$wl_dir" "$wl_dir.done" 2>/dev/null || true
 
+# The sign-off place is never a build machine to the brief or the drive's plan (hooks/scripts/build-machines-lib.sh):
+# a garden whose two build machines are off and whose place is online is told none is online, and the drive counts 0.
+# Run the way they run: s_runners as the brief's slot calls it, build_machines_online as plan.sh does, under set -e,
+# in a project whose ci.yml names the place, with a stand-in GitHub that answers what the list's call asks for.
+bm_dir=$(mktemp -d); mkdir -p "$bm_dir/.github/workflows"
+printf '%s\n' "jobs:" "  ci-passed:" "    name: CI passed" "    runs-on: \${{ fromJSON(vars.CI_SIGNOFF_RUNNER == 'on' && '[\"signoff\"]' || '[\"self-hosted\",\"windows\"]') }}" > "$bm_dir/.github/workflows/ci.yml"
+bm_gh() { gh() { case "$*" in *actions/runners*) printf 'garden-1\toffline\tfalse\tself-hosted,windows\ngarden-2\toffline\tfalse\tself-hosted,windows\ngarden-signoff\tonline\tfalse\tself-hosted,signoff\n' ;; *) return 1 ;; esac; }; run_bounded() { shift; "$@"; }; add() { printf '%s\n' "$1"; }; }
+bm_lib=$root/templates/scripts/ci/signoff-lib.sh
+eq "the brief says no build machine is online while only the sign-off place is" "1" "$( (set -e; cd "$bm_dir"; bm_gh; have_gh=yes; here=$root/hooks/scripts; gh_repo=""; . "$root/hooks/scripts/session-brief-network.sh"; s_runners) 2>&1 | grep -c 'none of the 2 self-hosted runners is online')"
+eq "the drive's plan counts no build machine online then" "0" "$( (set -e; cd "$bm_dir"; bm_gh; . "$root/hooks/scripts/build-machines-lib.sh"; x=$(build_machines_online "$bm_lib"); echo "$x") 2>&1)"
+eq "and a list it cannot read is unknown, never 0" "|" "$( (set -e; cd "$bm_dir"; gh() { return 1; }; . "$root/hooks/scripts/build-machines-lib.sh"; x=$(build_machines_online "$bm_lib"); echo "$x|") 2>&1)"
+eq "a project whose workflow names no place counts every runner" "1" "$( (set -e; cd "$(mktemp -d)"; bm_gh; . "$root/hooks/scripts/build-machines-lib.sh"; x=$(build_machines_online "$bm_lib"); echo "$x") 2>&1)"
+eq "the drive's plan reads the build machines this way" "1" "$(grep -c 'runners_online=$(build_machines_online "$here/../../templates/scripts/ci/signoff-lib.sh")' "$root/scripts/drive/plan.sh")"
+mv "$bm_dir" "$bm_dir.done" 2>/dev/null || true
+

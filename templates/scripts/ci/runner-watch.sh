@@ -39,9 +39,13 @@ if command -v node >/dev/null 2>&1 && [ -f "$here/watchdog.mjs" ]; then
   fi
 fi
 
-# 1. The runners, as GitHub sees them.
-runners=$(gh api "repos/$repo/actions/runners" --jq '.runners[] | [.name, .status, (.busy | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
-jobs=$(printf '%s\n' "$runners" | awk -F'\t' '$3 == "true"' | grep -c . || true)
+# 1. The runners, as GitHub sees them. Every one is said when offline; the
+# build machines alone (signoff-lib.sh: never the sign-off place, which idles)
+# are counted, for how many are online and how busy they are.
+listed=$(gh api "repos/$repo/actions/runners?per_page=100" --jq '.runners[] | [.name, .status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+runners=$(printf '%s\n' "$listed" | cut -f1-3 | sed '/^$/d')
+build=$(if [ -f "$here/signoff-lib.sh" ]; then . "$here/signoff-lib.sh"; signoff_build_runners "$listed" "$(signoff_marks)"; else printf '%s\n' "$listed"; fi | cut -f1-3 | sed '/^$/d')
+jobs=$(printf '%s\n' "$build" | awk -F'\t' '$3 == "true"' | grep -c . || true)
 
 # 2. Runs queued too long, and how long jobs waited for a runner lately.
 runs=$(gh api "repos/$repo/actions/runs?per_page=40" --jq '.workflow_runs[] | [.id, .name, .head_branch, .status, (.created_at | fromdate), ((.run_started_at // .created_at) | fromdate)] | @tsv' 2>/dev/null | tr -d '\r')
@@ -157,7 +161,7 @@ mline=$(machine_line "${cores:-0}" "${here:-0}" "${busy:-0}")
 sample=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "${cpu:-0}" "${mem:-0}" "${disk:-0}" "$jobs" "$wait_min" "${here:-0}" "${cores:-0}")
 # The registered runners against this machine's cores; no count in the
 # repository.
-status=$(runner_status "$runners" "${cores:-0}")
+status=$(runner_status "$build" "${cores:-0}")
 
 # 4. What holds now. Whether jobs waited while the processor idled is the
 # signal for one more runner; it comes from load_verdicts.
@@ -196,7 +200,7 @@ else
   offline=$(printf '%s\n' "$runners" | awk -F'\t' 'NF >= 2 && $2 != "online" { printf "offline-%s|runner %s is %s\n", $1, $1, $2 }')
   [ "$print_only" != yes ] && rm -f "$mo_file" 2>/dev/null
 fi
-online=$(printf '%s\n' "$runners" | awk -F'\t' '$2 == "online"' | grep -c . || true)
+online=$(printf '%s\n' "$build" | awk -F'\t' '$2 == "online"' | grep -c . || true)
 short=""; [ "$online" -lt 2 ] 2>/dev/null && short="short|$status; one runner makes every job wait for the last (add one: scripts/ci/add-runner.ps1)"
 stuckline=""; [ -n "$stuck" ] && stuckline="stuck|$(printf '%s\n' "$stuck" | grep -c .) run(s) queued for more than ten minutes; no runner is picking them up"
 # The machine's own slowness (spec 005, "Needs you"): sample_measures'

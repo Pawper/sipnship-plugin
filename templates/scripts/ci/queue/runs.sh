@@ -34,10 +34,10 @@ main_state() {
   gate_main_state "$(sh "$here/gate.sh" last 2>/dev/null | tr -d '\r')"
 }
 
-# idle_runners: "yes" when self-hosted runners are online and none is busy,
-# "no" otherwise, "unknown" when they cannot be read.
+# idle_runners: "yes" when build machines (build_runners: never the sign-off
+# place) are online and none is busy, "no" otherwise, "unknown" when unread.
 idle_runners() {
-  ir=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" gh api 'repos/{owner}/{repo}/actions/runners' --jq '"\([.runners[] | select(.status == "online")] | length)\t\([.runners[] | select(.busy)] | length)"' 2>/dev/null | tr -d '\r')
+  ir=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" build_runner_counts | cut -f1,2)
   [ -n "$ir" ] || { echo unknown; return 0; }
   if [ "${ir%%	*}" -gt 0 ] 2>/dev/null && [ "${ir#*	}" = 0 ]; then echo yes; else echo no; fi
 }
@@ -65,10 +65,10 @@ wait_required() {
   done
 }
 
-# online_runners: how many self-hosted runners are online, or "unknown".
+# online_runners: how many build machines are online, or "unknown".
 # The owner's token can read them; ADMIN_TOKEN is used when set.
 online_runners() {
-  or_n=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" gh api 'repos/{owner}/{repo}/actions/runners' --jq '[.runners[] | select(.status == "online")] | length' 2>/dev/null) || or_n=""
+  or_n=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" build_runner_counts | cut -f1)
   [ -n "$or_n" ] && echo "$or_n" || echo unknown
 }
 
@@ -82,9 +82,9 @@ runner_labels_keep() {
   rk_var=$(gh_write api "repos/{owner}/{repo}/actions/variables/CI_KEEP_RUNNER" --jq .value 2>/dev/null | tr -d '\r') || rk_var=""
   rk_ok=yes; : > "$flaky_dir/runner-labels" 2>/dev/null || true
   rk_list=$(gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(",")), (.busy | tostring)] | @tsv' 2>/dev/null) || rk_ok=no
-  rk_list=$(printf '%s' "$rk_list" | tr -d '\r')
-  # No runner registered: nothing to keep, and nothing to say.
-  [ "$rk_ok" = no ] || [ -n "$rk_list" ] || return 0
+  rk_all=$(printf '%s' "$rk_list" | tr -d '\r'); rk_list=$(signoff_build_runners "$rk_all" "$(signoff_marks)") # the sign-off place is no build machine
+  signoff_runner_keep "$rk_ok" "$rk_all" # first, so an empty list still turns the sign-off place off
+  [ "$rk_ok" = no ] || [ -n "$rk_list" ] || return 0 # no build machine registered: nothing to keep, and nothing to say
   if [ "$rk_ok" = yes ]; then
     # How many are kept follows how many changes wait green and whether a
     # batch is in its checks, read now from the open pull requests and CI's
@@ -144,7 +144,7 @@ RKKPLAN
 # both readings left the second definition shadowing the first, so every
 # caller that asked for yes or no was handed a count and never matched: the
 # wait on main held a merge for a run GitHub had never handed over (#2772).
-idle_runner_count() { gh api 'repos/{owner}/{repo}/actions/runners' --jq '[.runners[] | select(.status == "online" and .busy == false)] | length' 2>/dev/null || echo 0; }
+idle_runner_count() { irc=$(build_runner_counts | cut -f3); echo "${irc:-0}"; } # build machines only: the sign-off place idles
 
 github_status() { # one line when GitHub says Actions is degraded, else nothing
   githubstatus_verdict "$(curl -s --max-time 5 https://www.githubstatus.com/api/v2/components.json 2>/dev/null)"
@@ -254,7 +254,7 @@ wait_for_run() {
          return 0 ;;
       1) record_flaky "$1" "$run_id" failed; return 1 ;;
       3) if [ "$outage_on" = no ] && [ -n "$QUEUE_OUTAGE_ON" ]; then sh -c "$QUEUE_OUTAGE_ON" && { outage_on=yes; echo "Outage switch on for this run."; }; fi ;;
-      4) gh_write run rerun "$run_id" >/dev/null 2>&1 || true ;;
+      4) signoff_restart "$run_id" || gh_write run rerun "$run_id" >/dev/null 2>&1 || true ;; # a stopped sign-off: that job alone
     esac
     if [ $(( $(date +%s) - w_start )) -gt $((wait_minutes * 60)) ]; then
       echo "Waited $wait_minutes minutes for run $run_id; giving up for now. Run the queue again later."
@@ -267,7 +267,7 @@ wait_for_run() {
     if [ $(( w_tick % 4 )) -eq 0 ]; then
       jq_info=$(gh api "repos/{owner}/{repo}/actions/runs/$run_id/jobs?per_page=100" --jq '[.jobs[] | select(.status == "queued") | .name] | "\(length)\t\(join(", "))"' 2>/dev/null | tr -d '\r' || true)
       jq_counts=${jq_info%%	*}; [ -n "$jq_counts" ] || jq_counts=0
-      rinfo=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" gh api 'repos/{owner}/{repo}/actions/runners' --jq '"\([.runners[] | select(.status == "online")] | length)\t\([.runners[] | select(.busy)] | length)"' 2>/dev/null || true)
+      rinfo=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" build_runner_counts | cut -f1,2)
       [ -n "$rinfo" ] && queue_eta "$jq_counts" "${rinfo#*	}" "${rinfo%%	*}" "${QUEUE_JOB_MINUTES:-4}"
       # A batch whose jobs have waited ten minutes for a machine says which label it waits for (#3003): on the drain and on its card.
       if [ "$2" = "${branch:-}" ] && [ "$jq_counts" -gt 0 ] 2>/dev/null; then batch_label_wait "$run_id"; fi

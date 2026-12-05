@@ -56,7 +56,7 @@ drain_rescue() {
   dr_jobs=$(printf '%s\n' "$dr_runs" | while IFS="$(printf '\t')" read -r dr_id dr_att; do
     [ -n "$dr_id" ] || continue
     gh api "repos/{owner}/{repo}/actions/runs/$dr_id/jobs?per_page=100" --jq ".jobs[] | [\"$dr_id\", \"$dr_att\", .name, .status, (.labels | join(\",\")), (.created_at | fromdateiso8601)] | @tsv" 2>/dev/null
-  done | tr -d '\r')
+  done | tr -d '\r'); dr_jobs=$(signoff_other_jobs "$dr_jobs" "$(signoff_marks)") # a sign-off waiting for its place is signoff_rescue's, one job
   # The runners need a token that can read them; without one, nobody can
   # tell an offline machine from a busy one, so nothing is moved.
   if ! dr_runners=$(GH_TOKEN="${ADMIN_TOKEN:-${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}}" gh api 'repos/{owner}/{repo}/actions/runners?per_page=100' --jq '.runners[] | [.status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null); then
