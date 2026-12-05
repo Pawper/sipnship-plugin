@@ -33,6 +33,13 @@ for n in $nums; do
   word=$(printf '%s\n' "$out" | ask_check)
   if [ "$words" = yes ]; then printf '%s\t%s\n' "$n" "$word"; continue; fi
   fix=$(ask_fix "$word")
+  # Left waiting with nothing asked, the app says "your agent is putting it right" and its sweep sets it back to Ready
+  # within minutes; one still waiting after an hour was not put right, so the line says so.
+  if [ "$word" = none ] && [ -n "$set_at" ]; then
+    old=$(gh api "repos/$repo/issues/$n/events?per_page=100" \
+      --jq "[.[] | select(.event == \"labeled\" and (.label.name | $waiting))] | last | .created_at | fromdateiso8601 | (now - .) > 3600" 2>/dev/null) || old=""
+    [ "$old" != true ] || fix="it has been waiting on the owner with nothing asked for more than an hour, and the row says your agent is putting it right; set it back to Ready or leave the ask. $fix"
+  fi
   [ -z "$fix" ] || printf '#%s: %s.\n' "$n" "$fix"
 done
 exit 0
