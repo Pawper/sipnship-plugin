@@ -29,17 +29,36 @@ status_lines() {
   done
 }
 
-# rollup_of LINES: the rollup word for one commit from "STATUS<TAB>CONCLUSION"
-# lines: FAILURE when a run failed (even if others still run, as GitHub's
-# rollup does), PENDING while any has not completed, SUCCESS when all are done
-# and none failed, NONE with no lines.
+# rollup_of LINES: the rollup word for one commit from "STATUS<TAB>CONCLUSION[<TAB>NAME<TAB>RUN]"
+# lines, read as the service reads a run (packages/core/src/run-reading.ts): FAILURE when a job
+# failed (even if others still run, as GitHub's rollup does) or when a cancelled job has a step of
+# its own that failed (cancelled_step_failed); PENDING while any has not completed, and for a run
+# whose jobs were only stopped (cancelled, nothing failed: never red, #3970); SUCCESS when all are
+# done and none failed; NONE with no lines.
 rollup_of() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '
+  ru_word=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '
     NF == 0 || $1 == "" { next }
     { n++ }
     $1 != "completed" { open = 1 }
-    $2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" || $2 == "cancelled" || $2 == "action_required" { bad = 1 }
-    END { print (n == 0) ? "NONE" : bad ? "FAILURE" : open ? "PENDING" : "SUCCESS" }'
+    $1 == "completed" && $2 == "cancelled" { stopped = 1; next }
+    $2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" || $2 == "action_required" { bad = 1 }
+    END { print (n == 0) ? "NONE" : bad ? "FAILURE" : stopped ? "STOPPED" : open ? "PENDING" : "SUCCESS" }')
+  # Only a commit whose checks ended with a cancelled job and no failed one pays for the extra read.
+  if [ "$ru_word" = STOPPED ]; then
+    if [ "$(cancelled_step_failed "$1")" = yes ]; then ru_word=FAILURE; else ru_word=PENDING; fi
+  fi
+  echo "$ru_word"
+}
+
+# cancelled_step_failed LINES: "yes" when a cancelled job in LINES has a step of its own whose
+# conclusion is failure, read from its run's job list (one REST call a run: the check-runs list has
+# no steps); "no" otherwise, and when the list cannot be read (never red on a guess).
+cancelled_step_failed() {
+  for cs_r in $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "completed" && $2 == "cancelled" && $4 ~ /^[0-9]+$/ && !s[$4]++ { print $4 }'); do
+    cs_out=$(gh api "repos/{owner}/{repo}/actions/runs/$cs_r/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "cancelled") | select([.steps[]? | select(.conclusion == "failure")] | length > 0) | "\(.run_id)\t\(.name)"' 2>/dev/null) || continue
+    if [ -n "$cs_out" ]; then echo yes; return 0; fi
+  done
+  echo no
 }
 
 # head_check_lines SHA: "STATUS<TAB>CONCLUSION<TAB>NAME<TAB>RUN" for the commit's

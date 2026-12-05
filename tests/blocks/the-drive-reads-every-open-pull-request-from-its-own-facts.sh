@@ -179,3 +179,20 @@ eq "a pull request held for the builder's read closes issues that carry no open 
 eq "plan.sh drops what a held pull request closes before the ask gate" "1" "$(grep -c 'held_closing_issues "\$pull_links"' "$root/scripts/drive/plan.sh")"
 eq "the skill says an answer's hold is the service's and a held line stays the builder's" "1" "$(grep -c 'you never do' "$root/skills/project-drive/SKILL.md")"
 
+# A cancelled job with a step that failed reads red in the brief's own reading (#3970), from the recorded job lists the
+# service's reading is proved with; a run whose jobs were all stopped still reads as no red. The fake gh answers as gh's
+# own filter would: the run's cancelled jobs that have a failed step, "RUN<TAB>NAME".
+rr_fix="$root/../packages/core/test/fixtures/run-reading"
+gh() { FIX="$rr_fix/$RR_CASE.json" node -e 'for (const j of JSON.parse(require("fs").readFileSync(process.env.FIX, "utf8")).jobs) if (j.conclusion === "cancelled" && (j.steps || []).some((s) => s.conclusion === "failure")) console.log("71\t" + j.name)'; }
+rr_lines=$(printf 'completed\tsuccess\tlint\t71\ncompleted\tcancelled\ttests (compost)\t71\ncompleted\tcancelled\tCI passed\t71\n')
+RR_CASE=cancelled-after-a-failed-step; eq "a cancelled job with a failed step: the brief counts the change red" "FAILURE" "$(rollup_of "$rr_lines")"
+RR_CASE=every-job-stopped; eq "every job stopped, none with a failed step: not red" "PENDING" "$(rollup_of "$rr_lines")"
+eq "a commit with no cancelled job pays for no extra read" "SUCCESS|FAILURE" "$(gh() { echo read >&2; exit 1; }; rollup_of "$(printf 'completed\tsuccess\tlint\t71\n')")|$(rollup_of "$(printf 'completed\tfailure\ttests\t71\ncompleted\tcancelled\tapp\t71\n')")"
+gh() { exit 1; }
+eq "a job list that cannot be read is never red on a guess" "PENDING" "$(rollup_of "$rr_lines")"
+unset -f gh
+# The drive's look reads the same recorded lists: the failed step's job named, the all-stopped run owed nothing.
+gh() { FIX="$rr_fix/$RR_CASE.json" node -e 'for (const j of JSON.parse(require("fs").readFileSync(process.env.FIX, "utf8")).jobs) if (j.conclusion === "cancelled" && (j.steps || []).some((s) => s.conclusion === "failure")) console.log("71\t" + j.name)'; }
+RR_CASE=cancelled-after-a-failed-step; eq "the drive's look: a cancelled job with a failed step is red and owed a fix" "yes failed" "$(settled_red "$(check_lines_steps "$rr_lines")") $(checks_say "$(check_lines_steps "$rr_lines")" | cut -d' ' -f3)"
+RR_CASE=every-job-stopped; eq "the drive's look: every job stopped is owed nothing" "no waiting" "$(settled_red "$(check_lines_steps "$rr_lines")") $(checks_say "$(check_lines_steps "$rr_lines")" | cut -d' ' -f3)"
+unset -f gh
