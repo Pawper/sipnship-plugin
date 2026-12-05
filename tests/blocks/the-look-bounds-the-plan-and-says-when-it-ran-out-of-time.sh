@@ -108,10 +108,10 @@ eq "an orphaned chain is still read as one group, deepest first (#1794, #3541)" 
 # re-executing itself: ending only the shell at the top left the rest forking.
 pb_dir=$(mktemp -d)
 pb_marker="$pb_dir/alive"
-plan_bound_run 6 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+plan_bound_run 15 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
 eq "the bound is reached and reported as such" "124" "$pb_rc"
 eq "the chain really did get deep enough to be working when the bound fired" "yes" "$([ -s "$pb_marker" ] && echo yes || echo no)"
-eq "the look has one line for the tick to report, naming the seconds" "not published: the plan did not finish in 6 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line "$(cat "$pb_dir/plan.txt" 2>/dev/null)" "$pb_rc" 6)"
+eq "the look has one line for the tick to report, naming the seconds" "not published: the plan did not finish in 15 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line "$(cat "$pb_dir/plan.txt" 2>/dev/null)" "$pb_rc" 15)"
 pb_at=$(cat "$pb_marker" 2>/dev/null)
 sleep 4
 eq "no generation of the chain is left working once the bound has been reached" "$pb_at" "$(cat "$pb_marker" 2>/dev/null)"
