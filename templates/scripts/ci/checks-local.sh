@@ -4,7 +4,7 @@
 # before a push (the hook) and the checks job itself (--ci), so they never drift.
 # Usage: sh scripts/ci/checks-local.sh [--ci | --list] [BASE [HEAD]]   (BASE:
 # where HEAD left origin/main, no fetch). --list: "side-by-side NAME" a step,
-# "own-step NAME" for one CI leaves to its own step.
+# "own-step NAME" for one CI leaves to its own step, "not-run NAME (why)".
 # Before a push: body readers read .scratch/body.md (CHECKS_LOCAL_BODY), else
 # the open pull request over REST unless CHECKS_LOCAL_OFFLINE=1, else run on an
 # empty body. The size check runs first and alone, and its failure ends the
@@ -82,8 +82,9 @@ steps=$(awk '
     else if (inst && !uses && id != "classes") {
       printf "S\037%s\037%s\037%s\037%s\037%s\037%s\n", name, cond, ord, body, envk, extra
       for (i = 1; i <= nc; i++) printf "C\037%s\n", cmd[i]
+      if (oth) printf "C\037#other\n"
     }
-    inst = 0; name = ""; cond = ""; id = ""; uses = 0; body = 0; nc = 0; inrun = 0; inenv = 0; ord = 0; envk = ""; extra = 0
+    inst = 0; name = ""; cond = ""; id = ""; uses = 0; body = 0; nc = 0; inrun = 0; inenv = 0; ord = 0; envk = ""; extra = 0; oth = 0
   }
   /^  [A-Za-z_-]+:/ { if (injob) { flush(); injob = 0 } ; if ($0 ~ /^  checks:/) { injob = 1; jenv = 0 }; next }
   !injob { next }
@@ -108,9 +109,9 @@ steps=$(awk '
       k = $0; sub(/^ +/, "", k); v = k; sub(/:.*/, "", k); sub(/^[^:]*:/, "", v); gsub(/[ \t]/, "", v); envk = envk " " k "=" v
     } else if (inrun) {
       l = $0; sub(/^ +/, "", l)
-      if (l ~ /^sh [^ ]+\.sh/) cmd[++nc] = l
-      # Anything else (a setting made first, a cd) only its own step runs right.
-      else if (l != "" && l !~ /^#/ && l !~ /^[A-Z_]+=\$\(sh scripts\/ci\/pr-text\.sh [^)]*\) \|\| exit 1$/ && l !~ /^export [A-Z_ ]+$/) extra = 1
+      if (l ~ /^sh [^ ]+\.sh/ || l ~ /^node [^ ]+\.m?js/) cmd[++nc] = l
+      # Anything else (a setting made first, a cd) only its own step runs right: the step is never run here in part.
+      else if (l != "" && l !~ /^#/ && l !~ /^[A-Z_]+=\$\(sh scripts\/ci\/pr-text\.sh [^)]*\) \|\| exit 1$/ && l !~ /^export [A-Z_ ]+$/) { extra = 1; oth = 1 }
     }
     if ($0 ~ /pull_request\.(body|title)|SPEC_TEXT|PR_TEXT|PR_BODY/) body = 1
   }
@@ -238,6 +239,7 @@ while IFS="$us" read -r kind a b c d e f; do
     Q) quick_env=$a ;;
     S) launch; name=$a; cond=$b; ord=$c; nbody=$d; envk=$e; extra=$f; nolog=0 ;;
     C)
+      [ -n "$name" ] || continue
       cl=$(printf '%s' "$a" | sed 's/\${{ *github\.sha *}}/$CHECKS_HEAD/g')
       if [ "$mode" = local ]; then cl=$(printf '%s' "$cl" | sed 's#^sh scripts/ci/check-log\.sh ##; s/"\${{ *github\.event\.pull_request\.number *}}"/""/g')
       else
@@ -246,14 +248,17 @@ while IFS="$us" read -r kind a b c d e f; do
         cl=$(printf '%s' "$cl" | sed "s/\${{ *github\.event\.pull_request\.number *}}/$prn/g")
         case "$cl" in "sh scripts/ci/check-log.sh "*) ;; *) nolog=1 ;; esac
       fi
-      case "$cl" in
-        *'${{'*) skipped="$skipped
-  - $name (it needs GitHub's own context)"; name="" ;;
-        # Only the project's own scripts that are here.
-        *) script=$(printf '%s' "${cl#sh scripts/ci/check-log.sh }" | sed 's/^sh //' | cut -d' ' -f1)
-           if [ -f "$script" ]; then cmds="$cmds$cl
-"; fi ;;
-      esac ;;
+      # Only the project's own scripts here (sh, node); any other step is "Not run here", never dropped unseen.
+      why=""; case "$cl" in
+        '#other') why="its run block has commands only its own step runs" ;;
+        *'${{'*) why="it needs GitHub's own context" ;;
+        *) run=${cl#sh scripts/ci/check-log.sh }
+           case "$run" in "sh "*|"node "*) script=$(printf '%s' "${run#* }" | cut -d' ' -f1) ;; *) script="" ;; esac
+           if [ -n "$script" ] && [ -f "$script" ]; then cmds="$cmds$cl
+"; else why="it runs something other than a project script that is here"; fi ;;
+      esac
+      [ -z "$why" ] || ! cond_holds "$cond" || { [ "$mode" != list ] || printf 'not-run %s (%s)\n' "$name" "$why"; skipped="$skipped
+  - $name ($why)"; name=""; cmds=""; } ;;
   esac
 done <<EOF
 $steps

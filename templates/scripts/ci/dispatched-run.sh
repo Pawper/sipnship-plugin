@@ -15,7 +15,12 @@
 #     as a pull request's own run does.
 #     A part is "checks" (the quick rules of ci.yml's checks job, by
 #     scripts/ci/checks-local.sh, with the pull request's own title and body)
-#     or a test part's name (scripts/ci/test-parts.sh run NAME).
+#     or a test part's name (scripts/ci/test-parts.sh run NAME). The single
+#     word "needed" names "checks" and every test part the trusted copy's
+#     rules call for (the runner line sends that).
+#     HEAD, when set, is the commit the run is for: when the pull request's
+#     head is another commit now, the run ends at once with no status (its
+#     newer commit is checked on its own).
 #   sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" --ended PR [RUN_URL]
 #     After the job, whatever happened: when a pending status was posted and
 #     no verdict followed (the run was cancelled, timed out or broke), posts
@@ -30,7 +35,10 @@
 #     classes call for (test-parts.sh matrix), and the change needs no part a
 #     dispatch cannot run (the app build and the screens, when a pull
 #     request's own run would make them); otherwise a failure, and nothing runs;
-#   - every named part ran and passed, and the status reached GitHub.
+#   - every named part ran and passed, and the status reached GitHub;
+#   - the quick checks ran every rule: one that can run only in the change's
+#     own run ("Not run here") fails the status, so a change is never green
+#     on a part of its rules.
 # A "checks" part that ran out of time is posted as an error: not a failure,
 # since a slow machine is not a broken change, and not a pass.
 # Exit: 0 when success was posted; 1 when anything else was posted or nothing
@@ -88,6 +96,9 @@ info=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.head.sha, (.head.repo.ful
 field() { printf '%s\n' "$info" | sed -n "${1}p" | tr -d '\r'; }
 sha=$(field 1); head_repo=$(field 2); base_repo=$(field 3); base_ref=$(field 4); head_ref=$(field 5); labels=$(field 6)
 [ -n "$sha" ] || { say "Pull request $pr has no head commit, so no \"CI passed\" was posted on it."; exit 1; }
+if [ -n "${HEAD:-}" ] && [ "$HEAD" != "$sha" ]; then
+  say "This commit is no longer the change's newest; its newer commit is checked on its own."; exit 0
+fi
 [ "$head_repo" = "$base_repo" ] || verdict failure "This change comes from another copy of the project, so only its own push checks it." 1
 
 # A parts list of only spaces or tabs names nothing.
@@ -96,8 +107,11 @@ set -- $parts
 set +f
 [ "$#" -gt 0 ] || verdict failure "No parts were named, so nothing was checked." 2
 named=" $* "
+asked_needed=0
+running="Running: $*"
+if [ "$#" -eq 1 ] && [ "$1" = needed ]; then asked_needed=1; running="Running the checks this change needs"; fi
 
-post pending "Running: $*" || { say "Could not post \"CI passed\" on $sha; nothing was run."; exit 1; }
+post pending "$running" || { say "Could not post \"CI passed\" on $sha; nothing was run."; exit 1; }
 printf '%s\n' "$sha" > "$state/sha"
 
 # The merge, made here from the head read above and the base as it is now.
@@ -124,6 +138,7 @@ matrix=$(sh "$here/test-parts.sh" matrix "$classes") || verdict error "$unknown"
 matrix=$(printf '%s' "$matrix" | tr -d '\r\n ')
 case "$matrix" in '['*']') ;; *) verdict error "$unknown" 1 ;; esac
 needed="checks $(printf '%s' "$matrix" | tr -d '[]"' | tr ',' ' ')"
+if [ "$asked_needed" = 1 ]; then set -f; set -- $needed; set +f; named=" $needed "; fi
 full=$(. "$here/gate-lib.sh" && full_run_decide "$head_ref" "$labels" "$classes") || verdict error "$unknown" 1
 case "$full" in yes|no) ;; *) verdict error "$unknown" 1 ;; esac
 case ",$labels," in *,queue:hold,*) ;; *)
@@ -154,10 +169,17 @@ fi
 carried=""
 failed=""
 unfinished=""
+notrun=""
 for part in "$@"; do
   code=0
   case "$part" in
-    checks) sh scripts/ci/checks-local.sh "HEAD^1" HEAD || code=$? ;;
+    checks)
+      sh scripts/ci/checks-local.sh "HEAD^1" HEAD > "$state/checks.out" 2>&1 || code=$?
+      cat "$state/checks.out" >&2
+      # A rule the quick checks left to the change's own run is a rule not
+      # checked here, so the part is never carried on the rest alone.
+      notrun=$(awk '/^Not run here:/ { on = 1; next } on && /^  - / { sub(/^  - /, ""); sub(/ \([^()]*\)$/, ""); printf "%s%s", sep, $0; sep = ", "; next } { on = 0 }' "$state/checks.out")
+      [ -z "$notrun" ] || [ "$code" -eq 1 ] || continue ;;
     *[!A-Za-z0-9._-]*) code=2 ;;
     *) sh scripts/ci/test-parts.sh run "$part" || code=$? ;;
   esac
@@ -167,5 +189,6 @@ for part in "$@"; do
 done
 
 [ -z "$failed" ] || verdict failure "Failed:$failed. Passed:${carried:- none}." 1
+[ -z "$notrun" ] || verdict failure "Some checks can run only in the change's own run, so this one is not checked: $notrun." 1
 [ -z "$unfinished" ] || verdict error "Did not finish in time (not a failure):$unfinished. Passed:${carried:- none}." 1
 verdict success "Passed:$carried" 0

@@ -35,7 +35,16 @@ printf 'full_run_decide() { echo "${DR_FULL:-no}"; }\n' > "$dr_dir/line-ci/gate-
 # DR_CHECKS (0 pass, 1 fail, 3 out of time) and records the merge's parents,
 # or with DR_KILL=1 stops the run that started it, as a cancel would;
 # test-parts passes "beds" and knows no other part.
-printf '#!/bin/sh\n[ "${DR_KILL:-}" = 1 ] && kill -9 "$PPID"\ngit rev-parse HEAD^1 HEAD^2 > "$DR_PARENTS"\nexit "${DR_CHECKS:-0}"\n' > "$dr_dir/seed/scripts/ci/checks-local.sh"
+# DR_NOTRUN=1 has it name a rule it left to the change's own run.
+cat > "$dr_dir/seed/scripts/ci/checks-local.sh" <<'DRCHECKSEOF'
+#!/bin/sh
+[ "${DR_KILL:-}" = 1 ] && kill -9 "$PPID"
+git rev-parse HEAD^1 HEAD^2 > "$DR_PARENTS"
+if [ "${DR_NOTRUN:-}" = 1 ]; then
+  printf 'Not run here:\n  - Garden beds named (it needs GitHub'"'"'s own context)\nQuick checks passed: 3 steps in 1s.\n'
+fi
+exit "${DR_CHECKS:-0}"
+DRCHECKSEOF
 printf '#!/bin/sh\n[ "$2" = beds ] && exit 0\necho "no test part named $2" >&2\nexit 2\n' > "$dr_dir/seed/scripts/ci/test-parts.sh"
 # origin: main, the change as pull request 7, a change that conflicts with
 # main as pull request 8, and main moved on after both.
@@ -90,6 +99,20 @@ eq "a pull request it cannot read ends red, posts nothing, and says so on the ru
 eq "a head newer than the one fetched is never passed" "1|pending Running: checks;failure A newer commit arrived while this ran; it gets its own run.;" "$(dr_run 7 checks -- DR_HEAD=0123456789abcdef0123456789abcdef01234567)"
 eq "a change that conflicts with main fails, saying so" "1|pending Running: checks;failure This change conflicts with main; bring it up to date first.;" "$(dr_run 8 checks)"
 eq "a change from a fork is refused before anything of it runs" "1|failure This change comes from another copy of the project, so only its own push checks it.;" "$(dr_run 7 checks -- DR_HEAD_REPO=someone/r)"
+# "needed": the trusted copy names the parts, so nothing asked for is missing.
+eq "needed runs the quick checks and every test part the change calls for" "0|pending Running the checks this change needs;success Passed: checks beds;" "$(dr_run 7 needed -- 'DR_MATRIX=["beds"]')"
+eq "needed with no test parts runs the quick checks" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed)"
+eq "needed is still refused for a change from a fork" "1|failure This change comes from another copy of the project, so only its own push checks it.;" "$(dr_run 7 needed -- DR_HEAD_REPO=someone/r)"
+eq "needed still fails a change that conflicts with main" "1|pending Running the checks this change needs;failure This change conflicts with main; bring it up to date first.;" "$(dr_run 8 needed)"
+eq "needed still fails what a dispatched run cannot do" "1|pending Running the checks this change needs;failure Needs what a dispatched run cannot do yet: app screens. Nothing was run.;" "$(dr_run 7 needed -- DR_FULL=yes DR_CLASSES=app)"
+eq "needed with a class list it could not work out is an error" "1|pending Running the checks this change needs;error Could not work out what this change needs; run it again.;" "$(dr_run 7 needed -- DR_CLASSIFY=fail)"
+# HEAD: a run sent for a commit the change has moved past says nothing on it.
+eq "a run for a commit that is no longer the change's newest ends with no status" "0|1" "$(dr_run 7 needed -- HEAD=0123456789abcdef0123456789abcdef01234567)$(grep -c "no longer the change's newest" "$dr_dir/summary")"
+eq "a run for the change's newest commit runs as usual" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed -- "HEAD=$dr_head")"
+# A rule the quick checks could not run here is never carried as a pass.
+eq "a rule the quick checks left to the change's own run fails the status, never a green" "1|pending Running: checks beds;failure Some checks can run only in the change's own run, so this one is not checked: Garden beds named.;" "$(dr_run 7 'checks beds' -- DR_NOTRUN=1)"
+eq "the same with needed" "1|pending Running the checks this change needs;failure Some checks can run only in the change's own run, so this one is not checked: Garden beds named.;" "$(dr_run 7 needed -- DR_NOTRUN=1)"
+eq "a real failure is named before a rule left out" "1|pending Running: checks;failure Failed: checks. Passed: none.;" "$(dr_run 7 checks -- DR_NOTRUN=1 DR_CHECKS=1)"
 mkdir -p "$dr_dir/hung/dispatched-7" && printf '%s\n' "$dr_head" > "$dr_dir/hung/dispatched-7/sha"
 eq "a run that ended before its verdict leaves an error, never a pending status" "1|error The run ended before it reached a verdict; run it again.;" "$(dr_run --ended 7 -- "DR_STATE=$dr_dir/hung")"
 eq "after a verdict, the end says nothing more" "0|" "$(dr_run --ended 7 -- "DR_STATE=$dr_dir/state")"
@@ -113,5 +136,6 @@ for dr_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$
   eq "that step is not named as a rule check, so a stopped run is started again ($dr_label)" "1 0" "$(printf '%s\n' "$dr_job" | grep -c '^      - name: Stop here when the checks this change needs did not run$') $(printf '%s\n' "$dr_job" | grep -c '^      - name: Fail when')"
   dr_job=$(awk '/^  dispatched:/{on=1; next} on && /^  [a-z]/{exit} on' "$dr_ci")
   eq "the dispatched job checks out no pull request code, copies its decider first, has the tests' limit and always ends with a word ($dr_label)" "0 1 1 1" "$(printf '%s\n' "$dr_job" | grep -c 'refs/pull') $(printf '%s\n' "$dr_job" | grep -c 'cp -R scripts/ci "\$RUNNER_TEMP/line-ci"') $(printf '%s\n' "$dr_job" | grep -c 'timeout-minutes: 180') $(printf '%s\n' "$dr_job" | grep -c 'dispatched-run.sh" --ended')"
+  eq "the dispatched job is told the commit it is for, and a newer dispatch for the same change replaces the older ($dr_label)" "1 1" "$(printf '%s\n' "$dr_job" | grep -cF 'HEAD: ${{ inputs.head }}') $(grep -cF "cancel-in-progress: \${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr != '') }}" "$dr_ci")"
 done
 mv "$dr_dir" "$dr_dir.done"

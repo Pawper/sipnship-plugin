@@ -97,7 +97,7 @@ eq "the failing check ran once: the step showed what was kept" "water=1" "$(prin
 eq "a slow check is waited for, with no time allowance in CI" "1" "$(printf '%s\n' "$qs_dry" | grep -c '^Passed: Fail when the trellis is slow to check$')"
 eq "a check whose step has no token is never handed the side-by-side step's token, number or body" "1" "$(printf '%s\n' "$qs_dry" | grep -c '^Passed: Fail when the gate is left open$')"
 eq "a check whose step has the same token keeps it" "1" "$(printf '%s\n' "$qs_dry" | grep -c '^Passed: Fail when the hose cannot be reached$')"
-eq "steps marked in order, with a setting the step lacks or sets otherwise, doing more than their check, or keeping no result are left to their own steps" "5" "$(printf '%s\n' "$qs_dry" | grep -cE '^  - Fail when the (compost is turned too early \(marked to run in order\)|frost line is crossed \(this step does not carry its setting FROST_LINE as that step sets it\)|rain gauge is misread \(this step does not carry its setting GH_TOKEN as that step sets it\)|soil is too acid \(its own step does more than run its check \(a setting made first, a working-directory or a shell\)\)|shed is left unlocked \(it does not keep its result through check-log.sh\))$')"
+eq "steps marked in order, with a setting the step lacks or sets otherwise, doing more than their check, or keeping no result are left to their own steps" "5" "$(printf '%s\n' "$qs_dry" | grep -cE '^  - Fail when the (compost is turned too early \(marked to run in order\)|frost line is crossed \(this step does not carry its setting FROST_LINE as that step sets it\)|rain gauge is misread \(this step does not carry its setting GH_TOKEN as that step sets it\)|soil is too acid \(its run block has commands only its own step runs\)|shed is left unlocked \(it does not keep its result through check-log.sh\))$')"
 qs_wet=$(qs_job wet "$(mktemp -d)")
 qs_list=$(cd "$qs" && git checkout -q wet && sh scripts/ci/checks-local.sh --list 'HEAD^1' HEAD 2>&1)
 eq "every step on the list that runs side by side ran there, counted" "6 6" "$(printf '%s\n' "$qs_list" | grep -c '^side-by-side ') $(printf '%s\n' "$qs_wet" | grep -cE '^(Passed|Failed): ')"
@@ -110,7 +110,8 @@ eq "a step whose kept result is missing or has no exit code runs its own check" 
 qs_storm=$(qs_job storm "$(mktemp -d)")
 eq "a check killed mid-run is kept as failed, and its own step fails" "1 job rc=1|failed at: Fail when the scarecrow falls over" "$(printf '%s\n' "$qs_storm" | grep -c '^Failed: Fail when the scarecrow falls over$') $(printf '%s\n' "$qs_storm" | grep '^job rc=')|$(printf '%s\n' "$qs_storm" | grep '^failed at: ')"
 qs_local=$(cd "$qs" && git checkout -q wet && QS_COUNT=$(mktemp -d) GH_TOKEN=garden-token CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 'HEAD^1' HEAD 2>&1)
-eq "the push guard runs the same list: every step on it" "Quick checks passed: $(printf '%s\n' "$qs_list" | grep -c .) steps|0" "$(printf '%s\n' "$qs_local" | tail -n 1 | sed 's/ in [0-9]*s\.$//')|$(printf '%s\n' "$qs_list" | grep -c '^own-step Fail when the gate')"
+eq "the push guard runs the same list: every step on it that may run here" "Quick checks passed: $(printf '%s\n' "$qs_list" | grep -vc '^not-run ') steps|0" "$(printf '%s\n' "$qs_local" | tail -n 1 | sed 's/ in [0-9]*s\.$//')|$(printf '%s\n' "$qs_list" | grep -c '^own-step Fail when the gate')"
+eq "a step that sets a value before its check is never run here in part: it is named, not run without its setting" "1 1" "$(printf '%s\n' "$qs_list" | grep -c '^not-run Fail when the soil is too acid (its run block has commands only its own step runs)$') $(printf '%s\n' "$qs_local" | grep -c '^  - Fail when the soil is too acid (its run block has commands only its own step runs)$')"
 qs_tpl=$(mkdir -p "$qs/tpl/.github/workflows" && cp "$root/templates/.github/workflows/ci.yml" "$qs/tpl/.github/workflows/" && cp -r "$qs/scripts" "$qs/tpl/" && cd "$qs/tpl" && git init -q -b main && git -c core.autocrlf=false add -A 2>/dev/null && git -c user.email=t@t -c user.name=t commit -qm t && sh scripts/ci/checks-local.sh --list HEAD HEAD 2>&1)
 eq "the shipped workflow has the side-by-side step, and every one of its checks runs there" "1 0 yes" "$(grep -c 'checks-local.sh --ci' "$root/templates/.github/workflows/ci.yml") $(printf '%s\n' "$qs_tpl" | grep -c '^own-step ') $([ "$(printf '%s\n' "$qs_tpl" | grep -c '^side-by-side ')" -ge 8 ] && echo yes)"
 eq "a setting the job sets and this step sets over leaves a step without its own to its own step" "own-step Fail when the gate is left open" "$(cd "$qs" && sed 's/^      BASE: HEAD^1$/      BASE: HEAD^1\n      GH_TOKEN: ${{ secrets.GARDEN_TOKEN }}/' .github/workflows/ci.yml > "$qs_rt/ci.jobenv" && cp .github/workflows/ci.yml "$qs_rt/ci.kept" && cp "$qs_rt/ci.jobenv" .github/workflows/ci.yml && sh scripts/ci/checks-local.sh --list 'HEAD^1' HEAD 2>&1 | grep 'gate is left open'; cp "$qs_rt/ci.kept" .github/workflows/ci.yml)"
@@ -135,6 +136,39 @@ if git -C "$root/.." cat-file -e 4d3a46ae2:scripts/ci/checks-local.sh 2>/dev/nul
   eq "and with no expression on that line it would have started itself (the case this guards)" "1" "$(grep -c started "$qs_oc/self" 2>/dev/null || echo 0)"
 fi
 eq "a change whose paths cannot be read fails to classify, never reads as touching nothing" "1" "$(cd "$qs" && sh scripts/ci/classify.sh no-such-commit HEAD >/dev/null 2>&1; echo $?)"
+# Every step of the checks job that would run is run here or named under "Not run here", never dropped
+# unseen: a node script of the project's runs; a command that is not a project script, a run block with
+# none, and one with other commands beside its script, are named, so no step runs only in part; a step that
+# runs only on failure is neither. A dispatched run fails on that list.
+qs_nr=$(mktemp -d)
+(
+  cd "$qs_nr" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
+  mkdir -p .github/workflows scripts/ci scripts/jobs && cp "$qs"/scripts/ci/*.sh "$qs"/scripts/ci/*.txt scripts/ci/
+  printf 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.QS_COUNT + "/words", "x\\n");\n' > scripts/jobs/generate.mjs
+  {
+    printf 'name: CI\non: pull_request\njobs:\n  checks:\n    runs-on: RUNS_ON\n    steps:\n      - uses: actions/checkout@v4\n'
+    printf '      - name: Fail when the beds are not watered\n        run: sh scripts/ci/check-log.sh sh scripts/ci/water-check.sh\n'
+    printf '      - name: Fail when the plant words are out of date\n        run: node scripts/jobs/generate.mjs --check\n'
+    printf '      - name: Fail when the planter does not type-check\n        run: npx tsc --noEmit -p packages/planter\n'
+    printf '      - name: Fail when the seed trays are mislabelled\n        run: |\n          cd trays\n          ls\n'
+    printf '      - name: Fail when the compost is not turned\n        run: |\n          cd compost\n          sh scripts/ci/water-check.sh\n'
+    printf '      - name: Say what failed\n        if: failure()\n        run: npx garden-report\n'
+  } > .github/workflows/ci.yml
+  printf 'tomatoes wet\n' > beds.txt && git add -A && git commit -q -m base && printf 'basil wet\n' >> beds.txt && git commit -qam wet
+) >/dev/null 2>&1
+eq "the list names every step that would run: run here, in its own step, or not run here" "not-run Fail when the compost is not turned (its run block has commands only its own step runs);not-run Fail when the planter does not type-check (it runs something other than a project script that is here);not-run Fail when the seed trays are mislabelled (its run block has commands only its own step runs);own-step Fail when the plant words are out of date;side-by-side Fail when the beds are not watered;" "$(cd "$qs_nr" && sh scripts/ci/checks-local.sh --list 'HEAD^1' HEAD 2>&1 | sort | tr '\n' ';')"
+qs_nc=$(mktemp -d)
+qs_nrun=$(cd "$qs_nr" && QS_COUNT="$qs_nc" CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 'HEAD^1' HEAD 2>&1)
+eq "before a push and in a dispatched run, a project's node script runs and the steps that cannot are named" "words=1 3|Quick checks passed: 2 steps" "words=$(grep -c x "$qs_nc/words" 2>/dev/null) $(printf '%s\n' "$qs_nrun" | sed -n '/^Not run here:/,/^[^ ]/p' | grep -c '^  - Fail when the \(planter\|seed trays\|compost\)')|$(printf '%s\n' "$qs_nrun" | tail -n 1 | sed 's/ in [0-9]*s\.$//')"
+if [ -f "$root/../.github/workflows/ci.yml" ] && [ -f "$root/../scripts/ci/checks-local.sh" ]; then
+  # This repository's own checks job: a step missing from the list runs only after a failure. Listed against an empty base, so every class of change holds, whatever this change touched.
+  qs_named=$(awk '/^  checks:/ { j = 1; next } j && /^  [A-Za-z_-]+:/ { j = 0 } !j { next }
+    function f() { if (n != "" && !u && id != "quick" && id != "classes" && c !~ /failure\(\)/) print n; n = ""; u = 0; id = ""; c = "" }
+    /^      - / { f() } /^        name: |^      - name: / { n = $0; sub(/^ *-? *name: /, "", n) } /^        uses: |^      - uses: / { u = 1 }
+    /^        id: |^      - id: / { id = $0; sub(/^ *-? *id: /, "", id) } /^        if: / { c = $0 } END { f() }' "$root/../.github/workflows/ci.yml" | sort)
+  qs_listed=$(cd "$root/.." && sh scripts/ci/checks-local.sh --list "$(git hash-object -t tree /dev/null)" HEAD 2>/dev/null | sed 's/^[a-z-]* //; s/ ([^()]*)$//' | sort)
+  eq "every step of this repository's checks job is on the quick-check list, or runs only after a failure" "" "$(printf '%s\n' "$qs_named" | grep . | while IFS= read -r s; do printf '%s\n' "$qs_listed" | grep -qxF "$s" || printf '%s;' "$s"; done)"
+fi
 # One rule for whether a run holds its test parts: the classify job decides the matrix by it, and a check
 # that leaves its work to a test part asks the same function.
 (. "$root/templates/scripts/ci/lib.sh"; . "$root/templates/scripts/ci/gate-lib.sh"; . "$root/templates/scripts/ci/required-parts-lib.sh"

@@ -1,0 +1,148 @@
+#!/bin/sh
+# The runner line's lease, checked by the queue's own scheduled run (spec 009,
+# "The line for runners"). Run by queue-drain.yml after the checkout, only
+# while CI_LINE is "on" or CI_LINE_UNTIL holds a time; with both unset the
+# step is skipped and nothing here runs.
+#
+# The values the run started with only decide whether to look: the switch
+# and the lease are read live first, so a renewal made after the run was
+# queued is never undone. Then:
+#   - the switch on and the lease run out (scripts/ci/queue/rules-line.sh):
+#     the switch goes off, so every push starts its own checks again;
+#   - the switch off while the lease is still a time: SipNShip is turning it
+#     off or on this minute, so nothing is done until the lease runs out;
+#   - the switch off and the lease run out: straight to the next step;
+#   - each open change from this repository whose own run the switch left
+#     without its checks gets that run once more (its first attempt only);
+#     one not ended yet keeps the lease, so a later run starts it once it has;
+#   - then, only when the switch is still off and the lease is still what
+#     was first read (SipNShip did not renew it meanwhile), the lease is
+#     cleared to "none", never to an empty value.
+# A switch turned on by hand, with no lease, is left alone.
+#
+# Usage: sh scripts/ci/queue/line-lease.sh
+#   GH_REPO, GH_TOKEN (reads and re-runs; the workflow's own token). The
+#   variables are read and written with the first sign-in GitHub takes:
+#   QUEUE_MERGE_TOKEN (the secret QUEUE_TOKEN), QUEUE_SIGNIN_TOKEN (the one
+#   the drain signed in with), then the queue's own App (QUEUE_APP_ID and
+#   QUEUE_APP_KEY, its token minted here); reads try GH_TOKEN last.
+#   CI_LINE_SNAPSHOT and CI_LINE_UNTIL_SNAPSHOT: the values the run started
+#   with, used only when the live read fails. Never fatal; exits 0.
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/rules-line.sh"
+repo=${GH_REPO:-}
+[ -n "$repo" ] || { echo "line-lease: GH_REPO is not set; nothing done."; exit 0; }
+
+# The queue's own App, minted once when it is set up; masked in the log.
+app_token=""
+if [ -n "${QUEUE_APP_ID:-}" ] && [ -f "$here/../queue-app-token.sh" ]; then
+  app_token=$(sh "$here/../queue-app-token.sh" 2>/dev/null) || app_token=""
+  [ -z "$app_token" ] || echo "::add-mask::$app_token"
+fi
+# var_gh reads|writes ARGS...: gh with each sign-in in turn until GitHub takes
+# one; its output, or the last refusal and a failure. A 404 ends the turn.
+var_gh() {
+  vg_kind=$1; shift
+  vg_err="the queue has no sign-in here that may change the repository's variables"
+  vg_last=""; [ "$vg_kind" != reads ] || vg_last=${GH_TOKEN:-}
+  for vg_t in "${QUEUE_MERGE_TOKEN:-}" "${QUEUE_SIGNIN_TOKEN:-}" "$app_token" "$vg_last"; do
+    [ -n "$vg_t" ] || continue
+    vg_out=$(GH_TOKEN="$vg_t" gh "$@" 2>&1) && { printf '%s' "$vg_out"; return 0; }
+    vg_err=${vg_out:-GitHub refused it}
+    case "$vg_err" in *"HTTP 404"*|*"Not Found"*) break ;; esac
+  done
+  printf '%s' "$vg_err"; return 1
+}
+# var_read NAME: its value, or nothing when it is not set; fails when it could not be read.
+var_read() {
+  vr_out=$(var_gh reads api "repos/$repo/actions/variables/$1" --jq '.value // ""') && {
+    printf '%s' "$vr_out" | tr -d '\r'; return 0; }
+  case "$vr_out" in *"HTTP 404"*|*"Not Found"*) return 0 ;; esac
+  return 1
+}
+# var_write NAME VALUE: sets it, or prints why not and fails. Never an empty value.
+var_write() {
+  [ -n "${2:-}" ] || { echo "an empty value is never written"; return 1; }
+  vw_err=$(var_gh writes api -X PATCH "repos/$repo/actions/variables/$1" -f name="$1" -f value="$2") && return 0
+  case "$vw_err" in *"HTTP 404"*|*"Not Found"*)
+    vw_err=$(var_gh writes api -X POST "repos/$repo/actions/variables" -f name="$1" -f value="$2") && return 0 ;;
+  esac
+  printf '%s' "$vw_err" | tr -d '\r' | head -n 1
+  return 1
+}
+# warn_stuck WHY: plain words where a person sees them; GitHub's own answer in the log only.
+warn_stuck() {
+  echo "::warning title=Your checks still wait for SipNShip's order::SipNShip could not hand the order of your checks back to GitHub, so new pushes wait for their checks. The next run of the queue tries again."
+  echo "Why the switch could not be turned off: $1"
+}
+# lower VALUE: GitHub's own expressions compare without regard to case, and so does this.
+lower() { printf '%s' "${1:-}" | tr -d '\r' | tr '[:upper:]' '[:lower:]'; }
+at_words() { date -d "@$1" '+%H:%M %Z' 2>/dev/null || date -r "$1" '+%H:%M %Z' 2>/dev/null || echo "$1"; }
+
+now=$(date -u +%s)
+sw=$(var_read CI_LINE) || { sw=${CI_LINE_SNAPSHOT:-}; echo "The switch could not be read live; using the value this run started with."; }
+until=$(var_read CI_LINE_UNTIL) || { until=${CI_LINE_UNTIL_SNAPSHOT:-}; echo "SipNShip's hold could not be read live; using the value this run started with."; }
+lapsed=$(line_lease_lapsed "$until" "$now")
+sw=$(lower "$sw")
+
+if [ "$sw" = on ]; then
+  case "$lapsed" in
+    leave) echo "The switch is on with no hold of SipNShip's on it, so it was set by hand; left as it is."; exit 0 ;;
+    no) echo "SipNShip keeps the order of your checks until $(at_words "$(date -u -d "$until" +%s)"); nothing to do."; exit 0 ;;
+  esac
+  if ! why=$(var_write CI_LINE off); then warn_stuck "$why"; exit 0; fi
+  if at=$(date -u -d "$until" +%s 2>/dev/null); then
+    echo "SipNShip's hold on the order of your checks ran out at $(at_words "$at"); every push starts its own checks again."
+  else
+    echo "SipNShip's hold on the order of your checks could not be read, so it counts as run out; every push starts its own checks again."
+  fi
+elif [ "$lapsed" = leave ]; then
+  echo "The switch is off and SipNShip holds nothing; nothing to give back."
+  exit 0
+elif [ "$lapsed" = no ]; then
+  # SipNShip is turning the switch off or on this minute: whatever it leaves
+  # undone, a run after its hold runs out finishes.
+  echo "The switch is off and SipNShip holds the order until $(at_words "$(date -u -d "$until" +%s)"); left to it until then."
+  exit 0
+fi
+
+# Each open change from this repository whose own run the switch left without its checks gets it once more.
+pulls=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | [.number, .head.sha] | @tsv' 2>/dev/null) || {
+  echo "The open changes could not be read; the next run of the queue gives them their checks back."; exit 0; }
+given=0; missed=0; waiting=0
+while IFS="$(printf '\t')" read -r n sha; do
+  sha=$(printf '%s' "$sha" | tr -d '\r')
+  [ -n "$sha" ] || continue
+  # A read that fails is missed, never taken as "no run": the lease stays, and a later run tries it again.
+  run=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&event=pull_request&per_page=1" --jq '.workflow_runs[0] // empty | [.id, .status, .run_attempt] | @tsv' 2>/dev/null) || { missed=$((missed + 1)); continue; }
+  run=$(printf '%s' "$run" | tr -d '\r')
+  [ -n "$run" ] || continue
+  id=$(printf '%s' "$run" | cut -f1); status=$(printf '%s' "$run" | cut -f2); attempt=$(printf '%s' "$run" | cut -f3)
+  [ "$attempt" = 1 ] || continue
+  jobs=$(gh api "repos/$repo/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, (.conclusion // "")] | @tsv' 2>/dev/null) || { missed=$((missed + 1)); continue; }
+  # Not ended yet, its checks skipped: it is started once it has, by a later run.
+  [ "$(line_run_unended "$status" "$attempt" "$jobs")" = no ] || { waiting=$((waiting + 1)); continue; }
+  [ "$(line_run_stranded "$status" "$attempt" "$jobs")" = yes ] || continue
+  if gh api -X POST "repos/$repo/actions/runs/$id/rerun" >/dev/null 2>&1; then given=$((given + 1)); else missed=$((missed + 1)); fi
+done <<EOF
+$pulls
+EOF
+case "$given" in
+  0) echo "No change was waiting for its checks." ;;
+  1) echo "1 change had its own checks started again." ;;
+  *) echo "$given changes had their own checks started again." ;;
+esac
+if [ "$missed" -gt 0 ] || [ "$waiting" -gt 0 ]; then
+  [ "$missed" -eq 0 ] || echo "$missed change(s) could not be read or started, so SipNShip's hold stays; the next run of the queue tries again."
+  [ "$waiting" -eq 0 ] || echo "$waiting change(s) are still running without their checks; the next run of the queue starts them once they end."
+  exit 0
+fi
+# Cleared only when nothing moved meanwhile: a SipNShip that renewed its hold keeps it.
+sw_now=$(var_read CI_LINE) && until_now=$(var_read CI_LINE_UNTIL) || {
+  echo "The switch could not be read again; the next run of the queue clears SipNShip's hold."; exit 0; }
+if [ "$(lower "$sw_now")" = on ] || [ "$until_now" != "$until" ]; then
+  echo "SipNShip took the order back while this ran; its hold is left as it is."
+  exit 0
+fi
+why=$(var_write CI_LINE_UNTIL none) || echo "SipNShip's hold could not be cleared ($why); the next run of the queue tries again, and starts nothing twice."
+exit 0

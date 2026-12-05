@@ -139,8 +139,9 @@ jobs:
           fi
       # Main as it is when the run starts, never the commit it was asked for at: a run that waited in line for a machine
       # once used the queue's rules from before a landing that changed them, and built over a batch already open.
+      # The runner line's switch (CI_LINE) needs the checkout too, whatever the skip above says.
       - uses: actions/checkout@v4
-        if: steps.recent.outputs.skip != 'yes'
+        if: steps.recent.outputs.skip != 'yes' || vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
         with:
           ref: ${{ github.event.repository.default_branch || github.ref_name }}
           fetch-depth: 0
@@ -179,7 +180,7 @@ jobs:
       # token.
       - name: Sign in as the queue
         id: app
-        if: steps.recent.outputs.skip != 'yes'
+        if: steps.recent.outputs.skip != 'yes' || vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
@@ -197,6 +198,24 @@ jobs:
           else
             echo "No queue App and no QUEUE_TOKEN: the drain lands with the workflow's own token and starts CI itself."
           fi
+      # The runner line (spec 009, "The line for runners"): when SipNShip has not renewed its hold on the order of the
+      # checks in time, the switch goes off and every change the switch left without its checks gets its own run once
+      # more, so a SipNShip that is down never leaves pushes unchecked. Apart from the drain's skips, and after a step
+      # before it failed; it writes the two variables with the first sign-in GitHub takes (QUEUE_TOKEN, the drain's own,
+      # then the queue's App). With neither variable set (the line never turned on) it is skipped and makes no call.
+      - name: Give the order of the checks back to GitHub when SipNShip's hold on it ran out
+        if: ${{ !cancelled() && (vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')) }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUEUE_MERGE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          QUEUE_SIGNIN_TOKEN: ${{ steps.app.outputs.token }}
+          QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
+          QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
+          CI_LINE_SNAPSHOT: ${{ vars.CI_LINE }}
+          CI_LINE_UNTIL_SNAPSHOT: ${{ vars.CI_LINE_UNTIL }}
+        run: sh scripts/ci/queue/line-lease.sh
       # The fallback for the rules-sync workflow: when the variable RULES_OFF
       # and the switches file differ, one pull request lands them (it asks the
       # queue to land it first). It leaves the checkout as it found it.

@@ -53,7 +53,11 @@ on:
         required: false
         default: ''
       parts:
-        description: 'The parts to run for that pull request, separated by spaces: "checks" and test part names.'
+        description: 'The parts to run for that pull request, separated by spaces: "checks" and test part names, or "needed" for every part the change needs.'
+        required: false
+        default: ''
+      head:
+        description: 'The commit the run is for. When the pull request has moved on, the run ends without a word; its newer commit is checked on its own.'
         required: false
         default: ''
 
@@ -78,10 +82,13 @@ permissions:
 # landing never waits behind, or is cancelled by, an earlier gate that is
 # still running or has hung (#3092): before this, every dispatched run
 # shared the schedule's own group, so a hung hourly gate held every later
-# landing's own proof run cancelled unrun for as long as it ran.
+# landing's own proof run cancelled unrun for as long as it ran. One
+# change's dispatched checks (inputs.pr) are replaced by a newer dispatch for
+# the same change, as a push replaces its older run, so a new head never
+# waits behind a run on a commit nobody will merge.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}', inputs.pr) || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr != '') }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
 # "bash". On a Windows self-hosted runner it must be Git's bash by its
@@ -603,6 +610,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
           PARTS: ${{ inputs.parts }}
+          HEAD: ${{ inputs.head }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           cp -R scripts/ci "$RUNNER_TEMP/line-ci"
