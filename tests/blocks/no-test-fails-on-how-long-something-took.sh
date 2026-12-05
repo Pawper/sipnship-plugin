@@ -34,6 +34,22 @@ nt_find() {
 # No test of this shape is known; nothing may join them.
 eq "no test compares a number taken from the clock with a number of seconds" "" "$(suite_text "$root/tests/run.sh" | nt_find)"
 eq "the old forms of the capped-call and publish tests are found, a start set in the past is not" "3 4" "$(nt_find < "$fx/time-gated/old-forms.txt" | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//')"
+# #3951: a stand-in that sleeps a few fixed seconds, set against an allowance or limit in seconds in the same block, is a
+# race against the clock: on a busy machine the sleep ends before the allowance is looked at again, the step finishes, and
+# a check that expects "ran out of time" fails (it did, on the build machines). A stand-in for a step that is too slow waits
+# for something the test controls (a file it makes) instead. Found: a line that writes a script holding a whole-line
+# `sleep 1` to `sleep 9`, in a block that also sets a number of seconds as an allowance, limit, timeout or budget. A
+# longer sleep is a step that never finishes, and a line marked `# waits-on-clock-ok: reason` is a wait that races nothing.
+st_find() {
+  awk '
+    /^section / { sec++ }
+    /^[ \t]*#/ { next }
+    /(printf|echo) .*sleep [1-9]([^0-9;]|$)/ && !/waits-on-clock-ok/ { hit[NR] = sec; text[NR] = $0 }
+    /(SECONDS|LIMIT|TIMEOUT|ALLOWANCE|BUDGET)=[0-9]/ { allow[sec] = 1 }
+    END { for (i = 1; i <= NR; i++) if ((i in hit) && allow[hit[i]]) print i ": " text[i] }'
+}
+eq "no test sets a stand-in that sleeps a few seconds against an allowance in seconds" "" "$(suite_text "$root/tests/run.sh" | st_find)"
+eq "the old form of the slow step is found, and a plain sleep, a long one, a marked one and the new form are not" "4" "$(st_find < "$fx/time-gated/slow-stand-ins.txt" | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//')"
 # #4072: the same race without a clock reading: a fixed number of seconds given to something to get ready (a bound of a few
 # seconds on a chain of processes), and the test then fails if what it started had not got far enough. A busy machine has not.
 # The bound has to be fired by the test once what it started says it is ready, so a literal bound under a minute whose next

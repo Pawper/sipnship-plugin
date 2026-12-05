@@ -174,6 +174,12 @@ requests_tick_body() {
   rt_lines=$(requests_open)
   # Unread is not "nothing asked": every rush, pause and restart stays as it was until a read succeeds.
   [ ! -f "$flaky_dir/requests.unread" ] || return 0
+  # A land request on a held or paused change is answered and dropped before anything is stopped for a rush (#3897).
+  if [ -n "$rt_lines" ] && command -v requests_drop_held >/dev/null 2>&1; then
+    rt_at "setting aside land requests on held or paused changes (requests_drop_held)"
+    requests_drop_held "$rt_lines"
+    rt_lines=$(cat "$flaky_dir/requests.kept" 2>/dev/null || true)
+  fi
   # A rush reserves the machines first, at the very tick it is read.
   rt_at "reading the rush order (rush_order)"
   rt_rush=$(rush_order "$rt_lines" "$(cat "$flaky_dir/requests.done" 2>/dev/null)")
@@ -227,7 +233,7 @@ requests_tick_body() {
         # (the hold goes), never by a land request, whoever asked. A second guard beside the service's own refusal.
         rq_hold=$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq '([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null || true)
         if rq_held=$(held_reason "${rq_hold%%$(printf '\001')*}" "${rq_hold#*$(printf '\001')}") && [ -n "$rq_held" ]; then
-          say "request: not landing #$rq_pr, it is $rq_held; $rq_by's ${rq_kind#land-} request is answered $(held_answer "$rq_held")"
+          say "request: not landing #$rq_pr, it is $(held_phrase "$rq_held"); $rq_by's ${rq_kind#land-} request is answered $(held_answer "$rq_held")"
           requests_answer "$rq_id" "$rq_kind" "$rq_pr" "$(held_answer "$rq_held")"
           continue
         fi

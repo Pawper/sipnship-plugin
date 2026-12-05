@@ -80,16 +80,139 @@ eq "it says it checked both before anything is pushed" "yes" "$(printf '%s\n' "$
   git -C "$rs_dir/elsewhere" -c user.name=Maya -c user.email=maya@example.com commit -q -m "A head no release made"
 ) >/dev/null 2>&1
 rs_out=$(rs_split "$rs_dir/elsewhere"); rs_rc=$?
-eq "a published head no release left falls back to the full split, saying why" "yes" "$(printf '%s\n' "$rs_out" | grep -q "Falling back to the full split.*not where a release left off" && echo yes)"
-eq "and the fast-forward check stops it before any push" "1 yes" "$rs_rc $(printf '%s\n' "$rs_out" | grep -q '^Not published: the new head does not continue the published history' && echo yes)"
+eq "a published head no release left is not matched, and the release says so without the slow split" "yes yes" "$(printf '%s\n' "$rs_out" | grep -q "Could not find where the last release left off.*not where a release left off" && echo yes) $(printf '%s\n' "$rs_out" | grep -q 'one commit on top of the published head' && echo yes)"
+eq "it still publishes: one commit on that head whose files are the plugin's" "0 $(git -C "$rs_src" rev-parse HEAD:plugin) $(git -C "$rs_dir/elsewhere" rev-parse HEAD)" "$rs_rc $(git -C "$rs_src" rev-parse publish^{tree}) $(git -C "$rs_src" rev-parse publish~1)"
 rs_out=$(rs_split "$rs_dir/no-such-repository"); rs_rc=$?
 eq "a published repository that cannot be read falls back too, and leaves the fast-forward to the push" "0 yes yes" "$rs_rc $(printf '%s\n' "$rs_out" | grep -q 'could not be fetched' && echo yes) $(printf '%s\n' "$rs_out" | grep -q 'the push itself checks the fast-forward' && echo yes)"
 eq "the full split's head is plugin/ at the release" "$(git -C "$rs_src" rev-parse HEAD:plugin)" "$(git -C "$rs_src" rev-parse publish^{tree})"
 eq "and the same tree the new way gave" "$rs_fast_tree" "$(git -C "$rs_src" rev-parse publish^{tree})"
 rs_out=$(rs_split "$rs_pub" "--search 1"); rs_rc=$?
-eq "a last release further back than it looks falls back, and a published head the full split made passes both checks" "0 yes yes" "$rs_rc $(printf '%s\n' "$rs_out" | grep -q 'Falling back' && echo yes) $(printf '%s\n' "$rs_out" | grep -q 'fast-forward of the published head' && echo yes)"
+eq "a last release further back than an explicit limit gives one commit on the published head, and passes both checks" "0 yes yes" "$rs_rc $(printf '%s\n' "$rs_out" | grep -q 'one commit on top' && echo yes) $(printf '%s\n' "$rs_out" | grep -q 'fast-forward of the published head' && echo yes)"
 # Run again once that release is published: nothing new, the same head.
 git -C "$rs_src" push -q "$rs_pub" publish:refs/heads/main >/dev/null 2>&1
 rs_out=$(rs_split "$rs_pub"); rs_rc=$?
 eq "a release with nothing new since the published head writes no commit and keeps that head" "0 yes $(git -C "$rs_pub" rev-parse main)" "$rs_rc $(printf '%s\n' "$rs_out" | grep -q 'Wrote 0 new commit' && echo yes) $(git -C "$rs_src" rev-parse publish)"
+
+# A last release 400 changes back is found: there is no two-week limit.
+( set -e
+  rs_src=$rs_dir/long; rs_pub=$rs_dir/long.git
+  git init -q -b main "$rs_src"
+  rs_change plugin/beds.txt "tomatoes" "Plant the first beds"
+  git init -q --bare -b main "$rs_pub"
+  rs_git push -q "$rs_pub" "$(rs_git subtree split -q --prefix=plugin HEAD):refs/heads/main"
+  # 400 more changes to the plugin, written in one stream so the test stays quick.
+  i=1
+  {
+    while [ $i -le 400 ]; do
+      printf 'commit refs/heads/main\ncommitter Maya <maya@example.com> %d +0000\ndata 4\nBed\n' $((1700000000 + i))
+      [ $i -eq 1 ] && printf 'from refs/heads/main^0\n'
+      printf 'M 100644 inline plugin/beds.txt\ndata %d\n%s\n' $((${#i} + 1)) "$i"
+      i=$((i + 1))
+    done
+  } | git -C "$rs_src" fast-import --quiet
+  rs_git reset -q --hard main
+) >/dev/null 2>&1
+rs_out=$( ( cd "$rs_dir/long" && sh "$rs_script" --remote "$rs_dir/long.git" --release HEAD --branch publish 2>&1 ) )
+eq "a last release 400 changes back is still found, and 400 commits are written on it" "yes yes" "$(printf '%s\n' "$rs_out" | grep -q 'continuing from there' && echo yes) $(printf '%s\n' "$rs_out" | grep -q 'Wrote 400 new commit' && echo yes)"
+
+# Two releases that started together, and an older one that must never go over a newer one (#3951). Each release
+# carries its version in plugin/.claude-plugin/plugin.json, as the real ones do.
+rs_push="$root/../scripts/release-push.sh"
+if [ -f "$rs_push" ]; then
+rs_ver() { printf '{\n  "version": "%s"\n}\n' "$1"; }
+# rs_pushit REPO RELEASE BRANCH: the real push script, as the workflow runs it; its words, then rc=N.
+rs_pushit() { ( cd "$rs_dir/$1" && sh "$rs_push" --push-url "$rs_dir/$1.git" --fetch-url "$rs_dir/$1.git" --release "$2" --branch "$3" 2>&1 ); echo "rc=$?"; }
+rs_build() { ( cd "$rs_dir/$1" && sh "$rs_script" --remote "$rs_dir/$1.git" --release "$2" --branch "$3" 2>&1 ); }
+# First: two releases started together. Release A (0.2.0) and release B (0.3.0, which carries A's files by a merge)
+# both fetched the same published head, so the one to push second is refused because the head moved.
+( set -e
+  rs_src=$rs_dir/pair; rs_pub=$rs_dir/pair.git
+  git init -q -b main "$rs_src"
+  rs_change plugin/beds.txt "tomatoes" "Plant the first beds"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.1.0)" "Release 0.1.0"
+  git init -q --bare -b main "$rs_pub"
+  rs_git push -q "$rs_pub" "$(rs_git subtree split -q --prefix=plugin HEAD):refs/heads/main"
+  rs_git checkout -q -b side-a
+  rs_change plugin/water.txt "every morning" "Water every morning"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.2.0)" "Release 0.2.0"
+  rs_git tag release-a
+  rs_git checkout -q -b side-b main
+  rs_change plugin/shade.txt "cloth" "Shade cloth"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.3.0)" "Release 0.3.0"
+  rs_git merge -q --no-ff -X ours -m "Bring the watering into the release" side-a
+  rs_git tag release-b
+  rs_build pair release-a publish-a
+  rs_build pair release-b publish-b
+) >/dev/null 2>&1
+rs_a=$(rs_pushit pair release-a publish-a)
+rs_b=$(rs_pushit pair release-b publish-b)
+eq "the first of two releases started together publishes" "yes" "$(printf '%s\n' "$rs_a" | grep -q '^rc=0' && echo yes)"
+eq "the second is refused because the head moved, builds on the new head once and publishes" "yes yes" "$(printf '%s\n' "$rs_b" | grep -q 'published head moved while this release was built; building again' && echo yes) $(printf '%s\n' "$rs_b" | grep -q '^rc=0' && echo yes)"
+eq "the published repository ends with the second release's files" "$(git -C "$rs_dir/pair" rev-parse release-b:plugin)" "$(git -C "$rs_dir/pair.git" rev-parse main^{tree})"
+eq "and its history keeps the first release under it" "yes" "$(git -C "$rs_dir/pair.git" log --format=%s main | grep -q 'Water every morning' && echo yes)"
+rs_head=$(git -C "$rs_dir/pair.git" rev-parse main)
+# The older release, now: the published plugin is at 0.3.0, so it publishes nothing, however it is asked.
+rs_old=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-a --branch publish-a2 2>&1 ); echo "rc=$?" )
+eq "an older release over a newer one is refused, and the published head does not move" "rc=1 $rs_head" "$(printf '%s\n' "$rs_old" | grep '^rc=') $(git -C "$rs_dir/pair.git" rev-parse main)"
+eq "and it says in one plain line that the published plugin is already newer" "yes" "$(printf '%s\n' "$rs_old" | grep -q '^Not published: the published plugin is already at version 0.3.0, which is the same as or newer than this release (0.2.0), so nothing was published\.$' && echo yes)"
+eq "and leaves no branch to push" "no" "$(git -C "$rs_dir/pair" rev-parse -q --verify publish-a2 >/dev/null && echo yes || echo no)"
+# The same version is refused too: a re-run of a release that already published adds nothing and tags nothing.
+rs_same=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-b --branch publish-b2 2>&1 ); echo "rc=$?" )
+eq "the same version is refused as well" "yes rc=1" "$(printf '%s\n' "$rs_same" | grep -q 'already at version 0.3.0, which is the same as or newer than this release (0.3.0)' && echo yes) $(printf '%s\n' "$rs_same" | grep '^rc=')"
+# An older release already built, pushed after the newer one published: the push is refused, the second look
+# finds the newer one, and nothing is published or tagged.
+( set -e
+  rs_src=$rs_dir/late; rs_pub=$rs_dir/late.git
+  git init -q -b main "$rs_src"
+  rs_change plugin/beds.txt "tomatoes" "Plant the first beds"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.1.0)" "Release 0.1.0"
+  git init -q --bare -b main "$rs_pub"
+  rs_git push -q "$rs_pub" "$(rs_git subtree split -q --prefix=plugin HEAD):refs/heads/main"
+  rs_change plugin/water.txt "every morning" "Water every morning"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.2.0)" "Release 0.2.0"
+  rs_git tag release-a
+  rs_change plugin/shade.txt "cloth" "Shade cloth"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.3.0)" "Release 0.3.0"
+  rs_git tag release-b
+  rs_build late release-a publish-a
+  rs_build late release-b publish-b
+) >/dev/null 2>&1
+rs_b=$(rs_pushit late release-b publish-b)
+rs_head=$(git -C "$rs_dir/late.git" rev-parse main)
+rs_a=$( cd "$rs_dir/late" && sh "$rs_push" --push-url "$rs_dir/late.git" --fetch-url "$rs_dir/late.git" --release release-a --branch publish-a --tag v0.2.0 2>&1; echo "rc=$?" )
+eq "the newer release published first" "yes" "$(printf '%s\n' "$rs_b" | grep -q '^rc=0' && echo yes)"
+eq "the older one, pushed after it, is refused and publishes nothing" "yes yes $rs_head" "$(printf '%s\n' "$rs_a" | grep -q '^rc=1' && echo yes) $(printf '%s\n' "$rs_a" | grep -q 'Not published: the published plugin is already at version 0.3.0' && echo yes) $(git -C "$rs_dir/late.git" rev-parse main)"
+eq "and no tag is made for it" "" "$(git -C "$rs_dir/late.git" tag --list 'v0.2.0')"
+# A push refused for another reason stops at once, in words that name the true cause, without building again.
+rs_c=$( ( cd "$rs_dir/late" && sh "$rs_push" --push-url "$rs_dir/no-such.git" --release release-b --branch publish-b 2>&1 ); echo "rc=$?" )
+eq "a push refused for another reason stops, in plain words, without building again" "yes no" "$(printf '%s\n' "$rs_c" | grep -q '^rc=1' && echo yes) $(printf '%s\n' "$rs_c" | grep -q 'building again' && echo yes || echo no)"
+mkdir -p "$rs_dir/guarded.git"
+( set -e
+  git init -q --bare -b main "$rs_dir/guarded.git"
+  printf '#!/bin/sh\necho "this branch is protected" >&2\nexit 1\n' > "$rs_dir/guarded.git/hooks/pre-receive"
+  chmod +x "$rs_dir/guarded.git/hooks/pre-receive"
+) >/dev/null 2>&1
+rs_g=$( ( cd "$rs_dir/late" && sh "$rs_push" --push-url "$rs_dir/guarded.git" --fetch-url "$rs_dir/late.git" --release release-b --branch publish-b 2>&1 ); echo "rc=$?" )
+eq "a refusal by the repository's own rules is not taken for a moved head: it does not build again and says so" "yes no yes" "$(printf '%s\n' "$rs_g" | grep -q '^rc=1' && echo yes) $(printf '%s\n' "$rs_g" | grep -q 'building again' && echo yes || echo no) $(printf '%s\n' "$rs_g" | grep -q 'not because the published head moved' && echo yes)"
+# The retry happens once, and no key is ever printed: a git that always says the head moved, with a key in its words.
+( set -e
+  rs_src=$rs_dir/moving; rs_pub=$rs_dir/moving.git
+  git init -q -b main "$rs_src"
+  rs_change plugin/beds.txt "tomatoes" "Plant the first beds"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.1.0)" "Release 0.1.0"
+  git init -q --bare -b main "$rs_pub"
+  rs_git push -q "$rs_pub" "$(rs_git subtree split -q --prefix=plugin HEAD):refs/heads/main"
+  rs_change plugin/water.txt "every morning" "Water every morning"
+  rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.2.0)" "Release 0.2.0"
+  rs_git tag release-a
+  rs_build moving release-a publish-a
+) >/dev/null 2>&1
+rs_shim=$rs_dir/shim; mkdir -p "$rs_shim"
+rs_realgit=$(command -v git)
+printf '#!/bin/sh\nif [ "$1" = push ]; then\n  echo "To https://x-access-token:SECRETKEY123@github.com/maya/roof.git" >&2\n  echo " ! [rejected]        publish -> main (fetch first)" >&2\n  exit 1\nfi\nexec "%s" "$@"\n' "$rs_realgit" > "$rs_shim/git"
+chmod +x "$rs_shim/git"
+rs_t=$( ( cd "$rs_dir/moving" && PATH="$rs_shim:$PATH" sh "$rs_push" --push-url "https://x-access-token:SECRETKEY123@github.com/maya/roof.git" --fetch-url "$rs_dir/moving.git" --release release-a --branch publish-a 2>&1 ); echo "rc=$?" )
+eq "a head that keeps moving is tried again once, then it stops and says so" "yes 1 yes" "$(printf '%s\n' "$rs_t" | grep -q '^rc=1' && echo yes) $(printf '%s\n' "$rs_t" | grep -c 'building again') $(printf '%s\n' "$rs_t" | grep -q 'moved again' && echo yes)"
+eq "no key is ever printed" "0" "$(printf '%s\n' "$rs_t" | grep -c 'SECRETKEY123')"
+fi
 fi

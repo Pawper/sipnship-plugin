@@ -1,0 +1,17 @@
+section 'garden hose'
+# Old form (#3951): a stand-in that sleeps four seconds, against an allowance of two. On a busy machine the sleep ends
+# before the wait loop looks again, the step finishes, and the check that expects "ran out of time" fails.
+printf '#!/bin/sh\nsleep 4\necho watered >> "$(dirname "$0")/../../.scratch/slow-runs"\n' > "$qc/scripts/ci/slow.sh"
+qc_one=$(cd "$qc" && CHECKS_LOCAL_SECONDS=2 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
+section 'trellis'
+# A stand-in that sleeps, in a test with no allowance or limit in seconds, is not this shape.
+printf 'sleep 3\necho "The trellis stands."\n' >> scripts/ci/trellis-check.sh
+section 'sprinkler'
+# A sleep far longer than any limit (a step that never finishes), and one marked as knowing it waits on the clock.
+printf '#!/bin/sh\nsleep 600 &\nwait\n' > "$qc/scripts/ci/kids.sh"
+printf 'sleep 3\n' >> scripts/ci/trellis-check.sh # waits-on-clock-ok: the allowance is ignored here
+qc_end=$(CHECKS_LOCAL_SECONDS=2 sh scripts/ci/checks-local.sh 2>&1)
+section 'new form'
+# A stand-in that waits for a file the test makes: nothing to find.
+printf '#!/bin/sh\nwhile [ ! -f "$d/go" ] && [ "$i" -lt 600 ]; do sleep 1; i=$((i + 1)); done\n' > "$qc/scripts/ci/slow.sh"
+qc_one=$(cd "$qc" && CHECKS_LOCAL_SECONDS=2 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")

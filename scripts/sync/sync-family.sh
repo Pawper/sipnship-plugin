@@ -23,11 +23,13 @@
 #           shape changed between releases.
 #   design  the generator and the libraries it loads.
 #   status  the status page builder, its check and their shared library.
+#   quickchecks  the push guard's quick checks and the time handling it loads beside itself: one kept without the other dies before it decides.
 family_table() {
   cat <<'FT_EOF'
 queue	scripts/ci/merge-queue.sh scripts/ci/batch-lib.sh scripts/ci/queue/ scripts/ci/run-lib.sh scripts/ci/rules-lib.sh
 design	scripts/design/design-lib.sh scripts/design/generate.mjs scripts/design/copy-extract.mjs
 status	status/build.sh status/check.sh status/lib.sh
+quickchecks	scripts/ci/checks-local.sh scripts/ci/checks-local-lib.sh
 FT_EOF
 }
 

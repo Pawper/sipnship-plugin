@@ -21,10 +21,18 @@ pause_outcome() {
   return 0
 }
 
-# held_answer WHY: the answer a land request gets on a held change: "paused"
-# for a pause, "held" for every other hold.
+# held_answer WHY: the answer a land request gets on a held change: "land-paused"
+# (not landed, the change is paused on purpose) for a pause, "held" for every
+# other hold. A pause's own answer, "paused", says a pause was made: it is not
+# what a person who asked for a landing needs to read.
 held_answer() {
-  if [ "$1" = "${PAUSED_WHY:-}" ]; then echo paused; else echo held; fi
+  if [ "$1" = "${PAUSED_WHY:-}" ]; then echo land-paused; else echo held; fi
+}
+
+# held_phrase WHY: how a log line names what set a change aside: plain words for a
+# pause, the hold's own reason for every other hold.
+held_phrase() {
+  if [ "$1" = "${PAUSED_WHY:-}" ]; then echo "paused on purpose"; else printf '%s\n' "$1"; fi
 }
 
 # requests_pause ID KIND PR: honour a pause or a resume on an open change.
@@ -38,5 +46,61 @@ requests_pause() {
   rp_labels=$(gh api "repos/{owner}/{repo}/issues/$3/labels" --jq '[.[].name] | join(",")' 2>/dev/null) || return 0
   rp_out=$(pause_outcome "$2" "$(printf '%s' "$rp_labels" | tr -d '\r' | tr ',' '\n')")
   [ -z "$rp_out" ] || requests_answer "$1" "$2" "$3" "$rp_out"
+  # Its checks, stopped for a rush while it was paused (and not started again after the rush, rush_resume_one),
+  # start now that it is resumed.
+  if [ "$rp_out" = resumed ]; then pause_restart "$3" || true; fi
+  return 0
+}
+
+# pause_restart PR: a change just resumed whose newest run on its current head was cancelled (stopped for a rush while
+# it was paused) has that run's failed jobs started again, once; a run going, finished or none is left alone. Says
+# so in the log; never fatal, a read or write that fails is left for the drain's own re-run of a cancelled run.
+pause_restart() {
+  pr_info=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.state)\t\(.head.ref)\t\(.head.sha)"' 2>/dev/null | tr -d '\r') || return 0
+  [ "${pr_info%%	*}" = open ] || return 0
+  pr_rest=${pr_info#*	}; pr_ref=${pr_rest%%	*}; pr_sha=${pr_rest#*	}; pr_sha=${pr_sha%%	*}
+  pr_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$pr_ref&per_page=20" --jq '.workflow_runs[] | [.id, .head_sha, .status, (.conclusion // "")] | @tsv' 2>/dev/null | tr -d '\r') || return 0
+  pr_pick=$(printf '%s\n' "$pr_runs" | awk -F'\t' -v h="$pr_sha" '$2 == h { print $1 "\t" $3 "\t" $4; exit }')
+  [ "$(printf '%s' "$pr_pick" | cut -f2)" = completed ] && [ "$(printf '%s' "$pr_pick" | cut -f3)" = cancelled ] || return 0
+  # A rush has the machines alone: nothing starts now. The change is noted among the checks the rush stopped, so
+  # the rush's own restart (rush_resume_one) starts it, the way it starts every other, once the rush has landed.
+  pr_for=$(printf '%s\n' "${rt_rush:-}" | awk 'NF { print $1; exit }')
+  if [ -n "$pr_for" ]; then
+    printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$(printf '%s' "$pr_pick" | cut -f1)" "$(date +%s)" "$pr_sha" "$pr_for" >> "$flaky_dir/rush.paused" 2>/dev/null || true
+    say "resume: #$1 is resumed while #$pr_for has the machines, so its stopped checks start again when that has landed."
+    return 0
+  fi
+  if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$(printf '%s' "$pr_pick" | cut -f1)/rerun-failed-jobs" >/dev/null 2>&1; then
+    say "resume: #$1's checks, stopped while it was paused, are started again."
+  fi
+  return 0
+}
+
+# requests_drop_held LINES: before a rush is read, the Land now and Land next requests on a held or paused change
+# are answered ("held", or "land-paused" for a pause) and dropped from LINES, so such a request never reaches the rush and stops
+# nobody's checks (#3897). The requests that stay are written, one a line, to $flaky_dir/requests.kept; every other
+# kind, a request already answered and a change that cannot be read stay as they are. One read of the change for
+# each land request still open; a read that fails keeps the request, as "could not read" is never "held".
+requests_drop_held() {
+  rd_kept="$flaky_dir/requests.kept"; : > "$rd_kept" 2>/dev/null || true
+  printf '%s\n' "$1" | while IFS= read -r rd_line; do
+    [ -n "$rd_line" ] || continue
+    rd_id=$(printf '%s' "$rd_line" | cut -f1); rd_kind=$(printf '%s' "$rd_line" | cut -f2); rd_pr=$(printf '%s' "$rd_line" | cut -f3); rd_by=$(printf '%s' "$rd_line" | cut -f4)
+    case "$rd_kind" in
+      land-next|land-now)
+        if ! grep -qx "$rd_id" "$flaky_dir/requests.done" 2>/dev/null; then
+          rd_raw=$(gh api "repos/{owner}/{repo}/pulls/$rd_pr" --jq 'select(.state == "open") | ([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null | tr -d '\r') || rd_raw=""
+          if [ -n "$rd_raw" ]; then
+            rd_why=$(held_reason "${rd_raw%%$(printf '\001')*}" "${rd_raw#*$(printf '\001')}") || rd_why=""
+            if [ -n "$rd_why" ]; then
+              say "request: not landing #$rd_pr, it is $(held_phrase "$rd_why"); ${rd_by:-someone}'s ${rd_kind#land-} request is answered $(held_answer "$rd_why") and takes no machine from anyone."
+              requests_answer "$rd_id" "$rd_kind" "$rd_pr" "$(held_answer "$rd_why")"
+              continue
+            fi
+          fi
+        fi ;;
+    esac
+    printf '%s\n' "$rd_line" >> "$rd_kept"
+  done
   return 0
 }

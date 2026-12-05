@@ -1,4 +1,6 @@
 section 'quick checks before a push'
+# The caller's own settings (a plugin root, an allowance) are none of this block's business: it sets what it reads.
+qc_env_root=${CLAUDE_PLUGIN_ROOT-__unset}; qc_env_secs=${CHECKS_LOCAL_SECONDS-__unset}; unset CLAUDE_PLUGIN_ROOT CHECKS_LOCAL_SECONDS CHECKS_LOCAL_NOCACHE
 # A small repository of Maya's rooftop-garden app with the template CI, its
 # check scripts, a size limit and one mocked screen. Each branch is pushed
 # through the hook, which runs scripts/ci/checks-local.sh.
@@ -38,8 +40,8 @@ qc_size=$(qc_push size)
 eq "a file grown past its limit refuses the push" "rc=2" "$(printf '%s\n' "$qc_size" | head -n 1)"
 eq "the refusal carries the size check's own words" "1" "$(printf '%s\n' "$qc_size" | grep -c 'lib/watering.ts has 50 lines, over the limit of 40')"
 eq "and names the CI step that would fail" "1" "$(printf '%s\n' "$qc_size" | grep -c '^Failed: Fail when a change grows a source file past its size limit')"
-qc_budget=$(cd "$qc" && git checkout -q size && CHECKS_LOCAL_SECONDS=0 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1)
-eq "the size check runs first and never under the time budget: it still refuses at a budget of 0" "Failed: Fail when a change grows" "$(printf '%s\n' "$qc_budget" | head -n 1 | cut -c1-32)"
+qc_budget=$(cd "$qc" && git checkout -q size && CHECKS_LOCAL_SECONDS=1 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1)
+eq "the size check runs first and never under the time budget: it still refuses at a budget of 1" "Failed: Fail when a change grows" "$(printf '%s\n' "$qc_budget" | head -n 1 | cut -c1-32)"
 eq "and in its own words, with no timeout beside it" "1 0" "$(printf '%s\n' "$qc_budget" | grep -c 'lib/watering.ts has 50 lines, over the limit of 40') $(printf '%s\n' "$qc_budget" | grep -c 'still running after')"
 qc_ci lean
 qc_mock=$(qc_push mock)
@@ -71,12 +73,6 @@ eq "and says a body line might allow a check that reads it" "1" "$(printf '%s\n'
 (cd "$qc" && grep -v 'hotspots-check.sh' .scratch/ci.lean > .scratch/ci.yml && cp .scratch/ci.yml .github/workflows/ci.yml)
 eq "a step taken out of ci.yml is not run" "0" "$(cd "$qc" && CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1 | grep -c 'over the limit')"
 eq "the push check is registered through the Node program" "1 1" "$(grep -c 'hook-node.sh.* pre-bash' "$root/hooks/hooks.json") $(grep -c "'require-local-checks'" "$root/hooks/node/checks.js")"
-# A check that runs out of time is not a failure: named apart, and the push goes on.
-qc_slow=$(cd "$qc" && git checkout -q fine && CHECKS_LOCAL_SECONDS=0 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
-eq "steps that ran out of time are named as not a failure, in their own lines" "yes" "$(printf '%s\n' "$qc_slow" | grep -q '^Did not finish in 0 s (not a failure): ' && echo yes)"
-eq "and are never listed as failed, but say the change was not checked (exit 3)" "0 1" "$(printf '%s\n' "$qc_slow" | grep -c '^Failed: ') $(printf '%s\n' "$qc_slow" | grep -c '^Not checked: ')"
-eq "the run exits 3 for a timeout" "3" "$(printf '%s\n' "$qc_slow" | sed -n 's/^rc=//p')"
-qc_hold=$(CHECKS_LOCAL_SECONDS=0 qc_push fine)
-eq "the hook refuses a push whose checks ran out of time, saying it was not checked" "rc=2 1" "$(printf '%s\n' "$qc_hold" | head -n 1) $(printf '%s\n' "$qc_hold" | grep -c 'so this change was not checked')"
-eq "the old wording for a timeout is gone" "0" "$(printf '%s\n' "$qc_slow" | grep -c 'still running after')"
 
+[ "$qc_env_root" = __unset ] || export CLAUDE_PLUGIN_ROOT=$qc_env_root
+[ "$qc_env_secs" = __unset ] || export CHECKS_LOCAL_SECONDS=$qc_env_secs

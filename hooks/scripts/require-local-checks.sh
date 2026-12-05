@@ -59,7 +59,7 @@ rule_gate quick-checks
 # Exit 3: none failed, but the run ran out of time. A push is never let
 # through unchecked, so it is refused in words that say it was not checked.
 if [ "$rc" -eq 3 ]; then
-  printf '%s\n' "Blocked the push because its quick checks could not finish in time, so this change was not checked (nothing failed). Push again when the machine is quieter, or set CHECKS_LOCAL_SECONDS higher (sh scripts/ci/checks-local.sh runs them by hand):" >&2
+  printf '%s\n' "Blocked the push because its quick checks could not finish in time, so this change was not checked (nothing failed). Push again: the steps that passed are kept, so only the unfinished ones run. The lines below say how long a push can be given here:" >&2
   printf '%s\n' "$out" >&2
   exit 2
 fi

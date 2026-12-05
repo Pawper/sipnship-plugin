@@ -27,3 +27,7 @@
 # time on 2026-12-04, against 482 s one after another inside "batch helpers" before. Both in part shell-7.
 120 proven once: the landing rules, with gh and git stubbed
 240 proven once: real landings through the queue, in a sandbox
+# quick checks that run out of time: three hook runs and about ten whole checks-local runs in a small repository,
+# and four runs that wait out a five-second limit by the real clock; measured 74 s on Windows on 2026-12-04, with
+# the machine quiet. Its other half, "quick checks before a push", took 113 s before they were split.
+120 quick checks that run out of time

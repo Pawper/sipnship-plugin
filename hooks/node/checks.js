@@ -196,7 +196,7 @@ function localChecks(ctx) {
   if (!gate(ctx, 'quick-checks')) return null;
   const out = shellValue((r.stdout || '').replace(/\r/g, ''));
   if (r.status === 3) {
-    return 'Blocked the push because its quick checks could not finish in time, so this change was not checked (nothing failed). Push again when the machine is quieter, or set CHECKS_LOCAL_SECONDS higher (sh scripts/ci/checks-local.sh runs them by hand):\n' + out;
+    return 'Blocked the push because its quick checks could not finish in time, so this change was not checked (nothing failed). Push again: the steps that passed are kept, so only the unfinished ones run. The lines below say how long a push can be given here:\n' + out;
   }
   return 'Blocked the push because the quick checks CI runs on a pull request fail here, and would fail there too. Fix what they say, commit, and push again (sh scripts/ci/checks-local.sh runs them by hand):\n' + out;
 }
@@ -211,7 +211,7 @@ const BASH = [
   ['require-state-label', 10, stateLabel],
   ['require-batch-merge', 10, batchMerge],
   ['require-gh-budget', 10, ghBudget],
-  ['require-local-checks', 90, localChecks],
+  ['require-local-checks', 700, localChecks],
 ];
 
 module.exports = { BASH };

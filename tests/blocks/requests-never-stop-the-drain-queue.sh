@@ -128,7 +128,7 @@ eq "a pause asks nobody: no comment, no mention, no issue moved to waiting on th
 eq "a paused change reads as paused, not held for a read" "paused, asking nobody" "$(held_reason "$(cat "$rn/labels")" 'Water the beds at dawn.')"
 RN_OPEN=$(printf 'l1\tland-next\t48\tmaya\t') rn_run
 eq "a land request on a paused change lands nothing" "0 0" "$(grep -c '^serial ' "$rn/log") $(grep -c '^batch ' "$rn/log")"
-eq "and is answered paused" "1" "$(grep -c '{\"outcome\":\"paused\"}.*requests/l1/outcome' "$rn/log")"
+eq "and is answered not landed because it is paused, not with the pause's own word" "1 0" "$(grep -c '{\"outcome\":\"land-paused\"}.*requests/l1/outcome' "$rn/log") $(grep -c '{\"outcome\":\"paused\"}.*requests/l1/outcome' "$rn/log")"
 RN_OPEN=$(printf 'r1\tresume\t48\tmaya\t') rn_run
 eq "resume takes the pause label off and keeps the others" "0 1" "$(grep -cx 'queue:paused' "$rn/labels") $(grep -cx 'bug' "$rn/labels")"
 eq "and answers with the state read back: resumed" "1" "$(grep -c '{\"outcome\":\"resumed\"}.*requests/r1/outcome' "$rn/log")"
@@ -138,6 +138,88 @@ RN_OPEN=$(printf 'l2\tland-now\t48\tmaya\t') rn_run
 eq "once resumed, a land request lands it" "1" "$(grep -c '^serial --serial.* 48' "$rn/log")"
 eq "a resume whose label stays answers still paused, never resumed" "still-paused" "$( . "$root/templates/scripts/ci/queue/pause.sh"; pause_outcome resume "$(printf 'bug\nqueue:paused')")"
 eq "a pause whose label is not on yet answers nothing, so it is tried again" "" "$( . "$root/templates/scripts/ci/queue/pause.sh"; pause_outcome pause 'bug')"
+# A Land now on a paused change stops nobody's checks (#3897): the request is answered and dropped before the rush
+# reads it, so no other change's running checks are cancelled; the same request on a change that is not paused does.
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"--jq .merged"*) echo true ;;
+  *"actions/runs?status=in_progress"*) printf '101\tin_progress\tpull_request\tfrost-alert\t51\tsha51\n' ;;
+  *"pulls/48"*"labels"*) cat "$RN_DIR/labels"; printf '\001Water the beds at dawn.\n' ;;
+  *"pulls/48"*) printf 'open\tsha48\tclean\n' ;;
+esac
+exit 0
+GH
+chmod +x "$rn/bin/gh"
+printf 'bug\nqueue:paused\n' > "$rn/labels"
+RN_OPEN=$(printf 'n1\tland-now\t48\tmaya\t') rn_run
+eq "a Land now on a paused change cancels no run" "0" "$(grep -c 'runs/.*/cancel' "$rn/log")"
+eq "it is answered not landed because it is paused, once" "1" "$(grep -c '{\"outcome\":\"land-paused\"}.*requests/n1/outcome' "$rn/log")"
+eq "it lands nothing and the drain carries on" "0 1" "$(grep -c '^serial ' "$rn/log") $(grep -c '^carried-on' "$rn/log")"
+eq "the log names a pause as a pause, not a hold" "1 0" "$(grep -c 'request: not landing #48, it is paused' "$rn/log") $(grep -c 'it is held' "$rn/log")"
+printf 'bug\n' > "$rn/labels"
+RN_OPEN=$(printf 'n2\tland-now\t48\tmaya\t') rn_run
+eq "the same Land now on a change that is not paused cancels the other change's run" "1" "$(grep -c 'runs/101/cancel' "$rn/log")"
+# A failing GitHub: the label write and the label read refused, in the queue's own call form (set -e on, the tick's
+# own shell). Nothing is answered, nothing is said wrongly, and the drain carries on to what is next.
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"issues/48/labels"*) echo "HTTP 502: bad gateway" >&2; exit 1 ;;
+  *"--jq .merged"*) echo true ;;
+esac
+exit 0
+GH
+chmod +x "$rn/bin/gh"
+RN_OPEN=$(printf 'f1\tpause\t48\tmaya\tthe frost alert goes first') rn_run
+eq "a pause whose label write and read are both refused answers nothing, so it is tried again" "0" "$(grep -c 'requests/f1/outcome' "$rn/log")"
+eq "and the drain is not stopped, and no failure is said for it" "1 0" "$(grep -c '^carried-on' "$rn/log") $(grep -c '^Requests could not be read through' "$rn/log")"
+RN_OPEN=$(printf 'f2\tresume\t48\tmaya\t') rn_run
+eq "a resume refused the same way answers nothing and the drain goes on" "0 1" "$(grep -c 'requests/f2/outcome' "$rn/log") $(grep -c '^carried-on' "$rn/log")"
+# Its checks stopped for a rush are not started again after it, while it is paused; they start when it is resumed.
+cat > "$rn/ro.sh" <<RNS
+#!/bin/sh
+here="$root/templates/scripts/ci"
+. "\$here/lib.sh"
+for ro_f in "\$here"/queue/rules-*.sh; do . "\$ro_f"; done
+. "\$here/queue/requests.sh"
+. "\$here/queue/rush.sh"
+tab=\$(printf '\t'); flaky_dir="\$RN_DIR/q"; base=main
+say() { printf '%s\n' "\$*" >> "\$RN_LOG"; }
+gh_write() { gh "\$@"; }
+rush_resume_one "\$1"
+echo "out=\$ro_out" >> "\$RN_LOG"
+RNS
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"pulls/48"*) printf 'open\tfrost-alert\tsha48\t%s\n' "$RN_LABELS" ;;
+  *"workflows/ci.yml/runs"*) printf '101\tsha48\tcompleted\tcancelled\n' ;;
+esac
+exit 0
+GH
+chmod +x "$rn/bin/gh"
+: > "$rn/log"; printf '48\t101\t1\tsha48\t51\n' > "$rn/q/rush.paused"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_LABELS="bug,queue:paused"; export RN_LOG RN_DIR RN_LABELS; sh "$rn/ro.sh" 48 ) >/dev/null 2>&1
+eq "after a rush a paused change's checks are not started again, its pause is just ended and said" "0 1 1" "$(grep -c 'rerun-failed-jobs' "$rn/log") $(grep -c 'is paused on purpose, so its checks are not started again' "$rn/log") $(grep -c '^out=done' "$rn/log")"
+: > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_LABELS="bug"; export RN_LOG RN_DIR RN_LABELS; sh "$rn/ro.sh" 48 ) >/dev/null 2>&1
+eq "and one that is not paused is started again as before" "1" "$(grep -c 'runs/101/rerun-failed-jobs' "$rn/log")"
+: > "$rn/log"
+cat > "$rn/pr.sh" <<RNS
+#!/bin/sh
+here="$root/templates/scripts/ci"
+. "\$here/lib.sh"
+. "\$here/queue/pause.sh"
+say() { printf '%s\n' "\$*" >> "\$RN_LOG"; }
+gh_write() { gh "\$@"; }
+pause_restart 48
+RNS
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; export RN_LOG RN_DIR; sh "$rn/pr.sh" ) >/dev/null 2>&1
+eq "resumed, the checks stopped while it was paused are started again" "1 1" "$(grep -c 'runs/101/rerun-failed-jobs' "$rn/log") $(grep -c 'resume: #48.s checks, stopped while it was paused, are started again' "$rn/log")"
 
 eq "a run queued past ten minutes no longer blocks a local landing" "" "$(remote_drain_reason "79	queued	1000" 1720)"
 eq "a run in progress past ten minutes still blocks" "the Queue drain on GitHub started 12 minute(s) ago is still running (run 77)" "$(remote_drain_reason "77	in_progress	1000" 1720)"
@@ -173,3 +255,48 @@ eq "a missing retry variable reads as not set: the retry starts and the exit is 
 eq "a refused variable read reads as not set too" "0 1" "$rn_rc $(grep -c 'queue-drain.yml/dispatches' "$rn/log")"
 rm -f "$rn/q/requests.open"
 
+# A resume while a rush has the machines alone starts nothing at once: the rush's own restart does, once it has landed (#3897).
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"pulls/48"*) printf 'open\tfrost-alert\tsha48\n' ;;
+  *"workflows/ci.yml/runs"*) printf '101\tsha48\tcompleted\tcancelled\n' ;;
+esac
+exit 0
+GH
+chmod +x "$rn/bin/gh"
+cat > "$rn/pr2.sh" <<RNS
+#!/bin/sh
+set -e
+here="$root/templates/scripts/ci"
+. "\$here/lib.sh"
+. "\$here/queue/pause.sh"
+flaky_dir="\$RN_DIR/q"
+say() { printf '%s\n' "\$*" >> "\$RN_LOG"; }
+gh_write() { gh "\$@"; }
+rt_rush="\$RN_RUSH"
+pause_restart 48
+echo "alive" >> "\$RN_LOG"
+RNS
+: > "$rn/log"; : > "$rn/q/rush.paused"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUSH=51; export RN_LOG RN_DIR RN_RUSH; sh "$rn/pr2.sh" ) >/dev/null 2>&1
+eq "resumed while a rush has the machines, its stopped checks are not started at once, and the shell goes on under set -e" "0 1 1" "$(grep -c 'rerun-failed-jobs' "$rn/log") $(grep -c 'resumed while #51 has the machines' "$rn/log") $(grep -c '^alive' "$rn/log")"
+eq "the rush's own record keeps it, so the rush starts it when it has landed" "48 101 sha48 51" "$(awk -F'\t' '{ print $1, $2, $4, $5 }' "$rn/q/rush.paused")"
+: > "$rn/log"; : > "$rn/q/rush.paused"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUSH=""; export RN_LOG RN_DIR RN_RUSH; sh "$rn/pr2.sh" ) >/dev/null 2>&1
+eq "with no rush on, a resume starts them as before, and writes no record" "1 0" "$(grep -c 'runs/101/rerun-failed-jobs' "$rn/log") $(wc -l < "$rn/q/rush.paused" | tr -d ' ')"
+# The same function with a gh that fails: the shell is not ended.
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+exit 1
+GH
+chmod +x "$rn/bin/gh"; : > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUSH=51; export RN_LOG RN_DIR RN_RUSH; sh "$rn/pr2.sh" ) >/dev/null 2>&1
+eq "a failing gh never ends the drain's shell (set -e) in the restart" "1" "$(grep -c '^alive' "$rn/log")"
+# The queue's own sentence has a part for a change paused on purpose, and for one whose checks a rush stopped.
+rn_say=$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_say "$(printf '48\tWater the beds at dawn\tpaused-on-purpose\tpaused on purpose')" "" "" "" "" "" "" idle "")
+eq "one change paused on purpose reads in the summary, not as a dangling colon" "1 0" "$(printf '%s\n' "$rn_say" | grep -c '1 pull request is open: 1 is paused on purpose (#48)\.') $(printf '%s\n' "$rn_say" | grep -c ': \.')"
+rn_say=$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_say "$(printf '48\tWater the beds\tpaused-on-purpose\tx\n51\tFrost alert\tpaused\ty\n52\tShade cloth\tgreen\tz')" "" "" "" "" "" "" idle "")
+eq "a rush's pause and a pause on purpose are told apart, beside the green one" "yes" "$(printf '%s\n' "$rn_say" | grep -q '3 pull requests are open: 1 is green and waiting to merge (#52); 1 is paused on purpose (#48); 1 has its checks stopped for another change (#51)\.' && echo yes)"

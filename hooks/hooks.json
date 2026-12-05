@@ -91,7 +91,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/hook-node.sh\" pre-bash",
-            "timeout": 90,
+            "timeout": 700,
             "statusMessage": "Checking the command against the rules"
           }
         ]

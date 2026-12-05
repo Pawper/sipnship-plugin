@@ -41,6 +41,7 @@ scripts/ci/hotspots-check.sh
 scripts/ci/hotspots-check.mjs
 scripts/ci/hotspots-check-shell.sh
 scripts/ci/checks-local.sh
+scripts/ci/checks-local-lib.sh
 scripts/ci/dispatched-run.sh
 scripts/ci/hotspots-lib.sh
 scripts/ci/delete-check.sh

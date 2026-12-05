@@ -1,4 +1,16 @@
 section 'block-rule-switch'
+# Defines what it uses, so it passes alone as well as inside its part.
+. "$root/hooks/scripts/rule-switch.sh"
+rs_h="$root/hooks/scripts"
+rs_proj=$(mktemp -d)
+mkdir -p "$rs_proj/.claude" "$rs_proj/scripts/ci" "$rs_proj/.scratch"
+git -C "$rs_proj" init -q
+rs_dir=$rs_proj
+rs_n=0
+rs_sw() { printf '%s\n' "$rs_dir/.claude/rules-off.txt"; }
+rs_set() { mkdir -p "$rs_dir/.claude"; printf '%s\n' "$@" > "$(rs_sw)"; }
+rs_none() { if [ -e "$(rs_sw)" ]; then rs_n=$((rs_n + 1)); mv "$(rs_sw)" "$rs_dir/.claude/aside-$rs_n"; fi; }
+rs_exit() { printf '%s' "$2" | (cd "$rs_dir" && CLAUDE_PROJECT_DIR="$rs_dir" sh "$rs_h/$1.sh" >/dev/null 2>&1; echo $?); }
 rs_refuse() { eq "refused: $1" "yes" "$([ -n "$(rule_switch_reason "$1")" ] && echo yes || echo no)"; }
 rs_allow() { eq "allowed: $1" "no" "$([ -n "$(rule_switch_reason "$1")" ] && echo yes || echo no)"; }
 rs_refuse 'gh variable set RULES_OFF --body "never-delete 2026-11-03"'

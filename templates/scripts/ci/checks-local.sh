@@ -8,8 +8,10 @@
 # Before a push: body readers read .scratch/body.md (CHECKS_LOCAL_BODY), else
 # the open pull request over REST unless CHECKS_LOCAL_OFFLINE=1, else run on an
 # empty body. The size check runs first and alone, and its failure ends the
-# run; the rest give up after CHECKS_LOCAL_SECONDS (60), named apart, and the
-# run exits 3, not checked. Exit 0 passed, 1 one failed.
+# run; the rest give up after CHECKS_LOCAL_SECONDS (300, or a settings file's; see
+# checks-local-lib.sh), named apart, and the run exits 3, not checked; whatever
+# the allowance says, it ends by itself inside the push guard's own limit. Exit 0
+# passed, 1 one failed.
 # In CI: every step at once, each waited for (time is a cost, never a gate);
 # the body read once (PR_NUMBER); each result kept by check-log.sh in
 # CHECKS_DONE, so each "Fail when ..." step shows it under its own name without
@@ -29,6 +31,7 @@ cd "$top" || exit 1
 wf=.github/workflows/ci.yml
 [ -f "$wf" ] || { echo "checks-local: no $wf here; nothing to run."; exit 0; }
 start=$(date +%s)
+tmo=; ! command -v timeout >/dev/null 2>&1 || tmo="timeout 20"
 head=${2:-HEAD}
 head=$(git rev-parse --verify -q "$head^{commit}") || { echo "checks-local: cannot read the commit $2." >&2; exit 1; }
 if [ -n "${1:-}" ]; then base=$1
@@ -58,9 +61,9 @@ elif [ "$mode" = local ] && [ "${CHECKS_LOCAL_OFFLINE:-0}" != 1 ] && command -v 
   if [ -n "$branch" ]; then
     # The owner from the remote's address, which saves a call; else asked.
     owner=$(git remote get-url origin 2>/dev/null | sed -n 's#.*github\.com[:/]\([^/]*\)/.*#\1#p')
-    [ -n "$owner" ] || owner=$(gh api "repos/{owner}/{repo}" --jq '.owner.login' 2>/dev/null)
+    [ -n "$owner" ] || owner=$($tmo gh api "repos/{owner}/{repo}" --jq '.owner.login' 2>/dev/null)
     if [ -n "$owner" ]; then
-      got=$(gh api "repos/{owner}/{repo}/pulls?state=open&head=$owner:$branch" --jq 'if length > 0 then "found\n" + .[0].title + "\n" + (.[0].body // "") else "" end' 2>/dev/null)
+      got=$($tmo gh api "repos/{owner}/{repo}/pulls?state=open&head=$owner:$branch" --jq 'if length > 0 then "found\n" + .[0].title + "\n" + (.[0].body // "") else "" end' 2>/dev/null)
       case "$got" in found*)
         pr_text=$(printf '%s\n' "$got" | sed 1d); pr_body=$(printf '%s\n' "$pr_text" | sed 1d); body_from="the open pull request" ;;
       esac
@@ -158,6 +161,15 @@ export SPEC_TEXT PR_TEXT PR_BODY
 # network call of their own (no overlap read, no comment). CI keeps both.
 # In CI each check's result is kept by check-log.sh (CHECK_LOG_KEEP).
 if [ "$mode" = ci ]; then export CHECK_LOG_KEEP=1; else unset GH_TOKEN; fi
+# Before a push the suite-parts check leaves a new block's run-alone proof to CI's own run of it (#3905).
+[ "$mode" != local ] || export SUITE_NO_ALONE=1
+# A step that passed is kept for this commit, working tree and body, so a second try runs only the rest.
+kept=""; passed_now=""; reused=0; passed_file="$top/.scratch/checks-local-passed.txt"; . scripts/ci/checks-local-lib.sh
+hard=$((start + $(checks_limit)))
+if [ "$mode" = local ]; then
+  mkdir -p "$top/.scratch" 2>/dev/null; cache_key="$head $(git status --porcelain 2>/dev/null | cksum | cut -d' ' -f1) $(printf '%s' "$pr_text" | cksum | cut -d' ' -f1)"
+  kept=$(checks_kept "$passed_file" "$cache_key")
+fi
 
 n=0; skipped=""; left=""; quick_env=""
 pids=""
@@ -193,6 +205,9 @@ launch() {
   [ -n "$name" ] || return 0
   if [ -z "$cmds" ]; then :
   elif ! cond_holds "$cond"; then :
+  elif [ "$mode" = local ] && [ -n "$kept" ] && printf '%s\n' "$kept" | grep -qxF -- "$name"; then
+    reused=$((reused + 1)); passed_now="$passed_now$name
+"
   elif [ "$mode" = list ]; then
     if [ -n "$(own_step_why)" ]; then printf 'own-step %s\n' "$name"; else printf 'side-by-side %s\n' "$name"; fi
   elif [ "$mode" = ci ] && why=$(own_step_why) && [ -n "$why" ]; then left="$left
@@ -201,13 +216,16 @@ launch() {
     n=$((n + 1)); run_step "$n" "$name" "$cmds"
     case "$mode$cmds" in local*hotspots-check.sh*)
       # Waited for outside the budget; a failure ends the run in its own words.
-      hs=$!; wait "$hs" 2>/dev/null; pids=${pids% "$hs"}
-      if [ "$(cat "$tmp/$n.rc" 2>/dev/null || echo 1)" != 0 ]; then
+      hs=$!; checks_wait "$tmp" "$n" "$n" "$hs" "$hard"; pids=${pids% "$hs"}
+      # One that ran out of time has no result: it is counted with the rest in the report, never as a failure.
+      if [ -f "$tmp/$n.rc" ] && [ "$(cat "$tmp/$n.rc")" != 0 ]; then
         printf 'Failed: %s\n' "$name"
         grep -v '^::warning::' "$tmp/$n.out" | sed 's/^/  /'
         printf '1 of %s quick checks failed (%ss). CI runs the same steps and would fail them too.\n' "$n" "$(( $(date +%s) - start ))"
         exit 1
-      fi ;;
+      fi
+      [ ! -f "$tmp/$n.rc" ] || passed_now="$passed_now$name
+" ;;
     esac
     [ "$nbody" != 1 ] || : > "$tmp/$n.body"
   fi
@@ -256,42 +274,8 @@ if [ "$mode" = ci ]; then
   printf 'Side by side: %s quick checks in %ss, %s failed. Each step below shows its own check'"'"'s result under its own name.\n' "$n" "$(( $(date +%s) - start ))" "$failed"
   exit 0
 fi
-# Wait for every step, within the budget.
-budget=${CHECKS_LOCAL_SECONDS:-60}
-( s=0; while [ "$s" -lt "$budget" ]; do sleep 1; s=$((s + 1)); done; for p in $pids; do kill "$p" 2>/dev/null; done ) &
-watchdog=$!
-for p in $pids; do wait "$p" 2>/dev/null; done
-kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null
-failed=0; body_failed=0; timed_out=0; i=1
-while [ "$i" -le "$n" ]; do
-  rc=$(cat "$tmp/$i.rc" 2>/dev/null || echo timeout)
-  if [ "$rc" = timeout ]; then
-    timed_out=$((timed_out + 1))
-  elif [ "$rc" != 0 ]; then
-    failed=$((failed + 1))
-    [ ! -f "$tmp/$i.body" ] || body_failed=$((body_failed + 1))
-    printf 'Failed: %s\n' "$(cat "$tmp/$i.name")"
-    grep -v '^::warning::' "$tmp/$i.out" | sed 's/^/  /'
-  fi
-  i=$((i + 1))
-done
-# Apart from the failures: not a failure, so the push is not held for it.
-if [ "$timed_out" -gt 0 ]; then
-  i=1; while [ "$i" -le "$n" ]; do [ -f "$tmp/$i.rc" ] || printf 'Did not finish in %s s (not a failure): %s\n' "$budget" "$(cat "$tmp/$i.name")"; i=$((i + 1)); done
-  printf 'CHECKS_LOCAL_SECONDS raises the budget; CI runs these steps too.\n'
-fi
-took=$(( $(date +%s) - start ))
-[ -z "$skipped" ] || printf 'Not run here:%s\n' "$skipped"
-if [ -z "$body_from" ] && [ "$body_failed" -gt 0 ]; then
-  printf 'No pull request body was found, so the steps that read it ran as if it were empty. Where a check above says a line in the body allows it (Spec:, Mock:, Design:, Deletes:), write the body to %s and push again.\n' "$body_file"
-fi
-if [ "$failed" -gt 0 ]; then
-  printf '%s of %s quick checks failed (%ss). CI runs the same steps and would fail them too.\n' "$failed" "$n" "$took"
-  exit 1
-fi
-if [ "$timed_out" -gt 0 ]; then
-  printf 'Not checked: %s of %s quick checks did not finish in %s s. None failed, but a push is not let through unchecked (%ss).\n' "$timed_out" "$n" "$budget" "$took"
-  exit 3
-else
-  printf 'Quick checks passed: %s steps in %ss.\n' "$n" "$took"
-fi
+# Wait for every step within the allowance, naming what still runs (checks-local-lib.sh).
+settings_place=.claude/settings.local.json; budget=$(checks_budget "$top")
+checks_allowance "$top"
+checks_wait "$tmp" 1 "$n" "$pids" "$until" "$budget"
+checks_report

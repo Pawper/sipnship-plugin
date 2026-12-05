@@ -6,7 +6,7 @@
 #
 # Inputs, one record per line, tab separated:
 #   OPEN      number, title, state, say      (state: waiting green red
-#             draft conflicts-with-main clash held)
+#             draft conflicts-with-main clash held paused paused-on-purpose)
 #   BATCH     first line: number (empty before its pull request opens),
 #             members (space separated, in order), anchor, done, total,
 #             minutes left, stage (cut building testing landed), run id,
@@ -130,14 +130,14 @@ publish_say() {
   # 2. Waiting and why.
   cnt() { printf '%s\n' "$ps_open" | awk -F'\t' -v s="$1" '$3 == s' | grep -c . || true; }
   nums() { printf '%s\n' "$ps_open" | awk -F'\t' -v s="$1" '$3 == s { print $1 }' | tr '\n' ' '; }
-  g=$(cnt green); w=$(cnt waiting); r=$(cnt red); h=$(cnt held); c=$(cnt conflicts-with-main); d=$(cnt draft)
-  parts=""
+  g=$(cnt green); w=$(cnt waiting); r=$(cnt red); h=$(cnt held); c=$(cnt conflicts-with-main); d=$(cnt draft); pu=$(cnt paused-on-purpose); pw=$(cnt paused); parts=""
   [ "$g" -gt 0 ] && parts="$parts${parts:+; }$(plural "$g" 'is green' 'are green') and waiting to merge ($(numbers_said "$(nums green)"))"
   [ "$w" -gt 0 ] && parts="$parts${parts:+; }$(plural "$w" 'is' 'are') still running CI"
   [ "$r" -gt 0 ] && parts="$parts${parts:+; }$(plural "$r" 'is red' 'are red') ($(numbers_said "$(nums red)"))"
   [ "$c" -gt 0 ] && parts="$parts${parts:+; }$(plural "$c" 'conflicts' 'conflict') with main ($(numbers_said "$(nums conflicts-with-main)"))"
   [ "$h" -gt 0 ] && parts="$parts${parts:+; }$(plural "$h" 'is held' 'are held') on purpose ($(numbers_said "$(nums held)"))"
   [ "$d" -gt 0 ] && parts="$parts${parts:+; }$(plural "$d" 'is a draft' 'are drafts')"
+  [ "$pu" -gt 0 ] && parts="$parts${parts:+; }$(plural "$pu" 'is paused' 'are paused') on purpose ($(numbers_said "$(nums paused-on-purpose)"))"; [ "$pw" -gt 0 ] && parts="$parts${parts:+; }$(plural "$pw" 'has its checks stopped' 'have their checks stopped') for another change ($(numbers_said "$(nums paused)"))"
   total=$(printf '%s\n' "$ps_open" | grep -c . || true)
   if [ "$total" -eq 0 ]; then s2="Nothing is waiting."; else s2="$(plural "$total" 'pull request is open' 'pull requests are open'): $parts."; fi
   if [ -n "$ps_clashes" ]; then

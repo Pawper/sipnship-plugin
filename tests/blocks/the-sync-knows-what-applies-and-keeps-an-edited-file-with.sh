@@ -34,6 +34,7 @@ fa_ft=$(family_table)
 eq "the queue script is in the queue family" "queue" "$(family_name "$fa_ft" scripts/ci/merge-queue.sh)"
 eq "so is a file under the queue's own folder, listed or not" "queue" "$(family_name "$fa_ft" scripts/ci/queue/round.sh)"
 eq "a script of no family is in none" "" "$(family_name "$fa_ft" scripts/ci/lib.sh)"
+eq "the quick checks and their library are one family, so a project never keeps one without the other" "quickchecks quickchecks" "$(family_name "$fa_ft" scripts/ci/checks-local.sh) $(family_name "$fa_ft" scripts/ci/checks-local-lib.sh)"
 eq "a family's files are the ones in play, in the order given" "scripts/ci/merge-queue.sh scripts/ci/queue/round.sh scripts/ci/batch-lib.sh" "$(family_members "$fa_ft" queue "scripts/ci/merge-queue.sh scripts/ci/lib.sh scripts/ci/queue/round.sh scripts/ci/batch-lib.sh")"
 fa_kept=$(family_kept "$fa_ft" "scripts/ci/merge-queue.sh" "scripts/ci/merge-queue.sh scripts/ci/queue/round.sh scripts/ci/lib.sh")
 eq "one file the builder changed keeps its whole family" "queue	scripts/ci/merge-queue.sh scripts/ci/queue/round.sh" "$fa_kept"

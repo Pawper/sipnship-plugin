@@ -88,6 +88,7 @@ drain_drop_waiting() {
   # Held pull requests (a queue:hold label or a "Queue: hold" line) wait,
   # however green.
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
+  : > "$flaky_dir/paused.now" 2>/dev/null || true
   held=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null \
     | while IFS="$(printf '\037')" read -r h_num h_labels h_body; do
       h_why=$(held_reason "$(printf '%s' "$h_labels" | tr ',' '\n')" "$(printf '%s' "$h_body" | sed 's/ | /\
@@ -101,6 +102,8 @@ drain_drop_waiting() {
             continue
           fi ;;
       esac
+      # A pause is said as a pause in the log (#3897): noted here, read below.
+      if [ -n "$h_why" ] && [ "$h_why" = "${PAUSED_WHY:-}" ]; then printf '%s\n' "$h_num" >> "$flaky_dir/paused.now"; fi
       if [ -n "$h_why" ]; then printf '%s ' "$h_num"; fi
     done)
   # A change whose issue waits on the owner is held too, label or not (#2030).
@@ -110,7 +113,14 @@ drain_drop_waiting() {
     held=$(printf '%s\n%s\n' "$(printf '%s' "$held" | tr ' ' '\n')" "$held_wait" | awk 'NF && !s[$0]++ { printf "%s ", $0 }')
   fi
   if [ -n "$held" ]; then
-    [ "$held" = "${last_held:-}" ] || say "round $round: held, not merged:$(printf ' #%s' $held)"
+    if [ "$held" != "${last_held:-}" ]; then
+      dh_held=""; dh_paused=""
+      for dh_n in $held; do
+        if grep -qx "$dh_n" "$flaky_dir/paused.now" 2>/dev/null; then dh_paused="$dh_paused $dh_n"; else dh_held="$dh_held $dh_n"; fi
+      done
+      [ -z "$dh_held" ] || say "round $round: held, not merged:$(printf ' #%s' $dh_held)"
+      [ -z "$dh_paused" ] || say "round $round: paused, not merged:$(printf ' #%s' $dh_paused)"
+    fi
     last_held=$held
     listed=$(drop_members "$listed" "$held")
   fi

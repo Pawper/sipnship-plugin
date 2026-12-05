@@ -29,7 +29,7 @@ qs_checks="water trellis seed gate hose scarecrow compost frost rain soil shed"
     printf '#!/bin/sh\necho x >> "$QS_COUNT/%s"\n' "$c" > "scripts/ci/$c-check.sh"
   done
   printf 'if grep -q dry beds.txt; then echo "Bed 3 is dry: water it before the frost."; exit 1; fi\necho "Every bed is watered."\n' >> scripts/ci/water-check.sh
-  printf 'sleep 3\necho "The trellis stands."\n' >> scripts/ci/trellis-check.sh
+  printf 'sleep 3\necho "The trellis stands."\n' >> scripts/ci/trellis-check.sh # waits-on-clock-ok: CI gives no allowance, so a slow check is waited for and passes however long it takes
   # Like a check that reads issues when it holds a token: its step has none, so it must not see one.
   printf 'if [ -n "${GH_TOKEN+set}${PR_NUMBER+set}${PR_BODY+set}" ]; then echo "The gate check was handed a token or a body its step never had."; exit 1; fi\n' >> scripts/ci/gate-check.sh
   # Before a push no check has a token (no network calls there); in CI it keeps its own.

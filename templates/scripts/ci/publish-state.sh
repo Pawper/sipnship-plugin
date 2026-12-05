@@ -75,8 +75,8 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
   held=$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
 /g')")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
-  elif rush_paused_pr "$n" "$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $5; exit }')"; then s=paused; say=$(turn_paused_say "$n")
-  elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"; [ "$held" != "${PAUSED_WHY:-}" ] || { s=paused; say="paused on purpose; it joins no batch and goes on once it is resumed"; }
+  elif [ "$held" != "${PAUSED_WHY:-}" ] && rush_paused_pr "$n" "$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $5; exit }')"; then s=paused; say=$(turn_paused_say "$n") # checks stopped for a rush (#3897)
+  elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"; [ "$held" != "${PAUSED_WHY:-}" ] || { s=paused-on-purpose; say="paused on purpose; it joins no batch and goes on once it is resumed"; }
   elif [ "$mw" = CONFLICTING ]; then s=conflicts-with-main; say="conflicts with main; its owner merges main in and fixes it before the queue takes it"
   else
     case "$roll" in

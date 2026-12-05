@@ -52,9 +52,14 @@ case "$1" in
     paths=$(owned_paths "$owned"; for r in $retired; do echo "$r"; done)
     {
       tr -d '\r' < plugin/templates/KNOWN.txt 2>/dev/null || true
-      revs=$(git_bounded "${KNOWN_HASHES_BOUND:-120}" rev-list --full-history "$1" -- plugin/templates/) || fail "reading the range $1"
+      # KNOWN_HASHES_ONLY, when set, is the template paths (under plugin/templates/, one a line) to read: the quick
+      # checks pass the ones the change touched, so the history of the others is not walked (#3905). The output then
+      # holds the committed list and those paths only.
+      specs=plugin/templates/
+      if [ -n "${KNOWN_HASHES_ONLY:-}" ]; then specs=$(printf '%s\n' "$KNOWN_HASHES_ONLY" | sed '/^$/d; s#^#plugin/templates/#' | tr '\n' ' '); fi
+      revs=$(git_bounded "${KNOWN_HASHES_BOUND:-120}" rev-list --full-history "$1" -- $specs) || fail "reading the range $1"
       for rev in $revs; do
-        for f in $(git_bounded 30 diff-tree -m -r --root --no-commit-id --name-only "$rev" -- plugin/templates/ | sort -u); do
+        for f in $(git_bounded 30 diff-tree -m -r --root --no-commit-id --name-only "$rev" -- $specs | sort -u); do
           p=${f#plugin/templates/}
           printf '%s\n' "$paths" | grep -qxF "$p" || continue
           t=$(git_bounded 30 show "$rev:$f" 2>/dev/null) || continue
@@ -63,7 +68,7 @@ case "$1" in
       done
       # The working-tree version of each owned file the range or the
       # working tree changed; every other one is in the committed list.
-      for f in $( { git_bounded 60 diff --name-only "${1%%..*}" -- plugin/templates/; git ls-files --others --exclude-standard -- plugin/templates/; } | sort -u); do
+      for f in $( { git_bounded 60 diff --name-only "${1%%..*}" -- $specs; git ls-files --others --exclude-standard -- $specs; } | sort -u); do
         p=${f#plugin/templates/}
         printf '%s\n' "$paths" | grep -qxF "$p" || continue
         if [ -f "$f" ]; then printf '%s %s\n' "$p" "$(norm_hash "$(cat "$f")")"; fi

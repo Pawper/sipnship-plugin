@@ -91,7 +91,7 @@ if [ -f "$root/../scripts/ci/known-hashes-check.sh" ]; then
     cd "$kc" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
     mkdir -p .github/workflows plugin/templates plugin/scripts/sync scripts/ci src
     printf 'on: pull_request\njobs:\n  checks:\n    runs-on: x\n    steps:\n      - name: Fail when the list of known template hashes could not be made for a template change\n        if: github.event_name == '"'"'pull_request'"'"'\n        run: sh scripts/ci/check-log.sh sh scripts/ci/known-hashes-check.sh "$BASE" "${{ github.sha }}"\n' > .github/workflows/ci.yml
-    cp "$root/../scripts/ci/known-hashes-check.sh" "$root/../scripts/ci/check-log.sh" "$root/../scripts/ci/checks-local.sh" "$root/../scripts/ci/classify.sh" "$root/../scripts/ci/lib.sh" "$root/../scripts/ci/classes.txt" scripts/ci/
+    cp "$root/../scripts/ci/known-hashes-check.sh" "$root/../scripts/ci/check-log.sh" "$root"/../scripts/ci/checks-local*.sh "$root/../scripts/ci/classify.sh" "$root/../scripts/ci/lib.sh" "$root/../scripts/ci/classes.txt" scripts/ci/
     cp "$root/scripts/sync/sync-lib.sh" "$root/scripts/sync/known-lib.sh" "$root/scripts/sync/known-hashes.sh" plugin/scripts/sync/
     printf 'water.sh\n' > plugin/templates/OWNED.txt
     printf 'echo water the tomatoes at six\n' > plugin/templates/water.sh

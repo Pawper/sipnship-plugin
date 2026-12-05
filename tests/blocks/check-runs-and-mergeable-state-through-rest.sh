@@ -64,7 +64,7 @@ eq "a paused change is held without asking the owner anything; a held one asks" 
   PH_LABELS=queue:paused; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s ' "$w" "$settled"
   settled=0; PH_LABELS=queue:hold; w=$(pr_held 48; printf '|'); pr_held 48 >/dev/null; printf '%s%s' "$w" "$settled")"
 eq "a paused design is not held for a read while it is paused" "1" "$(grep -c 'index("queue:hold") // index("hold") // index("queue:paused")' "$root/templates/scripts/ci/queue/held.sh")"
-eq "the published state says paused, not held, of a paused change" "1" "$(grep -c 's=paused; say="paused on purpose' "$root/templates/scripts/ci/publish-state.sh")"
+eq "the published state says paused-on-purpose, not held and not the rush's paused, of a paused change" "1" "$(grep -c 's=paused-on-purpose; say="paused on purpose' "$root/templates/scripts/ci/publish-state.sh")"
 printf '\n# requests to the queue\n'
 eq "a release strips the Queue: hold line and keeps the rest" "Fix the chime.
 Closes #5" "$(hold_line_stripped "$(printf 'Fix the chime.\n  Queue: hold until #301 lands\nCloses #5')")"

@@ -1,4 +1,5 @@
 section 'the rules guard'
+rc_lib="$root/templates/scripts/ci/rules-lib.sh"
 rg=$(mktemp -d)
 rg_run() { (cd "$rg" && RULES_OFF="$1" RULES_LOCKS="$2" sh "$root/templates/scripts/ci/rules-guard.sh" base HEAD 2>&1; echo "exit $?"); }
 git -C "$rg" init -q

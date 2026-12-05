@@ -185,3 +185,5 @@ queue the claim comment itself, and the rolled-over issue, are posted by the app
 shell-6 a test process that crashes is run again once, and never read as a failed test (#3664)
 queue no machine works for something that has ended (#3659)
 queue the suite tries a Linux beside Windows first, and the usual way judges
+shell-7 quick checks name a long step
+shell-7 quick checks that run out of time

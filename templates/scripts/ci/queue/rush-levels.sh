@@ -153,11 +153,19 @@ rush_paused_clear() {
 # It says its lines in the log, so it is called as a step, never as $(...).
 rush_resume_one() {
   ro_out=keep
-  ro_info=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.state)\t\(.head.ref)\t\(.head.sha)"' 2>/dev/null) || { ro_out=keep; return 0; }
+  ro_info=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.state)\t\(.head.ref)\t\(.head.sha)\t\([.labels[].name] | join(","))"' 2>/dev/null) || { ro_out=keep; return 0; }
   ro_info=$(printf '%s' "$ro_info" | tr -d '\r')
   [ -n "$ro_info" ] || { ro_out=keep; return 0; }
   [ "${ro_info%%	*}" = open ] || { ro_out=done; return 0; }
-  ro_rest=${ro_info#*	}; ro_ref=${ro_rest%%	*}; ro_sha=${ro_rest#*	}
+  ro_rest=${ro_info#*	}; ro_ref=${ro_rest%%	*}; ro_sha=${ro_rest#*	}; ro_labels=""
+  case "$ro_sha" in *"	"*) ro_labels=${ro_sha#*	}; ro_sha=${ro_sha%%	*} ;; esac
+  # A change paused on purpose is not started again after a rush: it will not land until it is resumed, so the
+  # machine time would be wasted. The rush's own record of it ends here (so no drain stays owed for it), and its
+  # stopped checks start when it is resumed (pause_restart, queue/pause.sh) (#3897).
+  if printf '%s\n' "$ro_labels" | tr ',' '\n' | grep -qix 'queue:paused'; then
+    say "rush: #$1 is paused on purpose, so its checks are not started again after the rush; they start when it is resumed."
+    ro_out=done; return 0
+  fi
   ro_head=$(awk -F'\t' -v p="$1" '$1 == p && $4 != "" && $4 != "-" { h = $4 } END { print h }' "$flaky_dir/rush.paused" 2>/dev/null || true)
   if [ -n "$ro_head" ] && [ "$ro_head" != "$ro_sha" ]; then say "rush: #$1 has a new push since it was paused; its own new checks stand, so nothing is started again."; ro_out=done; return 0; fi
   ro_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$ro_ref&per_page=20" --jq '.workflow_runs[] | [.id, .head_sha, .status, (.conclusion // "")] | @tsv' 2>/dev/null) || { ro_out=keep; return 0; }
