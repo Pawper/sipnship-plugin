@@ -506,6 +506,7 @@ scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
 scripts/ci/held-change-audit.sh 80fb88b11a45844c26b7b4de74e839e3ebc9d7cf
 scripts/ci/hotspots-check-shell.sh 2929ddea85c0eec715a6dabf3fbfc4baa5c06a4e
 scripts/ci/hotspots-check.mjs 15c7eaee0213dc03b58e0c08f2c77159e449e646
+scripts/ci/hotspots-check.mjs f0e0ba8f309463c8a92c89fc370848dddf8b8596
 scripts/ci/hotspots-check.sh 22aa834cdfc90ad8525c5145629e3340dca547b9
 scripts/ci/hotspots-check.sh 2929ddea85c0eec715a6dabf3fbfc4baa5c06a4e
 scripts/ci/hotspots-check.sh b4d68ff031a6e2b1e36dad7ee7170b26bf2f3ab2
@@ -1054,6 +1055,7 @@ scripts/ci/queue/rules-batch.sh ae46cd7b2b496931c244552def578316ec3274ea
 scripts/ci/queue/rules-batch.sh b8b1d30ae0fb727e2e09c993f0cbf9fb96ef0cc5
 scripts/ci/queue/rules-batch.sh cc2f47a8894caddcbcb32e1edbd12f89ff272815
 scripts/ci/queue/rules-batch.sh dfddb012febbc015ddc0ec4dbca89735f627b596
+scripts/ci/queue/rules-checkout.sh 06b95fff53011faf597d2e86616f4f494192c973
 scripts/ci/queue/rules-checkout.sh 193bbc62c91e82eab7697547f9a731f024335a9b
 scripts/ci/queue/rules-checkout.sh 42919dbc967de9f203ab7d925d9ed0d18bda86f0
 scripts/ci/queue/rules-checkout.sh 541cb49369c929294f34db251f987bb551ca03bd
@@ -1090,6 +1092,9 @@ scripts/ci/queue/rules-generated.sh 0e46469a043d3759087274f01db0e6d1704445e3
 scripts/ci/queue/rules-generated.sh 2713e874734e8ba1764d4b84da2516f874d4cab3
 scripts/ci/queue/rules-generated.sh 2d1b93ed9389aebdfc856ff2a3eb59322bf58eba
 scripts/ci/queue/rules-generated.sh 468e6ecade2fa9932b44bf756cb2753981e8805e
+scripts/ci/queue/rules-generated.sh 52d52398e516f9b24a6fc153558147c7c6d39d07
+scripts/ci/queue/rules-generated.sh 64ab6d3959e1e7626d34ced5aad5d8177bfdaee7
+scripts/ci/queue/rules-generated.sh 70bc7c8b17b515a717b6f7e231c55c1c5dad6d98
 scripts/ci/queue/rules-generated.sh 7e1d901dc29379e1e43417a4e98f60ca4d7e6223
 scripts/ci/queue/rules-generated.sh 98d24670b6f3fb62c44c11a6c129b710d1fca792
 scripts/ci/queue/rules-generated.sh bbaa263433fd2ea9f2733d98279ac57a676a19fe
