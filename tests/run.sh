@@ -379,6 +379,7 @@ eq() {
 . "$root/tests/blocks/block-rule-switch.sh"
 . "$root/tests/blocks/rule-switches-in-the-checks.sh"
 . "$root/tests/blocks/the-rules-guard.sh"
+. "$root/tests/blocks/the-test-parts-are-shared-out-by-measured-seconds.sh"
 . "$root/tests/blocks/one-list-of-rules-builds-the-table.sh"
 . "$root/tests/blocks/a-rule-switch-reaches-the-repository.sh"
 . "$root/tests/blocks/the-delete-check.sh"

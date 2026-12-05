@@ -1,0 +1,5 @@
+# Blocks that lean on a neighbour, kept in one job by tests/share-out.mjs: a line "BLOCK | NEXT" keeps NEXT in the job BLOCK is in.
+# Take a line out once its block passes alone (#3932).
+rule switches in the hooks | block-rule-switch
+block-rule-switch | rule switches in the checks
+rule switches in the checks | the rules guard

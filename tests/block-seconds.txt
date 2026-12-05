@@ -1,0 +1,177 @@
+251 hooks in node: the same verdicts and words
+206 check-runs and mergeable_state through REST
+187 template refresh
+126 test parts: only for the classes touched, side by side, stopping at the first red
+116 proven once: real landings through the queue, in a sandbox
+108 template refresh, the sync in a throwaway project
+108 the plan publishes its own proposal, and what starts is what it proposed (drive)
+99 a drive look reads each GitHub answer once (#2863)
+94 hotspots: size limits, overlaps and job time
+86 the look bounds the plan and says when it ran out of time (#3541)
+81 an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)
+79 proven once: the landing rules, with gh and git stubbed
+78 the sync knows what applies, and keeps an edited file with its whole family
+73 drive reads Auto Drive
+73 drive runs rounds of units
+73 one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
+73 quick checks side by side in CI
+69 drive publishes its rounds
+68 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
+64 the drive reads every open pull request from its own facts (drive)
+63 reading a run
+61 main is gated by one full run after a quiet hour
+56 rule switches in the hooks
+53 the API budget and one queue at a time
+51 the drain files rule requests (spec 016)
+46 a landing wakes the drive
+44 quick checks before a push
+44 the queue leaves no issue In progress behind
+41 an ask with choices recommends one
+40 owner console (node)
+39 drive sets right an In progress issue nobody works
+37 drive release goal
+37 the suite tries a Linux beside Windows first, and the usual way judges
+36 a part red with no failing test says why, and a red the next run clears is recorded as a flake
+34 the plan reads areas like publish-round, and no second release (drive)
+32 a release builds only what is new since the published head (#3911)
+31 batch helpers
+26 a dispatched run never reports a false green
+24 requests never stop the drain (queue)
+23 token names a stylesheet defines for itself
+21 a change with no closes line, a closed issue, an idle issue and a refused fix push are all read as they are (drive)
+21 a landing a drain starts never ends without a word, and a finished check on main starts a drain
+20 a press wakes the drive on the builder machine
+20 a screen beside its mock
+20 drain
+20 one design source for every platform
+20 the mock check in node says what the shell says
+18 a screen and its mock change together
+17 the queue signs in as its own App or with the workflow token
+15 an issue never waits behind one whose pull request is held for the owner (drive)
+15 session brief
+14 held steps, recorded on the pull request
+14 temp files stay in the run, and nothing it starts outlives it
+13 drive bundles issues by the files they touch
+13 the drive reads answers
+12 a failing job says what failed, and a failed check cancels the run
+12 a rule switch reaches the repository
+12 project drive
+12 the session brief inside its start limit
+11 the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)
+11 the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)
+10 builds that find a place, and the rescue of a build stuck on a machine that went offline
+10 unsticking a pull request at a drain's end
+9 a draft held for the builder's read is never bundled with fixes that need no read (drive)
+9 copy from the mocks
+9 deploys: keeping the host's build CPU down
+9 lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)
+9 the batch checks main once per state of main
+9 the suite runs the parts a change touches, and says where it is
+8 every unattended git is bound in time and ends with its caller
+8 the queue on the service road (spec 006)
+7 a run that never started is not a run in flight (#2772)
+7 releases land in order (queue)
+7 task_tier and agent_model_reason
+7 the plan names a release already underway and asks nothing the issue itself settles (drive)
+7 the queue runs a test file with its own runner
+7 wake-report-lib: which word started each round, and how long it ran (#2957)
+6 a hold the plan works out fresh is never carried from the last round (drive)
+6 a hook that runs out of time is named, bounded and logged
+6 a look never waits behind an agent's work, and two looks never start the same issue (#2443)
+6 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
+6 block-rule-switch
+5 a change to shared code joins the batch, and a failed batch names its culprit
+5 a red change that ready work waits on is looked after first, and its waiting cards say so (#2445)
+5 the suite split one file a block reads as the one script it was
+4 a drain is not proposed again after its batches went red on the same commits (drive)
+4 a job says what it is for
+4 a stalled queue finds its own way back
+4 numbering
+4 one list of rules builds the table
+4 the delete check
+4 the drive posts a file by its contents and ignores a bare file name (drive)
+4 the rules guard
+4 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
+4 waits for a runner and the machine line
+3 a draft tokens file seeded from the mocks
+3 a part of main's own check that overruns is ended and tried again (#3092)
+3 full_sweep_reason
+3 long_command_reason
+3 rule switches in the checks
+3 serial merges, enforced by the queue
+3 setup_check_reason and has_crlf
+3 shared code and ended branches
+3 spec_check_reason
+3 the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)
+3 the brief with its cache filled
+3 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
+3 the plan reads what an agent said is left of an issue (drive)
+3 update_inflight_block/update_inflight_record (#2915: at most one update at a time)
+3 what an agent did after a refusal
+2 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
+2 a deploy that met a brief provider outage tries again
+2 a green pull request starts the drain
+2 a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
+2 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
+2 a round is sized by its work, never by free runners (drive)
+2 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
+2 a test process that crashes is run again once, and never read as a failed test (#3664)
+2 audit helpers
+2 batches and the drain, sharing pull requests
+2 behind_overlap, behind_main_blocks (#3701: a change behind main in files it touches is brought up to date and checked again before it joins a batch)
+2 board digest
+2 board mappings
+2 deploy targets
+2 merging only through the queue
+2 no machine works for something that has ended (#3659)
+2 quoted text is text, and nothing waits on input
+2 set -e never swallows a return code
+2 split_commands
+2 state_label_reason
+2 status page
+2 the brief at a cold start
+2 the drain reads with its own token and merges with the queue token
+2 the drive checks it can make a worktree before it starts an agent (drive)
+2 the package a file belongs to
+1 a batch anchored on the earliest pull request
+1 a project sends feedback about SipNShip, with the plugin version and what failed (#2702)
+1 a timed round runs on a model that fits it
+1 batch_merge_reason
+1 board calls refused for a rate limit
+1 classify_paths
+1 clean endings (hook library)
+1 daemon_stop_reason
+1 decision numbers inside a file
+1 decisions, one file each
+1 delete_reason
+1 diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)
+1 drive skill scheduling
+1 env-lib
+1 generated_page_reason
+1 hook counterparts
+1 labels over REST, and waiting on a machine
+1 needs_rerun
+1 no test fails on how long something took
+1 pull request bodies, stray closing keywords
+1 rerun-free classes
+1 runner doctor
+1 runner watch
+1 runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
+1 status check
+1 the brief says when the installed plugin lags
+1 the CI template is three jobs on a pull request, and the screens job where mocks have routes
+1 the machine probe line in the brief
+1 the plugin-only email notice, while the project is not connected (#2116)
+1 the queue counts the wait from ready to landed
+1 timing lines of the drain
+1 workspace install
+1 worktrees
+0 drain_late
+0 force_push_reason
+0 json_field
+0 nothing connected
+0 state_label_from_body
+0 the worktrees and batch folders stay out of the Windows search index (drive)
+0 when a green pull request needs a second run
+0 workflow_breaks
+0 workflow_model_reason

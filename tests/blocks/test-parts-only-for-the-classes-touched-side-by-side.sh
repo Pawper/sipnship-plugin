@@ -55,9 +55,9 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   # The matrix starts the longest part first; parts-order-check.sh holds the order and a length for every part (it never fails a part for being slow).
   eq "this repository's parts are listed longest first, each with a length" "0" "$(sh "$root/../scripts/ci/parts-order-check.sh" >/dev/null 2>&1; echo $?)"
   pj_ord=$(mktemp -d); cp "$root/../scripts/ci/parts-order-check.sh" "$root/../scripts/ci/lib.sh" "$pj_ord/"
-  sed 's/shell-3=370/shell-3=500/' "$pj_repo" > "$pj_ord/classes.txt"
-  eq "a long part listed after a short one fails the order check, naming it" "1 yes" "$(sh "$pj_ord/parts-order-check.sh" >/dev/null 2>"$pj_ord/err"; printf "%s " "$?"; grep -q 'shell-3 (500 s) is listed after shell-1-4' "$pj_ord/err" && echo yes || echo no)"
-  sed 's/ shell-3=370//' "$pj_repo" > "$pj_ord/classes.txt"
+  sed 's/shell-3=[0-9][0-9]*/shell-3=5000/' "$pj_repo" > "$pj_ord/classes.txt"
+  eq "a long part listed after a short one fails the order check, naming it" "1 yes" "$(sh "$pj_ord/parts-order-check.sh" >/dev/null 2>"$pj_ord/err"; printf "%s " "$?"; grep -q 'shell-3 (5000 s) is listed after shell-1-4' "$pj_ord/err" && echo yes || echo no)"
+  sed 's/ shell-3=[0-9][0-9]*//' "$pj_repo" > "$pj_ord/classes.txt"
   eq "a part with no length fails the order check, naming it" "1 yes" "$(sh "$pj_ord/parts-order-check.sh" >/dev/null 2>"$pj_ord/err"; printf "%s " "$?"; grep -q 'shell-3 has no length' "$pj_ord/err" && echo yes || echo no)"
   # The faults a full run found on main are caught on the pull request (#2184): suite-parts-check.sh reads the suite's files and runs none of it.
   eq "this repository's suite blocks, parts and part commands pass the suite-parts check" "0" "$(sh "$root/../scripts/ci/suite-parts-check.sh" >/dev/null 2>&1; echo $?)"
@@ -112,8 +112,8 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   eq "the matrix runs every part of tests/parts.txt, once, grouped into fewer jobs" "$(part_names | sort | tr '\n' ' ')" "$(class_parts plugin "$pj_rc" | grep -o -e '--part [a-z0-9-]*' | sed 's/^--part //' | sort | tr '\n' ' ')"
 fi
 eq "every block of the suite falls in a part the file lists" "" "$(printf '%s\n' "$pj_blocks" | while IFS= read -r b; do part_names | grep -qxF -- "$(part_of "$b")" || echo "$b"; done)"
-eq "the queue part keeps the prelude, its block and the summary" "1 0 1 0 1" "$(PARTS_LIB=x; t=$(part_script queue < "$pj_fx/suite.sh"); for s in '^pass=0' "garden beds" "section 'drain'" 'owner console' 'stop_if_red'; do printf '%s\n' "$t" | grep -c "$s"; done | tr '\n' ' ' | sed 's/ $//')"
-eq "the console part keeps only the console block" "0 1" "$(t=$(part_script console < "$pj_fx/suite.sh"); printf '%s\n' "$t" | grep -c 'watering' | tr '\n' ' '; printf '%s\n' "$t" | grep -c 'owner console')"
+eq "the wet part keeps the prelude, its block and the summary" "1 0 1 0 1" "$(PARTS_LIB=x; t=$(PARTS_FILE=$pj_pf part_script wet < "$pj_fx/suite.sh"); for s in '^pass=0' "garden beds" "section 'drain'" 'owner console' 'stop_if_red'; do printf '%s\n' "$t" | grep -c "$s"; done | tr '\n' ' ' | sed 's/ $//')"
+eq "the console part keeps only the console block" "0 1" "$(t=$(PARTS_FILE=$pj_pf part_script console < "$pj_fx/suite.sh"); printf '%s\n' "$t" | grep -c 'watering' | tr '\n' ' '; printf '%s\n' "$t" | grep -c 'owner console')"
 pj_out=$(PARTS_LIB="$root/tests/parts-lib.sh" FAIL_FAST=yes sh "$pj_fx/suite.sh"; echo "rc $?")
 eq "with --fail-fast the run stops after the first failing block, naming it" "1 2 0 rc 1" "$(printf '%s\n' "$pj_out" | grep -c 'Stopped at the first failing block: watering schedule') $(printf '%s\n' "$pj_out" | grep -c '^FAIL  the morning round waters the herbs$') $(printf '%s\n' "$pj_out" | grep -c 'the queue drains') $(printf '%s\n' "$pj_out" | tail -n 1)"
 pj_out=$(PARTS_LIB="$root/tests/parts-lib.sh" sh "$pj_fx/suite.sh"; echo "rc $?")
