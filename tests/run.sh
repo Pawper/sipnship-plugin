@@ -340,6 +340,7 @@ eq() {
 . "$root/tests/blocks/releases-land-in-order-queue.sh"
 . "$root/tests/blocks/held-steps-recorded-on-the-pull-request.sh"
 . "$root/tests/blocks/check-runs-and-mergeable-state-through-rest.sh"
+. "$root/tests/blocks/a-project-that-keeps-no-machine-for-landing.sh"
 . "$root/tests/blocks/a-green-pull-request-starts-the-drain.sh"
 . "$root/tests/blocks/a-landing-a-drain-starts-never-ends-without-a-word-and-a.sh"
 . "$root/tests/blocks/the-queue-signs-in-as-its-own-app-or-with-the-workflow-token.sh"

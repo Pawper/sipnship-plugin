@@ -72,18 +72,18 @@ online_runners() {
   [ -n "$or_n" ] && echo "$or_n" || echo unknown
 }
 
-# runner_labels_keep: at each drain's start, where ci.yml keeps a runner
-# (vars.CI_KEEP_RUNNER), every online runner but one carries the pr label
-# and CI_KEEP_RUNNER is on; no write when they are already so. A token that
-# cannot manage runners turns it off, so pull requests take any runner,
-# and runner-labels says why for the published state.
+# runner_labels_keep: at each drain's round, where ci.yml keeps a runner (vars.CI_KEEP_RUNNER), the kept
+# machines lack the pr label and CI_KEEP_RUNNER is on; no write when they are already so. A token that cannot
+# manage runners turns it off, and runner-labels says why for the published state. A project that keeps none
+# ("never", keep_none) gets no label, no loan and no write to the variable: only the sign-off place is handled.
 runner_labels_keep() {
   grep -q 'vars.CI_KEEP_RUNNER' .github/workflows/ci.yml 2>/dev/null || return 0
-  rk_var=$(gh_write api "repos/{owner}/{repo}/actions/variables/CI_KEEP_RUNNER" --jq .value 2>/dev/null | tr -d '\r') || rk_var=""
+  rk_var=$(keep_var_read); keep_var_note "$rk_var" # an unread value is never written over (keep_runner_var)
   rk_ok=yes; : > "$flaky_dir/runner-labels" 2>/dev/null || true
   rk_list=$(gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(",")), (.busy | tostring)] | @tsv' 2>/dev/null) || rk_ok=no
   rk_all=$(printf '%s' "$rk_list" | tr -d '\r'); rk_list=$(signoff_build_runners "$rk_all" "$(signoff_marks)") # the sign-off place is no build machine
   signoff_runner_keep "$rk_ok" "$rk_all" # first, so an empty list still turns the sign-off place off
+  ! keep_none "$rk_var" || { keep_none_apply; return 0; } # the project asked for none: nothing kept, said and published
   [ "$rk_ok" = no ] || [ -n "$rk_list" ] || return 0 # no build machine registered: nothing to keep, and nothing to say
   if [ "$rk_ok" = yes ]; then
     # How many are kept follows how many changes wait green and whether a

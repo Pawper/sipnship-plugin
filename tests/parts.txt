@@ -28,6 +28,7 @@ shell-3 drain
 shell-2 unsticking a pull request at a drain's end
 shell-2 held steps, recorded on the pull request
 shell-2 check-runs and mergeable_state through REST
+shell-2 a project that keeps no machine for landing
 shell-5 diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)
 shell-2 update_inflight_block/update_inflight_record (#2915: at most one update at a time)
 shell-1 behind_overlap, behind_main_blocks (#3701: a change behind main in files it touches is brought up to date and checked again before it joins a batch)

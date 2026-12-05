@@ -260,10 +260,11 @@ runner_label_plan() {
 # keep_runner_var MANAGED NOW: what to set the CI_KEEP_RUNNER variable to,
 # or nothing when it is already so. "on" once the queue has the labels
 # right; "off" when its token cannot manage runners, so pull requests take
-# any runner rather than wait on a label nobody keeps.
+# any runner rather than wait on a label nobody keeps. Never one over a project's "never" (keep_none), nor
+# over a value that could not be read (KEEP_VAR_UNREAD), which may be "never".
 keep_runner_var() {
   if [ "$1" = yes ]; then kv=on; else kv=off; fi
-  [ "$2" = "$kv" ] || echo "$kv"
+  [ "$2" = "$kv" ] || keep_none "$2" || [ "$2" = "${KEEP_VAR_UNREAD:-(unread)}" ] || echo "$kv"
 }
 
 # say_with_need SAY NOTE: publish_say's three lines with NOTE added to the
@@ -280,10 +281,11 @@ say_with_kept() {
   printf '%s\n' "$1" | awk -v k="$2" 'NR == 1 && k != "" { $0 = $0 " " k "." } { print }'
 }
 
-# runner_label_problem RUNNERS: the nightly audit's line when no online
-# runner is kept, or none carries the label; nothing when it is right or
-# when fewer than two are online (the audit says that already).
+# runner_label_problem RUNNERS [KEEP]: the nightly audit's line when no online runner is kept, or none carries the
+# label; nothing when it is right, when fewer than two are online (the audit says that already), or when KEEP (by
+# default KEEP_RUNNER, the variable as the audit hands it) is the project's "never": it keeps none on purpose.
 runner_label_problem() {
+  ! keep_none "${2-${KEEP_RUNNER:-}}" || return 0
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lab="$KEEP_LABEL" '
     NF >= 3 && $3 == "online" { online++; if (index("," $4 ",", "," lab ",")) carry++; else bare++ }
     END { if (online < 2) exit

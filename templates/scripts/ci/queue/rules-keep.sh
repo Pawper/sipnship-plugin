@@ -192,3 +192,55 @@ keep_why_stuck() {
     if (g + 0 > 0 && l + 0 == 0) w = w ", and the " g " " (g + 0 == 1 ? "change" : "changes") " waiting green " (g + 0 == 1 ? "is" : "are") " not moving, so no more are kept for them"
     print k " of " on " machines kept for landing: " w "." }'
 }
+
+# --- A project that keeps no machine for landing ---
+
+# KEEP_NONE: the value of the CI_KEEP_RUNNER variable by which a project says no machine is kept for landing. Only a
+# person sets it; the queue reads it and never changes it, whoever is able to write the setting. "off" is the queue's
+# own word (it cannot manage the machines) and is turned on again once it can; this one is the project's. The
+# workflows ask for the kept machines only while the value is exactly "on", so every job then takes any machine.
+KEEP_NONE=never
+
+# keep_none VALUE: true when VALUE is the project's word that no machine is kept, in any case and with spaces and
+# line ends aside; false for anything else, "on", "off" and empty among them.
+keep_none() { [ "$(printf '%s' "${1:-}" | tr -d ' \r\n' | tr '[:upper:]' '[:lower:]')" = "$KEEP_NONE" ]; }
+
+# KEEP_VAR_UNREAD: what keep_var_read gives when the variable could not be read. No person sets it, and the queue
+# writes nothing over a value it could not read (keep_runner_var), so a failed read never turns "never" back "on".
+KEEP_VAR_UNREAD='(unread)'
+
+# keep_var_read: the CI_KEEP_RUNNER variable's value, read with the queue's token; empty when it is unset (the read
+# says Not Found, HTTP 404). Any other failed read (a refusal, a rate limit, a server error) is tried once more, and
+# if it fails again gives KEEP_VAR_UNREAD. The read's error goes to keep-var.err in flaky_dir, to tell the two apart.
+keep_var_read() {
+  kr_e=${flaky_dir:-.}/keep-var.err
+  for kr_n in 1 2; do
+    if kr_v=$(gh_write api "repos/{owner}/{repo}/actions/variables/CI_KEEP_RUNNER" --jq .value 2>"$kr_e"); then
+      printf '%s\n' "$kr_v" | tr -d '\r'; return 0
+    fi
+    ! grep -q 'HTTP 404' "$kr_e" 2>/dev/null || { echo; return 0; }
+  done
+  printf '%s\n' "$KEEP_VAR_UNREAD"
+}
+
+# keep_var_note VALUE: says once in a drain, in plain words, that the setting could not be read and is left as it
+# is, when VALUE is KEEP_VAR_UNREAD; nothing otherwise. Reads and sets kv_note_said.
+keep_var_note() {
+  [ "${1:-}" = "$KEEP_VAR_UNREAD" ] || return 0
+  [ -z "${kv_note_said:-}" ] || return 0
+  kv_note_said=yes
+  say "runners: could not read whether this project keeps machines for landing, so that setting is left as it is."
+}
+
+# keep_none_apply: runner_labels_keep's whole step for the kept machines when the project keeps none (keep_none):
+# no label is planned or set, nothing is lent, and the variable is never written. What is published says no machine
+# is kept, so neither the Queue nor the Machines list calls one kept, and the log says why once in a drain. Reads
+# and sets runner_labels_keep's rk_last_why; writes in flaky_dir and clears the record of free kept machines.
+keep_none_apply() {
+  : > "$flaky_dir/runner-kept" 2>/dev/null || true; : > "$flaky_dir/kept.machines" 2>/dev/null || true
+  : > "$flaky_dir/runner-labels" 2>/dev/null || true
+  kn_dir=${SIPNSHIP_QUEUE_STATE:-${HOME:-.}/.sipnship/queue}; [ ! -s "$kn_dir/kept-idle" ] || : > "$kn_dir/kept-idle" 2>/dev/null || true
+  kn_why="none kept for landing, because this project asked for none: every check and deploy takes any free machine."
+  [ "$kn_why" = "${rk_last_why:-}" ] || say "runners: $kn_why"
+  rk_last_why=$kn_why
+}
