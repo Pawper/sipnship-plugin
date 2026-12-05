@@ -61,6 +61,9 @@ old_batch_land() {
   # third), read with main's own rules first (batch_proof_ok) and merged at that very head. One its proof finds
   # wanting is closed, so its changes go to a new batch where the one at fault is found; one that cannot be read
   # waits. The reason is said back through old_batch_refused. Called in $(...) only.
+  # First what every landing asks (#3997): each member still open and free to land; one closed, paused or held since
+  # the batch was cut closes it (batch_members_open, queue/lock.sh), and its changes are put together again.
+  if command -v batch_members_open >/dev/null 2>&1 && ! batch_members_open "$1" "$2" >/dev/null 2>&1; then echo "the queue closed it: ${bmo_why:-a change in it is no longer free to land}" > "$gh_err"; return 1; fi
   ob_pin=""
   if [ "$(prove_once_on "$rules")" = yes ]; then
     ob_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.ref)\t\(.head.sha)"' 2>/dev/null | tr -d '\r') || ob_head=""
@@ -90,6 +93,76 @@ old_batch_land() {
 # that returned 1, trimmed to its first line (never swallowed, #3576).
 old_batch_refused() {
   head -n 1 "$gh_err" 2>/dev/null | tr -d '\r'
+}
+
+# old_batch_settle BP: the drain's settling of batch BP, left open by an earlier run (merge-queue.sh): only one queue
+# runs and a batch finishes within its round, so an open batch here was left by one. Sets the drain's members, settled
+# and in_run. A batch one of whose members landed on its own no longer matches main and is closed; one whose required
+# check passed is landed (old_batch_land, which first asks that its members are still free to land); one GitHub could
+# not merge for a clash, or whose run ended some minutes ago with no sign-off ever reported, is closed with the reason
+# and its changes go free, never left to end every drain (#3997); any other refusal is tried again next round
+# (old_batch_refused_step); one whose check failed is closed; one past its time is settled out of the round; else it is
+# in its run and its members wait. A read that fails closes nothing.
+old_batch_settle() {
+  bm=$(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null)")
+  landed=""
+  for m in $bm; do if [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" = true ]; then landed="$landed #$m"; fi; done
+  bp_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r'); bstate=$(required_on "$bp_sha")
+  if [ -n "$landed" ]; then
+    queue_note_post "$1" "Closed by the queue: member(s)$landed landed on their own, so this batch no longer matches main. The rest are queued again on their own." >/dev/null 2>&1 || true
+    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, since$landed landed on their own."
+    settled="$settled $1 $(printf '%s' "$landed" | tr -d '#')"
+  elif [ "$bstate" = passed ] && bsha=$(old_batch_land "$1" "$bm" "$bp_sha"); then
+    say "round $round: merged batch #$1, left green by an earlier run (members:$(printf ' #%s' $bm))."; settled="$settled $1 $bm"
+  elif [ "$bstate" = passed ]; then
+    old_batch_refused_step "$1" "$(old_batch_refused)"
+  elif [ "$bstate" = failed ]; then
+    queue_note_post "$1" "Closed by the queue: left open by an earlier run with its required check failed. Its members are queued again on their own." >/dev/null 2>&1 || true
+    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, whose required check failed; its members are queued again."; settled="$settled $1"
+  else
+    case "$(turn_batch_live "$1")" in
+      over) turn_over_say "$1" over; settled="$settled $1" ;; # never an ordinary change of the round (#3997); one time limit for an open batch everywhere (#3952)
+      ended) old_batch_ended "$1" ;;
+      *) members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it." ;;
+    esac
+  fi
+}
+
+# old_batch_refused_step BP ERR: green batch BP's landing was refused, for the reason ERR (old_batch_refused). It is
+# closed only when the queue closed it itself or GitHub's words say it clashes with main or cannot be merged, and its
+# changes are put together again. Any other refusal (an error of GitHub's own, a dropped connection, "base branch was
+# modified", a sign-in that lacks a right) may pass, so a green batch and its whole run are never thrown away for one:
+# it stays open, its members wait, and it is tried again next round. Those tries are counted (batch.refused-BP) and,
+# from the third, said in plain words, on the batch once. The hour's limit and the queue's own hold count no try.
+old_batch_refused_step() {
+  obr_n=""
+  case "$2" in
+    "the queue closed it"*) say "round $round: closed batch #$1, left green by an earlier run: ${2#the queue closed it: }; its members are put together again."; settled="$settled $1"; return 0 ;;
+    *[Nn]"ot mergeable"*|*[Cc]"onflict"*)
+      close_pr "$1" "Left open by an earlier run with its checks passed, but GitHub could not merge it: ${2:-no reason given}. Closed, so its changes are put together again in a new batch." >/dev/null 2>&1 || true
+      say "round $round: closed batch #$1, which GitHub could not merge (${2:-no reason given}); its members are put together again."; settled="$settled $1"; return 0 ;;
+    "the queue held it"*|*[Rr]"ate limit"*) queue_note_post "$1" "Left open by an earlier run with its required check passed, but the queue's merge was refused: ${2:-no detail given}. Trying again next round." >/dev/null 2>&1 || true ;;
+    *) obr_n=$(( $(cat "$flaky_dir/batch.refused-$1" 2>/dev/null | tr -cd '0-9' | sed 's/^$/0/') + 1 )); echo "$obr_n" > "$flaky_dir/batch.refused-$1" 2>/dev/null || true ;;
+  esac
+  members="$members $bm $1"
+  if [ "${obr_n:-0}" -ge 3 ]; then
+    [ "$obr_n" != 3 ] || queue_note_post "$1" "GitHub has refused to merge this batch three times, though its checks passed: ${2:-no reason given}. It stays open and is tried again each round; nothing in it is lost, and the changes in it wait for it." >/dev/null 2>&1 || true
+    say "round $round: GitHub has refused to merge batch #$1 $obr_n times, though its checks passed (${2:-no reason given}); it stays open, its members$(printf ' #%s' $bm) wait for it, and it is tried again next round."
+  else
+    say "round $round: batch #$1's checks passed, but it did not merge just now: ${2:-no detail given}; it stays open, its members$(printf ' #%s' $bm) wait for it, and it is tried again next round."
+  fi
+}
+
+# old_batch_ended BP: batch BP's runs have all ended and its required check is neither passed nor failed. Read once
+# more: when the sign-off check was never reported, it never will be, so the batch is closed with a note and its
+# changes go free; a read that fails, or a check that has just been reported, waits for the next round.
+old_batch_ended() {
+  obe=unread; [ -z "$bp_sha" ] || obe=$(gh api "repos/{owner}/{repo}/commits/$bp_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' 2>/dev/null) || obe=unread
+  if [ "$obe" != unread ] && [ "$(required_check "$obe" "${QUEUE_SUMMARY_CHECK:-CI passed}")" = missing ]; then
+    close_pr "$1" "Closed by the queue: its checks ended without the sign-off check ever reporting, so it could never land. Its changes are put together again in a new batch." >/dev/null 2>&1 || true
+    say "round $round: closed batch #$1, whose checks ended with no sign-off reported; its members are put together again."; settled="$settled $1"; return 0
+  fi
+  members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it."
 }
 
 # batch_proves SHA: true when SHA is a merge commit whose second parent (a batch's head) has the very same tree and

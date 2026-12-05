@@ -263,9 +263,10 @@ batch_closed_say() {
   fi
 }
 
-# batch_closed_lines MEMBERS: one fate line for each change a closed batch carried, so the drain names the real reason (#3093).
+# batch_closed_lines MEMBERS [OUT WHY]: one fate line for each change a closed batch carried, so the drain names the real
+# reason (#3093): OUT, the change that closed it (batch_members_open), is left out for its own reason WHY.
 batch_closed_lines() {
-  for bc_pr in $(printf '%s' "$1" | cut -f1); do batch_line "$bc_pr" "left for later" "the batch was closed before it could be merged, because a pull request in it changed meanwhile; it is built into the next batch"; done
+  for bc_pr in $(printf '%s' "$1" | cut -f1); do case "$bc_pr" in "${2:-none}") batch_line "$bc_pr" "left out" "${3:-it changed after the batch was put together}" ;; *) batch_line "$bc_pr" "left for later" "the batch was closed before it could be merged, because a pull request in it changed meanwhile; it is built into the next batch" ;; esac; done
 }
 
 # gather_step PENDING FIRST NOW [WINDOW]: whether a batch still takes changes

@@ -34,6 +34,16 @@ turn_started() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' 'NF && ($3 != "" || $1 == "in_progress" || ($1 == "completed" && $2 != "skipped")) { f = 1 } END { if (f) print "yes" }'
 }
 
+# turn_on_machine JOBS NOW GRACE: "yes" when one of a run's jobs is on a machine now: in progress, or named a runner
+# and not ended, or ended (not skipped) within GRACE seconds of NOW, the moment between one part and the next. JOBS is
+# "status<TAB>conclusion<TAB>runner<TAB>ended" a line, ended in epoch seconds. A part that finished long ago, with the
+# rest still waiting for a machine, is not one (#3997). Pure.
+turn_on_machine() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v now="${2:-0}" -v grace="${3:-180}" '
+    NF && ($1 == "in_progress" || ($3 != "" && $1 != "completed") || ($1 == "completed" && $2 != "skipped" && $4 ~ /^[0-9]+$/ && now - $4 <= grace)) { f = 1 }
+    END { if (f) print "yes" }'
+}
+
 # turn_release_rows PAUSED IN_RUN MEMBERS: the changes whose wait for a batch is over, a number a line, each once:
 # rows of PAUSED (rush.paused) kept for a batch that is no longer in its run, and whose change is not a member of
 # one that is. Pure.
@@ -46,11 +56,11 @@ turn_release_rows() {
 turn_said() { printf 'kept waiting for batch #%s: #%s (run %s); it starts again by itself once the batch lands or is closed.\n' "$1" "$2" "$3"; }
 
 # turn_paused_say N: the Queue tab's words for paused change N (publish-state.sh): one kept waiting only for a
-# batch's run says so, with the time limit and no number (the row has no secondary field for it); any other pause
-# keeps the rush's words.
+# batch's run says so, with the most it can wait (the batch's ceiling, turn_ceiling_minutes) and no number (the row has
+# no secondary field for it); any other pause keeps the rush's words.
 turn_paused_say() {
   tps_b=$(awk -F'\t' -v n="$1" '$1 == n { if ($6 == "batch") b = $5; else r = 1 } END { if (!r) print b }' "$flaky_dir/rush.paused" 2>/dev/null || true)
-  if [ -n "$tps_b" ]; then printf 'Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, or after %s minutes.' "${QUEUE_TURN_BATCH_MINUTES:-30}"; else printf '%s' "${RUSH_PAUSED_SAY:-Paused for a rush change}"; fi
+  if [ -n "$tps_b" ]; then printf 'Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, and after %s minutes at the most.' "$(turn_ceiling_minutes)"; else printf '%s' "${RUSH_PAUSED_SAY:-Paused for a rush change}"; fi
   return 0
 }
 
@@ -124,29 +134,61 @@ turn_open_batches() {
   return 0
 }
 
-# turn_live_step AGE STATUSES [LIMIT SETTLE]: whether a batch AGE seconds old counts as in its run, for keeping the
-# rest waiting. "over" once LIMIT seconds (QUEUE_TURN_BATCH_MINUTES, 30) have passed: a batch whose check never comes
-# or never ends holds nobody for ever; "live" within SETTLE seconds (QUEUE_TURN_START_MINUTES, 3) of opening, before its
-# run is listed, or while one of its runs (STATUSES, a status a line) is queued, waiting or in progress; "no-run"
-# otherwise. STATUSES "-" means not read yet: "read" asks for them. Pure.
+# turn_ceiling_minutes: the most a batch holds anyone, in minutes of its run: QUEUE_TURN_BATCH_CEILING_MINUTES, else
+# twice QUEUE_TURN_BATCH_MINUTES (30).
+turn_ceiling_minutes() {
+  tcm=${QUEUE_TURN_BATCH_CEILING_MINUTES:-$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 2 ))}
+  case "$tcm" in ''|*[!0-9]*) tcm=$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 2 )) ;; esac
+  echo "$tcm"
+}
+
+# turn_live_step AGE STATUSES [LIMIT SETTLE STARTED RUNAGE CEILING]: whether a batch AGE seconds old counts as in its
+# run, for keeping the rest waiting. "over" once LIMIT seconds (QUEUE_TURN_BATCH_MINUTES, 30) have passed: a batch whose
+# check never comes or never ends holds nobody for ever; "live" within SETTLE seconds (QUEUE_TURN_START_MINUTES, 3) of
+# opening, before its run is listed, or while one of its runs (STATUSES, a status a line) is queued, waiting or in
+# progress; "no-run" otherwise, as for STATUSES "none" (none listed). STATUSES "-" means not read yet: "read" asks for
+# them. The limit is counted from when the batch's run began (RUNAGE, AGE when none has), and a batch with a job on a
+# machine now (STARTED "yes", turn_on_machine) is given the time to finish, never replaced by a new batch over the same
+# changes (#3997), up to CEILING seconds of its run (twice LIMIT): past that it is "over" whatever runs. Pure.
 turn_live_step() {
   case "${1:-}" in ''|*[!0-9]*) echo over; return 0 ;; esac
-  if [ "$1" -ge "${3:-1800}" ]; then echo over; return 0; fi
+  tls_run=${6:-$1}; case "$tls_run" in ''|*[!0-9]*) tls_run=$1 ;; esac
+  tls_cap=${7:-$(( ${3:-1800} * 2 ))}; case "$tls_cap" in ''|*[!0-9]*) tls_cap=$(( ${3:-1800} * 2 )) ;; esac
+  if [ "$tls_run" -ge "${3:-1800}" ] && { [ "${5:-}" != yes ] || [ "$tls_run" -ge "$tls_cap" ]; }; then echo over; return 0; fi
   if [ "$1" -lt "${4:-180}" ]; then echo live; return 0; fi
   if [ "${2:-}" = - ]; then echo read; return 0; fi
   if printf '%s\n' "${2:-}" | tr -d '\r' | grep -qxE 'queued|in_progress|waiting|pending|requested'; then echo live; else echo no-run; fi
 }
 
-# turn_batch_live BATCH: "live", "over", "no-run" (turn_live_step), or "unread" when GitHub could not be read.
+# turn_batch_live BATCH: "live", "over", "no-run" (turn_live_step), "ended" when its runs were read and listed, every
+# one has ended (whatever its age), and the newest ended QUEUE_TURN_START_MINUTES (3) ago or more, or "unread" when
+# GitHub could not be read. A run that ended moments ago is still "live": its sign-off may be only late to show in
+# GitHub's answer, and a good batch is never closed for that. The age for the limit is the newest run's own (run_started_at), and
+# a run past the limit but under its ceiling is read once more, from its jobs: one with a job on a machine now
+# (turn_on_machine) is given the time to finish.
 turn_batch_live() {
   tbl=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.created_at | fromdateiso8601)\t\(.head.ref)"' 2>/dev/null) || { echo unread; return 0; }
   tbl=$(printf '%s' "$tbl" | tr -d '\r'); tbl_at=${tbl%%	*}; tbl_ref=${tbl#*	}
   case "$tbl_at" in ''|*[!0-9]*) echo unread; return 0 ;; esac
-  tbl_lim=$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 )); tbl_set=$(( ${QUEUE_TURN_START_MINUTES:-3} * 60 )); tbl_age=$(( $(date +%s) - tbl_at ))
+  tbl_lim=$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 )); tbl_set=$(( ${QUEUE_TURN_START_MINUTES:-3} * 60 )); tbl_now=$(date +%s); tbl_age=$(( tbl_now - tbl_at )); tbl_cap=$(( $(turn_ceiling_minutes) * 60 ))
   tbl_s=$(turn_live_step "$tbl_age" - "$tbl_lim" "$tbl_set")
-  if [ "$tbl_s" = read ]; then
-    tbl_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$tbl_ref&per_page=5" --jq '.workflow_runs[].status' 2>/dev/null) || { echo unread; return 0; }
-    tbl_s=$(turn_live_step "$tbl_age" "$tbl_runs" "$tbl_lim" "$tbl_set")
+  if [ "$tbl_s" = read ] || { [ "$tbl_s" = over ] && [ "$tbl_age" -ge "$tbl_lim" ]; }; then
+    tbl_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$tbl_ref&per_page=5" --jq '.workflow_runs[] | [.status, ((.run_started_at // .created_at) | fromdateiso8601 | tostring), (.id | tostring), (if .status == "completed" and .updated_at then (.updated_at | fromdateiso8601 | tostring) else "" end)] | @tsv' 2>/dev/null) || { echo unread; return 0; }
+    tbl_rows=$(printf '%s\n' "$tbl_rows" | tr -d '\r')
+    tbl_runs=$(printf '%s\n' "$tbl_rows" | cut -f1)
+    tbl_new=$(printf '%s\n' "$tbl_rows" | sed -n 1p)
+    tbl_began=$(printf '%s' "$tbl_new" | cut -s -f2); tbl_rid=$(printf '%s' "$tbl_new" | cut -s -f3)
+    tbl_ra=$tbl_age; case "$tbl_began" in ''|*[!0-9]*) ;; *) tbl_ra=$(( tbl_now - tbl_began )) ;; esac
+    tbl_st=""
+    if [ "$tbl_ra" -ge "$tbl_lim" ] && [ "$tbl_ra" -lt "$tbl_cap" ] && [ -n "$tbl_rid" ] && printf '%s\n' "$tbl_runs" | grep -qxE 'queued|in_progress|waiting|pending|requested'; then
+      tbl_jobs=$(gh api "repos/{owner}/{repo}/actions/runs/$tbl_rid/jobs?per_page=100" --jq '.jobs[] | [.status, (.conclusion // ""), (.runner_name // ""), ((.completed_at // "") | if . == "" then "" else (fromdateiso8601 | tostring) end)] | @tsv' 2>/dev/null) || { echo unread; return 0; }
+      tbl_st=$(turn_on_machine "$tbl_jobs" "$tbl_now" "$tbl_set")
+    fi
+    tbl_s=$(turn_live_step "$tbl_age" "${tbl_runs:-none}" "$tbl_lim" "$tbl_set" "$tbl_st" "$tbl_ra" "$tbl_cap")
+    if [ -n "$(printf '%s' "$tbl_runs" | tr -d ' \n')" ] && ! printf '%s\n' "$tbl_runs" | grep -qxE 'queued|in_progress|waiting|pending|requested'; then
+      tbl_end=$(printf '%s' "$tbl_new" | cut -s -f4); tbl_s=ended # a run listed with no end time is taken as long ended
+      case "$tbl_end" in ''|*[!0-9]*) ;; *) [ $(( tbl_now - tbl_end )) -ge "$tbl_set" ] || tbl_s=live ;; esac
+    fi
   fi
   echo "$tbl_s"
 }
@@ -200,8 +242,10 @@ turn_closed() {
 
 # turn_now [tick]: the queue's own batch, at its start and, at most every QUEUE_TURN_TICK_SECONDS (120), at the ticks
 # of its run: the batch from its record, its members (planned, merged or dropped) kept. Changes a superseded batch
-# handed over wait for this one now. Past QUEUE_TURN_BATCH_MINUTES (30) from its start, the changes waiting for it
-# start again, once, said, and none is stopped for it any more.
+# handed over wait for this one now. Past QUEUE_TURN_BATCH_MINUTES (30) from its start, once the batch reads "over" by
+# the one rule (turn_batch_live: nothing on a machine, or past its ceiling), the changes waiting for it start again,
+# once, said, and none is stopped for it any more; so the next run's settling, which reads the same rule, never stops
+# them again while the batch has a part on a machine (#3997).
 turn_now() {
   turn_on || return 0
   tn_pr=$(rush_batch_pr)
@@ -220,7 +264,7 @@ turn_now() {
   fi
   : > "$flaky_dir/turn.handover" 2>/dev/null || true
   tn_at=$({ cat "$flaky_dir/batch.state" 2>/dev/null || true; } | awk -F'\t' '$1 == "started" && $2 ~ /^[0-9]+$/ { s = $2 } END { print s }')
-  if [ "$(turn_live_step "$((tn_now - ${tn_at:-$tn_now}))" "queued" "$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 ))" 0)" = over ]; then
+  if [ "$(turn_live_step "$((tn_now - ${tn_at:-$tn_now}))" "queued" "$(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 ))" 0)" = over ] && [ "$(turn_batch_live "$tn_pr")" = over ]; then
     turn_over_say "$tn_pr" over; turn_release_for "$tn_pr"; return 0
   fi
   turn_hold "$tn_pr" "$({ cat "$flaky_dir/batch.state" 2>/dev/null || true; } | awk -F'\t' '($1 == "member" || $1 == "dropped") && $2 != "" { printf "%s ", $2 }')"

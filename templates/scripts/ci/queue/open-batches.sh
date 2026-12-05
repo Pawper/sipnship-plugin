@@ -21,7 +21,7 @@ batch_open_step() {
 
 # batch_open_read: sets ob_seen to the open batches' numbers. Ends 1, ob_seen empty, when GitHub could not be read.
 batch_open_read() {
-  ob_seen=""; in_run=""; turn_open_batches # a failed read sets in_run to "unread" (queue/turn.sh)
+  ob_seen=""; ob_stop=""; in_run=""; turn_open_batches # a failed read sets in_run to "unread" (queue/turn.sh)
   [ "${in_run:-}" != unread ] || return 1
   ob_seen=$(printf '%s\n' "${turn_batches:-}" | tr -d '\r' | sed '/^$/d' | tr '\n' ' ')
   return 0
@@ -57,6 +57,7 @@ batch_open_gate() {
 # since then is never closed by a batch that has not opened: ends 1, having said so.
 batch_open_known() {
   case " ${ob_seen:-} " in *" $1 "*) return 0 ;; esac
+  ob_stop=$1
   echo "Batch #$1 opened after this batch's last look at the open batches. It is not closed, and this batch is not opened; it is tried again once that batch lands."
   ob_why="another batch opened while this one was being built; it is tried again once that one lands"
   return 1
@@ -92,10 +93,15 @@ batch_open_end() {
 batch_open_rerun() {
   bor_b=$(pr_field "$1" 1 2>/dev/null) || bor_b=""
   [ -n "$bor_b" ] || return 0
-  bor_l=$(gh api "repos/{owner}/{repo}/issues/$1" --jq '[.labels[].name | ascii_downcase] | join(",")' 2>/dev/null) || return 0
-  case ",$(printf '%s' "$bor_l" | tr -d '\r')," in *,queue:paused,*|*,queue:hold,*|*,hold,*) echo "  #$1: its own check is not started again while it is paused or held."; return 0 ;; esac
-  for bor_x in ${ob_seen:-}; do
-    case " $(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$bor_x" --jq '.body // ""' 2>/dev/null)") " in *" $1 "*) echo "  #$1: its own check is not started again; it belongs to batch #$bor_x, which lands it or runs it."; return 0 ;; esac
+  # Held by a label or by a body line ("Queue: hold", as turn_keep and held.sh read it) is held either way (#3997).
+  bor_l=$(gh api "repos/{owner}/{repo}/issues/$1" --jq '([.labels[].name | ascii_downcase] | join(",")) + "\t" + (((.body // "") | gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))) | tostring)' 2>/dev/null) || return 0
+  bor_l=$(printf '%s' "$bor_l" | tr -d '\r'); bor_h=$(printf '%s' "$bor_l" | cut -s -f2); bor_l=$(printf '%s' "$bor_l" | cut -f1)
+  case ",$bor_l," in *,queue:paused,*|*,queue:hold,*|*,hold,*) bor_h=true ;; esac
+  [ "$bor_h" != true ] || { echo "  #$1: its own check is not started again while it is paused or held."; return 0; }
+  # The batches read by the last look, and the one that caused the stop (ob_stop) when it opened since: its members are
+  # its own to land. A batch the superseding loop has closed since lands nothing (its body reads empty here).
+  for bor_x in ${ob_seen:-} ${ob_stop:-}; do
+    case " $(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$bor_x" --jq 'if .state == "open" then (.body // "") else "" end' 2>/dev/null)") " in *" $1 "*) echo "  #$1: its own check is not started again; it belongs to batch #$bor_x, which lands it or runs it."; return 0 ;; esac
   done
   bor_r=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$bor_b&per_page=1" --jq '.workflow_runs[0] | "\(.id)\t\(.conclusion // "")"' 2>/dev/null) || return 0
   bor_r=$(printf '%s' "$bor_r" | tr -d '\r')
@@ -103,4 +109,30 @@ batch_open_rerun() {
     *"	cancelled") if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/${bor_r%%	*}/rerun-failed-jobs" >/dev/null 2>&1; then echo "  #$1: its own check, cancelled for this batch, is started again."; fi ;;
   esac
   return 0
+}
+
+# batch_time_up_leave: a queue run whose own time is up never closes a batch whose checks are still going (#3997). The
+# batch's wait ended by time (bw_up, queue/rescue.sh) and its required check has not failed: it is left open with its
+# checks running, each change says so, and the run ends. The next run takes up the same batch and lands it when its
+# checks pass (the settling in merge-queue.sh, old_batch_land); closing it stopped its checks, and the next run built a
+# new batch over the same changes and started again, so with the machines full nothing landed. Ends 1, saying nothing,
+# when the time was not up or the check failed; else it does not return (exit 0, or 4 inside a red batch's halving).
+# The words say what was so (bw_why): checks going, or waiting for a machine when none was online, or for GitHub when
+# it was not starting runs; each reason begins "its batch's checks were", which tries_merge (queue/passed.sh) reads.
+batch_time_up_leave() {
+  [ "${bw_up:-}" = yes ] || return 1
+  [ "$(required_on "$batch_sha")" != failed ] || return 1
+  btu_b="batch #${batch_pr:-?}"
+  case "${bw_why:-time}" in
+    no-machine) btu_lead="$btu_b waits for a machine, and none is online"; btu_why="its batch's checks were waiting for a machine, and none was online when this run's time was up; the next run takes it up when one is" ;;
+    down) btu_lead="$btu_b waits for GitHub, which is not starting checks just now"; btu_why="its batch's checks were waiting for GitHub to start them when this run's time was up; the next run takes it up" ;;
+    *) btu_lead="$btu_b's checks are still going"; btu_why="its batch's checks were still running when this run's time was up; the next run lands it when they pass" ;;
+  esac
+  echo "This run's time is up while $btu_lead; nothing is wrong with it. It stays open, and the next run takes it up and lands it when its checks pass."
+  for btu_pr in $(printf '%s' "${carried:-}" | cut -f1); do batch_line "$btu_pr" "waiting" "$btu_why"; done
+  : > "$flaky_dir/batch.state" 2>/dev/null || true
+  : > "$flaky_dir/batch.members" 2>/dev/null || true
+  : > "$flaky_dir/now" 2>/dev/null || true
+  [ -z "${QUEUE_HALVING:-}" ] || exit 4
+  exit 0
 }

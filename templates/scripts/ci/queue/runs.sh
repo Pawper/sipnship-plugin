@@ -231,7 +231,7 @@ wait_seen_end() {
 # wait_for_run PR BRANCH: wait for the branch's latest run, saying plainly
 # what is happening. Returns 0 green, 1 red, 3 gave up, 4 a batch whose jobs ask for a machine none carries.
 wait_for_run() {
-  w_start=$(date +%s); outage_on=no; w_seen=""
+  w_start=$(date +%s); outage_on=no; w_seen=""; w_why="" # w_why, on a 3: "down" (GitHub not starting runs) or "no-machine"; else time
   while :; do
     rate_guard
     run=$(latest_run "$2"); run_id=${run%%	*}
@@ -247,7 +247,7 @@ wait_for_run() {
     # caught here: a pending run (2) once exited the queue with no word.
     code=0; msg=$(diagnose "$run_id") || code=$?
     [ -n "$msg" ] && echo "$msg"
-    case $code in 0|1) wait_seen_end ;; esac
+    case $code in 0|1) wait_seen_end ;; esac; if [ "$code" -eq 3 ]; then w_why=down; else w_why=""; fi
     case $code in
       0) record_flaky "$1" "$run_id" passed
          if [ "$outage_on" = yes ] && [ -n "$QUEUE_OUTAGE_OFF" ]; then sh -c "$QUEUE_OUTAGE_OFF" && echo "Outage switch off again."; fi
@@ -289,7 +289,7 @@ wait_for_run() {
       *"	queued	"*|*"	queued")
         if [ $(( $(date +%s) - w_start )) -gt 300 ] && [ "$(online_runners)" = 0 ]; then
           echo "Run $run_id has been queued for five minutes and no self-hosted runner is online. Your agent adds a runner, or you can ask for one from the dashboard; then run the queue again."
-          wait_seen_end
+          wait_seen_end; w_why=no-machine
           return 3
         fi ;;
     esac

@@ -165,7 +165,7 @@ po_case bpo-gh 'scripts/ci/classes.txt' "$po_quick"; echo 1 > "$PO_DIR/gh-fail-f
 eq "checks that cannot be read are never proven" "rc 2" "$(po_bpo)"
 po_case bpo-diff 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"
 eq "nor are files that cannot be read" "rc 2" "$(po_bpo)"
-eq "the batch reads it on its re-run too, and holds an unreadable one open" "1 1" "$(grep -c 'wait_required "\$batch_sha" && batch_proof_or_hold; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'wait_required "\$batch_sha" && batch_proof_or_hold$' "$root/templates/scripts/ci/queue/rescue.sh")"
+eq "the batch reads it on its re-run too, and holds an unreadable one open: both waits end in the one reading" "1 1 2 1" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'if batch_again_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c '^  batch_wait_rest$' "$root/templates/scripts/ci/queue/rescue.sh") $(grep -c '^  batch_proof_or_hold$' "$root/templates/scripts/ci/queue/rescue.sh")"
 po_hold=$( (unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; batch_sha=batch0; batch_pr=41; carried="12${po_tab}Water the rooftop beds on a timer"; batch_proof_or_hold; echo "went on") 2>&1; echo "rc $?")
 eq "an unreadable proof leaves the batch open, tells its members, and ends the run without closing it" "#12 waiting: its batch passed, but whether its tests ran could not be read yet; the batch stays open and is landed once that can be read|rc 0" "$(printf '%s\n' "$po_hold" | grep -v '^went on' | tr '\n' '|' | sed 's/|$//')"
 

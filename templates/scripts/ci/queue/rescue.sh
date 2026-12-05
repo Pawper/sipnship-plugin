@@ -107,7 +107,7 @@ batch_label_wait() {
 # batch_first_wait: wait for the batch's run and its required check (0 green). A batch asking for a machine none of
 # yours is (wait_for_run returns 4) is closed at once and its changes land one at a time; the script ends there.
 batch_first_wait() {
-  bw_code=0; wait_for_run "$batch_pr" "$branch" || bw_code=$?
+  bw_code=0; bw_up=""; wait_for_run "$batch_pr" "$branch" || bw_code=$?
   if [ "$bw_code" -eq 4 ]; then
     # The Queue tab says it too, in the builder's words (#2881), not only the log.
     queue_notice "${unserved_said:-This batch asks for a kind of machine none of yours is, so it was taken apart.}"
@@ -115,7 +115,26 @@ batch_first_wait() {
     [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $(printf '%s' "$carried" | cut -f1) $dropped; do serial_one "$pr"; done
     exit 0
   fi
-  [ "$bw_code" -eq 0 ] && wait_required "$batch_sha" && batch_proof_or_hold
+  batch_wait_rest
+}
+
+# batch_again_wait: the wait after a stopped part was started again (batch.sh's retry loop), read the same way, so a
+# run whose time is up there too leaves its batch open (#3997). 0 green; 1 with bw_up and bw_why set as below.
+batch_again_wait() {
+  bw_code=0; bw_up=""; wait_for_run "$batch_pr" "$branch" || bw_code=$?
+  batch_wait_rest
+}
+
+# batch_wait_rest: after wait_for_run's code (bw_code), the required check and the proof. A wait that ended without an
+# answer (3) sets bw_up, and bw_why to why: "time", "down" (GitHub not starting runs) or "no-machine" (none online,
+# wait_for_run's w_why); batch_time_up_leave (queue/open-batches.sh) then leaves the batch open. Ends 1 otherwise.
+batch_wait_rest() {
+  bw_why=""
+  if [ "$bw_code" -eq 3 ]; then bw_up=yes; bw_why=${w_why:-time}; return 1; fi
+  [ "$bw_code" -eq 0 ] || return 1
+  bw_rc=0; wait_required "$batch_sha" || bw_rc=$?
+  if [ "$bw_rc" -ne 0 ]; then [ "$bw_rc" -ne 3 ] || { bw_up=yes; bw_why=time; }; return 1; fi
+  batch_proof_or_hold
 }
 
 # batch_proof_ok: under "!prove-once" (#3863), a batch that changes the gate itself (class "ci" by main's own rules) is

@@ -205,16 +205,29 @@ remote_lock_release() {
   remote_lock_owed
 }
 
-# batch_members_open BATCH_PR MEMBERS: just before a batch merges, every member
-# must still be open. One that landed meanwhile (another queue, a serial merge)
-# makes the batch a second landing of the same change; the batch is closed and
-# the run ends, to be built again from what is still unmerged. Returns 1 then.
+# batch_members_open BATCH_PR MEMBERS: just before a batch merges, by the run that
+# built it (batch.sh) or a later run that finds it open (old_batch_land), every
+# member must still be open and free to land, as the batch's own building asks
+# (pr_held). One that landed meanwhile (another queue, a serial merge) makes the
+# batch a second landing of the same change; one closed, paused or held since the
+# batch was cut was told it joins no batch. Either way the batch is closed with the
+# reason and its run stopped, to be built again from what is still free to land.
+# Returns 1 then, with bmo_out the change and bmo_why its own reason (for
+# batch_closed_lines). A change let past a hold by hand (QUEUE_HELD_OK) stays free;
+# a read that fails changes nothing (#3997).
 batch_members_open() {
+  bmo_out=""; bmo_why=""
   for bo_pr in $(printf '%s\n' "$2" | cut -f1); do
-    bo_state=$(gh api "repos/{owner}/{repo}/pulls/$bo_pr" --jq '.state + " " + (.merged | tostring)' 2>/dev/null | tr -d '\r')
+    bo_state=$(gh api "repos/{owner}/{repo}/pulls/$bo_pr" --jq '.state + " " + (.merged | tostring) + "\t" + ([.labels[].name] | join(",")) + "\t" + (((.body // "") | gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))) | tostring)' 2>/dev/null | tr -d '\r')
+    bo_held=""
+    case " ${QUEUE_HELD_OK:-} " in *" $bo_pr "*) ;; *) bo_held=$(held_reason "$(printf '%s' "$bo_state" | cut -s -f2 | tr ',' '\n')" "$( [ "$(printf '%s' "$bo_state" | cut -s -f3)" != true ] || echo 'Queue: hold')") ;; esac
     case "$bo_state" in
       "open "*|"") ;;
-      *) close_pr "$1" "A pull request in this batch ($bo_pr) is no longer open, so the batch is not merged: it would land the same change twice. The next batch is built from what is still unmerged."; return 1 ;;
+      *) bmo_out=$bo_pr; case "$bo_state" in "closed true"*) bmo_why="it landed on its own meanwhile" ;; *) bmo_why="it was closed after the batch was put together" ;; esac
+         close_pr "$1" "A pull request in this batch ($bo_pr) is no longer open, so the batch is not merged: it would land the same change twice. The next batch is built from what is still unmerged."; return 1 ;;
     esac
+    [ -n "$bo_held" ] || continue
+    bmo_out=$bo_pr; bmo_why="it was paused or held after the batch was put together; it joins no batch and lands only once it is let go"
+    close_pr "$1" "A pull request in this batch ($bo_pr) was paused or held after the batch was put together, so the batch is not merged: a paused or held change joins no batch. The next batch is built from what is still free to land."; return 1
   done
 }

@@ -20,6 +20,7 @@ tw_stub() {
       *"runs?status=queued"*) cat "$tw_dir/queued.tsv" 2>/dev/null || true ;;
       *"pulls?state=open"*) cat "$tw_dir/keep.txt" 2>/dev/null || true ;;
       *"/attempts/"*"/jobs"*) tw_r=$(printf '%s' "$*" | sed -n 's#.*/runs/\([0-9]*\)/attempts.*#\1#p'); cat "$tw_dir/jobs-$tw_r" 2>/dev/null || printf 'queued\t\t\nqueued\t\t\n' ;;
+      *"/actions/runs/"*"/jobs?per_page=100"*) cat "$tw_dir/runjobs" 2>/dev/null || true ;;
       *"runs?branch=branch-"*) tw_n=$(printf '%s' "$*" | sed -n 's#.*branch=branch-\([0-9]*\).*#\1#p'); printf '7%s\tsha%s\tcompleted\tcancelled\n' "$tw_n" "$tw_n" ;;
       *"/actions/runs/"*" --jq .status"*) echo in_progress ;;
       *"runs?branch=batch-"*) cat "$tw_dir/batchruns" 2>/dev/null || echo in_progress ;;
@@ -31,7 +32,7 @@ tw_stub() {
   gh_write() { printf '%s\n' "$*" >> "$tw_dir/write.calls"; if tw_failing "$*" "$tw_dir/wfail.txt"; then return 1; fi; return 0; }
   say() { printf '%s\n' "$*" >> "$tw_dir/said"; }
 }
-tw_reset() { rm -rf "$tw_dir/q" "$tw_dir"/*.calls "$tw_dir/said" "$tw_dir/refs.txt" "$tw_dir/queued.tsv" "$tw_dir/keep.txt" "$tw_dir/fail.txt" "$tw_dir/wfail.txt" "$tw_dir"/jobs-* "$tw_dir"/state-* "$tw_dir"/created-* "$tw_dir/batchruns"; mkdir -p "$tw_dir/q"; }
+tw_reset() { rm -rf "$tw_dir/q" "$tw_dir"/*.calls "$tw_dir/said" "$tw_dir/refs.txt" "$tw_dir/queued.tsv" "$tw_dir/keep.txt" "$tw_dir/fail.txt" "$tw_dir/wfail.txt" "$tw_dir"/jobs-* "$tw_dir"/state-* "$tw_dir"/created-* "$tw_dir/batchruns" "$tw_dir/runjobs"; mkdir -p "$tw_dir/q"; }
 tw_count() { if [ -f "$tw_dir/$1" ]; then awk 'END { print NR + 0 }' "$tw_dir/$1"; else echo 0; fi; }
 tw_rows() { tw_count q/rush.paused; }
 tw_has() { [ -f "$tw_dir/$2" ] || { echo 0; return 0; }; grep -c -F -- "$1" "$tw_dir/$2" || true; }
@@ -70,7 +71,8 @@ eq "never the held change, the one already on a machine, nor the batch's member"
 eq "each stop is remembered on GitHub for the batch, pointing at the change's head" "1 8" "$(grep -c 'git/refs -f ref=refs/queue/paused-51-751-[0-9]*-for-900-batch -f sha=sha51' "$tw_dir/write.calls") $(grep -c 'for-900-batch' "$tw_dir/write.calls")"
 eq "and said in the queue's log, one line a stop" "8 kept waiting for batch #900: #51 (run 751); it starts again by itself once the batch lands or is closed." "$(grep -c '^kept waiting for batch #900' "$tw_dir/said") $(grep '#51 ' "$tw_dir/said")"
 eq "the rows are the rush's own, kind batch, and the drain's retry leaves them out" "8 batch 61" "$(tw_rows) $(awk -F'\t' 'NR == 1 { print $6 }' "$tw_dir/q/rush.paused") $( (tw_src; tw_stub; rush_unpaused "$(printf '51\tfalse\tMERGEABLE\tred\tmain\n61\tfalse\tMERGEABLE\tred\tmain')" | cut -f1) )"
-eq "the Queue tab says it waits for a batch, with the time limit as set and no number in the sentence" "Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, or after 45 minutes.|0" "$(tw_src; tw_stub; QUEUE_TURN_BATCH_MINUTES=45; x=$(turn_paused_say 51); printf '%s|%s' "$x" "$(printf '%s' "$x" | grep -c '#')")"
+eq "the Queue tab says it waits for a batch, with the most it can wait (twice the limit as set) and no number in the sentence" "Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, and after 90 minutes at the most.|0" "$(tw_src; tw_stub; QUEUE_TURN_BATCH_MINUTES=45; x=$(turn_paused_say 51); printf '%s|%s' "$x" "$(printf '%s' "$x" | grep -c '#')")"
+eq "or the ceiling as set" "Waiting its turn while a batch runs its check. It starts again by itself when the batch lands or is closed, and after 75 minutes at the most." "$(tw_src; tw_stub; QUEUE_TURN_BATCH_CEILING_MINUTES=75; turn_paused_say 51)"
 eq "a pause for a rush keeps the rush's words" "Paused for a rush change" "$(tw_src; tw_stub; printf '61\t761\t1\tsha61\t48\n' >> "$flaky_dir/rush.paused"; turn_paused_say 61)"
 # The next tick: the same runs at the same attempt are not stopped again; one started again by a person is.
 : > "$tw_dir/write.calls"; tw_line 751 51 2 > "$tw_dir/queued.tsv"; tw_line 752 52 >> "$tw_dir/queued.tsv"
@@ -130,7 +132,7 @@ eq "the queue's own batch in its run: the rest wait, its member does not" "0 1 0
 # The three places it is wired.
 tw_mq=$root/templates/scripts/ci/merge-queue.sh
 eq "the settling keeps the line before it ends for a batch in its run" "1" "$(grep -c '^    turn_settle "\$in_run" "\$members"; batch_in_run_ends "\$members" "\$round" && break' "$tw_mq")"
-eq "a batch still running is named as in its run" "1" "$(grep -c 'members="\$members \$bm \$bp"; in_run="\$in_run \$bp"' "$tw_mq")"
+eq "a batch still running is named as in its run (the settling's own, queue/old-batch.sh, run in tests/batch-left-open.sh)" "1 2" "$(grep -c 'old_batch_settle "\$bp"' "$tw_mq") $(grep -c 'members="\$members \$bm \$1"; in_run="\$in_run \$1"' "$tw_q/old-batch.sh")"
 eq "the queue's own batch: kept at its run's start and each tick, released when landed or closed" "1 1 1 1 1" "$(grep -c 'testing) ! command -v turn_now' "$tw_q/gather.sh") $(grep -c 'landed) ! command -v turn_release_for' "$tw_q/gather.sh") $(grep -c 'turn_closed "\$1" "\$2"' "$tw_q/old-batch.sh") $(grep -c 'turn_release_for "\$1" >&2' "$tw_q/old-batch.sh") $(grep -cF 'requests_tick batch; fi; [ "$2" != "${branch:-}" ] || [ ! -s "$flaky_dir/batch.members" ] || ! command -v turn_now >/dev/null 2>&1 || turn_now tick' "$tw_q/runs.sh")"
 # The wait loop's tick holds the rest only for the batch's own run: its line, run as wait_for_run runs it, for the
 # batch's branch and then for a dropped change landed serially by the same batch child.
@@ -168,8 +170,16 @@ tw_reset; tw_ten > "$tw_dir/queued.tsv"; printf '51\t751\t1700\tsha51\t901\tbatc
 eq "a batch's age or runs cannot be read: ends 0, nothing stopped, nothing started again" "0 0" "$(TW_DRAIN=35 tw_run 'turn_settle "900" "900"') $(tw_count write.calls)"
 echo 'runs?branch=batch-' > "$tw_dir/fail.txt"
 eq "and its runs cannot be read: the same" "0 0" "$(TW_DRAIN=35 tw_run 'turn_settle "900" "900"') $(tw_count write.calls)"
-tw_reset; tw_ten > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\nstarted\t%s\t2\n' "$(( $(date +%s) - 2400 ))" > "$tw_dir/q/batch.state"; printf '51\t751\t1700\tsha51\t900\tbatch\n' > "$tw_dir/q/rush.paused"
+tw_reset; tw_ten > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\nstarted\t%s\t2\n' "$(( $(date +%s) - 2400 ))" > "$tw_dir/q/batch.state"; printf '51\t751\t1700\tsha51\t900\tbatch\n' > "$tw_dir/q/rush.paused"; echo $(( $(date +%s) - 2400 )) > "$tw_dir/created-900"
 eq "the queue's own batch past its limit: nothing stopped, its waiting changes start again" "0 0 1" "$(TW_DRAIN=36 tw_run 'turn_now') $(grep -c '/cancel$' "$tw_dir/write.calls") $(tw_has 'runs/751/rerun-failed-jobs' write.calls)"
+# The queue's own wait reads the one rule (#3997): past its limit with a part on a machine now, the batch still holds
+# the rest, so the next run's settling never stops them again; with every part waiting for a machine, it lets them go.
+tw_reset; tw_line 751 51 > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\nstarted\t%s\t2\n' "$(( $(date +%s) - 2400 ))" > "$tw_dir/q/batch.state"; printf '52\t752\t1700\tsha52\t900\tbatch\n' > "$tw_dir/q/rush.paused"; echo $(( $(date +%s) - 2400 )) > "$tw_dir/created-900"
+printf 'in_progress\t%s\t501\n' "$(( $(date +%s) - 2400 ))" > "$tw_dir/batchruns"; printf 'completed\tsuccess\tgarden-1\t%s\nin_progress\t\tgarden-2\t\n' "$(( $(date +%s) - 1500 ))" > "$tw_dir/runjobs"
+eq "the queue's own batch past its limit with a part on a machine: the change waiting stays waiting, a new one is kept waiting" "0 0 1" "$(TW_DRAIN=46 tw_run 'turn_now') $(tw_has 'runs/752/rerun-failed-jobs' write.calls) $(tw_has 'runs/751/cancel' write.calls)"
+tw_reset; printf 'stage\ttesting\npr\t900\nstarted\t%s\t2\n' "$(( $(date +%s) - 2400 ))" > "$tw_dir/q/batch.state"; printf '52\t752\t1700\tsha52\t900\tbatch\n' > "$tw_dir/q/rush.paused"; echo $(( $(date +%s) - 2400 )) > "$tw_dir/created-900"
+printf 'in_progress\t%s\t501\n' "$(( $(date +%s) - 2400 ))" > "$tw_dir/batchruns"; printf 'completed\tsuccess\tgarden-1\t%s\nqueued\t\t\t\n' "$(( $(date +%s) - 1500 ))" > "$tw_dir/runjobs"
+eq "and with its first part done long ago and the rest waiting for a machine, it lets the change go" "0 1" "$(TW_DRAIN=47 tw_run 'turn_now') $(tw_has 'runs/752/rerun-failed-jobs' write.calls)"
 # 2. A failed read of the open batches changes nothing.
 tw_reset; tw_ten > "$tw_dir/queued.tsv"; echo 'pulls?state=open' > "$tw_dir/fail.txt"; printf '51\t751\t1700\tsha51\t900\tbatch\n' > "$tw_dir/q/rush.paused"
 eq "the settling's read of the open batches fails: ends 0, no stop, no restart, one line" "0 0 1 51" "$(TW_DRAIN=37 tw_run 'members=""; settled=""; in_run=""; turn_open_batches; for bp in $turn_batches; do in_run="$in_run $bp"; done; turn_settle "$in_run" "$members"') $(tw_count write.calls) $(grep -c '^the open batches could not be read' "$tw_dir/said") $(cut -f1 "$tw_dir/q/rush.paused")"

@@ -69,6 +69,8 @@ tried_why_merge() {
 tries_merge() {
   { printf '%s\n' "$1" | awk -F'\t' 'NF >= 3 { print "O\t" $1 "\t" $2 "\t" $3 }'; printf '%s\n' "$2" | awk -F'\t' '$1 != "" { print "N\t" $1 "\t" $2 }'; } | tr -d '\r' | awk -F'\t' -v mins="$(( (${3:-0} + 59) / 60 ))" '
     $1 == "O" { t[$2] = $3; m[$2] = $4 }
+    # A stop for a batch (one opened meanwhile, one unread, one being tested, one still running or waiting when the run ended) only made the change wait: no try (#3997).
+    $1 == "N" && $3 ~ /^(another batch opened while this one was being built|another batch is being tested or could not be read|the open batches could not be read just before|its batch.s checks were (still running|waiting))/ { next }
     $1 == "N" { if ($3 == "") { delete t[$2]; delete m[$2] } else { t[$2] = t[$2] + 1; m[$2] = m[$2] + mins } }
     END { for (k in t) printf "%s\t%d\t%d\n", k, t[k], m[k] }' | sort -n
 }

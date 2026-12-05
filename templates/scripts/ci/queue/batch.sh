@@ -296,7 +296,7 @@ printf '%s\n' "$carried" | cut -f1 > "$flaky_dir/batch.members" 2>/dev/null || t
 if [ "$have_lock" = yes ]; then trap ': > "$flaky_dir/batch.members" 2>/dev/null; queue_exit' EXIT; else trap 'queue_child_exit; : > "$flaky_dir/batch.members" 2>/dev/null' EXIT; fi
 batch_cancel_tries=0
 if batch_first_wait; then batch_ok=yes
-else
+else batch_time_up_leave || true # the run's time up with checks still going: the batch stays open, the next run lands it (#3997)
   # A job cancelled before a runner took it, or stopped to make room, fails the required check without anything
   # being wrong: re-run the failed and cancelled jobs and wait again, up to QUEUE_CANCEL_RETRIES times (default 2,
   # batch_cancel_step), rather than close a good batch after only one more try than it needed. A job cancelled after
@@ -310,7 +310,7 @@ else
     [ -n "$run_id" ] && gh_write run rerun "$run_id" --failed >/dev/null 2>&1 || break
     echo "A part of the batch's checks was stopped or could not judge the change, with nothing wrong found (try $batch_cancel_tries of ${QUEUE_CANCEL_RETRIES:-2}); re-ran them and waiting again."
     sleep 30
-    if wait_for_run "$batch_pr" "$branch" && wait_required "$batch_sha" && batch_proof_or_hold; then batch_ok=yes; fi
+    if batch_again_wait; then batch_ok=yes; else batch_time_up_leave || true; fi # time up here too: left open (#3997)
   done
 fi
 printf '%s\n' "$(( $(date +%s) - bt_run_begin ))" > "$flaky_dir/batch-run.seconds" 2>/dev/null || true
@@ -327,7 +327,7 @@ if [ "$batch_ok" != yes ]; then
   close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")}"
   batch_red "$branch" "$carried" "$dropped"
 fi
-wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried"; exit 0; }
+wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried" "${bmo_out:-}" "${bmo_why:-}"; exit 0; }
 merged_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$batch_pr/merge" -f merge_method=merge --jq .sha 2>"$gh_err") || { rate_stop; echo "GitHub refused the batch merge: $(head -n 1 "$gh_err" 2>/dev/null). Nothing merged; run the batch again."; exit 1; }
 echo "batch PR #$batch_pr merged into $base with a merge commit"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$merged_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi
 batch_moment landed

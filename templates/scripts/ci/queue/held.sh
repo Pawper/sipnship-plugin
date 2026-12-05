@@ -162,12 +162,17 @@ design_change_why() {
 # "Held for you to read" on it once (the mark keeps an approved one from being
 # held again), let settle_held move its issue to Waiting on you with the read as
 # its ask, and hold the build it files as its leftover (a "Leftover: #M" line)
-# with a comment saying it waits on the read, so no agent is started on it.
+# with a comment saying it waits on the read, so no agent is started on it. A
+# batch or a rush test head, known by its body's marker, is the queue's own and
+# never held for a read (#4080): held, it stopped every landing with nothing left
+# to close it; the read belongs to the change that carries the design, which a
+# batch no longer takes once held.
 hold_designs() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
   hd_rs=$(printf '\036')
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
-  for hd_pr in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold") // index("queue:paused")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | .number' 2>/dev/null | tr -d '\r'); do
+  for hd_row in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold") // index("queue:paused")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | "\(.number):\((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below")))"' 2>/dev/null | tr -d '\r'); do
+    hd_pr=${hd_row%%:*}; [ "${hd_row#*:}" != true ] || continue
     hd_raw=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r')
     hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")
     [ -n "$hd_why" ] || continue
