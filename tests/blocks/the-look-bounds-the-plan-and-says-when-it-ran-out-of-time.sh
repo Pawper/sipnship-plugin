@@ -108,10 +108,17 @@ eq "an orphaned chain is still read as one group, deepest first (#1794, #3541)" 
 # re-executing itself: ending only the shell at the top left the rest forking.
 pb_dir=$(mktemp -d)
 pb_marker="$pb_dir/alive"
-plan_bound_run 15 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+# No number of seconds decides this test (#4072): the bound is a long one, and the test fires it itself, as timeout's own timer
+# would (SIGALRM), once the chain says it is deep enough by writing the marker. A busy machine makes the test slower, never red.
+# The wait ends on its own only if the chain died without writing the marker, and then the checks below fail.
+( pb_n=0; while { [ ! -s "$pb_marker" ] || [ ! -s "$pb_marker.bound" ]; } && [ "$pb_n" -lt 3000 ]; do pb_n=$((pb_n + 1)); sleep 0.1; done
+  [ ! -s "$pb_marker.bound" ] || kill -ALRM "$(cat "$pb_marker.bound")" 2>/dev/null ) &
+pb_watch=$!
+plan_bound_run 600 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+wait "$pb_watch" 2>/dev/null
 eq "the bound is reached and reported as such" "124" "$pb_rc"
 eq "the chain really did get deep enough to be working when the bound fired" "yes" "$([ -s "$pb_marker" ] && echo yes || echo no)"
-eq "the look has one line for the tick to report, naming the seconds" "not published: the plan did not finish in 15 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line "$(cat "$pb_dir/plan.txt" 2>/dev/null)" "$pb_rc" 15)"
+eq "the look has one line for the tick to report, naming the seconds" "not published: the plan did not finish in 600 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line "$(cat "$pb_dir/plan.txt" 2>/dev/null)" "$pb_rc" 600)"
 pb_at=$(cat "$pb_marker" 2>/dev/null)
 sleep 4
 eq "no generation of the chain is left working once the bound has been reached" "$pb_at" "$(cat "$pb_marker" 2>/dev/null)"

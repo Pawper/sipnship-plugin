@@ -1,0 +1,6 @@
+pb_marker="$pb_dir/alive"
+plan_bound_run 6 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+eq "the bound is reached and reported as such" "124" "$pb_rc"
+eq "the chain really did get deep enough" "yes" "$([ -s "$pb_marker" ] && echo yes || echo no)"
+plan_bound_run 600 "$pb_dir/plan.txt" "$root/tests/fixtures/plan-bound/nest.sh" "$pb_marker"; pb_rc=$?
+eq "the chain got deep enough" "yes" "$([ -s "$pb_marker" ] && echo yes || echo no)"

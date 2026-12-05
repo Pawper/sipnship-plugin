@@ -34,3 +34,22 @@ nt_find() {
 # No test of this shape is known; nothing may join them.
 eq "no test compares a number taken from the clock with a number of seconds" "" "$(suite_text "$root/tests/run.sh" | nt_find)"
 eq "the old forms of the capped-call and publish tests are found, a start set in the past is not" "3 4" "$(nt_find < "$fx/time-gated/old-forms.txt" | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//')"
+# #4072: the same race without a clock reading: a fixed number of seconds given to something to get ready (a bound of a few
+# seconds on a chain of processes), and the test then fails if what it started had not got far enough. A busy machine has not.
+# The bound has to be fired by the test once what it started says it is ready, so a literal bound under a minute whose next
+# few lines read a marker with -s is found; a long bound, fired by the test, is not.
+nt_ready_find() {
+  awk '
+    { line[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (line[i] ~ /^[ \t]*#/) continue
+        if (line[i] !~ /(plan_bound_run( --errs)?|timeout( -k [0-9]+)?) +[0-9]+ /) continue
+        s = line[i]; sub(/.*(plan_bound_run( --errs)?|timeout( -k [0-9]+)?) +/, "", s); sub(/ .*/, "", s)
+        if (s + 0 >= 60) continue
+        for (j = i + 1; j <= i + 4 && j <= NR; j++) if (line[j] ~ /\[ -s /) { print i ": " line[i]; break }
+      }
+    }'
+}
+eq "no test gives a few seconds to what it started to get ready and fails if it was not" "" "$(suite_text "$root/tests/run.sh" | nt_ready_find)"
+eq "the old plan-bound form is found, a long bound fired by the test is not" "2" "$(nt_ready_find < "$fx/time-gated/old-ready-forms.txt" | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//')"
