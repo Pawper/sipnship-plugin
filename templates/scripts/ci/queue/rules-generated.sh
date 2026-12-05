@@ -102,9 +102,19 @@ known_heal() {
     kh_force=$kh_conf
   fi
   gitb cat-file -e "$kh_tree:plugin/templates/KNOWN.txt" 2>/dev/null || return 0
+  # The manifest's old home: a change landing alone carries its own copy, joined line by line with main's, which can hold
+  # a key twice and fails the type-check; main's copy goes into the tree byte for byte (#3935). A change that removed
+  # the file leaves it removed. Retired with the file.
+  kh_oldp=packages/service/src/shipped-manifest.generated.ts; kh_oldfix=""
+  if kh_ob=$(gitb rev-parse -q --verify "$2:$kh_oldp" 2>/dev/null) && kh_ot=$(gitb rev-parse -q --verify "$kh_tree:$kh_oldp" 2>/dev/null) && [ "$kh_ob" != "$kh_ot" ]; then
+    kh_oidx=$(mktemp -d) || return 0
+    kh_ot=$(GIT_INDEX_FILE=$kh_oidx/i git read-tree "$kh_tree" 2>/dev/null && GIT_INDEX_FILE=$kh_oidx/i git update-index --add --cacheinfo "100644,$kh_ob,$kh_oldp" 2>/dev/null && GIT_INDEX_FILE=$kh_oidx/i git write-tree 2>/dev/null) || kh_ot=""
+    rm -rf "$kh_oidx"
+    [ -z "$kh_ot" ] || { kh_tree=$kh_ot; kh_oldfix=yes; }
+  fi
   kh_from=$(generated_since . "$2"); [ -n "$kh_from" ] || kh_from=$2
   kh_changed=$(gitb diff --name-only "$kh_from" "$kh_tree" -- plugin/templates/ 2>/dev/null | grep -vx 'plugin/templates/KNOWN.txt') || true
-  [ -n "$kh_changed" ] || [ -n "$kh_force" ] || return 0
+  [ -n "$kh_changed" ] || [ -n "$kh_force" ] || [ -n "$kh_oldfix" ] || return 0
   kh_list=$(gitb cat-file blob "$kh_tree:plugin/templates/KNOWN.txt" | tr -d '\r'); kh_add=""; kh_names=""
   kh_owned=$(gitb cat-file blob "$kh_tree:plugin/templates/OWNED.txt" 2>/dev/null | tr -d '\r' | awk 'NF && $1 !~ /^#/ && $1 != "default" && $1 != "feature" { print $1 }') || true
   for kh_f in $kh_changed; do
@@ -131,10 +141,14 @@ known_heal() {
   kh_mfail=""; [ ! -e "$kh_idx/failed" ] || kh_mfail=yes
   rm -rf "$kh_idx"
   if [ -n "$kh_force" ] && [ -n "$kh_mfail" ]; then echo "$kh_cant"; return 0; fi
-  [ "$kh_new" != "$kh_tree" ] || [ -n "$kh_force" ] || return 0
+  [ "$kh_new" != "$kh_tree" ] || [ -n "$kh_force" ] || [ -n "$kh_oldfix" ] || return 0
   if [ -n "$kh_force" ]; then kh_why="the generated $kh_what conflicted with main's, so the queue took main's copy"
   elif [ -n "$kh_add" ]; then kh_why="the list of known template hashes lacked the version main would hold of$kh_names"
-  else kh_why="the shipped manifest was not yet made for what main would hold"; fi
+  elif [ -z "$kh_oldfix" ]; then kh_why="the shipped manifest was not yet made for what main would hold"; fi
+  if [ -n "$kh_oldfix" ]; then
+    if [ -n "$kh_force" ] || [ -n "$kh_add" ]; then kh_why="$kh_why, and its copy of the old shipped list gave way to main's"
+    else kh_why="its copy of the old shipped list was not main's, so it gave way to main's"; fi
+  fi
   kh_c=""; kh_msg="Make the generated template lists"
   if [ -n "$kh_new" ] && gitb merge-base --is-ancestor "$2" "$1"; then kh_c=$(git commit-tree "$kh_new" -p "$1" -m "$kh_msg" 2>/dev/null) || kh_c=""
   elif [ -n "$kh_new" ]; then kh_c=$(git commit-tree "$kh_new" -p "$1" -p "$2" -m "Merge $2 and make the generated template lists" 2>/dev/null) || kh_c=""; fi

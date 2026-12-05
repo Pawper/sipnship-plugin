@@ -53,4 +53,14 @@ git -C "$kr" checkout -q -b gl-old-n kh-main; printf 'a trellis\n' > "$kr/plugin
 git -C "$kr" checkout -q -b gl-old-b3 kh-main; gl_good=$(git -C "$kr" rev-parse HEAD)
 gl_out=$( (set -e; git -C "$kr" merge -q --no-ff --no-edit gl-old-n; h=$(git -C "$kr" rev-parse HEAD); k=$(generated_keep "$kr" "$gl_good"); [ "$h" = "$(git -C "$kr" rev-parse HEAD)" ] && echo "survived untouched$k") 2>&1 | tail -n 1)
 eq "a project with no old home is untouched, under set -e" "survived untouched gone" "$gl_out $(git -C "$kr" cat-file -e "HEAD:$gl_old" 2>/dev/null && echo present || echo gone)"
+# Alone (#3935): a change whose copy of the old home has one key on two lines gets main's copy, byte for byte, in the
+# commit pushed to its branch, with the known list needing nothing; a change that removed the file leaves it removed.
+git -C "$kr" checkout -q -b gl-al-main kh-main; mkdir -p "$kr/packages/service/src"; printf 'export const m = {\n  "a/x.sh": "0001",\n};\n' > "$kr/$gl_old"
+git -C "$kr" add -A; git -C "$kr" commit -q -m "main's old home"
+git -C "$kr" checkout -q -b gl-al-j gl-al-main; printf 'export const m = {\n  "a/x.sh": "0001",\n  "a/x.sh": "0002",\n};\n' > "$kr/$gl_old"; git -C "$kr" commit -q -am "joined"; git -C "$kr" push -q origin gl-al-j
+gl_out=$(cd "$kr" && set -e && known_heal gl-al-j gl-al-main gl-al-j; echo "ended $?")
+eq "a change landing alone gets main's copy of the old home, byte for byte, in the commit pushed to its branch, and the helper ends 0" "1 same ended 0" "$(printf '%s\n' "$gl_out" | grep -c 'gave way to main') $([ "$(git -C "$kh_o" rev-parse "gl-al-j:$gl_old")" = "$(git -C "$kr" rev-parse "gl-al-main:$gl_old")" ] && echo same) $(printf '%s\n' "$gl_out" | tail -n 1)"
+git -C "$kr" checkout -q -b gl-al-r gl-al-main; git -C "$kr" rm -q "$gl_old"; git -C "$kr" commit -q -m "retired"; git -C "$kr" push -q origin gl-al-r
+gl_out=$(cd "$kr" && set -e && known_heal gl-al-r gl-al-main gl-al-r; echo "ended $?")
+eq "a change that removed the old home leaves it removed when it lands alone" "ended 0 gone" "$(printf '%s\n' "$gl_out" | tail -n 1) $(git -C "$kh_o" cat-file -e "gl-al-r:$gl_old" 2>/dev/null && echo present || echo gone)"
 mv "$gl_none" "$gl_none.done" 2>/dev/null || true
