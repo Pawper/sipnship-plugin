@@ -43,14 +43,19 @@ checkout_lines() {
 }
 
 # already_passed SHA: "yes" when SHA already has a separate, completed run
-# of the ci workflow that passed. Two full checks for one commit, started a
-# minute apart, once finished in either order: when the twin that passed
-# finishes first, a later red run for the same commit must not open or add
-# to the red-main issue as if main just went red (#3117).
+# of the ci workflow that passed with its tests run. Two full checks for one
+# commit, started a minute apart, once finished in either order: when the twin
+# that passed finishes first, a later red run for the same commit must not open
+# or add to the red-main issue as if main just went red (#3117). A run that stood
+# aside for a newer one finishes as a success with no test run, and proves
+# nothing, so each success's jobs are read, at most ten.
 already_passed() {
   [ -n "$1" ] || { echo no; return 0; }
-  ap_ok=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$1&per_page=10" --jq '[.[] | select(.conclusion == "success")] | length > 0' 2>/dev/null | tr -d '\r')
-  [ "$ap_ok" = true ] && echo yes || echo no
+  for ap_id in $(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$1&per_page=10" --jq '.workflow_runs[] | select(.conclusion == "success") | .id' 2>/dev/null | tr -d '\r'); do
+    ap_ran=$(gh api "repos/$repo/actions/runs/$ap_id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("tests")) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
+    if [ "${ap_ran:-0}" -gt 0 ]; then echo yes; return 0; fi
+  done
+  echo no
 }
 
 # say KIND RUN_ID SHA SECOND: open the issue or comment, once for a run.

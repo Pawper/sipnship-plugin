@@ -61,17 +61,6 @@ inflight() {
         done
   done
 }
-# green_head: the head of the newest finished run of main, of any event, whose
-# tests ran and passed. A run that stood aside, or an hourly run that skipped, is
-# a success with its tests skipped, so each candidate's jobs are read, newest
-# first, at most ten; unknown (nothing printed) after that.
-green_head() {
-  gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | [.id, .head_sha] | @tsv' 2>/dev/null | tr -d '\r' \
-    | while IFS="	" read -r id sha; do
-        ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("tests")) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
-        if [ "${ran:-0}" -gt 0 ]; then echo "$sha"; break; fi
-      done
-}
 # cover: a landing's own run of main (workflow_dispatch on main, no pull request
 # number: the gate job does not run for one) stands aside only when BOTH a newer
 # landing's run is in line AND tests of main are in line or running in another run
@@ -86,14 +75,45 @@ cover() {
 case "$1" in
   inflight) inflight ;;
   landings)
-    # Three reads when the newest finished run proved main (the runs, its jobs,
-    # the commits); one more for each run before it that did not, at most nine.
-    # The commits are read newest first (the compare read answers oldest first
-    # and would drop the newest landings of a long range), cut at the green head.
+    # One page of a hundred commits at a time, newest first, and no page past
+    # the one that holds the nearest commit a finished run proved (that commit
+    # is the cut). The finished runs are read once, after the first page; only
+    # a run of a commit already read has its jobs read, each at most once, ten
+    # in all. So a stretch of one page is three reads (the commits, the runs,
+    # the jobs of the run that proved main), and each further page is one more.
+    # A stretch with no proven commit in its first thousand commits, or a read
+    # that fails, names nothing, never a short list.
     [ "$cover_lib" = yes ] || exit 0
-    lg_from=$(green_head); lg_to=${2:-main}
+    lg_to=${2:-main}; lg_c=; lg_from=; lg_runs=; lg_seen=; lg_page=1
+    while [ "$lg_page" -le 10 ] && [ -z "$lg_from" ]; do
+      lg_p=$(gh api "repos/{owner}/{repo}/commits?sha=$lg_to&per_page=100&page=$lg_page" --jq '.[] | [.sha] + (.commit.message | split("\n") | [.[0], (.[2] // "")]) + [(.parents[0].sha // "")] | @tsv' 2>/dev/null | tr -d '\r')
+      [ -n "$lg_p" ] || break
+      if [ -z "$lg_c" ]; then lg_c=$lg_p; else lg_c=$(printf '%s\n%s' "$lg_c" "$lg_p"); fi
+      if [ "$lg_page" -eq 1 ]; then
+        lg_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | [.id, .head_sha] | @tsv' 2>/dev/null | tr -d '\r')
+        [ -n "$lg_runs" ] || break
+      fi
+      # The runs of this page's commits, the commit nearest the head first.
+      lg_cands=$(printf '%s\n' "$lg_p" | awk -F '\t' -v runs="$lg_runs" 'BEGIN { n = split(runs, r, "\n"); for (i = 1; i <= n; i++) { split(r[i], f, "\t"); if (f[2] != "") ids[f[2]] = ids[f[2]] " " f[1] } } ($1 in ids) { n = split(ids[$1], a, " "); for (k = 1; k <= n; k++) if (a[k] != "") print a[k] ":" $1 }')
+      for lg_row in $lg_cands; do
+        lg_id=${lg_row%%:*}
+        case " $lg_seen " in *" $lg_id "*) continue ;; esac
+        lg_seen="$lg_seen $lg_id"
+        lg_ran=$(gh api "repos/{owner}/{repo}/actions/runs/$lg_id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("tests")) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
+        case "$lg_ran" in ''|*[!0-9]*) lg_ran=0 ;; esac
+        if [ "$lg_ran" -gt 0 ]; then lg_from=${lg_row#*:}; break; fi
+      done
+      lg_page=$((lg_page + 1))
+    done
     [ -n "$lg_from" ] || exit 0
-    landing_subjects "$(gh api "repos/{owner}/{repo}/commits?sha=$lg_to&per_page=100" --jq '.[] | [.sha] + (.commit.message | split("\n") | [.[0], (.[2] // "")]) | @tsv' 2>/dev/null | tr -d '\r' | awk -F '\t' -v f="$lg_from" '$1 == f { exit } { print $2 "\t" $3 }')" ;;
+    # Each commit is marked when it is on main's own line (the head, then its first parent, and so on): a change
+    # landed by hand through GitHub's button is there, a batch member's own commit is not.
+    landing_subjects "$(printf '%s\n' "$lg_c" | awk -F '\t' -v f="$lg_from" '
+      { sha[NR] = $1; subj[NR] = $2; ttl[NR] = $3; par[NR] = $4; at[$1] = NR }
+      END {
+        c = sha[1]; while (c != "" && (c in at) && !(c in on)) { on[c] = 1; c = par[at[c]] }
+        for (i = 1; i <= NR; i++) { if (sha[i] == f) break; print subj[i] "\t" ttl[i] "\t" ((sha[i] in on) ? 1 : "") }
+      }')" ;;
   last) last_gated "$(runs_tsv)" ;;
   why) gate_last_why "$(runs_tsv)" ;;
   early-red) gate_early_red_line "$(runs_tsv)" ;;

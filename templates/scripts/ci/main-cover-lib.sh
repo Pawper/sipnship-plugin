@@ -24,16 +24,20 @@ cover_decide() {
 }
 
 # landing_subjects LINES: one title per landing, newest first as given, from
-# main's commits (newest first, "subject" or "subject<TAB>title" per line). A
-# squash landing ends in (#N) and the queue's bracketed tag, both left off (a
-# member's own commit ending in (#N), with no tag, is not a landing). A batch's merge
+# main's commits (newest first, "subject", "subject<TAB>title" or
+# "subject<TAB>title<TAB>1" per line, the 1 saying the commit is on main's own
+# line: the head and its first parents). A squash landing ends in (#N) and the
+# queue's bracketed tag, both left off. A change landed by hand through the
+# GitHub button has (#N) alone and counts only when marked 1: a batch member's
+# own commit ends in its issue's number, looks the same, and is not on main's
+# own line, so with no mark it is not a landing. A batch's merge
 # ("Merge pull request #N from owner/batch-...") is said as "a batch of N
 # changes", N the members merged into that branch ("Merge PR #N into
 # batch-...: title"); every other commit (a member's own, a sync merge) is not
 # a landing. Any other pull request merge says its own title, when it has one.
 landing_subjects() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F '\t' '
-    { subj[NR] = $1; ttl[NR] = $2 }
+    { subj[NR] = $1; ttl[NR] = $2; own[NR] = $3 }
     END {
       for (i = 1; i <= NR; i++) if (match(subj[i], /^Merge PR #[0-9]+ into [^:]+:/)) {
         b = substr(subj[i], RSTART, RLENGTH); sub(/^Merge PR #[0-9]+ into /, "", b); sub(/:$/, "", b); members[b]++
@@ -49,7 +53,9 @@ landing_subjects() {
           }
           print (ttl[i] != "" ? ttl[i] : "a merged change"); continue
         }
-        if (s ~ /\(#[0-9]+\)( *\[[^]]*\])+ *$/) { sub(/ *\(#[0-9]+\)( *\[[^]]*\])* *$/, "", s); if (s != "") print s }
+        if (s ~ /\(#[0-9]+\)( *\[[^]]*\])+ *$/) { sub(/ *\(#[0-9]+\)( *\[[^]]*\])* *$/, "", s); if (s != "") print s; continue }
+        # A change landed by hand through the GitHub button carries no tag: it is a landing when it is on the own line of main.
+        if (own[i] == 1 && s ~ /\(#[0-9]+\) *$/) { sub(/ *\(#[0-9]+\) *$/, "", s); if (s != "") print s }
       }
     }'
 }
@@ -87,10 +93,18 @@ main_covers_for() {
   if [ -n "${3:-}" ] && [ -n "${4:-}" ] && [ -f "$mcf_f" ]; then
     mcf_at=$(sed -n 1p "$mcf_f" 2>/dev/null)
     case "$mcf_at" in ''|*[!0-9]*) ;; *)
-      if [ "$(( $4 - mcf_at ))" -ge 0 ] && [ "$(( $4 - mcf_at ))" -lt 60 ]; then main_covers_said "$(sed 1d "$mcf_f")"; return 0; fi ;;
+      if [ "$(( $4 - mcf_at ))" -ge 0 ] && [ "$(( $4 - mcf_at ))" -lt 60 ]; then main_covers_or_all "$(sed 1d "$mcf_f")"; return 0; fi ;;
     esac
   fi
   mcf_l=$(sh "$2" landings 2>/dev/null)
   if [ -n "${3:-}" ] && [ -n "${4:-}" ]; then { mkdir -p "$3" && printf '%s\n%s\n' "$4" "$mcf_l" > "$mcf_f"; } 2>/dev/null || true; fi
-  main_covers_said "$mcf_l"
+  main_covers_or_all "$mcf_l"
+}
+
+# main_covers_or_all SUBJECTS: the line main_covers_said gives; when no landing
+# can be named (the stretch is long or a read failed) the plain line that stays
+# true, so the Queue tab never goes silent while a landing's check waits.
+main_covers_or_all() {
+  mca=$(main_covers_said "$1")
+  if [ -n "$mca" ]; then printf '%s\n' "$mca"; else echo "The next full check of main is waiting and covers every landing since the last green check."; fi
 }

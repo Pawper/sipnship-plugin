@@ -117,7 +117,8 @@ cat > "$rr2_stub/bin/gh" <<'RR2GH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$AP_DIR/calls"
 case "$*" in
-  *"runs?head_sha=deadbeef"*) echo true ;;
+  *"runs?head_sha=deadbeef"*) echo 77 ;;
+  *"actions/runs/77/jobs"*) echo 3 ;;
   *) exit 0 ;;
 esac
 RR2GH

@@ -17,10 +17,12 @@ case "$*" in
   *"commits/main"*) fx head; cat "$d/head" ;;
   *"/jobs?"*) fx jobs; id=$(printf '%s' "$*" | sed -n 's#.*actions/runs/\([0-9]*\)/jobs.*#\1#p'); [ -f "$d/jobs-$id" ] || exit 1; cat "$d/jobs-$id" ;;
   *"actions/runs/$GITHUB_RUN_ID --jq"*) fx own; cat "$d/own" ;;
-  *"commits?sha="*) fx commits; cat "$d/commits" ;;
+  *"commits?sha="*) fx commits; pg=$(printf '%s' "$*" | sed -n 's/.*[&?]page=\([0-9]*\).*/\1/p'); pg=${pg:-1}; fx "commits-page$pg"; sed -n "$(( (pg - 1) * 100 + 1 )),$(( pg * 100 ))p" "$d/commits" ;;
   *"/jobs --paginate"*) true ;;
   *"issue create"*) printf "%s\n" "$*" > "$d/issue" ;;
-  *"issues?labels="*|*"head_sha="*) true ;;
+  *"head_sha="*) fx sha-runs; cat "$d/sha-runs" 2>/dev/null || true ;;
+  *"issues?labels="*) true ;;
+  *"runs?branch=main&status=queued&per_page=10"*) cat "$d/main-queued" 2>/dev/null || true ;;
   *"status=completed"*) cat "$d/runs-completed" 2>/dev/null || true ;;
   *"status="*) fx runs; st=$(printf '%s' "$*" | sed -n 's/.*status=\([a-z_]*\).*/\1/p'); fx "runs-$st"; case "$*" in *event=workflow_dispatch*) st="$st-dispatch-only" ;; esac; cat "$d/runs-$st" 2>/dev/null || true ;;
   *) exit 1 ;;
@@ -28,7 +30,7 @@ esac
 GCGH
 chmod +x "$gc_dir/bin/gh"
 gc_tab=$(printf '\t')
-gc_reset() { rm -f "$gc_dir"/fail-* "$gc_dir"/jobs-* "$gc_dir"/runs-* "$gc_dir"/calls "$gc_dir"/commits "$gc_dir"/issue; printf 'sha3roof\t2026-12-04T17:34:00Z\n' > "$gc_dir/head"; : > "$gc_dir/calls"; }
+gc_reset() { rm -f "$gc_dir"/fail-* "$gc_dir"/sha-runs "$gc_dir"/main-queued "$gc_dir"/jobs-* "$gc_dir"/runs-* "$gc_dir"/calls "$gc_dir"/commits "$gc_dir"/issue; printf 'sha3roof\t2026-12-04T17:34:00Z\n' > "$gc_dir/head"; : > "$gc_dir/calls"; }
 # gc_runs STATUS ROWS: the runs of main in that status, "id sha created event" per line, tab-separated by this helper.
 gc_runs() { printf '%s\n' "$2" | awk 'NF { printf "%s\t%s\t'"$1"'\t%s\t%s\n", $1, $2, $3, $4 }' >> "$gc_dir/runs-$1"; }
 # gc_jobs ID GATE TESTS: what the jobs of run ID say: gate not skipped (yes/no), a tests job unfinished (yes/no).
@@ -180,6 +182,7 @@ printf '911\tsha0stood\n915\tsha0green\n' > "$gc_dir/runs-success"; printf '0\n'
   printf 'sha4\tSeed the sprout tray reminders (#412) [serial: drain]\t\n'
   printf "sha3\tMerge remote-tracking branch 'origin/herbs' into herbs\t\n"
   printf 'sha2\tLabel the compost bin (#411) [serial: drain]\t\n'
+  printf 'sha0stood\tMerge origin/main into herbs\t\n'
   printf 'sha0green\tProve the sprout tray (#400) [serial: drain]\t\n'
   printf 'sha00\tAn older landing (#399) [serial: drain]\t\n'
 } > "$gc_dir/commits"
@@ -197,10 +200,11 @@ eq "when the newest finished run proved main it is three reads" "3" "$(wc -l < "
 # Five runs in a row that stood aside: the green one behind them is still found.
 : > "$gc_dir/calls"; rm -f "$gc_dir/jobs-9*"; printf '921\tsha0a\n922\tsha0b\n923\tsha0c\n924\tsha0d\n925\tsha0e\n910\tsha0green\n' > "$gc_dir/runs-success"
 for gc_i in 921 922 923 924 925; do printf '0\n' > "$gc_dir/jobs-$gc_i"; done
+awk -F '\t' '$1 == "sha0stood" { for (k = 0; k < 5; k++) printf "sha0%c\tMerge origin/main into herbs\t\n", 97 + k } { print }' "$gc_dir/commits" > "$gc_dir/commits.new"; cat "$gc_dir/commits.new" > "$gc_dir/commits"
 eq "five stood-aside runs in a row do not hide the last green run" "a batch of 2 changes|Seed the sprout tray reminders|Label the compost bin" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof | paste -sd '|' -)"
 # A range longer than a page: the newest commits are the ones read, so the newest landing is named.
 gc_reset; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
-{ printf 'shaN\tRedraw the rooftop planting map (#4001) [serial: drain]\t\n'; awk 'BEGIN { for (i = 1; i < 100; i++) printf "shaf%d\tA member commit %d (#3%03d)\t\n", i, i, i }'; } > "$gc_dir/commits"
+{ printf 'shaN\tRedraw the rooftop planting map (#4001) [serial: drain]\t\n'; awk 'BEGIN { for (i = 1; i < 100; i++) printf "shaf%d\tA member commit %d (#3%03d)\t\n", i, i, i }'; printf 'sha0green\tProve the sprout tray (#400) [serial: drain]\t\n'; } > "$gc_dir/commits"
 eq "a range longer than a page still names the newest landing first" "Redraw the rooftop planting map" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof | sed -n 1p)"
 : > "$gc_dir/calls"; rm -f "$gc_dir/runs-success"
 eq "no finished full run found says nothing" "" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof)"
@@ -219,6 +223,79 @@ eq "the red-main issue body names the landings since the last green run" "yes" "
 rm -f "$gc_dir/issue"; gc_rr="$gc_dir/rrnolib"; mkdir -p "$gc_rr"; cp "$root/templates/scripts/ci/report-red.sh" "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/checkout-lib.sh" "$gc_rr/"
 gc_report "$gc_rr/report-red.sh"
 eq "without the library the red-main issue still opens, with no list" "yes no" "$([ -s "$gc_dir/issue" ] && echo yes) $(grep -q 'Landed since' "$gc_dir/issue" && echo yes || echo no)"
+
+# A stretch of 201 commits (fourteen landings, the oldest last) loses none: the commits are read a page at a time until the proven one.
+gc_reset; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
+{ awk 'BEGIN { for (i = 1; i <= 201; i++) { if (i % 15 == 1) printf "shaL%d\tLanding %d of the planting plan (#5%02d) [serial: drain]\t\n", i, (i - 1) / 15 + 1, i % 100; else printf "shaf%d\tA member commit %d\t\n", i, i } }'; printf 'sha0green\tProve the sprout tray (#400) [serial: drain]\t\n'; } > "$gc_dir/commits"
+: > "$gc_dir/calls"; gc_long=$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof)
+eq "a stretch of 201 commits names all fourteen landings, the oldest included" "14 Landing 14 of the planting plan" "$(printf '%s\n' "$gc_long" | grep -c .) $(printf '%s\n' "$gc_long" | tail -n 1)"
+eq "the 201 commits cost three pages, the runs once and one jobs read, and no paginated read" "3 1 1 0" "$(grep -c 'commits?sha=' "$gc_dir/calls") $(grep -c 'status=success' "$gc_dir/calls") $(grep -c '/jobs' "$gc_dir/calls") $(grep -c 'paginate' "$gc_dir/calls")"
+eq "and the Queue line counts them all" "The next full check of main is waiting and covers 14 landings, newest first: Landing 1 of the planting plan; Landing 2 of the planting plan; Landing 3 of the planting plan; Landing 4 of the planting plan; Landing 5 of the planting plan; and 9 more." "$(main_covers_said "$gc_long")"
+# A red run of an older commit, a newer one already green: the landings read back from the green commit behind it, not from the newer one.
+gc_reset; printf '930\tshaNEWER\n910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-930"; printf '3\n' > "$gc_dir/jobs-910"
+printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nsha2\tLabel the compost bin (#411) [serial: drain]\t\nsha0green\tProve the sprout tray (#400) [serial: drain]\t\nsha00\tAn older landing (#399) [serial: drain]\t\n' > "$gc_dir/commits"
+eq "an older red run names its own landings, cut at the green commit inside its range" "Seed the sprout tray reminders|Label the compost bin" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3 | paste -sd '|' -)"
+eq "a newer green run outside the range costs no read of its jobs" "0" "$(grep -c 'runs/930/jobs' "$gc_dir/calls")"
+# A stretch whose proven commit is on the first page reads that page only, however long the history behind it.
+gc_reset; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
+{ printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nsha0green\tProve the sprout tray (#400) [serial: drain]\t\n'; awk 'BEGIN { for (i = 1; i <= 250; i++) printf "shao%d\tAn older commit %d\t\n", i, i }'; } > "$gc_dir/commits"
+eq "a proven commit on the first page costs three reads, not a page more" "Seed the sprout tray reminders 3 1" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof) $(wc -l < "$gc_dir/calls" | tr -d ' ') $(grep -c 'commits?sha=' "$gc_dir/calls")"
+# Two proven commits in the range, the older one's run listed first (it finished later): the nearest commit is the cut.
+gc_reset; printf '951\tshaA\n910\tshaB\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-951"; printf '3\n' > "$gc_dir/jobs-910"
+printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nshaB\tProve the sprout tray (#400) [serial: drain]\t\nshaM\tWater the herb bed (#398) [serial: drain]\t\nshaA\tAn older landing (#399) [serial: drain]\t\n' > "$gc_dir/commits"
+eq "the cut is the proven commit nearest the head, not the run listed first" "Seed the sprout tray reminders" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof | paste -sd '|' -)"
+# A change landed by hand through GitHub's own button carries no queue mark. It is on main's own line (the head, then each first parent); a batch member's
+# own commit is not, and it carries its issue's number, never its pull request's, as in main's real history.
+gc_reset; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
+{
+  printf 'shaH\tMerge pull request #3989 from Maya/batch-2026-12-04-074012\t\tshaT\n'
+  printf 'shaM1\tMerge PR #3982 into batch-2026-12-04-074012: Show the rooftop rain gauge\t\tshaM2\n'
+  printf 'shaM2\tShow the rooftop rain gauge on the bed view (#3970)\t\tshaT\n'
+  printf 'shaT\tTrim the basil row (#430)\t\tsha0green\n'
+  printf 'sha0green\tProve the sprout tray (#400) [serial: drain]\t\tshaOld\n'
+} > "$gc_dir/commits"
+eq "a hand landing is named beside its batch, and the batch member's own commit (its issue's number) is not" "a batch of 1 change|Trim the basil row" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof | paste -sd '|' -)"
+eq "so the Queue line counts two landings, not three" "The next full check of main is waiting and covers 2 landings, newest first: a batch of 1 change; Trim the basil row." "$(main_covers_said "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof)")"
+eq "a commit with no mark is not a landing, a marked one is" "Trim the basil row" "$(landing_subjects "$(printf 'Show the rooftop rain gauge on the bed view (#3970)\t\t\nTrim the basil row (#430)\t\t1\n')")"
+eq "a commit read without parents (nothing marked) is not named, never guessed" "" "$(landing_subjects "$(printf 'Trim the basil row (#430)\t\n')")"
+# Reads that fail on the new paths: nothing is named, the run of the script ends 0 (under set -e, as the queue runs it), and never a short list.
+gc_fail_case() { ( set -e; export PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir"; out=$(sh "$gc_gate" landings sha3roof); printf '[%s] ' "$out"; echo "done" ); }
+gc_reset; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
+{ printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\n'; awk 'BEGIN { for (i = 1; i <= 150; i++) printf "shaf%d\tA member commit %d\t\n", i, i }'; printf 'sha0green\tProve the sprout tray (#400) [serial: drain]\t\n'; } > "$gc_dir/commits"
+eq "all reads working: the landing is named" "[Seed the sprout tray reminders] done" "$(gc_fail_case)"
+touch "$gc_dir/fail-commits"; eq "the commits read failing names nothing and ends well" "[] done" "$(gc_fail_case)"; rm -f "$gc_dir/fail-commits"
+touch "$gc_dir/fail-commits-page2"; eq "a later page failing names nothing (the proven commit is not reached), never a short list" "[] done" "$(gc_fail_case)"; rm -f "$gc_dir/fail-commits-page2"
+touch "$gc_dir/fail-jobs"; eq "a jobs read failing inside the search names nothing and ends well" "[] done" "$(gc_fail_case)"; rm -f "$gc_dir/fail-jobs"
+touch "$gc_dir/fail-runs"; eq "the runs read failing names nothing and ends well" "[] done" "$(gc_fail_case)"; rm -f "$gc_dir/fail-runs"
+# When nothing can be named the Queue line still says what the waiting check covers, plainly, through the helper the publish uses, under set -e.
+gc_row=$(printf '703\tmain\tqueued\tworkflow_dispatch\t100\n'); touch "$gc_dir/fail-commits"
+eq "a waiting landing's check with nothing nameable still gets one true line, and the run goes on" "The next full check of main is waiting and covers every landing since the last green check.|done" "$( (set -e; export PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir"; main_covers_for "$gc_row" "$gc_gate"; echo done) | paste -sd '|' -)"
+rm -f "$gc_dir/fail-commits"
+eq "an hourly run waiting still says nothing" "" "$(main_covers_for "$(printf '705\tmain\tqueued\tschedule\t100\n')" "$gc_gate")"
+# The check that asks whether a commit already passed counts a run that stood aside (finished, no tests) as nothing.
+gc_reset; printf '881\n' > "$gc_dir/sha-runs"; printf '0\n' > "$gc_dir/jobs-881"; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
+printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nsha0green\tProve the sprout tray (#400) [serial: drain]\t\n' > "$gc_dir/commits"
+gc_report "$root/templates/scripts/ci/report-red.sh"
+eq "a commit whose only success stood aside (no tests ran) is still reported red" "yes" "$([ -s "$gc_dir/issue" ] && echo yes)"
+rm -f "$gc_dir/issue"; printf '3\n' > "$gc_dir/jobs-881"
+gc_report "$root/templates/scripts/ci/report-red.sh"
+eq "a commit with a success whose tests ran is not reported as a new red main" "no" "$([ -s "$gc_dir/issue" ] && echo yes || echo no)"
+rm -f "$gc_dir/issue"; touch "$gc_dir/fail-jobs"
+gc_report "$root/templates/scripts/ci/report-red.sh"
+eq "a failed read of that run's jobs is not a pass: the red is still reported" "yes" "$([ -s "$gc_dir/issue" ] && echo yes)"
+rm -f "$gc_dir/fail-jobs" "$gc_dir/issue"; touch "$gc_dir/fail-sha-runs"
+gc_report "$root/templates/scripts/ci/report-red.sh"
+eq "a failed read of the runs of that commit is not a pass either" "yes" "$([ -s "$gc_dir/issue" ] && echo yes)"
+rm -f "$gc_dir/fail-sha-runs"
+# The Queue tab's line, through the real publish: publish-state.sh run with a stand-in gh, the line read from what it prints.
+gc_reset; printf '703\tmain\tqueued\tworkflow_dispatch\t1796400000\n' > "$gc_dir/main-queued"
+printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
+printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\tsha2\nsha2\tTrim the basil row (#430)\t\tsha0green\nsha0green\tProve the sprout tray (#400) [serial: drain]\t\tsha00\n' > "$gc_dir/commits"
+gc_pub=$( cd "$gc_dir" && unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN && PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" QUEUE_DIR="$gc_dir/pubq" sh "$root/templates/scripts/ci/publish-state.sh" --mode idle --print 2>/dev/null )
+eq "the published state says what the waiting check covers, a hand landing included" "1" "$(printf '%s\n' "$gc_pub" | grep -c 'The next full check of main is waiting and covers 2 landings, newest first: Seed the sprout tray reminders; Trim the basil row\.')"
+rm -f "$gc_dir/runs-success"
+gc_pub=$( cd "$gc_dir" && unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN && PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" QUEUE_DIR="$gc_dir/pubq2" sh "$root/templates/scripts/ci/publish-state.sh" --mode idle --print 2>/dev/null )
+eq "with no proven commit to read back to, the published state still says the check covers every landing since the last green one" "1" "$(printf '%s\n' "$gc_pub" | grep -c 'The next full check of main is waiting and covers every landing since the last green check\.')"
 
 
 # A project that has the new gate.sh but not the library: the tests run, no list, nothing fails.
