@@ -97,6 +97,15 @@ if command -v node >/dev/null 2>&1; then
   done
   eq "each of the hotspots check's cases gives the same words and exit as the shell" "$hn_n" "$hn_same"
   eq "the pure parts answer alike: limits, verdicts, join, overlaps" "same" "$(node "$root/tests/hotspots-node-compare.mjs" "$root" 2>&1 | head -n 3)"
+  hn_missing=$(cd "$hk" && HOTSPOTS_OTHERS="$hk/nosuch.tsv" node scripts/ci/hotspots-check.mjs base fine 2>&1; echo "rc=$?")
+  eq "a list of other changes that cannot be read is no overlaps, never a crash" "1 0" "$(printf '%s\n' "$hn_missing" | grep -c 'rc=0') $(printf '%s\n' "$hn_missing" | grep -c Overlaps)"
+  cp "$hk/scripts/ci/hotspots.txt" "$hk/hotspots.keep"
+  printf 'limit 40 *.ts\nlimit 10 src/[z-a]*.md\nshrink src/garden-beds.ts\nwarn-at 80\n' > "$hk/scripts/ci/hotspots.txt"
+  hn_bad=$(cd "$hk" && node scripts/ci/hotspots-check.mjs base fine 2>&1; echo "rc=$?")
+  eq "a malformed pattern is named by its line and the rest of the file still applies" "1 1 1" "$(printf '%s\n' "$hn_bad" | grep -c '::warning::Line 2 of scripts/ci/hotspots.txt has a pattern that is not well formed') $(printf '%s\n' "$hn_bad" | grep -c '::warning::src/watering.ts has 33 of its 40 lines') $(printf '%s\n' "$hn_bad" | grep -c 'rc=0')"
+  cp "$hk/hotspots.keep" "$hk/scripts/ci/hotspots.txt"
+  (cd "$hk" && git checkout -q base && git checkout -q -b uni && printf 'const a = 1\n' > "src/bëd.ts" && git add -A && git commit -q -m uni) >/dev/null 2>&1
+  eq "a file name outside plain ASCII is measured and the notes say so" "1" "$(cd "$hk" && node scripts/ci/hotspots-check.mjs base uni 2>&1 | grep -c 'outside plain ASCII')"
 else
   printf 'skip  node is not installed, so the node hotspots check did not run\n'
 fi

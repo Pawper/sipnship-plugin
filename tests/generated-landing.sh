@@ -63,4 +63,20 @@ eq "a change landing alone gets main's copy of the old home, byte for byte, in t
 git -C "$kr" checkout -q -b gl-al-r gl-al-main; git -C "$kr" rm -q "$gl_old"; git -C "$kr" commit -q -m "retired"; git -C "$kr" push -q origin gl-al-r
 gl_out=$(cd "$kr" && set -e && known_heal gl-al-r gl-al-main gl-al-r; echo "ended $?")
 eq "a change that removed the old home leaves it removed when it lands alone" "ended 0 gone" "$(printf '%s\n' "$gl_out" | tail -n 1) $(git -C "$kh_o" cat-file -e "gl-al-r:$gl_old" 2>/dev/null && echo present || echo gone)"
+if command -v node >/dev/null 2>&1; then
+  # Main's own manifest left stale by an earlier landing, its list made last, with no template changed since: a change
+  # landing alone catches the manifest up on its branch; one that also carries a joined old home gets both in one
+  # commit; once main is whole, a change needing neither gets no commit.
+  git -C "$kr" checkout -q -b gl-st-main gl-mf; printf 'a/z.sh 0000\n' >> "$kr/plugin/templates/KNOWN.txt"; mkdir -p "$kr/packages/service/src"
+  printf 'export const m = {\n  "a/x.sh": "0001",\n};\n' > "$kr/$gl_old"; git -C "$kr" add -A; git -C "$kr" commit -q -m "main, its manifest stale"
+  git -C "$kr" checkout -q -b gl-st-a gl-st-main; printf 'raised beds\n' > "$kr/beds.md"; git -C "$kr" add -A; git -C "$kr" commit -q -m beds; git -C "$kr" push -q origin gl-st-a
+  gl_out=$(cd "$kr" && set -e && known_heal gl-st-a gl-st-main gl-st-a; echo "ended $?")
+  eq "a manifest stale on main is caught up on a lone change with no template change, under set -e" "1 1 0 ended 0" "$(printf '%s\n' "$gl_out" | grep -c 'shipped manifest was not yet made') $(git -C "$kh_o" rev-list --count gl-st-a ^"$(git -C "$kr" rev-parse gl-st-a)") $(git -C "$kh_o" show gl-st-a:plugin/shipped-manifest.json | grep -c '"lines": 0 ') $(printf '%s\n' "$gl_out" | tail -n 1)"
+  git -C "$kr" checkout -q -b gl-st-b gl-st-main; printf 'export const m = {\n  "a/x.sh": "0001",\n  "a/x.sh": "0002",\n};\n' > "$kr/$gl_old"; git -C "$kr" commit -q -am "joined"; git -C "$kr" push -q origin gl-st-b
+  gl_out=$(cd "$kr" && set -e && known_heal gl-st-b gl-st-main gl-st-b; echo "ended $?")
+  eq "a change needing both gets the manifest and main's old home in one commit, said together, under set -e" "1 1 1 same 0 ended 0" "$(printf '%s\n' "$gl_out" | grep -c 'shipped manifest was not yet made') $(printf '%s\n' "$gl_out" | grep -c 'gave way to main') $(git -C "$kh_o" rev-list --count gl-st-b ^"$(git -C "$kr" rev-parse gl-st-b)") $([ "$(git -C "$kh_o" rev-parse "gl-st-b:$gl_old")" = "$(git -C "$kr" rev-parse "gl-st-main:$gl_old")" ] && echo same) $(git -C "$kh_o" show gl-st-b:plugin/shipped-manifest.json | grep -c '"lines": 0 ') $(printf '%s\n' "$gl_out" | tail -n 1)"
+  git -C "$kr" fetch -q origin gl-st-a:gl-ok-main; git -C "$kr" checkout -q -b gl-st-c gl-ok-main; printf 'a trellis\n' > "$kr/trellis.md"; git -C "$kr" add -A; git -C "$kr" commit -q -m trellis; git -C "$kr" push -q origin gl-st-c
+  gl_out=$(cd "$kr" && set -e && known_heal gl-st-c gl-ok-main gl-st-c; echo "ended $?")
+  eq "once main is whole, a change needing neither gets no commit, under set -e" "ended 0 0" "$gl_out $(git -C "$kh_o" rev-list --count gl-st-c ^"$(git -C "$kr" rev-parse gl-st-c)")"
+fi
 mv "$gl_none" "$gl_none.done" 2>/dev/null || true

@@ -29,18 +29,23 @@ export function globToRegExp(g) {
     } else if (c === '\\' && i + 1 < g.length) r += lit(g[++i]);
     else r += lit(c);
   }
-  return new RegExp('^' + r + '$');
+  try { return new RegExp('^' + r + '$'); } catch { return null; }
 }
+
+// Whether a path matches a pattern; a pattern that is not well formed matches nothing.
+const globHits = (g, p) => { const re = globToRegExp(g); return !!re && re.test(p); };
 
 // The spec without comments, carriage returns or blank lines, each split as the shell's
 // "read kind a rest": the first word, the second, and everything after.
 export function hotspotRules(spec) {
   const out = [];
+  let n = 0;
   for (const l of lines(spec)) {
+    n++;
     const t = l.replace(/#.*/, '').trim();
     if (!t) continue;
     const m = /^(\S+)(?:\s+(\S+))?(?:\s+([^]*))?$/.exec(t);
-    out.push({ kind: m[1], a: m[2] ?? '', rest: m[3] ?? '', words: t.split(/\s+/) });
+    out.push({ line: n, kind: m[1], a: m[2] ?? '', rest: m[3] ?? '', words: t.split(/\s+/) });
   }
   return out;
 }
@@ -49,12 +54,22 @@ export function hotspotLimit(path, spec) {
   const p = norm(path);
   for (const r of hotspotRules(spec)) {
     if (r.kind === 'exempt') {
-      if ([r.a, ...r.rest.split(/\s+/)].filter(Boolean).some((g) => globToRegExp(g).test(p))) return '';
+      if ([r.a, ...r.rest.split(/\s+/)].filter(Boolean).some((g) => globHits(g, p))) return '';
     } else if (r.kind === 'limit') {
-      if (r.rest.split(/\s+/).filter(Boolean).some((g) => globToRegExp(g).test(p))) return r.a;
+      if (r.rest.split(/\s+/).filter(Boolean).some((g) => globHits(g, p))) return r.a;
     }
   }
   return '';
+}
+
+// Each pattern in the limits file that is not well formed, said by its line.
+export function hotspotBadPatterns(spec) {
+  const out = [];
+  for (const r of hotspotRules(spec)) {
+    const globs = r.kind === 'exempt' ? [r.a, ...r.rest.split(/\s+/)] : r.kind === 'limit' ? r.rest.split(/\s+/) : [];
+    for (const g of globs.filter(Boolean)) if (!globToRegExp(g)) out.push(`Line ${r.line} of scripts/ci/hotspots.txt has a pattern that is not well formed (${g}), so it is skipped; the rest of the file still applies.`);
+  }
+  return out;
 }
 
 export function hotspotListed(path, spec) {
@@ -152,7 +167,12 @@ export function main(argv) {
   const counts = lineCounts(measured.flatMap((p) => [`${head}:${p}`, `${base}:${p}`]));
   const results = measured.map((p) => hotspotVerdict(p, spec, counts.get(`${base}:${p}`), counts.get(`${head}:${p}`))).filter(Boolean);
 
-  let others = process.env.HOTSPOTS_OTHERS ? readFileSync(process.env.HOTSPOTS_OTHERS, 'utf8') : '';
+  for (const say of hotspotBadPatterns(spec)) console.log('::warning::' + say);
+  if (changed.some((p) => /[^\x00-\x7f]/.test(p))) console.log('Note: file names with characters outside plain ASCII are measured here; the older shell check skipped them.');
+
+  // A list of other changes that cannot be read is no overlaps.
+  let others = '';
+  if (process.env.HOTSPOTS_OTHERS) { try { others = readFileSync(process.env.HOTSPOTS_OTHERS, 'utf8'); } catch { others = ''; } }
   if (!others.trim() && pr) {
     const nums = (run('gh', ['api', 'repos/{owner}/{repo}/pulls?state=open&per_page=40', '--jq', '.[].number']) ?? '').split(/\s+/).filter(Boolean);
     others = nums.filter((n) => n !== pr).map((n) => run('gh', ['api', `repos/{owner}/{repo}/pulls/${n}/files?per_page=100`, '--jq', `.[].filename | "${n}\t" + .`]) ?? '').join('');

@@ -232,6 +232,11 @@ if [ -f "$root/../scripts/ci/gen-shipped-manifest.mjs" ] && command -v node >/de
   eq "the refresh is byte-identical to the full rebuild" "rc=0" "$( (cd "$mr" && node scripts/ci/gen-shipped-manifest.mjs --check); echo "rc=$?")"
   mr_head=$(git -C "$mr" rev-parse HEAD)
   eq "a range that touches no template gets no manifest commit" "$mr_head " "$(git -C "$mr" rev-parse HEAD) $(manifest_refresh "$mr" "$mr_head")"
+  # A manifest left stale by an earlier landing is caught up with no template change in the range.
+  printf '{}\n' > "$mr/plugin/shipped-manifest.json"; git -C "$mr" commit -q -am "stale manifest on main"
+  mr_head=$(git -C "$mr" rev-parse HEAD)
+  mr_out=$(manifest_refresh "$mr" "$mr_head")
+  eq "a manifest stale on main is caught up though no template changed" "refreshed the shipped manifest (it was stale on main)|rc=0" "$mr_out|$( (cd "$mr" && node scripts/ci/gen-shipped-manifest.mjs --check >/dev/null 2>&1); echo "rc=$?")"
   eq "a checkout without the generator is left alone" "" "$(manifest_refresh "$gp" HEAD 2>/dev/null)"
   rm -rf "$mr"
 

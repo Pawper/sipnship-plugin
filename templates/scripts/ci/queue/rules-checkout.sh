@@ -218,12 +218,13 @@ manifest_refresh() {
   [ -f "$mr_gen" ] && [ -f "$mr_out" ] || return 0
   command -v node >/dev/null 2>&1 || return 0
   mr_n=$(gitb -C "$mr_dir" diff --name-only "$2" HEAD -- plugin/templates/ 2>/dev/null | grep -c .) || true
-  [ "${mr_n:-0}" -gt 0 ] || return 0
+  # Made again whether or not a template changed in the merge: a manifest left stale by an earlier landing is caught up
+  # by the next one that makes the lists, not only by the next template change.
   (cd "$mr_dir" && node scripts/ci/gen-shipped-manifest.mjs) >/dev/null 2>&1 || return 0
   gitb -C "$mr_dir" diff --quiet -- plugin/shipped-manifest.json && return 0
   git -C "$mr_dir" add plugin/shipped-manifest.json >/dev/null 2>&1 || return 0
   git -C "$mr_dir" commit -q -m "Refresh the shipped manifest" >/dev/null 2>&1 || return 0
-  echo "refreshed the shipped manifest ($mr_n file(s) changed in the merge)"
+  if [ "${mr_n:-0}" -gt 0 ]; then echo "refreshed the shipped manifest ($mr_n file(s) changed in the merge)"; else echo "refreshed the shipped manifest (it was stale on main)"; fi
 }
 
 # manifest_in_tree TREE INDEXDIR: TREE with the shipped manifest generated again from it, as a new tree; TREE itself

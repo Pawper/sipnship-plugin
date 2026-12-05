@@ -114,7 +114,9 @@ known_heal() {
   fi
   kh_from=$(generated_since . "$2"); [ -n "$kh_from" ] || kh_from=$2
   kh_changed=$(gitb diff --name-only "$kh_from" "$kh_tree" -- plugin/templates/ 2>/dev/null | grep -vx 'plugin/templates/KNOWN.txt') || true
-  [ -n "$kh_changed" ] || [ -n "$kh_force" ] || [ -n "$kh_oldfix" ] || return 0
+  # No template changed since the list was last made: the manifest may still be stale on main itself (a landing that
+  # did not make it), so it is checked below and caught up here, not left for the next template change. A change that
+  # needs nothing gets no commit: the tree is compared below.
   kh_list=$(gitb cat-file blob "$kh_tree:plugin/templates/KNOWN.txt" | tr -d '\r'); kh_add=""; kh_names=""
   kh_owned=$(gitb cat-file blob "$kh_tree:plugin/templates/OWNED.txt" 2>/dev/null | tr -d '\r' | awk 'NF && $1 !~ /^#/ && $1 != "default" && $1 != "feature" { print $1 }') || true
   for kh_f in $kh_changed; do
@@ -144,9 +146,9 @@ known_heal() {
   [ "$kh_new" != "$kh_tree" ] || [ -n "$kh_force" ] || [ -n "$kh_oldfix" ] || return 0
   if [ -n "$kh_force" ]; then kh_why="the generated $kh_what conflicted with main's, so the queue took main's copy"
   elif [ -n "$kh_add" ]; then kh_why="the list of known template hashes lacked the version main would hold of$kh_names"
-  elif [ -z "$kh_oldfix" ]; then kh_why="the shipped manifest was not yet made for what main would hold"; fi
+  elif [ -z "$kh_oldfix" ] || [ "$kh_new" != "$kh_tree" ]; then kh_why="the shipped manifest was not yet made for what main would hold"; fi
   if [ -n "$kh_oldfix" ]; then
-    if [ -n "$kh_force" ] || [ -n "$kh_add" ]; then kh_why="$kh_why, and its copy of the old shipped list gave way to main's"
+    if [ -n "$kh_force" ] || [ -n "$kh_add" ] || [ "$kh_new" != "$kh_tree" ]; then kh_why="$kh_why, and its copy of the old shipped list gave way to main's"
     else kh_why="its copy of the old shipped list was not main's, so it gave way to main's"; fi
   fi
   kh_c=""; kh_msg="Make the generated template lists"
