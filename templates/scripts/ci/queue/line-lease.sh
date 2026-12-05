@@ -12,9 +12,17 @@
 #   - the switch off while the lease is still a time: SipNShip is turning it
 #     off or on this minute, so nothing is done until the lease runs out;
 #   - the switch off and the lease run out: straight to the next step;
+#   - while the switch is on and nothing is to be written, one write to a
+#     throwaway variable (CI_LINE_PROBE) shows the queue may turn it off when
+#     it must; when it may not, a warning says so once, naming who acts;
 #   - each open change from this repository whose own run the switch left
-#     without its checks gets that run once more (its first attempt only);
-#     one not ended yet keeps the lease, so a later run starts it once it has;
+#     without its checks gets them, once: its first run is started again,
+#     and the lease stays until that run has ended; a run started again that
+#     skipped its checks again (it read the switch as it was) has them
+#     started by dispatch instead (rules-line.sh, line_give_back), once: the
+#     heads sent are kept in CI_LINE_GIVEN for this hold, since a dispatched
+#     run says nothing on its head until a machine takes it; one not ended
+#     yet keeps the lease, so a later run sees to it once it has;
 #   - then, only when the switch is still off and the lease is still what
 #     was first read (SipNShip did not renew it meanwhile), the lease is
 #     cleared to "none", never to an empty value.
@@ -85,10 +93,22 @@ until=$(var_read CI_LINE_UNTIL) || { until=${CI_LINE_UNTIL_SNAPSHOT:-}; echo "Si
 lapsed=$(line_lease_lapsed "$until" "$now")
 sw=$(lower "$sw")
 
+# probe: while the switch is on and nothing is to be written, one write to a
+# throwaway variable shows the queue may turn the switch off when it must;
+# when it may not, said once in this run, in plain words, naming who acts.
+probe() {
+  if pr_why=$(var_write CI_LINE_PROBE "$(date -u +%Y-%m-%dT%H:%M:%SZ)"); then
+    echo "The queue can hand the order of your checks back to GitHub on its own when it must."
+  else
+    line_probe_warning
+    echo "Why the queue could not show it: $pr_why"
+  fi
+}
+
 if [ "$sw" = on ]; then
   case "$lapsed" in
-    leave) echo "The switch is on with no hold of SipNShip's on it, so it was set by hand; left as it is."; exit 0 ;;
-    no) echo "SipNShip keeps the order of your checks until $(at_words "$(date -u -d "$until" +%s)"); nothing to do."; exit 0 ;;
+    leave) echo "The switch is on with no hold of SipNShip's on it, so it was set by hand; left as it is."; probe; exit 0 ;;
+    no) echo "SipNShip keeps the order of your checks until $(at_words "$(date -u -d "$until" +%s)"); nothing to do."; probe; exit 0 ;;
   esac
   if ! why=$(var_write CI_LINE off); then warn_stuck "$why"; exit 0; fi
   if at=$(date -u -d "$until" +%s 2>/dev/null); then
@@ -106,10 +126,13 @@ elif [ "$lapsed" = no ]; then
   exit 0
 fi
 
-# Each open change from this repository whose own run the switch left without its checks gets it once more.
+# Each open change from this repository whose own run the switch left without its checks gets them, once, whether
+# or not a run started again reads the switch afresh (rules-line.sh, line_give_back): its first run is started again
+# and the lease stays until that run has ended; a run started again that skipped its checks again has them started
+# by dispatch, which runs whatever the switch says.
 pulls=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | [.number, .head.sha] | @tsv' 2>/dev/null) || {
   echo "The open changes could not be read; the next run of the queue gives them their checks back."; exit 0; }
-given=0; missed=0; waiting=0
+given=0; sent=0; missed=0; waiting=0; default=""; mark=""; mark_read=""; sent_heads=""
 while IFS="$(printf '\t')" read -r n sha; do
   sha=$(printf '%s' "$sha" | tr -d '\r')
   [ -n "$sha" ] || continue
@@ -118,23 +141,54 @@ while IFS="$(printf '\t')" read -r n sha; do
   run=$(printf '%s' "$run" | tr -d '\r')
   [ -n "$run" ] || continue
   id=$(printf '%s' "$run" | cut -f1); status=$(printf '%s' "$run" | cut -f2); attempt=$(printf '%s' "$run" | cut -f3)
-  [ "$attempt" = 1 ] || continue
+  # A first run not ended yet is waited for without reading its jobs.
+  if [ "$attempt" = 1 ] && [ "$status" != completed ]; then
+    jobs=$(gh api "repos/$repo/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, (.conclusion // "")] | @tsv' 2>/dev/null) || { missed=$((missed + 1)); continue; }
+    [ "$(line_run_unended "$status" "$attempt" "$jobs")" = no ] || waiting=$((waiting + 1))
+    continue
+  fi
   jobs=$(gh api "repos/$repo/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, (.conclusion // "")] | @tsv' 2>/dev/null) || { missed=$((missed + 1)); continue; }
-  # Not ended yet, its checks skipped: it is started once it has, by a later run.
-  [ "$(line_run_unended "$status" "$attempt" "$jobs")" = no ] || { waiting=$((waiting + 1)); continue; }
-  [ "$(line_run_stranded "$status" "$attempt" "$jobs")" = yes ] || continue
-  if gh api -X POST "repos/$repo/actions/runs/$id/rerun" >/dev/null 2>&1; then given=$((given + 1)); else missed=$((missed + 1)); fi
+  how=$(line_give_back "$status" "$attempt" "$jobs" no)
+  if [ "$how" = dispatch ]; then
+    # Started another way already when its head carries a "CI passed" status: never twice.
+    has=$(gh api "repos/$repo/commits/$sha/statuses?per_page=100" --jq '[.[] | select(.context == "CI passed")] | length' 2>/dev/null) || { missed=$((missed + 1)); continue; }
+    case "$(printf '%s' "$has" | tr -d '\r')" in ''|0) ;; *) how=none ;; esac
+  fi
+  if [ "$how" = dispatch ]; then
+    # Sent already under this hold and still waiting for a machine (rules-line.sh, line_given_mark): never twice.
+    if [ -z "$mark_read" ]; then mark=$(var_read CI_LINE_GIVEN) || { missed=$((missed + 1)); continue; }; mark_read=yes; fi
+    case " $(line_given_heads "$mark" "$until" | tr '\n' ' ') " in *" $sha "*) how=none ;; esac
+  fi
+  case "$how" in
+    wait) waiting=$((waiting + 1)) ;;
+    rerun)
+      if gh api -X POST "repos/$repo/actions/runs/$id/rerun" >/dev/null 2>&1; then given=$((given + 1)); else missed=$((missed + 1)); fi ;;
+    dispatch)
+      [ -n "$default" ] || default=$(gh api "repos/$repo" --jq .default_branch 2>/dev/null | tr -d '\r') || default=""
+      if [ -n "$default" ] && gh api -X POST "repos/$repo/actions/workflows/ci.yml/dispatches" -f ref="$default" -f "inputs[pr]=$n" -f "inputs[parts]=needed" -f "inputs[head]=$sha" >/dev/null 2>&1; then
+        sent=$((sent + 1)); sent_heads="$sent_heads $sha"; else missed=$((missed + 1)); fi ;;
+  esac
 done <<EOF
 $pulls
 EOF
+# One write keeps the heads just sent, so a later run under this hold never sends them again while they wait.
+if [ -n "$sent_heads" ] && ! why=$(var_write CI_LINE_GIVEN "$(line_given_mark "$mark" "$until" $sent_heads)"); then
+  echo "The changes just started could not be marked as started ($why); a later run of the queue may start them once more."
+fi
 case "$given" in
-  0) echo "No change was waiting for its checks." ;;
+  0) [ "$sent" -gt 0 ] || echo "No change was waiting for its checks." ;;
   1) echo "1 change had its own checks started again." ;;
   *) echo "$given changes had their own checks started again." ;;
 esac
-if [ "$missed" -gt 0 ] || [ "$waiting" -gt 0 ]; then
+case "$sent" in
+  0) ;;
+  1) echo "1 change's run started again still skipped its checks, so they were started another way." ;;
+  *) echo "$sent changes' runs started again still skipped their checks, so they were started another way." ;;
+esac
+if [ "$missed" -gt 0 ] || [ "$waiting" -gt 0 ] || [ "$given" -gt 0 ]; then
   [ "$missed" -eq 0 ] || echo "$missed change(s) could not be read or started, so SipNShip's hold stays; the next run of the queue tries again."
   [ "$waiting" -eq 0 ] || echo "$waiting change(s) are still running without their checks; the next run of the queue starts them once they end."
+  [ "$given" -eq 0 ] || echo "SipNShip's hold stays until those runs end, so the next run of the queue sees each one's checks run, or starts them another way."
   exit 0
 fi
 # Cleared only when nothing moved meanwhile: a SipNShip that renewed its hold keeps it.

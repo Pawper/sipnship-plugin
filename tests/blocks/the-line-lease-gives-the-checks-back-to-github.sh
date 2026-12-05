@@ -2,10 +2,11 @@ section 'the line lease gives the checks back to github'
 # scripts/ci/queue/rules-line.sh and scripts/ci/queue/line-lease.sh: when
 # SipNShip's hold on the order of a repository's checks runs out, the queue's
 # own run turns the switch off and gives every change the switch left without
-# its checks its own run once more. A fake gh stands for GitHub: the
-# variables live as files, every write and re-run is logged.
-ll_dir=$(mktemp -d "$root/../.scratch/ll.XXXXXX")
-mkdir -p "$ll_dir/bin" "$ll_dir/vars" "$ll_dir/gh"
+# its checks its own run once more. A fake gh stands for GitHub
+# (tests/line-lease-lib.sh): the variables live as files, every write and
+# re-run is logged.
+. "$root/tests/line-lease-lib.sh"
+ll_setup
 . "$root/templates/scripts/ci/queue/rules-line.sh"
 ll_now=$(date -u +%s)
 ll_past=$(date -u -d "@$((ll_now - 600))" +%Y-%m-%dT%H:%M:%SZ)
@@ -29,105 +30,51 @@ checks${ll_tab}failure")"
 eq "a first run still going with its checks skipped is waited for" "yes" "$(line_run_unended in_progress 1 "classify${ll_tab}skipped")"
 eq "an ended run, a run again, or one whose checks run is not waited for" "no no no" "$(line_run_unended completed 1 "classify${ll_tab}skipped") $(line_run_unended queued 2 "classify${ll_tab}skipped") $(line_run_unended queued 1 "classify${ll_tab}success")"
 
-# The fake GitHub. Variables: one file each under vars/, missing is a 404.
-# LL_WRITE_FAIL=1 refuses every variable write; LL_VARS_TOKEN, when set, is
-# the one sign-in that may read or write them. LL_RENEW=1 has SipNShip renew
-# its hold (the lease, then the switch on) while the open changes are read.
-# LL_RUNS_FAIL=SHA refuses the read of that head's newest run. Open changes come from
-# gh/pulls (NUMBER<TAB>SHA), each head's newest run from gh/run-SHA
-# (ID<TAB>STATUS<TAB>ATTEMPT) and its jobs from gh/jobs-ID.
-cat > "$ll_dir/bin/gh" <<'LLGHEOF'
-#!/bin/sh
-args="$*"
-method=GET
-case "$args" in *"-X PATCH"*) method=PATCH ;; *"-X POST"*) method=POST ;; esac
-name=""; value=""
-for a in "$@"; do case "$a" in name=*) name=${a#name=} ;; value=*) value=${a#value=} ;; esac; done
-case "$method $args" in
-  *actions/variables*)
-    [ -z "${LL_VARS_TOKEN:-}" ] || [ "$GH_TOKEN" = "$LL_VARS_TOKEN" ] || { echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; } ;;
-esac
-case "$method $args" in
-  "PATCH "*actions/variables/*|"POST "*actions/variables*)
-    [ "${LL_WRITE_FAIL:-0}" = 1 ] && { echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; }
-    printf 'set %s %s\n' "$name" "$value" >> "$LL_LOG"; printf '%s' "$value" > "$LL_DIR/vars/$name"; exit 0 ;;
-  "POST "*/rerun*)
-    id=$(printf '%s' "$args" | sed 's#.*actions/runs/\([0-9]*\)/rerun.*#\1#')
-    printf 'rerun %s\n' "$id" >> "$LL_LOG"; exit 0 ;;
-  "GET "*actions/variables/*)
-    v=$(printf '%s' "$args" | sed 's#.*actions/variables/\([A-Z_]*\).*#\1#')
-    [ -f "$LL_DIR/vars/$v" ] || { echo "HTTP 404: Not Found" >&2; exit 1; }
-    cat "$LL_DIR/vars/$v"; exit 0 ;;
-  "GET "*pulls?state=open*)
-    [ "${LL_RENEW:-0}" != 1 ] || { printf '%s' "$LL_RENEWED" > "$LL_DIR/vars/CI_LINE_UNTIL"; printf on > "$LL_DIR/vars/CI_LINE"; printf 'renewed by SipNShip\n' >> "$LL_LOG"; }
-    cat "$LL_DIR/gh/pulls" 2>/dev/null; exit 0 ;;
-  "GET "*workflows/ci.yml/runs*)
-    sha=$(printf '%s' "$args" | sed 's#.*head_sha=\([0-9a-z]*\).*#\1#')
-    [ "${LL_RUNS_FAIL:-}" != "$sha" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-    cat "$LL_DIR/gh/run-$sha" 2>/dev/null; exit 0 ;;
-  "GET "*/jobs*)
-    id=$(printf '%s' "$args" | sed 's#.*actions/runs/\([0-9]*\)/jobs.*#\1#')
-    cat "$LL_DIR/gh/jobs-$id" 2>/dev/null; exit 0 ;;
-esac
-echo "fake gh: no answer for $args" >&2
-exit 1
-LLGHEOF
-chmod +x "$ll_dir/bin/gh"
-# Maya's rooftop-garden app: three open changes. "Water schedule reminders"
-# (41) had its checks skipped by the switch; "Seed swap board" (42) was run
-# again already; "Shade cloth sizes" (43) ran its checks.
-printf '41\taaaa41\n42\tbbbb42\n43\tcccc43\n' > "$ll_dir/gh/pulls"
-printf '501\tcompleted\t1\n' > "$ll_dir/gh/run-aaaa41"
-printf 'classify\tskipped\nchecks\tskipped\nCI passed\tfailure\n' > "$ll_dir/gh/jobs-501"
-printf '502\tcompleted\t2\n' > "$ll_dir/gh/run-bbbb42"
-printf 'classify\tskipped\n' > "$ll_dir/gh/jobs-502"
-printf '503\tcompleted\t1\n' > "$ll_dir/gh/run-cccc43"
-printf 'classify\tsuccess\nchecks\tsuccess\n' > "$ll_dir/gh/jobs-503"
-ll_first() { ll_v=$(cat); printf "%s" "${ll_v%%|*}"; }
-# ll_run SWITCH UNTIL [VAR=VALUE ...]: the live variables (an empty one is
-# unset), then the script as the step runs it, under sh -e so a command that
-# fails on an ordinary path ends it; "LOG|OUTPUT", the output's last line
-# "exit N".
-ll_run() {
-  : > "$ll_dir/log"
-  rm -f "$ll_dir/vars/CI_LINE" "$ll_dir/vars/CI_LINE_UNTIL"
-  [ -z "$1" ] || printf '%s' "$1" > "$ll_dir/vars/CI_LINE"
-  [ -z "$2" ] || printf '%s' "$2" > "$ll_dir/vars/CI_LINE_UNTIL"
-  shift 2
-  (
-    export PATH="$ll_dir/bin:$PATH" LL_LOG="$ll_dir/log" LL_DIR="$ll_dir" GH_REPO=maya/rooftop-garden GH_TOKEN=workflow QUEUE_MERGE_TOKEN=queue
-    for kv in "$@"; do export "$kv"; done
-    out=$(sh -e "$root/templates/scripts/ci/queue/line-lease.sh" 2>&1; echo "exit $?")
-    printf '%s|%s' "$(tr '\n' ';' < "$ll_dir/log")" "$out"
-  )
-}
+ll_probe='set CI_LINE_PROBE [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9:]*Z;'
 ll_out=$(ll_run on "$ll_future" "CI_LINE_UNTIL_SNAPSHOT=$ll_past")
-eq "a lease renewed after the run started is read live and left alone" "|" "$(printf '%s' "$ll_out" | ll_first)|"
+eq "a lease renewed after the run started is read live and left alone: the switch and the lease are not written" "0 $ll_future" "$(printf '%s' "$ll_out" | ll_first | grep -c 'CI_LINE \|CI_LINE_UNTIL') $(cat "$ll_dir/vars/CI_LINE_UNTIL")"
 eq "it says how long SipNShip keeps the order" "1" "$(printf '%s' "$ll_out" | grep -c 'SipNShip keeps the order of your checks until')"
+eq "while the switch is on, one write to a throwaway variable shows the queue may turn it off, and nothing else is written" "1" "$(printf '%s' "$ll_out" | ll_first | grep -cx "$ll_probe")"
+eq "it says so in plain words" "1" "$(printf '%s' "$ll_out" | grep -c '^The queue can hand the order of your checks back to GitHub on its own when it must.$')"
+ll_out=$(ll_run on "$ll_future" LL_WRITE_FAIL=1)
+eq "a queue that may not write the variables says so once, plainly, naming who acts" "1 1" "$(printf '%s' "$ll_out" | grep -c '::warning') $(printf '%s' "$ll_out" | grep -c "::warning.*::.*The project's owner can fix this: give the queue's own sign-in leave to change this project's variables.$")"
+eq "GitHub's own refusal goes to the log, never into the warning" "0 1" "$(printf '%s' "$ll_out" | grep '::warning' | grep -c 'HTTP') $(printf '%s' "$ll_out" | grep -c '^Why the queue could not show it: HTTP 403')"
 ll_out=$(ll_run on "$ll_past")
-eq "a lease run out turns the switch off, gives only the stranded first run its checks back, then clears the lease to none" "set CI_LINE off;rerun 501;set CI_LINE_UNTIL none;" "${ll_out%%|*}"
-eq "it says so in plain words" "1 1" "$(printf '%s' "$ll_out" | grep -c "hold on the order of your checks ran out at") $(printf '%s' "$ll_out" | grep -c '^1 change had its own checks started again.$')"
-eq "a lease that cannot be read turns the switch off the same way" "set CI_LINE off;rerun 501;set CI_LINE_UNTIL none;" "$(ll_run on "after the tomatoes" | ll_first)"
-eq "the switch off with the lease still a time is left to SipNShip, which is turning it off or on this minute" "" "$(ll_run off "$ll_future" | ll_first)"
-eq "the switch off with the lease run out goes straight to giving the checks back" "rerun 501;set CI_LINE_UNTIL none;" "$(ll_run off "$ll_past" | ll_first)"
+eq "a lease run out turns the switch off, starts the stranded first run again, starts by dispatch the checks of one whose run started again skipped them again, and keeps the lease until the run started again has ended" "set CI_LINE off;rerun 501;dispatch 42 bbbb42;set CI_LINE_GIVEN $ll_past bbbb42;|$ll_past" "${ll_out%%|*}|$(cat "$ll_dir/vars/CI_LINE_UNTIL")"
+eq "the switch's own write off is the proof it may: no throwaway write besides" "0" "$(printf '%s' "$ll_out" | ll_first | grep -c CI_LINE_PROBE)"
+eq "it says so in plain words" "1 1 1" "$(printf '%s' "$ll_out" | grep -c "hold on the order of your checks ran out at") $(printf '%s' "$ll_out" | grep -c '^1 change had its own checks started again.$') $(printf '%s' "$ll_out" | grep -c "^1 change's run started again still skipped its checks, so they were started another way.$")"
+eq "a lease that cannot be read turns the switch off the same way" "set CI_LINE off;rerun 501;dispatch 42 bbbb42;set CI_LINE_GIVEN after_the_tomatoes bbbb42;" "$(ll_run on "after the tomatoes" | ll_first)"
+eq "the switch off with the lease still a time is left to SipNShip, which is turning it off or on this minute, and nothing is written, not even the throwaway" "" "$(ll_run off "$ll_future" | ll_first)"
+# A head sent by dispatch says nothing until a machine takes it; a later run under the same hold, kept by another
+# change still running without its checks, never sends it again (a second send would cancel the first).
+printf '501\tin_progress\t1\n' > "$ll_dir/gh/run-aaaa41"
+ll_keep_given=yes
+eq "a change sent by dispatch is marked for this hold while another change keeps the hold" "set CI_LINE off;dispatch 42 bbbb42;set CI_LINE_GIVEN $ll_past bbbb42;" "$(ll_run on "$ll_past" | ll_first)"
+eq "the next run under the same hold sends it nothing more while it waits for a machine" "" "$(ll_run off "$ll_past" | ll_first)"
+eq "under another hold the mark is nothing" "dispatch 42 bbbb42;set CI_LINE_GIVEN after_the_tomatoes bbbb42;" "$(ll_run off "after the tomatoes" | ll_first)"
+ll_keep_given=""
+eq "the mark's heads, for its own hold only, and each head once" "bbbb42 aaaa41|$ll_past bbbb42 aaaa41|x bbbb42" "$(line_given_heads "$ll_past bbbb42 aaaa41" "$ll_past" | tr '\n' ' ' | sed 's/ $//')|$(line_given_mark "$ll_past bbbb42" "$ll_past" aaaa41 bbbb42)|$(line_given_mark "$ll_past aaaa41" x bbbb42)"
+printf '501\tcompleted\t1\n' > "$ll_dir/gh/run-aaaa41"
+printf '1\n' > "$ll_dir/gh/status-bbbb42"
+eq "the switch off with the lease run out goes straight to giving the checks back; a head started another way already is never started twice" "rerun 501;" "$(ll_run off "$ll_past" | ll_first)"
 eq "a renewal while the changes are read keeps SipNShip's hold: the lease is never cleared under it" "set CI_LINE off;renewed by SipNShip;rerun 501;" "$(ll_run on "$ll_past" LL_RENEW=1 "LL_RENEWED=$ll_future" | ll_first)"
 eq "and the switch it wrote on again stays on with its lease" "on $ll_future" "$(cat "$ll_dir/vars/CI_LINE") $(cat "$ll_dir/vars/CI_LINE_UNTIL")"
 printf '501\tin_progress\t1\n' > "$ll_dir/gh/run-aaaa41"
 ll_out=$(ll_run on "$ll_past")
 eq "a run still going without its checks keeps the lease, so a later run starts it once it ends" "set CI_LINE off;|1" "$(printf '%s' "$ll_out" | ll_first)|$(printf '%s' "$ll_out" | grep -c 'still running without their checks')"
 printf '501\tcompleted\t1\n' > "$ll_dir/gh/run-aaaa41"
-eq "the next run, once it ended, starts it and clears the lease" "set CI_LINE off;rerun 501;set CI_LINE_UNTIL none;" "$(ll_run on "$ll_past" | ll_first)"
-eq "a QUEUE_TOKEN that may not change variables gives way to the sign-in the drain uses" "set CI_LINE off;rerun 501;set CI_LINE_UNTIL none;" "$(ll_run on "$ll_past" LL_VARS_TOKEN=drain QUEUE_SIGNIN_TOKEN=drain | ll_first)"
-eq "with no QUEUE_TOKEN at all, the drain's sign-in turns it off" "set CI_LINE off;rerun 501;set CI_LINE_UNTIL none;" "$(ll_run on "$ll_past" LL_VARS_TOKEN=drain QUEUE_MERGE_TOKEN= QUEUE_SIGNIN_TOKEN=drain | ll_first)"
-eq "a switch set on by hand with no lease is left alone" "" "$(ll_run on "" | ll_first)"
-eq "a switch set on by hand with the lease cleared is left alone" "" "$(ll_run on none | ll_first)"
+eq "the next run, once it ended, starts it again and keeps the lease until that run has ended" "set CI_LINE off;rerun 501;|$ll_past" "$(ll_run on "$ll_past" | ll_first)|$(cat "$ll_dir/vars/CI_LINE_UNTIL")"
+eq "a QUEUE_TOKEN that may not change variables gives way to the sign-in the drain uses" "set CI_LINE off;rerun 501;" "$(ll_run on "$ll_past" LL_VARS_TOKEN=drain QUEUE_SIGNIN_TOKEN=drain | ll_first)"
+eq "with no QUEUE_TOKEN at all, the drain's sign-in turns it off" "set CI_LINE off;rerun 501;" "$(ll_run on "$ll_past" LL_VARS_TOKEN=drain QUEUE_MERGE_TOKEN= QUEUE_SIGNIN_TOKEN=drain | ll_first)"
+eq "a switch set on by hand with no lease is left alone, and the queue shows it could turn it off" "1" "$(ll_run on "" | ll_first | grep -cx "$ll_probe")"
+eq "a switch set on by hand with the lease cleared is left alone, and the queue shows it could turn it off" "1" "$(ll_run on none | ll_first | grep -cx "$ll_probe")"
 eq "nothing is ever written empty" "0" "$(for s in "on $ll_past" "off $ll_past" "on x"; do ll_run $s >/dev/null; cat "$ll_dir/log"; done | grep -c '^set [A-Z_]* *$')"
 ll_out=$(ll_run on "$ll_past" LL_WRITE_FAIL=1)
 eq "a refused write warns in plain words and starts nothing" "|1" "$(printf '%s' "$ll_out" | ll_first)|$(printf '%s' "$ll_out" | grep -c "::warning.*::SipNShip could not hand the order of your checks back to GitHub, so new pushes wait for their checks. The next run of the queue tries again.$")"
 eq "GitHub's own refusal goes to the log, never into the warning a person sees" "1 0 1" "$(printf '%s' "$ll_out" | grep -c '::warning') $(printf '%s' "$ll_out" | grep '::warning' | grep -c 'HTTP') $(printf '%s' "$ll_out" | grep -c '^Why the switch could not be turned off: HTTP 403')"
 ll_out=$(ll_run on "$ll_past" QUEUE_MERGE_TOKEN=)
 eq "with no sign-in that may write variables it says so plainly" "|1" "$(printf '%s' "$ll_out" | ll_first)|$(printf '%s' "$ll_out" | grep -c "could not be turned off: the queue has no sign-in here that may change the repository's variables")"
-eq "the switch is read without regard to case, as GitHub's own expressions read it" "set CI_LINE off;rerun 501;set CI_LINE_UNTIL none;" "$(ll_run ON "$ll_past" | ll_first)"
+eq "the switch is read without regard to case, as GitHub's own expressions read it" "set CI_LINE off;rerun 501;" "$(ll_run ON "$ll_past" | ll_first)"
 ll_out=$(ll_run on "$ll_past" LL_RUNS_FAIL=aaaa41)
 eq "a change whose newest run cannot be read is missed, never taken as having no run: nothing is started and the lease stays" "set CI_LINE off;|1|$ll_past" "$(printf '%s' "$ll_out" | ll_first)|$(printf '%s' "$ll_out" | grep -c "^1 change(s) could not be read or started, so SipNShip's hold stays")|$(cat "$ll_dir/vars/CI_LINE_UNTIL")"
 eq "under sh -e it ends whole, the failed read too, as every case above does with its last line said" "exit 0" "$(printf '%s' "$ll_out" | tail -n 1)"

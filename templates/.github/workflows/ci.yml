@@ -53,11 +53,19 @@ on:
         required: false
         default: ''
       parts:
-        description: 'The parts to run for that pull request, separated by spaces: "checks" and test part names, or "needed" for every part the change needs.'
+        description: 'The parts to run for that pull request, separated by spaces: "checks", test part names and its own run''s jobs ("app", "screens"), or "needed" for exactly the parts its own run would carry.'
         required: false
         default: ''
       head:
         description: 'The commit the run is for. When the pull request has moved on, the run ends without a word; its newer commit is checked on its own.'
+        required: false
+        default: ''
+      part:
+        description: 'One part of that pull request, run alone and reported on its commit under its own name ("CI part: NAME"), never as "CI passed"; "signoff" reads every part it needs and reports "CI passed". Empty: the parts above, in one run.'
+        required: false
+        default: ''
+      base:
+        description: 'With a part: the commit of the default branch every part of one sending joins the change with, so all are proved against the same one. Empty: the branch as it is when the run starts.'
         required: false
         default: ''
 
@@ -85,9 +93,11 @@ permissions:
 # landing's own proof run cancelled unrun for as long as it ran. One
 # change's dispatched checks (inputs.pr) are replaced by a newer dispatch for
 # the same change, as a push replaces its older run, so a new head never
-# waits behind a run on a commit nobody will merge.
+# waits behind a run on a commit nobody will merge; a run of one part
+# (inputs.part) only by a newer one of the same part, so the parts of one
+# change run side by side.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}', inputs.pr) || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '') || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr != '') }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
@@ -591,8 +601,22 @@ jobs:
     # carried. The script that decides comes from the dispatched ref, copied
     # before anything of the pull request is on disk; it refuses a change
     # from a fork, merges the head into its base as the base is now, and
-    # names what the change needs (scripts/ci/dispatched-run.sh). The same
-    # time limit as the tests job's.
+    # names what the change needs (scripts/ci/dispatched-run.sh): exactly
+    # the parts its own run on a push would carry, the app's build and the
+    # screens among them, each job run here step by step as this file writes
+    # it (scripts/ci/job-run.mjs), on this one machine. The same time limit
+    # as the tests job's, and the permissions those jobs have.
+    # With a part named (inputs.part), the run is that one part on a machine
+    # of its own, as the line places a change's parts side by side: it says
+    # its result on the head commit as "CI part: NAME", never as "CI passed",
+    # and the quick checks' run first says there every other part the change
+    # needs. The part "signoff" reads those results and reports "CI passed",
+    # success only when every part the change needs passed on that head. The
+    # job's name carries the part and the change, so the line can tell the
+    # parts' job events apart. Every part of one sending joins the change
+    # with the same commit of the base (inputs.base), and none of the
+    # sending's settings reaches a part's own steps.
+    name: "${{ inputs.part != '' && format('dispatched ({0}) for #{1}', inputs.part, inputs.pr) || 'dispatched' }}"
     if: github.event_name == 'workflow_dispatch' && inputs.pr != ''
     timeout-minutes: 180
     runs-on: RUNS_ON
@@ -600,6 +624,9 @@ jobs:
       contents: read
       pull-requests: read
       statuses: write
+      # The screens job's one comment on the change, and a failed job naming its step.
+      issues: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -610,11 +637,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
           PARTS: ${{ inputs.parts }}
+          PART: ${{ inputs.part }}
           HEAD: ${{ inputs.head }}
+          BASE: ${{ inputs.base }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # A job's steps see a secret or a setting only where this file names
+          # it, as in the change's own run; no other part sees them.
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+          VARS_JSON: ${{ toJSON(vars) }}
         run: |
           cp -R scripts/ci "$RUNNER_TEMP/line-ci"
-          sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" "$PR" "$PARTS" "$RUN_URL"
+          sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" ${PART:+--part "$PART"} "$PR" "$PARTS" "$RUN_URL"
       - name: Say when the run ended before its verdict
         # Cancelled, out of time or broken: an error, never a status left pending.
         if: always()
@@ -622,10 +655,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
+          PART: ${{ inputs.part }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -f "$RUNNER_TEMP/line-ci/dispatched-run.sh" ] || exit 0
-          sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" --ended "$PR" "$RUN_URL"
+          sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" --ended ${PART:+--part "$PART"} "$PR" "$RUN_URL"
 
   full:
     # Main's gate, beside the "tests" matrix: what is not a test part of

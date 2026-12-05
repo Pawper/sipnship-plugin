@@ -60,6 +60,10 @@ jobs:
           ADMIN_TOKEN: ${{ steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN }}
           KEEP_RUNNER: ${{ vars.CI_KEEP_RUNNER }}
           SIGNOFF_RUNNER: ${{ vars.CI_SIGNOFF_RUNNER }}
+          # The runner line's switch and SipNShip's hold on it, and whether the queue may change them (spec 009).
+          CI_LINE: ${{ vars.CI_LINE }}
+          CI_LINE_UNTIL: ${{ vars.CI_LINE_UNTIL }}
+          LINE_SIGNIN: ${{ (secrets.QUEUE_TOKEN != '' || (secrets.QUEUE_APP_ID != '' && secrets.QUEUE_APP_KEY != '')) && 'yes' || 'no' }}
         shell: RUN_SHELL
         run: |
           . scripts/ci/lib.sh
@@ -127,6 +131,12 @@ jobs:
           breaks=""
           if [ -f scripts/ci/workflow-breaks.sh ]; then
             breaks=$(sh scripts/ci/workflow-breaks.sh "${{ github.event.repository.default_branch }}" | sed 's/^/- /')
+          fi
+
+          # The runner line on, with its order not able to go back to GitHub if SipNShip stopped; nothing while it is off.
+          runnerline=""
+          if [ -f scripts/ci/line-audit.sh ]; then
+            runnerline=$(GH_REPO="${{ github.repository }}" sh scripts/ci/line-audit.sh)
           fi
 
           # The scheduled queue drain fired late or skipped by GitHub.
@@ -360,6 +370,7 @@ jobs:
           if [ -n "$deploy" ]; then body=$(printf '%s\n\n- %s' "$body" "$deploy" | sed '/./,$!d'); fi
           if [ -n "$breaks" ]; then body=$(printf '%s\n\n%s' "$body" "$breaks" | sed '/./,$!d'); fi
           if [ -n "$late" ]; then body=$(printf '%s\n\n%s' "$body" "$late" | sed '/./,$!d'); fi
+          if [ -n "$runnerline" ]; then body=$(printf '%s\n\n%s' "$body" "$runnerline" | sed '/./,$!d'); fi
           if [ -n "$gate" ]; then body=$(printf "%s\n\n%s" "$body" "$gate" | sed "/./,\$!d"); fi
           if [ -n "$hygiene" ]; then body=$(printf '%s\n\n%s' "$body" "$hygiene" | sed '/./,$!d'); fi
           if [ -z "$body" ]; then

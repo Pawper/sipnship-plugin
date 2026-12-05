@@ -185,8 +185,13 @@ shell-6 the app posts the drive's notes, and a fallback is said on the next one 
 queue the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
 shell-6 a test process that crashes is run again once, and never read as a failed test (#3664)
 queue no machine works for something that has ended (#3659)
+queue the line gives a batch its result and every skipped change its checks once
 queue the suite tries a Linux beside Windows first, and the usual way judges
 shell-7 the line lease gives the checks back to github
+shell-7 the line lease is looked at in a small run of its own
+shell-7 one part a run and the sign off reads them all
+shell-7 a job of the workflow runs here as github runs it
+shell-7 a dispatched run carries every part its change s own run carries
 shell-7 quick checks name a long step
 shell-7 quick checks that run out of time
 shell-7 the plan names the files of a held change once (drive)

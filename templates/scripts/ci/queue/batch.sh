@@ -304,7 +304,7 @@ else batch_time_up_leave || true # the run's time up with checks still going: th
   # failure that cancelled its siblings is never re-run here, and the loop never runs for one.
   while [ "$batch_ok" != yes ]; do
     bc_roll=$(rest_rollup_named "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")
-    batch_rerun_wanted "$bc_roll" || break # a stopped run, or a red part that judged nothing (#3635)
+    [ -z "${bw_line:-}" ] && batch_rerun_wanted "$bc_roll" || break # a stopped run, or a red part that judged nothing (#3635); never the line's red
     batch_cancel_tries=$((batch_cancel_tries + 1))
     run=$(latest_run "$branch"); run_id=${run%%	*}
     [ -n "$run_id" ] && gh_write run rerun "$run_id" --failed >/dev/null 2>&1 || break

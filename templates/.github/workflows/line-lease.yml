@@ -1,0 +1,47 @@
+# SipNShip's hold on the order of the checks (the runner line, spec 009), looked at in a small run of its own every
+# five minutes, apart from the queue's drain, which can hold its own line for an hour: when the hold in CI_LINE_UNTIL
+# has run out, the switch CI_LINE goes off and every change the switch left without its checks gets its own run once
+# more (scripts/ci/queue/line-lease.sh, the same step the drain runs). So a SipNShip that has stopped gives the order
+# back to GitHub within about twenty minutes, never a drain's length.
+# It costs nothing while the line is off: with CI_LINE not "on" and no hold, the job is skipped and takes no machine.
+# Where it runs: where the project's CI runs. RUNS_ON and RUN_SHELL are filled from .github/workflows/ci.yml by the
+# bootstrap and the template sync.
+name: Line lease
+
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # A change's own run that the switch left without its checks is started once more.
+  actions: write
+
+# One look at a time; a look never cuts another short.
+concurrency:
+  group: line-lease
+  cancel-in-progress: false
+
+jobs:
+  lease:
+    if: vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
+    runs-on: RUNS_ON
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Main's rules as they are now, and only the scripts folder: seconds, not a whole checkout.
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          sparse-checkout: scripts/ci
+      - name: Give the order of the checks back to GitHub when SipNShip's hold on it ran out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUEUE_MERGE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
+          QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
+          CI_LINE_SNAPSHOT: ${{ vars.CI_LINE }}
+          CI_LINE_UNTIL_SNAPSHOT: ${{ vars.CI_LINE_UNTIL }}
+        shell: RUN_SHELL
+        run: sh scripts/ci/queue/line-lease.sh

@@ -108,6 +108,7 @@ batch_label_wait() {
 # yours is (wait_for_run returns 4) is closed at once and its changes land one at a time; the script ends there.
 batch_first_wait() {
   bw_code=0; bw_up=""; wait_for_run "$batch_pr" "$branch" || bw_code=$?
+  ! command -v batch_line_take >/dev/null 2>&1 || batch_line_take # its checks left to the line: its result (queue/line-batch.sh)
   if [ "$bw_code" -eq 4 ]; then
     # The Queue tab says it too, in the builder's words (#2881), not only the log.
     queue_notice "${unserved_said:-This batch asks for a kind of machine none of yours is, so it was taken apart.}"
@@ -122,6 +123,7 @@ batch_first_wait() {
 # run whose time is up there too leaves its batch open (#3997). 0 green; 1 with bw_up and bw_why set as below.
 batch_again_wait() {
   bw_code=0; bw_up=""; wait_for_run "$batch_pr" "$branch" || bw_code=$?
+  ! command -v batch_line_take >/dev/null 2>&1 || batch_line_take
   batch_wait_rest
 }
 
@@ -132,6 +134,8 @@ batch_wait_rest() {
   bw_why=""
   if [ "$bw_code" -eq 3 ]; then bw_up=yes; bw_why=${w_why:-time}; return 1; fi
   [ "$bw_code" -eq 0 ] || return 1
+  # The line's "CI passed" is the required check, and its run used main's own rules for what the batch needs.
+  [ "${bw_line:-}" != yes ] || return 0
   bw_rc=0; wait_required "$batch_sha" || bw_rc=$?
   if [ "$bw_rc" -ne 0 ]; then [ "$bw_rc" -ne 3 ] || { bw_up=yes; bw_why=time; }; return 1; fi
   batch_proof_or_hold
@@ -251,3 +255,6 @@ overrun_finish() {
   done
   overrun_pending=$of_left
 }
+
+# A batch whose own run left its checks to the line for runners waits for the line's result (queue/line-batch.sh).
+[ -z "${here:-}" ] || [ ! -f "$here/queue/line-batch.sh" ] || . "$here/queue/line-batch.sh"

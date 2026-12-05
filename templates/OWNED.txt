@@ -43,6 +43,9 @@ scripts/ci/hotspots-check-shell.sh
 scripts/ci/checks-local.sh
 scripts/ci/checks-local-lib.sh
 scripts/ci/dispatched-run.sh
+scripts/ci/dispatched-part.sh
+scripts/ci/job-run.mjs
+scripts/ci/job-run-read.mjs
 scripts/ci/hotspots-lib.sh
 scripts/ci/delete-check.sh
 scripts/ci/closes-check.sh
@@ -137,6 +140,7 @@ scripts/ci/queue/lock.sh
 scripts/ci/queue/rules-said.sh
 scripts/ci/queue/rules-line.sh
 scripts/ci/queue/line-lease.sh
+scripts/ci/queue/line-batch.sh
 scripts/ci/run-lib.sh
 scripts/ci/drain-unmatched-lib.sh
 scripts/ci/run-test-file.mjs
@@ -154,6 +158,7 @@ scripts/pr-checks.sh
 scripts/worktrees-lib.sh
 scripts/worktrees.sh
 .github/workflows/queue-drain.yml
+.github/workflows/line-lease.yml
 .github/workflows/rules-sync.yml
 feature board
 scripts/board-lib.sh
@@ -167,6 +172,7 @@ scripts/state.sh
 .github/workflows/audit.yml
 scripts/ci/workflow-breaks.sh
 scripts/ci/drain-late.sh
+scripts/ci/line-audit.sh
 scripts/ci/machine-upkeep.sh
 scripts/ci/ask-lib.sh
 scripts/ci/held-ask-lib.sh
