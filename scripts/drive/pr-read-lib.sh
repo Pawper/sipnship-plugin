@@ -76,8 +76,15 @@ read_open_pull_requests() {
   pr_heads=$(pr_heads_read)
   # Each row carries the service's answer for its head, the board's checks word and the one read's answers, joined in one
   # pass, so the loop starts no process of its own for them.
+  if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi; pr_read_from=$plan_el; pr_out_of_time=0
   while IFS="$us" read -r p_num p_ref p_sha0 p_labels p_hold p_closes p_refs p_svc_state p_ci p_gstate p_gsha p_gtime; do
     [ -n "$p_num" ] || continue
+    # A board with many open changes cannot spend the whole plan here (#3619): past PLAN_PR_SECONDS the rest are left out of this round's goals, said once below, and the plan goes on to publish.
+    if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi
+    if [ $(( plan_el - pr_read_from )) -ge "${PLAN_PR_SECONDS:-60}" ] 2>/dev/null; then
+      unread_prs=$((unread_prs + 1)); pr_out_of_time=$((pr_out_of_time + 1))
+      snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v n="$p_num" '!($1 == "pr" && $2 == n)'); continue
+    fi
     plan_say "reading pull request $p_num"
     if [ -n "$p_svc_state" ]; then
       p_state=$p_svc_state; p_sha=$p_sha0
@@ -156,5 +163,6 @@ read_open_pull_requests() {
   done <<EOF_PRS
 $(pr_rows_joined "$pr_list" "$pr_svc" "$snapshot" "$pr_heads")
 EOF_PRS
+  [ "$pr_out_of_time" -eq 0 ] || echo "read ${pr_out_of_time} pull request(s) not at all: reading them ran past ${PLAN_PR_SECONDS:-60} seconds, so they are left out of this round's goals and read on the next look"
   [ -n "$rest_lines" ] && snapshot=$(overlay_rest "$snapshot" "$rest_lines")
 }

@@ -83,20 +83,29 @@ if [ -z "${PLAN_SECONDS:-}" ]; then
   PLAN_SECONDS=$((wc_plan_secs - 30)); [ "$PLAN_SECONDS" -gt 0 ] || PLAN_SECONDS=$wc_plan_secs
   export PLAN_SECONDS
 fi
+# The plan keeps the step it is in in this file, so a plan stopped at its bound names the step that spent the time (#3641, #3645).
+PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
 plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
-plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs"
+wc_plan_stage=$(plan_bound_stage_of "$PLAN_STAGE_FILE")
+plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs" "$wc_plan_stage"
 # A finished plan is kept; one stopped for time is replaced by the last finished one, so the approval and the
 # owed requests below are still read against a plan (#3722), and a look never ends with nothing but the stop.
+# With no finished plan to stand in, the plan proposed nothing, so the requests it would have turned into
+# units cannot start this look (#3645).
+wc_unfinished=no
 if [ "$(plan_bound_stopped "$wc_plan_rc")" = yes ] && ! grep -q '^published:' .scratch/drive/plan.txt 2>/dev/null; then
   if [ -s .scratch/drive/plan-last.txt ]; then
     wc_last_age=$(( $(date +%s) - $(stat -c %Y .scratch/drive/plan-last.txt 2>/dev/null || date +%s) ))
     plan_last_line "$wc_last_age"
     cp .scratch/drive/plan-last.txt .scratch/drive/plan.txt 2>/dev/null || true
+  else
+    wc_unfinished=yes
   fi
 else
   plan_keep_last "$(cat .scratch/drive/plan.txt 2>/dev/null)" .scratch/drive/plan-last.txt
+  wc_unfinished=$(plan_unfinished "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc")
 fi
 # The plan's own floor (round-lib.sh, budget_floor_wait, #2863) already stopped before it read anything: the
 # rest of this tick reads the drive issue and its comments afresh too, so it waits for the same reason rather
@@ -104,6 +113,15 @@ fi
 if grep -q "nearly spent" .scratch/drive/plan.txt 2>/dev/null; then
   echo "nothing: GitHub's hourly budget is nearly spent; waiting for it to reset before reading anything else"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=GitHub's hourly budget is nearly spent" >> "$GITHUB_OUTPUT"; fi
+  exit 0
+fi
+# With no plan and no fix agent owed, the look says plainly that it is waiting for a plan and ends: never
+# "start: N requests" with no plan to read (#3645), and never a silent end (#3619, #3641).
+if [ "$wc_unfinished" = yes ] && [ -z "$fix" ]; then
+  : > .scratch/drive/started-goals.txt 2>/dev/null || true
+  wc_why="the plan did not finish${wc_plan_stage:+ (it was in the step \"$wc_plan_stage\")}, so nothing is started this look; the next look plans again"
+  echo "nothing: $wc_why"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=$wc_why" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi
 # The drive issue and its tracking comment (wake_repeat_read, #2342) are read once, here, before the
@@ -151,7 +169,7 @@ if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
   exit 0
 fi
 # Goals approved from an older posted proposal that the plan no longer prints start nothing, and the tick says so (#2104).
-stale=$(approved_not_planned "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$out")
+stale=""; [ "$wc_unfinished" = yes ] || stale=$(approved_not_planned "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$out")
 # A plan that ran out of time says nothing about what is still true: what it holds is the last round it finished, so a goal
 # it does not print is not one it dropped. The approval already read the round on the board by its issues, so that round
 # starts, and the look says why (#3789). Only a plan that finished may take a goal back.
@@ -164,7 +182,8 @@ if [ -n "$stale" ]; then
   out="nothing: the approval names goals the plan no longer prints (#$(printf '%s' "$stale" | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')); none of them is started
 $out"
 fi
-req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)
+[ "$wc_unfinished" != yes ] || out=""  # approved goals are read from the plan too: with no finished plan, only a fix agent owed above can start (#3645)
+req=""; [ "$wc_unfinished" = yes ] || req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)  # owed requests wait for a plan that finished (#3645); a fix agent owed above needs none
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
 fix_main=$(printf '%s\n' "$fix" | grep '^fix-main ')

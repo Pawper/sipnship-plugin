@@ -123,3 +123,15 @@ pb_at=$(cat "$pb_marker" 2>/dev/null)
 sleep 4
 eq "no generation of the chain is left working once the bound has been reached" "$pb_at" "$(cat "$pb_marker" 2>/dev/null)"
 
+# A plan that does not finish names the step it was in and starts nothing from requests (#3614, #3619, #3641, #3645).
+pu_dir=$(mktemp -d); printf 'plan: stage pull requests read, 90s in\n' > "$pu_dir/stage"
+eq "the step a plan was in is read from the file it keeps" "pull requests read, 90s in" "$(plan_bound_stage_of "$pu_dir/stage")"
+eq "no stage file says no step" "" "$(plan_bound_stage_of "$pu_dir/none")"
+eq "a bound line names the step the time went in" 'not published: the plan did not finish in 180 seconds (it was in the step "ready issues placed, 160s in"), so the Work tab still shows the last round it was given.' "$(plan_published_line '' 124 180 'ready issues placed, 160s in')"
+eq "a plan that stopped on its own bound is unfinished" "yes" "$(plan_unfinished 'stop: plan did not finish' 0)"
+eq "so is one that ran past its stage bound" "yes" "$(plan_unfinished 'stop: the plan ran past its time bound (901s, after the stage "x"); nothing is proposed from a partial read' 0)"
+eq "a plan that found nothing to propose is finished" "no" "$(plan_unfinished 'stop: nothing to propose' 0)"
+printf '#!/bin/sh\necho "plan: stage digest read, 40s in" > "$PLAN_STAGE_FILE"\necho "stop: plan did not finish"\n' > "$pu_dir/plan.sh"
+printf '#!/bin/sh\necho "5. start next"\n' > "$pu_dir/req.sh"; printf '#!/bin/sh\nexit 0\n' > "$pu_dir/none.sh"; mkdir -p "$pu_dir/bin"; printf '#!/bin/sh\nexit 1\n' > "$pu_dir/bin/gh"; chmod +x "$pu_dir/bin/gh"
+pu_run() { (cd "$pu_dir" && WAKE_FIX_OWED="$pu_dir/none.sh" WAKE_FIX_MAIN_OWED="$pu_dir/none.sh" WAKE_FIX_SIDE="$pu_dir/none.sh" WAKE_CLAIM_STALE="$pu_dir/none.sh" WAKE_SPEND="$pu_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pu_dir/plan.sh" WAKE_APPROVAL="$pu_dir/none.sh" WAKE_REQUESTS="$pu_dir/req.sh" PATH="$pu_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" 2>&1 | grep -E '^(nothing|start):'); }
+eq "an unfinished plan with requests owed says it waits for a plan and never starts" "nothing: the plan did not finish (it was in the step \"digest read, 40s in\"), so nothing is started this look; the next look plans again" "$(pu_run)"

@@ -134,7 +134,10 @@ which is not a new gap to file — the one line above already says why, and `wak
 `release: not attempted; the checkout is behind main (see above), so it is left for the next tick` instead.
 Their lines (`plugin: moved from X to Y`, `release: opened ...`) come first; carry each into the round's
 report on the drive issue. After them comes the plan's `published:` or `not published:` line; carry a
-`not published:` line into the round's report on the drive issue, in its own words. When it prints
+`not published:` line into the round's report on the drive issue, in its own words. A plan that ran out of
+time says so there and names the step it was in; the look then prints `nothing: the plan did not finish ...`
+and starts no owed request that tick, because there is no plan to turn it into units (a fix agent owed
+for a red change still starts). When it prints
 `nothing: ...`, end the tick with those lines: no summaries, no plan of your own, no report. When it prints
 `start: ...`, go on, and read the plan it already ran from `.scratch/drive/plan.txt` instead of running it
 again. The scheduled task itself runs on `roundModel` (Config), so even a tick that goes on is not on a heavy

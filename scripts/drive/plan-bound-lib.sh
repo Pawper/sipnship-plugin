@@ -22,8 +22,30 @@
 # The line a tick reads when the plan was stopped at its bound. It opens with
 # "not published:", the words a look already looks for, so a tick that reads
 # nothing else still learns the plan ran out of time.
+# STAGE, when given (plan_bound_stage_of), is the step the plan was in, so the line says which step spent the time (#3641, #3645).
 plan_bound_line() {
-  printf 'not published: the plan did not finish in %s seconds, so the Work tab still shows the last round it was given.\n' "$1"
+  if [ -n "${2:-}" ]; then
+    printf 'not published: the plan did not finish in %s seconds (it was in the step "%s"), so the Work tab still shows the last round it was given.\n' "$1" "$2"
+  else
+    printf 'not published: the plan did not finish in %s seconds, so the Work tab still shows the last round it was given.\n' "$1"
+  fi
+}
+
+# plan_bound_stage_of FILE
+# The step the plan was last in, read from the one line plan_stage keeps in FILE
+# (PLAN_STAGE_FILE): "plan: stage NAME, Ns in" gives "NAME, Ns in". Nothing when
+# the file is missing or empty, so a plan that never reached a stage says none.
+plan_bound_stage_of() {
+  [ -n "${1:-}" ] && [ -f "$1" ] || return 0
+  tr -d '\r' < "$1" 2>/dev/null | sed -n 's/^plan: stage \(.*\)$/\1/p' | tail -n 1
+}
+
+# plan_unfinished TEXT RC
+# "yes" when the plan did not finish: its bound was reached (RC), or it stopped itself
+# on its own time bound, so it proposed nothing and a tick has no plan to read (#3645).
+plan_unfinished() {
+  if [ "$(plan_bound_stopped "${2:-0}")" = yes ]; then echo yes; return 0; fi
+  if printf '%s\n' "$1" | tr -d '\r' | grep -qE '^stop: (plan did not finish|the plan ran past)'; then echo yes; else echo no; fi
 }
 
 # plan_bound_no_proposal
@@ -44,7 +66,7 @@ plan_published_line() {
   if [ "$(plan_bound_stopped "${2:-0}")" = yes ]; then
     case "$pbl_said" in
       'published:'*) printf '%s\n' "$pbl_said" ;;
-      *) plan_bound_line "${3:-}" ;;
+      *) plan_bound_line "${3:-}" "${4:-}" ;;
     esac
     return 0
   fi
@@ -149,8 +171,9 @@ plan_bound_self() {
   command -v timeout >/dev/null 2>&1 || return 0
   PLAN_BOUNDED=1 timeout -k 10 "${PLAN_SECONDS:-600}" sh "$@"; pbself_rc=$?
   if [ "$(plan_bound_stopped "$pbself_rc")" = yes ]; then
-    echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped; the round has nothing to propose until it does."
-    plan_bound_line "${PLAN_SECONDS:-600}"
+    pbself_stage=$(plan_bound_stage_of "${PLAN_STAGE_FILE:-}")
+    echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped${pbself_stage:+ in the step \"$pbself_stage\"}; the round has nothing to propose until it does."
+    plan_bound_line "${PLAN_SECONDS:-600}" "$pbself_stage"
     echo "stop: plan did not finish"
     exit 124  # timeout's own word, so the look reads a stopped plan as stopped and keeps the last finished one (#3876)
   fi

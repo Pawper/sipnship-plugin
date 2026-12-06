@@ -183,10 +183,13 @@ plan_say() { printf 'plan: %s\n' "$1" >&2; }
 plan_stage() {
   if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi  # the plan's run in seconds, in any sh (#3876)
   printf 'plan: stage %s, %ss in\n' "$1" "$plan_el" >&2
+  # The latest stage is also kept in one small file when the look asks for it (PLAN_STAGE_FILE), because the look drops the plan's error stream: a plan stopped at its bound can then name the step it was in (#3641).
+  [ -z "${PLAN_STAGE_FILE:-}" ] || printf 'plan: stage %s, %ss in\n' "$1" "$plan_el" > "$PLAN_STAGE_FILE" 2>/dev/null || true
   # A plan that has run past its bound ends itself, naming the stage, instead of being killed from outside: a plan stopped by hand left its shells running and still starting new ones (#1794).
   if [ "$plan_el" -gt "${PLAN_MAX_SECONDS:-900}" ] 2>/dev/null; then
     printf 'plan: stopped after stage %s: %ss is past the %ss bound (PLAN_MAX_SECONDS)\n' "$1" "$plan_el" "${PLAN_MAX_SECONDS:-900}" >&2
     echo "stop: the plan ran past its time bound (${plan_el}s, after the stage \"$1\"); nothing is proposed from a partial read"
+    echo "not published: the plan ran past its time bound in the step \"$1\", so the Work tab still shows the last round it was given."
     exit 0
   fi
 }
