@@ -3,6 +3,7 @@
 Each call is made from a folder that is not the project, as Hermes' background service does.
 """
 import os
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
@@ -40,6 +41,22 @@ ran = adapter._before_tool("terminal", {"command": "git status", "workdir": proj
 command = ran.get("args", {}).get("command", "")
 print("hidden=" + ("ok" if ran.get("action") == "modify" and "GH_TOKEN='blocked-by-sipnship'" in command
                    and command.endswith("; git status") else repr(ran)))
+
+# A hand-off, then the helper's own calls: one rewrite carries both the move and the missing sign-in.
+os.environ["GIT_AUTHOR_NAME"] = os.environ["GIT_COMMITTER_NAME"] = "t"
+os.environ["GIT_AUTHOR_EMAIL"] = os.environ["GIT_COMMITTER_EMAIL"] = "t@t"
+subprocess.run(["git", "-C", project, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+given = adapter._before_tool("delegate_task", {"goal": f"Fix {project}/notes.txt", "workdir": project}, session_id="boss") or {}
+root, copy = adapter.handoff("boss") or ("", "")
+print("copy=" + ("ok" if copy and os.path.isdir(copy) and copy in given["args"]["context"]
+                 and given["args"]["goal"] == f"Fix {copy}/notes.txt" else repr(given)))
+adapter._helper_started(parent_session_id="boss", child_session_id="helper")
+ran = adapter._before_tool("terminal", {"command": f"cat {root}/notes.txt", "workdir": root}, session_id="helper") or {}
+sent = ran.get("args", {})
+print("moved=" + ("ok" if sent.get("workdir") == copy and sent.get("command", "").endswith(f"; cat {copy}/notes.txt")
+                  and "GH_TOKEN='blocked-by-sipnship'" in sent["command"] else repr(ran)))
+wrote = adapter._before_tool("write_file", {"path": "notes.txt", "content": "x"}, session_id="helper") or {}
+print("file=" + ("ok" if wrote.get("args", {}).get("path") == copy + "/notes.txt" else repr(wrote)))
 
 
 # The pointer SipNShip writes into Hermes: it loads these rules, and refuses everything if they are gone.

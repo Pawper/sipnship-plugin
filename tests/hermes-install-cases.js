@@ -16,4 +16,9 @@ const run = (args) => {
 install({ env: { HERMES_HOME: root }, run });
 install({ env: { HERMES_HOME: root }, run });
 console.log(calls.join(' | '));
+calls.length = 0;
+fs.mkdirSync(path.join(root, 'profiles', 'mine'), { recursive: true });
+fs.writeFileSync(path.join(root, 'profiles', 'mine', 'config.yaml'), '');
+install({ env: { HERMES_HOME: root }, run, profile: 'mine' });
+console.log(calls.some((c) => c.includes('create')) ? 'named=created' : 'named=ok');
 console.log(path.resolve(hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'mine') })) === path.resolve(root) ? 'root=ok' : 'root=wrong');

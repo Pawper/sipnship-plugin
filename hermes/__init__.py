@@ -6,6 +6,10 @@ the hook's own words. A rule added there holds here with no change to this file.
 
 An agent here holds no GitHub sign-in: the hooks are told so (SIPNSHIP_NO_SIGN_IN), and each command is run with the
 settings ../hooks/node/no-sign-in.js gives, so a script it goes on to run cannot sign in either.
+
+Work handed to a helper happens in a work copy made by ../scripts/work-copy.sh, and the helper's commands and file
+edits are moved into it. This is the only place a command is rewritten: Hermes keeps one plugin's rewrite of a key,
+so a second one would undo the first. Another plugin that needs the copy asks handoff().
 """
 import json
 import os
@@ -13,6 +17,9 @@ import re
 import shutil
 import subprocess
 
+FILE_TOOLS = ("read_file", "write_file", "patch", "search_files")
+_copies = {}   # a coordinator's session id -> (project folder, the work copy of its latest hand-off)
+_helpers = {}  # a helper's session id -> the same
 PLUGIN = os.path.dirname(os.path.dirname(os.path.realpath(__file__))).replace("\\", "/")
 _FILE_LINE = re.compile(r"(?m)^\*\*\* (Add|Update|Delete) File: (.+?)\s*$")
 
@@ -105,16 +112,93 @@ def refusal(tool_name, args, session_id=""):
     return None
 
 
+def handoff(session_id):
+    """(project folder, work copy) of this coordinator's latest hand-off, or None."""
+    return _copies.get(session_id or "")
+
+
+def make_copy(folder):
+    """A new work copy of the project the folder is in; raises with the reason when it cannot be made."""
+    sh = _sh()
+    if not sh:
+        raise RuntimeError("no shell was found")
+    r = subprocess.run([sh, PLUGIN + "/scripts/work-copy.sh", folder.replace("\\", "/")], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=450)
+    if r.returncode != 0:
+        raise RuntimeError(" ".join(r.stderr.split())[-400:] or "the work copy could not be made")
+    return r.stdout.strip().splitlines()[-1]
+
+
+def moved(text, root, copy):
+    """The text with every spelling of the project's folder replaced by the work copy's."""
+    spellings = [root, root.replace("/", "\\")]
+    if root[1:2] == ":":
+        spellings.append("/" + root[0].lower() + root[2:])
+    pattern = "(?i)(" + "|".join(re.escape(x) for x in spellings) + r")(?![\w-])"
+    return re.sub(pattern, lambda _: copy, text)
+
+
+def redirect(tool_name, args, root, copy):
+    """The arguments to change so a helper's call stays in its work copy."""
+    if tool_name == "terminal":
+        return {"command": moved(str(args.get("command", "")), root, copy),
+                "workdir": moved(str(args.get("workdir") or copy), root, copy)}
+    if tool_name == "patch" and isinstance(args.get("patch"), str):  # many files named inside one patch text
+        relative = r"(?m)^(\*\*\* (?:Add|Update|Delete) File: )(?![A-Za-z]:|/)"
+        return {"patch": re.sub(relative, lambda m: m.group(1) + copy + "/", moved(args["patch"], root, copy))}
+    if tool_name in FILE_TOOLS:
+        path = moved(str(args.get("path") or "."), root, copy)
+        if not os.path.isabs(path) and not path.startswith("/"):
+            path = copy if path == "." else copy + "/" + path
+        return {"path": path}
+    return {}
+
+
+def brief(args, root, copy):
+    """A hand-off's arguments with the work copy written into every task."""
+    where = f"Your work folder is {copy}. It is your own copy, with packages installed. Change files only there."
+
+    def task(item):
+        out = {key: moved(value, root, copy) if isinstance(value, str) else value
+               for key, value in item.items() if key in ("goal", "context")}
+        out["context"] = (where + "\n" + out.get("context", "")).strip()
+        return {**item, **out}
+
+    if isinstance(args.get("tasks"), list):
+        return {"tasks": [task(t) if isinstance(t, dict) else t for t in args["tasks"]]}
+    return {key: value for key, value in task(args).items() if key in ("goal", "context")}
+
+
+def _helper_started(parent_session_id="", child_session_id="", **_):
+    where = _copies.get(parent_session_id or "")
+    if where and child_session_id:
+        _helpers[child_session_id] = where
+
+
 def _before_tool(tool_name=None, args=None, session_id="", **_):
+    session_id = session_id or ""
+    args = args if isinstance(args, dict) else {}
     try:
-        said = refusal(tool_name, args, session_id or "")
-        if not said and tool_name == "terminal" and isinstance(args, dict):
+        changed = redirect(tool_name, args, *_helpers[session_id]) if session_id in _helpers else {}
+        asked = {**args, **changed}
+        said = refusal(tool_name, asked, session_id)  # the rules judge the call as it will really run
+        if said:
+            return {"action": "block", "message": said}
+        if tool_name == "terminal":
             exports = " ".join(f"{key}='{value}'" for key, value in no_sign_in().items())
-            return {"action": "modify", "args": {"command": f"export {exports}; {args.get('command', '')}"}}
-    except Exception as error:  # a rule that could not be asked is not a yes
-        said = f"SipNShip's rules could not be checked, so this was not done: {error}"
-    return {"action": "block", "message": said} if said else None
+            changed["command"] = f"export {exports}; {asked.get('command', '')}"
+        if tool_name == "delegate_task" and session_id not in _helpers:
+            folder = _folder(args)
+            _copies.pop(session_id, None)
+            copy = make_copy(folder)
+            root = _project(folder).replace("\\", "/")
+            _copies[session_id] = (root, copy)
+            changed = brief(args, root, copy)
+    except Exception as error:  # a rule that could not be applied is not a yes
+        return {"action": "block", "message": f"SipNShip's rules could not be applied, so this was not done: {error}"}
+    return {"action": "modify", "args": changed} if changed else None
 
 
 def register(ctx):
     ctx.register_hook("pre_tool_call", _before_tool)
+    ctx.register_hook("subagent_start", _helper_started)

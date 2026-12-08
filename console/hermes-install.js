@@ -5,7 +5,10 @@
 // The profile holds only a pointer to ../hermes/, so an update of this plugin is picked up with no reinstall of
 // rules. If the pointer leads nowhere, the agent there is refused everything rather than left with no rules.
 //
-//   node console/hermes-install.js
+//   node console/hermes-install.js [PROFILE]
+//
+// With a PROFILE the builder names one of theirs: the rules are added to it, and nothing else in it changes but
+// the time a rule may take (a work copy installs packages before a hand-off).
 
 const fs = require('fs');
 const os = require('os');
@@ -23,6 +26,7 @@ function hermesRoot(env = process.env, platform = process.platform) {
 function pointer(source) {
   return `# Written by SipNShip each time it installs. The rules live in the SipNShip plugin.
 import importlib.util
+import sys
 
 _SOURCE = ${JSON.stringify(source)}
 
@@ -31,6 +35,7 @@ def register(ctx):
     try:
         spec = importlib.util.spec_from_file_location("sipnship_rules", _SOURCE)
         module = importlib.util.module_from_spec(spec)
+        sys.modules["sipnship_rules"] = module  # where another plugin finds handoff()
         spec.loader.exec_module(module)
         module.register(ctx)
     except Exception:
@@ -39,23 +44,25 @@ def register(ctx):
 `;
 }
 
-function install({ env = process.env, plugin = path.resolve(__dirname, '..'), platform = process.platform, run } = {}) {
+function install({ env = process.env, plugin = path.resolve(__dirname, '..'), platform = process.platform, run, profile = PROFILE } = {}) {
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(profile)) throw new Error(`not a Hermes profile name: ${profile}`);
   const root = hermesRoot(env, platform);
-  const home = path.join(root, 'profiles', PROFILE);
+  const home = path.join(root, 'profiles', profile);
   const own = path.join(root, 'bin', platform === 'win32' ? 'hermes.exe' : 'hermes');
   const hermes = run || ((args) => execFileSync(fs.existsSync(own) ? own : 'hermes', args, { env: { ...env, HERMES_HOME: root }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
   // Its model and sign-in to the model are copied from the builder's own profile, once; no command alias is made.
-  if (!fs.existsSync(path.join(home, 'config.yaml'))) hermes(['profile', 'create', PROFILE, '--clone', '--no-alias']);
+  if (!fs.existsSync(path.join(home, 'config.yaml'))) hermes(['profile', 'create', profile, '--clone', '--no-alias']);
   const dir = path.join(home, 'plugins', 'sipnship');
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(plugin, 'hermes', 'plugin.yaml'), path.join(dir, 'plugin.yaml'));
   fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
-  hermes(['-p', PROFILE, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
-  return { profile: PROFILE, home };
+  hermes(['-p', profile, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
+  hermes(['-p', profile, 'config', 'set', 'plugins.hook_callback_timeout', '480']);
+  return { profile, home };
 }
 
 module.exports = { install, hermesRoot, PROFILE };
 if (require.main === module) {
-  const done = install();
+  const done = install({ profile: process.argv[2] || PROFILE });
   console.log(`SipNShip's rules are in the Hermes profile "${done.profile}".`);
 }
