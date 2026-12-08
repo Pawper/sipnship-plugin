@@ -1,0 +1,5 @@
+name: sipnship
+version: "1"
+description: SipNShip's rules in Hermes, run from the same hooks as the Claude Code plugin.
+provides_hooks:
+  - pre_tool_call
