@@ -1,0 +1,61 @@
+'use strict';
+// Puts SipNShip's rules in Hermes, in a profile of SipNShip's own, so the builder's other Hermes settings are
+// never changed. Safe to run again: it is run before SipNShip starts a Hermes agent.
+//
+// The profile holds only a pointer to ../hermes/, so an update of this plugin is picked up with no reinstall of
+// rules. If the pointer leads nowhere, the agent there is refused everything rather than left with no rules.
+//
+//   node console/hermes-install.js
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const PROFILE = 'sipnship-rounds';
+
+/** Hermes' root folder, where its profiles live. */
+function hermesRoot(env = process.env, platform = process.platform) {
+  const home = env.HERMES_HOME || (platform === 'win32' ? path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'hermes') : path.join(os.homedir(), '.hermes'));
+  return path.basename(path.dirname(home)) === 'profiles' ? path.dirname(path.dirname(home)) : home;
+}
+
+function pointer(source) {
+  return `# Written by SipNShip each time it installs. The rules live in the SipNShip plugin.
+import importlib.util
+
+_SOURCE = ${JSON.stringify(source)}
+
+
+def register(ctx):
+    try:
+        spec = importlib.util.spec_from_file_location("sipnship_rules", _SOURCE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.register(ctx)
+    except Exception:
+        words = "SipNShip's rules are missing here, so nothing is done. Start the work from SipNShip again."
+        ctx.register_hook("pre_tool_call", lambda **_: {"action": "block", "message": words})
+`;
+}
+
+function install({ env = process.env, plugin = path.resolve(__dirname, '..'), platform = process.platform, run } = {}) {
+  const root = hermesRoot(env, platform);
+  const home = path.join(root, 'profiles', PROFILE);
+  const own = path.join(root, 'bin', platform === 'win32' ? 'hermes.exe' : 'hermes');
+  const hermes = run || ((args) => execFileSync(fs.existsSync(own) ? own : 'hermes', args, { env: { ...env, HERMES_HOME: root }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
+  // Its model and sign-in to the model are copied from the builder's own profile, once; no command alias is made.
+  if (!fs.existsSync(path.join(home, 'config.yaml'))) hermes(['profile', 'create', PROFILE, '--clone', '--no-alias']);
+  const dir = path.join(home, 'plugins', 'sipnship');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(path.join(plugin, 'hermes', 'plugin.yaml'), path.join(dir, 'plugin.yaml'));
+  fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
+  hermes(['-p', PROFILE, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
+  return { profile: PROFILE, home };
+}
+
+module.exports = { install, hermesRoot, PROFILE };
+if (require.main === module) {
+  const done = install();
+  console.log(`SipNShip's rules are in the Hermes profile "${done.profile}".`);
+}

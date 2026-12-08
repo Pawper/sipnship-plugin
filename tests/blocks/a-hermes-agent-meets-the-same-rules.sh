@@ -1,15 +1,28 @@
 # The Hermes plugin (hermes/) is a translator over hooks/hooks.json: the refusals here are the hooks' own words.
 section 'a Hermes agent meets the same rules'
+hr_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX"); git init -q "$hr_dir/p" 2>/dev/null; mkdir -p "$hr_dir/p/scripts/ci" "$hr_dir/hermes"
+: > "$hr_dir/p/scripts/ci/merge-queue.sh"; : > "$hr_dir/p/notes.txt"
+
+eq "installing makes a profile of SipNShip's own once, turns the rules on in it, and leaves the builder's profile alone" \
+  "profile create sipnship-rounds --clone --no-alias | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override root=ok" \
+  "$(node "$(hr_m "$root/tests/hermes-install-cases.js")" "$(hr_m "$hr_dir/hermes")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+
+git -C "$hr_dir/p" remote add up https://github.com/example/app 2>/dev/null
+eq "the settings for an agent with no sign-in send a push nowhere and give gh no real token" \
+  "sipnship-blocked://example/app blocked-by-sipnship" \
+  "$(hr_env=$(node "$(hr_m "$root/hooks/node/no-sign-in.js")" | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8"));for(const k in e)console.log(`export ${k}=\x27${e[k]}\x27`)'); eval "$hr_env"; printf '%s %s' "$(git -C "$hr_dir/p" remote get-url --push up)" "$GH_TOKEN")"
+
+hr_rm=$(printf '{"tool_input":{"command":"git push origin HEAD","description":"Push"},"cwd":"%s"}' "$(hr_m "$hr_dir/p")")
+eq "a Claude agent, which has the sign-in, is not refused a push" "0" \
+  "$(printf '%s' "$hr_rm" | HOOK_LOG=0 SIPNSHIP_NO_SIGN_IN= CLAUDE_PROJECT_DIR=$(hr_m "$hr_dir/p") node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1; printf '%s' "$?")"
+
 hr_py=""
 for hr_p in python3 python py; do "$hr_p" -c 'pass' >/dev/null 2>&1 && { hr_py=$hr_p; break; }; done
 if [ -z "$hr_py" ]; then
   echo "skipped: no Python on this machine (Hermes brings its own; the adapter runs only inside it)"
 else
-  hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX"); git init -q "$hr_dir/p" 2>/dev/null; mkdir -p "$hr_dir/p/scripts/ci"
-  : > "$hr_dir/p/scripts/ci/merge-queue.sh"; : > "$hr_dir/p/notes.txt"
-  hr_p_dir="$hr_dir/p"; command -v cygpath >/dev/null 2>&1 && hr_p_dir=$(cygpath -m "$hr_p_dir")
-  hr_cases="$root/tests/hermes-rules-cases.py"; command -v cygpath >/dev/null 2>&1 && hr_cases=$(cygpath -m "$hr_cases")
-  eq "delete, forced push, direct merge, a deleting patch, typed text and run code are refused in the hooks' words; ordinary work is not" \
-    "delete=ok force=ok merge=ok patch=ok typed=ok code=ok plain=ok write=ok read=ok" \
-    "$("$hr_py" "$hr_cases" "$hr_p_dir" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+  eq "delete, forced push, merge, run code, pushing and GitHub writes are refused; a command runs with the sign-in out of reach; lost rules refuse everything" \
+    "delete=ok force=ok merge=ok patch=ok typed=ok code=ok plain=ok write=ok read=ok push=ok remote=ok ghwrite=ok restore=ok hidden=ok pointer=ok lost=ok" \
+    "$("$hr_py" "$(hr_m "$root/tests/hermes-rules-cases.py")" "$(hr_m "$hr_dir/p")" "$(hr_m "$hr_dir/hermes/profiles/sipnship-rounds/plugins/sipnship/__init__.py")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 fi

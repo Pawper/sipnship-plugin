@@ -3,6 +3,9 @@
 A translator and nothing else: the rules are the hooks the Claude Code plugin declares in ../hooks/hooks.json.
 A Hermes tool call is put in the shape those hooks read, the same commands are run, and a refusal is passed on in
 the hook's own words. A rule added there holds here with no change to this file.
+
+An agent here holds no GitHub sign-in: the hooks are told so (SIPNSHIP_NO_SIGN_IN), and each command is run with the
+settings ../hooks/node/no-sign-in.js gives, so a script it goes on to run cannot sign in either.
 """
 import json
 import os
@@ -67,6 +70,12 @@ def _project(folder):
     return r.stdout.strip() if r.returncode == 0 else folder
 
 
+def no_sign_in():
+    """The settings that put the GitHub sign-in out of reach; raises when they cannot be had."""
+    r = subprocess.run(["node", PLUGIN + "/hooks/node/no-sign-in.js"], capture_output=True, text=True, timeout=30, check=True)
+    return json.loads(r.stdout)
+
+
 def refusal(tool_name, args, session_id=""):
     """The hooks' own words when they refuse this call, else None."""
     if tool_name == "execute_code":
@@ -80,7 +89,8 @@ def refusal(tool_name, args, session_id=""):
     sh = _sh()
     if not sh:
         return "SipNShip's rules could not run here (no shell was found), so this was not done."
-    env = {**os.environ, "CLAUDE_PLUGIN_ROOT": PLUGIN, "CLAUDE_PROJECT_DIR": _project(folder).replace("\\", "/")}
+    env = {**os.environ, **no_sign_in(), "SIPNSHIP_NO_SIGN_IN": "1",
+           "CLAUDE_PLUGIN_ROOT": PLUGIN, "CLAUDE_PROJECT_DIR": _project(folder).replace("\\", "/")}
     for claude_tool, tool_input in calls:
         event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": claude_tool, "tool_input": tool_input,
                             "cwd": folder.replace("\\", "/"), "session_id": session_id}, ensure_ascii=False)
@@ -98,6 +108,9 @@ def refusal(tool_name, args, session_id=""):
 def _before_tool(tool_name=None, args=None, session_id="", **_):
     try:
         said = refusal(tool_name, args, session_id or "")
+        if not said and tool_name == "terminal" and isinstance(args, dict):
+            exports = " ".join(f"{key}='{value}'" for key, value in no_sign_in().items())
+            return {"action": "modify", "args": {"command": f"export {exports}; {args.get('command', '')}"}}
     except Exception as error:  # a rule that could not be asked is not a yes
         said = f"SipNShip's rules could not be checked, so this was not done: {error}"
     return {"action": "block", "message": said} if said else None

@@ -36,6 +36,12 @@ function main(argv) {
   const root = process.env.CLAUDE_PROJECT_DIR || shellValue(jsonField(input, 'cwd'));
   const dir = timingDir();
   const refusals = [];
+  // An agent with no GitHub sign-in is asked that first, and a refusal ends there: a later check runs the
+  // project's own scripts before a push, which a command already refused must never reach.
+  if (process.env.SIPNSHIP_NO_SIGN_IN === '1') {
+    const words = require('./no-sign-in').reason(cmd);
+    if (words !== null) { refusalLog('no-sign-in', session); process.stderr.write(words + '\n'); return 2; }
+  }
   for (const [name, limit, check] of BASH) {
     if (only && only !== name) continue;
     const ctx = { input, cmd, session, root, name, onBound: (s) => timingBound(dir, name, s) };
