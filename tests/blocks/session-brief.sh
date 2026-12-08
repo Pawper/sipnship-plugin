@@ -83,8 +83,14 @@ io_out=$(io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "
 eq "a connected project's issue is opened through the service, not under the builder" "Filed issue #55: https://github.com/maya/rooftop-garden/issues/55 | no gh call | yes" "$io_out | $([ -f "$io_dir/args" ] && echo a gh call || echo no gh call) | $(grep -q '/v1/repos/7/thing-open' "$io_dir/curl-args" && echo yes)"
 printf '#!/bin/sh\nexit 7\n' > "$io_dir/bin/curl"
 io_out=$(io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" "state: ready")
-eq "an issue falls back to the builder's sign-in when the service cannot be reached, and says so" "The service could not open this issue, so it is filed with your own sign-in instead. Filed issue #7: https://example/7" "$(printf %s "$io_out" | tr '\n' ' ' | sed 's/ $//')"
+eq "an issue falls back to the builder's sign-in when the service cannot be reached, and says so" "The service could not open this issue (it could not be reached), so it is filed with your own sign-in instead. Filed issue #7: https://example/7" "$(printf %s "$io_out" | tr '\n' ' ' | sed 's/ $//')"
 io_out=$(PATH="$io_dir/bin:$PATH" SIPNSHIP_REPO_TOKEN= SIPNSHIP_REPO_ID= sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready 2>&1)
+printf '#!/bin/sh\ncat > /dev/null 2>&1 || true\nprintf "{\\"code\\":\\"open_refused\\",\\"say\\":\\"GitHub did not let SipNShip open this.\\"}\\n403"\n' > "$io_dir/bin/curl"
+io_out=$(io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready)
+eq "a refusal says the status and the service's own sentence" "The service could not open this issue (it answered 403: GitHub did not let SipNShip open this), so it is filed with your own sign-in instead." "$(printf '%s\n' "$io_out" | head -n 1)"
+printf '#!/bin/sh\nprintf "\\n000"\nexit 28\n' > "$io_dir/bin/curl"
+io_out=$(SIPNSHIP_SETTLE=0 io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready)
+eq "after a timeout an issue the service did open is found, never filed twice" "Filed issue #7: https://example/7 | no create" "$io_out | $(grep -qxF '[POST]' "$io_dir/args" && echo created || echo no create)"
 eq "a project with no service sign-in files as before, silently" "Filed issue #7: https://example/7" "$io_out"
 eq "a low budget says what to do" "GraphQL 312 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min). Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it." "$(budget_line "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
 eq "an escaped backtick in a body does not cut the command before its labels" "" "$(state_label_reason 'gh api repos/o/r/issues -f title="x" -f body="run \`node a.mjs\` (once)" -f "labels[]=state:in-progress" --jq .number; W=C:/w; git worktree add -q -b b $W origin/main')"

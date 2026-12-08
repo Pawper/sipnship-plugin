@@ -55,7 +55,7 @@ app_post_log_text() {
   apl_file="${TMPDIR:-/tmp}/app-post-log.$$.md"
   printf '%s\n' "$2" > "$apl_file"
   . "${app_here:-${here:-$(dirname "$0")}}/log-post-lib.sh"
-  log_post drive "$1" "$apl_file" >/dev/null 2>&1; apl_rc=$?
+  log_post drive "$1" "$apl_file" >/dev/null; apl_rc=$?
   rm -f "$apl_file"
   return $apl_rc
 }
@@ -69,7 +69,7 @@ app_post_note_text() {
   printf '%s\n' "$2" > "$apn_file"
   apn_dir="${app_here:-${here:-}}"; [ -f "$apn_dir/note-post-lib.sh" ] || apn_dir=$(dirname "${BASH_SOURCE:-$0}")
   . "$apn_dir/note-post-lib.sh"
-  SIPNSHIP_AGENT=${3:-${SIPNSHIP_AGENT:-the drive}} note_post "$1" "$apn_file" >/dev/null 2>&1; apn_rc=$?
+  SIPNSHIP_AGENT=${3:-${SIPNSHIP_AGENT:-the drive}} note_post "$1" "$apn_file" >/dev/null; apn_rc=$?
   rm -f "$apn_file"
   return $apn_rc
 }

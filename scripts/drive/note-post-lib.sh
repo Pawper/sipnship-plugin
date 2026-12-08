@@ -55,9 +55,11 @@ np_via_service() {
   np_ask=false; np_is_ask "$2" && np_ask=true
   np_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3], ask: process.argv[4] === "true" }))' "$1" "$2" "${SIPNSHIP_AGENT:-an agent}" "$np_ask" 2>/dev/null)
   [ -n "$np_json" ] || return 1
-  np_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$np_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/issue-note" 2>/dev/null)
+  np_rc=0
+  np_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$np_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/issue-note" 2>/dev/null) || np_rc=$?
   np_code=$(printf '%s' "$np_out" | tail -n 1 | tr -d '\r')
   [ "$np_code" = 201 ] && { [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null; return 0; }  # a look's kept answers predate the note (look-cache-lib.sh, #2863)
-  np_service_say="The service did not take the note, so it is posted with your own sign-in instead."
+  np_why=; ! command -v service_why >/dev/null 2>&1 || np_why=$(service_why "$np_rc" "$np_code" "$np_out")
+  np_service_say="The service did not take the note${np_why:+ ($np_why)}, so it is posted with your own sign-in instead."
   return 1
 }

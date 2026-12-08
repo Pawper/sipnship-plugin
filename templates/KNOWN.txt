@@ -572,6 +572,7 @@ scripts/ci/line-endings.sh 22308fcefb607f2e043c2bfe96f1508cc37b3b08
 scripts/ci/line-endings.sh 476f5ad4ab598f027d540e5959d04148e2727730
 scripts/ci/line-endings.sh d5fa4cbbe20866ef8c3e753f0ea3c548fa45579c
 scripts/ci/live-report.mjs 8fb8796afd56e82daa413793b346154fd2bbaad4
+scripts/ci/log-post-lib.sh 0c14e812c2d6a90b7b609e2cd9e97b6d914fc09e
 scripts/ci/log-post-lib.sh bd106a6509fd2bd38759a3d2c5fbec7ca84379ea
 scripts/ci/loop-tail-check.sh 306ec9edcf2c0de8802fe3e86defe1e92f83c3c2
 scripts/ci/machine-offline-lib.sh 52db856af8e7c8adc93cfb6271a4ecf148fa095b
@@ -735,6 +736,7 @@ scripts/ci/mock-lib.sh b9b438c7b6e08608d419486796a2e9aef049cbd5
 scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790
 scripts/ci/mock-lib.sh e4f12246b078d825f16c1f92fdfe005d80122872
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
+scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
 scripts/ci/numbering-check.sh 14732fadc0a69998e4dc1d3d879be2704ba89e05
 scripts/ci/numbering-check.sh 2a7a3bbcc838dce19041d594955e0332cf0c8ddd
 scripts/ci/numbering-check.sh 883474f7217e3242e6dc30daff0f4017e7e283d9
@@ -1401,6 +1403,7 @@ scripts/ci/runner-watch.sh 86896c41f3f038794bffbfbe611a000bcc07702b
 scripts/ci/runner-watch.sh 9488933aa268778b9e82cb0f45e9e5ad81e379d1
 scripts/ci/runner-watch.sh 9bf864adf766c5d12471dc6aea059d77e1c38de5
 scripts/ci/runner-watch.sh cabb957aa7d42ab9871605636e3ad17444797866
+scripts/ci/service-auth.sh ecdc47d66fe49f6c7cddddb553980feb7e571df0
 scripts/ci/service-auth.sh f34967870dabc2c0d0ec5071eebe34a6d0b80f29
 scripts/ci/setup-check.sh 04952c22633bf3a54dc280c3e57c56cfe4c4613c
 scripts/ci/setup-check.sh 2334818c0e61c3795708ab29ae5908a5f842efa1
@@ -1474,6 +1477,7 @@ scripts/issue-open.sh 8c556a2be073a598f97f187b659f626d647443e5
 scripts/issue-open.sh a4d408058d4c86c9a2258aef78b2e3531c1972cd
 scripts/issue-open.sh ab3c98eef2b9d16f96af6f68fd7515669ae456fb
 scripts/issue-open.sh d57b74b9323a97536bea5517f8db9fcb8811eab8
+scripts/issue-open.sh e65c80909c5e63657a3396c626ac59a224129367
 scripts/labels.sh 39fc4140adb890787ad07ea3163458c22dde75d3
 scripts/labels.sh 61e78e9cc2544449eac5db1b978f7008122b624f
 scripts/labels.sh f093213931e5c83fe57ddbdf182e781ef361dc59

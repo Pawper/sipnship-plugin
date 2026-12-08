@@ -22,13 +22,19 @@ rollover_open() {
   service_sign_in || return 1
   ro_json=$(node -e 'process.stdout.write(JSON.stringify({ title: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8"), labels: process.argv[3] ? process.argv[3].split(",").filter(Boolean) : [] }))' "$1" "$2" "$3" 2>/dev/null)
   [ -n "$ro_json" ] || return 1
-  ro_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$ro_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/rollover-issue" 2>/dev/null)
+  ro_rc=0
+  ro_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$ro_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/rollover-issue" 2>/dev/null) || ro_rc=$?
   ro_code=$(printf '%s' "$ro_out" | tail -n 1 | tr -d '\r')
   if [ "$ro_code" = 201 ]; then
     ro_num=$(printf '%s' "$ro_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).number;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
     [ -n "$ro_num" ] && { echo "$ro_num"; return 0; }
   fi
-  echo "The service did not take the new issue, so it is opened with your own sign-in instead." >&2
+  ro_why=
+  if command -v service_why >/dev/null 2>&1; then
+    ro_why=$(service_why "$ro_rc" "$ro_code" "$ro_out")
+    if ro_made=$(service_made_issue "$1" "$ro_rc" "$ro_code"); then echo "${ro_made%%	*}"; return 0; fi
+  fi
+  echo "The service did not take the new issue${ro_why:+ ($ro_why)}, so it is opened with your own sign-in instead." >&2
   return 1
 }
 

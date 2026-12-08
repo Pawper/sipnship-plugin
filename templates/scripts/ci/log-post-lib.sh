@@ -58,12 +58,14 @@ lp_via_service() {
   service_sign_in || return 1
   lp_json=$(node -e 'process.stdout.write(JSON.stringify({ kind: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8") }))' "$1" "$2" 2>/dev/null)
   [ -n "$lp_json" ] || return 1
-  lp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$lp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/log-comment" 2>/dev/null)
+  lp_rc=0
+  lp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$lp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/log-comment" 2>/dev/null) || lp_rc=$?
   lp_code=$(printf '%s' "$lp_out" | tail -n 1 | tr -d '\r')
   if [ "$lp_code" = 201 ]; then
     lp_via_issue=$(printf '%s' "$lp_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).issue;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
     [ -n "$lp_via_issue" ] && return 0
   fi
-  lp_service_say="The service did not take the log line, so it is posted with your own sign-in instead."
+  lp_why=; ! command -v service_why >/dev/null 2>&1 || lp_why=$(service_why "$lp_rc" "$lp_code" "$lp_out")
+  lp_service_say="The service did not take the log line${lp_why:+ ($lp_why)}, so it is posted with your own sign-in instead."
   return 1
 }

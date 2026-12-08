@@ -34,3 +34,23 @@ service_sign_in() {
   [ -n "$sv_id" ] || return 1
   command -v curl >/dev/null 2>&1
 }
+
+# Why a call to the service fell back, in plain words: curl's exit, the status, and the service's own sentence.
+service_why() {  # CURL_EXIT STATUS ANSWER
+  case "$1" in 28) echo "it did not answer in time"; return 0 ;; esac
+  case "$2" in
+    ''|000) echo "it could not be reached" ;;
+    *) sw_say=$(printf '%s' "$3" | sed -n 's/.*"say":"\([^"]*\)".*/\1/p' | head -n 1)
+       echo "it answered $2${sw_say:+: ${sw_say%.}}" ;;
+  esac
+}
+
+# A call that timed out, or died after it was sent, may still have opened the issue: look before opening a second.
+# Prints NUMBER<tab>URL of an issue with this title opened in the last five minutes.
+service_made_issue() {  # TITLE CURL_EXIT STATUS
+  case "$2:$3" in 28:*|52:*|56:*|*:502|*:503|*:504|*:524) ;; *) return 1 ;; esac
+  [ "$2" != 28 ] || sleep "${SIPNSHIP_SETTLE:-5}"
+  sm_found=$(SM_TITLE=$1 gh api "repos/{owner}/{repo}/issues?state=all&sort=created&direction=desc&per_page=10" \
+    --jq '[.[] | select(.pull_request == null and .title == env.SM_TITLE and (now - (.created_at | fromdateiso8601)) < 300)][0] // empty | "\(.number)\t\(.html_url)"' 2>/dev/null | tr -d '\r')
+  [ -n "$sm_found" ] && printf '%s\n' "$sm_found"
+}

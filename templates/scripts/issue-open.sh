@@ -57,15 +57,23 @@ if [ -f "$app_here/ci/service-auth.sh" ] && command -v curl >/dev/null 2>&1 && c
   . "$app_here/ci/service-auth.sh"
   if service_sign_in; then
     app_json=$(node -e 'const a = process.argv.slice(4); process.stdout.write(JSON.stringify({ kind: "issue", title: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3], labels: a.filter((x) => x.startsWith("labels[]=")).map((x) => x.slice(9)) }))' "$title" "$body_file" "${SIPNSHIP_AGENT:-an agent}" x "$@" 2>/dev/null)
-    app_out=
-    [ -z "$app_json" ] || app_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 20 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$app_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/thing-open" 2>/dev/null) || app_out=
+    app_out=; app_rc=0
+    [ -z "$app_json" ] || app_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 20 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$app_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/thing-open" 2>/dev/null) || app_rc=$?
     if [ "$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" = 201 ]; then
       app_num=$(printf '%s' "$app_out" | sed -n 's/.*"number":\([0-9][0-9]*\).*/\1/p' | head -n 1)
       app_url=$(printf '%s' "$app_out" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p' | head -n 1)
       echo "Filed issue #$app_num: $app_url"
       exit 0
     fi
-    echo "The service could not open this issue, so it is filed with your own sign-in instead." >&2
+    app_code=$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r'); app_why=
+    if command -v service_why >/dev/null 2>&1; then
+      app_why=$(service_why "$app_rc" "$app_code" "$app_out")
+      if app_made=$(service_made_issue "$title" "$app_rc" "$app_code"); then
+        echo "Filed issue #${app_made%%	*}: ${app_made#*	}"
+        exit 0
+      fi
+    fi
+    echo "The service could not open this issue${app_why:+ ($app_why)}, so it is filed with your own sign-in instead." >&2
   fi
 fi
 out=$(gh api -X POST "repos/{owner}/{repo}/issues" -f title="$title" -F body=@"$body_file" "$@" --jq '"\(.number)\t\(.html_url)"' 2>&1) || {
