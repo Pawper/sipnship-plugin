@@ -51,6 +51,7 @@ shell-5 json_field
 queue split_commands
 shell-1 delete_reason
 shell-1 a Hermes agent meets the same rules
+shell-1 SipNShip runs the tests a helper changed
 shell-5 force_push_reason
 shell-3 full_sweep_reason
 shell-3 generated_page_reason

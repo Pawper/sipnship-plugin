@@ -202,3 +202,5 @@ def _before_tool(tool_name=None, args=None, session_id="", **_):
 def register(ctx):
     ctx.register_hook("pre_tool_call", _before_tool)
     ctx.register_hook("subagent_start", _helper_started)
+    from . import checks  # the pieces that hold a report against what ran; each is its own file
+    checks.register(ctx, handoff)

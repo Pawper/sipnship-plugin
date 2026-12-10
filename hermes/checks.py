@@ -1,0 +1,101 @@
+"""A helper's report is held against what actually happened, by SipNShip and not by another instruction.
+
+Two checks, both written into what the coordinator reads and into the reply the person reads:
+1. A report from a helper with no successful tool call (Hermes' own tool_trace) is marked unverified.
+2. When code changed in the helper's work copy, SipNShip runs the tests for it itself, with
+   ../scripts/checks/run-tests.js (shared with the Claude side). "Tests pass" is never the model's word.
+This file is a thin caller: it holds no test logic, only where Hermes offers the moments.
+"""
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+
+log = logging.getLogger(__name__)
+PLUGIN = os.path.dirname(os.path.dirname(os.path.realpath(__file__))).replace("\\", "/")
+_pending = {}  # coordinator session id -> plain sentences still to be shown with the reply
+_CLAIM = re.compile(r"(?i)\btests?\b[^.\n]{0,40}\bpass(es|ed|ing)?\b|\bpass(es|ed)?\b[^.\n]{0,20}\btests?\b")
+
+
+def run_script(name, *args, timeout=480):
+    """The shared script's one line of JSON, as a dict. Raises when it cannot be had."""
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Node is not here")
+    r = subprocess.run([node, f"{PLUGIN}/scripts/checks/{name}", *args], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError(" ".join((r.stderr or r.stdout).split())[-300:] or f"{name} failed")
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def unverified(report):
+    """Why this report is not backed by anything a tool did, or None."""
+    trace = report.get("tool_trace")
+    if not isinstance(trace, list):
+        return "there is no record of what it ran"
+    if not trace:
+        return "it ran nothing at all"
+    if not any(isinstance(call, dict) and call.get("status") == "ok" for call in trace):
+        return "everything it tried failed or was refused"
+    return None
+
+
+def tests_sentence(copy, reports):
+    """One plain sentence about the tests SipNShip ran for the work copy, or None when there is nothing to say."""
+    claimed = any(_CLAIM.search(str(r.get("summary", ""))) for r in reports if isinstance(r, dict))
+    try:
+        result = run_script("run-tests.js", copy) if copy else None
+    except Exception:
+        log.warning("sipnship-checks: the test run failed to start", exc_info=True)
+        return "Code may have changed, and SipNShip's test run failed to start, so nothing about tests is checked."
+    if result and result.get("files"):
+        return result["sentence"]
+    if claimed:
+        return "A helper says tests pass, but SipNShip found no changed code to test, so that is unchecked."
+    return None
+
+
+def mark(result_text, copy):
+    """(the result text with unverified reports marked and SipNShip's own test sentence added, the notes to show)."""
+    try:
+        data = json.loads(result_text)
+        reports = data["results"]
+    except (ValueError, KeyError, TypeError):
+        return None, []
+    notes = []
+    for report in reports:
+        why = unverified(report) if isinstance(report, dict) else None
+        if why:
+            report["verified"] = False
+            report["summary"] = f"UNVERIFIED: {why}. Nothing below came from running anything.\n\n{report.get('summary', '')}"
+            notes.append(f"A helper's report is unverified: {why}.")
+    tests = tests_sentence(copy, reports)
+    if tests:
+        notes.append(tests)
+        data["checked_by_sipnship"] = tests
+    return (json.dumps(data, ensure_ascii=False) if notes else None), notes
+
+
+def register(ctx, handoff):
+    """Adds the two moments. handoff(session id) gives (project folder, work copy) as ../__init__.py keeps them."""
+
+    def after_tool(tool_name=None, result=None, session_id="", **_):
+        if tool_name != "delegate_task" or not isinstance(result, str):
+            return None
+        where = handoff(session_id or "")
+        changed, notes = mark(result, where[1] if where else None)
+        if notes:
+            _pending.setdefault(session_id or "", []).extend(notes)
+        return changed
+
+    def say_so(response_text="", session_id="", **_):
+        notes = _pending.pop(session_id or "", None)
+        if not notes:
+            return None
+        return "\n".join(f"[Checked by SipNShip] {note}" for note in dict.fromkeys(notes)) + "\n\n" + response_text
+
+    ctx.register_hook("transform_tool_result", after_tool)
+    ctx.register_hook("transform_llm_output", say_so, hold_stream=True)
