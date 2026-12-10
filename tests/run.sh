@@ -292,6 +292,7 @@ eq() {
 . "$root/tests/blocks/a-hermes-helper-works-on-an-existing-issue-from-its-own.sh"
 . "$root/tests/blocks/sipnship-runs-a-helpers-tests-itself.sh"
 . "$root/tests/blocks/a-code-change-carries-a-test-that-fails-without-it.sh"
+. "$root/tests/blocks/sipnship-opens-the-change-for-a-helper.sh"
 . "$root/tests/blocks/batch-helpers.sh"
 . "$root/tests/blocks/proven-once-the-landing-rules-with-gh-and-git-stubbed.sh"
 . "$root/tests/blocks/proven-once-real-landings-through-the-queue-in-a-sandbox.sh"

@@ -17,7 +17,7 @@ const out = a.find((x) => x.startsWith('--outputFile=')).slice(13);
 const files = a.filter((x) => /\\.test\\./.test(x));
 fs.writeFileSync('token-seen.txt', process.env.GH_TOKEN || 'none');
 const run = (f) => {
-  const lines = fs.readFileSync(f, 'utf8').split('\\n');
+  const lines = fs.readFileSync(f, 'utf8').split(/\\r?\\n/);
   const missing = lines.map((l) => /^load (\\S+)$/.exec(l)).find((m) => m && !fs.existsSync(m[1]));
   if (missing) return { name: path.resolve(f), status: 'failed', assertionResults: [] };
   return { name: path.resolve(f), assertionResults: lines.filter((l) => l.startsWith('it ')).map((l) => {
@@ -51,5 +51,5 @@ module.exports = function fake(base) {
     git(folder, 'commit', '-q', '-m', 'start');
     return folder;
   }
-  return { put, git, say, project, base };
+  return { put, git, say, project, base, fs, path };
 };

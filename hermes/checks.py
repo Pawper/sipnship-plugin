@@ -43,7 +43,7 @@ def unverified(report):
     return None
 
 
-def tests_sentence(copy, reports):
+def tests_sentence(copy, reports, root=None, goal=""):
     """One plain sentence about the tests SipNShip ran for the work copy, or None when there is nothing to say."""
     claimed = any(_CLAIM.search(str(r.get("summary", ""))) for r in reports if isinstance(r, dict))
     try:
@@ -55,8 +55,12 @@ def tests_sentence(copy, reports):
         if result.get("verdict") != "passed":
             return result["sentence"]
         try:
-            from . import proof  # its own file; looked up only now, because it asks this one for run_script
-            return f"{result['sentence']} {proof.proof(copy)['sentence']}"
+            from . import proof, ship  # their own files; looked up only now, because they ask this one for run_script
+            shown = proof.proof(copy)
+            said = f"{result['sentence']} {shown['sentence']}"
+            if root and shown["verdict"] in ("proven", "not-needed"):  # passing and proven: SipNShip itself sends it up
+                said += " " + ship.open_change(root, copy, goal)
+            return said
         except Exception:
             log.warning("sipnship-checks: the failing-first check failed to start", exc_info=True)
             return f"{result['sentence']} SipNShip could not check that a new test fails without the change."
@@ -65,7 +69,7 @@ def tests_sentence(copy, reports):
     return None
 
 
-def mark(result_text, copy):
+def mark(result_text, copy, root=None, goal=""):
     """(the result text with unverified reports marked and SipNShip's own test sentence added, the notes to show)."""
     try:
         data = json.loads(result_text)
@@ -79,7 +83,7 @@ def mark(result_text, copy):
             report["verified"] = False
             report["summary"] = f"UNVERIFIED: {why}. Nothing below came from running anything.\n\n{report.get('summary', '')}"
             notes.append(f"A helper's report is unverified: {why}.")
-    tests = tests_sentence(copy, reports)
+    tests = tests_sentence(copy, reports, root, goal)
     if tests:
         notes.append(tests)
         data["checked_by_sipnship"] = tests
@@ -87,13 +91,14 @@ def mark(result_text, copy):
 
 
 def register(ctx, handoff):
-    """Adds the two moments. handoff(session id) gives (project folder, work copy) as ../__init__.py keeps them."""
+    """Adds the moments. handoff(session id) gives (project folder, work copy) as ../__init__.py keeps them."""
+    from . import ship
 
     def after_tool(tool_name=None, result=None, session_id="", **_):
         if tool_name != "delegate_task" or not isinstance(result, str):
             return None
         where = handoff(session_id or "")
-        changed, notes = mark(result, where[1] if where else None)
+        changed, notes = mark(result, where[1] if where else None, where[0] if where else None, ship.goal_of(session_id))
         if notes:
             _pending.setdefault(session_id or "", []).extend(notes)
         return changed
@@ -104,5 +109,10 @@ def register(ctx, handoff):
             return None
         return "\n".join(f"[Checked by SipNShip] {note}" for note in dict.fromkeys(notes)) + "\n\n" + response_text
 
+    def watch(tool_name=None, args=None, session_id="", **_):
+        ship.note_goal(tool_name, args, session_id)  # watches only; the rules' own hook is the one that rewrites a hand-off
+        return None
+
+    ctx.register_hook("pre_tool_call", watch)
     ctx.register_hook("transform_tool_result", after_tool)
     ctx.register_hook("transform_llm_output", say_so, hold_stream=True)
