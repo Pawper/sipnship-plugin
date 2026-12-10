@@ -25,6 +25,7 @@ const RECORD_SECONDS = 60;
 const RESTART_SCRIPT = path.join(__dirname, '..', 'scripts', 'machine', 'restart-runners.ps1');
 const PR_TITLE = "Allow the agent the project's own commands";
 const PLACES_VARIABLE = 'SIPNSHIP_PLACES';
+const WORKFLOW_VARIABLE = 'SIPNSHIP_WORKFLOW_MODELS';
 
 const gh = (ctx, args) => ctx.exec('gh', args, { cwd: ctx.root, timeoutMs: 60000 });
 
@@ -163,6 +164,14 @@ async function grantPermissions(ctx, param) {
 
 // The builder's saved order, kept in the repository's own settings so builds find a place while SipNShip is out of reach.
 // The parameter already passed the order rule; it goes as one argument, never through a shell.
+// Keeps the saved choice of who does each kind of work in the repository's own settings: one repository variable, and no
+// file of the project's is touched.
+async function setWorkflow(ctx, param) {
+  await ctx.step('running');
+  const r = gh(ctx, ['variable', 'set', WORKFLOW_VARIABLE, '--repo', ctx.fullName, '--body', param]);
+  return { outcome: r.status === 0 ? 'done' : 'failed', facts: {} };
+}
+
 async function setPlaces(ctx, param) {
   await ctx.step('running');
   const r = gh(ctx, ['variable', 'set', PLACES_VARIABLE, '--repo', ctx.fullName, '--body', param]);
@@ -222,6 +231,7 @@ const KIND_RUNNERS = {
   'deploy-here': (c) => deployHere(c),
   'restart-runners': (c) => restartRunners(c),
   'set-places': (c, p) => setPlaces(c, p),
+  'set-workflow': (c, p) => setWorkflow(c, p),
   'add-runner': (c, p) => addRunner(c, p),
   'remove-runner': (c, p) => removeRunner(c, p),
   'grant-permissions': (c, p) => grantPermissions(c, p),

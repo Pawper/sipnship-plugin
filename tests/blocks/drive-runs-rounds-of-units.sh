@@ -18,6 +18,17 @@ rd_fill() { workflow_models_fill "$(drive_settings "$1")" "$1"; }
 eq "the saved choice fills the model lines a project left empty" "haiku|sonnet" "$(rd_w=$(rd_fill "$rd_wf"); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
 eq "a model written by hand wins over the saved choice" "opus|opus" "$(rd_w=$(rd_fill '{"roundModel": "opus", "dispatchModel": "opus", "workflowModels": {"round": "haiku", "dispatch": "sonnet"}}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
 eq "a project with no saved choice keeps both model lines empty" "|" "$(rd_w=$(rd_fill '{}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
+rd_var='{"round":"sonnet","dispatch":"opus"}'
+rd_fillv() { workflow_models_fill "$(drive_settings "$1")" "$1" "$rd_var"; }
+rd_models() { printf '%s|%s' "$(setting "$1" roundModel)" "$(setting "$1" dispatchModel)"; }
+eq "the repository variable fills the model lines when the project's file has no choice" "sonnet|opus" "$(rd_models "$(rd_fillv '{}')")"
+eq "the file's own saved choice wins over the variable" "haiku|sonnet" "$(rd_models "$(rd_fillv "$rd_wf")")"
+eq "a roundModel written by hand is never overridden by the variable" "haiku|opus" "$(rd_models "$(rd_fillv '{"roundModel": "haiku"}')")"
+eq "a dispatchModel written by hand is never overridden by the variable" "sonnet|haiku" "$(rd_models "$(rd_fillv '{"dispatchModel": "haiku"}')")"
+eq "both written by hand: the variable changes nothing" "haiku|haiku" "$(rd_models "$(rd_fillv '{"roundModel": "haiku", "dispatchModel": "haiku"}')")"
+eq "no variable and no file choice: both lines stay empty" "|" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' '')")"
+eq "the environment's own variable is read without a network call" "$rd_var" "$(SIPNSHIP_WORKFLOW_MODELS="$rd_var" workflow_models_variable)"
+eq "the project's file is not touched: filling is text in, text out" "yes" "$(grep -q 'printf' "$root/scripts/drive/workflow-models-lib.sh" && ! grep -qE '> *\.claude|project-drive\.json *$|sed -i' "$root/scripts/drive/workflow-models-lib.sh" && echo yes)"
 eq "the saved choice does not disturb the other round keys" "3" "$(setting "$(rd_fill "$rd_wf")" unitsPerRound)"
 eq "a project's choices are read" "5|sonnet|3|07:00|echo 9.5|free disk (GB)|8" "$(for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthCommand healthName healthAbove; do printf '%s|' "$(setting "$rd_set" $k)"; done | sed 's/|$//')"
 eq "the template's example config names every round key" "yes" "$(t=$(cat "$root/templates/.claude/project-drive.json"); for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthNote; do printf '%s' "$t" | grep -q "\"$k\"" || { echo "no $k"; exit; }; done; echo yes)"

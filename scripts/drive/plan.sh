@@ -70,14 +70,15 @@ while [ $# -gt 0 ]; do
 done
 
 runners=2; runners_cap=0; max_agents=4; max_minutes=90; queue_glob=""; owner_phrases=""; priorities=""
-settings=$(drive_settings '{}')
+wm_var=$(workflow_models_variable)
+settings=$(workflow_models_fill "$(drive_settings '{}')" '{}' "$wm_var")
 if [ -f .claude/project-drive.json ]; then
   cfg=$(cat .claude/project-drive.json)
   n=$(json_number "$cfg" runners); [ -n "$n" ] && runners_cap=$n
   n=$(json_number "$cfg" maxAgents); [ -n "$n" ] && max_agents=$n
   n=$(json_number "$cfg" maxMinutes); [ -n "$n" ] && max_minutes=$n
   queue_glob=$(json_field "$cfg" queueLogGlob)
-  settings=$(workflow_models_fill "$(drive_settings "$cfg")" "$cfg"); priorities=$(drive_priorities "$cfg")
+  settings=$(workflow_models_fill "$(drive_settings "$cfg")" "$cfg" "$wm_var"); priorities=$(drive_priorities "$cfg")
   owner_phrases=$(printf '%s' "$cfg" | awk 'BEGIN { RS = "\001" } { i = index($0, "\"ownerDecisions\""); if (!i) exit; s = substr($0, i); j = index(s, "["); k = index(s, "]"); if (!j || !k) exit; print substr(s, j + 1, k - j - 1) }' \
     | tr ',' '\n' | sed 's/^[ \t"]*//;s/[ \t"]*$//' | sed '/^$/d')
 fi

@@ -68,7 +68,7 @@ test('it refuses an unknown kind, a bad parameter, an old request, a mismatched 
 
 test('what a machine can do follows what it found', () => {
   assert.deepStrictEqual(rules.canKinds({ windows: true, admin: true, antivirus: true }), []);
-  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', admin: true }), ['grant-permissions', 'run-migration', 'deploy', 'set-places']);
+  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', admin: true }), ['grant-permissions', 'run-migration', 'deploy', 'set-places', 'set-workflow']);
   // The kinds that go around GitHub's runs are offered only by a listener that says it carries them out.
   assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k) && !['fetch-project', 'join-project', 'undo-join'].includes(k)));
   assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true, joins: true, fetch: true }), rules.KINDS);
@@ -112,6 +112,28 @@ test('keeping the order in the project sets one repository value with that one l
   const refused = recorder();
   refused.ctx.exec = () => ({ status: 1, stdout: '' });
   assert.strictEqual((await perform('set-places', ORDER, refused.ctx)).outcome, 'failed');
+});
+
+const MODELS = '{"round":"haiku","dispatch":"sonnet"}';
+
+test('keeping the saved choice in the project sets one repository value with that one line and nothing else', async () => {
+  const rec = recorder();
+  assert.deepStrictEqual(await perform('set-workflow', MODELS, rec.ctx), { outcome: 'done', facts: {} });
+  assert.deepStrictEqual(rec.calls, [['gh', 'variable', 'set', 'SIPNSHIP_WORKFLOW_MODELS', '--repo', 'maya/rooftop-garden', '--body', MODELS]]);
+  assert.deepStrictEqual(rec.steps, ['running']);
+  assert.strictEqual(rec.calls.some((c) => c[0] === 'elevated'), false);
+  assert.strictEqual(rec.calls.some((c) => c.some((a) => /project-drive\.json|\.claude/.test(String(a)))), false);
+  const refused = recorder();
+  refused.ctx.exec = () => ({ status: 1, stdout: '' });
+  assert.strictEqual((await perform('set-workflow', MODELS, refused.ctx)).outcome, 'failed');
+});
+
+test('a choice that is not two known models in one line, or has text after it, is refused before anything runs', () => {
+  assert.strictEqual(rules.paramRule('set-workflow', MODELS), MODELS);
+  for (const bad of ['', 'rm -rf /', MODELS + '; echo', '{"round":"haiku"}', '{"round":"gpt-9","dispatch":"haiku"}', '{"round":"haiku","dispatch":"sonnet","x":"y"}']) assert.strictEqual(rules.paramRule('set-workflow', bad), undefined);
+  const r = (param) => rules.refusal({ ...GOOD, kind: 'set-workflow', param }, { ghAs: 'maya', can: CAN, now: NOW });
+  assert.strictEqual(r(MODELS), null);
+  assert.strictEqual(r('{"round":"gpt-9","dispatch":"haiku"}'), 'refused');
 });
 
 test('an order that is not one canonical line, or has text after it, is refused before anything runs', () => {

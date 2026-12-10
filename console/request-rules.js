@@ -8,7 +8,7 @@
 
 const { RULES } = require('./permissions');
 
-const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join'];
+const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join'];
 // The kinds that go around GitHub's runs (spec 012, "When GitHub is not starting runs"): offered only by a listener that carries them out.
 const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners', 'restart-listener'];
 // Kinds that end in Windows' own administrator prompt, and the kinds that only change a Windows machine.
@@ -20,6 +20,18 @@ const EXPIRE_MINUTES = 30;
 const JOIN_KINDS = ['fetch-project', 'join-project', 'undo-join'];
 
 const RUNNER_NAME = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
+// The saved choice of who does each kind of work, kept in the project: one canonical line of JSON, the same the service
+// makes (a test keeps the two equal). Only the two models the drive knows, or none; nothing else is accepted.
+const WORKFLOW_MODELS = ['', 'haiku', 'sonnet', 'opus'];
+function workflowParam(s) {
+  if (typeof s !== 'string' || !s || s.length > 200) return undefined;
+  try {
+    const o = JSON.parse(s);
+    if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => k !== 'round' && k !== 'dispatch')) return undefined;
+    if (!WORKFLOW_MODELS.includes(o.round) || !WORKFLOW_MODELS.includes(o.dispatch)) return undefined;
+    return JSON.stringify({ round: o.round, dispatch: o.dispatch });
+  } catch { return undefined; }
+}
 // How many runners one request may add: the script's own limit. A name starts with a letter, so a count never reads as one.
 const RUNNER_COUNT = /^([1-9]|1[0-9]|20)$/;
 
@@ -73,6 +85,7 @@ function paramRule(kind, raw) {
   }
   if (kind === 'run-migration') return s === 'main' || /^[1-9]\d{0,6}$/.test(s) ? s : undefined;
   if (kind === 'set-places') return placesParam(s);
+  if (kind === 'set-workflow') return workflowParam(s);
   if (kind === 'fetch-project' || kind === 'join-project' || kind === 'undo-join') return /^[1-9]\d{0,14}$/.test(s) ? s : undefined;
   if (KINDS.includes(kind)) return s === '' ? '' : undefined;
   return undefined;
@@ -135,4 +148,4 @@ function refusal(req, { ghAs, can, now = Date.now() }) {
   return null;
 }
 
-module.exports = { canonicalPlaces, KINDS, AROUND_KINDS, ELEVATED, WINDOWS_ONLY, PERMISSION_IDS, SCAN_FOLDERS, EXPIRE_MINUTES, paramRule, canKinds, stepFacts, parseLines, refusal };
+module.exports = { canonicalPlaces, workflowParam, KINDS, AROUND_KINDS, ELEVATED, WINDOWS_ONLY, PERMISSION_IDS, SCAN_FOLDERS, EXPIRE_MINUTES, paramRule, canKinds, stepFacts, parseLines, refusal };
