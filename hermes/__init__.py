@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 
 FILE_TOOLS = ("read_file", "write_file", "patch", "search_files")
 _copies = {}   # a coordinator's session id -> (project folder, the work copy of its latest hand-off)
@@ -53,15 +54,15 @@ def events(tool_name, args, folder):
 
 
 def sibling(name):
-    """Another file of this plugin. Hermes loads this one by its path alone, so a neighbour is loaded the same way."""
-    module = sys.modules.get("sipnship_hermes_" + name)
-    if module is None:
-        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), name + ".py")
-        loaded = importlib.util.spec_from_file_location("sipnship_hermes_" + name, path)
-        module = importlib.util.module_from_spec(loaded)
-        sys.modules["sipnship_hermes_" + name] = module
-        loaded.loader.exec_module(module)
-    return module
+    """Another file of this plugin, loaded as a part of one package called sipnship_hermes. Hermes may load this file by
+    its path alone, as an installed pointer does, and then a neighbour's own `from . import x` has no package to start
+    from; so the package is made here, once, whether or not this file was loaded as one."""
+    package = sys.modules.get("sipnship_hermes")
+    if package is None or not hasattr(package, "__path__"):
+        package = types.ModuleType("sipnship_hermes")
+        package.__path__ = [os.path.dirname(os.path.realpath(__file__))]
+        sys.modules["sipnship_hermes"] = package
+    return importlib.import_module("sipnship_hermes." + name)
 
 
 def _sh():
@@ -231,5 +232,5 @@ def register(ctx):
     links = sibling("links")
     ctx.register_hook("transform_tool_result", links.after_tool)
     ctx.register_hook("transform_llm_output", links.after_reply, hold_stream=True)
-    from . import checks  # the pieces that hold a report against what ran; each is its own file
+    checks = sibling("checks")  # the pieces that hold a report against what ran; each is its own file
     checks.register(ctx, handoff)

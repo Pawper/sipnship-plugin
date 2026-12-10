@@ -23,6 +23,6 @@ if [ -z "$hr_py" ]; then
   echo "skipped: no Python on this machine (Hermes brings its own; the adapter runs only inside it)"
 else
   eq "delete, forced push, merge, run code, pushing and GitHub writes are refused; a command runs with the sign-in out of reach; a hand-off gets a work copy and its helper is moved there with the sign-in still out of reach; lost rules refuse everything" \
-    "delete=ok force=ok merge=ok patch=ok typed=ok code=ok plain=ok write=ok read=ok push=ok remote=ok ghwrite=ok restore=ok hidden=ok copy=ok moved=ok file=ok pointer=ok lost=ok" \
+    "delete=ok force=ok merge=ok patch=ok typed=ok code=ok plain=ok write=ok read=ok push=ok remote=ok ghwrite=ok restore=ok hidden=ok copy=ok moved=ok file=ok pointer=ok lost=ok oldpointer=ok" \
     "$("$hr_py" "$(hr_m "$root/tests/hermes-rules-cases.py")" "$(hr_m "$hr_dir/p")" "$(hr_m "$hr_dir/hermes/profiles/sipnship-rounds/plugins/sipnship/__init__.py")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 fi

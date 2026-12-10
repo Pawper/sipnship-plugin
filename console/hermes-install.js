@@ -26,6 +26,7 @@ function hermesRoot(env = process.env, platform = process.platform) {
 function pointer(source) {
   return `# Written by SipNShip each time it installs. The rules live in the SipNShip plugin.
 import importlib.util
+import os
 import sys
 
 _SOURCE = ${JSON.stringify(source)}
@@ -33,7 +34,7 @@ _SOURCE = ${JSON.stringify(source)}
 
 def register(ctx):
     try:
-        spec = importlib.util.spec_from_file_location("sipnship_rules", _SOURCE)
+        spec = importlib.util.spec_from_file_location("sipnship_rules", _SOURCE, submodule_search_locations=[os.path.dirname(_SOURCE)])
         module = importlib.util.module_from_spec(spec)
         sys.modules["sipnship_rules"] = module  # where another plugin finds handoff()
         spec.loader.exec_module(module)

@@ -61,8 +61,11 @@ print("file=" + ("ok" if wrote.get("args", {}).get("path") == copy + "/notes.txt
 
 # The pointer SipNShip writes into Hermes: it loads these rules, and refuses everything if they are gone.
 class Hooks(list):
-    def register_hook(self, name, call):
+    def register_hook(self, name, call, **_):
         self.append((name, call))
+
+    def register_tool(self, *_):
+        pass
 
 
 def pointed(source):
@@ -81,3 +84,26 @@ lost._SOURCE = project + "/nowhere.py"
 lost.register(hooks)
 said = hooks[0][1](tool_name="read_file", args={}) or {}
 print("lost=" + ("ok" if said.get("action") == "block" else repr(said)))
+
+
+# A pointer written before this fix loads the file by its path with no package; it must keep working unchanged.
+OLD_POINTER = """
+import importlib.util, sys
+def register(ctx):
+    spec = importlib.util.spec_from_file_location("sipnship_rules", _SOURCE)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["sipnship_rules"] = module
+    spec.loader.exec_module(module)
+    module.register(ctx)
+"""
+old = {"_SOURCE": os.path.join(os.path.dirname(sys.path[0]), "hermes", "__init__.py")}
+for name in [n for n in sys.modules if n.startswith("sipnship_hermes")]:
+    del sys.modules[name]
+exec(OLD_POINTER, old)
+hooks = Hooks()
+try:
+    old["register"](hooks)
+    said = hooks[0][1](tool_name="terminal", args={"command": "rm notes.txt", "workdir": project}) or {}
+    print("oldpointer=" + ("ok" if "never deletes" in said.get("message", "") and len(hooks) >= 4 else repr(said)))
+except Exception as error:
+    print("oldpointer=" + repr(error))
