@@ -16,6 +16,8 @@ file=${1:-}
 settings=.claude/project-drive.json
 model=
 [ -f "$settings" ] && model=$(sed -n 's/.*"roundModel"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$settings" | head -n 1)
+# The saved choice of who coordinates a round (workflowModels, one line), where no model was written by hand.
+[ -n "$model" ] || { [ ! -f "$settings" ] || model=$(sed -n 's/.*"workflowModels"[ ]*:[ ]*{[^}]*"round"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$settings" | head -n 1); }
 if [ -z "$model" ]; then echo "no roundModel in $settings: the round keeps the app's default model"; exit 0; fi
 text=$(cat "$file")
 if [ "$check" = yes ]; then

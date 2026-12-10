@@ -4,6 +4,7 @@ section 'drive runs rounds of units'
 . "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
 . "$root/scripts/drive/hold-reasons-lib.sh"
 . "$root/scripts/drive/round-lib.sh"
+. "$root/scripts/drive/workflow-models-lib.sh"
 . "$root/scripts/drive/round-notes-lib.sh"
 . "$root/scripts/drive/round-sizing-lib.sh"
 . "$root/scripts/drive/round-state-lib.sh"
@@ -12,6 +13,12 @@ rd_defaults=$(drive_settings '{}')
 eq "every round key has its default" "2||2|||" "$(for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthCommand healthAbove; do printf '%s|' "$(setting "$rd_defaults" $k)"; done | sed 's/|$//')"
 rd_cfg='{"unitsPerRound": 5, "dispatchModel": "sonnet", "setAsideAfterReds": 3, "summaryAt": "07:00", "healthNote": {"command": "echo 9.5", "name": "free disk (GB)", "above": 8}}'
 rd_set=$(drive_settings "$rd_cfg")
+rd_wf='{"unitsPerRound": 3, "workflowModels": {"round": "haiku", "dispatch": "sonnet"}}'
+rd_fill() { workflow_models_fill "$(drive_settings "$1")" "$1"; }
+eq "the saved choice fills the model lines a project left empty" "haiku|sonnet" "$(rd_w=$(rd_fill "$rd_wf"); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
+eq "a model written by hand wins over the saved choice" "opus|opus" "$(rd_w=$(rd_fill '{"roundModel": "opus", "dispatchModel": "opus", "workflowModels": {"round": "haiku", "dispatch": "sonnet"}}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
+eq "a project with no saved choice keeps both model lines empty" "|" "$(rd_w=$(rd_fill '{}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
+eq "the saved choice does not disturb the other round keys" "3" "$(setting "$(rd_fill "$rd_wf")" unitsPerRound)"
 eq "a project's choices are read" "5|sonnet|3|07:00|echo 9.5|free disk (GB)|8" "$(for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthCommand healthName healthAbove; do printf '%s|' "$(setting "$rd_set" $k)"; done | sed 's/|$//')"
 eq "the template's example config names every round key" "yes" "$(t=$(cat "$root/templates/.claude/project-drive.json"); for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthNote; do printf '%s' "$t" | grep -q "\"$k\"" || { echo "no $k"; exit; }; done; echo yes)"
 eq "the skill documents every round key" "yes" "$(for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthNote; do grep -q "\`$k\`" "$root/skills/project-drive/SKILL.md" || { echo "no $k"; exit; }; done; echo yes)"

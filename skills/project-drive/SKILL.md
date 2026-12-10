@@ -1078,6 +1078,9 @@ first round finds the reply and pursues it.
   model). A round mostly runs fixed scripts and writes a report. `sh <plugin path>/scripts/drive/round-model.sh
   TASK_FILE` writes it as the `model:` line in the scheduled task's own file, and `--check` says whether the file
   already names it; setup runs it when it makes the task, so a builder never picks it by hand
+- `workflowModels`: the saved choice of who does each kind of work, as the two models above, written as one line,
+  `"workflowModels": {"round": "haiku", "dispatch": "sonnet"}`. It fills `roundModel` or `dispatchModel` only where
+  the project left that one empty; a model written by hand always wins, and a project with no line is unchanged
 - `setAsideAfterReds`: how many reds, on different commits, before a pull request is set aside instead of
   fixed again (default 2; 0 never sets aside)
 - `summaryAt`: the local time of the once-a-day summary, `"HH:MM"` (default empty: no summary)

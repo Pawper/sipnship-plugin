@@ -30,6 +30,7 @@ here=$(dirname "$0")
 . "$here/auto-lib.sh"
 . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/reads-held-lib.sh"; . "$here/hold-reasons-lib.sh"
 . "$here/round-lib.sh"
+. "$here/workflow-models-lib.sh"
 . "$here/round-notes-lib.sh"
 . "$here/round-words-lib.sh"
 . "$here/round-sizing-lib.sh"
@@ -76,7 +77,7 @@ if [ -f .claude/project-drive.json ]; then
   n=$(json_number "$cfg" maxAgents); [ -n "$n" ] && max_agents=$n
   n=$(json_number "$cfg" maxMinutes); [ -n "$n" ] && max_minutes=$n
   queue_glob=$(json_field "$cfg" queueLogGlob)
-  settings=$(drive_settings "$cfg"); priorities=$(drive_priorities "$cfg")
+  settings=$(workflow_models_fill "$(drive_settings "$cfg")" "$cfg"); priorities=$(drive_priorities "$cfg")
   owner_phrases=$(printf '%s' "$cfg" | awk 'BEGIN { RS = "\001" } { i = index($0, "\"ownerDecisions\""); if (!i) exit; s = substr($0, i); j = index(s, "["); k = index(s, "]"); if (!j || !k) exit; print substr(s, j + 1, k - j - 1) }' \
     | tr ',' '\n' | sed 's/^[ \t"]*//;s/[ \t"]*$//' | sed '/^$/d')
 fi
