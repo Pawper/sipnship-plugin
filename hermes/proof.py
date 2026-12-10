@@ -8,6 +8,10 @@ except ImportError:  # loaded by its file path, not as part of the plugin
     from checks import run_script
 
 
+TOLD = (" With any code change, add a new test, with its own name, to that file's test file: it must fail without your"
+        " change and pass with it. Editing an old test's expected value does not count. Without such a test SipNShip sends nothing.")
+
+
 def proof(copy, base=None):
     """{verdict: proven|missing, reason, sentence} for the work copy's change."""
     return run_script("failing-first.js", copy, *(["--base", base] if base else []), timeout=1500)

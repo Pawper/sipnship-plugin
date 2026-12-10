@@ -292,6 +292,7 @@ eq() {
 . "$root/tests/blocks/a-hermes-reply-links-what-waits-on-the-builder.sh"
 . "$root/tests/blocks/a-hermes-agent-files-an-issue-in-the-builders-own-words.sh"
 . "$root/tests/blocks/a-hermes-helper-works-on-an-existing-issue-from-its-own.sh"
+. "$root/tests/blocks/a-hermes-helper-is-told-what-sipnship-will-check.sh"
 . "$root/tests/blocks/sipnship-runs-a-helpers-tests-itself.sh"
 . "$root/tests/blocks/a-code-change-carries-a-test-that-fails-without-it.sh"
 . "$root/tests/blocks/sipnship-opens-the-change-for-a-helper.sh"

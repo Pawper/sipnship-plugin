@@ -172,6 +172,7 @@ def redirect(tool_name, args, root, copy):
 def brief(args, root, copy):
     """A hand-off's arguments with the work copy written into every task."""
     where = f"Your work folder is {copy}. It is your own copy, with packages installed. Change files only there."
+    where += sibling("proof").TOLD  # what SipNShip will check afterwards, said first
 
     def task(item):
         out = {key: moved(value, root, copy) if isinstance(value, str) else value
