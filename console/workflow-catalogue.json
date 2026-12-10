@@ -1,0 +1,11 @@
+{
+  "harnesses": ["claude", "hermes"],
+  "kinds": ["coordinate", "small-change", "large-change", "review", "summarise"],
+  "models": [
+    { "harness": "claude", "provider": "anthropic", "model": "haiku", "name": "Claude Haiku", "efforts": ["low", "medium", "high"], "thinking": "on-off" },
+    { "harness": "claude", "provider": "anthropic", "model": "sonnet", "name": "Claude Sonnet", "efforts": ["low", "medium", "high"], "thinking": "on-off" },
+    { "harness": "claude", "provider": "anthropic", "model": "opus", "name": "Claude Opus", "efforts": ["low", "medium", "high"], "thinking": "on-off" },
+    { "harness": "hermes", "provider": "local", "model": "local", "name": "Hermes, your local model", "efforts": [], "thinking": "none", "local": true },
+    { "harness": "hermes", "provider": "nebius", "model": "glm-5.3", "name": "Hermes, GLM-5.3 on Nebius", "efforts": [], "thinking": "none" }
+  ]
+}

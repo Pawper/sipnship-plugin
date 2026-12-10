@@ -18,10 +18,20 @@ rd_fill() { workflow_models_fill "$(drive_settings "$1")" "$1"; }
 eq "the saved choice fills the model lines a project left empty" "haiku|sonnet" "$(rd_w=$(rd_fill "$rd_wf"); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
 eq "a model written by hand wins over the saved choice" "opus|opus" "$(rd_w=$(rd_fill '{"roundModel": "opus", "dispatchModel": "opus", "workflowModels": {"round": "haiku", "dispatch": "sonnet"}}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
 eq "a project with no saved choice keeps both model lines empty" "|" "$(rd_w=$(rd_fill '{}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
-rd_var='{"round":"sonnet","dispatch":"opus"}'
+here="$root/scripts/drive"  # where the variable's reader is found, as plan.sh sets it
+rd_var=$(cat "$root/tests/fixtures/workflow-line-claude.txt")  # the whole saved choice: coordinate on Sonnet (low), a small change on Opus (high)
+rd_vard=$(cat "$root/tests/fixtures/workflow-line.txt")  # the recommended one: Hermes coordinates, so Haiku (low) is second; Haiku (medium) for a small change
 rd_fillv() { workflow_models_fill "$(drive_settings "$1")" "$1" "$rd_var"; }
 rd_models() { printf '%s|%s' "$(setting "$1" roundModel)" "$(setting "$1" dispatchModel)"; }
 eq "the repository variable fills the model lines when the project's file has no choice" "sonnet|opus" "$(rd_models "$(rd_fillv '{}')")"
+rd_eff() { printf '%s|%s' "$(setting "$1" roundEffort)" "$(setting "$1" dispatchEffort)"; }
+eq "the variable's effort goes with the model it was chosen for" "low|high" "$(rd_eff "$(rd_fillv '{}')")"
+eq "a Hermes first choice falls to the Claude second choice" "haiku|haiku" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' "$rd_vard")")"
+eq "and takes that choice's effort" "low|medium" "$(rd_eff "$(workflow_models_fill "$(drive_settings '{}')" '{}' "$rd_vard")")"
+eq "no effort is set beside a model written by hand" "|" "$(rd_eff "$(rd_fillv '{"roundModel": "haiku", "dispatchModel": "haiku"}')")"
+eq "no effort is set beside the file's own saved models" "|" "$(rd_eff "$(rd_fillv "$rd_wf")")"
+eq "a variable that is not the saved shape changes nothing" "|" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' '{"round":"sonnet","dispatch":"opus"}')")"
+eq "a saved choice the list does not offer changes nothing" "|" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' "$(printf '%s' "$rd_var" | sed 's/"sonnet"/"gpt-9"/')")")"
 eq "the file's own saved choice wins over the variable" "haiku|sonnet" "$(rd_models "$(rd_fillv "$rd_wf")")"
 eq "a roundModel written by hand is never overridden by the variable" "haiku|opus" "$(rd_models "$(rd_fillv '{"roundModel": "haiku"}')")"
 eq "a dispatchModel written by hand is never overridden by the variable" "sonnet|haiku" "$(rd_models "$(rd_fillv '{"dispatchModel": "haiku"}')")"

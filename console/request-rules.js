@@ -20,18 +20,8 @@ const EXPIRE_MINUTES = 30;
 const JOIN_KINDS = ['fetch-project', 'join-project', 'undo-join'];
 
 const RUNNER_NAME = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
-// The saved choice of who does each kind of work, kept in the project: one canonical line of JSON, the same the service
-// makes (a test keeps the two equal). Only the two models the drive knows, or none; nothing else is accepted.
-const WORKFLOW_MODELS = ['', 'haiku', 'sonnet', 'opus'];
-function workflowParam(s) {
-  if (typeof s !== 'string' || !s || s.length > 200) return undefined;
-  try {
-    const o = JSON.parse(s);
-    if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => k !== 'round' && k !== 'dispatch')) return undefined;
-    if (!WORKFLOW_MODELS.includes(o.round) || !WORKFLOW_MODELS.includes(o.dispatch)) return undefined;
-    return JSON.stringify({ round: o.round, dispatch: o.dispatch });
-  } catch { return undefined; }
-}
+// The saved choice of who does each kind of work: its rule is workflow-rules.js, checked against the shared catalogue.
+const { workflowParam } = require('./workflow-rules');
 // How many runners one request may add: the script's own limit. A name starts with a letter, so a count never reads as one.
 const RUNNER_COUNT = /^([1-9]|1[0-9]|20)$/;
 

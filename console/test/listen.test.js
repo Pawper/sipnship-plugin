@@ -114,7 +114,7 @@ test('keeping the order in the project sets one repository value with that one l
   assert.strictEqual((await perform('set-places', ORDER, refused.ctx)).outcome, 'failed');
 });
 
-const MODELS = '{"round":"haiku","dispatch":"sonnet"}';
+const MODELS = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'tests', 'fixtures', 'workflow-line.txt'), 'utf8').trim();
 
 test('keeping the saved choice in the project sets one repository value with that one line and nothing else', async () => {
   const rec = recorder();
@@ -128,9 +128,9 @@ test('keeping the saved choice in the project sets one repository value with tha
   assert.strictEqual((await perform('set-workflow', MODELS, refused.ctx)).outcome, 'failed');
 });
 
-test('a choice that is not two known models in one line, or has text after it, is refused before anything runs', () => {
+test('a choice that is not the whole saved choice in one line, or has text after it, is refused before anything runs', () => {
   assert.strictEqual(rules.paramRule('set-workflow', MODELS), MODELS);
-  for (const bad of ['', 'rm -rf /', MODELS + '; echo', '{"round":"haiku"}', '{"round":"gpt-9","dispatch":"haiku"}', '{"round":"haiku","dispatch":"sonnet","x":"y"}']) assert.strictEqual(rules.paramRule('set-workflow', bad), undefined);
+  for (const bad of ['', 'rm -rf /', MODELS + '; echo', '{"round":"haiku","dispatch":"sonnet"}', MODELS.replace('"haiku"', '"gpt-9"'), MODELS.replace('"v":1', '"v":1,"x":"y"')]) assert.strictEqual(rules.paramRule('set-workflow', bad), undefined);
   const r = (param) => rules.refusal({ ...GOOD, kind: 'set-workflow', param }, { ghAs: 'maya', can: CAN, now: NOW });
   assert.strictEqual(r(MODELS), null);
   assert.strictEqual(r('{"round":"gpt-9","dispatch":"haiku"}'), 'refused');

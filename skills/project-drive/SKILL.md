@@ -419,7 +419,8 @@ The goal lines and what each means:
   work around it by making a worktree somewhere else.
 - **`dispatch N`.** (A `First: why` field on the line says the project's priorities put it first; keep it in
   the posted proposal: "First: it unblocks your reviews".) Start an agent for the issue with isolation (a worktree), the model `dispatchModel`
-  names (or, when it is empty, the model the plugin's agent-model hook allows for its tier), and a brief that
+  names (or, when it is empty, the model the plugin's agent-model hook allows for its tier; and the effort `dispatchEffort`
+  names, when the plan's `rounds:` line says one, as the agent's own effort setting), and a brief that
   names the issue, the files it may touch, the rules in CLAUDE.md or AGENTS.md (install right after the
   worktree is made, run every touched test per file (for the plugin, the blocks near what you touched, `sh tests/run.sh --block NAME`; a whole part is CI's, never run beside it), keep test files inside `.scratch/`, merge origin/main
   before pushing, never run the queue or re-run CI), the pull request it must open with `Closes #N`, and, when
@@ -1080,7 +1081,12 @@ first round finds the reply and pursues it.
   already names it; setup runs it when it makes the task, so a builder never picks it by hand
 - `workflowModels`: the saved choice of who does each kind of work, as the two models above, written as one line,
   `"workflowModels": {"round": "haiku", "dispatch": "sonnet"}`. It fills `roundModel` or `dispatchModel` only where
-  the project left that one empty; a model written by hand always wins, and a project with no line is unchanged
+  the project left that one empty; a model written by hand always wins, and a project with no line is unchanged.
+  When the builder saves the choice in Settings, a connected machine also keeps the whole of it (first and second
+  choice for every kind of work) in the repository variable `SIPNSHIP_WORKFLOW_MODELS`, which the drive reads where the
+  project's own file has no such line: the Claude model of the round and of each unit's agent, and the unit agent's
+  effort (`dispatchEffort`). Only a Claude choice is followed; a Hermes choice falls to the second choice when that is
+  Claude, else to the default above, and the variable is never written to a tracked file
 - `setAsideAfterReds`: how many reds, on different commits, before a pull request is set aside instead of
   fixed again (default 2; 0 never sets aside)
 - `summaryAt`: the local time of the once-a-day summary, `"HH:MM"` (default empty: no summary)
