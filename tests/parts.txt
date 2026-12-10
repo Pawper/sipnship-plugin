@@ -51,6 +51,7 @@ shell-5 json_field
 queue split_commands
 shell-1 delete_reason
 shell-1 a Hermes agent meets the same rules
+shell-1 a Hermes agent files an issue in the builder own words
 shell-1 a Hermes helper works on an existing issue from its own words
 shell-1 SipNShip runs the tests a helper changed
 shell-1 a code change carries a test that fails without it

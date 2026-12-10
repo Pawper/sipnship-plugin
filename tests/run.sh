@@ -289,6 +289,7 @@ eq() {
 . "$root/tests/blocks/state-label-reason.sh"
 . "$root/tests/blocks/batch-merge-reason.sh"
 . "$root/tests/blocks/a-hermes-agent-meets-the-same-rules.sh"
+. "$root/tests/blocks/a-hermes-agent-files-an-issue-in-the-builders-own-words.sh"
 . "$root/tests/blocks/a-hermes-helper-works-on-an-existing-issue-from-its-own.sh"
 . "$root/tests/blocks/sipnship-runs-a-helpers-tests-itself.sh"
 . "$root/tests/blocks/a-code-change-carries-a-test-that-fails-without-it.sh"
