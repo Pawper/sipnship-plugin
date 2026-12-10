@@ -22,3 +22,8 @@ fs.writeFileSync(path.join(root, 'profiles', 'mine', 'config.yaml'), '');
 install({ env: { HERMES_HOME: root }, run, profile: 'mine' });
 console.log(calls.some((c) => c.includes('create')) ? 'named=created' : 'named=ok');
 console.log(path.resolve(hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'mine') })) === path.resolve(root) ? 'root=ok' : 'root=wrong');
+const soul = path.join(root, 'profiles', 'sipnship-rounds', 'SOUL.md');
+console.log(fs.existsSync(soul) && fs.readFileSync(soul, 'utf8').includes('SipNShip coordinator') && !fs.existsSync(path.join(root, 'profiles', 'mine', 'SOUL.md')) ? 'soul=ok' : 'soul=wrong');
+fs.writeFileSync(soul, "The builder's own words.");
+install({ env: { HERMES_HOME: root }, run });
+console.log(fs.readFileSync(soul, 'utf8') === "The builder's own words." ? 'kept=ok' : 'kept=wrong');

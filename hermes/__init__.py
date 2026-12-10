@@ -228,5 +228,8 @@ def register(ctx):
     ctx.register_tool("file_issue", "sipnship_work", file_issue.SCHEMA, _file_issue)
     ctx.register_hook("pre_tool_call", _before_tool)
     ctx.register_hook("subagent_start", _helper_started)
+    links = sibling("links")
+    ctx.register_hook("transform_tool_result", links.after_tool)
+    ctx.register_hook("transform_llm_output", links.after_reply, hold_stream=True)
     from . import checks  # the pieces that hold a report against what ran; each is its own file
     checks.register(ctx, handoff)

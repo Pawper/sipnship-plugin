@@ -44,6 +44,16 @@ def register(ctx):
 `;
 }
 
+const MARK = '<!-- Written by SipNShip.';
+
+/** The coordinator's instructions, in SipNShip's own profile only. A SOUL.md the builder wrote is never replaced. */
+function writeInstructions(home, plugin) {
+  const file = path.join(home, 'SOUL.md');
+  const had = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  if (had.trim() && !had.startsWith(MARK)) return;
+  fs.writeFileSync(file, fs.readFileSync(path.join(plugin, 'hermes', 'instructions.md'), 'utf8'));
+}
+
 function install({ env = process.env, plugin = path.resolve(__dirname, '..'), platform = process.platform, run, profile = PROFILE } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(profile)) throw new Error(`not a Hermes profile name: ${profile}`);
   const root = hermesRoot(env, platform);
@@ -56,6 +66,7 @@ function install({ env = process.env, plugin = path.resolve(__dirname, '..'), pl
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(plugin, 'hermes', 'plugin.yaml'), path.join(dir, 'plugin.yaml'));
   fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
+  if (profile === PROFILE) writeInstructions(home, plugin);
   hermes(['-p', profile, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
   hermes(['-p', profile, 'config', 'set', 'plugins.hook_callback_timeout', '480']);
   return { profile, home };
