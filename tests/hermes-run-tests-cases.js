@@ -7,37 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { check, testsFor } = require('../scripts/checks/run-tests.js');
-
-const base = path.resolve(process.argv[2]);
-const put = (folder, file, text) => { fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true }); fs.writeFileSync(path.join(folder, file), text); };
-const git = (folder, ...args) => spawnSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
-const say = (name, ok, got) => console.log(`${name}=${ok ? 'ok' : JSON.stringify(got)}`);
-
-const RUNNER = `
-import fs from 'fs'; import path from 'path';
-const a = process.argv.slice(2);
-const out = a.find((x) => x.startsWith('--outputFile=')).slice(13);
-const files = a.filter((x) => /\\.test\\./.test(x));
-fs.writeFileSync('token-seen.txt', process.env.GH_TOKEN || 'none');
-const results = files.map((f) => ({ name: path.resolve(f), assertionResults: fs.readFileSync(f, 'utf8').split('\\n').filter((l) => l.startsWith('it ')).map((l) => ({ fullName: l.slice(3), status: l.includes('FAIL') ? 'failed' : 'passed' })) }));
-const all = results.flatMap((r) => r.assertionResults);
-fs.writeFileSync(out, JSON.stringify({ numTotalTests: all.length, numPassedTests: all.filter((c) => c.status === 'passed').length, numFailedTests: all.filter((c) => c.status === 'failed').length, testResults: results }));
-process.exit(all.some((c) => c.status === 'failed') ? 1 : 0);
-`;
-
-function project(name, withRunner) {
-  const folder = path.join(base, name);
-  fs.mkdirSync(folder, { recursive: true });
-  git(folder, 'init', '-q', '-b', 'main');
-  put(folder, 'packages/garden/src/water.ts', 'export const water = () => 1;\n');
-  put(folder, 'packages/garden/src/notes.ts', 'export const notes = 1;\n');
-  put(folder, 'packages/garden/test/water.test.ts', 'it waters the beds\n');
-  if (withRunner) put(folder, 'node_modules/vitest/vitest.mjs', RUNNER.replace(/^/, '// stand-in\n'));
-  git(folder, 'add', '-A');
-  git(folder, 'commit', '-q', '-m', 'start');
-  return folder;
-}
-
+const { put, git, say, project } = require('./hermes-fake-project.js')(process.argv[2]);
 if (process.argv[3] === 'fixture') {  // for the Python cases: one project with a change, one without
   put(project('fixture', true), 'packages/garden/src/water.ts', 'export const water = () => 2;\n');
   project('clean', true);

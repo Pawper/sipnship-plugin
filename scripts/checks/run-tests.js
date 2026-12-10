@@ -84,8 +84,8 @@ function runVitest(folder, tests) {
     const file = path.relative(folder, suite.name).replace(/\\/g, '/');
     for (const c of suite.assertionResults || []) cases[`${file}\u0000${c.fullName}`] = c.status;
   }
-  if (!report.numTotalTests) return { status: 'broke' };
-  return { status: r.status === 0 ? 'passed' : 'failed', passed: report.numPassedTests, failed: report.numFailedTests, total: report.numTotalTests, cases };
+  const loaded = [...new Set(Object.keys(cases).map((k) => k.split("\u0000")[0]))];
+  return { status: r.status === 0 ? "passed" : "failed", passed: report.numPassedTests, failed: report.numFailedTests, total: report.numTotalTests || 0, cases, loaded };
 }
 
 function check(folder, base, files) {
@@ -99,6 +99,7 @@ function check(folder, base, files) {
     return result;
   }
   const ran = runVitest(folder, result.tests);
+  if (ran.total === 0) ran.status = 'broke';
   result.verdict = ran.status;
   if (ran.status === 'not-run') result.sentence = `${who} changed, and SipNShip could not run the tests here, so nothing about them is checked.`;
   else if (ran.status === 'timeout') result.sentence = `${who} changed, and the tests did not finish in ${MINUTES} minutes, so they are not passing yet.`;

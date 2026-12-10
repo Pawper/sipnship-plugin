@@ -8,9 +8,11 @@ import sys
 
 sys.dont_write_bytecode = True
 here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hermes")
-spec = importlib.util.spec_from_file_location("sipnship_checks", os.path.join(here, "checks.py"))
-checks = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(checks)
+spec = importlib.util.spec_from_file_location("sipnship_hermes", os.path.join(here, "__init__.py"), submodule_search_locations=[here])
+plugin = importlib.util.module_from_spec(spec)
+sys.modules["sipnship_hermes"] = plugin  # as Hermes loads it: a package, so the pieces find each other
+spec.loader.exec_module(plugin)
+from sipnship_hermes import checks, proof  # noqa: E402
 
 copy, clean = os.path.join(sys.argv[1], "fixture"), os.path.join(sys.argv[1], "clean")
 
@@ -35,7 +37,10 @@ case("left", checks.mark(json.dumps(honest), None) == (None, []))
 case("noresults", checks.mark("not json", None) == (None, []))
 
 text, notes = checks.mark(json.dumps(honest), copy)
-case("tests", json.loads(text)["checked_by_sipnship"] == "SipNShip ran the tests for water.ts: PASSED (1 passed)." and len(notes) == 1, text)
+said = json.loads(text)["checked_by_sipnship"]
+case("tests", said.startswith("SipNShip ran the tests for water.ts: PASSED (1 passed).") and len(notes) == 1, text)
+case("proof", said.endswith("SipNShip found no proof for this change: it adds no test, and SipNShip sends only a change with a new test that fails without it."), said)
+case("missing", proof.missing(copy) is not None and proof.missing(clean) is None)
 
 claim = {"results": [{"summary": "All tests pass", "tool_trace": [{"status": "ok"}]}]}
 text, notes = checks.mark(json.dumps(claim), clean)

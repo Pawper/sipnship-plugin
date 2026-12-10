@@ -15,6 +15,6 @@ if [ -z "$rt_py" ]; then
 else
   node "$(rt_m "$root/tests/hermes-run-tests-cases.js")" "$(rt_m "$rt_dir/two")" fixture >/dev/null 2>&1
   eq "a report from a helper that ran nothing is marked unverified, the test sentence and the reply carry SipNShip's own run" \
-    "none=ok unrecorded=ok refused=ok ran=ok marked=ok left=ok noresults=ok tests=ok claim=ok reply=ok once=ok other=ok" \
+    "none=ok unrecorded=ok refused=ok ran=ok marked=ok left=ok noresults=ok tests=ok proof=ok missing=ok claim=ok reply=ok once=ok other=ok" \
     "$("$rt_py" "$(rt_m "$root/tests/hermes-checks-cases.py")" "$(rt_m "$rt_dir/two")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 fi

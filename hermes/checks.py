@@ -52,7 +52,14 @@ def tests_sentence(copy, reports):
         log.warning("sipnship-checks: the test run failed to start", exc_info=True)
         return "Code may have changed, and SipNShip's test run failed to start, so nothing about tests is checked."
     if result and result.get("files"):
-        return result["sentence"]
+        if result.get("verdict") != "passed":
+            return result["sentence"]
+        try:
+            from . import proof  # its own file; looked up only now, because it asks this one for run_script
+            return f"{result['sentence']} {proof.proof(copy)['sentence']}"
+        except Exception:
+            log.warning("sipnship-checks: the failing-first check failed to start", exc_info=True)
+            return f"{result['sentence']} SipNShip could not check that a new test fails without the change."
     if claimed:
         return "A helper says tests pass, but SipNShip found no changed code to test, so that is unchecked."
     return None
