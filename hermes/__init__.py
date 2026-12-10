@@ -11,11 +11,13 @@ Work handed to a helper happens in a work copy made by ../scripts/work-copy.sh, 
 edits are moved into it. This is the only place a command is rewritten: Hermes keeps one plugin's rewrite of a key,
 so a second one would undo the first. Another plugin that needs the copy asks handoff().
 """
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 
 FILE_TOOLS = ("read_file", "write_file", "patch", "search_files")
 _copies = {}   # a coordinator's session id -> (project folder, the work copy of its latest hand-off)
@@ -48,6 +50,18 @@ def events(tool_name, args, folder):
         return [shell(f'rm "{path}"') if verb == "Delete" else edit("Edit", path)
                 for verb, path in _FILE_LINE.findall(args["patch"])]
     return []
+
+
+def sibling(name):
+    """Another file of this plugin. Hermes loads this one by its path alone, so a neighbour is loaded the same way."""
+    module = sys.modules.get("sipnship_hermes_" + name)
+    if module is None:
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), name + ".py")
+        loaded = importlib.util.spec_from_file_location("sipnship_hermes_" + name, path)
+        module = importlib.util.module_from_spec(loaded)
+        sys.modules["sipnship_hermes_" + name] = module
+        loaded.loader.exec_module(module)
+    return module
 
 
 def _sh():
@@ -190,10 +204,16 @@ def _before_tool(tool_name=None, args=None, session_id="", **_):
         if tool_name == "delegate_task" and session_id not in _helpers:
             folder = _folder(args)
             _copies.pop(session_id, None)
+            work = sibling("issue")
+            work.forget(session_id)
+            issue = work.take(folder, args)  # read first, so a refusal makes no copy
             copy = make_copy(folder)
             root = _project(folder).replace("\\", "/")
             _copies[session_id] = (root, copy)
             changed = brief(args, root, copy)
+            if issue:  # the issue's own words are the work; a retelling is dropped
+                changed = work.rework(changed, issue)
+                work.remember(session_id, issue)
     except Exception as error:  # a rule that could not be applied is not a yes
         return {"action": "block", "message": f"SipNShip's rules could not be applied, so this was not done: {error}"}
     return {"action": "modify", "args": changed} if changed else None
