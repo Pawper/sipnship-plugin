@@ -41,7 +41,7 @@ od_rules=$(printf '!own-run plugin-code\n')
 eq "a class on the own-run line runs its parts on the pull request" "yes" "$(own_run_decide 'docs plugin-code' "$od_rules")"
 eq "a class off that line does not" "no" "$(own_run_decide 'docs plugin' "$od_rules")"
 eq "a project with no own-run line asks for nothing" "no" "$(own_run_decide 'plugin-code' '')"
-if [ -f "$root/../scripts/ci/classes.txt" ] && grep -q '^!own-run' "$root/../scripts/ci/classes.txt"; then
+if [ -f "$root/../scripts/ci/classes.txt" ] && grep -q '^!own-run .*plugin-code' "$root/../scripts/ci/classes.txt"; then
   od_repo=$(cat "$root/../scripts/ci/classes.txt")
   od_m() { parts_matrix "$(class_parts "$(classify_paths "$1" "$od_repo")" "$od_repo")"; }
   for od_path in plugin/scripts/drive/comment-lib.sh plugin/tests/run.sh plugin/hooks/scripts/session-brief.sh plugin/console/cli.js; do
@@ -147,7 +147,7 @@ rm -rf "$rr3_stub"
 
 # #3589 named the classes again until a failed batch can drop its culprit (step d); this reads "yes yes"
 # while that line is in force, and goes back to "no no" once the pull request that lands step d empties it.
-eq "this project's own pull request runs its test parts of its own again, named on the own-run line (#3589)" "yes yes" "$(own_run_decide 'service plugin-code core' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)") $(own_run_decide 'deps mcp cli' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)")"
+eq "this project's own pull request proves its tests once, in its batch, so no class is on the own-run line (#3953)" "no no" "$(own_run_decide 'service plugin-code core' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)") $(own_run_decide 'deps mcp cli' "$(cat "$root/../scripts/ci/classes.txt" 2>/dev/null)")"
 eq "the words a green pull request on its rule checks is told" "Ready for the next batch" "$(cheap_gate_say)"
 eq "rule checks green, test jobs skipped: the cheap gate" "yes" "$(cheap_gate_held '  checks      success
   classify    success
