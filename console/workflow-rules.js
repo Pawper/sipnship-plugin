@@ -67,4 +67,11 @@ function driveChoices(line) {
   return { round: round ? round.model : '', roundEffort: (round && round.effort) || '', dispatch: dispatch ? dispatch.model : '', dispatchEffort: (dispatch && dispatch.effort) || '' };
 }
 
-module.exports = { workflowParam, driveChoices };
+// The first choice for a kind of work when it is Hermes, else undefined: the only case a Hermes round is started.
+function hermesChoice(line, kind) {
+  const canon = workflowParam(line);
+  const k = canon && JSON.parse(canon).kinds[kind];
+  return k && k.first.harness === 'hermes' ? k.first : undefined;
+}
+
+module.exports = { workflowParam, driveChoices, hermesChoice };

@@ -1,0 +1,11 @@
+# A saved choice of Hermes for a kind of work starts one Hermes agent for one issue (scripts/drive/hermes-round.js):
+# file tools only, a step limit and a time limit, in a work copy, with the sign-in out of reach; the change is opened by
+# SipNShip from the issue; a job that touched the project's own folder is set aside; Stop ends the work. The "Hermes"
+# here is a stand-in program: no model runs and no real Hermes agent is started.
+section 'a round given to a Hermes agent runs one job and Stop ends it'
+hr_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX")
+
+eq "a job given to Hermes runs in a work copy with file tools only, limits and no sign-in, and the change is opened from the issue; a job that is not Hermes', or a closed issue, starts nothing; one that touched the project's folder is set aside; Stop ends Hermes and what it started" \
+  "ran=ok args=ok folder=ok signin=ok title=ok words=ok args-local=ok refused=ok escape=ok failed=ok stop=ok stop-none=ok" \
+  "$(node "$(hr_m "$root/tests/hermes-round-cases.js")" "$(hr_m "$hr_dir/one")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
