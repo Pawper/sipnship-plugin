@@ -3,7 +3,7 @@
 // pull request. The agent never holds the sign-in; this step does, and the agent only finishes its work.
 // One script for every agent runtime; it prints one line of JSON.
 //
-//   node open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--checked]
+//   node open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--issue N --title TEXT] [--checked]
 //
 // Sent only when the change is small (few files, few lines), ordinary source or test (nothing about sign-in, money,
 // deleting, setup or the project's own rules), its tests pass, and a new test of it fails without it.
@@ -88,7 +88,7 @@ function specFor(root, paths) {
   return null;
 }
 
-function openChange(root, copy, { base, goal = '', checked = false } = {}) {
+function openChange(root, copy, { base, goal = '', checked = false, issue: named = null } = {}) {
   base = base || defaultBase(copy);
   const stays = (why) => ({ opened: false, sentence: `SipNShip did not send this to GitHub: ${why}. It stays in ${copy}.` });
   const paths = changedFiles(copy, base);
@@ -100,14 +100,18 @@ function openChange(root, copy, { base, goal = '', checked = false } = {}) {
     const proof = failingFirst(copy, base);
     if (proof.verdict === 'missing') return stays(proof.reason);
   }
-  const title = plainTitle(goal, paths);
+  // A named issue is the one this change closes, under its own title; with none, the change files its own.
+  const title = named && named.title ? String(named.title).split(/\s+/).join(' ').slice(0, 120) : plainTitle(goal, paths);
   try {
     const branch = git(copy, ['rev-parse', '--abbrev-ref', 'HEAD']);
     if (['main', 'master', 'HEAD'].includes(branch)) throw new Error('the work copy is not on its own branch');
-    const words = bodyFile(`Touches: ${paths.join(' ')}\n\n${String(goal).trim() || title}\n\nFiled by SipNShip for Hermes.\n`);
-    const filed = run(root, sh(), ['scripts/issue-open.sh', titleOf(title), words, 'state:ready'], { SIPNSHIP_AGENT: 'Hermes' });
-    const issue = (/(?:#|issues\/)(\d+)/.exec(filed) || [])[1];
-    if (!issue) throw new Error(filed.slice(-300));
+    let issue = named && named.number ? String(named.number) : null;
+    if (!issue) {
+      const words = bodyFile(`Touches: ${paths.join(' ')}\n\n${String(goal).trim() || title}\n\nFiled by SipNShip for Hermes.\n`);
+      const filed = run(root, sh(), ['scripts/issue-open.sh', titleOf(title), words, 'state:ready'], { SIPNSHIP_AGENT: 'Hermes' });
+      issue = (/(?:#|issues\/)(\d+)/.exec(filed) || [])[1];
+      if (!issue) throw new Error(filed.slice(-300));
+    }
     git(copy, ['reset', '-q', '--soft', base]);
     git(copy, ['add', '--', ...paths]);
     git(copy, ['commit', '-q', '-m', `${title}\n\nWritten by a local model through Hermes; tests run by SipNShip.`]);
@@ -131,8 +135,10 @@ if (require.main === module) {
   const take = (flag) => { const at = args.indexOf(flag); return at >= 0 ? args.splice(at, 2)[1] : null; };
   const base = take('--base');
   const goal = take('--goal') || '';
+  const number = take('--issue');
+  const named = number ? { number: Number(number), title: take('--title') || '' } : null;
   const at = args.indexOf('--checked');
   const checked = at >= 0 && args.splice(at, 1).length === 1;
-  if (args.length < 2) { process.stderr.write('usage: open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--checked]\n'); process.exit(2); }
-  process.stdout.write(JSON.stringify(openChange(path.resolve(args[0]), path.resolve(args[1]), { base, goal, checked })) + '\n');
+  if (args.length < 2) { process.stderr.write('usage: open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--issue N --title TEXT] [--checked]\n'); process.exit(2); }
+  process.stdout.write(JSON.stringify(openChange(path.resolve(args[0]), path.resolve(args[1]), { base, goal, checked, issue: named })) + '\n');
 }

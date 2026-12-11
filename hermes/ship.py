@@ -26,10 +26,12 @@ def goal_of(session_id):
     return _goals.get(session_id or "", "")
 
 
-def open_change(root, copy, goal, checked=True):
+def open_change(root, copy, goal, checked=True, issue=None):
     """The sentence the builder reads. `checked` says the tests and the failing-first check were just run."""
     try:
         args = [root, copy, "--goal", str(goal)[:2000]] + (["--checked"] if checked else [])
+        if issue:  # the helper worked on this issue: the change closes it, under its title, and files no other
+            args += ["--issue", str(issue["number"]), "--title", str(issue.get("title", ""))]
         return run_script("open-change.js", *args, timeout=900)["sentence"]
     except Exception as error:
         return f"SipNShip could not finish sending this to GitHub: {str(error)[:200]}. The work stays in {copy}."

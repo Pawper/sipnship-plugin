@@ -58,6 +58,7 @@ shell-1 a Hermes helper is told what SipNShip will check
 shell-1 SipNShip runs the tests a helper changed
 shell-1 a code change carries a test that fails without it
 shell-1 SipNShip opens the change for a helper
+shell-1 SipNShip sends the change of a background helper
 shell-5 force_push_reason
 shell-3 full_sweep_reason
 shell-3 generated_page_reason

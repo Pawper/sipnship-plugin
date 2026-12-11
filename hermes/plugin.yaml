@@ -5,3 +5,4 @@ provides_hooks:
   - pre_tool_call
   - transform_tool_result
   - transform_llm_output
+  - subagent_stop

@@ -73,6 +73,11 @@ def forget(session_id):
     _taken.pop(session_id or "", None)
 
 
+def taken(session_id):
+    """{number, title, body} of the issue this coordinator's latest hand-off works on, or None."""
+    return _taken.get(session_id or "")
+
+
 def closes_line(session_id):
     """`Closes #N` for the change this coordinator's latest hand-off leads to, or None."""
     issue = _taken.get(session_id or "")
