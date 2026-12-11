@@ -89,6 +89,18 @@ old_batch_land() {
   printf '%s\n' "$ob_sha"
 }
 
+# batch_close_superseded BP: a new batch is opening and BP, an open batch, was not landed. When old_batch_land already
+# closed it, with its own note (a failed proof), it is not closed again with a second, different one; when it only held it
+# (its tests could not be read), it stays: its green run still stands and its changes are kept out of the new batch, so
+# closing it as replaced would throw the run away and say something untrue (#4318). Any other is closed as superseded.
+batch_close_superseded() {
+  case "$(old_batch_refused)" in
+    "the queue closed it:"*) ;;
+    "the queue held it: its checks could not be read"*) say "Batch #$1 is held, not replaced: its checks passed, and it lands once its tests can be read." ;;
+    *) close_pr "$1" "Superseded by a new batch from the queue; its members are carried there if still green." ;;
+  esac
+}
+
 # old_batch_refused: GitHub's own reason for the last old_batch_land call
 # that returned 1, trimmed to its first line (never swallowed, #3576).
 old_batch_refused() {

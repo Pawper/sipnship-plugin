@@ -175,6 +175,17 @@ po_case obl-branch 'src/beds.ts' "$po_full"; printf 'maya/beds-timer\thead0\n' >
 eq "a marker pull request on an ordinary branch is never landed as a batch" "held: the queue held it: an open batch lands only from a batch branch, and its branch is not one or could not be read 0" "$(po_obl) $(po_merged 41)"
 po_case obl-gate 'scripts/ci/classes.txt' "$(printf 'tests (queue)\tskipped\nCI passed\tsuccess')"
 eq "an open gate-changing batch that skipped main's parts is held" "held 0" "$(po_obl | cut -d: -f1) $(po_merged 41)"
+# #4318: the next batch to open settles the batch it finds open as old_batch_land answered. A failed proof was closed
+# once already, with its own note, and is not closed again with another; one held for a read that could not be made keeps
+# its green run and is not closed as replaced; any other is superseded, as before.
+po_sup() { ( unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; QUEUE_PROOF_RETRY_SECONDS=0; say() { echo "said: $*"; }
+  : > "$gh_err"; [ "$1" = none ] || old_batch_land 41 12 >/dev/null 2>&1 || true; batch_close_superseded 41; echo "closes=$(grep -c 'pulls/41 -f state=closed' "$PO_DIR/calls" 2>/dev/null || true)" ) 2>&1 | tr '\n' ' '; }
+po_case sup-failed 'scripts/ci/classes.txt' "$(printf 'tests (queue)\tskipped\nCI passed\tsuccess')"; : > "$PO_DIR/calls"
+eq "a failed proof is closed once, with its own note, and not again as replaced" "closes=1 " "$(po_sup old)"
+po_case sup-held 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"; : > "$PO_DIR/calls"
+eq "a batch held for a read that could not be made is kept, with its green run, and is not closed as replaced" "said: Batch #41 is held, not replaced: its checks passed, and it lands once its tests can be read. closes=0 " "$(po_sup old)"
+po_case sup-other 'src/beds.ts' "$po_full"; : > "$PO_DIR/calls"
+eq "any other open batch is closed as replaced, once, as before" "closed batch PR #41: Superseded by a new batch from the queue; its members are carried there if still green. closes=1 " "$(po_sup none)"
 po_case obl-ok 'src/beds.ts' "$po_full"; printf 'abc\n' > "$PO_DIR/merge-sha"
 eq "a proven open batch lands at the head that was read" "landed 1" "$(po_obl) $(grep -c 'pulls/41/merge -f merge_method=merge -f sha=batch0' "$PO_DIR/calls")"
 

@@ -280,7 +280,7 @@ fi
 
 batch_open_gate open || batch_open_end # read again: one opened since the cut is never superseded
 for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
-  batch_open_known "$old" || batch_open_end; if [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then close_pr "$old" "Superseded by a new batch from the queue; its members are carried there if still green."; fi; done
+  batch_open_known "$old" || batch_open_end; if : > "$gh_err" 2>/dev/null; [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then batch_close_superseded "$old"; fi; done
 
 git -C "$wt" push -q -u origin "$branch"
 body=$(batch_pr_body "$carried" "$refs")
