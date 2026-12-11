@@ -49,6 +49,7 @@ for la_pair in "shipped:$root/templates/.github/workflows" "repository:$root/../
   eq "it looks every five minutes, and can be started by hand ($la_label)" "1 1" "$(grep -cF '    - cron: "2-59/5 * * * *"' "$la_wf") $(grep -c '^  workflow_dispatch:' "$la_wf")"
   eq "its job runs only while the switch is on or a hold is a time, so a project with the line off spends no machine ($la_label)" "1" "$(grep -cF "    if: vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')" "$la_wf")"
   eq "it waits behind no drain: a line of its own, and minutes, not an hour ($la_label)" "1 0 1" "$(grep -c '^  group: line-lease$' "$la_wf") $(grep -c 'queue-drain' "$la_wf") $(grep -c '^    timeout-minutes: 10$' "$la_wf")"
+  eq "it may list the open changes and read their statuses, so the checks it gives back reach every change ($la_label)" "1 1 1" "$(grep -c '^  actions: write$' "$la_wf") $(grep -c '^  pull-requests: read$' "$la_wf") $(grep -c '^  statuses: read$' "$la_wf")"
   eq "it runs the queue's own way of giving the order back, with the queue's sign-ins ($la_label)" "1 1 1" "$(grep -c '^        run: sh scripts/ci/queue/line-lease.sh$' "$la_wf") $(grep -cF 'QUEUE_MERGE_TOKEN: ${{ secrets.QUEUE_TOKEN }}' "$la_wf") $(grep -cF 'QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}' "$la_wf")"
 done
 la_mine=$root/../.github/workflows/line-lease.yml

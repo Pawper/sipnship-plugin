@@ -17,6 +17,9 @@ permissions:
   contents: read
   # A change's own run that the switch left without its checks is started once more.
   actions: write
+  # The open changes are listed and each head's statuses read, so the look can tell which were left unchecked.
+  pull-requests: read
+  statuses: read
 
 # One look at a time; a look never cuts another short.
 concurrency:
