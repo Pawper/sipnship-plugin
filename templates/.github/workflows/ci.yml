@@ -356,6 +356,10 @@ jobs:
           # run starts, or a change to CI itself unless classes.txt says "!prove-once" (#3863).
           . scripts/ci/gate-lib.sh
           full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes" "$(cat scripts/ci/classes.txt)")
+          # A change that edits the rules (scripts/ci/classes.txt) runs in full on its own, turning
+          # "!prove-once" on or off alike: the queue reads main's copy of the rules, not this one (#4001).
+          . scripts/ci/rules-edit-lib.sh
+          full=$(full_run_with_rules "$full" "$LABELS" "$(git diff --name-only "HEAD^1" "${{ github.sha }}")")
           echo "full=$full" >> "$GITHUB_OUTPUT"
           if [ "$full" = yes ]; then echo "Full run: yes"; else echo "Full run: no; its tests run in the batch, current with main."; fi
           # The test parts of those classes (the "!parts" lines of

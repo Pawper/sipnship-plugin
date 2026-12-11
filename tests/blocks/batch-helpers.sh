@@ -84,7 +84,7 @@ eq "a check for another part on the same commit does not stand in for the one na
 # of its own ("service" is an own-run class with one test part).
 sp_dir=$(mktemp -d)
 mkdir -p "$sp_dir/scripts/ci" "$sp_dir/bin"
-cp "$root/templates/scripts/ci/lib.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/required-parts-lib.sh" "$root/templates/scripts/ci/skipped-parts-audit.sh" "$sp_dir/scripts/ci/"
+cp "$root/templates/scripts/ci/lib.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/required-parts-lib.sh" "$root/templates/scripts/ci/skipped-parts-audit.sh" "$root/templates/scripts/ci/rules-edit-lib.sh" "$sp_dir/scripts/ci/"
 printf '!own-run service\n!parts service packages=sh test.sh\nservice packages/service/*\n' > "$sp_dir/scripts/ci/classes.txt"
 cat > "$sp_dir/bin/gh" <<'SPGH'
 #!/bin/sh

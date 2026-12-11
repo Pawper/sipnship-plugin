@@ -203,3 +203,4 @@ shell-7 a dispatched run carries every part its change s own run carries
 shell-7 quick checks name a long step
 shell-7 quick checks that run out of time
 shell-7 the plan names the files of a held change once (drive)
+queue a change to the rules gets a full run and every caller agrees

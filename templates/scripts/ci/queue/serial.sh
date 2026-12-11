@@ -42,7 +42,7 @@ serial_one() {
   # the pull request's labels changed, must not let a part the files still
   # call for stand skipped.
   pr_own=$(own_run_decide "$pr_classes" "$rules")
-  pr_full=$(full_run_decide "$hb" "$(pr_field "$pr" 8)" "$pr_classes" "$rules")
+  pr_full=$(full_run_with_rules "$(full_run_decide "$hb" "$(pr_field "$pr" 8)" "$pr_classes" "$rules")" "$(pr_field "$pr" 8)" "$(gitb diff --name-only "$merge_base" "$head")") # a change to the rules gets a full run of its own (rules-edit-lib.sh)
   # A conflict with main is said as one, with its files, instead of
   # "updated" round after round while nothing can merge.
   lists_only=""

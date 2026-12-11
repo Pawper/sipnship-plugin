@@ -10,7 +10,7 @@
 # (required_parts_say); nothing when every landing's required parts passed.
 # Needs gh, signed in; REST and the gh cli, no state of its own.
 here=$(dirname "$0")
-. "$here/lib.sh"; . "$here/gate-lib.sh"; . "$here/required-parts-lib.sh"
+. "$here/lib.sh"; . "$here/gate-lib.sh"; . "$here/required-parts-lib.sh"; . "$here/rules-edit-lib.sh"
 since=${1:-$(date -u -d '1 day ago' +%Y-%m-%d 2>/dev/null || date -u -v-1d +%Y-%m-%d)}
 [ -f "$here/classes.txt" ] || exit 0
 rules=$(cat "$here/classes.txt")
@@ -22,7 +22,7 @@ printf '%s\n' "$merged" | tr -d '\r' | while IFS="$(printf '\t')" read -r sp_num
   [ -n "$files" ] || continue
   classes=$(classify_paths "$files" "$rules")
   own=$(own_run_decide "$classes" "$rules")
-  full=$(full_run_decide "$sp_ref" "$sp_labels" "$classes" "$rules")
+  full=$(full_run_with_rules "$(full_run_decide "$sp_ref" "$sp_labels" "$classes" "$rules")" "$sp_labels" "$files")
   [ "$own" = yes ] || [ "$full" = yes ] || continue
   checks=$(gh api "repos/{owner}/{repo}/commits/$sp_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.conclusion // .status)"' 2>/dev/null)
   miss=$(required_parts_say "$classes" "$rules" "$checks")

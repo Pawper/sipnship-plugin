@@ -475,6 +475,7 @@ eq() {
 . "$root/tests/blocks/the-line-lease-is-looked-at-in-a-small-run-of-its-own.sh"
 . "$root/tests/blocks/one-part-a-run-and-the-sign-off-reads-them-all.sh"
 . "$root/tests/blocks/a-job-of-the-workflow-runs-here-as-github-runs-it.sh"
+. "$root/tests/blocks/a-change-to-the-rules-gets-a-full-run-and-every-caller-agrees.sh"
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"

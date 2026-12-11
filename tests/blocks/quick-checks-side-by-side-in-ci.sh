@@ -179,7 +179,7 @@ eq "the classify job, in this workflow and the shipped one, decides the test par
 # run; a package type-checked by a test part of the same run is not type-checked again in the checks job;
 # and a change to the Mote's page code has one hard type-check in a run.
 if [ -f "$root/../scripts/ci/suite-parts-check.sh" ] && [ -f "$root/../scripts/ci/pkg-typecheck.sh" ]; then
-  eq "the package type-check asks the same rule" "1" "$(grep -q 'parts_run_decide "$(full_run_decide' "$root/../scripts/ci/pkg-typecheck.sh" && echo 1)"
+  eq "the package type-check asks the same rule" "1" "$(grep -q 'parts_run_decide "$full" ' "$root/../scripts/ci/pkg-typecheck.sh" && echo 1)"
   qs_sp=$(mktemp -d)
   (
     cd "$qs_sp" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false

@@ -56,7 +56,7 @@ sl_repo() {
 sl_stubs() {
   export GIT_AUTHOR_NAME=Maya GIT_AUTHOR_EMAIL=maya@example.com GIT_COMMITTER_NAME=Maya GIT_COMMITTER_EMAIL=maya@example.com
   unset here; base=main; rules=''; tab=$(printf '\t')
-  . "$sl_T/lib.sh"; . "$sl_T/gate-lib.sh"; . "$sl_T/required-parts-lib.sh"; . "$sl_T/git-bounded-lib.sh"
+  . "$sl_T/lib.sh"; . "$sl_T/gate-lib.sh"; . "$sl_T/required-parts-lib.sh"; . "$sl_T/rules-edit-lib.sh"; . "$sl_T/git-bounded-lib.sh"
   . "$sl_T/queue/rules-drain.sh"; . "$sl_T/queue/rules-batch.sh"; . "$sl_T/queue/rules-serial.sh"; . "$sl_T/queue/rules-said.sh"
   . "$sl_T/queue/rules-checkout.sh"; . "$sl_T/queue/rules-generated.sh"; . "$sl_T/queue/gather.sh"; . "$sl_T/queue/passed.sh"
   . "$sl_T/queue/state.sh"; . "$sl_T/queue/choose.sh"; . "$sl_T/queue/serial.sh"
