@@ -48,7 +48,8 @@ if [ -n "${QUEUE_APP_ID:-}" ] && [ -f "$here/../queue-app-token.sh" ]; then
   [ -z "$app_token" ] || echo "::add-mask::$app_token"
 fi
 # var_gh reads|writes ARGS...: gh with each sign-in in turn until GitHub takes
-# one; its output, or the last refusal and a failure. A 404 ends the turn.
+# one; its output, or the last refusal and a failure. A 404 from a sign-in that sees the project ends the turn;
+# from one that cannot see it, the next is tried, and when none can the answer is a failure, never a 404.
 var_gh() {
   vg_kind=$1; shift
   vg_err="the queue has no sign-in here that may change the repository's variables"
@@ -57,7 +58,12 @@ var_gh() {
     [ -n "$vg_t" ] || continue
     vg_out=$(GH_TOKEN="$vg_t" gh "$@" 2>&1) && { printf '%s' "$vg_out"; return 0; }
     vg_err=${vg_out:-GitHub refused it}
-    case "$vg_err" in *"HTTP 404"*|*"Not Found"*) break ;; esac
+    case "$vg_err" in *"HTTP 404"*|*"Not Found"*)
+      # "Not found" from a sign-in that sees the project is the answer (the variable is not set). From one that
+      # cannot see the project at all it says nothing, so the next sign-in is tried.
+      if GH_TOKEN="$vg_t" gh api "repos/$repo" --jq .id >/dev/null 2>&1; then break; fi
+      vg_err="no sign-in here can see the repository" ;;
+    esac
   done
   printf '%s' "$vg_err"; return 1
 }

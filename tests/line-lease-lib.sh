@@ -30,6 +30,8 @@ method=GET
 case "$args" in *"-X PATCH"*) method=PATCH ;; *"-X POST"*) method=POST ;; esac
 name=""; value=""
 for a in "$@"; do case "$a" in name=*) name=${a#name=} ;; value=*) value=${a#value=} ;; esac; done
+# LL_BLIND=TOKEN[,TOKEN]: sign-ins that cannot see the project; GitHub answers them "not found" to everything.
+case ",${LL_BLIND:-}," in *",$GH_TOKEN,"*) echo "HTTP 404: Not Found" >&2; exit 1 ;; esac
 case "$method $args" in
   *actions/variables*)
     [ -z "${LL_VARS_TOKEN:-}" ] || [ "$GH_TOKEN" = "$LL_VARS_TOKEN" ] || { echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; } ;;
@@ -46,6 +48,7 @@ case "$method $args" in
       *) printf 'statuses %s\n' "$sha" >> "$LL_LOG"; cat "$LL_DIR/gh/states-$sha" 2>/dev/null ;;
     esac
     exit 0 ;;
+  "GET api repos/maya/rooftop-garden --jq .id") echo 1; exit 0 ;;
   "GET api repos/maya/rooftop-garden --jq .default_branch") echo main; exit 0 ;;
   "GET run view "*)
     printf 'view %s\n' "$3" >> "$LL_LOG"; cat "$LL_DIR/gh/view-$3" 2>/dev/null; exit 0 ;;

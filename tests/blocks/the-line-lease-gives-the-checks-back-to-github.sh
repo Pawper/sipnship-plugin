@@ -74,6 +74,11 @@ eq "a refused write warns in plain words and starts nothing" "|1" "$(printf '%s'
 eq "GitHub's own refusal goes to the log, never into the warning a person sees" "1 0 1" "$(printf '%s' "$ll_out" | grep -c '::warning') $(printf '%s' "$ll_out" | grep '::warning' | grep -c 'HTTP') $(printf '%s' "$ll_out" | grep -c '^Why the switch could not be turned off: HTTP 403')"
 ll_out=$(ll_run on "$ll_past" QUEUE_MERGE_TOKEN=)
 eq "with no sign-in that may write variables it says so plainly" "|1" "$(printf '%s' "$ll_out" | ll_first)|$(printf '%s' "$ll_out" | grep -c "could not be turned off: the queue has no sign-in here that may change the repository's variables")"
+# A first sign-in that cannot see the project says "not found" to everything: that is passed over, never read as "not set".
+eq "a first sign-in that sees nothing is passed over: the second reads the switch on with its lease, so the probe is written" "1 0" "$(ll_run on "$ll_future" LL_BLIND=queue QUEUE_SIGNIN_TOKEN=drain | grep -c 'set CI_LINE_PROBE') $(ll_run on "$ll_future" LL_BLIND=queue QUEUE_SIGNIN_TOKEN=drain | grep -c 'could not be read live')"
+eq "a lease run out is turned off through the second sign-in" "set CI_LINE off;rerun 501;" "$(ll_run on "$ll_past" LL_BLIND=queue QUEUE_SIGNIN_TOKEN=drain | ll_first | sed 's/dispatch.*//')"
+ll_out=$(ll_run on "$ll_past" LL_BLIND=queue,workflow)
+eq "when no sign-in sees the project the read fails and is never taken as not set" "1" "$(printf '%s' "$ll_out" | grep -c 'The switch could not be read live')"
 eq "the switch is read without regard to case, as GitHub's own expressions read it" "set CI_LINE off;rerun 501;" "$(ll_run ON "$ll_past" | ll_first)"
 ll_out=$(ll_run on "$ll_past" LL_RUNS_FAIL=aaaa41)
 eq "a change whose newest run cannot be read is missed, never taken as having no run: nothing is started and the lease stays" "set CI_LINE off;|1|$ll_past" "$(printf '%s' "$ll_out" | ll_first)|$(printf '%s' "$ll_out" | grep -c "^1 change(s) could not be read or started, so SipNShip's hold stays")|$(cat "$ll_dir/vars/CI_LINE_UNTIL")"
