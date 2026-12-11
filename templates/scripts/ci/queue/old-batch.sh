@@ -103,8 +103,16 @@ batch_unread_over() {
 # batch_unread_end BP: batch_unread_over for open batch BP, its age read from GitHub; "no" when that cannot be read.
 batch_unread_end() {
   bue_made=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r') || bue_made=""
-  bue_epoch=$(date -u -d "$bue_made" +%s 2>/dev/null) || bue_epoch=""
-  batch_unread_over "$bue_epoch" "$(date -u +%s)" "${QUEUE_UNREAD_MINUTES:-180}"
+  batch_unread_made "$bue_made" "$(date -u +%s)" "${QUEUE_UNREAD_MINUTES:-180}"
+}
+
+# batch_unread_made MADE NOW MINUTES: batch_unread_over for a batch made at MADE (a date as GitHub writes it) at NOW
+# (epoch seconds). An empty MADE is never old: "date -d" reads "" as midnight today, a number like any other, so it got
+# past batch_unread_over's check of digits and closed a batch whose age could not be read (#4346). Pure.
+batch_unread_made() {
+  [ -n "${1:-}" ] || { echo no; return 0; }
+  bum_epoch=$(date -u -d "$1" +%s 2>/dev/null) || bum_epoch=""
+  batch_unread_over "$bum_epoch" "${2:-}" "${3:-}"
 }
 
 # batch_close_superseded BP: a new batch is opening and BP, an open batch, was not landed. When old_batch_land already

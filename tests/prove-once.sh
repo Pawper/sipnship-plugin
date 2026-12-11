@@ -183,6 +183,12 @@ po_case obl-old 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"; p
 eq "one older than the limit is closed once, so its changes go into a new batch, and nothing is merged" "held: the queue closed it: its checks could not be read for more than 180 minutes 1 0" "$(po_obl) $(grep -c 'pulls/41 -f state=closed' "$PO_DIR/calls" 2>/dev/null || true) $(po_merged 41)"
 po_buo() { ( . "$root/templates/scripts/ci/queue/old-batch.sh"; batch_unread_over "$@" ); }
 eq "the age is read as a number of minutes, and anything unreadable is never old" "yes no no no no no" "$(po_buo 1000 5000 60) $(po_buo 1000 2000 60) $(po_buo '' 5000 60) $(po_buo 1000 abc 60) $(po_buo 1000 5000 '') $(po_buo '' '' '')"
+# #4346: the made-at date, with a fixed "now" (no test reads the clock): empty or garbled is never old.
+po_bum() { ( . "$root/templates/scripts/ci/queue/old-batch.sh"; batch_unread_made "$@" ); }
+po_now=$(date -u -d 2026-12-11T05:00:00Z +%s)
+eq "a batch made over the limit ago is old, one made inside it is not, and an empty or garbled date is never old" "yes no no no" "$(po_bum 2026-12-11T01:00:00Z "$po_now" 180) $(po_bum 2026-12-11T03:00:00Z "$po_now" 180) $(po_bum '' "$po_now" 180) $(po_bum 'not a date' "$po_now" 180)"
+po_case obl-nodate 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"; : > "$PO_DIR/created-at"
+eq "an unreadable batch whose made-at cannot be read is held, not closed" "held: the queue held it: its checks could not be read to prove it 0" "$(po_obl) $(grep -c 'pulls/41 -f state=closed' "$PO_DIR/calls" 2>/dev/null || true)"
 # #4318: the next batch to open settles the batch it finds open as old_batch_land answered. A failed proof was closed
 # once already, with its own note, and is not closed again with another; one held for a read that could not be made keeps
 # its green run and is not closed as replaced; any other is superseded, as before.
