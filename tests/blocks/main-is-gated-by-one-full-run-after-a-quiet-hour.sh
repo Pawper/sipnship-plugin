@@ -215,3 +215,24 @@ eq "an open issue, but the newest commit already has a passing full check: not r
 rm -rf "$mri_dir"
 eq "the plugin's template copies of the gate match the project's" "same same" "$(cmp -s "$root/templates/scripts/ci/gate-lib.sh" "$root/../scripts/ci/gate-lib.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/gate.sh" "$root/../scripts/ci/gate.sh" && echo same || echo differ)"
 
+
+# #4146: a run the line started for one change is never main's own check.
+# A fake gh serves three runs of main, newest first: a change's line run that
+# failed (its dispatched job ran, its tests were skipped), main's own passed run.
+ln_dir=$(mktemp -d); mkdir -p "$ln_dir/bin"
+cat > "$ln_dir/bin/gate-gh" <<'F'
+#!/bin/sh
+# usage: gh api URL --jq FILTER; run lists and job lists come from the case below
+case "$2" in
+  *"/runs?"*) printf '903\tc3\tfailure\t2026-12-05T10:03:00Z\n902\tb2\tsuccess\t2026-12-05T10:00:00Z\n' ;;
+  */runs/903/jobs*) echo "${LINE_KIND:-line}" ;;
+  */runs/902/jobs*) echo yes ;;
+esac
+F
+cp "$ln_dir/bin/gate-gh" "$ln_dir/bin/gh"; chmod +x "$ln_dir/bin/gh"
+ln_last() { PATH="$ln_dir/bin:$PATH" sh "$root/templates/scripts/ci/gate.sh" "$@" 2>/dev/null; }
+eq "a failed run the line started is not main's last gate" "b2	success	$(date -u -d 2026-12-05T10:00:00Z +%s)" "$(ln_last last)"
+eq "the same run without the line's job still reads red (the filter is the only difference)" "c3	failure	$(date -u -d 2026-12-05T10:03:00Z +%s)" "$(LINE_KIND=yes ln_last last)"
+eq "main's why and early-red ignore the line's run" "" "$(ln_last why)$(ln_last early-red)"
+eq "the project's gate and the plugin's copy both skip the line's run" "1 1" "$(grep -c 'ran" != line \] || continue' "$root/templates/scripts/ci/gate.sh") $(grep -c 'ran" != line \] || continue' "$root/../scripts/ci/gate.sh")"
+rm -rf "$ln_dir"
