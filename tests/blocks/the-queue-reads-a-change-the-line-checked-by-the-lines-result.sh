@@ -13,7 +13,7 @@ ll_setup
 . "$root/templates/scripts/ci/queue/line-read.sh"
 lr_tab=$(printf '\t')
 
-eq "a head whose own sign-off failed with its checks skipped was left to the line; a real failure, a pass and nothing are not" "yes yes no no no" "$(line_left_lines "classify${lr_tab}skipped
+eq "a head whose own sign-off failed with its checks skipped was left to the line, as did one that passed by handing over; a real failure and nothing were not" "yes yes no yes no" "$(line_left_lines "classify${lr_tab}skipped
 checks${lr_tab}skipped
 CI passed${lr_tab}failure") $(line_left_lines "classify${lr_tab}completed${lr_tab}skipped
 CI passed${lr_tab}completed${lr_tab}failure") $(line_left_lines "classify${lr_tab}success

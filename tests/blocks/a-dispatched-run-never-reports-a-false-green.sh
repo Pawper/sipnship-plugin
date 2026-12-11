@@ -227,7 +227,9 @@ for dr_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$
   [ -f "$dr_ci" ] || continue
   dr_job=$(awk '/^  ci-passed:/{on=1; next} on && /^  [a-z]/{exit} on' "$dr_ci")
   eq "CI passed reads no switch ($dr_label)" "0" "$(printf '%s\n' "$dr_job" | grep -c "CI_LINE ==\|CI_LINE !=")"
-  eq "CI passed fails when the checks, classify or the parts it named did not run ($dr_label)" "1" "$(printf '%s\n' "$dr_job" | grep -cF "if: needs.checks.result == 'skipped' || needs.classify.result == 'skipped' || (needs.classify.result == 'success' && needs.classify.outputs.parts != '[]' && needs.tests.result == 'skipped')")"
+  # Checks or classify skipped hands over to the line (a waiting result, never a bare green); the parts a run
+  # named but never ran, with the checks run, still fail it.
+  eq "CI passed fails when the parts it named did not run, and hands over to the line when the checks or classify were left to it ($dr_label)" "1 1" "$(printf '%s\n' "$dr_job" | grep -cF "if: needs.checks.result != 'skipped' && needs.classify.result == 'success' && needs.classify.outputs.parts != '[]' && needs.tests.result == 'skipped'") $(printf '%s\n' "$dr_job" | grep -cF "if: needs.checks.result == 'skipped' || needs.classify.result == 'skipped'")"
   # Not named as a rule check: the queue starts again a run that was only
   # stopped, and never one whose "Fail when" step failed.
   eq "that step is not named as a rule check, so a stopped run is started again ($dr_label)" "1 0" "$(printf '%s\n' "$dr_job" | grep -c '^      - name: Stop here when the checks this change needs did not run$') $(printf '%s\n' "$dr_job" | grep -c '^      - name: Fail when')"

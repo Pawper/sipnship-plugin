@@ -104,13 +104,15 @@ line_batch_wait() {
 
 # batch_line_take: after the wait for the batch's own run (bw_code, and run_id,
 # the run that wait read). When that run, a run for the pull request itself,
-# failed only because the switch left its checks to the line, bw_code becomes
+# failed (the sign-off then failed on purpose) or passed (it handed over, with a
+# waiting status that stays until the line speaks) only because the switch left
+# its checks to the line, bw_code becomes
 # the line's verdict and bw_line is "yes", so the required check is read from
 # the line's status, not from the skipped run. Anything else is left exactly
 # as it was. One read of the run, made only for a red batch.
 batch_line_take() {
   bw_line=""
-  [ "${bw_code:-0}" -eq 1 ] || return 0
+  [ "${bw_code:-0}" -le 1 ] || return 0 # a red run, or a green one: the sign-off hands over to the line and passes (signoff-line.sh)
   [ -n "${run_id:-}" ] || return 0
   blt_view=$(gh run view "$run_id" --json event,jobs --jq '.event, (.jobs[] | [.name, .status, (.conclusion // "")] | @tsv)' 2>/dev/null) || return 0
   blt_view=$(printf '%s\n' "$blt_view" | tr -d '\r')

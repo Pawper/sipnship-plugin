@@ -82,7 +82,11 @@ eq "a red run the queue started by dispatch (no queue App) is the batch's own re
 eq "and with the switch on" "1 no|view 77;" "$(lb_take 1 workflow_dispatch "$lb_skipped" on)"
 eq "with the switch off a red run is the batch's own red: nothing changes and only the run is read" "1 no|view 77;" "$(lb_take 1 pull_request "classify${lb_tab}completed${lb_tab}success
 checks${lb_tab}completed${lb_tab}failure" "")"
-eq "a green run is left green, with nothing read" "0 no|" "$(lb_take 0 pull_request "$lb_skipped" on)"
+printf 'pending\tWaiting for SipNShip'"'"'s line to check this change\n' > "$ll_dir/gh/states-c50"
+eq "a green run whose sign-off handed over to the line takes the line's word, never its own pass: a waiting status holds the batch" "3 yes" "$(lb_take 0 pull_request "$lb_skipped" on LB_WAIT=0 | sed 's/|.*//')"
+eq "a green run that really ran its checks is left green, and only the run is read" "0 no|view 77;" "$(lb_take 0 pull_request "classify${lb_tab}completed${lb_tab}success
+checks${lb_tab}completed${lb_tab}success" on)"
+eq "a run that ended any other way is left as it was, with nothing read" "3 no|" "$(lb_take 3 pull_request "$lb_skipped" on)"
 
 # The real lines of the batch's wait (rescue.sh) and its re-run loop (batch.sh), under sh -e.
 lb_rest() {

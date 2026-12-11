@@ -555,6 +555,8 @@ jobs:
       contents: read
       actions: read
       checks: read
+      # The waiting result it writes for the line to settle (scripts/ci/signoff-line.sh).
+      statuses: write
     runs-on: RUNS_ON
     steps:
       - uses: actions/checkout@v4
@@ -563,9 +565,21 @@ jobs:
       # to GitHub and to the queue. So when the quick checks or the classify
       # job did not run (the runner line's switch, CI_LINE, was on when they
       # were due, even if it is off by a re-run), or classify named test parts
-      # and the tests did not run, nothing was proven and this fails.
+      # and the tests did not run, nothing was proven and this fails. The one
+      # exception is the line: when the quick checks or the classify job were
+      # left to SipNShip's line, this hands over instead of failing, writing a
+      # waiting result under the same name and passing, so that the line's
+      # result decides what GitHub lets through and an administrator is not
+      # needed to merge (spec 009). A re-run after the switch went off runs the
+      # checks themselves and writes its own result over the waiting one.
+      - name: Hand over to the line when the checks were left to it
+        if: needs.checks.result == 'skipped' || needs.classify.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: sh scripts/ci/signoff-line.sh wait "${{ github.event.pull_request.head.sha }}"
       - name: Stop here when the checks this change needs did not run
-        if: needs.checks.result == 'skipped' || needs.classify.result == 'skipped' || (needs.classify.result == 'success' && needs.classify.outputs.parts != '[]' && needs.tests.result == 'skipped')
+        if: needs.checks.result != 'skipped' && needs.classify.result == 'success' && needs.classify.outputs.parts != '[]' && needs.tests.result == 'skipped'
         run: |
           echo "The checks this change needs did not run in this run, so it cannot say they passed. Running all of its checks again, or a new push, starts them." >&2
           exit 1
@@ -595,6 +609,12 @@ jobs:
           [ "$failed" -eq 0 ] || { echo "A check failed; see the jobs above." >&2; exit 1; }
           [ "$stopped" -eq 0 ] || { echo "Cancelled, not failed: the checks were stopped to make room and run again; nothing is wrong." >&2; exit 1; }
           echo "Every check that ran is green."
+      - name: Write this run's own result over a waiting one
+        if: success() && needs.checks.result != 'skipped' && needs.classify.result != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: sh scripts/ci/signoff-line.sh settle "${{ github.event.pull_request.head.sha }}"
 
   dispatched:
     # One change's checks, started by the runner line (spec 009, "How GitHub

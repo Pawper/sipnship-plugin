@@ -16,12 +16,13 @@ command -v line_status_word >/dev/null 2>&1 || {
 }
 
 # line_left_lines LINES: "yes" when LINES (one "NAME<TAB>OUTCOME" or
-# "NAME<TAB>STATUS<TAB>CONCLUSION" a line) show a "CI passed" that failed
-# while "classify" or "checks" was skipped. Pure.
+# "NAME<TAB>STATUS<TAB>CONCLUSION" a line) show a "CI passed" that failed, or
+# passed by handing over to the line (scripts/ci/signoff-line.sh), while
+# "classify" or "checks" was skipped. Pure.
 line_left_lines() {
   printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' -v want="${QUEUE_SUMMARY_CHECK:-CI passed}" '
     { o = tolower($3 != "" ? $3 : $2) }
-    $1 == want && o == "failure" { bad = 1 }
+    $1 == want && (o == "failure" || o == "success") { bad = 1 }
     ($1 == "classify" || $1 == "checks") && o == "skipped" { skip = 1 }
     END { print (bad && skip) ? "yes" : "no" }'
 }
