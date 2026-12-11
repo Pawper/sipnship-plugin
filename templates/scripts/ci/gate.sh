@@ -39,7 +39,7 @@ runs_tsv() {
     --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at] | @tsv' 2>/dev/null | tr -d '\r' \
     | while IFS="	" read -r id sha conc at; do
         [ -z "$only" ] || [ "$sha" = "$only" ] || break
-        ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched (")))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith("tests")) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null | tr -d '\r')
+        ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith("tests")) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null | tr -d '\r')
         [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
         printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
         if [ "$ran" = yes ]; then [ "$conc" = cancelled ] || break; fi
