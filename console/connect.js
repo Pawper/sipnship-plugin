@@ -24,6 +24,19 @@ function remoteRepo(cwd) {
   }
 }
 
+/** The agent this command runs under, from what each one sets in its commands' environment; undefined is another agent. */
+function agentIn(env) {
+  if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PLUGIN_ROOT) return 'claude-code';
+  if (env.HERMES_HOME || env.HERMES_SESSION_ID || env.SIPNSHIP_NO_SIGN_IN) return 'hermes';
+  return undefined;
+}
+
+/** What works now and what does not yet for the agent found, a few lines. */
+function agentLines(env) {
+  const { CONNECT_LINES } = require('./agent-parts.generated');
+  return CONNECT_LINES[agentIn(env) || 'other'];
+}
+
 async function json(res) {
   try { return await res.json(); } catch { return {}; }
 }
@@ -141,6 +154,8 @@ async function connect({ repo, token, env = process.env, out = process.stdout, c
   // "sipnship setup" to ask again.
   const checklist = await require('./setup').readSetup((u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(15000) }), url, fullName, c.body.token).catch(() => undefined);
   if (checklist && checklist.ok) out.write(`${checklist.text.split('\n')[0]}\n`);
+  // Which parts of SipNShip depend on the agent in use: what works now and what does not yet, from the one list.
+  out.write(`${agentLines(env).join('\n')}\n`);
   return 0;
 }
 
@@ -160,4 +175,4 @@ async function disconnect({ repo, env = process.env, out = process.stdout, cwd =
   return 0;
 }
 
-module.exports = { connect, disconnect, remoteRepo };
+module.exports = { connect, disconnect, remoteRepo, agentIn, agentLines };

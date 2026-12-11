@@ -85,6 +85,21 @@ test('connect registers its code at the dashboard and says when it is approved',
   } finally { f.server.closeAllConnections?.(); f.server.close(); }
 });
 
+test('connect says, after connecting, what works now and what does not yet for the agent it finds', async () => {
+  const { agentIn, agentLines } = require('../connect');
+  assert.strictEqual(agentIn({}), undefined);
+  assert.strictEqual(agentIn({ CLAUDECODE: '1' }), 'claude-code');
+  assert.strictEqual(agentIn({ HERMES_HOME: '/h' }), 'hermes');
+  assert.match(agentLines({}).join('\n'), /no adapter for this agent[^]*refuse a command before it runs/);
+  assert.match(agentLines({ CLAUDECODE: '1' }).join('\n'), /Works with Claude Code now[^]*Not yet with Claude Code: The agent never holds your GitHub sign-in/);
+  const f = await fake({ pending: 0 });
+  try {
+    const out = sink();
+    await connect({ repo: 'acme/shop', env: envAt(f.url), out, machine: 'desk', pollMs: 5, offer: async () => 'no' });
+    assert.match(out.text, /SipNShip has no adapter for this agent, so it gets: The dashboard/);
+  } finally { f.server.closeAllConnections?.(); f.server.close(); }
+});
+
 test('a declined code is said plainly and the command ends', async () => {
   const f = await fake({ pending: 0, answer: 'declined' });
   try {
