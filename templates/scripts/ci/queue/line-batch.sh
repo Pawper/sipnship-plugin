@@ -31,10 +31,11 @@ line_left_jobs() {
 
 # line_status_word STATES: the line's word on a head from its "CI passed"
 # commit statuses, newest first, one "STATE<TAB>DESCRIPTION" a line (the
-# description may be left out): "green" on success; "refused" on a failure
-# that says the line's run could not do what the head needs ("Needs what a
-# dispatched run cannot do"), which proves nothing about the change; "red"
-# on any other failure; "pending" while its run goes on or ended with no
+# description may be left out): "green" on success; "red" on a failure whose
+# description begins "Failed:", a check that really failed (the dispatched
+# run's own words); "refused" on any other failure ("Never ran", "Did not
+# finish", "Could not be run in a run like this", "Needs what a dispatched run
+# cannot do", or no words), which proves nothing about the change; "pending" while its run goes on or ended with no
 # verdict (an error: the line starts it again); "none" with no status yet. Pure.
 line_status_word() {
   lsw_first=$(printf '%s\n' "${1:-}" | tr -d '\r' | awk 'NF { print; exit }')
@@ -42,7 +43,7 @@ line_status_word() {
   lsw_desc=""; [ "$lsw_state" = "$lsw_first" ] || lsw_desc=${lsw_first#*	}
   case "$lsw_state" in
     success) echo green ;;
-    failure) case "$lsw_desc" in "Needs what a dispatched run cannot do"*) echo refused ;; *) echo red ;; esac ;;
+    failure) case "$lsw_desc" in "Failed:"*) echo red ;; *) echo refused ;; esac ;;
     pending|error) echo pending ;;
     *) echo none ;;
   esac

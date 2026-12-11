@@ -42,9 +42,9 @@ eq "a run whose classify or checks job was skipped left its checks to the line" 
 CI passed${lb_tab}completed${lb_tab}failure") $(line_left_jobs "classify${lb_tab}completed${lb_tab}success
 checks${lb_tab}completed${lb_tab}skipped") $(line_left_jobs "classify${lb_tab}completed${lb_tab}success
 checks${lb_tab}completed${lb_tab}failure") $(line_left_jobs "")"
-eq "the line's word from the newest status: green, red, still going (an error is sent again), or none yet" "green red pending pending none" "$(line_status_word success) $(line_status_word "failure
+eq "the line's word from the newest status: green, red, still going (an error is sent again), or none yet" "green red pending pending none" "$(line_status_word success) $(line_status_word "failure${lb_tab}Failed: water schedule
 success") $(line_status_word pending) $(line_status_word error) $(line_status_word "")"
-eq "a failure that says the line's run could not do what the head needs is a refusal, not a red change" "refused red" "$(line_status_word "failure${lb_tab}Needs what a dispatched run cannot do yet: app screens. Nothing was run.") $(line_status_word "failure${lb_tab}Tests failed: water schedule")"
+eq "only a check that really failed reads red: every other failure the line writes is a refusal, so no change is blamed for it" "refused refused refused refused refused red red" "$(line_status_word "failure${lb_tab}Needs what a dispatched run cannot do yet: app screens. Nothing was run.") $(line_status_word "failure${lb_tab}Never ran: tests-web. Passed: core.") $(line_status_word "failure${lb_tab}Did not finish: tests-web. Passed: core.") $(line_status_word "failure${lb_tab}Could not be run in a run like this: screens. Passed: core.") $(line_status_word failure) $(line_status_word "failure${lb_tab}Failed: water schedule. Passed: core.") $(line_status_word "failure${lb_tab}Failed: water schedule. Never ran: tests-web. Passed: none.")"
 eq "the switch's word: on while it is on or SipNShip holds a time, off with neither" "on on on off off" "$(line_switch_word on "") $(line_switch_word On none) $(line_switch_word off "$ll_past") $(line_switch_word off none) $(line_switch_word "" "")"
 
 # lb_take CODE EVENT JOBS SWITCH [VAR=VALUE ...]: batch_line_take as the batch's
@@ -68,7 +68,7 @@ checks${lb_tab}completed${lb_tab}skipped
 CI passed${lb_tab}completed${lb_tab}failure"
 printf 'success\n' > "$ll_dir/gh/states-c50"
 eq "a batch whose own run left its checks to the line takes the line's pass" "0 yes|view 77;statuses c50;" "$(lb_take 1 pull_request "$lb_skipped" on)"
-printf 'failure\npending\n' > "$ll_dir/gh/states-c50"
+printf 'failure\tFailed: water schedule. Passed: core.\npending\n' > "$ll_dir/gh/states-c50"
 eq "and the line's failure, from its newest status" "1 yes|view 77;statuses c50;" "$(lb_take 1 pull_request "$lb_skipped" on)"
 printf 'pending\n' > "$ll_dir/gh/states-c50"
 eq "with no result in the queue's time the batch stays open, as a run still going does" "3 yes" "$(lb_take 1 pull_request "$lb_skipped" on LB_WAIT=0 | sed 's/|.*//')"

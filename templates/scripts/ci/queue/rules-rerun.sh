@@ -42,6 +42,16 @@ rule_failed_what() {
     }'
 }
 
+# run_left_to_line JOBS: "yes" when a run's "classify" or "checks" job was
+# skipped, which is the switch leaving its checks to SipNShip's line (spec
+# 009). That run is not a failed check: re-running it would start nothing (a
+# re-run of failed jobs does not start skipped ones), so the drain leaves it
+# alone and the line runs the checks or hands them back. JOBS as
+# rule_step_failed reads them: "name<TAB>conclusion<TAB>failed step<TAB>text".
+run_left_to_line() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '($1 == "classify" || $1 == "checks") && tolower($2) == "skipped" { f = 1 } END { print f ? "yes" : "no" }'
+}
+
 # run_unfinished JOBS [SUMMARY]: "yes" when the run did not finish and no job
 # failed in its own right: every job but the summary job passed, was skipped
 # or was cancelled, and the summary job failed or a job was cancelled. That
@@ -102,6 +112,7 @@ rerun_seen() {
 #   first look, anything else                       rerun once, a test may
 #                                                   have flaked
 red_rerun() {
+  if [ "$(run_left_to_line "$1")" = yes ]; then echo "skip its checks were left to SipNShip's line, which runs them or gives them back"; return; fi
   rr_rule=$(rule_step_failed "$1")
   if [ "$rr_rule" = no ] && [ "$(run_unfinished "$1" "${QUEUE_SUMMARY_CHECK:-CI passed}")" = yes ]; then
     case $(rerun_seen "$2" "$3" "$4") in

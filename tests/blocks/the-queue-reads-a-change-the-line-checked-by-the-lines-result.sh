@@ -71,4 +71,14 @@ lr_rows=$(printf 'classify\tcompleted\tskipped\nchecks\tcompleted\tskipped\nCI p
 lr_ran=$(printf 'classify\tcompleted\tsuccess\nchecks\tcompleted\tfailure\nCI passed\tcompleted\tfailure')
 eq "the queue lands a change the line passed, waits for one it has not answered, and calls red only what failed" "passed green pending pending failed red" "$(lr_gates success "$lr_rows") $(lr_gates "" "$lr_rows") $(lr_gates "failure${lr_tab}Failed: water schedule" "$lr_rows")"
 eq "a change whose own run really failed stays red, whatever the line's status says" "failed red" "$(lr_gates success "$lr_ran")"
+# The drain leaves a run the line was left to alone (queue/rules-rerun.sh): a re-run of failed jobs starts no skipped job.
+. "$root/templates/scripts/ci/queue/rules-rerun.sh"
+lr_skip="classify${lr_tab}skipped${lr_tab}${lr_tab}
+checks${lr_tab}skipped${lr_tab}${lr_tab}
+CI passed${lr_tab}failure${lr_tab}Stop here when the checks this change needs did not run${lr_tab}"
+lr_real="classify${lr_tab}success${lr_tab}${lr_tab}
+checks${lr_tab}failure${lr_tab}Run the tests${lr_tab}
+CI passed${lr_tab}failure${lr_tab}Stop here${lr_tab}"
+eq "a run whose checks were left to the line is told apart from one that really ran" "yes no no" "$(run_left_to_line "$lr_skip") $(run_left_to_line "$lr_real") $(run_left_to_line "")"
+eq "the drain skips a line-skipped run and still re-runs a real failure" "skip rerun" "$(red_rerun "$lr_skip" 41 aaaa41 1 | cut -d' ' -f1) $(red_rerun "$lr_real" 41 aaaa41 1 | cut -d' ' -f1)"
 rm -rf "$ll_dir"
