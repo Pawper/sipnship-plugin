@@ -18,7 +18,7 @@ turn_on() { [ "${QUEUE_BATCH_FIRST:-on}" != off ]; }
 # turn_pick RUNS BASE KEEP STOPPED: the runs to keep waiting, one "run<TAB>attempt<TAB>pr<TAB>head" a line. RUNS is
 # "id<TAB>attempt<TAB>status<TAB>event<TAB>branch<TAB>pr<TAB>head" a line. Only a pull request's run that is
 # queued (none of its jobs started), never one on BASE, a release's (branch release-N...), one with no pull request,
-# one of KEEP (the batches, their members, the rushed changes, rush test heads, held and paused changes), nor a run
+# one of KEEP (the batches, their members, the rushed changes, rush test heads; never a held or paused change, #3912), nor a run
 # at an attempt already stopped (STOPPED, "run<TAB>attempt" a line): a run started again keeps its number and gets a
 # new attempt, so the number alone would miss every restarted run. Pure.
 turn_pick() {
@@ -65,10 +65,11 @@ turn_paused_say() {
 }
 
 # turn_keep BATCH MEMBERS: every pull request never kept waiting: BATCH and MEMBERS, the rushed changes, and from one
-# list of the open pull requests (every page) the batches, rush test heads, and held or paused changes. Ends non-zero
+# list of the open pull requests (every page) the batches and rush test heads (a held or
+# paused change is not kept: its checks wait their turn like anyone's, #3912). Ends non-zero
 # when the list cannot be read, so a failed read stops nothing.
 turn_keep() {
-  tk_open=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below") or (gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))))) or ([.labels[].name | ascii_downcase] | any(. == "queue:hold" or . == "hold" or . == "queue:paused"))) | .number' 2>/dev/null) || return 1
+  tk_open=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null) || return 1
   printf '%s %s %s %s %s' "$1" "${2:-}" "$(printf '%s' "$tk_open" | tr -d '\r' | tr '\n' ' ')" \
     "$({ cat "$flaky_dir/rush.list" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ')" "$({ cut -f3 "$flaky_dir/rush.asked" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ')"
 }
@@ -108,6 +109,17 @@ EOF
     th_st=$(gh api "repos/{owner}/{repo}/actions/runs/$th_run" --jq .status 2>/dev/null | tr -d '\r') || th_st=""
     [ "$th_st" = completed ] || gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$th_run/force-cancel" >/dev/null 2>&1 || true
   done
+  return 0
+}
+
+# turn_batch_now: the queue's own batch while it is in its run (its record names it and does not say landed or closed),
+# else nothing. Ends 0.
+turn_batch_now() {
+  turn_on || return 0
+  tbn_pr=$(rush_batch_pr)
+  [ -n "$tbn_pr" ] || return 0
+  case "$({ cat "$flaky_dir/batch.state" 2>/dev/null || true; } | awk -F'\t' '$1 == "stage" { s = $2 } $1 == "turn" && $2 == "closed" { c = 1 } END { print (c ? "closed" : s) }')" in landed|closed) return 0 ;; esac
+  printf '%s' "$tbn_pr"
   return 0
 }
 

@@ -70,6 +70,17 @@ pause_restart() {
     say "resume: #$1 is resumed while #$pr_for has the machines, so its stopped checks start again when that has landed."
     return 0
   fi
+  # A batch in its run has the machines first: the resumed change's stopped checks wait for it, noted as the batch's own
+  # waits are (queue/turn.sh), and start once when it has landed or been closed (#3912).
+  pr_bat=$(command -v turn_batch_now >/dev/null 2>&1 && turn_batch_now || true)
+  if [ -n "$pr_bat" ]; then
+    if ! awk -F'\t' -v p="$1" '$1 == p { f = 1 } END { exit !f }' "$flaky_dir/rush.paused" 2>/dev/null; then
+      printf '%s\t%s\t%s\t%s\t%s\tbatch\n' "$1" "$(printf '%s' "$pr_pick" | cut -f1)" "$(date +%s)" "$pr_sha" "$pr_bat" >> "$flaky_dir/rush.paused" 2>/dev/null || true
+      ! command -v rush_pause_record >/dev/null 2>&1 || rush_pause_record "$1" "$(printf '%s' "$pr_pick" | cut -f1)" "$pr_sha" "$pr_bat-batch" || true
+    fi
+    say "resume: #$1 is resumed while batch #$pr_bat is in its run, so its stopped checks start again when that has landed or been closed."
+    return 0
+  fi
   if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$(printf '%s' "$pr_pick" | cut -f1)/rerun-failed-jobs" >/dev/null 2>&1; then
     say "resume: #$1's checks, stopped while it was paused, are started again."
   fi

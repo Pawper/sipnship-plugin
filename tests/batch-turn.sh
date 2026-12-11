@@ -6,7 +6,7 @@
 # The sample project is Maya's rooftop-garden app: batch #900 is in its run with members #40 and #41; #51 to #60 are
 # ordinary changes whose own checks wait for a machine.
 tw_q=${TW_Q:-"$root/templates/scripts/ci/queue"}
-tw_src() { . "$tw_q/rules-rush.sh"; . "$tw_q/rush.sh"; . "$tw_q/rush-levels.sh"; . "$tw_q/turn.sh"; }
+tw_src() { . "$tw_q/rules-rush.sh"; . "$tw_q/rush.sh"; . "$tw_q/rush-levels.sh"; . "$tw_q/turn.sh"; . "$tw_q/pause.sh"; }
 tw_dir=$(mktemp -d)
 tw_failing() { [ -s "$2" ] || return 1; while IFS= read -r tw_p; do [ -n "$tw_p" ] || continue; case "$1" in *"$tw_p"*) return 0 ;; esac; done < "$2"; return 1; }
 tw_stub() {
@@ -25,14 +25,14 @@ tw_stub() {
       *"/actions/runs/"*" --jq .status"*) echo in_progress ;;
       *"runs?branch=batch-"*) cat "$tw_dir/batchruns" 2>/dev/null || echo in_progress ;;
       *"/pulls/"*"created_at"*) tw_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); printf '%s\tbatch-%s\n' "$(cat "$tw_dir/created-$tw_n" 2>/dev/null || echo $(( $(date +%s) - 600 )))" "$tw_n" ;;
-      *"/pulls/"*"head.ref"*) tw_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); printf '%s\tbranch-%s\tsha%s\n' "$(cat "$tw_dir/state-$tw_n" 2>/dev/null || echo open)" "$tw_n" "$tw_n" ;;
+      *"/pulls/"*"head.ref"*) tw_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); printf '%s\tbranch-%s\tsha%s\t%s\n' "$(cat "$tw_dir/state-$tw_n" 2>/dev/null || echo open)" "$tw_n" "$tw_n" "$(cat "$tw_dir/labels-$tw_n" 2>/dev/null || true)" ;;
     esac
     return 0
   }
   gh_write() { printf '%s\n' "$*" >> "$tw_dir/write.calls"; if tw_failing "$*" "$tw_dir/wfail.txt"; then return 1; fi; return 0; }
   say() { printf '%s\n' "$*" >> "$tw_dir/said"; }
 }
-tw_reset() { rm -rf "$tw_dir/q" "$tw_dir"/*.calls "$tw_dir/said" "$tw_dir/refs.txt" "$tw_dir/queued.tsv" "$tw_dir/keep.txt" "$tw_dir/fail.txt" "$tw_dir/wfail.txt" "$tw_dir"/jobs-* "$tw_dir"/state-* "$tw_dir"/created-* "$tw_dir/batchruns" "$tw_dir/runjobs"; mkdir -p "$tw_dir/q"; }
+tw_reset() { rm -rf "$tw_dir/q" "$tw_dir"/*.calls "$tw_dir/said" "$tw_dir/refs.txt" "$tw_dir/queued.tsv" "$tw_dir/keep.txt" "$tw_dir/fail.txt" "$tw_dir/wfail.txt" "$tw_dir"/jobs-* "$tw_dir"/state-* "$tw_dir"/labels-* "$tw_dir"/created-* "$tw_dir/batchruns" "$tw_dir/runjobs"; mkdir -p "$tw_dir/q"; }
 tw_count() { if [ -f "$tw_dir/$1" ]; then awk 'END { print NR + 0 }' "$tw_dir/$1"; else echo 0; fi; }
 tw_rows() { tw_count q/rush.paused; }
 tw_has() { [ -f "$tw_dir/$2" ] || { echo 0; return 0; }; grep -c -F -- "$1" "$tw_dir/$2" || true; }
@@ -194,3 +194,29 @@ eq "closed for any other reason: they start again at once" "0 1" "$(TW_DRAIN=39 
 # The two-minute look of the queue's own batch's wait.
 tw_reset; tw_line 751 51 > "$tw_dir/queued.tsv"; printf 'stage\ttesting\npr\t900\n' > "$tw_dir/q/batch.state"
 eq "the batch wait's look is at most every two minutes" "0 1" "$(TW_DRAIN=40 tw_run 'turn_now tick; turn_now tick') $(tw_has 'runs?status=queued' gh.calls)"
+
+# A paused or held change's checks wait their turn like anyone's (#3912). The batch is the only thing kept; #51 is paused,
+# #52 is held, #53 is ordinary, all with checks queued and none started.
+tw_reset; { tw_line 751 51; tw_line 752 52; tw_line 753 53; } > "$tw_dir/queued.tsv"; echo 900 > "$tw_dir/keep.txt"
+eq "a batch in its run: paused, held and ordinary changes' queued checks are all stopped, each remembered for the batch" "0 3 3" "$(TW_DRAIN=50 tw_run 'turn_settle "900" "40 900"') $(grep -c '/cancel$' "$tw_dir/write.calls") $(tw_rows)"
+eq "the list of open pull requests the settling reads keeps no change for being held or paused" "0 0" "$(tw_has 'queue:paused' gh.calls) $(tw_has 'queue:hold' gh.calls)"
+# The batch leaves its run: the held and the ordinary change start again, the paused one does not.
+echo queue:paused > "$tw_dir/labels-51"
+eq "the batch has landed: the settling ends 0" "0" "$(TW_DRAIN=51 tw_run 'turn_settle "" ""')"
+eq "the held and the ordinary change start again once; the paused change's checks stay stopped" "0 1 1" "$(tw_has 'runs/751/rerun' write.calls) $(tw_has 'runs/752/rerun-failed-jobs' write.calls) $(tw_has 'runs/753/rerun-failed-jobs' write.calls)"
+eq "and no row is left owing a restart" "0" "$(tw_rows)"
+# Resumed: its stopped checks start, once.
+: > "$tw_dir/write.calls"; : > "$tw_dir/labels-51"
+eq "the paused change is resumed (no batch in its run): its checks start" "0 1" "$(TW_DRAIN=52 tw_run 'pause_restart 51') $(tw_has 'runs/751/rerun-failed-jobs' write.calls)"
+# A change paused after its checks were stopped stays stopped when the batch lands.
+tw_reset; printf '51\t751\t1700\tsha51\t900\tbatch\n' > "$tw_dir/q/rush.paused"; echo queue:paused > "$tw_dir/labels-51"
+eq "paused after its stop: the batch lands, nothing starts, its row is gone" "0 0 0" "$(TW_DRAIN=53 tw_run 'turn_release_for 900') $(tw_has 'rerun' write.calls) $(tw_rows)"
+# The live case: paused by label, its run ended by hand, no row anywhere; resumed, it starts once, for its newest commit.
+tw_reset
+eq "a change paused by label with its run ended by hand starts when resumed" "0 1" "$(TW_DRAIN=54 tw_run 'pause_restart 51') $(tw_has 'runs/751/rerun-failed-jobs' write.calls)"
+# Resumed while a batch is in its run: it waits for the batch, then starts once.
+tw_reset; printf 'stage\ttesting\npr\t900\n' > "$tw_dir/q/batch.state"
+eq "resumed while a batch is in its run: nothing starts, the wait is remembered for the batch" "0 0 51:900:batch" "$(TW_DRAIN=55 tw_run 'pause_restart 51') $(tw_has 'rerun' write.calls) $(awk -F'\t' '{ print $1 ":" $5 ":" $6 }' "$tw_dir/q/rush.paused")"
+eq "and the batch has landed: it starts once" "0 1" "$(printf 'stage\tlanded\n' >> "$tw_dir/q/batch.state"; TW_DRAIN=56 tw_run 'turn_release_for 900') $(tw_has 'runs/751/rerun-failed-jobs' write.calls)"
+tw_reset; printf 'stage\ttesting\npr\t900\n' > "$tw_dir/q/batch.state"; TW_DRAIN=57 tw_run 'pause_restart 51; pause_restart 51' >/dev/null
+eq "resumed twice while the batch runs: one row" "1" "$(tw_rows)"
