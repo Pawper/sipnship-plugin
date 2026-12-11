@@ -978,6 +978,7 @@ scripts/ci/queue/keep.sh 2df118055b3e33ddd244a300401ba4b6e10b435e
 scripts/ci/queue/keep.sh 95fd6bedb03e50b15868d0f5b400dadeff0df952
 scripts/ci/queue/keep.sh baa52cfd42fc452a56ea4ac163d24487eafb9e01
 scripts/ci/queue/keep.sh f5cae7a33fb1bade9b3ffad80068449ed89a79a2
+scripts/ci/queue/line-batch.sh 49d8401058a3f61244430997368c5638d08dd7d1
 scripts/ci/queue/line-batch.sh 53302645cb75ff5c544e90b2dd63296836e88380
 scripts/ci/queue/line-batch.sh 5b43b7efaf8fd02da4704014d76bb88a3e3c0989
 scripts/ci/queue/line-lease.sh 5234a85fa1e9029f711f7700fd7de71c61466c3a
@@ -1197,6 +1198,7 @@ scripts/ci/queue/rules-requests.sh f78d260b156acf0761d1200f3fecde44baa022b7
 scripts/ci/queue/rules-rerun.sh 46bada87b630e88a1d214f339d18ce835d50cb03
 scripts/ci/queue/rules-rerun.sh 46bafd8b189efef2bbb175bb4139570a98085885
 scripts/ci/queue/rules-rerun.sh 59b89571b61ec380d780ff559dd4fe24cc35099a
+scripts/ci/queue/rules-rerun.sh 784a47ae910daa99a221dfa5f6528334c7fb923e
 scripts/ci/queue/rules-rerun.sh 96164b3e155ec2ed3a5f1a93385452c1ca11d872
 scripts/ci/queue/rules-rescue.sh 2553d53ddef38ca0ee458a1e066c72a55f6c3f46
 scripts/ci/queue/rules-rescue.sh 276ad68cc976e0448c606be67b630b3b2543e0c5
