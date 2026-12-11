@@ -44,7 +44,7 @@ idle_runners() {
 
 # required_on SHA: the required check's state on one commit.
 required_on() {
-  required_check "$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}"
+  line_required "$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' 2>/dev/null)" "$1"
 }
 
 # wait_required SHA: poll the required check on SHA every thirty seconds

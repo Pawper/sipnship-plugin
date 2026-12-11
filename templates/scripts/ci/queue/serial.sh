@@ -211,7 +211,7 @@ serial_one() {
   # must prove its parts here; every other pull request runs its parts in
   # the batch, current with main, which proves them on its own.
   if [ "$pr_own" = yes ] || [ "$pr_full" = yes ]; then
-    rp_miss=$(required_parts_say "$pr_classes" "$rules" "$(check_lines "$head")")
+    rp_miss=$(line_parts_say "$pr_classes" "$rules" "$(check_lines "$head")")
     if [ -n "$rp_miss" ]; then
       batch_line "$pr" "not merged" "$(printf '%s\n' "$rp_miss" | head -n 1). Green with a needed part skipped is not green."
       return 0

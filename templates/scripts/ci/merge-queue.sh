@@ -67,7 +67,7 @@ fi
 . "$here/queue/state.sh"; . "$here/queue/lock.sh"; . "$here/queue/gh-count.sh"; queue_count_gh_begin "$here/queue"
 . "$here/queue/requests.sh"
 . "$here/queue/rush.sh"
-. "$here/queue/runs.sh"; . "$here/queue/quiet-main.sh"
+. "$here/queue/runs.sh"; . "$here/queue/line-read.sh"; . "$here/queue/quiet-main.sh"
 . "$here/queue/choose.sh"; . "$here/queue/behind.sh"; . "$here/queue/held.sh"
 . "$here/queue/rerun.sh"; . "$here/queue/rescue.sh"
 . "$here/queue/serial.sh"

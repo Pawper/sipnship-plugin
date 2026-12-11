@@ -8,10 +8,8 @@
 # workflows), else GH_TOKEN. Reads keep GH_TOKEN.
 gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
 
-# queue_log_post (the merge queue's own standing-log writes, #2319): its own
-# file, queue/log-post.sh, so this one stays under its line limit. Guarded,
-# never fatal: a test that sources this file alone, with no $here, is not
-# testing queue_log_post and must not fail on it.
+# queue_log_post (the queue's standing-log writes, #2319) lives in queue/log-post.sh to keep
+# this file small. Guarded, never fatal: a test sourcing this file alone has no $here.
 [ -z "${here:-}" ] || [ ! -f "$here/queue/log-post.sh" ] || . "$here/queue/log-post.sh"
 
 # set_repo_var NAME VALUE: a repository variable, which the scheduled
@@ -26,9 +24,8 @@ iso_utc() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" 
 say() { echo "$1"; printf '%s %s\n' "$(date '+%H:%M')" "$1" >> "$log_file" 2>/dev/null || true; }
 hhmm() { date -u -d "@$1" +%H:%M 2>/dev/null || date -u -r "$1" +%H:%M 2>/dev/null || echo "$1"; }
 
-# rate_budget, rate_guard, rate_stop and rate_ok: the queue's own REST budget guard and back-off, in
-# their own file so this one stays under its line limit (queue/rate-lib.sh, #2513). Guarded, as
-# queue_log_post above, so a test sourcing this file alone is not testing them and must not fail on it.
+# rate_budget, rate_guard, rate_stop and rate_ok: the REST budget guard and back-off, in
+# queue/rate-lib.sh (#2513) to keep this file small. Guarded, as queue_log_post above.
 [ -z "${here:-}" ] || [ ! -f "$here/queue/rate-lib.sh" ] || . "$here/queue/rate-lib.sh"
 
 # Pull request facts through REST, one call per pull request, cached for
@@ -39,8 +36,7 @@ hhmm() { date -u -d "@$1" +%H:%M 2>/dev/null || date -u -r "$1" +%H:%M 2>/dev/nu
 # pending or green.
 pr_tsv() {
   pt_f="$flaky_dir/pr-$1.tsv"
-  # One find tells whether the cache is under a minute old; a date and
-  # two stats made three starts for every field of every pull request.
+  # One find tells whether the cache is under a minute old (a date and two stats cost three starts).
   if [ ! -s "$pt_f" ] || [ -z "$(find "$pt_f" -mmin -1 2>/dev/null)" ]; then
     if gh api "repos/{owner}/{repo}/pulls/$1" --jq '[.head.ref, .head.sha, .title, (.draft | tostring), (.mergeable_state // ""), .base.ref, .state, ([.labels[].name] | join(","))] | @tsv' > "$pt_f.tmp" 2>"$gh_err"; then
       mv "$pt_f.tmp" "$pt_f"
@@ -67,8 +63,11 @@ check_lines() {
     printf '%s\t%s\n' "$cl_name" "$(job_real_outcome "$cl_id" "$cl_out")"
   done
 }
+# line_roll is in queue/line-read.sh (sourced by merge-queue.sh); alone, only the plain word.
 pr_rollup() {
-  rest_rollup_named "$(check_lines "$1" || { rate_stop; echo; })" "${QUEUE_SUMMARY_CHECK:-CI passed}"
+  pr_lines=$(check_lines "$1" || { rate_stop; echo; })
+  if command -v line_roll >/dev/null 2>&1; then line_roll "$pr_lines" "$1"
+  else rest_rollup_named "$pr_lines" "${QUEUE_SUMMARY_CHECK:-CI passed}"; fi
 }
 
 unlock() { if [ "$have_lock" = yes ]; then rm -f "$lock_file" 2>/dev/null; remote_lock_release; fi; have_lock=no; }

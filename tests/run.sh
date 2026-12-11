@@ -473,6 +473,7 @@ eq() {
 . "$root/tests/blocks/a-release-builds-only-what-is-new-since-the-published-head.sh"
 . "$root/tests/blocks/the-suite-tries-a-linux-beside-windows-first-and-the-usual-way-judges.sh"
 . "$root/tests/blocks/the-line-lease-gives-the-checks-back-to-github.sh"
+. "$root/tests/blocks/the-queue-reads-a-change-the-line-checked-by-the-lines-result.sh"
 . "$root/tests/blocks/the-line-lease-is-looked-at-in-a-small-run-of-its-own.sh"
 . "$root/tests/blocks/one-part-a-run-and-the-sign-off-reads-them-all.sh"
 . "$root/tests/blocks/a-job-of-the-workflow-runs-here-as-github-runs-it.sh"
