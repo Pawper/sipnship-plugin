@@ -28,6 +28,7 @@ gh() {
   if [ -f "$PO_DIR/gh-fail-from" ] && [ "$po_n" -ge "$(cat "$PO_DIR/gh-fail-from")" ]; then echo "HTTP 403: API rate limit exceeded" >&2; return 1; fi
   case "$*" in
     *check-runs*) awk -F'\t' 'NF >= 2 { print $1 "\t" $2 "\t1" }' "$PO_DIR/checks" ;;
+    *"pulls/"*created_at*) cat "$PO_DIR/created-at" 2>/dev/null || true ;;
     *"pulls/"*"head.ref"*"head.sha"*) cat "$PO_DIR/batch-head" 2>/dev/null || printf 'batch-2026-12-04-020000\tbatch0\n' ;;
     *"pulls/"*"state"*"head.sha"*"mergeable_state"*) printf 'open\thead0\tclean\n' ;;
     *pulls/*merged*) echo false ;;

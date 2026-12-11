@@ -74,7 +74,11 @@ old_batch_land() {
     ob_rc=0; batch_proof_ok >/dev/null 2>&1 || ob_rc=$?
     case $ob_rc in
       0) ;;
-      2) echo "the queue held it: its checks could not be read to prove it" > "$gh_err"; return 1 ;;
+      2) if [ "$(batch_unread_end "$1")" = yes ]; then
+           close_pr "$1" "Its tests could not be read to prove it for more than ${QUEUE_UNREAD_MINUTES:-180} minutes, so it is closed rather than held for ever, and its changes go into a new batch." >/dev/null 2>&1 || true
+           echo "the queue closed it: its checks could not be read for more than ${QUEUE_UNREAD_MINUTES:-180} minutes" > "$gh_err"; return 1
+         fi
+         echo "the queue held it: its checks could not be read to prove it" > "$gh_err"; return 1 ;;
       *) close_pr "$1" "${bpo_said:-Its tests did not all pass.} Closed, so its changes go into a new batch." >/dev/null 2>&1 || true
          echo "the queue closed it: ${bpo_said:-its tests did not all pass}" > "$gh_err"; return 1 ;;
     esac
@@ -87,6 +91,20 @@ old_batch_land() {
   done
   ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" >&2 # landed: the changes kept waiting for it start again (queue/turn.sh)
   printf '%s\n' "$ob_sha"
+}
+
+# batch_unread_over CREATED NOW MINUTES: "yes" when a batch pull request made at CREATED (epoch seconds) is older than
+# MINUTES at NOW and so can no longer be held for a read that does not come (#4317). "no" for anything unreadable. Pure.
+batch_unread_over() {
+  for buo_n in "${1:-}" "${2:-}" "${3:-}"; do case "$buo_n" in "" |*[!0-9]*) echo no; return ;; esac; done
+  if [ $(( $2 - $1 )) -gt $(( $3 * 60 )) ]; then echo yes; else echo no; fi
+}
+
+# batch_unread_end BP: batch_unread_over for open batch BP, its age read from GitHub; "no" when that cannot be read.
+batch_unread_end() {
+  bue_made=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r') || bue_made=""
+  bue_epoch=$(date -u -d "$bue_made" +%s 2>/dev/null) || bue_epoch=""
+  batch_unread_over "$bue_epoch" "$(date -u +%s)" "${QUEUE_UNREAD_MINUTES:-180}"
 }
 
 # batch_close_superseded BP: a new batch is opening and BP, an open batch, was not landed. When old_batch_land already

@@ -175,6 +175,14 @@ po_case obl-branch 'src/beds.ts' "$po_full"; printf 'maya/beds-timer\thead0\n' >
 eq "a marker pull request on an ordinary branch is never landed as a batch" "held: the queue held it: an open batch lands only from a batch branch, and its branch is not one or could not be read 0" "$(po_obl) $(po_merged 41)"
 po_case obl-gate 'scripts/ci/classes.txt' "$(printf 'tests (queue)\tskipped\nCI passed\tsuccess')"
 eq "an open gate-changing batch that skipped main's parts is held" "held 0" "$(po_obl | cut -d: -f1) $(po_merged 41)"
+# #4317: a batch whose checks cannot be read is held, but not for ever: past the time set, it is closed once, with
+# one note, and its changes go into a new batch.
+po_case obl-young 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"; date -u +%Y-%m-%dT%H:%M:%SZ > "$PO_DIR/created-at"
+eq "an unreadable batch younger than the limit is held and not closed" "held: the queue held it: its checks could not be read to prove it 0" "$(po_obl) $(grep -c 'pulls/41 -f state=closed' "$PO_DIR/calls" 2>/dev/null || true)"
+po_case obl-old 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"; printf '2026-12-01T00:00:00Z\n' > "$PO_DIR/created-at"
+eq "one older than the limit is closed once, so its changes go into a new batch, and nothing is merged" "held: the queue closed it: its checks could not be read for more than 180 minutes 1 0" "$(po_obl) $(grep -c 'pulls/41 -f state=closed' "$PO_DIR/calls" 2>/dev/null || true) $(po_merged 41)"
+po_buo() { ( . "$root/templates/scripts/ci/queue/old-batch.sh"; batch_unread_over "$@" ); }
+eq "the age is read as a number of minutes, and anything unreadable is never old" "yes no no no no no" "$(po_buo 1000 5000 60) $(po_buo 1000 2000 60) $(po_buo '' 5000 60) $(po_buo 1000 abc 60) $(po_buo 1000 5000 '') $(po_buo '' '' '')"
 # #4318: the next batch to open settles the batch it finds open as old_batch_land answered. A failed proof was closed
 # once already, with its own note, and is not closed again with another; one held for a read that could not be made keeps
 # its green run and is not closed as replaced; any other is superseded, as before.
