@@ -339,7 +339,7 @@ const ENDED_SLACK_MS = 10 * 1000;
  * newest first, for the repository at root. logsDir is the runtime's log
  * folder (default ~/.claude/projects); worktrees may be given for tests.
  */
-function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(), endedFile, hostFile, signIn } = {}) {
+function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(), endedFile, hostFile, signIn, hermesDb } = {}) {
   // How this machine's agent signed in, said once for every session of a hosted model: a plan, a key or not known.
   const billing = signIn || require('./billing').claudeSignIn();
   const dir = logsDir || path.join(os.homedir(), '.claude', 'projects');
@@ -394,7 +394,7 @@ function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(),
       out.push({ ...s, _at: at });
     }
   }
-  return out.sort((a, b) => b._at - a._at).slice(0, SESSIONS_MAX).map(({ _at, ...s }) => s);
+  return out.concat(require('./hermes-sessions').withTime({ worktrees: trees, dbFile: hermesDb, now })).sort((a, b) => b._at - a._at).slice(0, SESSIONS_MAX).map(({ _at, ...s }) => s);
 }
 
 module.exports = { issuesIn, pushedIn, branchIn, lastLine, fullLine, readSession, readSessions, issuesInBranch, issuesInBody, logFolder, logsIn, agentMeta, worktreesOf, endedAgents, modelId, isLocal, effortLevel, CATEGORIES, WORDS_MAX, SESSIONS_MAX, RECENT_MS, ENDED_SLACK_MS, FULL_LINE_MAX_CHARS };
