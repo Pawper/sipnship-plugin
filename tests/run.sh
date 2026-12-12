@@ -352,6 +352,7 @@ eq() {
 . "$root/tests/blocks/check-runs-and-mergeable-state-through-rest.sh"
 . "$root/tests/blocks/a-project-that-keeps-no-machine-for-landing.sh"
 . "$root/tests/blocks/a-green-pull-request-starts-the-drain.sh"
+. "$root/tests/blocks/the-queue-holds-no-machine-while-a-batch-is-in-its-run.sh"
 . "$root/tests/blocks/a-landing-a-drain-starts-never-ends-without-a-word-and-a.sh"
 . "$root/tests/blocks/the-queue-signs-in-as-its-own-app-or-with-the-workflow-token.sh"
 . "$root/tests/blocks/the-drain-reads-with-its-own-token-and-merges-with-the-queue.sh"

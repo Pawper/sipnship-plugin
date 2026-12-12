@@ -111,6 +111,7 @@
 2 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
 2 a deploy that met a brief provider outage tries again
 2 a green pull request starts the drain
+2 the queue holds no machine while a batch is in its run
 2 a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
 2 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
 2 a round is sized by its work, never by free runners (drive)

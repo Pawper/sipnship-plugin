@@ -8,7 +8,7 @@
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
 . "$here/queue/gather.sh"
-. "$here/queue/checkout.sh"; . "$here/queue/open-batches.sh" # a look at the open batches before cutting and opening (#3908)
+. "$here/queue/checkout.sh"; . "$here/queue/open-batches.sh"; . "$here/queue/wake-batch.sh" # a look at the open batches before cutting and opening (#3908)
 
 # close_pr and cancel_branch_runs (an earlier batch superseded, a red batch closed, its run) live in queue/old-batch.sh.
 
@@ -288,12 +288,11 @@ batch_pr=$(gh_write api -X POST "repos/{owner}/{repo}/pulls" -f base="$base" -f 
 echo "batch PR #$batch_pr opened; waiting for the one full CI run"; ci_dispatch "$branch"
 batch_note pr "$batch_pr"; batch_note started "$(date +%s)" "$(printf '%s\n' "$carried" | grep -c .)"; batch_moment testing
 echo "$(gather_row "$(printf '%s\n' "$carried" | grep -c .)" "$(date '+%-I:%M %p' 2>/dev/null || date '+%H:%M')")"
-batch_sha=$(git -C "$wt" rev-parse HEAD)
-batch_ok=no
+batch_sha=$(git -C "$wt" rev-parse HEAD); batch_ok=no
 bt_run_begin=$(date +%s)  # the batch's run, timed for Cost (spec 005); read by publish-state.sh
 # The members, so a request read during the run knows which classes it runs.
 printf '%s\n' "$carried" | cut -f1 > "$flaky_dir/batch.members" 2>/dev/null || true
-if [ "$have_lock" = yes ]; then trap ': > "$flaky_dir/batch.members" 2>/dev/null; queue_exit' EXIT; else trap 'queue_child_exit; : > "$flaky_dir/batch.members" 2>/dev/null' EXIT; fi
+if [ "$have_lock" = yes ]; then trap ': > "$flaky_dir/batch.members" 2>/dev/null; queue_exit' EXIT; else trap 'queue_child_exit; : > "$flaky_dir/batch.members" 2>/dev/null' EXIT; fi; batch_leave_for_wake # a run on a runner ends here and holds no machine; its finish wakes the next (queue/wake-batch.sh, #4379)
 batch_cancel_tries=0
 if batch_first_wait; then batch_ok=yes
 else batch_time_up_leave || true # the run's time up with checks still going: the batch stays open, the next run lands it (#3997)

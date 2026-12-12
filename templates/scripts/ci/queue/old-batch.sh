@@ -150,10 +150,12 @@ old_batch_settle() {
     queue_note_post "$1" "Closed by the queue: member(s)$landed landed on their own, so this batch no longer matches main. The rest are queued again on their own." >/dev/null 2>&1 || true
     gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, since$landed landed on their own."
     settled="$settled $1 $(printf '%s' "$landed" | tr -d '#')"
-  elif [ "$bstate" = passed ] && bsha=$(old_batch_land "$1" "$bm" "$bp_sha"); then
+  elif [ "$bstate" = passed ] && bsha=$(old_batch_land_for "$1" "$bm" "$bp_sha"); then
     say "round $round: merged batch #$1, left green by an earlier run (members:$(printf ' #%s' $bm))."; settled="$settled $1 $bm"
   elif [ "$bstate" = passed ]; then
     old_batch_refused_step "$1" "$(old_batch_refused)"
+  elif [ "$bstate" = failed ] && command -v old_batch_woken >/dev/null 2>&1 && old_batch_woken "$1"; then
+    old_batch_red "$1" "$bm" "$bp_sha" # left for the finish of its run: halved when red, never only closed (queue/wake-batch.sh)
   elif [ "$bstate" = failed ]; then
     queue_note_post "$1" "Closed by the queue: left open by an earlier run with its required check failed. Its members are queued again on their own." >/dev/null 2>&1 || true
     gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, whose required check failed; its members are queued again."; settled="$settled $1"
@@ -214,3 +216,6 @@ batch_proves() {
   [ -n "$bp_a" ] && [ "$bp_a" = "$(gitb rev-parse -q --verify "$bp_two^{tree}" 2>/dev/null)" ] || return 1
   [ "$(pr_rollup "$bp_two")" = green ]
 }
+
+# Without queue/wake-batch.sh a batch is landed as old_batch_land does it; with it, one left for a wake also gets what the waiting run did after a green batch (#4379).
+command -v old_batch_land_for >/dev/null 2>&1 || old_batch_land_for() { old_batch_land "$@"; }

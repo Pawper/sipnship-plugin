@@ -49,8 +49,38 @@ po_l_in_run() {
   echo "$(po_l_said "$1" "$o") $(grep -c 'X POST repos/{owner}/{repo}/pulls ' "$1/gh/calls") $(grep -c 'pulls/900 -f state=closed' "$1/gh/calls") $(printf '%s\n' "$o" | grep -c '^#12 waiting: another batch is being tested')" > "$1/actual"
 }
 
+# A batch left for a wake (#4379): the run that opened it ends at once (QUEUE_BATCH_WAKE=end), and a later drain, another
+# process, lands it, halves it or leaves it alone. po_l_leave DIR: the leaving run, whose output is DIR/leave.out. Batch
+# #41 is then open with its note, its run finished (the stand-in's checks-batch) unless the case says it is still going.
+po_l_leave() { QUEUE_IN_DRAIN=1 QUEUE_IN_REQUEST=1 QUEUE_BATCH_WAKE=end pos_queue "$1" --serial --because "landing now at the request of maya" 12 > "$1/leave.out"; }
+po_l_drain() { printf '41\n' > "$1/gh/open-batches"; QUEUE_ROUND=off QUEUE_BATCH_WAKE=end POS_TRACE="${po_l_trace:-}" pos_queue "$1" --drain; }
+po_l_calls() { grep -c -- "$2" "$1/gh/calls" || true; }
+po_l_left() {
+  po_l_leave "$1"
+  echo "$(po_l_said "$1" "$(cat "$1/leave.out")") opened=$(po_l_calls "$1" 'X POST repos/{owner}/{repo}/pulls ') merged=$(po_l_calls "$1" 'pulls/41/merge') note=$(grep -c 'merge-queue:wake -->' "$1/gh/comments-41" 2>/dev/null || echo 0) began=$(grep -c 'merge-queue:started [0-9]' "$1/gh/comments-41" 2>/dev/null || echo 0) said=$(grep -c 'stepped aside\|holds no machine' "$1/leave.out")" > "$1/actual"
+}
+# po_l_tail FILE: the last 80 lines of a trace, then the last 30 of the queue's own process (the first line's number).
+po_l_tail() { printf ' trace: '; tail -n 80 "$1" 2>/dev/null | tr '\n' '|'; printf ' main: '; tail -n 3000 "$1" 2>/dev/null | grep "^+$(sed -n '1s/^+\([0-9]*\) .*/\1/p' "$1" 2>/dev/null) " | tail -n 30 | tr '\n' '|'; }
+po_l_woken() {
+  po_l_leave "$1"; echo $(( $(date +%s) - 900 )) > "$1/gh/created-41"; po_l_trace="$1/trace.txt"; o=$(po_l_drain "$1"); po_l_trace=
+  echo "$(po_l_said "$1" "$o") merged=$(po_l_calls "$1" 'pulls/41/merge') second=$(po_l_calls "$1" 'X POST repos/{owner}/{repo}/pulls ') said=$(printf '%s\n' "$o" | grep -c 'merged batch #41')" > "$1/actual"
+  [ -z "${PO_KEEP_TRACE:-}" ] || cp "$1/trace.txt" "$PO_KEEP_TRACE.$(basename "$1")" 2>/dev/null
+  printf '%s\n' "$o" | tail -n 1 | grep -q 'rc 0$' || { printf 'trail: '; printf '%s\n' "$o" | tail -n 6 | tr '\n' '|'; cat "$1/work/.scratch/queue/pipe.step" 2>/dev/null; po_l_tail "$1/trace.txt"; } >> "$1/actual"
+  if [ -s "$1/work/.scratch/queue/batch-run.seconds" ]; then echo run=set; else echo run=unset; fi > "$1/actual2"
+}
+po_l_woken_red() {
+  po_l_leave "$1"; echo $(( $(date +%s) - 900 )) > "$1/gh/created-41"; po_l_red_batch "$1"; po_l_trace="$1/trace.txt"; o=$(po_l_drain "$1"); po_l_trace=
+  echo "$(po_l_said "$1" "$o") closed=$(po_l_calls "$1" 'pulls/41 -f state=closed') halved=$(printf '%s\n' "$o" | grep -c 'went red; finding the change')" > "$1/actual"
+  [ -z "${PO_KEEP_TRACE:-}" ] || cp "$1/trace.txt" "$PO_KEEP_TRACE.$(basename "$1")" 2>/dev/null
+  printf '%s\n' "$o" | tail -n 1 | grep -q 'rc 0$' || { printf 'trail: '; printf '%s\n' "$o" | tail -n 6 | tr '\n' '|'; cat "$1/work/.scratch/queue/pipe.step" 2>/dev/null; po_l_tail "$1/trace.txt"; } >> "$1/actual"
+}
+po_l_woken_live() {
+  po_l_leave "$1"; rm -f "$1/gh/runs-done"; echo in_progress > "$1/gh/runs-41"; po_l_trace="$1/trace.txt"; o=$(po_l_drain "$1"); po_l_trace=
+  echo "$(po_l_said "$1" "$o") second=$(po_l_calls "$1" 'X POST repos/{owner}/{repo}/pulls ') closed=$(po_l_calls "$1" 'state=closed') cancelled=$(po_l_calls "$1" 'cancel\|rerun') said=$(printf '%s\n' "$o" | grep -c 'a batch is in its full run')" > "$1/actual"
+}
+
 # Side by side, a bounded number at a time; each waited for by its own process number, never "wait" for all.
-po_l_cases="lone landnow redfix last red ghfail redfix_red redfix_base base_stop in_run"
+po_l_cases="lone landnow redfix last red ghfail redfix_red redfix_base base_stop in_run left woken woken_red woken_live"
 po_l_pids=""; po_l_n=0
 for po_l_c in $po_l_cases; do
   po_l_copy "$po_l_c"
@@ -72,4 +102,9 @@ eq "for real: a red main's fix whose own run goes red is recorded and told, so t
 eq "for real: a red main's fix lands though main's own type-check is red, its own full run the proof" "12=yes 14=no 16=no alone=0 rc 0 1" "$(po_l_got redfix_base actual)"
 eq "for real: with main green, a red base type-check still stops a batch before it merges anything, as before" "12=no 14=no 16=no alone=0 rc 0 1" "$(po_l_got base_stop actual)"
 eq "for real: Land now while another batch is in its run opens no second batch and closes nothing" "12=no 14=no 16=no alone=0 rc 0 0 0 1" "$(po_l_got in_run actual)"
+eq "for real: a run on a runner opens the batch, asks for its run, notes it and ends without merging" "12=no 14=no 16=no alone=0 rc 0 opened=1 merged=0 note=1 began=1 said=1" "$(po_l_got left actual)"
+eq "for real: the next drain, another process, lands the green batch and opens no second one" "12=yes 14=no 16=no alone=0 rc 0 merged=1 second=1 said=1" "$(po_l_got woken actual)"
+eq "for real: and it writes the run's length for Cost from the batch's own note" "run=set" "$(po_l_got woken actual2)"
+eq "for real: the next drain finds a red batch closed and halves it" "12=no 14=no 16=no alone=0 rc 0 closed=1 halved=1" "$(po_l_got woken_red actual)"
+eq "for real: a drain that starts while the left batch is in its run makes no second batch, closes nothing, restarts nothing" "12=no 14=no 16=no alone=0 rc 0 second=1 closed=0 cancelled=0 said=1" "$(po_l_got woken_live actual)"
 rm -rf "$po_l_base"

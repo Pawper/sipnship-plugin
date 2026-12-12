@@ -44,7 +44,15 @@ if [ -s "$S/fail.txt" ]; then while IFS= read -r p; do case "$*" in *"$p"*) echo
 batch_ref() { git --git-dir="$POS_DIR/origin.git" for-each-ref --format="%(refname:short)" "refs/heads/batch-*" | tail -n 1; }
 batch_sha() { b=$(batch_ref); [ -z "$b" ] || git --git-dir="$POS_DIR/origin.git" rev-parse "$b"; }
 n=$(printf "%s" "$*" | sed -n "s#.*/pulls/\([0-9][0-9]*\).*#\1#p")
+n2=$(printf "%s" "$*" | sed -n "s#.*/issues/\([0-9][0-9]*\)/comments.*#\1#p")
 case "$*" in
+  *"-X PATCH"*"pulls/41 "*"state=closed"*) : > "$S/open-batches" ;;
+  *"-X POST"*"issues/"*"/comments"*) for a in "$@"; do case "$a" in body=*) printf "%s\n" "${a#body=}" >> "$S/comments-$n2"; esac; done; echo "https://example.test/c" ;;
+  *"issues/"*"/comments"*"length > 0"*) if grep -q "merge-queue:wake -->" "$S/comments-$n2" 2>/dev/null; then echo true; else echo false; fi ;;
+  *"issues/"*"/comments"*"wake-rerun"*"length"*) grep -c "merge-queue:wake-rerun" "$S/comments-$n2" 2>/dev/null || echo 0 ;;
+  *"issues/"*"/comments"*"[0].body"*) cat "$S/comments-$n2" 2>/dev/null || true ;;
+  *"/pulls/"*".body"*) cat "$S/body-$n" 2>/dev/null || true ;;
+  *"pulls/41 --jq .head.sha"*) batch_sha ;;
   *"pulls/41 --jq [.head.ref"*) printf "%s\t%s\tBatch\tfalse\tclean\tmain\topen\t\n" "$(batch_ref)" "$(batch_sha)" ;;
   *"pulls/41 "*"head.ref"*"head.sha"*) printf "%s\t%s\n" "$(batch_ref)" "$(batch_sha)" ;;
   *"pulls/41"*"state"*) echo open ;;
@@ -53,16 +61,16 @@ case "$*" in
   *"/pulls/"*"--jq .merged"*) if [ -f "$S/merged-$n" ]; then echo true; else echo false; fi ;;
   *"(.number):"*"(.head.sha)"*) cat "$S/open-list" 2>/dev/null || true ;;
   *"pulls?state=open"*"merge-queue:batch"*) cat "$S/open-batches" 2>/dev/null || true ;;
-  *"/pulls/"*"created_at"*"head.ref"*) printf "%s\tbatch-%s\n" "$(( $(date +%s) - 60 ))" "$n" ;;
+  *"/pulls/"*"created_at"*"head.ref"*) printf "%s\tbatch-%s\n" "$(cat "$S/created-$n" 2>/dev/null || echo $(( $(date +%s) - 60 )))" "$n" ;;
   *"runs?branch=batch-"*"workflow_runs[].status"*) b=$(printf "%s" "$*" | sed -n "s#.*branch=batch-\([0-9]*\).*#\1#p"); cat "$S/runs-$b" 2>/dev/null || true ;;
   *"/pulls/"*"--jq .head.sha") cut -f2 "$S/pr-$n" 2>/dev/null || true ;;
   *"commits/"*"/check-runs"*)
     c=$(printf "%s" "$*" | sed -n "s#.*commits/\([0-9a-f]*\)/check-runs.*#\1#p")
     if [ -n "$c" ] && [ "$c" = "$(batch_sha)" ]; then f="$S/checks-batch"; [ -f "$S/runs-done" ] || f=/dev/null; else f="$S/checks-$c"; fi
     if [ -f "$f" ]; then case "$*" in *"(.status)"*) awk -F"\t" "{ print \$1 \"\t\" \"completed\" \"\t\" \$2 }" "$f" ;; *) awk -F"\t" "{ print \$1 \"\t\" \$2 \"\t\" NR }" "$f" ;; esac; fi ;;
-  *"-X POST repos/{owner}/{repo}/pulls "*) touch "$S/runs-done"; echo 41 ;;
+  *"-X POST repos/{owner}/{repo}/pulls "*) touch "$S/runs-done"; for a in "$@"; do case "$a" in body=*) printf "%s\n" "${a#body=}" > "$S/body-41" ;; esac; done; echo 41 ;;
   *"run list --branch batch-"*) [ ! -f "$S/runs-done" ] || printf "900\tcompleted\t%s\n" "$(cat "$S/batch-conclusion" 2>/dev/null || echo success)" ;;
-  *"-X PUT"*"pulls/41/merge"*) git --git-dir="$POS_DIR/origin.git" update-ref refs/heads/main "$(batch_sha)"
+  *"-X PUT"*"pulls/41/merge"*) : > "$S/open-batches"; git --git-dir="$POS_DIR/origin.git" update-ref refs/heads/main "$(batch_sha)"
     git --git-dir="$POS_DIR/origin.git" log --format=%s main | sed -n "s/^Merge PR #\([0-9]*\) into batch-.*/\1/p" | while read -r m; do touch "$S/merged-$m"; done; batch_sha ;;
   *"-X PUT"*"/merge"*) touch "$S/merged-$n"; echo merged ;;
   *"issues?labels=ci-red"*) cat "$S/red-main" 2>/dev/null || true ;;
@@ -70,11 +78,11 @@ esac
 exit 0'
 
 # pos_queue DIR ARGS...: the queue run from DIR/work as it is run, under the set -e merge-queue.sh sets, with the
-# stand-in gh first on the PATH. Prints what it said, then "rc N".
+# stand-in gh first on the PATH. Prints what it said, then "rc N". POS_TRACE=FILE traces the queue and every shell it starts (SHELLOPTS=xtrace, each line starts with its process number), stderr in FILE.
 pos_queue() {
   pos_d=$1; shift
-  ( cd "$pos_d/work" && PATH="$pos_d/bin:$PATH" POS_DIR=$pos_d QUEUE_WORKTREE="$pos_d/wt" QUEUE_WAIT_MINUTES=1 QUEUE_PROOF_RETRY_SECONDS=0 \
-      QUEUE_GATHER_SLEEP=0 QUEUE_LOCK_BEAT=0 GH_TOKEN=test timeout 300 sh scripts/ci/merge-queue.sh "$@" ) 2>&1; echo "rc $?"
+  ( cd "$pos_d/work" && { [ -z "${POS_TRACE:-}" ] || { exec 2>"$POS_TRACE"; PS4='+$$ '; export PS4; }; } && PATH="$pos_d/bin:$PATH" POS_DIR=$pos_d QUEUE_WORKTREE="$pos_d/wt" QUEUE_WAIT_MINUTES=1 QUEUE_PROOF_RETRY_SECONDS=0 \
+      QUEUE_BATCH_WAKE=${QUEUE_BATCH_WAKE:-wait} QUEUE_GATHER_SLEEP=0 QUEUE_LOCK_BEAT=0 GH_TOKEN=test timeout 300 ${POS_TRACE:+env SHELLOPTS=xtrace} sh scripts/ci/merge-queue.sh "$@" ) 2>&1; echo "rc $?"
 }
 # pos_landed DIR N: "yes" when origin's main holds pull request N's batch merge, else "no".
 pos_landed() { if git --git-dir="$1/origin.git" log --format=%s main | grep -q "^Merge PR #$2 into batch-"; then echo yes; else echo no; fi; }

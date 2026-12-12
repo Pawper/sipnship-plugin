@@ -21,7 +21,7 @@ set_repo_var() {
 }
 iso_utc() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
 
-say() { echo "$1"; printf '%s %s\n' "$(date '+%H:%M')" "$1" >> "$log_file" 2>/dev/null || true; }
+say() { echo "$1" || true; printf '%s %s\n' "$(date '+%H:%M')" "$1" >> "$log_file" 2>/dev/null || true; }
 hhmm() { date -u -d "@$1" +%H:%M 2>/dev/null || date -u -r "$1" +%H:%M 2>/dev/null || echo "$1"; }
 
 # rate_budget, rate_guard, rate_stop and rate_ok: the REST budget guard and back-off, in
@@ -140,8 +140,9 @@ drain_retry_once() {
   return 0
 }
 
+queue_pipe_exit() { [ -z "${qe_in:-}" ] || return 0; printf 'closed pipe during: %s\n' "${queue_step:-starting}" > "$flaky_dir/pipe.step" 2>/dev/null || true; exit 141; } # this shell wrote to a pipe nobody reads: it keeps its step and ends as before (141), through the exit trap, which names it; inside the exit trap it only fails the write
 queue_exit() {
-  qe_rc=$?
+  qe_rc=$?; qe_in=yes # in the exit trap a write nobody reads fails and the shell leaves with its own status (queue_pipe_exit)
   # A batch ends with the run: nothing stale is drawn after it.
   : > "$flaky_dir/batch.state" 2>/dev/null || true
   # The last word on the issue: idle, with what landed.
@@ -149,7 +150,7 @@ queue_exit() {
   # The console's "what the queue is doing now" line ends with the run.
   : > "$flaky_dir/now" 2>/dev/null || true
   if [ "$qe_rc" -ne 0 ]; then
-    echo "merge-queue.sh stopped (exit $qe_rc) during: $queue_step" >&2
+    echo "merge-queue.sh stopped (exit $qe_rc) during: $queue_step" >&2 2>/dev/null || true
     printf '%s %s\n' "$(date '+%H:%M')" "stopped (exit $qe_rc) during: $queue_step" >> "$log_file" 2>/dev/null || true
   fi
   if [ -n "${local_drain_mark:-}" ]; then set_repo_var QUEUE_LOCAL_DRAIN_UNTIL "" >/dev/null 2>&1 || true; fi
@@ -158,7 +159,7 @@ queue_exit() {
   # done" that only the terminal saw.
   if [ "$have_lock" = yes ]; then
     unlock
-    [ "$qe_rc" -ne 0 ] || echo "queue done"
+    [ "$qe_rc" -ne 0 ] || { echo "queue done" || true; } 2>/dev/null
     printf '%s %s\n' "$(date '+%H:%M')" "queue done (exit $qe_rc); lock released" >> "$log_file" 2>/dev/null || true
   fi
   # The retry comes after the lock is gone: nothing it does can leave the
@@ -166,7 +167,7 @@ queue_exit() {
   if [ "${mode:-}" = drain ] && { [ "$qe_rc" -ne 0 ] || [ -f "$flaky_dir/requests.failed" ]; }; then drain_retry_once || true; fi
 }
 take_lock() {
-  [ -z "$QUEUE_LOCKED" ] || { trap queue_child_exit EXIT; return 0; } # a landing a drain started: no lock to release, but its end is still said (#3153)
+  [ -z "$QUEUE_LOCKED" ] || { trap queue_child_exit EXIT; trap queue_pipe_exit PIPE; return 0; } # a landing a drain started: no lock to release, but its end is still said (#3153)
   l=$(cat "$lock_file" 2>/dev/null || true)
   lpid=${l%%	*}
   alive=no; [ -n "$lpid" ] && kill -0 "$lpid" 2>/dev/null && alive=yes
@@ -207,7 +208,7 @@ EOF_RUN
   have_lock=yes
   printf '%s %s\n' "$(date '+%H:%M')" "lock taken by --$mode (pid $$)" >> "$log_file" 2>/dev/null || true
   QUEUE_LOCKED=1; export QUEUE_LOCKED
-  trap queue_exit EXIT
+  trap queue_exit EXIT; trap queue_pipe_exit PIPE
 }
 
 iso_epoch() { # ISO 8601 -> epoch seconds, GNU or BSD date

@@ -109,9 +109,9 @@ land_child() {
 # (#3153). It says a failing end and keeps the last step reached for
 # land_child. Never fails itself.
 queue_child_exit() {
-  qx_rc=$?
+  qx_rc=$?; qe_in=yes
   printf '%s\n' "${queue_step:-starting}" > "$flaky_dir/child.step" 2>/dev/null || true
-  [ "$qx_rc" -eq 0 ] || echo "merge-queue.sh stopped (exit $qx_rc) during: ${queue_step:-starting}" >&2
+  [ "$qx_rc" -eq 0 ] || echo "merge-queue.sh stopped (exit $qx_rc) during: ${queue_step:-starting}" >&2 2>/dev/null || true
   return 0
 }
 

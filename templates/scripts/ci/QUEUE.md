@@ -44,7 +44,7 @@ On one of the project's CI runners (GitHub Actions sets `GITHUB_ACTIONS`) a wait
 | One green held for others still running, only where `QUEUE_HOLD_MINUTES` is above 0 (default 0: no hold) | waits, bounded by `QUEUE_HOLD_MINUTES` from the drain's start; the log says the time it ends at the latest | ends, saying that time; the bound counts from when that one turned green, and the next drain after it lands the change alone |
 | One more look a minute before "nothing left" | waits | none: a change that turns green after the read starts a drain of its own, queued behind this one |
 | A run cancelled before a runner took it, re-run during a serial merge | waits for the re-run | re-runs and moves on; the re-run's end starts a drain |
-| A batch's own full run | waits | waits: only this drain finishes the batch (a cancelled job's one re-run, the members' notes and worktrees, the serial merge of the members it dropped, the deploy) |
+| A batch's own full run | waits | ends once the run is asked for (#4379): the batch stays open with a note, no machine is held, and the run's finish starts the next drain, which lands it, halves it if red, or starts a stopped part again (`queue/wake-batch.sh`); a halving's own halves still wait, being one process; the schedule finds a finished batch if the finish's start is missed (`queue/due.sh`) |
 | A quiet main before a merge (at most twenty minutes) | waits | waits: it is about to merge, and a run on main starts no drain |
 | The API budget below `QUEUE_RATE_FLOOR`, and a refused call's back-off | waits | waits: nothing would start a drain when the budget resets |
 | A failed listing (60 seconds, three tries) and an unknown mergeable state (seconds) | waits | waits: part of reading, never a wait on others |

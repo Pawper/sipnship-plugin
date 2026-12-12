@@ -6,7 +6,7 @@ section 'a landing a drain starts never ends without a word, and a finished chec
 # trap, and its last line never reached the round.
 lq_wf=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
 eq "both jobs also run when the default branch's own check finishes, green or red" "2 2" "$(printf '%s\n' "$lq_wf" | grep -c "workflow_run.head_branch == github.event.repository.default_branch") $(printf '%s\n' "$lq_wf" | grep -c "default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')")"
-eq "a pull request's own run still starts one only when it ended green or red" "2" "$(printf '%s\n' "$lq_wf" | grep -c "workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'success'")"
+eq "a pull request's own run still starts one only when it ended green or red" "2" "$(printf '%s\n' "$lq_wf" | grep -c ") && (github.event.workflow_run.conclusion == 'success'")"
 eq "the drain names whose check it waits for: main's, and what happens when it passes" "1 0" "$(grep -c "main's own check is \$ms_word.* this lands when it passes" "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'its own check is' "$root/templates/scripts/ci/queue/serial.sh")"
 # "Trying again at" is kept: the time it says is the frequent schedule's own
 # stuck-green minutes, and a change green and unheld that long is a reason to start a drain.

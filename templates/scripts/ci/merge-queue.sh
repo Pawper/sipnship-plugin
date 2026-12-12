@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"
-. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"
+. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -337,8 +337,8 @@ if [ "$mode" = drain ]; then
     say "$stop_line"
     printf '%s\n' "$stop_line" > "$flaky_dir/stopped" 2>/dev/null || true
   fi
-  say "drain rounds done"; main_gate_now
-  deploy_if_due "$d_begin"; drain_again_if_stuck "$d_begin" "$tried"
+  say "drain rounds done"; queue_step="ending the drain: reading main, then deploying"; main_gate_now
+  deploy_if_due "$d_begin"; queue_step="ending the drain: starting the next drain"; drain_again_if_stuck "$d_begin" "$tried"
   # One stuck pull request a drain's end, never two: merge main into one
   # that fell behind or clashes but merges cleanly, ask a real clash's
   # agent once, or start CI again once on one red outside its code.

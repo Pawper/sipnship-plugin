@@ -24,7 +24,12 @@
 #   STUCK   how many open changes are green on every check and not held for
 #           over QUEUE_DUE_STUCK_MINUTES (default 10), read per change from
 #           its own check runs by green-stuck-audit.sh; 0 or nothing when
-#           none (#2406). The published state's age cannot say this: it
+#           none (#2406).
+#   BATCH   how many open batches have a finished sign-off check (passed or
+#           failed) and no drain to land or halve them: a batch's run ends
+#           with no drain waiting for it (#4379), and its finish starts one;
+#           this is the way back when that start was missed. 0 or nothing
+#           when none. The published state cannot say it either. The published state's age cannot say this: it
 #           restarts with every write, so a state that keeps being rewritten
 #           never reached the twenty minutes the green rule waits.
 # A failed last drain is not a reason in itself: a drain exits non-zero to
@@ -34,10 +39,11 @@
 drain_due_reason() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v stuckmin="${QUEUE_DUE_STUCK_MINUTES:-10}" -v greenmin="${QUEUE_DUE_GREEN_MINUTES:-20}" -v window="${QUEUE_DUE_WINDOW_MINUTES:-120}" '
     NR == 1 {
-      lock = $1; active = $2 + 0; last = $3; age = $4 + 0; mode = $5; hold = $6 + 0; green = $7 + 0; since = $8 + 0; now = $9 + 0; stuck = $10 + 0
+      lock = $1; active = $2 + 0; last = $3; age = $4 + 0; mode = $5; hold = $6 + 0; green = $7 + 0; since = $8 + 0; now = $9 + 0; stuck = $10 + 0; bdone = $11 + 0
       if (active > 0) exit
       if (lock == "yes") { print "a drain ended without finishing and left the queue locked"; exit }
       if ((last == "cancelled" || last == "timed_out") && age <= window * 60) { print "the last drain was stopped before it finished"; exit }
+      if (bdone > 0) { printf "%d batch(es) finished their run and nothing has landed them\n", bdone; exit }
       if (mode == "drain" || mode == "draining") exit
       if (hold > 0 && hold <= now) { print "a hold ran out and nothing started the drain that lands the change"; exit }
       if (stuck > 0) { printf "%d change(s) have been green and unheld for over %d minutes and did not land\n", stuck, stuckmin; exit }
