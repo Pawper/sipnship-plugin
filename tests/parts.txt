@@ -23,6 +23,7 @@ shell-3 the queue leaves no issue In progress behind
 shell-3 the queue counts the wait from ready to landed
 shell-6 a change to shared code joins the batch, and a failed batch names its culprit
 shell-5 the batch checks main once per state of main
+shell-5 a batch is gathered quickly and says what each step took
 shell-2 merging only through the queue
 shell-3 drain
 shell-2 unsticking a pull request at a drain's end

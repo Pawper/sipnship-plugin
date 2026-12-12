@@ -9,6 +9,7 @@
 #                         that exact tree already passed here and the installed
 #                         packages are not stale, otherwise by typecheck_ok,
 #                         remembering a pass in .scratch/queue/base-checked.
+#                         A main commit whose own checks read green is a pass too (#4334).
 #                         A red base is never remembered, and nothing is
 #                         skipped by time.
 #   typecheck_ok PATHS [DIR]   the type-check, run once in each package the
@@ -26,6 +27,14 @@ tc_base_ok() {
   if [ -n "$tb_tree" ] && [ ! -s "$flaky_dir/modules.stale" ] && [ "$(cat "$flaky_dir/base-checked" 2>/dev/null)" = "$tb_tree" ]; then
     echo "  main is unchanged since its type-check last passed here; not checked again"
     : > "$flaky_dir/typecheck.err"
+    return 0
+  fi
+  # Main's own checks passed on this very commit (a batch landed with its one run, or a serial landing's own run): that
+  # run type-checked this tree, so it is not type-checked again here (#4334). Stale packages here are still checked.
+  if [ -n "$tb_tree" ] && [ ! -s "$flaky_dir/modules.stale" ] && command -v pr_rollup >/dev/null 2>&1 && [ "$(pr_rollup "$(git -C "$1" rev-parse HEAD 2>/dev/null)")" = green ]; then
+    echo "  main's own checks passed on this very commit; its type-check is not run again"
+    : > "$flaky_dir/typecheck.err"
+    printf '%s\n' "$tb_tree" > "$flaky_dir/base-checked" 2>/dev/null || true
     return 0
   fi
   typecheck_ok "$2" "$1" || { rm -f "$flaky_dir/base-checked" 2>/dev/null || :; return 1; }

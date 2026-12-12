@@ -343,6 +343,7 @@ eq() {
 . "$root/tests/blocks/the-queue-counts-the-wait-from-ready-to-landed.sh"
 . "$root/tests/blocks/a-change-to-shared-code-joins-the-batch-and-a-failed-batch.sh"
 . "$root/tests/blocks/the-batch-checks-main-once-per-state-of-main.sh"
+. "$root/tests/blocks/a-batch-is-gathered-quickly-and-says-what-each-step-took.sh"
 . "$root/tests/blocks/merging-only-through-the-queue.sh"
 . "$root/tests/blocks/drain.sh"
 . "$root/tests/blocks/unsticking-a-pull-request-at-a-drains-end.sh"

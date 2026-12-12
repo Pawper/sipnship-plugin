@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"
-. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"
+. "$here/queue/halve.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"; . "$here/queue/gather-time.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -212,7 +212,7 @@ if [ "$mode" = drain ]; then
   d_start=$(date +%s); QUEUE_DRAIN_DEADLINE=$((d_start + drain_minutes * 60)); export QUEUE_DRAIN_DEADLINE; round=0; tried=""; retried=""; attention=""; last_look=""; cancel_heads=""
   d_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
   while [ "$round" -lt "$rounds" ]; do
-    round=$((round + 1))
+    round=$((round + 1)); gather_lap_reset
     renew_window
     queue_step="drain round $round: reading the open pull requests"
     rate_guard
@@ -259,9 +259,9 @@ if [ "$mode" = drain ]; then
         sleep 4; rm -f "$flaky_dir/pr-$o_num.tsv" 2>/dev/null
         o_mw=$(mergeable_word "$(pr_field "$o_num" 5)"); o_try=$((o_try + 1))
       done
-      printf '%s\t%s\t%s\t%s\t%s\n' "$o_num" "$o_draft" "$o_mw" "$(pr_rollup "$o_sha")" "$o_base"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$o_num" "$o_draft" "$o_mw" "$(pr_rollup_kept "$o_num" "$o_sha")" "$o_base"
     done)
-    rate_ok; timing_ready "$open" # when each change turned ready (queue/timing.sh)
+    rate_ok; timing_ready "$open"; gather_lap "reading each open change" # when each change turned ready (queue/timing.sh)
     # While a rush list stands, the others are paused: only the rush ones
     # are read, and only the first of them is merged by the round; one that cannot land yet pauses nothing.
     mkdir -p "$flaky_dir" 2>/dev/null || true
@@ -310,7 +310,7 @@ if [ "$mode" = drain ]; then
     esac
     last_look=""
     queue_step="drain round $round: merging"
-    say_round_pick "$round" "$n" "$pick"; late_lands_say "$round" "$pick"; round_alone_say "$n" "$pick"
+    say_round_pick "$round" "$n" "$pick"; late_lands_say "$round" "$pick"; round_alone_say "$n" "$pick"; gather_lap "choosing what is green and reading the others"
     QUEUE_IN_DRAIN=1; export QUEUE_IN_DRAIN
     : > "$flaky_dir/untried" 2>/dev/null || true
     : > "$flaky_dir/batch.why" 2>/dev/null || true

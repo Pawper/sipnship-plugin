@@ -70,6 +70,10 @@ release_blocks() {
   rb_file=${QUEUE_RELEASE_TAG_FILE:-plugin/package.json}; rb_prefix=${QUEUE_RELEASE_TAG_PREFIX:-plugin-v}
   [ -f "$rb_file" ] && [ "$(release_tag_wanted "$(cat .github/workflows/*.yml 2>/dev/null)" "$rb_prefix")" = yes ] || return 0
   rb_head=$(pr_field "$1" 2)
+  # A head the batch checkout already holds, whose version file is the same from its merge base with main, moves no release:
+  # three REST reads are not needed to say so (#4334).
+  rb_loc=$(gitb rev-parse -q --verify "refs/queue/pr-$1^{commit}" 2>/dev/null || true)
+  if [ -n "$rb_loc" ] && [ "$rb_loc" = "$rb_head" ] && gitb diff --quiet "origin/$base...$rb_head" -- "$rb_file" 2>/dev/null; then return 0; fi
   rb_pr=$(package_version "$(gh api "repos/{owner}/{repo}/contents/$rb_file?ref=$rb_head" --jq '.content | @base64d' 2>/dev/null)")
   rb_mb=$(gh api "repos/{owner}/{repo}/compare/$base...$rb_head" --jq '.merge_base_commit.sha' 2>/dev/null | tr -d '\r')
   [ -n "$rb_mb" ] || return 0

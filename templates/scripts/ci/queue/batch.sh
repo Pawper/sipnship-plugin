@@ -14,7 +14,7 @@
 
 # queue_batch: the --batch mode, run by merge-queue.sh once the lock is taken.
 queue_batch() {
-b_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
+b_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1); gather_begin
 # Batch mode. The batch is built in its own worktree, never in the main
 # checkout, so a person working there is not switched onto the batch
 # branch under their feet. QUEUE_WORKTREE names the folder; the default is
@@ -141,7 +141,7 @@ for pr in $gather_todo; do
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
   # the list was made has nothing left to merge.
-  pst=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.state) \(.merged)"' 2>/dev/null || true)
+  b_lap "#$pr: reading its labels"; pst=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.state) \(.merged)"' 2>/dev/null || true)
   case "$pst" in
     "closed true") batch_out "$pr" "skipped" "already merged"; continue ;;
     closed*) batch_out "$pr" "skipped" "closed"; continue ;;
@@ -150,7 +150,7 @@ for pr in $gather_todo; do
   if [ -n "$why" ]; then batch_out "$pr" "refused" "$why"; continue; fi
   # Merge the head the pull request reports: from its pull ref, or from
   # its branch when GitHub's pull ref lags behind.
-  head=$(fetch_pr_head "$pr" "$wt") || { batch_out "$pr" "left for later" "$fph_why"; continue; }
+  head=$(fetch_pr_head "$pr" "$wt") || { batch_out "$pr" "left for later" "$fph_why"; continue; }; b_lap "#$pr: fetching its head"
   title=$(pr_field "$pr" 3); [ -n "$title" ] || title="PR $pr"
   if ! git -C "$wt" merge -q --no-ff --no-edit -m "Merge PR #$pr into $branch: $title" "$head" >/dev/null 2>&1; then
     git -C "$wt" merge --abort >/dev/null 2>&1 || true
@@ -191,7 +191,7 @@ for pr in $gather_todo; do
     fi
   fi
   # The generated template lists are the batch's to make, once, at its end (#3608): a member's own copy gives way.
-  gk_line=$(generated_keep "$wt" "$good"); [ -z "$gk_line" ] || batch_line "$pr" "merged" "$gk_line";   b_lap "#$pr: merge and bookkeeping"
+  gk_line=$(generated_keep "$wt" "$good"); [ -z "$gk_line" ] || batch_line "$pr" "merged" "$gk_line";   b_lap "#$pr: merging it"
   changed=$(gitb -C "$wt" diff --name-only "origin/$base...$head")
   # a member that changes dependencies gets them installed before its check
   case "
@@ -282,10 +282,10 @@ batch_open_gate open || batch_open_end # read again: one opened since the cut is
 for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
   batch_open_known "$old" || batch_open_end; if : > "$gh_err" 2>/dev/null; [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then batch_close_superseded "$old"; fi; done
 
-git -C "$wt" push -q -u origin "$branch"
+b_lap "making the lists and the status page, reading older batches"; git -C "$wt" push -q -u origin "$branch"; b_lap "pushing the batch"
 body=$(batch_pr_body "$carried" "$refs")
 batch_pr=$(gh_write api -X POST "repos/{owner}/{repo}/pulls" -f base="$base" -f head="$branch" -f title="Batch $day: $(printf '%s' "$carried" | wc -l | tr -d ' ') pull requests" -f body="$body" --jq .number 2>"$gh_err") || { rate_stop; echo "Could not open the batch pull request: $(head -n 1 "$gh_err" 2>/dev/null). The branch $branch is pushed; open it by hand or run the batch again."; exit 1; }
-echo "batch PR #$batch_pr opened; waiting for the one full CI run"; ci_dispatch "$branch"
+echo "batch PR #$batch_pr opened; waiting for the one full CI run"; ci_dispatch "$branch"; b_lap "opening it and asking for its run"; gather_done
 batch_note pr "$batch_pr"; batch_note started "$(date +%s)" "$(printf '%s\n' "$carried" | grep -c .)"; batch_moment testing
 echo "$(gather_row "$(printf '%s\n' "$carried" | grep -c .)" "$(date '+%-I:%M %p' 2>/dev/null || date '+%H:%M')")"
 batch_sha=$(git -C "$wt" rev-parse HEAD); batch_ok=no
