@@ -208,3 +208,4 @@ shell-7 quick checks name a long step
 shell-7 quick checks that run out of time
 shell-7 the plan names the files of a held change once (drive)
 queue a change to the rules gets a full run and every caller agrees
+shell-1 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)

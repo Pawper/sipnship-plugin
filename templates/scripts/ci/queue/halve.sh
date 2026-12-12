@@ -50,7 +50,7 @@ batch_failed_why() {
 }
 
 # batch_suspect PR [WHY]: the failure points at this change, so it waits for a
-# new push. Its head commit goes in $flaky_dir/suspects.tsv; the drain leaves out
+# new push. Its head commit goes in refs/queue/redhold/PR (queue/red.sh) and the local cache suspects.tsv; the drain leaves out
 # a change whose head is still that commit (drop_suspects), so the same
 # change is not tried again, together with the others, for the same failure.
 # Beside it, red-batches.tsv keeps "PR, head commit, main's commit, WHY" so the
@@ -58,9 +58,10 @@ batch_failed_why() {
 # (the plan reads it; scripts/drive/red-batch-lib.sh) and names WHY, the
 # failing test, as the cause.
 batch_suspect() {
+  [ "$(red_blames "$2")" = yes ] || return 0
   bs_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r')
   [ -n "$bs_sha" ] || return 0
-  printf '%s\t%s\n' "$1" "$bs_sha" >> "$flaky_dir/suspects.tsv" 2>/dev/null || true
+  printf '%s\t%s\n' "$1" "$bs_sha" >> "$flaky_dir/suspects.tsv" 2>/dev/null || true; red_remote_hold "$1" "$bs_sha" # and on GitHub, where every drain reads it
   # || true: a base the checkout has not fetched (a shallow or renamed
   # base) answers nothing, not a batch to abort over.
   bs_main=$(git rev-parse -q --verify "origin/${base:-main}" 2>/dev/null) || true
@@ -140,12 +141,13 @@ batch_red() {
   br_n=$(printf '%s\n' $br_members | grep -c .) || true
   br_test=$(batch_failed_test "$1"); br_why=$br_test; [ -n "$br_why" ] || br_why=$(batch_failed_why "$1")
   [ -z "$br_test" ] || echo "The batch's full run failed at: $br_test"
-  br_main=$(main_red_issue)
+  [ -n "$br_why" ] || br_why=$(red_failed_checks "$(check_lines "${batch_sha:-}" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}") # a run whose log cannot be read still names the checks that failed
+  br_main=$(main_red_issue); [ -n "$br_main" ] || [ "$(red_blames "$br_why")" != yes ] || red_streak_note # counted for the stop after three red batches in a row (#4373)
   if [ -n "$br_main" ] && [ "$br_n" -eq 1 ] && [ "$(prove_once_on "$rules")" = yes ]; then br_one=$(echo $br_members)
     # A batch of one on a red main is the fix for it, or a change pressed to land now (#3863): it is recorded and told
     # once, so it is not tried again until a new push.
     echo "The batch run is not green while main is red (issue #$br_main); nothing merged."
-    batch_suspect "$br_one" "$br_why"
+    batch_suspect "$br_one" "${br_why:-its batch of one went red}"; red_hold "$br_one" "${br_why:-its batch of one went red}" # a batch of one has no one else to blame, so it is held even when no reason can be read
     batch_line "$br_one" "dropped" "its own test run went red while main is red, so it did not repair main; it waits for a new push"
     exit 1
   elif [ -n "$br_main" ]; then
@@ -154,7 +156,7 @@ batch_red() {
   fi
   if [ "$br_n" -lt 2 ] || [ -n "${QUEUE_NO_HALVING:-}" ]; then
     echo "The batch run is not green; nothing merged. Fix it on $1 or drop a PR and run again."
-    [ "$br_n" -ne 1 ] || { batch_suspect "$(echo $br_members)" "$br_why"; batch_line "$(echo $br_members)" "waits for a new push" "its batch of one went red; it goes into a later batch when a fix is pushed"; }; red_batch_main_cause
+    [ "$br_n" -ne 1 ] || { batch_suspect "$(echo $br_members)" "${br_why:-its batch of one went red}"; red_hold "$(echo $br_members)" "${br_why:-its batch of one went red}"; batch_line "$(echo $br_members)" "waits for a new push" "its batch of one went red; it goes into a later batch when a fix is pushed"; }; red_batch_main_cause
     exit 1
   fi
   # The failed test files name the member whose files they follow: it is dropped
@@ -173,8 +175,7 @@ batch_red() {
     if [ -z "$QUEUE_IN_DRAIN" ]; then deploy_if_due "$b_begin"; fi
     exit 0
   fi
-  set -- $br_members
-  br_h=$(batch_halves "$@")
+  set -- $br_members; br_h=$(batch_halves "$@")
   br_a=$(printf '%s\n' "$br_h" | sed -n 1p); br_b=$(printf '%s\n' "$br_h" | sed -n 2p)
   echo "The batch run is not green. Finding the member by halving: running #$(printf '%s' "$br_a" | sed 's/ / #/g') first; #$(printf '%s' "$br_b" | sed 's/ / #/g') after it."
   br_rc=0; batch_half_run "$br_a" || br_rc=$?

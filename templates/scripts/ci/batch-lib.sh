@@ -42,5 +42,6 @@ build_runner_counts() {
 . "$bl_dir/queue/rules-checkout.sh"
 . "$bl_dir/queue/rules-generated.sh"
 . "$bl_dir/queue/rules-place.sh"
+. "$bl_dir/queue/rules-red.sh"
 . "$bl_dir/queue/rules-rescue.sh"
 . "$bl_dir/queue/rules-due.sh"

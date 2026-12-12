@@ -125,16 +125,21 @@ drain_drop_waiting() {
     listed=$(drop_members "$listed" "$held")
   fi
   # A change a stopped batch's failure pointed at waits for a new push; the others batch without it.
-  if [ -s "$flaky_dir/suspects.tsv" ]; then
+  rs_all=$(red_suspects)
+  if [ -n "$rs_all" ]; then
     waiting=$(printf '%s\n' "$listed" | awk -F'\t' 'NF { print $1 }' | while read -r w_pr; do
-      [ -n "$(drop_suspects "$(printf '%s\n' "$listed" | awk -F'\t' -v n="$w_pr" '$1 == n')" "$(cat "$flaky_dir/suspects.tsv")")" ] || printf '%s ' "$w_pr"
+      [ -n "$(drop_suspects "$(printf '%s\n' "$listed" | awk -F'\t' -v n="$w_pr" '$1 == n')" "$rs_all")" ] || printf '%s ' "$w_pr"
     done)
     if [ -n "$waiting" ]; then
       [ "$waiting" = "${last_waiting:-}" ] || say "round $round: waiting for a new push, since a batch's failure pointed at them:$(printf ' #%s' $waiting)"
       last_waiting=$waiting
-      listed=$(drop_suspects "$listed" "$(cat "$flaky_dir/suspects.tsv")")
+      listed=$(drop_suspects "$listed" "$rs_all")
     fi
+    # A change that carries a held-back change's commits waits with it (#4373).
+    listed=$(red_stack_drop "$listed")
   fi
+  # Three red batches in a row with nothing landed or pushed: no batch is made until a push or a person (#4373).
+  red_streak_check || listed=""
 }
 
 # design_change_why FILES SPECPATCH

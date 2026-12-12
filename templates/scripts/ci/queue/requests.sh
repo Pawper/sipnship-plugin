@@ -278,7 +278,7 @@ requests_tick_body() {
               # Proven once (#3863): it would land as a batch of its own, and none opens while another batch is in its
               # run (this tick runs inside its wait, or a batch an earlier run opened is still in its run).
               requests_answer "$rq_id" "$rq_kind" "$rq_pr" next-after-batch
-            elif [ "$(prove_once_on "$rules")" = yes ] && grep -qx "$rq_pr	$rq_sha" "$flaky_dir/suspects.tsv" 2>/dev/null; then
+            elif [ "$(prove_once_on "$rules")" = yes ] && red_suspects | grep -qx "$rq_pr	$rq_sha"; then
               # Its batch went red on this very commit: answered red once, never run again until a new commit.
               requests_answer "$rq_id" "$rq_kind" "$rq_pr" red
             else
