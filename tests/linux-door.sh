@@ -151,6 +151,10 @@ door_run_blocks() {
       dr_whys="${dr_whys:+$dr_whys
 }$dr_w"
       printf 'tests: "%s" runs the usual way (%s)\n' "$dr_name" "$dr_w" > "$dr_out"
+      # A difference is shown, never hidden: the first checks that failed there, set apart from the block's own result.
+      if [ -f "$dr_dir/$dr_i.log" ]; then
+        grep '^FAIL ' "$dr_dir/$dr_i.log" | head -n 5 | sed 's/^FAIL  /tests:   differs in Linux: /' >> "$dr_out"
+      fi
       door_usual_block "$dr_name" >> "$dr_out"
       echo "$?" > "$dr_dir/$dr_i.urc"
     fi

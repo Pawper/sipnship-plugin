@@ -240,14 +240,19 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   turn_take || exit 3
   trap 'turn_give; [ "$suite_tmp_owner" = yes ] && suite_tmp_clean; true' EXIT
   trap 'exit 130' INT TERM HUP
-  # With SUITE_BLOCKS set (a change runs only some blocks) the part is made by part_script below, never by the Linux door.
-  if [ -z "${SUITE_BLOCKS+x}" ] && door_place; then
+  # One door for the whole part and for a chosen list: with SUITE_BLOCKS set (a change runs only some blocks) only
+  # those of the part's blocks go through it.
+  if door_place; then
     # Block by block: the Linux where a block passes there, the usual way where not.
-    part_names_list=$(parts_data | awk -v p="$part" '$1 == p { n = $0; sub(/^[^ ]+ /, "", n); print n }')
-    set -f; IFS='
+    part_names_list=$(parts_data | PICK_BLOCKS=${SUITE_BLOCKS:-} awk -v p="$part" -v only="${SUITE_BLOCKS+x}" '
+      BEGIN { m = split(ENVIRON["PICK_BLOCKS"], w, "\n"); for (i = 1; i <= m; i++) pick[w[i]] = 1 }
+      $1 == p { n = $0; sub(/^[^ ]+ /, "", n); if (only == "" || (n in pick)) print n }')
+    if [ -n "$part_names_list" ]; then
+      set -f; IFS='
 '; set -- $part_names_list; unset IFS; set +f
-    door_run_blocks "$root" part "$@"; part_rc=$?
-    [ "$part_rc" -ne 98 ] && exit "$part_rc"
+      door_run_blocks "$root" part "$@"; part_rc=$?
+      [ "$part_rc" -ne 98 ] && exit "$part_rc"
+    fi
   fi
   part_file=$(mktemp)
   suite_text "$root/tests/run.sh" | part_script "$part" > "$part_file"
