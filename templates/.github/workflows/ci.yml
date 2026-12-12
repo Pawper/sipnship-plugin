@@ -443,7 +443,10 @@ jobs:
       pull-requests: read
       actions: read
     steps:
+      # The merge commit and its first parent: a change runs only the blocks its files touched (scripts/ci/touched-blocks-lib.sh).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Run the ${{ matrix.part }} part
         env:
           # The Mote's private module, for a part that installs the packages.

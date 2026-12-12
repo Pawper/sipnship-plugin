@@ -1,0 +1,59 @@
+section 'a change runs only the blocks whose files it touched'
+# Spec 009, "A change runs only the blocks whose files it touched". The lists are tests/block-files.txt.
+bf_tool="$root/tests/block-files.mjs"
+bf_dir=$(mktemp -d)
+yes_no() { if "$@"; then echo yes; else echo no; fi; }
+node "$bf_tool" check > "$bf_dir/check.out" 2>&1; bf_rc=$?
+eq "every block list covers what its block names, and names no missing file" "0" "$bf_rc"
+# A block naming a file that is gone fails the check, and so does a list that has fallen short.
+{ printf '*\t%s\n' "$(sed -n 's/^\*\t//p' "$root/tests/block-files.txt")"; printf 'daemon_stop_reason\tplugin/scripts/gone-for-good.sh\n'; } > "$bf_dir/gone.txt"
+BLOCK_FILES_LIST="$bf_dir/gone.txt" node "$bf_tool" check > "$bf_dir/gone.out" 2>&1; bf_rc=$?
+eq "a block that names a missing file fails the check" "1" "$bf_rc"
+eq "and the check names the file" "yes" "$(yes_no grep -q 'names a file that is gone: plugin/scripts/gone-for-good.sh' "$bf_dir/gone.out")"
+eq "a block whose list has fallen short fails the check" "yes" "$(yes_no grep -q 'does not name it' "$bf_dir/gone.out")"
+# What a change runs.
+printf 'packages/service/src/handler.ts\n' > "$bf_dir/service.files"
+node "$bf_tool" select --file "$bf_dir/service.files" > "$bf_dir/service.names" 2> "$bf_dir/service.say"
+eq "a change that touches no block's files runs only the blocks that always run" "yes" "$(yes_no grep -q '(0 whose files changed' "$bf_dir/service.say")"
+eq "and says why the rest are left out" "yes" "$(yes_no grep -q 'left out: none of their files changed' "$bf_dir/service.say")"
+printf 'plugin/tests/blocks/daemon-stop-reason.sh\n' > "$bf_dir/one.files"
+node "$bf_tool" select --file "$bf_dir/one.files" > "$bf_dir/one.names" 2> /dev/null
+eq "a block's own file selects that block" "yes" "$(yes_no grep -qxF 'daemon_stop_reason' "$bf_dir/one.names")"
+eq "and not a block that reads nothing of it" "no" "$(yes_no grep -qxF 'json_field' "$bf_dir/one.names")"
+printf 'plugin/tests/run.sh\n' > "$bf_dir/run.files"
+node "$bf_tool" select --file "$bf_dir/run.files" > "$bf_dir/run.names" 2> /dev/null
+eq "a change to the runner runs every block" "$(suite_text "$root/tests/run.sh" | suite_blocks | wc -l | tr -d ' ')" "$(wc -l < "$bf_dir/run.names" | tr -d ' ')"
+eq "a block the lists do not name always runs" "yes" "$(yes_no grep -qxF 'session brief' "$bf_dir/service.names")"
+# The part is made from only those blocks.
+bf_all=$(suite_text "$root/tests/run.sh" | part_script shell-2 | grep -c "^section '")
+bf_some=$(suite_text "$root/tests/run.sh" | SUITE_BLOCKS=$(cat "$bf_dir/service.names") part_script shell-2 | grep -c "^section '")
+eq "a part made from the chosen blocks holds fewer than the whole part" "yes" "$(yes_no [ "$bf_some" -lt "$bf_all" ])"
+bf_none=$(suite_text "$root/tests/run.sh" | SUITE_BLOCKS= part_script shell-2 | grep -c "^section '")
+eq "with no block chosen the part holds none" "0" "$bf_none"
+# The step in test-parts.sh: off until classes.txt says so, never in main's full check.
+eval "$(sed -n '/^touched_blocks()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
+bf_cmd='cd plugin && sh tests/run.sh --fail-fast --part shell-2'
+bf_off=$(rules=''; unset SUITE_BLOCKS; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
+eq "switched off, every block runs and the run says what it would leave out" "yes" "$(yes_no grep -q 'recorded only' <<EOT
+$bf_off
+EOT
+)"
+eq "switched off, no blocks are chosen" "yes" "$(yes_no grep -qx 'set=' <<EOT
+$bf_off
+EOT
+)"
+bf_on=$(rules='!touched-blocks'; unset SUITE_BLOCKS; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
+eq "switched on, the blocks are chosen and the run says how many were left out" "yes" "$(yes_no grep -q 'left out: none of their files changed' <<EOT
+$bf_on
+EOT
+)"
+eq "switched on, the choice is handed to the part" "yes" "$(yes_no grep -qx 'set=yes' <<EOT
+$bf_on
+EOT
+)"
+bf_full=$(rules='!touched-blocks'; unset SUITE_BLOCKS; CI_FULL_RUN=yes TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
+eq "main's full check runs every block, switched on or not" "yes" "$(yes_no grep -qx 'set=' <<EOT
+$bf_full
+EOT
+)"
+rm -rf "$bf_dir"

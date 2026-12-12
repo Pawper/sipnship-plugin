@@ -240,7 +240,8 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   turn_take || exit 3
   trap 'turn_give; [ "$suite_tmp_owner" = yes ] && suite_tmp_clean; true' EXIT
   trap 'exit 130' INT TERM HUP
-  if door_place; then
+  # With SUITE_BLOCKS set (a change runs only some blocks) the part is made by part_script below, never by the Linux door.
+  if [ -z "${SUITE_BLOCKS+x}" ] && door_place; then
     # Block by block: the Linux where a block passes there, the usual way where not.
     part_names_list=$(parts_data | awk -v p="$part" '$1 == p { n = $0; sub(/^[^ ]+ /, "", n); print n }')
     set -f; IFS='
@@ -332,6 +333,7 @@ eq() {
 . "$root/tests/blocks/lone-split-2868-a-change-that-lands-alone-goes-first-and-the.sh"
 . "$root/tests/blocks/state-label-from-body.sh"
 . "$root/tests/blocks/spec-check-reason.sh"
+. "$root/tests/blocks/a-change-runs-only-the-blocks-whose-files-it-touched.sh"
 . "$root/tests/blocks/rerun-free-classes.sh"
 . "$root/tests/blocks/board-mappings.sh"
 . "$root/tests/blocks/workflow-breaks.sh"

@@ -176,3 +176,4 @@
 0 when a green pull request needs a second run
 0 workflow_breaks
 0 workflow_model_reason
+5 a change runs only the blocks whose files it touched

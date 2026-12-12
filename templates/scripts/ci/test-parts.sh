@@ -22,6 +22,31 @@ machine_probe() {
   mp_t2=$(date +%s%N)
   echo "a start of sh takes $(( (mp_t1 - mp_t0) / 40000000 )) ms and a start of git $(( (mp_t2 - mp_t1) / 40000000 )) ms"
 }
+# touched_blocks CMD: a change runs only the blocks of the plugin suite whose files it touched (spec 009,
+# "A change runs only the blocks whose files it touched"). Only a part that runs tests/run.sh, only outside
+# main's full run (CI_FULL_RUN=yes runs every block), and only where the tool is (BLOCK_FILES_TOOL; a suite
+# with no lists runs whole). The files are TEST_TOUCHED_FILES (a list) or what the merge commit changed.
+# Off until classes.txt has a "!touched-blocks" line: then it only says what it would leave out.
+touched_blocks() {
+  tb_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  [ "$CI_FULL_RUN" = yes ] && { echo "Blocks: main's full check, every block runs."; return 0; }
+  case "$1" in *tests/run.sh*--part*) ;; *) return 0 ;; esac
+  [ -f "$tb_tool" ] || return 0
+  tb_list=${TEST_TOUCHED_FILES:-}
+  if [ -z "$tb_list" ]; then
+    git rev-parse -q --verify HEAD^2 >/dev/null 2>&1 || { echo "Blocks: every block runs (no merge commit to read the change from)."; return 0; }
+    tb_list=${TMPDIR:-/tmp}/touched-files.$$
+    git diff --name-only HEAD^1 HEAD > "$tb_list" || { echo "Blocks: every block runs (the change could not be read)."; return 0; }
+  fi
+  tb_say=${TMPDIR:-/tmp}/touched-say.$$
+  tb_names=$(node "$tb_tool" select --file "$tb_list" 2>"$tb_say") || { echo "Blocks: every block runs (the lists could not be read)."; rm -f "$tb_say"; return 0; }
+  tb_text=$(cat "$tb_say"); rm -f "$tb_say"
+  if printf '%s\n' "$rules" | tr -d '\r' | grep -q '^[[:space:]]*!touched-blocks[[:space:]]*$'; then
+    SUITE_BLOCKS=$tb_names; export SUITE_BLOCKS; echo "$tb_text"
+  else
+    echo "$tb_text (recorded only: leaving blocks out is not switched on)"
+  fi
+}
 case "$1" in
   matrix) parts_matrix "$(class_parts "$2" "$rules")" ;;
   skipped)
@@ -43,6 +68,7 @@ case "$1" in
     # A fixed small probe, so a slow machine is told from a slow test (time is never gated): 40 starts of sh and of git.
     echo "Machine probe: $(machine_probe)"
     # A part that ends failed says why in one line, so one with no failing test is never a mystery.
+    touched_blocks "$cmd"
     sh -c "$cmd"; rc=$?
     [ "$rc" -eq 0 ] || echo "Part $2 ended with exit code $rc: $(exit_words "$rc")."
     exit "$rc" ;;

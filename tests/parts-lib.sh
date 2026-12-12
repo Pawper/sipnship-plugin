@@ -74,7 +74,9 @@ part_of() {
   parts_data | awk -v b="$1" '{ n = $0; sub(/^[^ ]+ /, "", n); if (n == b) { print $1; exit } }'
 }
 
-# part_script PART < run.sh: the script with only that part's blocks.
+# part_script PART < run.sh: the script with only that part's blocks; with
+# SUITE_BLOCKS set (the names a change runs, one a line, from tests/block-files.mjs
+# select), only those of them.
 part_script() {
   PARTS_DATA=$(parts_data) awk -v part="$1" '
     BEGIN {
@@ -83,13 +85,17 @@ part_script() {
         name = q[i]; sub(/^[^ ]+ /, "", name)
         of[name] = substr(q[i], 1, length(q[i]) - length(name) - 1)
       }
+      if ("SUITE_BLOCKS" in ENVIRON) {
+        only = 1; m = split(ENVIRON["SUITE_BLOCKS"], w, "\n")
+        for (i = 1; i <= m; i++) want[w[i]] = 1
+      }
       keep = 1
     }
     /^# --- end of blocks/ { keep = 1 }
     /^section '\''/ {
       name = $0; sub(/^section '\''/, "", name); sub(/'\''$/, "", name)
       gsub(/'\''"'\''"'\''/, "'\''", name)
-      keep = ((name in of) && of[name] == part)
+      keep = ((name in of) && of[name] == part && (!only || (name in want)))
     }
     keep { print; next }
     /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/ { print }'

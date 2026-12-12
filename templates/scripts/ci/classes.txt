@@ -19,6 +19,11 @@
 # on, add the line:
 #   !prove-once
 #
+# A "!touched-blocks" line (spec 009, "A change runs only the blocks whose files it touched") makes a
+# change's test parts run only the blocks of the plugin suite whose files it touched, plus the blocks that
+# always run (plugin/tests/block-files.txt). Off until the line is here: the run then only says how many
+# blocks it would have left out. Main's full run always runs every block.
+#
 # A "!parts" line names a class's test parts, each a command run from the
 # repository root (no "#" in a command):
 #   !parts CLASS[,CLASS...] NAME=COMMAND; NAME=COMMAND
