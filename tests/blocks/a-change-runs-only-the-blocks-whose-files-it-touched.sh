@@ -33,7 +33,7 @@ eq "with no block chosen the part holds none" "0" "$bf_none"
 # The step in test-parts.sh: off until classes.txt says so, never in main's full check.
 eval "$(sed -n '/^touched_blocks()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
 bf_cmd='cd plugin && sh tests/run.sh --fail-fast --part shell-2'
-bf_off=$(rules=''; unset SUITE_BLOCKS; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
+bf_off=$(rules=''; unset SUITE_BLOCKS CI_FULL_RUN; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
 eq "switched off, every block runs and the run says what it would leave out" "yes" "$(yes_no grep -q 'recorded only' <<EOT
 $bf_off
 EOT
@@ -42,7 +42,7 @@ eq "switched off, no blocks are chosen" "yes" "$(yes_no grep -qx 'set=' <<EOT
 $bf_off
 EOT
 )"
-bf_on=$(rules='!touched-blocks'; unset SUITE_BLOCKS; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
+bf_on=$(rules='!touched-blocks'; unset SUITE_BLOCKS CI_FULL_RUN; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
 eq "switched on, the blocks are chosen and the run says how many were left out" "yes" "$(yes_no grep -q 'left out: none of their files changed' <<EOT
 $bf_on
 EOT
