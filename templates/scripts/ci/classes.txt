@@ -24,6 +24,9 @@
 # always run (plugin/tests/block-files.txt). Off until the line is here: the run then only says how many
 # blocks it would have left out. Main's full run always runs every block.
 #
+# A "!narrow-blocks" line (off) makes the choice read a file as reaching only the files it runs or sources, never every
+# file its text names; the replay (node plugin/tests/block-files.mjs replay) is its proof.
+#
 # A "!parts" line names a class's test parts, each a command run from the
 # repository root (no "#" in a command):
 #   !parts CLASS[,CLASS...] NAME=COMMAND; NAME=COMMAND

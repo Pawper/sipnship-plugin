@@ -254,9 +254,9 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   turn_take || exit 3
   trap 'turn_give; [ "$suite_tmp_owner" = yes ] && suite_tmp_clean; true' EXIT
   trap 'exit 130' INT TERM HUP
-  # One door for the whole part and for a chosen list: with SUITE_BLOCKS set (a change runs only some blocks) only
-  # those of the part's blocks go through it.
-  if door_place; then
+  # One door for a whole part. A chosen list (SUITE_BLOCKS: a change runs only some blocks) is made by the usual
+  # road, never the Linux door: a few blocks are not worth a copy of the working tree made inside the Linux.
+  if [ -z "${SUITE_BLOCKS+x}" ] && door_place; then
     # Block by block: the Linux where a block passes there, the usual way where not.
     part_names_list=$(parts_data | PICK_BLOCKS=${SUITE_BLOCKS:-} awk -v p="$part" -v only="${SUITE_BLOCKS+x}" '
       BEGIN { m = split(ENVIRON["PICK_BLOCKS"], w, "\n"); for (i = 1; i <= m; i++) pick[w[i]] = 1 }
@@ -353,6 +353,7 @@ eq() {
 . "$root/tests/blocks/state-label-from-body.sh"
 . "$root/tests/blocks/spec-check-reason.sh"
 . "$root/tests/blocks/a-change-runs-only-the-blocks-whose-files-it-touched.sh"
+. "$root/tests/blocks/a-change-drops-the-parts-with-no-chosen-block-and-a-miss-is-named.sh"
 . "$root/tests/blocks/rerun-free-classes.sh"
 . "$root/tests/blocks/board-mappings.sh"
 . "$root/tests/blocks/workflow-breaks.sh"

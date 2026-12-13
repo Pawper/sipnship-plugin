@@ -39,22 +39,61 @@ touched_blocks() {
     git diff --name-only HEAD^1 HEAD > "$tb_list" || { echo "Blocks: every block runs (the change could not be read)."; return 0; }
   fi
   tb_say=${TMPDIR:-/tmp}/touched-say.$$
-  tb_names=$(node "$tb_tool" select --file "$tb_list" 2>"$tb_say") || { echo "Blocks: every block runs (the lists could not be read)."; rm -f "$tb_say"; return 0; }
+  tb_rd=; [ "$(switch_on narrow-blocks)" = yes ] && tb_rd="--reading narrow"
+  tb_names=$(node "$tb_tool" select $tb_rd --file "$tb_list" 2>"$tb_say") || { echo "Blocks: every block runs (the lists could not be read)."; rm -f "$tb_say"; return 0; }
   tb_text=$(cat "$tb_say"); rm -f "$tb_say"
-  if printf '%s\n' "$rules" | tr -d '\r' | grep -q '^[[:space:]]*!touched-blocks[[:space:]]*$'; then
+  if [ "$(switch_on touched-blocks)" = yes ]; then
     SUITE_BLOCKS=$tb_names; export SUITE_BLOCKS; echo "$tb_text"
   else
     echo "$tb_text (recorded only: leaving blocks out is not switched on)"
   fi
 }
+# switch_on NAME: yes when classes.txt has a line "!NAME" alone.
+switch_on() { if printf '%s\n' "$rules" | tr -d '\r' | grep -q "^[[:space:]]*!$1[[:space:]]*\$"; then echo yes; else echo no; fi; }
+# parts_with_blocks LINES: the class_parts lines (NAME<TAB>COMMAND) a change still has work for. With
+# "!touched-blocks" on, the change's touched files (TEST_TOUCHED_FILES, a list file; never in main's full run) and
+# the tool, a part that only runs parts of the plugin suite (tests/run.sh --part P) with no block chosen in any of
+# them is left out of the matrix, so no machine is taken for a part that would end in seconds. Anything else stays.
+# A part that has any chosen block stays whole: dealing blocks over fewer parts is left for later.
+parts_with_blocks() {
+  pw_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  if [ "$CI_FULL_RUN" = yes ] || [ "$(switch_on touched-blocks)" != yes ] || [ -z "${TEST_TOUCHED_FILES:-}" ] || [ ! -f "$pw_tool" ] || [ ! -f "$TEST_TOUCHED_FILES" ]; then printf '%s\n' "$1"; return 0; fi
+  pw_rd=; [ "$(switch_on narrow-blocks)" = yes ] && pw_rd="--reading narrow"
+  printf '%s\n' "$1" | while IFS="	" read -r pw_name pw_cmd; do
+    [ -n "$pw_name" ] || continue
+    pw_ps=$(printf '%s' "$pw_cmd" | grep -o -e '--part [A-Za-z0-9_-]*' | sed 's/--part //')
+    pw_keep=yes
+    if [ -n "$pw_ps" ] && printf '%s' "$pw_cmd" | grep -q 'tests/run\.sh'; then
+      pw_keep=no
+      for pw_p in $pw_ps; do
+        pw_n=$(node "$pw_tool" count $pw_rd --file "$TEST_TOUCHED_FILES" --part "$pw_p" 2>/dev/null) || { pw_keep=yes; break; }
+        case "$pw_n" in ''|*[!0-9]*) pw_keep=yes; break ;; esac
+        if [ "$pw_n" -gt 0 ]; then pw_keep=yes; break; fi
+      done
+    fi
+    if [ "$pw_keep" = yes ]; then printf '%s\t%s\n' "$pw_name" "$pw_cmd"; fi
+  done
+  return 0
+}
+# blocks_miss LOG: main's full check names the failed blocks that the landed changes' lists left out.
+# TEST_TOUCHED_FILES is the list of files those landings changed. The line "Block misses: N of M failed blocks"
+# is the count the Cost tab reads. Never changes the part's own result.
+blocks_miss() {
+  bm_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  [ -f "$bm_tool" ] && [ -n "${TEST_TOUCHED_FILES:-}" ] && [ -f "$TEST_TOUCHED_FILES" ] || return 0
+  bm_rd=; [ "$(switch_on narrow-blocks)" = yes ] && bm_rd="--reading narrow"
+  node "$bm_tool" miss $bm_rd --file "$TEST_TOUCHED_FILES" --log "$1" 2>&1 || true
+}
 case "$1" in
-  matrix) parts_matrix "$(class_parts "$2" "$rules")" ;;
+  matrix) parts_matrix "$(parts_with_blocks "$(class_parts "$2" "$rules")")" ;;
   skipped)
     # The parts a change of CLASSES leaves out, and why, one plain line each:
     # "shell-1-2: skipped, nothing changed in plugin, ci or scripts".
-    ran=$(parts_matrix "$(class_parts "$2" "$rules")")
+    ran=$(parts_matrix "$(parts_with_blocks "$(class_parts "$2" "$rules")")")
+    inclass=$(parts_matrix "$(class_parts "$2" "$rules")")
     class_parts all "$rules" | cut -f1 | while read -r sp_name; do
       case "$ran" in *"\"$sp_name\""*) continue ;; esac
+      case "$inclass" in *"\"$sp_name\""*) echo "$sp_name: skipped, none of the blocks it runs had a file changed"; continue ;; esac
       sp_why=$(printf '%s\n' "$rules" | tr -d '\r' | awk -v n="$sp_name" '
         { sub(/#.*/, "") } $1 != "!parts" { next }
         { rest = $0; sub(/^[ \t]*!parts[ \t]+[^ \t]+[ \t]*/, "", rest); m = split(rest, ps, ";")
@@ -69,7 +108,16 @@ case "$1" in
     echo "Machine probe: $(machine_probe)"
     # A part that ends failed says why in one line, so one with no failing test is never a mystery.
     touched_blocks "$cmd"
-    sh -c "$cmd"; rc=$?
+    if [ "$CI_FULL_RUN" = yes ] && [ -n "${TEST_TOUCHED_FILES:-}" ]; then
+      # Main's full check: a block that fails is looked up in the lists of the changes that landed (a miss).
+      pl=${TMPDIR:-/tmp}/part-log.$$
+      { sh -c "$cmd"; echo $? > "$pl.rc"; } 2>&1 | tee "$pl"
+      rc=$(cat "$pl.rc" 2>/dev/null || echo 1)
+      [ "$rc" -eq 0 ] || blocks_miss "$pl"
+      rm -f "$pl" "$pl.rc"
+    else
+      sh -c "$cmd"; rc=$?
+    fi
     [ "$rc" -eq 0 ] || echo "Part $2 ended with exit code $rc: $(exit_words "$rc")."
     exit "$rc" ;;
   all)

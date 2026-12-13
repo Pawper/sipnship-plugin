@@ -78,6 +78,22 @@ function globalFiles(prelude) {
   while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); for (const g of sourced(f)) todo.push(g) }
   return seen
 }
+// The narrow reading (BLOCK_READING=narrow, or --reading narrow): a file reaches only the files it runs or
+// sources (a name after sh, bash, node, npx, python, "." or source), never every file its text mentions. A
+// change to a script that many blocks load but few run then selects fewer blocks; the replay is its proof.
+const narrowRe = new RegExp(`(?:^|[\\s;&|(\`"'=])(?:sh|bash|node|npx|python3?|\\.|source|exec)\\s+(?:-\\S+\\s+)*["']?[^\\s"';|&)]*?([A-Za-z0-9_.@-]+\\.(?:${EXT}))(?![A-Za-z0-9_])`, 'g')
+const narrowCache = new Map()
+function narrowTokens(file) {
+  if (narrowCache.has(file)) return narrowCache.get(file)
+  const out = new Set()
+  try {
+    const t = readFileSync(resolve(top, file), 'utf8').split('\n').filter((l) => !/^\s*(#|\/\/)/.test(l))
+    for (const l of t) for (const m of l.matchAll(narrowRe)) out.add(m[1])
+  } catch { /* a file the working tree lacks */ }
+  narrowCache.set(file, out)
+  return out
+}
+let reading = process.env.BLOCK_READING || 'wide'
 function closure(seed, skip) {
   const seen = new Set()
   const todo = [...seed]
@@ -85,7 +101,7 @@ function closure(seed, skip) {
     const f = todo.pop()
     if (seen.has(f) || skip.has(f)) continue
     seen.add(f)
-    for (const g of namedBy(tokens(f), true)) if (!seen.has(g) && !skip.has(g)) todo.push(g)
+    for (const g of namedBy(reading === 'narrow' ? narrowTokens(f) : tokens(f), true)) if (!seen.has(g) && !skip.has(g)) todo.push(g)
   }
   return seen
 }
@@ -126,6 +142,39 @@ const header = `# Which files each block of tests/run.sh reads, one line each: N
 # a change reaches the block through everything those files load and run in turn (worked out at each run); the suite fails a block whose list is short or names a missing file
 # (node tests/block-files.mjs check). Main's full check runs every block whatever this says.
 `
+// The blocks a change of these files runs (and, with a part, only that part's): { run, hit, always, left, everything }.
+function selectBlocks(files, part = '') {
+  const { blocks } = suite()
+  const list = readList()
+  const glob = new Set(list.get('*') || [])
+  const touched = new Set(files.map((f) => f.replace(/^\.\//, '')))
+  const everything = (list.get('*') || []).some((f) => touched.has(f)) || !list.has('*')
+  const partOf = new Map()
+  for (const l of rd(resolve(here, 'parts.txt')).split('\n')) { if (!l || /^\s*#/.test(l)) continue; const i = l.indexOf(' '); partOf.set(l.slice(i + 1), l.slice(0, i)) }
+  let always = 0, hit = 0, left = 0
+  const run = []
+  for (const b of blocks) {
+    if (part && partOf.get(b.name) !== part) continue
+    const fl = list.get(b.name)
+    if (everything || !fl) { run.push(b.name); if (!everything) always++; continue }
+    if ([...closure(new Set(fl), glob)].some((f) => touched.has(f))) { run.push(b.name); hit++ } else left++
+  }
+  return { run, hit, always, left, everything }
+}
+// The blocks a test log shows red: a block's header is "# NAME"; a FAIL line, or the "Stopped at the first failing
+// block" line, names the block it belongs to.
+function failedBlocks(text) {
+  const out = new Set()
+  let cur = ''
+  for (const l of text.split('\n')) {
+    const st = l.match(/^Stopped at the first failing block: (.+)$/)
+    const h = l.match(/^# (.+)$/)
+    if (st) out.add(st[1])
+    else if (h) cur = h[1]
+    else if (/^FAIL /.test(l) && cur) out.add(cur)
+  }
+  return [...out]
+}
 const cmd = process.argv[2]
 const args = process.argv.slice(3)
 if (cmd === 'derive') {
@@ -154,32 +203,85 @@ if (cmd === 'derive') {
   }
   console.log(bad ? `${bad} problems` : `block lists ok: ${list.size - 1} blocks name their files`)
   process.exit(bad ? 1 : 0)
-} else if (cmd === 'select') {
+} else if (cmd === 'select' || cmd === 'count') {
+  // select: the blocks a change runs, one a line (the words go to stderr). count: how many blocks of a part it runs.
   const files = []
   let part = ''
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--part') part = args[++i]
+    else if (args[i] === '--reading') reading = args[++i]
     else if (args[i] === '--file') files.push(...rd(args[++i]).split('\n').filter(Boolean))
     else files.push(args[i])
   }
-  const { blocks } = suite()
-  const list = readList()
-  const glob = new Set(list.get('*') || [])
-  const touched = new Set(files.map((f) => f.replace(/^\.\//, '')))
-  const everything = (list.get('*') || []).some((f) => touched.has(f)) || !list.has('*')
-  const partOf = new Map()
-  for (const l of rd(resolve(here, 'parts.txt')).split('\n')) { if (!l || /^\s*#/.test(l)) continue; const i = l.indexOf(' '); partOf.set(l.slice(i + 1), l.slice(0, i)) }
-  let always = 0, hit = 0, left = 0
-  const run = []
-  for (const b of blocks) {
-    if (part && partOf.get(b.name) !== part) continue
-    const fl = list.get(b.name)
-    if (everything || !fl) { run.push(b.name); if (!everything) always++; continue }
-    if ([...closure(new Set(fl), glob)].some((f) => touched.has(f))) { run.push(b.name); hit++ } else left++
+  const r = selectBlocks(files, part)
+  if (cmd === 'count') console.log(r.run.length)
+  else {
+    console.error(r.everything ? `blocks: all ${r.run.length} run (a file every block loads changed, or no lists)` : `blocks: ${r.run.length} run (${r.hit} whose files changed, ${r.always} that always run), ${r.left} left out: none of their files changed`)
+    console.log(r.run.join('\n'))
   }
-  console.error(everything ? `blocks: all ${run.length} run (a file every block loads changed, or no lists)` : `blocks: ${run.length} run (${hit} whose files changed, ${always} that always run), ${left} left out: none of their files changed`)
-  console.log(run.join('\n'))
+} else if (cmd === 'failed') {
+  // failed LOG: the blocks a test log shows red, one a line. A block's header is "# NAME"; a FAIL line or the
+  // "Stopped at the first failing block" line names the block it is in.
+  console.log(failedBlocks(rd(args[0])).join('\n'))
+} else if (cmd === 'miss') {
+  // miss --file LIST (--log LOG | NAME...): which failed blocks the lists would have left out for that change.
+  const files = []
+  const failed = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--file') files.push(...rd(args[++i]).split('\n').filter(Boolean))
+    else if (args[i] === '--reading') reading = args[++i]
+    else if (args[i] === '--log') failed.push(...failedBlocks(rd(args[++i])))
+    else failed.push(args[i])
+  }
+  const ran = new Set(selectBlocks(files).run)
+  const missed = failed.filter((n) => !ran.has(n))
+  for (const n of missed) console.log(`Block miss: ${n}: the change touched none of its files, so the lists would have left it out; put its list right (node tests/block-files.mjs derive --write)`)
+  console.log(`Block misses: ${missed.length} of ${failed.length} failed blocks`)
+  process.exit(missed.length ? 1 : 0)
+} else if (cmd === 'collect') {
+  // collect [DAYS] [--max N]: one JSON line a red check run of the last DAYS days (21 by default), as replay reads
+  // them: {"run", "files", "blocks"}. All REST (the run list, each run's jobs and failed job logs, its commit's files).
+  // GH names the program that reads GitHub (gh by default).
+  const gh = process.env.GH || 'gh'
+  const api = (path) => (/\.mjs$/.test(gh) ? execFileSync(process.execPath, [gh, 'api', path], { maxBuffer: 1 << 28 }) : execFileSync(gh, ['api', path], { maxBuffer: 1 << 28 })).toString()
+  let days = 21, max = 100
+  for (let i = 0; i < args.length; i++) { if (args[i] === '--max') max = Number(args[++i]); else days = Number(args[i]) }
+  const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)
+  const runs = JSON.parse(api(`repos/{owner}/{repo}/actions/workflows/ci.yml/runs?status=failure&per_page=${Math.min(max, 100)}&created=%3E%3D${since}`)).workflow_runs || []
+  for (const r of runs.slice(0, max)) {
+    const blocks = new Set()
+    try {
+      for (const j of JSON.parse(api(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`)).jobs || []) {
+        if (j.conclusion !== 'failure') continue
+        try { for (const b of failedBlocks(api(`repos/{owner}/{repo}/actions/jobs/${j.id}/logs`))) blocks.add(b) } catch { /* a log that is gone */ }
+      }
+    } catch { /* a run whose jobs cannot be read */ }
+    let files = []
+    try { files = (JSON.parse(api(`repos/{owner}/{repo}/commits/${r.head_sha}`)).files || []).map((f) => f.filename) } catch { /* a commit that is gone */ }
+    console.log(JSON.stringify({ run: r.id, files, blocks: [...blocks] }))
+  }
+} else if (cmd === 'replay') {
+  // replay RUNS [--reading narrow]: RUNS is one JSON object a line, {"run": ID, "files": [...], "blocks": [...]}: a
+  // red check run, the files its change touched and the blocks that failed. Every failed block must be among the
+  // blocks the lists would have run for those files. Says how many red runs were read, how many were caught, and each miss.
+  let runsFile = ''
+  for (let i = 0; i < args.length; i++) { if (args[i] === '--reading') reading = args[++i]; else runsFile = args[i] }
+  let read = 0, caught = 0, usable = 0
+  const misses = []
+  for (const l of rd(runsFile).split('\n').filter(Boolean)) {
+    let r; try { r = JSON.parse(l) } catch { continue }
+    read++
+    if (!r.blocks || !r.blocks.length) continue
+    usable++
+    const ran = new Set(selectBlocks(r.files || []).run)
+    const m = r.blocks.filter((n) => !ran.has(n))
+    if (m.length) for (const n of m) misses.push(`run ${r.run}: ${n}`)
+    else caught++
+  }
+  console.log(`red runs read: ${read}; with a failed block named: ${usable}; caught: ${caught}; missed: ${usable - caught}`)
+  for (const m of misses) console.log(`miss  ${m}`)
+  process.exit(misses.length ? 1 : 0)
 } else {
-  console.error('usage: block-files.mjs derive [--write] | check | select FILE... [--file LIST] [--part PART]')
+  console.error('usage: block-files.mjs derive [--write] | check | select FILE... [--file LIST] [--part PART] [--reading narrow] | count --file LIST --part PART | collect [DAYS] | failed LOG | miss --file LIST (--log LOG | NAME...) | replay RUNS')
   process.exit(2)
 }

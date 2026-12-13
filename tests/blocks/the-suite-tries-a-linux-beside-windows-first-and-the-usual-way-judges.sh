@@ -104,10 +104,10 @@ ld_o=$(LD_NODE=no ld_run ok part ok-everywhere names-node names-node)
 eq "and a part says it once, for all of them, and still tries the blocks that do not name node" "yes yes yes" "$(printf '%s\n' "$ld_o" | grep -q '^tests: 2 of 3 blocks ran the usual way (that Linux has no Node (x2))$' && echo yes) $(printf '%s\n' "$ld_o" | grep -q 'ran in Linux' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^3 passed, 0 failed$' && echo yes)"
 ld_o=$(ld_run ok block names-node)
 eq "a Linux with node does try a block that names node" "yes" "$(printf '%s\n' "$ld_o" | grep -q 'runs the usual way (1 checks differ there)' && echo yes)"
-# A chosen list of blocks (SUITE_BLOCKS, what a change touched) goes through the same door as a whole part: the real runner, one small
+# A chosen list of blocks (SUITE_BLOCKS, what a change touched) is made by the usual road, not the Linux door: the real runner, one small
 # real block of its part chosen, the stand-in wsl.exe on the path.
 ld_part() { ( unset RUN_PART RUN_ROOT SIPNSHIP_DOOR_DISTRO; SIPNSHIP_TEST_PLACE=${LD_PLACE:-auto}; export SIPNSHIP_TEST_PLACE; PATH=$ld_bin:$PATH; LD_WSL=$1; LD_LOG=$ld/log; export LD_WSL LD_LOG; : > "$ld/log"; SUITE_BLOCKS=json_field; export SUITE_BLOCKS; sh "$root/tests/run.sh" --part "$(part_of json_field)" 2>&1; echo "rc=$?" ); }
 ld_o=$(ld_part ok)
-eq "a part with a chosen list sends only the chosen blocks through the Linux" "yes yes 1 yes" "$(printf '%s\n' "$ld_o" | grep -q '"json_field" ran in Linux' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes) $(printf '%s\n' "$ld_o" | grep -c '^# ') $(grep -q 'inner.sh' "$ld/log" && echo yes)"
+eq "a part with a chosen list runs the usual way, never starting wsl.exe" "yes 1 0" "$(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes) $(printf '%s\n' "$ld_o" | grep -c '^# ') $(wc -l < "$ld/log" | tr -d ' ')"
 ld_o=$(LD_PLACE=usual ld_part ok)
 eq "a chosen list with the switch runs the usual way, never starting wsl.exe" "yes 0" "$(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes) $(wc -l < "$ld/log" | tr -d ' ')"
