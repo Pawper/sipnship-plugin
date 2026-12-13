@@ -44,7 +44,7 @@ printf '%s\n' '#!/bin/sh' 'echo "$*" >> "$FAKE_LOG"' \
   '  *"actions/variables/RULES_LOCKS"*"--jq"*) printf "%s\n" "$FAKE_LOCKS" ;;' \
   '  *"state=open&per_page"*) printf "%s\n" "$FAKE_OPEN" ;;' \
   '  *"-X POST repos/{owner}/{repo}/pulls"*) printf "17\thttps://example.test/pull/17\n" ;;' \
-  'esac' 'exit 0' > "$rw_b/gh"
+  'esac' 'exit 0' > "$rw_b/gh"; chmod +x "$rw_b/gh"
 rw_log="$rw_b/log"
 rw_sync() { (cd "$rw" && PATH="$rw_b:$PATH" FAKE_LOG="$rw_log" FAKE_OPEN="${FAKE_OPEN:-}" FAKE_CUR="${FAKE_CUR:-}" FAKE_LOCKS="${FAKE_LOCKS:-}" RULES_SYNC_DAY=2026-11-03 "$@" 2>&1); }
 

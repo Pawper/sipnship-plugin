@@ -144,7 +144,7 @@ cond_holds() {
     }
     print s }')
   case "$ch" in *[!01\ \(\)\&\|!]*) return 0 ;; esac
-  [ "$(( ch ))" -ne 0 ]
+  [ "$(awk "BEGIN { x = ($ch); print (x ? 1 : 0) }")" -ne 0 ]
 }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/checks-local.XXXXXX") || exit 1

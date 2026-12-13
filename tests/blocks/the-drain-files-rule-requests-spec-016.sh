@@ -158,7 +158,7 @@ eq "no history yet is never seen before" "no" "$(hour_seen_before "$(offline_hou
 eq "every thirty minutes is 1,440 a month" "1440" "$(cron_runs_month '*/30 * * * *')"
 eq "every two hours is 360" "360" "$(cron_runs_month '17 */2 * * *')"
 eq "nightly is 30" "30" "$(cron_runs_month '17 3 * * *')"
-eq "a hosted job is found, with its schedule and events" "$(printf '.github/workflows/x.yml\t41 */6 * * *\tissues')" "$(hosted_jobs .github/workflows/x.yml "$(printf 'on:\n  schedule:\n    - cron: \"41 */6 * * *\"\n  issues:\njobs:\n  w:\n    runs-on: ubuntu-latest\n')")"
+eq "a hosted job is found, with its schedule and events" "$(printf '.github/workflows/x.yml\t41 */6 * * *\tissues')" "$(hosted_jobs .github/workflows/x.yml "$(printf 'on:\n  schedule:\n    - cron: "41 */6 * * *"\n  issues:\njobs:\n  w:\n    runs-on: ubuntu-latest\n')")"
 eq "a permissions line is not a trigger" "$(printf 'x.yml\t\t')" "$(hosted_jobs x.yml "$(printf 'on:\n  workflow_dispatch:\npermissions:\n  issues: write\njobs:\n  w:\n    runs-on: ubuntu-latest\n')")"
 eq "a job gated on a variable is not counted" "" "$(hosted_jobs x.yml "$(printf 'jobs:\n  w:\n    if: vars.RUNNER_WATCH_HOSTED == '"'"'yes'"'"'\n    runs-on: ubuntu-latest\n')")"
 eq "a self-hosted job is not hosted" "" "$(hosted_jobs x.yml "$(printf 'jobs:\n  w:\n    runs-on: [self-hosted, windows]\n')")"

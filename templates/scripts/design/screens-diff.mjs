@@ -92,12 +92,23 @@ export function compose(rows, gap = 8) {
 }
 
 function render(browser, url, [w, h], dark, file, profile) {
+  // The browser names a socket inside its profile folder, and a socket's path may not pass about a hundred
+  // characters: a deep working folder (a runner's) takes a short folder of its own, removed after.
+  let short = null;
+  // The browser also makes its socket folder in the temp folder (TMPDIR), so that is the short folder too.
+  if (process.platform !== 'win32' && (path.resolve(profile).length > 60 || os.tmpdir().length > 40)) profile = short = fs.mkdtempSync('/tmp/sns-');
+  try { return renderIn(browser, url, [w, h], dark, file, profile, short); }
+  finally { if (short) fs.rmSync(short, { recursive: true, force: true }); }
+}
+function renderIn(browser, url, [w, h], dark, file, profile, short) {
   const args = ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
     `--user-data-dir=${profile}`, `--window-size=${w},${h}`, `--screenshot=${file}`,
     // prefers-color-scheme, set both ways: headless follows the machine's
     // own theme otherwise, so "light" came out dark on a dark desktop
     `--blink-settings=preferredColorScheme=${dark ? 0 : 1}`];
-  execFileSync(browser, [...args, url], { stdio: 'ignore', timeout: 60000 });
+  // The browser's own last words are kept, so a render that fails says why (a missing library, a sandbox it may not start).
+  try { execFileSync(browser, [...args, url], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000, env: short ? { ...process.env, TMPDIR: short } : process.env }); }
+  catch (e) { console.error(`${path.basename(browser)}: ${String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`); throw e; }
   return decodePng(fs.readFileSync(file));
 }
 

@@ -71,7 +71,7 @@ od_note=$(mktemp)
 printf '1522\tonly the verb\n1600\n' > "$od_note"
 eq "an issue the drive judged needs no ask is declined, one never judged is not" "yes no" "$(owner_decision_declined 1522 "$od_note") $(owner_decision_declined 1523 "$od_note")"
 eq "a missing note declines nothing" "no" "$(owner_decision_declined 7 "$od_note.none")"
-eq "the ask-owner line carries what matched" "ask-owner 13	Set the price of the plan	matched \"prices\" in: Set the prices" "$(propose_round "$(printf 'issue\t13\tSet the price of the plan\tready\tyes\tmatched \"prices\" in: Set the prices\n')" 2 4 2 | grep '^ask-owner')"
+eq "the ask-owner line carries what matched" "ask-owner 13	Set the price of the plan	matched \"prices\" in: Set the prices" "$(propose_round "$(printf 'issue\t13\tSet the price of the plan\tready\tyes\tmatched "prices" in: Set the prices\n')" 2 4 2 | grep '^ask-owner')"
 eq "the owner-decision line reads the declined note and says what matched" "1 1" "$(grep -c 'OD_NOASK=$oi_noask' "$root/scripts/drive/owner-lib.sh") $(grep -c 'owner_fields($2, $3, $6)' "$root/scripts/drive/snapshot-rows-lib.sh")"
 od_t1="Spec the cost page"; od_b1="Page B prices it as a hosted agent. Nothing else is open."
 eq "a phrase in passing asks nobody" "" "$(owner_decision_open "$od_t1" "$od_b1" prices)"

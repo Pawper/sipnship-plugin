@@ -35,11 +35,24 @@ eq "the Work tab line says the agent is on it and nothing is needed" "“Show th
 # A change may close an issue only when it builds what the issue's "What done looks like" asks; a
 # leftover naming the closed issue's own title again, or a leftover that is itself already a
 # leftover of something else, builds none of it and compounds the chain instead (#2399).
-cs_state() { case "$1" in 90) echo open ;; 91) echo open ;; 95) echo open ;; 214) echo open ;; *) echo closed ;; esac; }
-cs_title() { case "$1" in 5) echo 'Show the bed map' ;; 90) echo 'Show the bed map' ;; 91) echo 'Tint the beds' ;; *) echo '' ;; esac; }
-cs_body() { case "$1" in 90) printf 'Leftover of #5.\n' ;; 91) printf 'Leftover of #5.\n' ;; 95) printf 'Leftover: #91\nStill asking the same thing.\n' ;; 214) printf '## What done looks like\n\n- The bed map shows every bed fill level\n- A bed with no sensor says so\n' ;; *) printf '' ;; esac; }
-export -f cs_state cs_title cs_body
-ISSUE_STATE_CMD=cs_state ISSUE_TITLE_CMD=cs_title ISSUE_BODY_CMD=cs_body
+# The stand-in commands are files, not exported functions: a plain sh (dash) has no export -f, and the script reads them as commands.
+cs_bin=$(mktemp -d)
+cat > "$cs_bin/cs_state" <<'CSEOF'
+#!/bin/sh
+case "$1" in 90) echo open ;; 91) echo open ;; 95) echo open ;; 214) echo open ;; *) echo closed ;; esac
+CSEOF
+chmod +x "$cs_bin/cs_state"
+cat > "$cs_bin/cs_title" <<'CSEOF'
+#!/bin/sh
+case "$1" in 5) echo 'Show the bed map' ;; 90) echo 'Show the bed map' ;; 91) echo 'Tint the beds' ;; *) echo '' ;; esac
+CSEOF
+chmod +x "$cs_bin/cs_title"
+cat > "$cs_bin/cs_body" <<'CSEOF'
+#!/bin/sh
+case "$1" in 90) printf 'Leftover of #5.\n' ;; 91) printf 'Leftover of #5.\n' ;; 95) printf 'Leftover: #91\nStill asking the same thing.\n' ;; 214) printf '## What done looks like\n\n- The bed map shows every bed fill level\n- A bed with no sensor says so\n' ;; *) printf '' ;; esac
+CSEOF
+chmod +x "$cs_bin/cs_body"
+ISSUE_STATE_CMD="$cs_bin/cs_state" ISSUE_TITLE_CMD="$cs_bin/cs_title" ISSUE_BODY_CMD="$cs_bin/cs_body"
 export ISSUE_STATE_CMD ISSUE_TITLE_CMD ISSUE_BODY_CMD
 cs_dup=$(PR_BODY=$(printf 'Closes #5\nLeftover: #90\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
 eq "a leftover whose title repeats the closed issue's own title fails, naming both" "1" "$(printf '%s\n' "$cs_dup" | grep -c 'Leftover: #90 repeats the exact title of #5')"
@@ -57,9 +70,12 @@ cs_built_bad=$(PR_BODY=$(printf 'Closes #5\nRefs #214\nBuilt #214: Not a real li
 eq "a Built line matching none of #214's own lines fails, naming it" "1" "$(printf '%s\n' "$cs_built_bad" | grep -c 'Built #214: "Not a real line" matches none')"
 # A leftover that was open when the change opened and was closed as completed after is built, not
 # missing (#3018); one closed before, closed as not planned, or that is a pull request still fails.
-cs_closed() { case "$1" in 7) echo '2026-11-26T20:00:00Z completed issue' ;; 8) echo '2026-11-24T20:00:00Z completed issue' ;; 9) echo '2026-11-26T20:00:00Z not_planned issue' ;; 10) echo '2026-11-26T20:00:00Z completed pr' ;; *) echo '' ;; esac; }
-export -f cs_closed
-ISSUE_CLOSED_CMD=cs_closed PR_OPENED_AT=2026-11-26T10:00:00Z; export ISSUE_CLOSED_CMD PR_OPENED_AT
+cat > "$cs_bin/cs_closed" <<'CSEOF'
+#!/bin/sh
+case "$1" in 7) echo '2026-11-26T20:00:00Z completed issue' ;; 8) echo '2026-11-24T20:00:00Z completed issue' ;; 9) echo '2026-11-26T20:00:00Z not_planned issue' ;; 10) echo '2026-11-26T20:00:00Z completed pr' ;; *) echo '' ;; esac
+CSEOF
+chmod +x "$cs_bin/cs_closed"
+ISSUE_CLOSED_CMD="$cs_bin/cs_closed" PR_OPENED_AT=2026-11-26T10:00:00Z; export ISSUE_CLOSED_CMD PR_OPENED_AT
 cs_since=$(PR_BODY=$(printf 'Closes #5\nLeftover: #7\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
 eq "a leftover closed as completed after the change opened passes and says it has been built" "Leftover: #7 has been built since this change opened, so what it left undone is done.
 Closes check passed." "$cs_since"
@@ -262,6 +278,7 @@ case "$*" in
 esac
 exit 0
 FSEOF
+chmod +x "$fs_dir/bin/gh"
 FS_LOG="$fs_dir/log"; export FS_LOG
 fs_out=$(PATH="$fs_dir/bin:$PATH" sh "$root/scripts/drive/fix-side.sh" --apply 2>&1)
 eq "fix-side.sh merges a fix whose wait landed into the change's branch" "1" "$(grep -c 'POST .*repos/{owner}/{repo}/merges -f base=issue-318 -f head=fixside/pr-318' "$fs_dir/log")"

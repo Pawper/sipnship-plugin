@@ -179,7 +179,12 @@ test('after a tool call within the twenty seconds, the hook starts no program an
   // Each program the hook could start is shadowed by one that leaves a mark; none may run.
   const bin = tmp('sns-ev-bin-');
   const ran = path.join(bin, 'ran');
-  for (const p of ['git', 'node', 'date', 'cat', 'tr', 'awk', 'sed', 'mkdir', 'timeout', 'sleep']) {
+  // The hook is built on builtins only where the shell has them (bash's); a plain sh (dash) has no
+  // EPOCHSECONDS or substitution in expansions, so there the clock (date) and the key's one tr are the
+  // two programs the fast path may start, and the test says so rather than pretending they are builtins.
+  const bashSh = execFileSync('sh', ['-c', 'echo "${BASH_VERSION:+bash}"'], { encoding: 'utf8' }).trim() === 'bash';
+  const shadowed = ['git', 'node', 'date', 'cat', 'tr', 'awk', 'sed', 'mkdir', 'timeout', 'sleep'].filter((p) => bashSh || (p !== 'date' && p !== 'tr'));
+  for (const p of shadowed) {
     fs.writeFileSync(path.join(bin, p), `#!/bin/sh\necho ${p} >> "${ran.replace(/\\/g, '/')}"\nexit 1\n`, { mode: 0o755 });
   }
   const env = { ...m.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };

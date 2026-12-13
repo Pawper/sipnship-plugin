@@ -19,6 +19,20 @@
 # the run says which. Nothing is installed or set up. SIPNSHIP_TEST_PLACE=usual
 # runs everything the usual way. See tests/linux-door.sh.
 
+# A Linux CI runner starts its steps with SIGPIPE ignored, which a person's terminal never does: a writer into a
+# pipe that closed then gets "I/O error" and goes on, where it should end, and a block that leans on the trap
+# (a loop piped into head) never ends. The suite runs as a person's shell does, with the signal at its default;
+# run.sh starts itself once again that way where env can (coreutils 8.31 or later), and says nothing.
+if [ -z "${SIPNSHIP_PIPE_RESET:-}" ] && [ "$(uname -s 2>/dev/null)" = Linux ]; then
+  SIPNSHIP_PIPE_RESET=1; export SIPNSHIP_PIPE_RESET
+  if env --default-signal=PIPE true >/dev/null 2>&1; then exec env --default-signal=PIPE "${BASH:-sh}" "$0" "$@"; fi
+fi
+
+# A sandbox the suite makes with git init names its first branch as the machine's own settings say, "master" on a
+# fresh Linux and "main" on a configured one; a clone of a bare repository then has no branch to check out. The suite
+# says it once for every git it starts, unless the run was handed settings of its own.
+if [ -z "${GIT_CONFIG_COUNT:-}" ]; then GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=init.defaultBranch GIT_CONFIG_VALUE_0=main; export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; fi
+
 root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/hooks/scripts/lib.sh"
 . "$root/hooks/scripts/budget-rest-lib.sh"

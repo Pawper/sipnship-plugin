@@ -53,6 +53,7 @@ case "$*" in
 esac
 GH
 chmod +x "$sa_dir/bin/gh"
+here="$root/scripts/drive"; app_here=$here  # a caller says where its helpers sit; a plain sh (dash) cannot tell from BASH_SOURCE
 sa_line=$(printf 'stale\t1106\twaiting\t1201\tReview drawer')
 (PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line" "$sl_facts" >/dev/null)
 eq "a waiting issue gets the ask naming the held change, then its State" "1 1 1 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c '\[Frost alerts for the rooftop beds\](https://github.com/maya/rooftop-garden/pull/1201)' "$sa_dir/log") $(grep -c 'sipnship-held-ask #1201' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"

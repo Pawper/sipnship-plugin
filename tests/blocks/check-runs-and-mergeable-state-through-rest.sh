@@ -413,7 +413,7 @@ qs_why=$(cat "$qs_dir/batch-why.txt")
 eq "the stop line names the reason" "The queue stopped at 3:29 AM: the batch folder could not be made." "$(drain_stop_line '3:29 AM' "$qs_why")"
 eq "the status line carries it while idle" "The queue stopped at 3:29 AM: the batch folder could not be made." "$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_say "" "" "" "" "" "" "" idle "" "$(drain_stop_line '3:29 AM' "$qs_why")" | sed -n 1p)"
 eq "a release on workflow_run of CI is per merge" "yes" "$(. "$root/scripts/sync/sync-lib.sh"; per_merge_release "$(printf 'on:\n  workflow_run:\n    workflows: [CI]\n    types: [completed]\n    branches: [main]\n')")"
-eq "quoted CI too" "yes" "$(. "$root/scripts/sync/sync-lib.sh"; per_merge_release "$(printf 'on:\n  workflow_run:\n    workflows: [\"CI\"]\n')")"
+eq "quoted CI too" "yes" "$(. "$root/scripts/sync/sync-lib.sh"; per_merge_release "$(printf 'on:\n  workflow_run:\n    workflows: ["CI"]\n')")"
 eq "a release that follows Deploy is not" "" "$(. "$root/scripts/sync/sync-lib.sh"; per_merge_release "$(printf 'on:\n  workflow_run:\n    workflows: [Deploy]\n  workflow_dispatch:\n')")"
 eq "nor a workflow named CI elsewhere" "" "$(. "$root/scripts/sync/sync-lib.sh"; per_merge_release "$(printf 'name: CI\non:\n  push:\n')")"
 eq "the release workflows in deploy.json" "play-internal.yml

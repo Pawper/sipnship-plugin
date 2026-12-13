@@ -26,6 +26,7 @@ cc_run() {
     QUEUE_SERVICE_AUTH_LOADED=1
     service_sign_in() { if [ "$CC_SIGNED_IN" = yes ]; then sv_token=t; sv_id=77; return 0; fi; return 1; }
     git() { if [ "$*" = "remote get-url origin" ]; then echo "https://github.com/maya/rooftop.git"; else command git "$@"; fi; }
+    app_here="$root/scripts/drive"  # the caller says where its helpers sit; a plain sh (dash) cannot tell from BASH_SOURCE
     . "$root/scripts/drive/app-post-lib.sh"
     cc_claim_create() { app_post_claim_text "$1" "$2"; }
     cc_claim_patch() { app_patch_claim_text "$1" "$2" "$3"; echo "rc=$?"; }
