@@ -31,3 +31,43 @@ qd_live=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
 eq "a round-mate going red starts a drain, so the green ones are released at once" "2" "$(printf '%s\n' "$qd_live" | grep -c "github.event.workflow_run.conclusion == 'failure' || (startsWith")"
 eq "the frequent schedule asks whether a drain is owed, and the steps after it follow the answer, the kept-machines step beside them" "1 1 3" "$(printf '%s\n' "$qd_live" | grep -c 'cron: "3,13,23,33,43,53 \* \* \* \*"') $(printf '%s\n' "$qd_live" | grep -c 'run: sh scripts/ci/queue/due.sh') $(printf '%s\n' "$qd_live" | grep -c "steps.due.outputs.skip != 'yes'")"
 
+# A pause or a hold taken off, an approval, or any pull request activity starts a drain without the schedule (#4436).
+wk_dir=$(mktemp -d); mkdir -p "$wk_dir/bin"
+cat > "$wk_dir/bin/gh" <<'WKEOF'
+#!/bin/sh
+case "$*" in
+  *"queue-drain.yml/dispatches"*) echo x >> "$WK_DIR/dispatches"; printf 'queued\t2026-12-13T10:00:00Z\n' > "$WK_DIR/runs" ;;
+  *"queue-drain.yml/runs?"*) cat "$WK_DIR/runs" ;;
+  *"/pulls?"*) printf '931\tfree\tCloses #1\n933\theld\tCloses #3\n' ;;
+  *"/pulls/931"*) echo sha931 ;;
+  *"sha931/check-runs"*) cat "$WK_DIR/checks" ;;
+esac
+WKEOF
+chmod +x "$wk_dir/bin/gh"
+wk_now=$(date -u +%Y-%m-%dT%H:%M:%SZ); wk_old=$(date -u -d '-40 minutes' +%Y-%m-%dT%H:%M:%SZ); wk_gap=$(date -u -d '-30 minutes' +%Y-%m-%dT%H:%M:%SZ)
+wk_run() { # MODE RUNS CHECKS: runs the wake in the sandbox, prints how many drains it started
+  : > "$wk_dir/dispatches"; printf '%s' "$2" > "$wk_dir/runs"; printf '%s' "$3" > "$wk_dir/checks"
+  WK_DIR=$wk_dir PATH="$wk_dir/bin:$PATH" GH_REPO=o/r REF=main sh "$root/templates/scripts/ci/queue/wake.sh" "$1" >/dev/null 2>&1
+  grep -c x "$wk_dir/dispatches" || true
+}
+wk_done=$(printf 'completed\t%s\n' "$wk_gap")
+wk_green_now=$(printf 'completed\tsuccess\t%s\n' "$wk_now")
+wk_green_old=$(printf 'completed\tsuccess\t%s\n' "$wk_old")
+eq "a pause taken off a green change starts one drain" "1" "$(wk_run now "$wk_done" "$wk_green_now")"
+eq "a drain already waiting to start means none more: a burst of label changes starts one" "0" "$(wk_run now "$(printf 'queued\t%s\n' "$wk_now")" "$wk_green_now")"
+eq "a burst of label changes, one wake after another, starts one drain" "1" "$(: > "$wk_dir/dispatches"; printf '%s' "$wk_done" > "$wk_dir/runs"; printf '%s' "$wk_green_now" > "$wk_dir/checks"; for wk_i in 1 2 3 4; do WK_DIR=$wk_dir PATH="$wk_dir/bin:$PATH" GH_REPO=o/r sh "$root/templates/scripts/ci/queue/wake.sh" now >/dev/null 2>&1; done; grep -c x "$wk_dir/dispatches")"
+eq "nothing green and unheld, nothing started" "0" "$(wk_run now "$wk_done" "$(printf 'in_progress\t\t\n')")"
+eq "a red change starts nothing" "0" "$(wk_run now "$wk_done" "$(printf 'completed\tfailure\t%s\n' "$wk_now")")"
+eq "a drain running still gets the next one asked for after a pause comes off" "1" "$(wk_run now "$(printf 'in_progress\t%s\n' "$wk_now")" "$wk_green_now")"
+eq "other activity: a change green for forty minutes with no drain near starts one" "1" "$(wk_run notice "$wk_done" "$wk_green_old")"
+eq "other activity: a change that only just turned green waits for the drain its checks start" "0" "$(wk_run notice "$wk_done" "$wk_green_now")"
+eq "other activity: a drain running means none more" "0" "$(wk_run notice "$(printf 'in_progress\t%s\n' "$wk_now")" "$wk_green_old")"
+eq "other activity: a drain that just finished means none more" "0" "$(wk_run notice "$(printf 'completed\t%s\n' "$wk_now")" "$wk_green_old")"
+rm -rf "$wk_dir"
+wk_yml=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-wake.yml")
+eq "the wake workflow listens for a pause or hold taken off, and approvals" "1 1 1 1" "$(printf '%s\n' "$wk_yml" | grep -c 'pull_request_target:') $(printf '%s\n' "$wk_yml" | grep -c 'types: \[unlabeled') $(printf '%s\n' "$wk_yml" | grep -c "'queue:paused' || github.event.label.name == 'queue:hold'") $(printf '%s\n' "$wk_yml" | grep -c 'pull_request_review:')"
+eq "its notice job runs one wake at a time and never ends a running one" "1 1" "$(printf '%s\n' "$wk_yml" | grep -c 'group: queue-wake-notice') $(printf '%s\n' "$wk_yml" | grep -c 'cancel-in-progress: false')"
+eq "the notice job runs the shipped script and only reads the default branch" "1 0" "$(printf '%s\n' "$wk_yml" | grep -c 'sh scripts/ci/queue/wake.sh') $(printf '%s\n' "$wk_yml" | grep -c 'github.event.pull_request.head')"
+eq "the project's wake workflow and script are the template's, apart from the machine lines" "same 8" "$(cmp -s "$root/templates/scripts/ci/queue/wake.sh" "$root/../scripts/ci/queue/wake.sh" && echo same || echo differ) $(diff "$root/templates/.github/workflows/queue-wake.yml" "$root/../.github/workflows/queue-wake.yml" | grep -c '^[<>]')"
+eq "the audit and the brief name a green, unheld change after twenty minutes" "1 1" "$(grep -c 'GREEN_STUCK_MINUTES:-20' "$root/templates/scripts/ci/green-stuck-audit.sh") $(grep -c 'GREEN_STUCK_MINUTES=20' "$root/hooks/scripts/session-brief-network.sh")"
+eq "an event on a paused or held change, or a plain label being added, takes no machine" "1 1 0" "$(printf '%s\n' "$wk_yml" | grep -c "!contains(github.event.pull_request.labels.\*.name, 'queue:paused')") $(printf '%s\n' "$wk_yml" | grep -c "!contains(github.event.pull_request.labels.\*.name, 'queue:hold')") $(printf '%s\n' "$wk_yml" | grep -c 'types: \[unlabeled, labeled')"

@@ -4,6 +4,16 @@
 # drain's own concurrency group keeps one running and one pending, so a request
 # made while a drain runs starts the next one the moment that one ends, and
 # never beside it. Every other comment skips the job, which spends no runner.
+#
+# It also wakes a drain without a person's word (#4436): taking queue:paused or
+# queue:hold off an open change, or an approval, starts one within a minute or two,
+# and any other pull request activity starts one when a green, unheld change has
+# waited with no drain reading it. GitHub drops scheduled runs freely, so the
+# ten-minute schedule cannot be the only way back; these are events the project's
+# own machines see. A burst starts one drain: the job's group runs one wake at a
+# time and each sees the drain the one before started waiting, and the drain's own
+# group keeps one running and one pending. A wake with nothing ready ends in
+# seconds (scripts/ci/queue/wake.sh).
 # Where it runs: where the project's CI runs. RUNS_ON and RUN_SHELL are filled
 # from .github/workflows/ci.yml by the bootstrap and the template sync.
 name: Queue wake
@@ -11,15 +21,24 @@ name: Queue wake
 on:
   issue_comment:
     types: [created]
+  # pull_request_target, so the job runs the default branch's copy and holds no
+  # change's own code; the job only reads labels and checks and dispatches.
+  pull_request_target:
+    types: [unlabeled, opened, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted]
 
 # The workflow's own token may dispatch a workflow, and nothing else here.
 permissions:
   actions: write
+  contents: read
+  pull-requests: read
+  checks: read
 
 jobs:
   wake:
     if: >-
-      ${{ (startsWith(github.event.comment.body, 'Queue request: land-') || startsWith(github.event.comment.body, 'Queue request: deploy-now')) && (github.event.comment.user.type == 'Bot' || contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) }}
+      ${{ github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, 'Queue request: land-') || startsWith(github.event.comment.body, 'Queue request: deploy-now')) && (github.event.comment.user.type == 'Bot' || contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) }}
     runs-on: RUNS_ON
     steps:
       - name: Start a drain
@@ -29,3 +48,31 @@ jobs:
           REF: ${{ github.event.repository.default_branch }}
         shell: RUN_SHELL
         run: gh api -X POST "repos/$GH_REPO/actions/workflows/queue-drain.yml/dispatches" -f ref="$REF"
+
+  # A pause or hold taken off, or an approval: start a drain now if a change is green and
+  # unheld. Any other pull request event: start one only if a green, unheld change has
+  # waited with no drain reading it. One wake at a time, so a burst starts one drain.
+  notice:
+    if: >-
+      ${{ (github.event_name == 'pull_request_target' || github.event_name == 'pull_request_review') && github.event.pull_request.state == 'open' && !contains(github.event.pull_request.labels.*.name, 'queue:paused') && !contains(github.event.pull_request.labels.*.name, 'queue:hold') }}
+    runs-on: RUNS_ON
+    timeout-minutes: 10
+    concurrency:
+      group: queue-wake-notice
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: RUN_SHELL
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts/ci
+          fetch-depth: 1
+      - name: Start a drain when a change is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.event.repository.default_branch }}
+          WAKE_MODE: ${{ ((github.event_name == 'pull_request_target' && github.event.action == 'unlabeled' && (github.event.label.name == 'queue:paused' || github.event.label.name == 'queue:hold')) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved')) && 'now' || 'notice' }}
+        run: sh scripts/ci/queue/wake.sh "$WAKE_MODE"

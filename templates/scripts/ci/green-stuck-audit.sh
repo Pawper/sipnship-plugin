@@ -1,6 +1,6 @@
 #!/bin/sh
 # For the nightly audit: a change green on every check and not held that has sat open for more
-# than GREEN_STUCK_MINUTES (default 30) is one line, "#PR: green for N minutes and not landed."
+# than GREEN_STUCK_MINUTES (default 20) is one line, "#PR: green for N minutes and not landed."
 # The queue lands a green, unheld change within minutes, so one sitting longer means a drain did
 # not land it and nothing retried (#2398). REST only (the pulls list and each head's check runs);
 # prints nothing when all is well or GitHub cannot be asked. Needs gh signed in.
@@ -8,7 +8,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 . "$here/waiting-hold-lib.sh"
 
-limit=${GREEN_STUCK_MINUTES:-30}
+limit=${GREEN_STUCK_MINUTES:-20}
 now=${GREEN_STUCK_NOW:-$(date -u +%s)}
 
 # green_since CHECKS: CHECKS is one "STATUS<TAB>CONCLUSION<TAB>COMPLETED_AT" line a check run. Prints the epoch the
