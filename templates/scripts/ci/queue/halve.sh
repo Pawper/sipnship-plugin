@@ -102,12 +102,6 @@ red_batch_main_cause() {
   echo "#$rbm_prs each went red alone on the same test ($rbm_why), so main is the likely cause${rbm_new:+; opened the red-main issue #$rbm_new}."
 }
 
-# batch_half_run MEMBERS: one half, as a batch of its own inside this queue's
-# lock; its exit status is the batch's (zero when it landed).
-batch_half_run() {
-  QUEUE_IN_DRAIN=1 QUEUE_HALVING=yes sh "$0" --batch --base "$base" $1
-}
-
 # main_red_issue: the number of the open issue labeled ci-red, or nothing. A
 # batch that goes red while main is already red is red for main's reasons: no
 # member is blamed and none is landed on its pull request checks, which do not
@@ -161,6 +155,7 @@ batch_red() {
   fi
   # The failed test files name the member whose files they follow: it is dropped
   # at once, nobody is asked, and the rest run once as the batch (no halving).
+  br_wake=$(halving_by_wake); br_inh=${QUEUE_HALF_CHAIN:-} # the halves still to run after this batch, when it is itself a half read from its note
   br_cul=$(batch_culprit "$br_members" "$(batch_failed_all "$1")")
   if [ -n "$br_cul" ]; then
     br_rest=$(printf '%s\n' $br_members | grep -vx "$br_cul" | tr '\n' ' '); br_rest=${br_rest% }
@@ -169,7 +164,7 @@ batch_red() {
     batch_suspect "$br_cul" "$br_why"
     batch_line "$br_cul" "dropped" "its tests failed when tested with the others${br_test:+ ($br_test)}"
     batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
-    batch_half_run "$br_rest" || true
+    if [ "$br_wake" = yes ]; then halving_rest_by_wake "$br_rest" "$br_inh" "$br_test"; else batch_half_run "$br_rest" || true; fi
     red_batch_main_cause
     [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $br_dropped; do serial_one "$pr"; done
     if [ -z "$QUEUE_IN_DRAIN" ]; then deploy_if_due "$b_begin"; fi
@@ -178,9 +173,11 @@ batch_red() {
   set -- $br_members; br_h=$(batch_halves "$@")
   br_a=$(printf '%s\n' "$br_h" | sed -n 1p); br_b=$(printf '%s\n' "$br_h" | sed -n 2p)
   echo "The batch run is not green. Finding the member by halving: running #$(printf '%s' "$br_a" | sed 's/ / #/g') first; #$(printf '%s' "$br_b" | sed 's/ / #/g') after it."
-  br_rc=0; batch_half_run "$br_a" || br_rc=$?
-  br_single=yes; case "$br_b" in *" "*) br_single=no ;; esac
-  if [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ]; then
+  br_rc=0; br_single=yes; case "$br_b" in *" "*) br_single=no ;; esac
+  if [ "$br_wake" = yes ]; then halving_first_by_wake "$br_a" "$br_b" "$br_inh" "$br_test" # asked for and left for a wake; the rest is kept on its note (queue/halving.sh, #4413)
+  else batch_half_run "$br_a" || br_rc=$?; fi
+  if [ "$br_wake" = yes ]; then :
+  elif [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ]; then
     # The first half is green and the other is one pull request: it is the one.
     gh_write api -X POST "repos/{owner}/{repo}/issues/$br_b/comments" -f body="$(halving_say "$br_b" "$br_test")" >/dev/null 2>&1 || true
     batch_suspect "$br_b" "$br_why"

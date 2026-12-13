@@ -152,6 +152,7 @@ old_batch_settle() {
     settled="$settled $1 $(printf '%s' "$landed" | tr -d '#')"
   elif [ "$bstate" = passed ] && bsha=$(old_batch_land_for "$1" "$bm" "$bp_sha"); then
     say "round $round: merged batch #$1, left green by an earlier run (members:$(printf ' #%s' $bm))."; settled="$settled $1 $bm"
+    ! command -v halving_after_landing >/dev/null 2>&1 || halving_after_landing "$1" || true # a half of a red batch: on to the halves still to run (queue/wake-batch.sh, #4413)
   elif [ "$bstate" = passed ]; then
     old_batch_refused_step "$1" "$(old_batch_refused)"
   elif [ "$bstate" = failed ] && command -v old_batch_woken >/dev/null 2>&1 && old_batch_woken "$1"; then

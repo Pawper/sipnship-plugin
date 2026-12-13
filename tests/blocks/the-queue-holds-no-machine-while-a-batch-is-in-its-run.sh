@@ -128,3 +128,95 @@ hw_xd=$(mktemp -d); mkdir -p "$hw_xd/q"
 eq "a drain whose last lines nobody reads any more still ends with its own status" "0" "$(cat "$hw_xd/rc" 2>/dev/null)"
 eq "and still says in its log that it is done and the lock released" "1" "$(grep -c 'queue done (exit 0); lock released' "$hw_xd/q/log" 2>/dev/null)"
 rm -rf "$hw_xd"
+
+# A red batch's halves are asked for the same way (#4413): the half's run is asked for and the queue ends; the run's finish
+# starts the next queue, which reads the half's result and goes on to the next half or names the change that broke it.
+# What is left to do is kept on the half's own pull request note, never in one process's memory. Maya's rooftop-garden
+# app: red batch #900 carries #40 "Water the beds", #41 "Shade the seedlings", #42 "Mulch the paths", #43 "Label the herbs".
+hh_dir=$(mktemp -d)
+hh_env() {
+  flaky_dir=$hh_dir/q; mkdir -p "$flaky_dir"; round=1; base=main; rules=""; b_begin=""
+  say() { echo "$*"; }
+  batch_line() { printf 'line %s %s\n' "$1" "$2" >> "$hh_dir/calls"; }
+  gh_write() { printf 'gh_write %s\n' "$*" >> "$hh_dir/calls"; return 0; }
+  batch_suspect() { printf 'suspect %s [%s]\n' "$1" "$2" >> "$hh_dir/calls"; }
+  # The fake child queue process batch_half_run starts: it records what it was handed and, when it leaves for a wake,
+  # marks it as batch_leave_for_wake does.
+  sh() { printf 'half [%s] chain=[%s] wake=[%s] halving=[%s] why=[%s]\n' "$*" "${QUEUE_HALF_CHAIN:-}" "${QUEUE_BATCH_WAKE:-}" "${QUEUE_HALVING:-}" "${QUEUE_HALF_WHY:-}" >> "$hh_dir/calls"; if [ -z "${hh_nowake:-}" ]; then : > "$flaky_dir/half.left"; return 0; fi; return "${hh_rc:-0}"; }
+}
+hh_halves() { if [ -f "$hh_dir/calls" ]; then grep -c "^half " "$hh_dir/calls" | awk "{ print \$1 }"; else echo 0; fi; }
+hh_red() { ( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env
+    batch_failed_test() { echo "garden-plan.test: waters the beds"; }; batch_failed_why() { :; }; batch_failed_all() { :; }
+    check_lines() { :; }; main_red_issue() { :; }; red_blames() { echo yes; }; red_streak_note() { :; }; prove_once_on() { echo no; }
+    red_batch_main_cause() { :; }; red_hold() { :; }; serial_one() { :; }; deploy_if_due() { :; }; red_failed_checks() { :; }
+    QUEUE_IN_DRAIN=1; unset QUEUE_HALF_CHAIN QUEUE_HALVING QUEUE_BATCH_WAKE GITHUB_ACTIONS; eval "$1"
+    batch_red batch-900 "$(printf '40\tWater the beds\n41\tShade the seedlings\n42\tMulch the paths\n43\tLabel the herbs\n')" "" ) 2>&1; }
+hq="$hw_q"
+
+# On a runner: only the first half's run is asked for, and what comes after it travels with it.
+rm -rf "$hh_dir"/*; hh_said=$(hh_red 'GITHUB_ACTIONS=true')
+eq "a red batch on a runner asks for its first half only, and the queue ends holding no machine" "1 1" "$(hh_halves) $(printf '%s\n' "$hh_said" | grep -c 'holds no machine')"
+eq "the first half is the first two changes, told to end once its run is asked for, with the second half kept for after it" "yes" "$(grep -q '^half \[[^]]* --batch --base main 40 41\] chain=\[sib:42,43\] wake=\[end\] halving=\[yes\] why=\[garden-plan.test: waters the beds\]' "$hh_dir/calls" && echo yes)"
+eq "nothing is judged yet: no change is named the culprit and none is told it is dropped" "0" "$(grep -c '^suspect\|dropped' "$hh_dir/calls" 2>/dev/null | awk '{ print $1 }')"
+# In a terminal, as before: the halves run one after the other, in this process, with nothing carried.
+rm -rf "$hh_dir"/*; hh_said=$(hh_red ':')
+eq "a red batch in a terminal still runs both halves itself, one after the other, with no chain" "2 yes" "$(hh_halves) $(grep -q '^half \[[^]]* --batch --base main 42 43\] chain=\[\] wake=\[\]' "$hh_dir/calls" && echo yes)"
+# A half that is itself red and halved carries the chain it was given behind its own second half.
+rm -rf "$hh_dir"/*
+hh_nested=$( ( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env
+    batch_failed_test() { echo "garden-plan.test: waters the beds"; }; batch_failed_why() { :; }; batch_failed_all() { :; }
+    check_lines() { :; }; main_red_issue() { :; }; red_blames() { echo yes; }; red_streak_note() { :; }; prove_once_on() { echo no; }
+    red_batch_main_cause() { :; }; red_hold() { :; }; serial_one() { :; }; deploy_if_due() { :; }; red_failed_checks() { :; }
+    QUEUE_IN_DRAIN=1; GITHUB_ACTIONS=true; unset QUEUE_HALVING QUEUE_BATCH_WAKE; QUEUE_HALF_CHAIN="sib:46,47|48"
+    batch_red batch-901 "$(printf '40\tWater the beds\n41\tShade the seedlings\n')" "" ) 2>&1 )
+eq "a red half asks for its own first half, behind it its second half, then what was already waiting" "yes" "$(grep -q '^half \[[^]]* --batch --base main 40\] chain=\[sib:41|sib:46,47|48\]' "$hh_dir/calls" && echo yes)"
+
+# The chain, read by the next queue: pure steps of halving_advance.
+hh_adv() { ( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env; unset GITHUB_ACTIONS QUEUE_HALVING; QUEUE_BATCH_WAKE=end; hh_nowake=; eval "$2"; halving_advance "$1" "$3" "waters the beds" ) 2>&1; }
+rm -rf "$hh_dir"/*; hh_adv "sib:42,43|46" ':' 0 > /dev/null
+eq "a half that landed green sends the search to its sibling: asked for, with what comes after it" "yes" "$(grep -q '^half \[[^]]* --batch --base main 42 43\] chain=\[46\]' "$hh_dir/calls" && echo yes)"
+rm -rf "$hh_dir"/*; hh_said=$(hh_adv "sib:42|46" ':' 0)
+eq "a lone sibling of a half that landed green is the change that broke the batch: told, held for a new push, no run asked for" "1 1 1 yes" "$(grep -c 'suspect 42 \[waters the beds\]' "$hh_dir/calls") $(grep -c 'issues/42/comments' "$hh_dir/calls") $(grep -c 'line 42 waits for a new push' "$hh_dir/calls") $(grep -q '^half \[[^]]* --batch --base main 46\]' "$hh_dir/calls" && echo yes)"
+rm -rf "$hh_dir"/*; hh_adv "sib:42" ':' 1 > /dev/null
+eq "a sibling after a half that went red is run, never blamed without a run" "1 0" "$(hh_halves) $(grep -c '^suspect' "$hh_dir/calls" 2>/dev/null | awk '{ print $1 }')"
+rm -rf "$hh_dir"/*; hh_adv "sib:42,43|46" 'hh_nowake=yes' 0 > /dev/null
+eq "a half that finished without waiting goes straight on to the next in the chain" "2" "$(hh_halves)"
+rm -rf "$hh_dir"/*; hh_adv "" ':' 0 > /dev/null
+eq "an empty chain starts nothing" "0" "$(hh_halves)"
+
+# Kept on the half's pull request: its note carries the chain and the failing test, and the half is marked left.
+hh_note() { ( . "$hq/wake-batch.sh"; hh_env; queue_note_post() { printf '%s|%s\n' "$1" "$2" >> "$hh_dir/notes"; }
+    batch_pr=901; carried=$(printf '40\tWater the beds\n41\tShade the seedlings\n'); unset QUEUE_HALF_CHAIN QUEUE_HALF_WHY QUEUE_HALVING; QUEUE_BATCH_WAKE=end; eval "$1"; batch_leave_for_wake ) >/dev/null 2>&1; }
+rm -rf "$hh_dir"/*; hh_note 'QUEUE_HALVING=yes; QUEUE_HALF_CHAIN="sib:42,43|46"; QUEUE_HALF_WHY="garden-plan.test: waters the beds"'
+eq "the note on a half's pull request holds the chain and the test that failed, and the half is marked left" "1 1 1 yes" "$(grep -c 'merge-queue:halving sib:42,43|46 -->' "$hh_dir/notes") $(grep -c 'merge-queue:halving-why garden-plan.test: waters the beds -->' "$hh_dir/notes") $(grep -c 'merge-queue:wake -->' "$hh_dir/notes") $(test -f "$hh_dir/q/half.left" && echo yes)"
+rm -rf "$hh_dir"/*; hh_note ':'
+eq "a batch that is not a half has no chain on its note and no mark" "0 no" "$(grep -c 'merge-queue:halving' "$hh_dir/notes") $(test -f "$hh_dir/q/half.left" && echo yes || echo no)"
+eq "a note's field reads back as written, and a note with none reads empty" "sib:42,43|46 |" "$(. "$hq/wake-batch.sh"; n=$(printf '<!-- merge-queue:halving sib:42,43|46 -->\n<!-- merge-queue:halving-why a test -->\n<!-- merge-queue:wake -->\n'); printf '%s ' "$(halving_note_field "$n" halving)"; printf '|%s' "$(halving_note_field "$n" nothing)")"
+
+# The queue woken by a half's finish: green goes on from the note; red halves again with the chain handed down.
+hh_after() { ( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env
+    old_batch_wake_note() { printf '%s' "$1"; }; halving_advance() { printf 'advance [%s] prev=%s why=[%s]\n' "$1" "$2" "$3" >> "$hh_dir/calls"; }
+    eval "$2"; halving_after_landing 901 ) >/dev/null 2>&1; }
+hh_n1=$(printf '<!-- merge-queue:halving sib:42,43|46 -->\n<!-- merge-queue:halving-why waters the beds -->\n<!-- merge-queue:wake -->\n')
+rm -rf "$hh_dir"/*; ( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env
+    old_batch_wake_note() { printf '%s\n' "$hh_n1"; }; halving_advance() { printf 'advance [%s] prev=%s why=[%s]\n' "$1" "$2" "$3" >> "$hh_dir/calls"; }
+    halving_after_landing 901 ) >/dev/null 2>&1
+eq "a half that landed green goes on from its note, told it landed and why the batch went red" "advance [sib:42,43|46] prev=0 why=[waters the beds]" "$(cat "$hh_dir/calls")"
+rm -rf "$hh_dir"/*; ( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env
+    old_batch_wake_note() { printf '<!-- merge-queue:wake -->\n'; }; halving_advance() { echo advance >> "$hh_dir/calls"; }
+    halving_after_landing 902 ) >/dev/null 2>&1
+eq "a batch that was no half is landed as before: nothing goes on" "0" "$(test -f "$hh_dir/calls" && wc -l < "$hh_dir/calls" || echo 0)"
+eq "old_batch_settle asks for the halves still to run after it lands a batch" "1" "$(grep -c 'halving_after_landing "\$1"' "$hw_q/old-batch.sh")"
+
+hh_redhalf() { ( . "$hq/rules-batch.sh"; . "$hq/wake-batch.sh"; hw_dir=$hh_dir; hw_stub; flaky_dir=$hh_dir/q; mkdir -p "$flaky_dir"; carried=""
+    printf 'ci\tfailure\nCI passed\tfailure\n' > "$hh_dir/checks"
+    old_batch_wake_note() { printf '<!-- merge-queue:halving sib:42,43|46 -->\n<!-- merge-queue:halving-why waters the beds -->\n<!-- merge-queue:wake -->\n'; }
+    batch_red() { printf 'batch_red chain=[%s] why=[%s]\n' "$QUEUE_HALF_CHAIN" "$QUEUE_HALF_WHY" >> "$hh_dir/calls"; }
+    halving_advance() { printf 'advance [%s] prev=%s\n' "$1" "$2" >> "$hh_dir/calls"; }
+    eval "$1"; old_batch_red 901 "40 41" shaX ) >/dev/null 2>&1; }
+rm -rf "$hh_dir"/*; hh_redhalf ':'
+eq "a red half is halved with the chain read from its note; when the halving ended without taking it, the chain goes on at once" "yes yes" "$(grep -q 'batch_red chain=\[sib:42,43|46\] why=\[waters the beds\]' "$hh_dir/calls" && echo yes) $(grep -q 'advance \[sib:42,43|46\] prev=1' "$hh_dir/calls" && echo yes)"
+rm -rf "$hh_dir"/*; hh_redhalf 'batch_red() { printf "batch_red\n" >> "$hh_dir/calls"; : > "$flaky_dir/half.chain-taken"; }'
+eq "and when the halving took the chain for its own halves, it is not run a second time" "0" "$(grep -c '^advance' "$hh_dir/calls" 2>/dev/null | awk '{ print $1 }')"
+eq "the halving's code never waits in a loop for a half: no sleep, no wait in the new functions" "0" "$(sed -n '/^halving_by_wake()/,$p' "$hw_q/halving.sh" | grep -c 'sleep\|batch_wait\|batch_first_wait')"
+rm -rf "$hh_dir"

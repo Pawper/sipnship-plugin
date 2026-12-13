@@ -28,7 +28,15 @@ batch_leave_for_wake() {
   # What the woken drain, another process on another machine, cannot know: when the run was asked for (for Cost's run
   # length) and when each member turned ready (for the wait counted from ready to landed).
   blw_ready=$(awk -F'\t' -v m=" $(printf '%s' "${carried:-}" | cut -f1 | tr '\n' ' ') " 'index(m, " " $1 " ") > 0' "$flaky_dir/ready.tsv" 2>/dev/null || true)
-  queue_note_post "${batch_pr:-0}" "<!-- merge-queue:wake -->
+  # A half of a red batch also carries what is still to run after it (#4413), so the next queue, another process on
+  # another machine, reads it from here: the chain (queue/halve.sh, halving_advance) and the failing test, if known.
+  blw_half=""
+  if [ -n "${QUEUE_HALF_CHAIN:-}" ]; then
+    blw_half="<!-- merge-queue:halving $(printf '%s' "$QUEUE_HALF_CHAIN" | tr -cd '0-9,|:sib') -->
+<!-- merge-queue:halving-why $(printf '%s' "${QUEUE_HALF_WHY:-}" | tr -d '<>\r\n' | cut -c1-200) -->
+"
+  fi
+  queue_note_post "${batch_pr:-0}" "${blw_half}<!-- merge-queue:wake -->
 <!-- merge-queue:started ${bt_run_begin:-$(date +%s)} -->
 <!-- merge-queue:ready
 $blw_ready
@@ -38,6 +46,7 @@ The queue has asked for this batch's one full run and stepped aside, so every ma
   : > "$flaky_dir/batch.state" 2>/dev/null || true
   : > "$flaky_dir/batch.members" 2>/dev/null || true
   : > "$flaky_dir/now" 2>/dev/null || true
+  [ -z "${QUEUE_HALVING:-}" ] || : > "$flaky_dir/half.left" 2>/dev/null || true # a half left for a wake: the queue that asked for it reads this and ends (queue/halve.sh)
   exit 0
 }
 
@@ -64,6 +73,8 @@ old_batch_red() {
   obr_lines=$(check_lines "$3" 2>/dev/null) || obr_lines=""
   obr_roll=$(rest_rollup_named "$obr_lines" "${QUEUE_SUMMARY_CHECK:-CI passed}")
   obr_tries=$(old_batch_stopped_tries "$1")
+  obr_note=$(old_batch_wake_note "$1"); obr_chain=$(halving_note_field "$obr_note" halving); obr_why=$(halving_note_field "$obr_note" halving-why)
+  rm -f "$flaky_dir/half.chain-taken" 2>/dev/null || true
   case "$(batch_cancel_step "$obr_roll" "$obr_tries" "${QUEUE_CANCEL_RETRIES:-2}")" in
     retry)
       obr_run=$(latest_run "$obr_ref"); obr_id=${obr_run%%	*}
@@ -82,8 +93,27 @@ A part of this batch's run was stopped with nothing wrong found (try $((obr_trie
   settled="$settled $1 $2"
   obr_carried=$(for obr_m in $2; do printf '%s\t%s\n' "$obr_m" "$(gh api "repos/{owner}/{repo}/pulls/$obr_m" --jq .title 2>/dev/null | tr -d '\r\t')"; done)
   say "round $round: batch #$1 went red; finding the change that broke it."
-  obr_rc=0; (branch=$obr_ref; batch_pr=$1; batch_sha=$3; carried=$obr_carried; batch_red "$obr_ref" "$obr_carried" "") || obr_rc=$?
+  # A half of an earlier halving goes on with what its note says is still to run (#4413): batch_red hands the chain to
+  # the halves it starts; when it ends without (a single change, a red main), the chain goes on here, the half red.
+  obr_rc=0; (branch=$obr_ref; batch_pr=$1; batch_sha=$3; carried=$obr_carried; QUEUE_HALF_CHAIN=$obr_chain; QUEUE_HALF_WHY=$obr_why; batch_red "$obr_ref" "$obr_carried" "") || obr_rc=$?
+  [ -z "$obr_chain" ] || [ -f "$flaky_dir/half.chain-taken" ] || halving_advance "$obr_chain" 1 "$obr_why"
   return 0
+}
+
+# halving_note_field NOTE NAME: the value of the "<!-- merge-queue:NAME VALUE -->" line in a wake note, or nothing.
+halving_note_field() {
+  printf '%s\n' "$1" | sed -n "s/^<!-- merge-queue:$2 \\(.*\\) -->\$/\\1/p" | head -n 1 | tr -d '\r'
+}
+
+# halving_after_landing BP: batch BP, left for a wake, landed green. When it was a half of a red batch, the halves still
+# to run (its note's chain) go on from here: the next is asked for and this queue ends its part, or a lone sibling is
+# named the culprit with no run (queue/halve.sh, halving_advance). Nothing for any other batch.
+halving_after_landing() {
+  hal_note=$(old_batch_wake_note "$1")
+  hal_chain=$(halving_note_field "$hal_note" halving)
+  [ -n "$hal_chain" ] || return 0
+  say "round $round: batch #$1, a half of a red batch, landed green; going on to the halves still to run."
+  halving_advance "$hal_chain" 0 "$(halving_note_field "$hal_note" halving-why)"
 }
 
 # old_batch_wake_note BP: the body of the note batch_leave_for_wake left on BP, or nothing.
