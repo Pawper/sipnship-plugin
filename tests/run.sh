@@ -359,6 +359,7 @@ eq() {
 . "$root/tests/blocks/held-steps-recorded-on-the-pull-request.sh"
 . "$root/tests/blocks/check-runs-and-mergeable-state-through-rest.sh"
 . "$root/tests/blocks/a-project-that-keeps-no-machine-for-landing.sh"
+. "$root/tests/blocks/a-linux-machine-takes-parts-only-while-it-is-online.sh"
 . "$root/tests/blocks/a-green-pull-request-starts-the-drain.sh"
 . "$root/tests/blocks/the-queue-holds-no-machine-while-a-batch-is-in-its-run.sh"
 . "$root/tests/blocks/a-landing-a-drain-starts-never-ends-without-a-word-and-a.sh"

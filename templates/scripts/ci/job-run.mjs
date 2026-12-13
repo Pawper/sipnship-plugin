@@ -54,7 +54,7 @@ export function context(env = process.env) {
   const secrets = json(env.JOB_SECRETS);
   if (prop(secrets, 'GITHUB_TOKEN') === null) secrets.GITHUB_TOKEN = github.token;
   secrets[FROM_ENV] = true;
-  const classify = { result: 'success', outputs: { classes: env.JOB_CLASSES || '', full: env.JOB_FULL || '', parts: env.JOB_PARTS || '' } };
+  const classify = { result: 'success', outputs: { classes: env.JOB_CLASSES || '', full: env.JOB_FULL || '', parts: env.JOB_PARTS || '', win_parts: env.JOB_PARTS || '', linux_parts: '[]' } };
   return {
     github, vars, secrets, inputs: {}, steps: {}, env: {}, job: { status: 'success' }, status: 'success', root: process.cwd(),
     needs: { classify, checks: { result: 'success', outputs: {} } },

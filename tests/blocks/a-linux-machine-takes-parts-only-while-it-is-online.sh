@@ -1,0 +1,37 @@
+section 'a Linux machine takes parts only while it is online'
+# A project that has a build machine inside its Linux names the test parts that run there, and ci.yml sends
+# them only while that machine is online and idle; every part runs where it always ran otherwise. Maya's
+# rooftop-garden app has the parts "beds", "trellis" and "compost"; the beds and the compost go to the Linux
+# machine. gh is a stand-in that lists the runners the garden's repository would show.
+lm="$root/templates/scripts/ci/linux-machine.sh"
+lm_dir=$(mktemp -d)
+printf '# the parts that run on the Linux machine\nbeds\ncompost  # slow in Windows\n' > "$lm_dir/parts.txt"
+: > "$lm_dir/none.txt"
+mkdir -p "$lm_dir/bin"
+cat > "$lm_dir/bin/gh" <<'LMGH'
+#!/bin/sh
+[ "${LM_GH_FAILS:-}" = yes ] && exit 1
+printf '%b' "${LM_RUNNERS:-}"
+LMGH
+chmod +x "$lm_dir/bin/gh"
+lm_split() { LINUX_PARTS_FILE=$1 LINUX_ONLINE=$2 sh "$lm" split '["beds","trellis","compost"]' | paste -sd' ' -; }
+lm_online() { PATH="$lm_dir/bin:$PATH" GH_TOKEN=${LM_TOKEN-t} GITHUB_REPOSITORY=maya/garden LINUX_PARTS_FILE=${LM_FILE:-$lm_dir/parts.txt} sh "$lm" online; }
+eq "while the machine is online the listed parts go to it and the rest stay" 'win=["trellis"] linux=["beds","compost"]' "$(lm_split "$lm_dir/parts.txt" yes)"
+eq "while it is not, every part runs where it always ran" 'win=["beds","trellis","compost"] linux=[]' "$(lm_split "$lm_dir/parts.txt" no)"
+eq "a project with no list keeps every part, machine or not" 'win=["beds","trellis","compost"] linux=[]' "$(lm_split "$lm_dir/none.txt" yes)"
+eq "no parts stay no parts" 'win=[] linux=[]' "$(LINUX_ONLINE=yes LINUX_PARTS_FILE=$lm_dir/parts.txt sh "$lm" split '[]' | paste -sd' ' -)"
+eq "an idle online machine with the Linux label is online" "yes" "$(LM_RUNNERS='garden-7\tonline\tfalse\tself-hosted,linux,linux-build\n' lm_online)"
+eq "a busy one is not, so a part never waits behind another" "no" "$(LM_RUNNERS='garden-7\tonline\ttrue\tself-hosted,linux,linux-build\n' lm_online)"
+eq "an offline one is not" "no" "$(LM_RUNNERS='garden-7\toffline\tfalse\tself-hosted,linux,linux-build\n' lm_online)"
+eq "a Windows machine without the label is not" "no" "$(LM_RUNNERS='garden-1\tonline\tfalse\tself-hosted,windows,x64\n' lm_online)"
+eq "a read that fails, or no token, or an empty list says no" "no no no" "$(LM_GH_FAILS=yes lm_online) $(LM_TOKEN= LM_RUNNERS='garden-7\tonline\tfalse\tlinux-build\n' lm_online) $(LM_FILE=$lm_dir/none.txt LM_RUNNERS='garden-7\tonline\tfalse\tlinux-build\n' lm_online)"
+# The workflow: the Linux job exists beside the tests job under the same check name, asks for the label, reads its
+# parts from the split, and the gate and the classify job both make that split.
+lm_ci="$root/templates/.github/workflows/ci.yml"
+eq "ci.yml has a Linux job named like the tests job, on the Linux label, reading the Linux parts" "1 1 2" \
+  "$(grep -c '^  tests-linux:' "$lm_ci") $(grep -c 'runs-on: \[self-hosted, linux, linux-build\]' "$lm_ci") $(grep -c 'needs.classify.outputs.linux_parts || needs.gate.outputs.linux_parts' "$lm_ci")"
+eq "the tests job takes only the rest, and both the gate and the classify job make the split" "2 2 2" \
+  "$(grep -c 'needs.classify.outputs.win_parts || needs.gate.outputs.win_parts' "$lm_ci") $(grep -c 'sh scripts/ci/linux-machine.sh split' "$lm_ci") $(grep -c 'id: linux' "$lm_ci")"
+eq "the sign-off waits for the Linux job and fails when a change's parts ran in neither" "1 1" \
+  "$(grep -c 'needs: \[checks, classify, app, tests, tests-linux, screens\]' "$lm_ci") $(grep -c "needs.tests.result == 'skipped' && needs.tests-linux.result == 'skipped'" "$lm_ci")"
+rm -rf "$lm_dir"

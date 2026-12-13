@@ -79,7 +79,7 @@ eq "a part stopped after two minutes is not out of time" "The shell-2-4 part was
 eq "stopped with no failed part says from outside, with how long" "The queue-console part was stopped from outside after 45 seconds. It did not run out of time." "$(stopped_say queue-console 45 180 '')"
 eq "only a part at its limit says it ran out of time" "The shell-1-4 part ran out of its 180 minutes." "$(stopped_say shell-1-4 10800 180 '')"
 eq "a stopped part never says it ran out of minutes" "0" "$(stopped_say shell-1-4 109 180 'tests (shell-2-4)' | grep -c 'ran out of its')"
-eq "the cancelled step asks the report for the reason" "1" "$(grep -c 'failure-report.sh stopped "${{ matrix.part }}" 180' "$root/templates/.github/workflows/ci.yml")"
+eq "the cancelled step asks the report for the reason" "2" "$(grep -c 'failure-report.sh stopped "${{ matrix.part }}" 180' "$root/templates/.github/workflows/ci.yml")"
 eq "the old fixed words are gone from the workflow" "0" "$(grep -c 'ran out of its 180 minutes' "$root/templates/.github/workflows/ci.yml")"
 eq "the run's report lists failed jobs by end time" "1" "$(grep -c 'sort -t .* -k7,7)" "$lines"' "$root/templates/scripts/ci/failure-report.sh")"
 eq "every check step of the checks job keeps its output" "yes" "$(for n in line-endings numbering-check spec-check setup-check shared-check hotspots-check delete-check client-env-check design-check mock-check; do grep -q "check-log.sh sh scripts/ci/$n.sh" "$root/templates/.github/workflows/ci.yml" || echo no; done | grep -q no && echo no || echo yes)"

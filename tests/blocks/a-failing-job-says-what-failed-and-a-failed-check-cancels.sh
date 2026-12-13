@@ -9,7 +9,7 @@ fr_stop=$(printf '11\tchecks\tcompleted\tcancelled\tgarden-1\t\n12\ttests (water
 fr_real=$(printf '11\tchecks\tcompleted\tcancelled\tgarden-1\tFail when STATUS.md is stale\n13\tclassify\tcompleted\tsuccess\tgarden-1\t')
 eq "cancelled with no step failed is stopped, not failed; a step that failed first, or a failure, is failed; all green is none" "stopped failed failed none" "$(run_verdict "$fr_stop") $(run_verdict "$fr_real") $(run_verdict "$(printf '11\tapp\tcompleted\tfailure\tgarden-1\tBuild')") $(run_verdict "$(printf '13\tclassify\tcompleted\tsuccess\tgarden-1\t')")"
 eq "the summary job words a stopped run as cancelled, not as a failed check" "1 1" "$(grep -c 'Cancelled, not failed' "$fr_ci") $(grep -c 'failure-report.sh verdict' "$fr_ci")"
-eq "every job that can fail says what failed, the tests job with its part's log" "4 1" "$(grep -c 'run: sh scripts/ci/failure-report.sh job' "$fr_ci") $(grep -c 'failure-report.sh job "$RUNNER_TEMP/part.log"' "$fr_ci")"
+eq "every job that can fail says what failed, the tests job with its part's log" "5 2" "$(grep -c 'run: sh scripts/ci/failure-report.sh job' "$fr_ci") $(grep -c 'failure-report.sh job "$RUNNER_TEMP/part.log"' "$fr_ci")"
 eq "the report job names the failed job" "1" "$(grep -c 'run: sh scripts/ci/failure-report.sh run' "$fr_ci")"
 . "$root/templates/scripts/pr-lib.sh"
 eq "a size failure beside cancelled jobs reads as the file and its count, never as cancelled" "checks: a file grew past its size limit: packages/service/src/picture.ts, 703 of 400 lines" "$(pr_red_say checks 'Fail when a change grows a source file past its size limit' 'packages/service/src/picture.ts has 703 lines, over the limit of 400, and this change adds to it (it had 702). Split before you add: move one unit.')"

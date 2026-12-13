@@ -17,6 +17,7 @@ scripts/ci/lib.sh
 scripts/ci/git-bounded-lib.sh
 scripts/ci/classify.sh
 scripts/ci/test-parts.sh
+scripts/ci/linux-machine.sh
 scripts/ci/part-step.sh
 scripts/ci/loop-tail-check.sh
 scripts/ci/failure-report.sh
@@ -69,6 +70,7 @@ default .github/pull_request_template.md
 default .github/jobs.txt
 default .claude/numbering.txt
 default scripts/ci/classes.txt
+default scripts/ci/linux-parts.txt
 default scripts/ci/setup-paths.txt
 default scripts/ci/shared-paths.txt
 default scripts/ci/hotspots.txt
@@ -204,6 +206,8 @@ status/lib.sh
 feature runners
 scripts/ci/RUNNERS.md
 scripts/ci/add-runner.ps1
+scripts/ci/add-linux-runner.ps1
+scripts/ci/add-linux-runner.sh
 scripts/ci/remove-runner.ps1
 scripts/ci/runner-watch.sh
 scripts/ci/machine-offline-lib.sh
