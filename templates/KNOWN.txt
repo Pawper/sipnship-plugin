@@ -772,6 +772,7 @@ scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790
 scripts/ci/mock-lib.sh e4f12246b078d825f16c1f92fdfe005d80122872
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
 scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
+scripts/ci/note-post-lib.sh e054894a6da5279001de60ded56c3b46bade727e
 scripts/ci/numbering-check.sh 14732fadc0a69998e4dc1d3d879be2704ba89e05
 scripts/ci/numbering-check.sh 2a7a3bbcc838dce19041d594955e0332cf0c8ddd
 scripts/ci/numbering-check.sh 883474f7217e3242e6dc30daff0f4017e7e283d9
@@ -1607,6 +1608,7 @@ scripts/pr-open.sh 76c8a508069abedbc2e933ae4967015a92204b2d
 scripts/pr-open.sh 8f647415b4a7c73c371acfa7986b1ae15a026654
 scripts/pr-open.sh 982ac005fc92249eca173ea928b2ca7381c800ec
 scripts/protect-main.sh df091fbb0c5b4d9ff6346cd62e759acd8caf7dda
+scripts/rules.sh 24eaf2deacde008b0d94b05b56837998a3689d9e
 scripts/rules.sh 4ef5c8d9888c692cdd7c711d8d8df0f01cf9fa76
 scripts/rules.sh 933c74aadb7690dc8b4d93d08b3228ab831cd8d5
 scripts/rules.sh 9643f004226d524040572a90f935ba454160b5cf
