@@ -20,6 +20,8 @@ case "$*" in
   *pulls/*)
     n=$(printf '%s' "$*" | sed 's#.*pulls/\([0-9]*\).*#\1#')
     printf '%s\no/r\no/r\nmain\n%s\n%s\nRaised beds\nCloses #1\n' "$(cat "$EQ_DIR/heads/$n")" "$EQ_HEAD_REF" "${EQ_LABELS:-}"; exit 0 ;;
+  *issues/*/labels*)
+    printf '%s\n' "${EQ_LABELS:-}" | tr ',' '\n' | grep . ; exit 0 ;;
   *statuses/*)
     st=""; ds=""
     for a in "$@"; do case "$a" in state=*) st=${a#state=} ;; description=*) ds=${a#description=} ;; esac; done

@@ -567,6 +567,7 @@ scripts/ci/job-run.mjs 1e73b2f543dbbaf935723744282a437f336454b8
 scripts/ci/job-run.mjs 28bfb8f04c8fa8bb74bb45a746819200c96d4b36
 scripts/ci/job-run.mjs 8eadcb94c0d2079310ba232f3f8d05391f94f6b0
 scripts/ci/jobs-audit.sh 0ebf0de9acec02ea5c0f28989323d774fde39932
+scripts/ci/labels-lib.sh e442295abc512788aee9daea8374dacf07cef122
 scripts/ci/lib.sh 03c38a2b06a071db2523f57540a0bfd3a2859c6a
 scripts/ci/lib.sh 09b4a522ca57989528abddfada64ec50213e6ad1
 scripts/ci/lib.sh 168fb19aaf2299d01e2300da8c57e854823c60d0
@@ -1609,6 +1610,7 @@ scripts/pr-lib.sh ce954175d5752c901d13da4634d087735c1967cc
 scripts/pr-lib.sh fba9800f546d10f54caf45adf1645f7f636d13cd
 scripts/pr-open.sh 372ca20ab21a6abfaba666d5f7f0a3d462490b46
 scripts/pr-open.sh 4ab7d66318a5ec0aa00fb86d67a7c37f312ceee7
+scripts/pr-open.sh 5ea48298f96a943b43adc423433f59bae40c7f9a
 scripts/pr-open.sh 76c8a508069abedbc2e933ae4967015a92204b2d
 scripts/pr-open.sh 8f647415b4a7c73c371acfa7986b1ae15a026654
 scripts/pr-open.sh 982ac005fc92249eca173ea928b2ca7381c800ec
