@@ -23,7 +23,7 @@
 //   node job-run.mjs eval EXPRESSION    prints its value (for tests).
 //
 // The change: JOB_PR, JOB_SHA (the merge), JOB_HEAD_REF, JOB_BASE_REF,
-// JOB_LABELS (comma separated); what classify said: JOB_CLASSES, JOB_FULL,
+// JOB_LABELS (comma separated), JOB_PR_BODY (the pull request's text); what classify said: JOB_CLASSES, JOB_FULL,
 // JOB_PARTS. JOB_SECRETS and JOB_VARS: the repository's secrets and
 // variables as JSON; a step sees a secret only where its workflow names it,
 // and the switch of the runner line reads as off, since the run carried is
@@ -47,7 +47,7 @@ export function context(env = process.env) {
     ref: pr ? `refs/pull/${pr}/merge` : '', repository: repo, repository_owner: repo.split('/')[0] || '',
     token: env.GH_TOKEN || env.GITHUB_TOKEN || '', server_url: env.GITHUB_SERVER_URL || 'https://github.com',
     run_id: env.GITHUB_RUN_ID || '', run_attempt: env.GITHUB_RUN_ATTEMPT || '1', workspace: process.cwd(), job: env.GITHUB_JOB || '',
-    event: { number: pr, pull_request: { number: pr, labels, head: { ref: env.JOB_HEAD_REF || '' }, base: { ref: env.JOB_BASE_REF || '' } }, repository: { default_branch: env.JOB_BASE_REF || '' } },
+    event: { number: pr, pull_request: { number: pr, labels, body: env.JOB_PR_BODY || '', head: { ref: env.JOB_HEAD_REF || '' }, base: { ref: env.JOB_BASE_REF || '' } }, repository: { default_branch: env.JOB_BASE_REF || '' } },
   };
   const vars = json(env.JOB_VARS);
   for (const k of Object.keys(vars)) if (lower(k) === 'ci_line') vars[k] = '';

@@ -231,7 +231,7 @@ last_gated_run() {
   printf '%s\n' "$1" | awk -F '\t' '$4 == "yes" && ($2 == "success" || $2 == "failure") { print $5; exit }'
 }
 
-# full_run_decide HEAD_REF LABELS CLASSES [RULES]
+# full_run_decide HEAD_REF LABELS CLASSES [RULES] [BODY]
 # "yes" when a pull request's own run is a full run, otherwise "no". Its own
 # CI is the cheap gate (the checks job and classify); its tests and app run
 # in the batch. A full run of its own: a batch or rush head, a "ci:full" label
@@ -240,7 +240,7 @@ last_gated_run() {
 # is proven in its batch like any other change. A change held for the builder
 # ("queue:hold") runs only its rule checks. LABELS comma, CLASSES space separated.
 full_run_decide() {
-  case "$1" in batch-*|rush-*) echo yes; return ;; esac
+  if [ "${5+set}" = set ]; then case "$5" in *'<!-- merge-queue:batch -->'*|*'<!-- merge-queue:rush -->'*|'One integration run for the pull requests below'*) echo yes; return ;; esac; else case "$1" in batch-*|rush-*) echo yes; return ;; esac; fi # a head is told by the queue's mark in BODY, never a branch name (#4327); no BODY, the name
   case ",$2," in *,ci:full,*) echo yes; return ;; esac
   case ",$2," in *,queue:hold,*) echo no; return ;; esac
   case " $3 " in *" ci "*) [ "$(prove_once_on "${4:-}")" = yes ] || { echo yes; return; } ;; esac

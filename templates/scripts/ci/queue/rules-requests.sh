@@ -206,10 +206,10 @@ keep_count() {
 }
 
 # landing_now PULLS: how many batches (or rush test heads) are in their
-# checks: open, non-draft pull requests from a batch-* or rush-* branch.
-# PULLS is "number<TAB>draft<TAB>sha<TAB>head branch" a line.
+# checks: open, non-draft pull requests the queue marked, never one only named so (#4327).
+# PULLS is "number<TAB>draft<TAB>sha<TAB>head branch<TAB>kind" a line (kind: batch, rush or empty; queue/runs.sh).
 landing_now() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 != "" && $2 != "true" && ($4 ~ /^batch-/ || $4 ~ /^rush-/) { c++ } END { print c + 0 }'
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 != "" && $2 != "true" && ($5 == "batch" || $5 == "rush") { c++ } END { print c + 0 }'
 }
 
 # keep_why ONLINE GREEN LANDING: the drain's log line, how many machines

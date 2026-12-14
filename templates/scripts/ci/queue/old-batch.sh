@@ -66,9 +66,9 @@ old_batch_land() {
   if command -v batch_members_open >/dev/null 2>&1 && ! batch_members_open "$1" "$2" >/dev/null 2>&1; then echo "the queue closed it: ${bmo_why:-a change in it is no longer free to land}" > "$gh_err"; return 1; fi
   ob_pin=""
   if [ "$(prove_once_on "$rules")" = yes ]; then
-    ob_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.ref)\t\(.head.sha)"' 2>/dev/null | tr -d '\r') || ob_head=""
-    case "${ob_head%%	*}" in batch-*|rush-*) ;; *) echo "the queue held it: an open batch lands only from a batch branch, and its branch is not one or could not be read" > "$gh_err"; return 1 ;; esac
-    ob_pin=${ob_head#*	}
+    ob_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.ref)\t\(.head.sha)\t\((.body // "") | if (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below")) then "marked" else "plain" end)"' 2>/dev/null | tr -d '\r') || ob_head=""
+    case "${ob_head##*	}" in marked) ;; *) echo "the queue held it: an open batch lands only when the queue marked it as a batch, and it is not marked or could not be read" > "$gh_err"; return 1 ;; esac
+    ob_pin=${ob_head#*	}; ob_pin=${ob_pin%%	*}
     if [ -n "${3:-}" ] && [ "$3" != "$ob_pin" ]; then echo "the queue held it: its branch moved after its check was read" > "$gh_err"; return 1; fi
     batch_sha=$ob_pin; fetch_base "pull/$1/head" >/dev/null 2>&1 || true
     ob_rc=0; batch_proof_ok >/dev/null 2>&1 || ob_rc=$?

@@ -90,7 +90,7 @@ runner_labels_keep() {
     # batch is in its checks, read now from the open pull requests and CI's
     # green runs; a failed read counts none.
     rk_online=$(printf '%s\n' "$rk_list" | awk -F'\t' '$3 == "online" { c++ } END { print c + 0 }')
-    rk_pulls=$(gh_write api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .head.ref] | @tsv' 2>/dev/null | tr -d '\r') || rk_pulls=""
+    rk_pulls=$(gh_write api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .head.ref, ((.body // "") | if contains("<!-- merge-queue:rush -->") then "rush" elif (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) then "batch" else "" end)] | @tsv' 2>/dev/null | tr -d '\r') || rk_pulls=""
     rk_runs=$(gh_write api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" --jq '.workflow_runs[].head_sha' 2>/dev/null | tr -d '\r') || rk_runs=""
     rk_green=$(green_waiting "$rk_pulls" "$rk_runs"); rk_landing=$(landing_now "$rk_pulls")
     # The ten-minute keep tick (keep.sh) runs only when no drain is owed, so changes waiting green are then a line

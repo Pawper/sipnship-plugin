@@ -50,7 +50,7 @@ eq "a batch body starts with the queue's marker" "<!-- merge-queue:batch -->" "$
 eq "a batch is known by its marker" "yes" "$(is_batch_body "$(batch_pr_body "$(printf '41\tA\n')")")"
 eq "and by the sentence older batches had" "yes" "$(is_batch_body 'One integration run for the pull requests below, merged in this order')"
 eq "a branch named batch-something is not a batch" "" "$(is_batch_body 'Carry escape lines into batch bodies. Closes #483')"
-eq "the queue finds batches by body, not branch (the rush keep list, the batch-first wait and the hold for a read too)" "0 5" "$(cat "$mq_all" "$root/templates/scripts/ci/queue/turn.sh" | grep -c 'startswith("batch-")') $(cat "$mq_all" "$root/templates/scripts/ci/queue/turn.sh" | grep -c 'contains("<!-- merge-queue:batch -->")')"
+eq "the queue finds batches by body, not branch (the rush keep list, the batch-first wait and the hold for a read too)" "0 6" "$(cat "$mq_all" "$root/templates/scripts/ci/queue/turn.sh" | grep -c 'startswith("batch-")') $(cat "$mq_all" "$root/templates/scripts/ci/queue/turn.sh" | grep -c 'contains("<!-- merge-queue:batch -->")')"
 eq "each run's batch branch is its own" "batch-2026-10-15-041200" "$(batch_branch_name 2026-10-15 1 041200)"
 eq "and the second that minute" "batch-2026-10-15-041200-2" "$(batch_branch_name 2026-10-15 2 041200)"
 eq "a hold label holds" "held by its label" "$(held_reason "$(printf 'bug\nqueue:hold')" '')"
@@ -335,7 +335,7 @@ eq "never the last machine, and none with fewer than two online" "2 0 1" "$(keep
 eq "six online, two waiting green: three are kept, the oldest first" "remove	12	garden-2
 remove	13	garden-3" "$(runner_label_plan "$(cat "$rl_dir/six-online.tsv")" "$(keep_count 6 2 0)")"
 eq "the line clear again: back to one kept" "" "$(runner_label_plan "$(cat "$rl_dir/six-online.tsv")" "$(keep_count 6 0 0)")"
-eq "a batch in its checks is an open batch or rush test head, never a draft" "2" "$(landing_now "$(printf '1\tfalse\taaa\tbatch-2026-11-24-192140\n2\tfalse\tbbb\tissue-12\n3\tfalse\tccc\trush-52-on-48\n4\ttrue\tddd\tbatch-x')")"
+eq "a batch in its checks is an open batch or rush test head, never a draft" "2" "$(landing_now "$(printf '1\tfalse\taaa\tbatch-2026-11-24-192140\tbatch\n2\tfalse\tbbb\tissue-12\t\n3\tfalse\tccc\trush-52-on-48\trush\n4\ttrue\tddd\tbatch-x\tbatch')")"
 eq "the drain's line says how many are kept and why" "3 of 6 machines kept for landing: 2 changes wait green.|3 of 6 machines kept for landing: a batch is in its checks.|3 of 6 machines kept for landing: 1 change waits green and a batch is in its checks.|1 of 6 machines kept for landing: nothing waits green.|none kept for landing: fewer than two machines online." "$(keep_why 6 2 0)|$(keep_why 6 0 1)|$(keep_why 6 1 1)|$(keep_why 6 0 0)|$(keep_why 1 3 0)"
 eq "each drain says it in the queue's log" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c 'say "runners: \$rk_why"')"
 eq "the audit takes half the machines kept as right" "" "$(runner_label_problem "$(sed 's/,pr$//' "$rl_dir/six-online.tsv" | awk -F'\t' 'NR > 3 { $4 = $4 ",pr" } { print }' OFS='\t')")"

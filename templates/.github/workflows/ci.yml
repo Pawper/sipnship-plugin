@@ -378,6 +378,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_TEXT: ${{ github.event.pull_request.body }}
           # Read live below: the event's labels are from when the run started (#4491).
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
@@ -393,7 +394,7 @@ jobs:
           . scripts/ci/gate-lib.sh
           . scripts/ci/labels-lib.sh
           LABELS=$(live_labels "$PR_NUMBER" "$LABELS")
-          full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes" "$(cat scripts/ci/classes.txt)")
+          full=$(full_run_decide "$HEAD_REF" "$LABELS" "$classes" "$(cat scripts/ci/classes.txt)" "${PR_TEXT:-}")
           # A change that edits the rules (scripts/ci/classes.txt) runs in full on its own, turning
           # "!prove-once" on or off alike: the queue reads main's copy of the rules, not this one (#4001).
           . scripts/ci/rules-edit-lib.sh

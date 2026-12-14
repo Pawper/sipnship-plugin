@@ -18,7 +18,14 @@ set -e
 here=$(dirname "$0")
 . "$here/batch-lib.sh"
 order="${SIPNSHIP_PLACES:-order=own} ${SIPNSHIP_PLACE_REFUSED:-}"
-kind=$(place_kind "${GITHUB_EVENT_NAME:-}" "${GITHUB_HEAD_REF:-}")
+# A batch is known by the mark the queue wrote in the pull request's text, not by its branch name (#4327).
+# Read from GitHub; when it cannot be read the branch name decides, as before.
+pr_body=unread
+case "${GITHUB_EVENT_NAME:-}" in pull_request*)
+  pr_n=${GITHUB_REF#refs/pull/}; pr_n=${pr_n%%/*}
+  case "$pr_n" in ''|*[!0-9]*) ;; *) pr_text=$(gh api "repos/{owner}/{repo}/pulls/$pr_n" --jq '.body // ""' 2>/dev/null | tr -d '\r') || pr_text=unread; pr_body=$pr_text ;; esac ;;
+esac
+kind=$(place_kind "${GITHUB_EVENT_NAME:-}" "${GITHUB_HEAD_REF:-}" "$pr_body")
 gone=no; [ "${HOSTED_MINUTES:-}" = gone ] && gone=yes
 keep=${CI_KEEP_RUNNER:-off}
 now=$(date -u +%s)

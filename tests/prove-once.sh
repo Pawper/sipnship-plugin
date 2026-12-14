@@ -171,8 +171,8 @@ eq "an unreadable proof leaves the batch open, tells its members, and ends the r
 
 # An open batch left by an earlier drain (old_batch_land) lands only from a batch branch, proven, at that head.
 po_obl() { ( unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; QUEUE_PROOF_RETRY_SECONDS=0; if old_batch_land 41 12 >/dev/null 2>&1; then echo landed; else echo "held: $(old_batch_refused)"; fi ) 2>&1; }
-po_case obl-branch 'src/beds.ts' "$po_full"; printf 'maya/beds-timer\thead0\n' > "$PO_DIR/batch-head"
-eq "a marker pull request on an ordinary branch is never landed as a batch" "held: the queue held it: an open batch lands only from a batch branch, and its branch is not one or could not be read 0" "$(po_obl) $(po_merged 41)"
+po_case obl-branch 'src/beds.ts' "$po_full"; printf 'maya/beds-timer\thead0\tplain\n' > "$PO_DIR/batch-head"
+eq "a marker pull request on an ordinary branch is never landed as a batch" "held: the queue held it: an open batch lands only when the queue marked it as a batch, and it is not marked or could not be read 0" "$(po_obl) $(po_merged 41)"
 po_case obl-gate 'scripts/ci/classes.txt' "$(printf 'tests (queue)\tskipped\nCI passed\tsuccess')"
 eq "an open gate-changing batch that skipped main's parts is held" "held 0" "$(po_obl | cut -d: -f1) $(po_merged 41)"
 # #4317: a batch whose checks cannot be read is held, but not for ever: past the time set, it is closed once, with

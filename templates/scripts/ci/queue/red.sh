@@ -22,7 +22,7 @@ red_ref_drop() { gh_write api -X DELETE "repos/{owner}/{repo}/git/${1}" >/dev/nu
 
 # red_heads: the open changes' heads, "number<TAB>sha", one REST read; the queue's own batches are not changes.
 red_heads() {
-  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.head.ref | startswith("batch-") | not) | "\(.number)\t\(.head.sha)"' 2>/dev/null | tr -d '\r' || true
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not) | "\(.number)\t\(.head.sha)"' 2>/dev/null | tr -d '\r' || true
 }
 
 # red_remote_hold PR SHA: PR is held while its head is SHA, for every drain.

@@ -191,7 +191,7 @@ case "$here" in
   */scripts/ci) trusted=${here%/scripts/ci} ;;
   *) trusted="$state/trusted-$$"; mkdir -p "$trusted/scripts" && cp -R "$here" "$trusted/scripts/ci" || verdict error "$unknown" 1 ;;
 esac
-export JOB_PR="$pr" JOB_SHA="$merge_sha" JOB_HEAD_REF="$head_ref" JOB_BASE_REF="$base_ref" JOB_LABELS="$labels"
+export JOB_PR="$pr" JOB_SHA="$merge_sha" JOB_HEAD_REF="$head_ref" JOB_BASE_REF="$base_ref" JOB_LABELS="$labels" JOB_PR_BODY="$(printf '%s\n' "$info" | sed 1,7d)" # the text, where the queue's mark is read (#4327)
 (cd "$trusted" && GIT_DIR="$git_dir" JOB_OUTPUTS="$state/classify.out" JOB_VARS="$job_vars" node "$here/job-run.mjs" run "$state/ci.yml" classify) >&2 ||
   verdict error "$unknown" 1
 said() { sed -n "s/^$1=//p" "$state/classify.out" | head -n 1 | tr -d '\r'; }
@@ -234,7 +234,7 @@ checks_seconds=${CHECKS_LOCAL_SECONDS:-900}
 # own_run COMMAND...: a part as its job runs it in the change's own run,
 # without this script's settings for the change or the sign-in it posts with.
 own_run() {
-  env -u GH_TOKEN -u GH_REPO -u JOB_PR -u JOB_SHA -u JOB_HEAD_REF -u JOB_BASE_REF -u JOB_LABELS -u JOB_CLASSES -u JOB_FULL -u JOB_PARTS "$@"
+  env -u GH_TOKEN -u GH_REPO -u JOB_PR -u JOB_SHA -u JOB_HEAD_REF -u JOB_BASE_REF -u JOB_LABELS -u JOB_PR_BODY -u JOB_CLASSES -u JOB_FULL -u JOB_PARTS "$@"
 }
 if [ -f scripts/ci/gen-shipped-manifest.mjs ]; then
   node scripts/ci/gen-shipped-manifest.mjs --current >/dev/null || verdict error "Could not make the generated template lists; run it again." 1

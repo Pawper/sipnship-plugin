@@ -39,14 +39,22 @@ places_get() {
   printf '%s\n' "$1" | tr ' ' '\n' | awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2) } END { print v }'
 }
 
-# place_kind EVENT HEAD_REF: which job it is. A pull request's own jobs
-# ("pr") overflow when your runners are full; a batch's (a batch-* branch),
-# a rush test head's (rush-*) and main's keep the kept runner.
+# place_kind EVENT HEAD_REF [BODY]: which job it is. A pull request's own jobs
+# ("pr") overflow when your runners are full; a batch's, a rush test head's
+# and main's keep the kept runner. A batch or rush head is known by the mark
+# the queue writes in the pull request's text (BODY), never by its branch
+# name alone (#4327): a change from a branch called batch-x is a "pr". Only
+# when BODY could not be read (the word "unread", or no third argument at
+# all) does the branch name decide, as it did before.
 place_kind() {
-  case "$1:$2" in
-    pull_request*:batch-*) echo batch ;;
-    pull_request*:rush-*) echo rush ;;
-    pull_request*) echo pr ;;
+  pk_mark=""
+  case "${3-unread}" in
+    unread) case "$2" in batch-*) pk_mark=batch ;; rush-*) pk_mark=rush ;; esac ;;
+    *'<!-- merge-queue:rush -->'*) pk_mark=rush ;;
+    *'<!-- merge-queue:batch -->'*|'One integration run for the pull requests below'*) pk_mark=batch ;;
+  esac
+  case "$1" in
+    pull_request*) echo "${pk_mark:-pr}" ;;
     *) echo main ;;
   esac
 }

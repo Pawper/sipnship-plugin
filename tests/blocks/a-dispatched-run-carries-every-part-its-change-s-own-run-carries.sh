@@ -19,7 +19,7 @@ cat > "$eq_root/bin/gh" <<'EQGHEOF'
 case "$*" in
   *pulls/*)
     n=$(printf '%s' "$*" | sed 's#.*pulls/\([0-9]*\).*#\1#')
-    printf '%s\no/r\no/r\nmain\n%s\n%s\nRaised beds\nCloses #1\n' "$(cat "$EQ_DIR/heads/$n")" "$EQ_HEAD_REF" "${EQ_LABELS:-}"; exit 0 ;;
+    printf '%s\no/r\no/r\nmain\n%s\n%s\nRaised beds\nCloses #1%s\n' "$(cat "$EQ_DIR/heads/$n")" "$EQ_HEAD_REF" "${EQ_LABELS:-}" "$(case "$EQ_HEAD_REF" in batch-*|rush-*) printf '\n<!-- merge-queue:batch -->' ;; esac)"; exit 0 ;;
   *issues/*/labels*)
     printf '%s\n' "${EQ_LABELS:-}" | tr ',' '\n' | grep . ; exit 0 ;;
   *statuses/*)
@@ -83,6 +83,7 @@ eq_own() {
         git -c user.name=t -c user.email=t@example.com merge -q --no-ff --no-edit "refs/own/$1" >/dev/null 2>&1 || exit 1
     fi
     export JOB_SHELL='sh -e {0}' JOB_SHA="$(git rev-parse HEAD)" JOB_HEAD_REF="$EQ_HEAD_REF" JOB_LABELS="${EQ_LABELS:-}" JOB_PR="$1" JOB_OUTPUTS="$EQ_DIR/own.out"
+    case "$EQ_HEAD_REF" in batch-*|rush-*) export JOB_PR_BODY="<!-- merge-queue:batch -->" ;; *) unset JOB_PR_BODY ;; esac # a batch carries the queue mark in its text (#4327)
     node scripts/ci/job-run.mjs run .github/workflows/ci.yml classify >/dev/null 2>&1 || exit 1
     export JOB_CLASSES="$(sed -n 's/^classes=//p' "$EQ_DIR/own.out")" JOB_FULL="$(sed -n 's/^full=//p' "$EQ_DIR/own.out")" JOB_PARTS="$(sed -n 's/^parts=//p' "$EQ_DIR/own.out")"
     eq_set "$(node scripts/ci/job-run.mjs parts .github/workflows/ci.yml | tr -d '\r' | while read -r kind id; do
