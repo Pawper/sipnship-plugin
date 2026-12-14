@@ -89,13 +89,16 @@ part_script() {
         only = 1; m = split(ENVIRON["SUITE_BLOCKS"], w, "\n")
         for (i = 1; i <= m; i++) want[w[i]] = 1
       }
-      keep = 1
+      keep = 1; dealt = ("SUITE_DEALT_PART" in ENVIRON && "SUITE_BLOCKS" in ENVIRON) ? ENVIRON["SUITE_DEALT_PART"] : ""
     }
     /^# --- end of blocks/ { keep = 1 }
     /^section '\''/ {
       name = $0; sub(/^section '\''/, "", name); sub(/'\''$/, "", name)
       gsub(/'\''"'\''"'\''/, "'\''", name)
-      keep = ((name in of) && of[name] == part && (!only || (name in want)))
+      # Dealt over fewer jobs (SUITE_DEALT_PART): the first part of a job runs every chosen block dealt to it, from
+      # whatever part; its other parts run none.
+      if (dealt != "") keep = ((name in of) && part == dealt && (name in want))
+      else keep = ((name in of) && of[name] == part && (!only || (name in want)))
     }
     keep { print; next }
     /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/ { print }'

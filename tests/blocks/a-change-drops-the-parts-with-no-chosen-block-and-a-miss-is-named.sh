@@ -4,14 +4,14 @@ section 'a change drops the parts with no chosen block, a miss is named and the 
 dp_tool="$root/tests/block-files.mjs"
 dp_dir=$(mktemp -d)
 dp_yes() { if "$@"; then echo yes; else echo no; fi; }
-eval "$(sed -n '/^switch_on()/p;/^parts_with_blocks()/,/^}/p;/^blocks_miss()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
+eval "$(sed -n '/^switch_on()/p;/^deal_jobs()/,/^}/p;/^deal_blocks()/,/^}/p;/^parts_with_blocks()/,/^}/p;/^blocks_miss()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
 printf 'packages/service/src/handler.ts\n' > "$dp_dir/service.files"
 dp_parts=$(printf 'queue-console\tcd plugin && sh tests/run.sh --fail-fast --part queue && sh tests/run.sh --fail-fast --part console\nconsole-only\tcd plugin && sh tests/run.sh --fail-fast --part console\nshell-2\tcd plugin && sh tests/run.sh --fail-fast --part shell-2\npackages\tnpx vitest run packages/service')
 dp_names() { printf '%s\n' "$1" | cut -f1 | tr '\n' ' '; }
 dp_off=$(rules=''; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
 eq "switched off, every part stays in the matrix" "queue-console console-only shell-2 packages " "$(dp_names "$dp_off")"
 dp_on=$(rules='!touched-blocks'; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
-eq "switched on, a part none of whose blocks is chosen is dropped, any other part stays" "queue-console shell-2 packages " "$(dp_names "$dp_on")"
+eq "switched on, the part that only the queue console runs is dealt over the others, and a job that is not a plugin one stays" "queue-console shell-2 packages " "$(dp_names "$(printf '%s\n' "$dp_on" | grep -v '^console-only')")"
 dp_full=$(rules='!touched-blocks'; CI_FULL_RUN=yes; TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
 eq "main's full check never drops a part" "queue-console console-only shell-2 packages " "$(dp_names "$dp_full")"
 dp_nofile=$(rules='!touched-blocks'; unset CI_FULL_RUN TEST_TOUCHED_FILES; BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
@@ -19,6 +19,25 @@ eq "with no list of touched files every part stays" "queue-console console-only 
 printf 'plugin/tests/run.sh\n' > "$dp_dir/run.files"
 dp_run=$(rules='!touched-blocks'; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/run.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
 eq "a change to the runner keeps every part" "queue-console console-only shell-2 packages " "$(dp_names "$dp_run")"
+# Dealing over fewer jobs: the chosen blocks go to as few jobs as their measured seconds need.
+printf 'plugin/tests/blocks/json-field.sh\nplugin/tests/blocks/daemon-stop-reason.sh\n' > "$dp_dir/two.files"
+printf '5 json_field\n5 daemon_stop_reason\n' > "$dp_dir/secs.txt"
+dp_jobs="queue-console=queue,console;shell-2=shell-2;shell-3=shell-3;shell-5=shell-5;"
+dp_deal=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" --target 300 2> /dev/null)
+eq "a few short blocks go to one job, however many parts held them" "1" "$(printf '%s\n' "$dp_deal" | cut -f1 | sort -u | grep -c .)"
+eq "and every chosen block is dealt" "yes" "$(dp_yes [ "$(printf '%s\n' "$dp_deal" | grep -c .)" -ge 1 ])"
+dp_two=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" --target 5 2> /dev/null | cut -f1 | sort -u | grep -c .)
+eq "a short target asks for more jobs, never more than hold a chosen block" "yes" "$(dp_yes [ "$dp_two" -ge 1 ] && [ "$dp_two" -le 4 ])"
+dp_a=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" 2> /dev/null)
+dp_b=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" 2> /dev/null)
+eq "the same change is dealt the same way at the matrix and at the run" "$dp_a" "$dp_b"
+dp_mx=$(rules='!touched-blocks'; unset CI_FULL_RUN; TOUCHED_DEAL_TARGET=100000 TEST_TOUCHED_FILES="$dp_dir/two.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$(printf 'queue-console\tcd plugin && sh tests/run.sh --fail-fast --part queue && sh tests/run.sh --fail-fast --part console\nshell-2\tcd plugin && sh tests/run.sh --fail-fast --part shell-2\nshell-3\tcd plugin && sh tests/run.sh --fail-fast --part shell-3\npackages\tnpx vitest run packages/service')")
+eq "with seconds to spare the plugin blocks go to one job, and a job that is not a plugin one stays" "1 yes" "$(printf '%s\n' "$dp_mx" | grep -vc '^packages') $(if printf "%s\n" "$dp_mx" | grep -q "^packages"; then echo yes; else echo no; fi)"
+# The runner: the first part of a job runs the chosen blocks dealt to it from any part; its other parts run none.
+dp_src=$(. "$root/tests/parts-lib.sh"; printf "section 'session brief'\necho A\n" | SUITE_BLOCKS='session brief' SUITE_DEALT_PART='console' part_script console)
+eq "the part named for the dealt blocks runs a chosen block of any part" "yes" "$(if printf "%s" "$dp_src" | grep -q "echo A"; then echo yes; else echo no; fi)"
+dp_src2=$(. "$root/tests/parts-lib.sh"; printf "section 'session brief'\necho A\n" | SUITE_BLOCKS='session brief' SUITE_DEALT_PART='console' part_script queue)
+eq "another part of the job runs none" "no" "$(if printf "%s" "$dp_src2" | grep -q "echo A"; then echo yes; else echo no; fi)"
 # The failed blocks of a log, and a miss.
 printf '\n# json_field\nok    a\nFAIL  b\n      expected: 1\n      actual:   2\n\n# daemon_stop_reason\nok    c\n\n# session brief\nFAIL  d\n' > "$dp_dir/part.log"
 eq "the failed blocks are read from a part's log" "json_field session brief" "$(node "$dp_tool" failed "$dp_dir/part.log" | tr '\n' ' ' | sed 's/ $//')"

@@ -43,34 +43,53 @@ touched_blocks() {
   tb_names=$(node "$tb_tool" select $tb_rd --file "$tb_list" 2>"$tb_say") || { echo "Blocks: every block runs (the lists could not be read)."; rm -f "$tb_say"; return 0; }
   tb_text=$(cat "$tb_say"); rm -f "$tb_say"
   if [ "$(switch_on touched-blocks)" = yes ]; then
-    SUITE_BLOCKS=$tb_names; export SUITE_BLOCKS; echo "$tb_text"
+    SUITE_BLOCKS=$tb_names
+    # The chosen blocks are dealt over as few jobs as their seconds need: this job runs the blocks dealt to it, all in
+    # its first part (SUITE_DEALT_PART; its other parts run none), whatever part each block belongs to.
+    tb_jobs=$(deal_jobs "$(class_parts all "$rules")")
+    if [ -n "$2" ] && [ -n "$tb_jobs" ] && tb_dealt=$(deal_blocks "$tb_jobs"); then
+      SUITE_BLOCKS=$(printf '%s\n' "$tb_dealt" | awk -F '\t' -v j="$2" '$1 == j { print $2 }')
+      SUITE_DEALT_PART=$(printf '%s' "$1" | grep -o -e '--part [A-Za-z0-9_-]*' | head -n 1 | sed 's/--part //'); export SUITE_DEALT_PART
+    fi
+    export SUITE_BLOCKS; echo "$tb_text"
   else
     echo "$tb_text (recorded only: leaving blocks out is not switched on)"
   fi
 }
 # switch_on NAME: yes when classes.txt has a line "!NAME" alone.
 switch_on() { if printf '%s\n' "$rules" | tr -d '\r' | grep -q "^[[:space:]]*!$1[[:space:]]*\$"; then echo yes; else echo no; fi; }
+# deal_jobs LINES: the plugin suite's jobs among the class_parts LINES as "NAME=part,part;NAME=part" (a job that
+# runs tests/run.sh --part P, each P a part); nothing when there is none.
+deal_jobs() {
+  printf '%s\n' "$1" | while IFS="	" read -r dj_name dj_cmd; do
+    [ -n "$dj_name" ] || continue
+    printf '%s' "$dj_cmd" | grep -q 'tests/run\.sh' || continue
+    dj_ps=$(printf '%s' "$dj_cmd" | grep -o -e '--part [A-Za-z0-9_-]*' | sed 's/--part //' | tr '\n' ',' | sed 's/,$//')
+    if [ -n "$dj_ps" ]; then printf '%s=%s;' "$dj_name" "$dj_ps"; fi
+  done
+}
+# deal_blocks JOBS: "JOB<TAB>block" lines, the chosen blocks dealt over as few of the plugin jobs as their measured
+# seconds need (tests/block-files.mjs deal, TOUCHED_DEAL_TARGET seconds a job, 300 by default); fails when the tool
+# cannot answer. Needs TEST_TOUCHED_FILES.
+deal_blocks() {
+  db_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  db_rd=; [ "$(switch_on narrow-blocks)" = yes ] && db_rd="--reading narrow"
+  node "$db_tool" deal $db_rd --file "$TEST_TOUCHED_FILES" --jobs "$1" --target "${TOUCHED_DEAL_TARGET:-300}" 2>/dev/null
+}
 # parts_with_blocks LINES: the class_parts lines (NAME<TAB>COMMAND) a change still has work for. With
 # "!touched-blocks" on, the change's touched files (TEST_TOUCHED_FILES, a list file; never in main's full run) and
-# the tool, a part that only runs parts of the plugin suite (tests/run.sh --part P) with no block chosen in any of
-# them is left out of the matrix, so no machine is taken for a part that would end in seconds. Anything else stays.
-# A part that has any chosen block stays whole: dealing blocks over fewer parts is left for later.
+# the tool, the chosen blocks of the plugin suite are dealt over as few of its jobs as their measured seconds need
+# (an average second for a block never measured): a job that is dealt no block is left out of the matrix, so no machine
+# is taken for a job that would end in seconds. Anything that is not a plugin job stays.
 parts_with_blocks() {
   pw_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
   if [ "$CI_FULL_RUN" = yes ] || [ "$(switch_on touched-blocks)" != yes ] || [ -z "${TEST_TOUCHED_FILES:-}" ] || [ ! -f "$pw_tool" ] || [ ! -f "$TEST_TOUCHED_FILES" ]; then printf '%s\n' "$1"; return 0; fi
-  pw_rd=; [ "$(switch_on narrow-blocks)" = yes ] && pw_rd="--reading narrow"
+  pw_jobs=$(deal_jobs "$1")
+  if [ -z "$pw_jobs" ] || ! pw_dealt=$(deal_blocks "$pw_jobs"); then printf '%s\n' "$1"; return 0; fi
   printf '%s\n' "$1" | while IFS="	" read -r pw_name pw_cmd; do
     [ -n "$pw_name" ] || continue
-    pw_ps=$(printf '%s' "$pw_cmd" | grep -o -e '--part [A-Za-z0-9_-]*' | sed 's/--part //')
     pw_keep=yes
-    if [ -n "$pw_ps" ] && printf '%s' "$pw_cmd" | grep -q 'tests/run\.sh'; then
-      pw_keep=no
-      for pw_p in $pw_ps; do
-        pw_n=$(node "$pw_tool" count $pw_rd --file "$TEST_TOUCHED_FILES" --part "$pw_p" 2>/dev/null) || { pw_keep=yes; break; }
-        case "$pw_n" in ''|*[!0-9]*) pw_keep=yes; break ;; esac
-        if [ "$pw_n" -gt 0 ]; then pw_keep=yes; break; fi
-      done
-    fi
+    case "$pw_jobs" in *"$pw_name="*) printf '%s\n' "$pw_dealt" | cut -f1 | grep -qxF "$pw_name" || pw_keep=no ;; esac
     if [ "$pw_keep" = yes ]; then printf '%s\t%s\n' "$pw_name" "$pw_cmd"; fi
   done
   return 0
@@ -107,7 +126,7 @@ case "$1" in
     # A fixed small probe, so a slow machine is told from a slow test (time is never gated): 40 starts of sh and of git.
     echo "Machine probe: $(machine_probe)"
     # A part that ends failed says why in one line, so one with no failing test is never a mystery.
-    touched_blocks "$cmd"
+    touched_blocks "$cmd" "$2"
     if [ "$CI_FULL_RUN" = yes ] && [ -n "${TEST_TOUCHED_FILES:-}" ]; then
       # Main's full check: a block that fails is looked up in the lists of the changes that landed (a miss).
       pl=${TMPDIR:-/tmp}/part-log.$$

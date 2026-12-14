@@ -226,6 +226,43 @@ if (cmd === 'derive') {
     console.error(r.everything ? `blocks: all ${r.run.length} run (a file every block loads changed, or no lists)` : `blocks: ${r.run.length} run (${r.hit} whose files changed, ${r.always} that always run), ${r.left} left out: none of their files changed`)
     console.log(r.run.join('\n'))
   }
+} else if (cmd === 'deal') {
+  // deal --file LIST --jobs "JOB=part,part;JOB=part" [--target S]: a change's chosen blocks over fewer jobs. A job is the
+  // parts one CI machine runs. Seconds come from tests/block-seconds.txt; a block it does not know takes the average of
+  // those it does. The jobs kept are as many as the chosen seconds need at TARGET seconds a job (300 by default), the
+  // ones with the most chosen seconds first; a kept job keeps its own blocks, a left-out job's blocks go to the kept job
+  // with the least. A job with no chosen block is never kept. Same input, same answer, at the matrix and at the run.
+  const files = []
+  let jobsArg = '', target = 300
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--jobs') jobsArg = args[++i]
+    else if (args[i] === '--target') target = Number(args[++i])
+    else if (args[i] === '--reading') reading = args[++i]
+    else if (args[i] === '--file') files.push(...rd(args[++i]).split('\n').filter(Boolean))
+    else files.push(args[i])
+  }
+  const secs = new Map()
+  const secFile = process.env.BLOCK_SECONDS || resolve(here, 'block-seconds.txt')
+  if (existsSync(secFile)) for (const l of rd(secFile).split('\n')) { const m = l.match(/^(\d+) (.+)$/); if (m) secs.set(m[2], Number(m[1])) }
+  const avg = secs.size ? [...secs.values()].reduce((a, b) => a + b, 0) / secs.size : 1
+  const sec = (n) => secs.get(n) ?? avg
+  const jobs = jobsArg.split(';').map((j) => j.trim()).filter(Boolean).map((j) => { const i = j.indexOf('='); return { job: j.slice(0, i), parts: j.slice(i + 1).split(',').map((x) => x.trim()).filter(Boolean) } })
+  const mine = jobs.map((j) => ({ ...j, blocks: j.parts.flatMap((p) => selectBlocks(files, p).run) }))
+  const chosen = mine.filter((j) => j.blocks.length)
+  const jobSec = (j) => j.blocks.reduce((b, n) => b + sec(n), 0)
+  const total = chosen.reduce((a, j) => a + jobSec(j), 0)
+  const want = Math.max(1, Math.min(chosen.length, Math.ceil(total / target)))
+  const byLoad = [...chosen].sort((a, b) => jobSec(b) - jobSec(a) || mine.indexOf(a) - mine.indexOf(b))
+  const keep = byLoad.slice(0, want)
+  const load = new Map(keep.map((j) => [j.job, jobSec(j)]))
+  const out = new Map(keep.map((j) => [j.job, [...j.blocks]]))
+  const moved = byLoad.slice(want).flatMap((j) => j.blocks).sort((a, b) => sec(b) - sec(a) || a.localeCompare(b))
+  for (const n of moved) {
+    const to = keep.map((j) => j.job).sort((a, b) => load.get(a) - load.get(b))[0]
+    out.get(to).push(n); load.set(to, load.get(to) + sec(n))
+  }
+  console.error(`deal: ${chosen.reduce((a, j) => a + j.blocks.length, 0)} blocks, about ${Math.round(total)} s, over ${keep.length} of ${jobs.length} jobs`)
+  for (const j of jobs) for (const n of out.get(j.job) || []) console.log(`${j.job}\t${n}`)
 } else if (cmd === 'failed') {
   // failed LOG: the blocks a test log shows red, one a line. A block's header is "# NAME"; a FAIL line or the
   // "Stopped at the first failing block" line names the block it is in.
