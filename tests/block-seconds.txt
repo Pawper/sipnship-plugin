@@ -178,3 +178,4 @@
 0 workflow_model_reason
 5 a change runs only the blocks whose files it touched
 8 a change drops the parts with no chosen block, a miss is named and the replay reads past red runs
+5 the rules apply only in a project that was set up

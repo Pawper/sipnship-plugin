@@ -24,6 +24,13 @@ late=""
 if [ "$script" = "--refuse-late" ]; then late=1; script=$1; shift 2>/dev/null || exit 0; fi
 [ -f "$here/$script" ] || exit 0
 
+# A folder that is not a project set up with the plugin is let alone: the hook ends
+# at once, silent, before it logs or reads anything (hook-gate.sh).
+. "$here/hook-gate.sh"
+tmp_in=$(mktemp 2>/dev/null) || tmp_in=""
+if [ -n "$tmp_in" ]; then cat > "$tmp_in"; in_text=$(head -c 4096 "$tmp_in" 2>/dev/null); else in_text=""; fi
+if ! project_set_up "$(hook_dir "$in_text")"; then rm -f "$tmp_in" 2>/dev/null; exit 0; fi
+
 # now_ms: milliseconds since the epoch where date can say, else whole seconds.
 now_ms() {
   nm_n=$(date +%s%N 2>/dev/null)
@@ -49,9 +56,7 @@ if [ -n "$log_dir" ]; then
   printf 'start\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" "$limit" "$$" >> "$log_dir/timing.log" 2>/dev/null || true
 fi
 
-tmp_in=$(mktemp 2>/dev/null) || tmp_in=""
 if [ -n "$tmp_in" ]; then
-  cat > "$tmp_in"
   if [ -n "$late" ] && command -v timeout >/dev/null 2>&1 && [ "$limit" -gt 2 ] 2>/dev/null; then
     timeout "$((limit - 2))" sh "$here/$script" "$@" < "$tmp_in"
     rc=$?

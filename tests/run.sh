@@ -42,6 +42,7 @@ root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/templates/scripts/ci/git-bounded-lib.sh"
 . "$root/tests/parts-lib.sh"
 . "$root/tests/turn-lib.sh"
+. "$root/tests/set-up-lib.sh"
 . "$root/tests/linux-door.sh"
 # Sourced again by their blocks; here too, so each part has them.
 . "$root/templates/scripts/ci/batch-lib.sh"
@@ -412,6 +413,7 @@ eq() {
 . "$root/tests/blocks/drive-skill-scheduling.sh"
 . "$root/tests/blocks/drive-release-goal.sh"
 . "$root/tests/blocks/hook-counterparts.sh"
+. "$root/tests/blocks/the-rules-apply-only-in-a-project-that-was-set-up.sh"
 . "$root/tests/blocks/rule-switches-in-the-hooks.sh"
 . "$root/tests/blocks/block-rule-switch.sh"
 . "$root/tests/blocks/rule-switches-in-the-checks.sh"

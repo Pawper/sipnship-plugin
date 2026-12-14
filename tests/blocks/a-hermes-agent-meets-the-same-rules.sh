@@ -3,6 +3,7 @@ section 'a Hermes agent meets the same rules'
 hr_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX"); git init -q "$hr_dir/p" 2>/dev/null; mkdir -p "$hr_dir/p/scripts/ci" "$hr_dir/hermes"
 : > "$hr_dir/p/scripts/ci/merge-queue.sh"; : > "$hr_dir/p/notes.txt"
+mark_set_up "$hr_dir/p"
 
 eq "installing makes a profile of SipNShip's own once, turns the rules on in it, and leaves the builder's profile alone" \
   "profile create sipnship-rounds --clone --no-alias | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds config set plugins.hook_callback_timeout 480 | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds config set plugins.hook_callback_timeout 480 named=ok root=ok soul=ok kept=ok" \

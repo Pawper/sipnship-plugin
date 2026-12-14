@@ -13,7 +13,8 @@ eq "an empty log says nothing" "" "$(slow_hooks_line '' "$ht_now")"
 # The wrapper passes stdin and the exit status through, and logs a start and an end line.
 ht_dir=$(mktemp -d)
 mkdir -p "$ht_dir/hooks" "$ht_dir/proj/.git"
-cp "$root/hooks/scripts/hook-timed.sh" "$ht_dir/hooks/hook-timed.sh"
+cp "$root/hooks/scripts/hook-timed.sh" "$root/hooks/scripts/hook-gate.sh" "$ht_dir/hooks/"
+mark_set_up "$ht_dir/proj"
 printf '#!/bin/sh\ncat\nexit 2\n' > "$ht_dir/hooks/fake.sh"
 ht_out=$(printf 'garden' | CLAUDE_PROJECT_DIR="$ht_dir/proj" sh "$ht_dir/hooks/hook-timed.sh" 10 fake.sh); ht_rc=$?
 eq "the wrapper hands its input to the hook and returns the hook's exit status" "garden 2" "$ht_out $ht_rc"

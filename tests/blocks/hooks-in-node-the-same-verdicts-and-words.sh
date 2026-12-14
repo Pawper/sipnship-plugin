@@ -4,7 +4,7 @@ section 'hooks in node: the same verdicts and words'
 eq "every fixture was fed to both versions, and both kinds of verdict are among them" "yes" "$([ "$hn_cases" -ge 200 ] && [ "$hn_refused" -ge 60 ] && [ "$hn_allowed" -ge 60 ] && echo yes || echo "cases $hn_cases, refused $hn_refused, allowed $hn_allowed")"
 printf 'info  %s cases fed to both versions: %s refused, %s let through\n' "$hn_cases" "$hn_refused" "$hn_allowed"
 # The same records: the refusal log, the pending list and the timing record, as the shell wrote them.
-hn_lg="$hn_base/logged"; mkdir -p "$hn_lg/.git"
+hn_lg="$hn_base/logged"; mkdir -p "$hn_lg/.git"; mark_set_up "$hn_lg"
 hn_rm='{"session_id":"maya-session","cwd":".","tool_input":{"command":"rm -rf beds","description":"Clear the beds"}}'
 printf '%s' "$hn_rm" | CLAUDE_PROJECT_DIR=$hn_lg node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1
 printf '%s' "$hn_rm" | CLAUDE_PROJECT_DIR=$hn_lg node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1

@@ -161,7 +161,7 @@ Never overwrite. Where a template's file already exists, the skill writes the sk
 
 ## What each hook blocks and why
 
-Every hook reads the tool call before it runs, and when it refuses, it prints one plain sentence saying what it blocked and what to do instead. The scripts are POSIX shell with awk and nothing else, so they run under Git Bash on Windows and on macOS and Linux as they are.
+Every hook reads the tool call before it runs, and when it refuses, it prints one plain sentence saying what it blocked and what to do instead. The scripts are POSIX shell with awk and nothing else, so they run under Git Bash on Windows and on macOS and Linux as they are. The rules apply only in a project that was set up with the plugin: in any other folder every hook ends at once and says nothing.
 
 **Deletes.** `rm`, `rmdir`, `del`, `erase`, `rd`, `Remove-Item`, `ri`, and `git clean`, including inside a `cmd /c` or `powershell -Command` wrapper. With many agents, a delete is the one change nobody else can undo, and a file one agent considers dead is often the file another is reading. The rule is never delete; move aside. The hook says so and suggests `git mv`. There is one sanctioned cleanup: the worktree of a merged branch, removed through `scripts/worktrees.sh`, because a worktree is a checkout and the branch keeps the work.
 
