@@ -25,7 +25,7 @@ note_post() {
   fi
   [ -z "$np_service_say" ] || echo "$np_service_say" >&2
   gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -F "body=@$np_post" --jq .html_url; np_rc=$?
-  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_post" no; else app_note_done "$np_post" none; fi; fi
+  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_file" no; else app_note_done "$np_post" none; fi; fi
   return $np_rc
 }
 

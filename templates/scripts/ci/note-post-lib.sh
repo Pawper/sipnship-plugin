@@ -24,11 +24,26 @@
 # queue run is, not written to disk: a fresh run says nothing about a run
 # before it, which already said so itself when it happened.
 note_post_fell_back=no
+# note_post_fell_head: the first words of that note, so the line names it (#4247).
+note_post_fell_head=
 
-# np_say: the one line the next note carries after a fallback, the same
-# words as plugin/scripts/drive/app-post-lib.sh's app_fallback_line.
+# np_head BODY: the first words a person can see in BODY; a hidden marker
+# (an HTML comment) and blank lines are not words. Prints nothing for a note
+# with no visible words.
+np_head() {
+  printf '%s\n' "$1" | sed -e 's/<!--.*-->//' -e 's/\r$//' | awk 'NF { sub(/^[ \t#>*-]+/, ""); gsub(/"/, ""); print substr($0, 1, 60); exit }'
+}
+
+# np_say: the one line a later note carries after a fallback, the same words
+# as plugin/scripts/drive/app-post-lib.sh's app_fallback_line: it names the
+# earlier note by its first words and says only what is true whoever posts
+# this one.
 np_say() {
-  echo "The note before this one was posted with your own sign-in, because the service could not be reached; this one went through the app."
+  if [ -n "$note_post_fell_head" ]; then
+    echo "The earlier note that begins \"$note_post_fell_head\" was posted with your own sign-in, because the service could not be reached."
+  else
+    echo "An earlier note was posted with your own sign-in, because the service could not be reached."
+  fi
 }
 
 # note_post AGENT ISSUE BODY
@@ -37,16 +52,21 @@ np_say() {
 # nothing and returns 1 when neither path took it.
 note_post() {
   np_agent=$1; np_issue=$2; np_body=$3
-  if [ "$note_post_fell_back" = yes ]; then np_body="$np_body
+  np_plain=$np_body; np_seen=$(np_head "$np_body")
+  # A note with no visible words (only a hidden marker) carries no line: it would be an orphan sentence; the line waits for the next visible note.
+  np_carried=no
+  if [ "$note_post_fell_back" = yes ] && [ -n "$np_seen" ]; then np_body="$np_body
 
-$(np_say)"; fi
+$(np_say)"; np_carried=yes; fi
   if np_via_service "$np_agent" "$np_issue" "$np_body"; then
-    note_post_fell_back=no
+    [ "$np_carried" = no ] || note_post_fell_back=no
     echo "https://github.com/$(np_repo)/issues/$np_issue"
     return 0
   fi
   [ -z "$np_service_say" ] || echo "$np_service_say" >&2
-  note_post_fell_back=yes
+  # The note the builder sees is the plain one, never one that says "the app" while it is not.
+  if [ -n "$np_seen" ]; then note_post_fell_back=yes; note_post_fell_head=$np_seen; fi
+  np_body=$np_plain
   np_gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -f body="$np_body" --jq .html_url
 }
 

@@ -56,47 +56,7 @@ Many agents work here at once. Each kind of thing has one home, every rule has s
 
 ## What enforces each rule
 
-The table is built by `sh scripts/rules.sh build` from `.claude/rules.txt` (the rules every project gets with SipNShip) and `.claude/rules-own.txt` (this project's own); change a rule there and rebuild, never the table. The `rules` step of the `checks` CI job fails a pull request whose table is stale.
-
-<!-- rules: begin. Built by sh scripts/rules.sh build; do not edit by hand. -->
-
-### From SipNShip
-
-| Rule | Enforced by |
-|---|---|
-| Never delete | The `block-delete` hook refuses rm, del, Remove-Item and git clean |
-| Never delete, on the pull request | The `delete-check` step of the `checks` CI job fails a pull request that deletes a tracked file unless its body carries a line `Deletes: <reason>` |
-| One change closes its issue only when it builds the whole ask; a small remainder is a leftover issue, and an issue whose main ask isn't built stays open or ready, its card saying how much | The `closes-check` step of the `checks` CI job fails a pull request whose body has no `Closes #N` line, one whose `Leftover: #M` line names an issue that is not open, and one that names an issue as partly built without saying which lines it built; what a change leaves undone is a new issue filed before the change lands |
-| Never force-push | The `block-force-push` hook refuses any forced push |
-| Tests per file | The `block-full-test-sweep` hook refuses a bare test command; CI runs the full suite on main |
-| Nothing appended to a generated page | The `block-generated-page` hook refuses direct edits to the pages in `.claude/generated-pages.txt`; `sh status/check.sh` fails in CI when `STATUS.md` is stale |
-| Every issue has a State | The issue template requires it; the `require-state-label` hook refuses `gh issue create` without `--label state:...` and the REST form without `labels[]=state:...`; the `state-label` workflow keeps the label in step with the field; `sh scripts/state.sh` sets it on the board |
-| An ask recommends one | The `require-state-label` hook refuses setting an issue to waiting on the owner (`gh issue edit --add-label`, the REST labels call, `sh scripts/state.sh`) when no ask or `Instructions:` comment was left on it in the last ten minutes, or while that ask gives choices and none, or more than one, ends with "Recommended.", or offers reading it or deciding later as a choice (an ask about something to read names it and offers outcomes: approve it, ask for changes), or dresses a setup step as a choice between doing it and setting it aside (a setup step is a comment starting `Instructions:` with numbered steps, no choices), or has a choice whose short name the card would cut, a reason that points at an issue's section, a file or a number, or a script, file, label or path in its question or a choice's name; `scripts/ci/ask-lib.sh` reads the ask as the dashboard does, the nightly `audit` names any that reached the owner another way, and the drive's plan sets right one waiting with no question |
-| The API budget lasts the hour | The `require-gh-budget` hook refuses a GraphQL `gh` command when fewer than 500 of the hour's points are left, naming the reset; the brief prints the budget; `scripts/issue-open.sh`, `pr-open.sh` and `pr-checks.sh` are REST; the same hook refuses a `gh api` read, never a write, when fewer than 150 of the hour's REST requests are left, naming when they return |
-| A red main is seen | The `full` CI job opens an issue labeled `ci-red` when it fails |
-| No usage wasted on dispatch | The `require-agent-model` hook refuses an agent or workflow dispatch without a model that fits the task |
-| Merging never outlasts the work | The `require-batch-merge` hook refuses a direct `gh pr merge` and more than two PRs through the queue without `--batch`, `--serial` or `--drain`; the queue refuses a change whose migration has not run; see `scripts/ci/QUEUE.md` |
-| Numbers never collide | The `numbering-check` step of the `checks` CI job fails when two numbered files share a number or a task file gains a running number; `scripts/next-number.sh` reserves the next free one |
-| Runners never fail quietly | The nightly `audit` workflow, on the project's own runners, comments on the audit issue when a run sits queued for ten minutes, a runner is offline or fewer than two are online, or hosted runs are not starting; the session brief names a run queued over ten minutes at every session start; see `scripts/ci/RUNNERS.md` |
-| A clean folder is part of done | The `require-clean-worktree` hook refuses to finish a task in a worktree with files outside `.scratch/`, stray images or build output, a process still running from it, or, at the session's end, any script this session started and left running; the merge queue refuses a pull request whose worktree is not clean |
-| Shared code changes alone | The `shared-check` step of the `checks` CI job fails a pull request that edits a path in `scripts/ci/shared-paths.txt` together with other work |
-| Source files stay small | The `hotspots` step of the `checks` CI job fails a pull request that grows a file past its limit in `scripts/ci/hotspots.txt` ("split before you add"), warns at 80% of the limit and when other open pull requests edit the same file; the session brief names the hotspots |
-| A cheap check fails before the push, not in CI | The `require-local-checks` hook runs `sh scripts/ci/checks-local.sh` on a `git push` from a branch that is not main, and refuses the push with the failures in the checks' own words; the script runs the steps of the `checks` CI job that call a project script, read from `ci.yml` so the two never drift, and takes the pull request body from `.scratch/body.md` or the open pull request; CI runs the same steps for an agent without hooks |
-| Work always has an ending | The `block-loose-ends` hook refuses `gh pr close` without a comment and a detached worktree; `scripts/worktrees.sh` removes ended worktrees and their branches, keeping a closed branch's commits under a `closed/` tag; the nightly audit reports branches left on the remote after their pull request ended |
-| A shell call says what it does | The `block-loose-ends` hook refuses a shell call with no description, and one that pastes a long program into the command instead of running it from a file in `.scratch/`; it has no pull-request form, since a shell call happens only inside a session |
-| A session starts from facts | The `session-brief` hook prints main, open PRs, the queue, what is in progress, the last handoff and what waits on the owner at every session start; `.claude/session-brief.json` tells it where to look |
-| A setup change carries its line | The `setup-check` step of the `checks` CI job fails a PR that changes a file in `scripts/ci/setup-paths.txt` without changing `SETUP.md` |
-| A source change belongs to a spec | The `spec-check` step of the `checks` CI job fails a PR that changes a source root (`src/`, or the folders in `scripts/ci/spec-roots.txt`) without naming its spec in the body or changing a `specs/<feature>/` folder; the queue ignores moves on main in the `docs`, `specs` and `status` classes, so naming a spec never costs another PR a re-run |
-| Client code names each setting it reads | The `client-env-check` step of the `checks` CI job fails a PR whose source hands `process.env` to anything whole, since a bundler fills in a public setting only where it is named, as `process.env.NEXT_PUBLIC_X`; a file that runs only on the server says so and is skipped |
-| The look has one source | The `design` step of the `checks` CI job fails a PR that adds a raw colour, size or font to a UI file, that leaves a generated design file stale, or whose screen pair names different type roles on its two platforms; the brief names screen pairs not compared by eye in 14 days |
-| A screen changes with its mock | The `mock-check` step of the `checks` CI job fails a PR that changes a UI file mapped in `scripts/ci/mocks.txt` without changing its mock, unless its body says `Mock: unchanged, <reason>`, and one that adds a UI file beside mocked screens without mapping it or declaring it unmocked |
-| Line endings stay LF | `.gitattributes` forces it and the `line-endings` step of the `checks` CI job fails on any CRLF file |
-| Nothing drifts quietly | The nightly `audit` workflow comments on the issue labeled `audit` when an issue has no State, a merged PR left one stale, or a red-main issue is still open, and says nothing when clean |
-| Tests pass | The `tests` CI job runs the tests of each class of file a pull request touched, and the first red part fails it |
-| The app builds | The `app` CI job installs once, then type-checks and runs the production build on every pull request that touches the app |
-| Screens beside mocks | The `screens` CI job renders each touched screen beside its mock, light and dark, and fails only when a screen cannot be rendered |
-
-<!-- rules: end -->
+What holds each rule, and how, is in `docs/enforcement.md`, built from `.claude/rules.txt` and `.claude/rules-own.txt`; you do not need it to act, since the refusals and the checks hold you to the rules.
 
 Two rules have no mechanical check and are reviewed by hand: report what was not done and which commands were refused, and stop every shell when done.
 

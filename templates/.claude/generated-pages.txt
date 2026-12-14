@@ -8,3 +8,5 @@ design/copy/*.json
 copy.generated.ts
 Copy.generated.kt
 Copy.generated.swift
+# The table of what enforces each rule, built by sh scripts/rules.sh build (#4302).
+docs/enforcement.md

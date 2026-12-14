@@ -18,18 +18,37 @@ app_fallback_file() {
   echo "$af_dir/sipnship-app-fallback"
 }
 
-# app_fallback_line: the one line the next note carries after a fallback.
+# app_note_head FILE: the first words of a note a person can see, so a line
+# about it can name it (#4247). A hidden marker (an HTML comment) and blank
+# lines are not words; prints nothing for a note with no visible words.
+app_note_head() {
+  sed -e 's/<!--.*-->//' -e 's/\r$//' "$1" 2>/dev/null | awk 'NF { sub(/^[ \t#>*-]+/, ""); gsub(/"/, ""); print substr($0, 1, 60); exit }'
+}
+
+# app_fallback_line: the one line a later note carries after a fallback. It
+# names the note it means by its first words, and says only what is true
+# whoever posts this one: the earlier note went out under the builder's own
+# sign-in.
 app_fallback_line() {
-  echo "The note before this one was posted with your own sign-in, because the service could not be reached; this one went through the app."
+  af_head=""
+  af_file=$(app_fallback_file) && [ -f "$af_file" ] && af_head=$(sed -n 2p "$af_file" | tr -d '\r')
+  if [ -n "$af_head" ]; then
+    echo "The earlier note that begins \"$af_head\" was posted with your own sign-in, because the service could not be reached."
+  else
+    echo "An earlier note was posted with your own sign-in, because the service could not be reached."
+  fi
 }
 
 # app_note_file FILE
 # Prints the file to post for FILE: FILE itself, or a copy with the fallback
-# line at its foot when the last note fell back. The copy is the caller's to
-# remove (app_note_done).
+# line at its foot when the last note fell back. A note with no visible words
+# (only a hidden marker) carries no line: it would be an orphan sentence in the
+# thread and in the builder's email, so the line waits for the next visible
+# note. The copy is the caller's to remove (app_note_done).
 app_note_file() {
   an_pending=$(app_fallback_file) || { echo "$1"; return 0; }
   [ -f "$an_pending" ] || { echo "$1"; return 0; }
+  [ -n "$(app_note_head "$1")" ] || { echo "$1"; return 0; }
   an_copy="${TMPDIR:-/tmp}/app-note.$$.md"
   { cat "$1"; printf '\n\n%s\n' "$(app_fallback_line)"; } > "$an_copy"
   echo "$an_copy"
@@ -41,10 +60,18 @@ app_note_file() {
 # was none); a note that fell back after the service refused it (no) remembers
 # one; none, for a project the service never served, touches nothing.
 app_note_done() {
+  ad_head=$(app_note_head "$1")
   case "$1" in "${TMPDIR:-/tmp}"/app-note.*) rm -f "$1" ;; esac
   [ "$2" != none ] || return 0
   ad_file=$(app_fallback_file) || return 0
-  if [ "$2" = yes ]; then rm -f "$ad_file" 2>/dev/null || true; else date +%s > "$ad_file" 2>/dev/null || true; fi
+  if [ "$2" = yes ]; then
+    # Only a note that carried the line (a visible one) clears it.
+    if [ -n "$ad_head" ]; then rm -f "$ad_file" 2>/dev/null || true; fi
+  else
+    # The first words are of the note itself, never of the line it carried.
+    [ -n "$ad_head" ] || return 0
+    { date +%s; printf '%s\n' "$ad_head"; } > "$ad_file" 2>/dev/null || true
+  fi
 }
 
 # app_post_log_text ISSUE TEXT

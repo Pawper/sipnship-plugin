@@ -2,11 +2,16 @@
 # One list of rules, and what is built from it. .claude/rules.txt holds the
 # rules every project gets with SipNShip (the template sync refreshes it);
 # .claude/rules-own.txt holds the project's own, in the same format. From
-# them this script builds the table of what enforces each rule in AGENTS.md
-# (and in CLAUDE.md when it has one), between the two marker lines:
+# them this script builds the table of what enforces each rule into its own
+# page, docs/enforcement.md (#4302): the rules the software holds are not
+# loaded into every session, so the file every agent reads (AGENTS.md, and
+# CLAUDE.md when it has one) carries one line saying where the table is. A
+# file that still holds the table, between the two marker lines
 #
 #   <!-- rules: begin ... -->
 #   <!-- rules: end -->
+#
+# is moved once by the build: the section becomes that one line.
 #
 # A rule whose "applies-when" file is missing is left out. A rule named in
 # .claude/rules-off.txt (one "ID YYYY-MM-DD" per line) leaves the table and
@@ -20,7 +25,7 @@
 # Usage: sh scripts/rules.sh build   rewrite every generated part
 #        sh scripts/rules.sh check   fail when one is stale (the rules step
 #                                    of the checks CI job)
-# A page without the marker lines keeps its table by hand and is skipped.
+# A file without the marker lines has nothing to move and is left alone.
 top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(cd "$(dirname "$0")/.." && pwd)
 cd "$top" || exit 1
 
@@ -90,15 +95,24 @@ rules_render() {
   ' "$@"
 }
 
-# rules_splice PAGE PART_FILE: the page with its marked part replaced;
-# prints nothing when the page has no markers.
-rules_splice() {
+# rules_page PART_FILE: the whole of docs/enforcement.md around the part.
+rules_page() {
+  printf '%s\n' "# What enforces each rule" "" \
+    "Built by \`sh scripts/rules.sh build\` from \`.claude/rules.txt\` (the rules every project gets with SipNShip) and \`.claude/rules-own.txt\` (this project's own); change a rule there and rebuild, never this page. The \`rules\` step of the \`checks\` CI job fails a pull request whose page is stale. An agent is held to these by the refusals and the checks, so it does not need to read them before acting." ""
+  cat "$1"
+}
+
+# rules_slim PAGE: the page with its table moved out, so it keeps one line
+# saying where the table is; prints nothing when the page has no table.
+rules_slim() {
   grep -q '^<!-- rules: begin' "$1" && grep -q '^<!-- rules: end -->' "$1" || return 0
-  awk -v part="$2" '
+  awk '
     { sub(/\r$/, "") }
-    skip && /^<!-- rules: end -->/ { skip = 0; print; next }
+    function pointer() { print "What holds each rule, and how, is in `docs/enforcement.md`, built from `.claude/rules.txt` and `.claude/rules-own.txt`; you do not need it to act, since the refusals and the checks hold you to the rules." }
+    skip && /^<!-- rules: end -->/ { skip = 0; next }
     skip { next }
-    /^<!-- rules: begin/ { print; print ""; while ((getline l < part) > 0) print l; print ""; skip = 1; next }
+    /^## What enforces each rule/ { print; print ""; pointer(); said = 1; skip = 1; next }
+    /^<!-- rules: begin/ { if (!said) pointer(); said = 1; skip = 1; next }
     { print }
   ' "$1"
 }
@@ -125,9 +139,9 @@ trap 'rm -rf "$tmp"' EXIT
 targets() {
   [ -f .claude/rules.txt ] || return 0
   own=""; [ -f .claude/rules-own.txt ] && own=.claude/rules-own.txt
-  for p in AGENTS.md CLAUDE.md; do echo "$p . .claude/rules-off.txt .claude/rules.txt $own"; done
+  echo "docs/enforcement.md . .claude/rules-off.txt .claude/rules.txt $own"
   if [ -f plugin/templates/.claude/rules.txt ]; then
-    for p in AGENTS.md CLAUDE.md; do echo "plugin/templates/$p plugin/templates - plugin/templates/.claude/rules.txt"; done
+    echo "plugin/templates/docs/enforcement.md plugin/templates - plugin/templates/.claude/rules.txt"
   fi
 }
 
@@ -161,19 +175,36 @@ esac
 
 stale=0; i=0
 while read -r page root off lists; do
-  [ -f "$page" ] || continue
   i=$((i + 1))
   [ "$off" = - ] && off=""
   # shellcheck disable=SC2086
   rules_render "$root" "$off" $lists > "$tmp/part$i"
-  rules_splice "$page" "$tmp/part$i" > "$tmp/page$i"
-  [ -s "$tmp/page$i" ] || continue
-  if [ "$mode" = build ]; then
+  rules_page "$tmp/part$i" > "$tmp/page$i"
+  if [ ! -f "$page" ]; then
+    if [ "$mode" = build ]; then
+      mkdir -p "$(dirname "$page")"; cat "$tmp/page$i" > "$page"; echo "Built the rules table in $page."
+    else
+      echo "The rules table in $page is missing: run sh scripts/rules.sh build and commit the result." >&2; stale=1
+    fi
+  elif [ "$mode" = build ]; then
     cmp -s "$tmp/page$i" "$page" || { cat "$tmp/page$i" > "$page"; echo "Built the rules table in $page."; }
   elif [ "$(tr -d '\r' < "$page")" != "$(cat "$tmp/page$i")" ]; then
     echo "The rules table in $page is stale: run sh scripts/rules.sh build and commit the result." >&2
     stale=1
   fi
+  # The file every agent reads loses its copy of the table, once.
+  base=$(dirname "$(dirname "$page")"); [ "$base" = . ] && base=""
+  for rf in AGENTS.md CLAUDE.md; do
+    f="${base:+$base/}$rf"
+    [ -f "$f" ] || continue
+    rules_slim "$f" > "$tmp/slim"
+    [ -s "$tmp/slim" ] || continue
+    if [ "$mode" = build ]; then
+      cat "$tmp/slim" > "$f"; echo "Moved the rules table out of $f, into $page."
+    else
+      echo "$f still holds the rules table: run sh scripts/rules.sh build and commit the result." >&2; stale=1
+    fi
+  done
 done <<EOF
 $(targets)
 EOF

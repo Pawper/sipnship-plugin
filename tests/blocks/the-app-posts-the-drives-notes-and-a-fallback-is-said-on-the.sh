@@ -39,12 +39,18 @@ eq "the service refuses: the builder's sign-in posts it, and the fallback is rem
 : > "$ap_d/log"
 AP_SIGNED_IN=yes AP_REPLY='{"issue":5}
 201' ap_run >/dev/null
-eq "the next note says in one line that the one before went out under her own sign-in" "1 no" "$(grep -c 'The note before this one was posted with your own sign-in' "$ap_d/log") $([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
+eq "the next note says in one line that the one before went out under her own sign-in" "1 no" "$(grep -c 'The earlier note that begins .*Two beds still need a watering plan' "$ap_d/log") $([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
 : > "$ap_d/log"
 AP_SIGNED_IN=yes AP_REPLY='{"issue":5}
 201' ap_run >/dev/null
-eq "and the note after that does not say it again" "0" "$(grep -c 'The note before this one' "$ap_d/log")"
+eq "and the note after that does not say it again" "0" "$(grep -c 'The earlier note that begins' "$ap_d/log")"
 : > "$ap_d/log"
 AP_SIGNED_IN=no AP_REPLY='' ap_run >/dev/null
 eq "a project the service never served leaves no fallback to say" "no" "$([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
 eq "the drive's own scripts post no note with the builder's own sign-in: the wake count, the stale question, the side fix, the claim notes" "0" "$(cd "$root/scripts/drive" && cat wake-check.sh stale-lib.sh fix-side.sh claim-stale.sh claim.sh | grep 'POST "repos/{owner}/{repo}/issues/[$a-z_]*/comments" -f' | grep -vc 'body=Claim: ')"
+# A note that is only a hidden marker carries no orphan sentence (#4247): the line waits for the next visible note.
+ap_m=$(mktemp -d); command git init -q "$ap_m/repo"
+printf '%s\n' '<!-- sipnship:proposal -->' > "$ap_m/marker.md"
+printf '%s\n' 'Two beds still need a watering plan.' > "$ap_m/visible.md"
+eq "a hidden-marker note is posted as it is, and the line waits for the next visible note" "$ap_m/marker.md yes" "$(cd "$ap_m/repo" && . "$root/scripts/drive/app-post-lib.sh" && date +%s > "$(app_fallback_file)"; printf '%s %s' "$(app_note_file "$ap_m/marker.md")" "$([ -f "$(app_fallback_file)" ] && echo yes || echo no)")"
+eq "the next visible note carries the line, naming the earlier note by its words" "1" "$(cd "$ap_m/repo" && . "$root/scripts/drive/app-post-lib.sh" && { date +%s; echo 'Proposed next round'; } > "$(app_fallback_file)"; grep -c 'The earlier note that begins "Proposed next round" was posted with your own sign-in' "$(app_note_file "$ap_m/visible.md")")"

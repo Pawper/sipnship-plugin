@@ -22,16 +22,22 @@ printf '%s\n' 'id: own-payment-test' 'words: The payment page changes with a tes
 printf '# Maya'"'"'s rooftop garden\n\n## What enforces each rule\n\nIntro kept by hand.\n\n<!-- rules: begin. Built by sh scripts/rules.sh build; do not edit by hand. -->\nold table\n<!-- rules: end -->\n\nTwo rules are reviewed by hand.\n' > "$rp/AGENTS.md"
 printf '# No markers\n\n| Rule | Enforced by |\n' > "$rp/CLAUDE.md"
 rl_out=$(cd "$rp" && sh scripts/rules.sh check 2>&1; echo "exit $?")
-eq "a stale table fails the check" "The rules table in AGENTS.md is stale: run sh scripts/rules.sh build and commit the result.
+eq "a table still in the rules file, and no page, fails the check" "The rules table in docs/enforcement.md is missing: run sh scripts/rules.sh build and commit the result.
+AGENTS.md still holds the rules table: run sh scripts/rules.sh build and commit the result.
 exit 1" "$rl_out"
-eq "the build says what it built" "Built the rules table in AGENTS.md." "$(cd "$rp" && sh scripts/rules.sh build 2>&1)"
-eq "the built table, in its two groups" "# Maya's rooftop garden
+eq "the build says what it built and moved" "Built the rules table in docs/enforcement.md.
+Moved the rules table out of AGENTS.md, into docs/enforcement.md." "$(cd "$rp" && sh scripts/rules.sh build 2>&1)"
+eq "the rules file keeps its own words and one line saying where the table is" "# Maya's rooftop garden
 
 ## What enforces each rule
 
-Intro kept by hand.
+What holds each rule, and how, is in \`docs/enforcement.md\`, built from \`.claude/rules.txt\` and \`.claude/rules-own.txt\`; you do not need it to act, since the refusals and the checks hold you to the rules.
 
-<!-- rules: begin. Built by sh scripts/rules.sh build; do not edit by hand. -->
+Two rules are reviewed by hand." "$(cat "$rp/AGENTS.md")"
+eq "the rules file no longer holds the table" "0" "$(grep -c "rules: begin" "$rp/AGENTS.md")"
+eq "the built table, in its two groups, on its own page" "# What enforces each rule
+
+Built by \`sh scripts/rules.sh build\` from \`.claude/rules.txt\` (the rules every project gets with SipNShip) and \`.claude/rules-own.txt\` (this project's own); change a rule there and rebuild, never this page. The \`rules\` step of the \`checks\` CI job fails a pull request whose page is stale. An agent is held to these by the refusals and the checks, so it does not need to read them before acting.
 
 ### From SipNShip
 
@@ -51,25 +57,21 @@ Intro kept by hand.
 
 ### Guidance from this project, not checked
 
-- Plant names are written in full
-
-<!-- rules: end -->
-
-Two rules are reviewed by hand." "$(cat "$rp/AGENTS.md")"
+- Plant names are written in full" "$(cat "$rp/docs/enforcement.md")"
 eq "a fresh table passes the check" "The rules tables are current.
 exit 0" "$(cd "$rp" && sh scripts/rules.sh check 2>&1; echo "exit $?")"
 eq "a page without the markers is left as it is" "# No markers
 
 | Rule | Enforced by |" "$(cat "$rp/CLAUDE.md")"
 printf '{}\n' > "$rp/design/tokens.json"
-eq "a rule appears the day its file does" "| The look has one source | The design step fails a raw colour |" "$(cd "$rp" && sh scripts/rules.sh build >/dev/null; grep '^| The look' AGENTS.md)"
+eq "a rule appears the day its file does" "| The look has one source | The design step fails a raw colour |" "$(cd "$rp" && sh scripts/rules.sh build >/dev/null; grep '^| The look' docs/enforcement.md)"
 printf '%s\n' 'generated-pages 2026-11-02' 'watch-brief 2026-11-02' > "$rp/.claude/rules-off.txt"
 (cd "$rp" && sh scripts/rules.sh build >/dev/null)
-eq "a rule that is off leaves the table" "" "$(grep '^| Nothing appended' "$rp/AGENTS.md")"
+eq "a rule that is off leaves the table" "" "$(grep '^| Nothing appended' "$rp/docs/enforcement.md")"
 eq "and is listed as off, with its day" "### Switched off in this project
 
-- Generated pages are rebuilt, never edited: off since November 2, 2026. Nothing holds it now; do not count on it." "$(sed -n '/^### Switched off/,/^- /p' "$rp/AGENTS.md")"
-eq "a watch has no switch and stays" "| A session starts from facts | The brief prints the facts |" "$(grep '^| A session' "$rp/AGENTS.md")"
+- Generated pages are rebuilt, never edited: off since November 2, 2026. Nothing holds it now; do not count on it." "$(sed -n '/^### Switched off/,/^- /p' "$rp/docs/enforcement.md")"
+eq "a watch has no switch and stays" "| A session starts from facts | The brief prints the facts |" "$(grep '^| A session' "$rp/docs/enforcement.md")"
 eq "no list, nothing to build" "No .claude/rules.txt here; nothing to build." "$(cd "$(mktemp -d)" && git init -q && sh "$rp/scripts/rules.sh" check 2>&1)"
 rl_cp=$(mktemp -d)
 mkdir -p "$rl_cp/plugin/hooks" "$rl_cp/plugin/templates/.claude" "$rl_cp/scripts" "$rl_cp/.claude"
