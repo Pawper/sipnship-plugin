@@ -5,6 +5,7 @@
 #   sh scripts/ci/linux-machine.sh online            yes when a runner with the Linux label is online and idle
 #   sh scripts/ci/linux-machine.sh split PARTS_JSON   two lines, win=[...] and linux=[...]: the matrix's parts
 #       split by scripts/ci/linux-parts.txt, all of them to win when no Linux machine is online
+#   sh scripts/ci/linux-machine.sh placed NAME        yes when NAME (a job such as "checks") is in that list and a Linux machine is online and idle
 # The read needs a token that may list the repository's runners (GH_TOKEN); with none, or when the read fails,
 # the answer is no. The label is LINUX_RUNNER_LABEL, "linux-build" unless said otherwise. The parts list is
 # LINUX_PARTS_FILE, scripts/ci/linux-parts.txt: one part name a line, "#" starts a comment.
@@ -43,5 +44,12 @@ case "$1" in
       NF { if (on == "yes" && index(want, "," $0 ",")) l = l (l == "" ? "" : ",") "\"" $0 "\""
            else w = w (w == "" ? "" : ",") "\"" $0 "\"" }
       END { print "win=[" w "]"; print "linux=[" l "]" }' ;;
-  *) echo "usage: linux-machine.sh online | split PARTS_JSON" >&2; exit 2 ;;
+  placed)
+    # A job that is not a test part (the quick checks) asked for by name; the answer is the same read as the split's.
+    want=${2:-}
+    [ -n "$want" ] && names | grep -qx "$want" || { echo no; exit 0; }
+    on=${LINUX_ONLINE:-}
+    [ -n "$on" ] || on=$(online)
+    [ "$on" = yes ] && echo yes || echo no ;;
+  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME" >&2; exit 2 ;;
 esac

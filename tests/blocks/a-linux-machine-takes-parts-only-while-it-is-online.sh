@@ -25,6 +25,11 @@ eq "a busy one is not, so a part never waits behind another" "no" "$(LM_RUNNERS=
 eq "an offline one is not" "no" "$(LM_RUNNERS='garden-7\toffline\tfalse\tself-hosted,linux,linux-build\n' lm_online)"
 eq "a Windows machine without the label is not" "no" "$(LM_RUNNERS='garden-1\tonline\tfalse\tself-hosted,windows,x64\n' lm_online)"
 eq "a read that fails, or no token, or an empty list says no" "no no no" "$(LM_GH_FAILS=yes lm_online) $(LM_TOKEN= LM_RUNNERS='garden-7\tonline\tfalse\tlinux-build\n' lm_online) $(LM_FILE=$lm_dir/none.txt LM_RUNNERS='garden-7\tonline\tfalse\tlinux-build\n' lm_online)"
+# A job that is not a test part, the quick checks, is placed by its name in the same list and the same read.
+lm_placed() { LINUX_PARTS_FILE=$1 LINUX_ONLINE=$2 sh "$lm" placed "$3"; }
+printf 'checks\n' > "$lm_dir/withchecks.txt"
+eq "the quick checks go to the Linux machine only when they are listed and it is online" "yes no no no" \
+  "$(lm_placed "$lm_dir/withchecks.txt" yes checks) $(lm_placed "$lm_dir/withchecks.txt" no checks) $(lm_placed "$lm_dir/parts.txt" yes checks) $(lm_placed "$lm_dir/none.txt" yes checks)"
 # The workflow: the Linux job exists beside the tests job under the same check name, asks for the label, reads its
 # parts from the split, and the gate and the classify job both make that split.
 lm_ci="$root/templates/.github/workflows/ci.yml"

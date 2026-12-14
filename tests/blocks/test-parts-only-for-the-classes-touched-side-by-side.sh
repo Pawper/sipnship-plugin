@@ -83,7 +83,7 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   eq "the web part installs the packages first, then runs the type-check and the tests as named steps" "1" "$(class_parts all "$pj_rc" | awk -F'\t' '$1 == "web" && index($2, "install-packages.sh && ")' | grep -c .)"
   pj_ci_repo="$root/../.github/workflows/ci.yml"
   pj_pr_on=$(for pj_j in checks app tests screens; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done)
-  eq "every pull-request job asks for the machines by one expression: a batch or rush test head for any machine (#3733), a change for the ordinary ones, any machine when none is kept" "4 1 1 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && ((startsWith(github.head_ref, 'batch-') || startsWith(github.head_ref, 'rush-')) && '\[\"self-hosted\",\"windows\"\]' || '\[\"self-hosted\",\"windows\",\"pr\"\]') || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && vars.CI_KEEP_RUNNER == 'on'") $(grep -c "a batch's run may take any machine" "$root/templates/scripts/ci/RUNNERS.md")"
+  eq "every pull-request job asks for the machines by one expression (the quick checks put the Linux machine first, in front of it): a batch or rush test head for any machine (#3733), a change for the ordinary ones, any machine when none is kept" "4 2 2 1" "$(printf '%s\n' "$pj_pr_on" | grep -c "vars.CI_KEEP_RUNNER == 'on' && ((startsWith(github.head_ref, 'batch-') || startsWith(github.head_ref, 'rush-')) && '\[\"self-hosted\",\"windows\"\]' || '\[\"self-hosted\",\"windows\",\"pr\"\]') || '\[\"self-hosted\",\"windows\"\]'") $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c .) $(printf '%s\n' "$pj_pr_on" | sort -u | grep -c "github.event_name == 'pull_request' && vars.CI_KEEP_RUNNER == 'on'") $(grep -c "a batch's run may take any machine" "$root/templates/scripts/ci/RUNNERS.md")"
   # The last check of a change has a place of its own where ci.yml gives it one (tests/signoff-place.sh).
   . "$root/tests/signoff-place.sh"
   eq "the gate, classify and main's jobs take any runner" "0" "$(for pj_j in gate classify full report-red report-green; do awk -v j="  $pj_j:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$pj_ci_repo"; done | grep -c 'CI_KEEP_RUNNER')"
@@ -97,6 +97,10 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   # (sipnship#1982's second case, PR #1983's styles-and-test change), unless
   # the builder asked to hold it.
   pj_classify_repo=$(awk '$0 == "  classify:" {f=1; next} /^  [a-z-]*:$/ {f=0} f' "$pj_ci_repo")
+  # The quick checks run on the Linux build machine while one is online and idle and "checks" is listed for it
+  # (scripts/ci/linux-machine.sh placed checks), read by the classify job as the run starts.
+  pj_checks_repo=$(awk '$0 == "  checks:" {f=1; next} /^  [a-z-]*:$/ {f=0} f' "$pj_ci_repo")
+  eq "the quick checks wait only on classify, ask for the Linux machine when it said yes and take the same shell either way" "1 1 1 1" "$(printf '%s\n' "$pj_checks_repo" | grep -c '^    needs: classify$') $(printf '%s\n' "$pj_checks_repo" | grep -c "needs.classify.outputs.checks_linux == 'yes' && '\[\"self-hosted\",\"linux\",\"linux-build\"\]'") $(printf '%s\n' "$pj_checks_repo" | grep -c "shell: \${{ needs.classify.outputs.checks_linux == 'yes' && 'bash --noprofile --norc -eo pipefail {0}'") $(printf '%s\n' "$pj_classify_repo" | grep -c 'checks_linux')"
   eq "a change under packages/web forces its own pull request's full run" "1 1" "$(printf '%s\n' "$pj_classify_repo" | grep -c "grep -q '\^packages/web/'") $(printf '%s\n' "$pj_classify_repo" | grep -c 'queue:hold')"
 fi
 eq "a web-only change is app and docs" "app docs" "$(classify_paths "$(cat "$pj_fx/paths-web-only.txt")" "$pj_classes" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
