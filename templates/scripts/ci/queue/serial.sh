@@ -152,7 +152,7 @@ serial_one() {
   fi
   if [ "$rerun_say" = update ]; then
     if [ -n "$QUEUE_IN_DRAIN" ]; then
-      ib=$(update_inflight_block "$pr")
+      ib=$(update_inflight_block "$pr") || { say "#$pr: could not read whether another change is being brought up to date; going on as if none is (#4472)"; ib=""; }
       if [ -n "$ib" ]; then batch_line "$pr" "waiting" "$ib"; return 0; fi
     fi
     queue_step="landing #$pr: bringing it up to date with $base"

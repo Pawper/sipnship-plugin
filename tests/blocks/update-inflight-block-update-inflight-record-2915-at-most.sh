@@ -55,3 +55,11 @@ eq "a record past the timeout is given up on, even while it still looks pending"
   printf '%s' "$out"
 )"
 
+# #4472: a drain's fresh checkout has no record yet, and the queue runs under set -e, where `sh` makes a command
+# substitution inherit it: the missing record's `tail` ended a landing with exit status 1 and not one word. Run as the
+# queue runs it, with gh faked (pr_field and pr_rollup stand for its reads) and no record kept.
+uib_run() { UIB_LIB="$root/templates/scripts/ci/queue/choose.sh" UIB_DIR=$(mktemp -d) sh -c 'set -e; flaky_dir=$UIB_DIR; . "$UIB_LIB"; '"$1"'; rm -rf "$UIB_DIR"' 2>&1; echo "rc=$?"; }
+eq "with no record kept, under set -e, nothing is blocked and the landing goes on" "going on
+rc=0" "$(uib_run 'ib=$(update_inflight_block 71); echo "going on${ib}"')"
+eq "a read of the other change that fails never ends the landing either" "going on
+rc=0" "$(uib_run 'pr_field() { return 1; }; pr_rollup() { return 1; }; update_inflight_record 70 oldsha; ib=$(update_inflight_block 71); echo "going on"')"

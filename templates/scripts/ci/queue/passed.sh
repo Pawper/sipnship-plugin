@@ -112,6 +112,15 @@ round_fates_say() {
   round_fates "$1" "$2" "$(cat "$flaky_dir/child.status" 2>/dev/null)" | while IFS= read -r rfs_line; do say "$rfs_line"; done
 }
 
+# silent_tries PICK ROUND_OUT STATUS: "NUMBER<TAB>REASON" for each change PICK holds that ROUND_OUT never names, the reason being how its landing ended.
+silent_tries() {
+  st_seen=$(tried_why_of "$2" | cut -f1)
+  for st_n in $1; do
+    printf '%s\n' "$st_seen" | grep -qx "$st_n" && continue
+    printf '%s\tthe attempt said nothing of it%s\n' "$st_n" "$(child_end_words "$st_n" "${3:-}")"
+  done
+}
+
 # tried_why_record ROUND_OUT [SECONDS] [PICK]:ROUND_OUT is one merge attempt's own stdout
 # (merge-queue.sh's $round_out); merges its reasons over what tried-why.tsv
 # already kept, in $flaky_dir, so a later round that finds the same pull
@@ -120,8 +129,10 @@ round_fates_say() {
 # minutes in tries.tsv (#2412).
 tried_why_record() {
   round_fates_say "${3:-}" "$1"
-  tries_merge "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$(tried_why_of "$1")" "${2:-0}" > "$flaky_dir/tries.tsv.next" 2>/dev/null && mv "$flaky_dir/tries.tsv.next" "$flaky_dir/tries.tsv" 2>/dev/null
-  tried_why_merge "$(cat "$flaky_dir/tried-why.tsv" 2>/dev/null)" "$(tried_why_of "$1")" > "$flaky_dir/tried-why.tsv.next" 2>/dev/null && mv "$flaky_dir/tried-why.tsv.next" "$flaky_dir/tried-why.tsv" 2>/dev/null
+  # A change the attempt never named is a try too (#4472): a landing that stopped with no word left no row, so the drain never saw it as tried and never started the next one.
+  tw_rows=$(printf '%s\n%s\n' "$(tried_why_of "$1")" "$(silent_tries "${3:-}" "$1" "$(cat "$flaky_dir/child.status" 2>/dev/null)")")
+  tries_merge "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$tw_rows" "${2:-0}" > "$flaky_dir/tries.tsv.next" 2>/dev/null && mv "$flaky_dir/tries.tsv.next" "$flaky_dir/tries.tsv" 2>/dev/null
+  tried_why_merge "$(cat "$flaky_dir/tried-why.tsv" 2>/dev/null)" "$tw_rows" > "$flaky_dir/tried-why.tsv.next" 2>/dev/null && mv "$flaky_dir/tried-why.tsv.next" "$flaky_dir/tried-why.tsv" 2>/dev/null
   refused_tell "$1"
 }
 
@@ -269,7 +280,7 @@ drain_again_wanted() {
 drain_again_if_stuck() {
   [ -n "$(printf '%s' "$2" | tr -d ' \n')" ] || return 0
   [ "$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)" = "$1" ] || return 0
-  [ "$(drain_again_wanted "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$2" "${PASSED_TRIES_LIMIT:-3}")" = yes ] || return 0
+  [ "$(drain_again_wanted "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$2" "${PASSED_TRIES_LIMIT:-3}")" = yes ] || { say "Green changes were tried and did not land, and no next drain is started: each has used its ${PASSED_TRIES_LIMIT:-3} tries, or none was recorded as tried; the schedule or a person starts one."; return 0; }
   [ -f "${QUEUE_DRAIN_WORKFLOW:-.github/workflows/queue-drain.yml}" ] || { say "Green changes did not land and main did not move; run --drain again."; return 0; }
   command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
   if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/queue-drain.yml/dispatches" -f ref="${base:-main}" >/dev/null 2>&1; then

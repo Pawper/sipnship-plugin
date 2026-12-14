@@ -100,14 +100,14 @@ diff_names_quiet_filter() {
 # pending). At most one runs at a time (#2915). A record past
 # QUEUE_UPDATE_TIMEOUT_SECONDS (40 minutes) is given up on.
 update_inflight_block() {
-  uib_rec=$(tail -n 1 "$flaky_dir/update-inflight.tsv" 2>/dev/null)
+  uib_rec=$(tail -n 1 "$flaky_dir/update-inflight.tsv" 2>/dev/null || true) # no record yet is the plain case on a fresh checkout; under set -e a failing tail ended the whole landing (#4472)
   [ -n "$uib_rec" ] || return 0
   uib_pr=$(printf '%s' "$uib_rec" | cut -f1); uib_oldhead=$(printf '%s' "$uib_rec" | cut -f2); uib_at=$(printf '%s' "$uib_rec" | cut -f3)
   [ -n "$uib_pr" ] && [ "$uib_pr" != "$1" ] || return 0
   [ $(( $(date +%s) - ${uib_at:-0} )) -lt "${QUEUE_UPDATE_TIMEOUT_SECONDS:-2400}" ] || return 0
   rm -f "$flaky_dir/pr-$uib_pr.tsv" 2>/dev/null
-  uib_newhead=$(pr_field "$uib_pr" 2)
-  [ "$uib_newhead" = "$uib_oldhead" ] || [ "$(pr_rollup "$uib_newhead")" = pending ] || return 0
+  uib_newhead=$(pr_field "$uib_pr" 2 || true)
+  [ "$uib_newhead" = "$uib_oldhead" ] || [ "$(pr_rollup "$uib_newhead" || true)" = pending ] || return 0
   printf 'another change (#%s) is already being brought up to date with main; at most one runs at a time, so this one waits for the next round\n' "$uib_pr"
 }
 

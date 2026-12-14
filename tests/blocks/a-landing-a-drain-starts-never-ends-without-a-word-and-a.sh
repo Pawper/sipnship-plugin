@@ -74,3 +74,12 @@ eq "the change lands though the flaky test's issue could not be filed" "1" "$(gr
 eq "the issue was asked for, so the case was the one that ended it" "yes" "$(grep -q -- '-X POST repos/{owner}/{repo}/issues' "$lq_abs/gh.log" && echo yes || echo no)"
 rm -rf "$lq_dir"
 
+# #4472: a landing that stopped with no word left no row, so no try was counted and no next drain started.
+eq "a picked change its attempt never named gets a row saying how its landing ended" "$(printf '4466\tthe attempt said nothing of it, and the landing ended with exit status 1 after the step "landing #4466: deciding whether main moved under it"')" "$(lq_pass silent_tries 4466 '' "$(printf '1\tlanding #4466: deciding whether main moved under it')")"
+eq "one the attempt did name gets none" "" "$(lq_pass silent_tries 7 '#7 not merged: main is red' '')"
+lq_rec=.scratch/silent-try.$$; mkdir -p "$lq_rec"
+printf '1\tlanding #4466: deciding whether main moved under it\n' > "$lq_rec/child.status"
+lq_pass_rec() { ( . "$root/templates/scripts/ci/queue/passed.sh"; flaky_dir=$lq_rec; say() { :; }; tried_why_record "" 5 4466; cat "$lq_rec/tries.tsv" ); }
+eq "recorded, the silent stop is one try" "4466	1	1" "$(lq_pass_rec)"
+eq "and with a try left, the drain's end starts the next drain" "yes" "$(lq_pass drain_again_wanted "$(cat "$lq_rec/tries.tsv")" 4466 3)"
+rm -rf "$lq_rec"
