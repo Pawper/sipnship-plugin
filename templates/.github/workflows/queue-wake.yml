@@ -5,7 +5,8 @@
 # made while a drain runs starts the next one the moment that one ends, and
 # never beside it. Every other comment skips the job, which spends no runner.
 #
-# It also wakes a drain without a person's word (#4436): taking queue:paused or
+# It also wakes a drain without a person's word (#4436, #4474): a CI run finishing green asks once
+# whether a change is now ready (mode now; a drain already queued answers it in one call); taking queue:paused or
 # queue:hold off an open change, or an approval, starts one within a minute or two,
 # and any other pull request activity starts one when a green, unheld change has
 # waited with no drain reading it. GitHub drops scheduled runs freely, so the
@@ -27,6 +28,12 @@ on:
     types: [unlabeled, opened, reopened, ready_for_review]
   pull_request_review:
     types: [submitted]
+  # A pull request's CI run that finished green: the change may have just turned green with no
+  # pull request event to hear (#4474). One cheap look per finished run; GitHub drops scheduled
+  # runs, so the wake does not lean on them.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
 # The workflow's own token may dispatch a workflow, and nothing else here.
 permissions:
@@ -54,7 +61,7 @@ jobs:
   # waited with no drain reading it. One wake at a time, so a burst starts one drain.
   notice:
     if: >-
-      ${{ (github.event_name == 'pull_request_target' || github.event_name == 'pull_request_review') && github.event.pull_request.state == 'open' && !contains(github.event.pull_request.labels.*.name, 'queue:paused') && !contains(github.event.pull_request.labels.*.name, 'queue:hold') }}
+      ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') || ((github.event_name == 'pull_request_target' || github.event_name == 'pull_request_review') && github.event.pull_request.state == 'open' && !contains(github.event.pull_request.labels.*.name, 'queue:paused') && !contains(github.event.pull_request.labels.*.name, 'queue:hold')) }}
     runs-on: RUNS_ON
     timeout-minutes: 10
     concurrency:
@@ -74,5 +81,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF: ${{ github.event.repository.default_branch }}
-          WAKE_MODE: ${{ ((github.event_name == 'pull_request_target' && github.event.action == 'unlabeled' && (github.event.label.name == 'queue:paused' || github.event.label.name == 'queue:hold')) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved')) && 'now' || 'notice' }}
+          WAKE_MODE: ${{ ((github.event_name == 'pull_request_target' && github.event.action == 'unlabeled' && (github.event.label.name == 'queue:paused' || github.event.label.name == 'queue:hold')) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') || github.event_name == 'workflow_run') && 'now' || 'notice' }}
         run: sh scripts/ci/queue/wake.sh "$WAKE_MODE"
