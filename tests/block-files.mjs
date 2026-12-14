@@ -96,13 +96,19 @@ function narrowTokens(file) {
 let reading = process.env.BLOCK_READING || 'wide'
 function closure(seed, skip) {
   const seen = new Set()
+  const leaves = new Set()
   const todo = [...seed]
   while (todo.length) {
     const f = todo.pop()
     if (seen.has(f) || skip.has(f)) continue
     seen.add(f)
-    for (const g of namedBy(reading === 'narrow' ? narrowTokens(f) : tokens(f), true)) if (!seen.has(g) && !skip.has(g)) todo.push(g)
+    for (const g of namedBy(reading === 'narrow' ? narrowTokens(f) : tokens(f))) {
+      if (seen.has(g) || skip.has(g)) continue
+      // A data file a script reads (classes.txt, a manifest, a template list) is reached, but names nothing onward.
+      if (/\.(sh|mjs|cjs|js|py|awk|jq|ps1)$/.test(g)) todo.push(g); else leaves.add(g)
+    }
   }
+  for (const g of leaves) seen.add(g)
   return seen
 }
 // A block that looks through whole folders, or the repository's own file list, cannot name its files.
@@ -148,7 +154,8 @@ function selectBlocks(files, part = '') {
   const list = readList()
   const glob = new Set(list.get('*') || [])
   const touched = new Set(files.map((f) => f.replace(/^\.\//, '')))
-  const everything = (list.get('*') || []).some((f) => touched.has(f)) || !list.has('*')
+  // No file at all is a change that could not be read (or one already landed): every block runs.
+  const everything = (list.get('*') || []).some((f) => touched.has(f)) || !list.has('*') || touched.size === 0
   const partOf = new Map()
   for (const l of rd(resolve(here, 'parts.txt')).split('\n')) { if (!l || /^\s*#/.test(l)) continue; const i = l.indexOf(' '); partOf.set(l.slice(i + 1), l.slice(0, i)) }
   let always = 0, hit = 0, left = 0
@@ -245,20 +252,36 @@ if (cmd === 'derive') {
   const gh = process.env.GH || 'gh'
   const api = (path) => (/\.mjs$/.test(gh) ? execFileSync(process.execPath, [gh, 'api', path], { maxBuffer: 1 << 28 }) : execFileSync(gh, ['api', path], { maxBuffer: 1 << 28 })).toString()
   let days = 21, max = 100
-  for (let i = 0; i < args.length; i++) { if (args[i] === '--max') max = Number(args[++i]); else days = Number(args[i]) }
+  const old = new Map() // --from OLD: the blocks of runs already read, so their logs are not fetched twice
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--max') max = Number(args[++i])
+    else if (args[i] === '--from') for (const l of rd(args[++i]).split('\n').filter(Boolean)) { try { const o = JSON.parse(l); old.set(o.run, o.blocks) } catch { /* a bad line */ } }
+    else days = Number(args[i])
+  }
   const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)
   const runs = JSON.parse(api(`repos/{owner}/{repo}/actions/workflows/ci.yml/runs?status=failure&per_page=${Math.min(max, 100)}&created=%3E%3D${since}`)).workflow_runs || []
   for (const r of runs.slice(0, max)) {
-    const blocks = new Set()
-    try {
+    const blocks = new Set(old.get(r.id) || [])
+    if (!old.has(r.id)) try {
       for (const j of JSON.parse(api(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`)).jobs || []) {
         if (j.conclusion !== 'failure') continue
         try { for (const b of failedBlocks(api(`repos/{owner}/{repo}/actions/jobs/${j.id}/logs`))) blocks.add(b) } catch { /* a log that is gone */ }
       }
     } catch { /* a run whose jobs cannot be read */ }
-    let files = []
-    try { files = (JSON.parse(api(`repos/{owner}/{repo}/commits/${r.head_sha}`)).files || []).map((f) => f.filename) } catch { /* a commit that is gone */ }
-    console.log(JSON.stringify({ run: r.id, files, blocks: [...blocks] }))
+    // The change is the whole branch against main (what the test job's merge commit holds), never its last commit alone.
+    // A push to main runs every block, so it is marked full and the replay leaves it out.
+    const full = r.event !== 'pull_request'
+    const files = new Set()
+    // "Against main" means main as it stood when the run began: a change that has landed since would read as empty.
+    let base = 'main'
+    try { base = JSON.parse(api(`repos/{owner}/{repo}/commits?sha=main&until=${r.created_at}&per_page=1`))[0].sha } catch { /* main as it is now */ }
+    if (!full) for (let p = 1; p < 20; p++) {
+      let got = []
+      try { got = JSON.parse(api(`repos/{owner}/{repo}/compare/${base}...${r.head_sha}?per_page=100&page=${p}`)).files || [] } catch { break /* a commit that is gone */ }
+      for (const f of got) { files.add(f.filename); if (f.previous_filename) files.add(f.previous_filename) }
+      if (got.length < 100) break
+    }
+    console.log(JSON.stringify({ run: r.id, event: r.event, branch: r.head_branch, full, files: [...files], blocks: [...blocks] }))
   }
 } else if (cmd === 'replay') {
   // replay RUNS [--reading narrow]: RUNS is one JSON object a line, {"run": ID, "files": [...], "blocks": [...]}: a
@@ -266,12 +289,15 @@ if (cmd === 'derive') {
   // blocks the lists would have run for those files. Says how many red runs were read, how many were caught, and each miss.
   let runsFile = ''
   for (let i = 0; i < args.length; i++) { if (args[i] === '--reading') reading = args[++i]; else runsFile = args[i] }
-  let read = 0, caught = 0, usable = 0
+  let read = 0, caught = 0, usable = 0, fullRuns = 0
   const misses = []
+  const unread = [] // runs whose change could not be read: the check runs every block then, so they cannot miss
   for (const l of rd(runsFile).split('\n').filter(Boolean)) {
     let r; try { r = JSON.parse(l) } catch { continue }
     read++
+    if (r.full) { fullRuns++; continue }
     if (!r.blocks || !r.blocks.length) continue
+    if (!r.files || !r.files.length) unread.push(r.run) // every block runs for it, so it is caught
     usable++
     const ran = new Set(selectBlocks(r.files || []).run)
     const m = r.blocks.filter((n) => !ran.has(n))
@@ -279,6 +305,8 @@ if (cmd === 'derive') {
     else caught++
   }
   console.log(`red runs read: ${read}; with a failed block named: ${usable}; caught: ${caught}; missed: ${usable - caught}`)
+  if (fullRuns) console.log(`${fullRuns} red runs were full runs (every block runs): left out`)
+  if (unread.length) console.log(`${unread.length} runs ran every block, their change could not be read (or had already landed):${unread.join(' ')}`)
   for (const m of misses) console.log(`miss  ${m}`)
   process.exit(misses.length ? 1 : 0)
 } else {

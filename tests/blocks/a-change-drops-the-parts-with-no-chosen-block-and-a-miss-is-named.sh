@@ -46,18 +46,25 @@ eq "and names each miss, failing when there is one" "miss  run 12: json_field 1"
 cat > "$dp_dir/fakegh.mjs" <<'EOT'
 const path = process.argv[3]
 const say = (o) => process.stdout.write(typeof o === 'string' ? o : JSON.stringify(o))
-if (/workflows\/ci\.yml\/runs/.test(path)) say({ workflow_runs: [{ id: 501, head_sha: 'aaa' }, { id: 502, head_sha: 'bbb' }] })
+if (/workflows\/ci\.yml\/runs/.test(path)) say({ workflow_runs: [{ id: 501, head_sha: 'aaa', event: 'pull_request', head_branch: 'b1', created_at: '2026-12-01T00:00:00Z' }, { id: 502, head_sha: 'bbb', event: 'pull_request', head_branch: 'b2', created_at: '2026-12-01T00:00:00Z' }, { id: 503, head_sha: 'ccc', event: 'push', head_branch: 'main', created_at: '2026-12-01T00:00:00Z' }] })
 else if (/runs\/501\/jobs/.test(path)) say({ jobs: [{ id: 91, conclusion: 'failure' }, { id: 92, conclusion: 'success' }] })
 else if (/runs\/502\/jobs/.test(path)) say({ jobs: [] })
 else if (/jobs\/91\/logs/.test(path)) say('\n# json_field\nFAIL  x\n')
-else if (/commits\/aaa/.test(path)) say({ files: [{ filename: 'packages/service/src/handler.ts' }] })
-else if (/commits\/bbb/.test(path)) say({ files: [{ filename: 'plugin/tests/blocks/json-field.sh' }] })
+else if (/commits\?sha=main&until=2026-12-01/.test(path)) say([{ sha: 'base0' }])
+else if (/compare\/base0\.\.\.aaa/.test(path)) say({ files: [{ filename: 'packages/service/src/handler.ts' }] })
+else if (/compare\/base0\.\.\.bbb/.test(path)) say({ files: [{ filename: 'plugin/tests/blocks/json-field.sh' }] })
 else process.exit(1)
 EOT
 GH="$dp_dir/fakegh.mjs" node "$dp_tool" collect 21 > "$dp_dir/collected.jsonl" 2>&1
-eq "the red runs of the last weeks are collected with their files and failed blocks" '{"run":501,"files":["packages/service/src/handler.ts"],"blocks":["json_field"]} {"run":502,"files":["plugin/tests/blocks/json-field.sh"],"blocks":[]}' "$(tr '\n' ' ' < "$dp_dir/collected.jsonl" | sed 's/ $//')"
+eq "the red runs of the last weeks are collected with their files and failed blocks" '{"run":501,"event":"pull_request","branch":"b1","full":false,"files":["packages/service/src/handler.ts"],"blocks":["json_field"]} {"run":502,"event":"pull_request","branch":"b2","full":false,"files":["plugin/tests/blocks/json-field.sh"],"blocks":[]} {"run":503,"event":"push","branch":"main","full":true,"files":[],"blocks":[]}' "$(tr '\n' ' ' < "$dp_dir/collected.jsonl" | sed 's/ $//')"
 node "$dp_tool" replay "$dp_dir/collected.jsonl" > "$dp_dir/replay2.out" 2>&1
-eq "and the replay reads what was collected" "red runs read: 2; with a failed block named: 1; caught: 0; missed: 1" "$(sed -n 1p "$dp_dir/replay2.out")"
+eq "and the replay reads what was collected" "red runs read: 3; with a failed block named: 1; caught: 0; missed: 1" "$(sed -n 1p "$dp_dir/replay2.out")"
+# A change that could not be read runs every block; a data file a script reads reaches the blocks that run the script.
+printf '' > "$dp_dir/none.files"
+eq "a change with no file read runs every block" "yes" "$(dp_yes [ "$(node "$dp_tool" count --file "$dp_dir/none.files")" -ge 100 ])"
+printf 'scripts/ci/classes.txt\n' > "$dp_dir/data.files"
+node "$dp_tool" select --file "$dp_dir/data.files" 2> /dev/null > "$dp_dir/data.names"
+eq "a data file the queue reads selects the block that runs the queue" "yes" "$(dp_yes grep -qxF 'proven once: the landing rules, with gh and git stubbed' "$dp_dir/data.names")"
 # The narrower reading: a file reaches only what it runs or sources.
 printf 'scripts/ci/queue/state.sh\n' > "$dp_dir/hub.files"
 node "$dp_tool" select --file "$dp_dir/hub.files" 2> /dev/null | sort > "$dp_dir/wide.names"
