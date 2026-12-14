@@ -52,7 +52,7 @@ eq "before any background read, no deploy line" "0" "$(printf '%s\n' "$sb_out" |
 sb_common=$(git -C "$sb_repo" rev-parse --path-format=absolute --git-common-dir | tr -d '\r')
 sb_cache="$sb_home/brief-cache/$(project_slug "${sb_common%/.git}")"
 (cd "$sb_repo" && PATH="$sb_bin:$PATH" SIPNSHIP_HOME="$sb_home" SIPNSHIP_BRIEF_SLOW_BOUND=3 bounded 60 sh "$root/hooks/scripts/session-brief-slow.sh" "$sb_cache") >/dev/null 2>&1
-eq "the background read stamps its cache and lets go of its lock" "yes no" "$([ -s "$sb_cache/stamp" ] && echo yes || echo no) $([ -d "$sb_cache/lock" ] && echo yes || echo no)"
+eq "the background read stamps its cache and lets go of its lock" "yes no" "$([ -s "$sb_cache/stamp" ] && echo yes || echo no) $([ -e "$sb_cache/lock" ] && echo yes || echo no)"
 [ ! -e "$sb_fx/workflow-check-ran" ] || mv "$sb_fx/workflow-check-ran" "$sb_fx/workflow-check-ran.background"
 eq "a step past its bound leaves its line empty" "" "$(cat "$sb_cache/workflow-breaks" 2>/dev/null)"
 printf '%s\t%s\n' "$(( $(date +%s) - 7200 ))" "https://github.com/maya/rooftop/issues/3#issuecomment-1" > "$sb_cache/handoff-comment"

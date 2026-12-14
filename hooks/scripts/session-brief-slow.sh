@@ -24,7 +24,7 @@
 #   probe-quiet      the quietest start times seen, "sh_ms git_ms"
 #   stamp            when the last read ended, epoch seconds
 # The steps run side by side, each bounded; one read at a time, held by the
-# CACHE_DIR/lock folder. Fails soft: a step that fails or runs out of time
+# CACHE_DIR/lock file (lock-lib.sh). Fails soft: a step that fails or runs out of time
 # leaves its file empty, and the brief says nothing for it.
 here=$(dirname "$0")
 cache=$1
@@ -32,13 +32,9 @@ cache=$1
 mkdir -p "$cache" 2>/dev/null || exit 0
 
 # One read at a time. A lock older than five minutes is a read that died.
-if ! mkdir "$cache/lock" 2>/dev/null; then
-  lk_m=$(stat -c %Y "$cache/lock" 2>/dev/null || stat -f %m "$cache/lock" 2>/dev/null || echo 0)
-  [ $(( $(date +%s) - lk_m )) -gt 300 ] || exit 0
-  rmdir "$cache/lock" 2>/dev/null
-  mkdir "$cache/lock" 2>/dev/null || exit 0
-fi
-trap 'rmdir "$cache/lock" 2>/dev/null' EXIT
+. "$here/lock-lib.sh"
+lock_take "$cache/lock" 300 || exit 0
+trap 'lock_give "$cache/lock"' EXIT
 trap 'exit 130' INT TERM HUP
 
 bound=${SIPNSHIP_BRIEF_SLOW_BOUND:-90}

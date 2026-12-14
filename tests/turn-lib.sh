@@ -10,6 +10,8 @@
 # atomic take. A turn left by a run that died is taken over once it is older
 # than the part's own bound (SUITE_TURN_BOUND, seconds, by default 1200).
 
+. "$root/hooks/scripts/lock-lib.sh"
+
 turn_dir() { printf '%s\n' "${SUITE_TURN_DIR:-${HOME:-/tmp}/.sipnship-suite-turn}"; }
 
 # turn_stale STARTED NOW BOUND: yes when a turn taken at STARTED (epoch
@@ -48,23 +50,18 @@ turn_take() {
   [ -z "${GITHUB_ACTIONS:-}" ] && [ "${SUITE_TURN:-}" != off ] || return 0
   if turn_runner_busy; then turn_runner_line; return 1; fi
   tt_d=$(turn_dir); tt_now=$(date +%s)
+  # A folder left by the older way of taking the turn: read as a lock once, then gone when stale.
   if [ -d "$tt_d" ]; then
-    tt_pid=$(sed -n 1p "$tt_d/holder" 2>/dev/null | tr -d '\r'); tt_at=$(sed -n 2p "$tt_d/holder" 2>/dev/null | tr -d '\r')
-    if [ "$(turn_stale "$tt_at" "$tt_now" "${SUITE_TURN_BOUND:-1200}")" = yes ]; then
-      rm -rf "$tt_d" 2>/dev/null
-    else
-      turn_busy_line "$tt_pid" "$(date -d "@$tt_at" '+%H:%M' 2>/dev/null || echo "$tt_at")"; return 1
-    fi
+    tt_at=$(sed -n 2p "$tt_d/holder" 2>/dev/null | tr -d '\r')
+    [ "$(turn_stale "$tt_at" "$tt_now" "${SUITE_TURN_BOUND:-1200}")" = yes ] || { turn_busy_line "$(sed -n 1p "$tt_d/holder" 2>/dev/null | tr -d '\r')" "$tt_at"; return 1; }
+    rm -rf "$tt_d" 2>/dev/null
   fi
-  mkdir "$tt_d" 2>/dev/null || { turn_busy_line "?" "just now"; return 1; }
-  printf '%s\n%s\n' "$$" "$tt_now" > "$tt_d/holder"
+  if ! lock_take "$tt_d" "${SUITE_TURN_BOUND:-1200}"; then
+    set -- $(lock_holder "$tt_d")
+    turn_busy_line "${1:-?}" "$(date -d "@${2:-0}" '+%H:%M' 2>/dev/null || echo "${2:-just now}")"; return 1
+  fi
   return 0
 }
 
 # turn_give: give the turn back (only if this run holds it).
-turn_give() {
-  tg_d=$(turn_dir)
-  [ "$(sed -n 1p "$tg_d/holder" 2>/dev/null | tr -d '\r')" = "$$" ] || return 0
-  rm -rf "$tg_d" 2>/dev/null
-  return 0
-}
+turn_give() { lock_give "$(turn_dir)"; }

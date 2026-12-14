@@ -216,3 +216,4 @@ shell-2 a change runs only the blocks whose files it touched
 shell-2 a change drops the parts with no chosen block, a miss is named and the replay reads past red runs
 shell-4 the Linux build machine starts with no window and keeps a short log
 shell-3 the rules apply only in a project that was set up
+shell-3 a lock between processes is exclusive where the code runs (4471)

@@ -186,7 +186,7 @@ eq "the first whole run takes the turn; the second, started beside it, ends with
    turn_take > "$tn_dir.say"; b=$?
    grep -q 'Another whole part of the suite is running' "$tn_dir.say" && s=yes || s=no
    turn_give; echo "$a $b $s"))"
-eq "the turn is free again once the first run gives it back" "yes" "$([ ! -d "$tn_dir" ] && echo yes || echo no)"
+eq "the turn is free again once the first run gives it back" "yes" "$([ ! -e "$tn_dir" ] && echo yes || echo no)"
 eq "a whole run does not start while a runner job works, and names the block and the push" "1 yes yes" "$(
   (GITHUB_ACTIONS= SUITE_RUNNER_BUSY=yes SUITE_TURN_DIR=$tn_dir; export SUITE_TURN_DIR GITHUB_ACTIONS SUITE_RUNNER_BUSY
    turn_take > "$tn_dir.say"; a=$?
