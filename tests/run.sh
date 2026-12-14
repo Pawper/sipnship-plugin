@@ -381,6 +381,7 @@ eq() {
 . "$root/tests/blocks/a-project-that-keeps-no-machine-for-landing.sh"
 . "$root/tests/blocks/a-linux-machine-takes-parts-only-while-it-is-online.sh"
 . "$root/tests/blocks/the-linux-build-machine-starts-with-no-window-and-keeps-a-short-log.sh"
+. "$root/tests/blocks/a-test-run-asks-the-desktop-keyring-for-nothing.sh"
 . "$root/tests/blocks/a-green-pull-request-starts-the-drain.sh"
 . "$root/tests/blocks/the-queue-holds-no-machine-while-a-batch-is-in-its-run.sh"
 . "$root/tests/blocks/a-landing-a-drain-starts-never-ends-without-a-word-and-a.sh"

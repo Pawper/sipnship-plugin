@@ -58,7 +58,7 @@ if ($Check) {
   }
 }
 
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $inside = Join-Path $here "add-linux-runner.sh"
 # wsl.exe expands a dollar sign on its own command line, so the Linux side only ever runs a script file.
 $insidePath = (& wsl.exe -d $Distro -- wslpath -u ($inside -replace "\\", "/")).Trim()
@@ -66,7 +66,8 @@ if ($LASTEXITCODE -ne 0 -or -not $insidePath) { throw "Could not reach the distr
 
 if ($Check) { & wsl.exe -d $Distro -- sh $insidePath --check; exit $LASTEXITCODE }
 
-$remote = (git remote get-url origin).Trim()
+# The project is found from this script's own place, never from the folder it is run from.
+$remote = (git -C (Split-Path -Parent $here) remote get-url origin).Trim()
 if ($remote -match 'github\.com[:/]([^/]+)/([^/]+?)(\.git)?$') { $repo = "$($Matches[1])/$($Matches[2])" } else { throw "Could not read owner/repo from the origin remote: $remote" }
 
 if (-not $Name) {

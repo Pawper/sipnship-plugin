@@ -29,6 +29,9 @@ LRRUN
 chmod +x "$lr_d/run.sh"
 lr_text=$(HOME=/home/maya sh "$lr_sh" --start-script "$lr_d")
 eq "the launcher enters the runner folder" "1" "$(printf '%s\n' "$lr_text" | grep -c -F "cd \"$lr_d\"")"
+eq "the launcher starts every job with no session bus and no display" "1" "$(printf '%s\n' "$lr_text" | grep -c '^unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY$')"
+eq "the check names a launcher that is the old kind" "1" "$(grep -c -F 'is the old one' "$lr_sh")"
+eq "the script finds its project from its own place" "1" "$(grep -c -F 'remote get-url origin' "$lr_ps1")"
 eq "the launcher puts the user's own folders first" "1" "$(printf '%s\n' "$lr_text" | grep -c '^PATH=/home/maya/.local/bin:/home/maya/.local/node/bin:')"
 printf '%s\n' "$lr_text" > "$lr_d/start.sh"; chmod +x "$lr_d/start.sh"
 head -c 300000 /dev/zero | tr '\0' 'x' > "$lr_d/runner.log"

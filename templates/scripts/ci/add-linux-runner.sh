@@ -42,6 +42,9 @@ PATH="$HOME/.local/bin:$HOME/.local/node/bin:$PATH"; export PATH
 start_script() {
   printf '#!/bin/sh\n'
   printf 'PATH=%s:%s:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nexport PATH\n' "$HOME/.local/bin" "$HOME/.local/node/bin"
+  # Every job here is headless (#4503): no session bus and no display, so nothing a job starts can ask the desktop's
+  # keyring for a key and draw a prompt on the owner's screen through WSLg.
+  printf 'unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY\n'
   printf 'cd "%s" || exit 1\n' "$1"
   cat <<'LAUNCHER'
 log=runner.log
@@ -76,6 +79,12 @@ if [ "$mode" = check ]; then
   echo "Linux: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}"), user $(id -un), $(uname -m)"
   echo "Node: $(command -v node >/dev/null 2>&1 && node -v || echo missing)"
   echo "gh: $(command -v gh >/dev/null 2>&1 && gh --version | head -1 || echo missing)"
+  # A machine whose launcher is the old kind lets its jobs reach the desktop; the task-only run remakes it.
+  for l in "$HOME"/actions-runner-*/*/start.sh; do
+    [ -f "$l" ] || continue
+    if grep -q 'unset DBUS_SESSION_BUS_ADDRESS' "$l"; then echo "Launcher $l: headless."
+    else echo "Launcher $l is the old one: its jobs can pop a keyring prompt on the desktop. Run add-linux-runner.ps1 with -TaskOnly -Name $(basename "$(dirname "$l")") to remake it."; fi
+  done
   if [ -n "$missing" ]; then echo "Missing:$missing"; exit 1; fi
   echo "Nothing missing: the runner can be added."; exit 0
 fi

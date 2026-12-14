@@ -100,14 +100,18 @@ function render(browser, url, [w, h], dark, file, profile) {
   try { return renderIn(browser, url, [w, h], dark, file, profile, short); }
   finally { if (short) fs.rmSync(short, { recursive: true, force: true }); }
 }
+// No bus and no display reach the browser: it draws nothing and asks no desktop service for anything.
+function headlessEnv(e) { const o = { ...e }; for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY']) delete o[k]; return o; }
 function renderIn(browser, url, [w, h], dark, file, profile, short) {
   const args = ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
+    // A browser on Linux asks the desktop keyring for a key to its saved data and, with none made, draws a prompt: never here.
+    '--password-store=basic', '--disable-features=DbusSecretPortal',
     `--user-data-dir=${profile}`, `--window-size=${w},${h}`, `--screenshot=${file}`,
     // prefers-color-scheme, set both ways: headless follows the machine's
     // own theme otherwise, so "light" came out dark on a dark desktop
     `--blink-settings=preferredColorScheme=${dark ? 0 : 1}`];
   // The browser's own last words are kept, so a render that fails says why (a missing library, a sandbox it may not start).
-  try { execFileSync(browser, [...args, url], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000, env: short ? { ...process.env, TMPDIR: short } : process.env }); }
+  try { execFileSync(browser, [...args, url], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000, env: headlessEnv(short ? { ...process.env, TMPDIR: short } : process.env) }); }
   catch (e) { console.error(`${path.basename(browser)}: ${String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`); throw e; }
   return decodePng(fs.readFileSync(file));
 }

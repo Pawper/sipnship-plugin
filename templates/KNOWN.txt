@@ -300,9 +300,11 @@ scripts/ci/RUNNERS.md d94790acd8cdad7e698937e5f0e76064abc219f2
 scripts/ci/RUNNERS.md f5a446bb36e177ac0da8b516ab6776263544dcb2
 scripts/ci/RUNNERS.md fec74088e19aef259de09805f9ab225b2e65bf96
 scripts/ci/add-linux-runner.ps1 08fc0e7426446bed4c88f2cd41e2be63fef73d8b
+scripts/ci/add-linux-runner.ps1 7a33393cd0d10bc1db2b25100fa3cc5d5c63f584
 scripts/ci/add-linux-runner.ps1 a1261e085d8871a83d0ee58e9ffb30c9ad8e3c8d
 scripts/ci/add-linux-runner.sh 39f7ca3f5974c025bd5a421c267187158dc44ed0
 scripts/ci/add-linux-runner.sh 46937c6f5ab14795964bc61df51df9560e05740e
+scripts/ci/add-linux-runner.sh 713a6e2f76112fefb69d408154e4b7a1ea32a93f
 scripts/ci/add-runner.ps1 049eac842370a86d2d27f10434b07b43cf826696
 scripts/ci/add-runner.ps1 06ca6c99639b12e03efa3a17540400881d827dc7
 scripts/ci/add-runner.ps1 27eb9eda26e1bb4dcae9e83e76c57f412dc9688d
