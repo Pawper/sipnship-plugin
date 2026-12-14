@@ -226,7 +226,12 @@ $closed_heads" '
     step="commenting and closing $pr"
     # Already closed by hand (or merged): say so, record the reason, and
     # still give it its ending: tag the branch and remove the worktree.
-    gh api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -f body="$reason" >/dev/null 2>&1 || echo "could not comment on $pr; the reason is not recorded there"
+    # The reason is an agent's words: posted as SipNShip, naming the agent, where the project is connected (#4246).
+    if [ -f "$(dirname "$0")/ci/note-post-lib.sh" ]; then
+      ( . "$(dirname "$0")/ci/note-post-lib.sh"; note_post "the agent that closed it" "$pr" "$reason" ) >/dev/null 2>&1 || echo "could not comment on $pr; the reason is not recorded there"
+    else
+      gh api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -f body="$reason" >/dev/null 2>&1 || echo "could not comment on $pr; the reason is not recorded there"
+    fi
     if [ "$merged_pr" = true ]; then
       echo "pull request $pr is already merged; added the reason, tidying its worktree and branch"
     elif [ "$state" = closed ]; then

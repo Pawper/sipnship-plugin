@@ -252,6 +252,8 @@ jobs:
           if [ -f scripts/ci/ask-audit.sh ]; then
             asks=$(sh scripts/ci/ask-audit.sh | sed 's/^/- /')
             [ -z "$asks" ] || asks=$(printf 'Issues waiting on you with no question on them, or one you could not answer as written:\n%s' "$asks")
+            voice=$(sh scripts/ci/ask-audit.sh --voice | sed 's/^/- /')
+            [ -z "$voice" ] || asks=$(printf '%s\n\nAsks and hold notes an agent wrote that went out under a person, not as SipNShip:\n%s' "$asks" "$voice" | sed '/./,$!d')
           fi
 
           # A job with no line in .github/jobs.txt shows on the dashboard as a check

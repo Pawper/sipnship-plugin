@@ -11,12 +11,29 @@
 #   sh ask-audit.sh                    every waiting issue, one fix line each
 #   sh ask-audit.sh --verdicts N...    these issues only, "N<TAB>WORD" each
 #                                      (ask_check's word), for the drive's plan
+#   sh ask-audit.sh --voice            every waiting issue and held pull request whose ask or hold
+#                                      note went out under a person's own sign-in, not SipNShip's
+#                                      (#4246): one line each, "#N: ..."
 here=$(dirname "$0")
 . "$here/ask-lib.sh"
-words=no; [ "${1:-}" = --verdicts ] && { words=yes; shift; }
+words=no; voice=no
+[ "${1:-}" = --verdicts ] && { words=yes; shift; }
+[ "${1:-}" = --voice ] && { voice=yes; shift; }
 repo=${GH_REPO:-}
 [ -n "$repo" ] || [ $# -eq 0 ] || repo='{owner}/{repo}'
 [ -n "$repo" ] || exit 0
+if [ "$voice" = yes ]; then
+  # An agent's ask or hold note belongs to SipNShip (#4246); one posted by a person's own account (a Bot is the
+  # app) is named, so the builder knows their sign-in spoke for an agent and the fallback gets found.
+  cand=$(gh api "repos/$repo/issues?state=open&per_page=100" --paginate \
+    --jq '.[] | select([.labels[].name | ascii_downcase | test("^state: ?waiting-on-owner$|^queue:hold$")] | any) | .number' 2>/dev/null) || exit 0
+  for n in $cand; do
+    who=$(gh api "repos/$repo/issues/$n/comments?per_page=100" --paginate \
+      --jq '[.[] | select(.body | test("Recommended\\.|sipnship-design-held"))] | last // empty | select(.user.type != "Bot") | .user.login' 2>/dev/null) || continue
+    [ -z "$who" ] || printf '#%s: its ask or hold note was posted with the sign-in of %s, not as SipNShip.\n' "$n" "$who"
+  done
+  exit 0
+fi
 waiting='ascii_downcase | test("^state: ?waiting-on-owner$")'
 if [ $# -gt 0 ]; then nums=$*
 else
