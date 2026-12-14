@@ -540,7 +540,9 @@ scripts/ci/gate.sh d56e885bd6eb1e2f8ee9d9b3820180e897cc6306
 scripts/ci/gate.sh d923fb458576efe7c408d00513c65bc60cc9fcb4
 scripts/ci/git-bounded-lib.sh 05c83a4fee2b8910edf9d43342cbb35706048c89
 scripts/ci/git-bounded-lib.sh 7842085d0a1525942aa966716f2bd3c70dc6a752
+scripts/ci/green-stuck-audit.sh 2d68102bd32ec929c52c46918931654b689d50de
 scripts/ci/green-stuck-audit.sh 6427b7414c4cae961425750d1e7e5183bfce99f2
+scripts/ci/green-stuck-audit.sh 78e852629bbc94a2594583d92d829a3405ea6e0f
 scripts/ci/green-stuck-audit.sh a92aa723637a81ad61de4d7ef0d790a0f50c6bea
 scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
 scripts/ci/held-change-audit.sh 80fb88b11a45844c26b7b4de74e839e3ebc9d7cf
