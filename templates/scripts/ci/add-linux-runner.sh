@@ -21,6 +21,8 @@ mode=install; repo=; name=; labels=self-hosted,linux,x64,linux-build; root=
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) mode=check ;;
+    --start-script) mode=start; root=$2; shift ;;
+    --write-start) mode=write-start; root=$2; shift ;;
     --repo) repo=$2; shift ;;
     --name) name=$2; shift ;;
     --labels) labels=$2; shift ;;
@@ -32,6 +34,35 @@ done
 
 # The tools the runner's jobs use come first from the user's own folders, so a tarball install in ~/.local counts.
 PATH="$HOME/.local/bin:$HOME/.local/node/bin:$PATH"; export PATH
+
+# The launcher the Windows task runs (pure: prints it, touches nothing; --start-script DIR shows it). The task
+# has no window, so the runner's output goes to runner.log in DIR, kept to its last 200 KB: trimmed at each start
+# and every ten minutes while it runs. It sets a clean Linux PATH (the user's folders first, none of the Windows
+# folders WSL adds, so Node and gh in ~/.local are found by a job) and runs run.sh as a child, so the trimmer ends with it.
+start_script() {
+  printf '#!/bin/sh\n'
+  printf 'PATH=%s:%s:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nexport PATH\n' "$HOME/.local/bin" "$HOME/.local/node/bin"
+  printf 'cd "%s" || exit 1\n' "$1"
+  cat <<'LAUNCHER'
+log=runner.log
+trim() { [ -f "$log" ] && [ "$(wc -c < "$log")" -gt 200000 ] && { tail -c 200000 "$log" > "$log.new" && cat "$log.new" > "$log"; rm -f "$log.new"; }; return 0; }
+trim
+( while sleep 600; do trim; done ) >/dev/null 2>&1 </dev/null &
+trimmer=$!
+./run.sh >> "$log" 2>&1
+code=$?
+kill "$trimmer" 2>/dev/null
+exit "$code"
+LAUNCHER
+}
+if [ "$mode" = start ]; then start_script "$root"; exit 0; fi
+if [ "$mode" = write-start ]; then
+  # Remakes the launcher of a runner already installed (the task-only path): a new file moved over the old one, so a
+  # runner running the old launcher right now is not cut off.
+  [ -d "$root" ] || { echo "No runner folder at $root." >&2; exit 1; }
+  start_script "$root" > "$root/start.sh.new" && chmod +x "$root/start.sh.new" && mv "$root/start.sh.new" "$root/start.sh" || exit 1
+  echo "Launcher written: $root/start.sh (log: $root/runner.log)"; exit 0
+fi
 
 missing=
 need() { command -v "$1" >/dev/null 2>&1 || missing="$missing $1"; }
@@ -68,13 +99,6 @@ printf 'GIT_TERMINAL_PROMPT=0\n' >> "$dir/.env"
 cd "$dir" || exit 1
 ./config.sh --unattended --url "https://github.com/$repo" --token "$RUNNER_TOKEN" --name "$name" \
   --labels "$labels" --work _work --replace >/dev/null || { echo "The runner could not register (config.sh failed)." >&2; exit 1; }
-# What starts the runner: run.sh alone starts with the bare PATH the Windows task gives it, so Node and gh in
-# ~/.local are not found by a job. This launcher sets a clean Linux PATH (the user's folders first, none of the
-# Windows folders WSL adds) and runs run.sh.
-{
-  printf '#!/bin/sh\n'
-  printf 'PATH=%s:%s:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nexport PATH\n' "$HOME/.local/bin" "$HOME/.local/node/bin"
-  printf 'cd "%s" || exit 1\nexec "%s/run.sh"\n' "$dir" "$dir"
-} > "$dir/start.sh"
+start_script "$dir" > "$dir/start.sh"
 chmod +x "$dir/start.sh"
 echo "Runner $name is registered in $dir. Start it with: $dir/start.sh"

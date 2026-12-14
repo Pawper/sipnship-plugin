@@ -266,6 +266,7 @@ scripts/ci/QUEUE.md ffcb3d2d1721f6ac12ebd6ef73dc83f5df5cb7d4
 scripts/ci/RUNNERS.md 05ff5741377b16855ee066a8c2c7cc9665c736d7
 scripts/ci/RUNNERS.md 0b1da03d706d3f40242fd9dc23cffd88680db907
 scripts/ci/RUNNERS.md 1136cbbd8b44a0fcbe117ae39f5219ce4060cf49
+scripts/ci/RUNNERS.md 1830560c9bd05d17788ee49a3f4faa9e67353acf
 scripts/ci/RUNNERS.md 20f36a3dfcce62a6f37ab93acfcc67f6b2289b25
 scripts/ci/RUNNERS.md 29008a9bd2be892d04e42b9ba714a61feda03b59
 scripts/ci/RUNNERS.md 30318439d31714b5d083577254679fc4bbb327bd
@@ -297,7 +298,9 @@ scripts/ci/RUNNERS.md d94790acd8cdad7e698937e5f0e76064abc219f2
 scripts/ci/RUNNERS.md f5a446bb36e177ac0da8b516ab6776263544dcb2
 scripts/ci/RUNNERS.md fec74088e19aef259de09805f9ab225b2e65bf96
 scripts/ci/add-linux-runner.ps1 08fc0e7426446bed4c88f2cd41e2be63fef73d8b
+scripts/ci/add-linux-runner.ps1 a1261e085d8871a83d0ee58e9ffb30c9ad8e3c8d
 scripts/ci/add-linux-runner.sh 39f7ca3f5974c025bd5a421c267187158dc44ed0
+scripts/ci/add-linux-runner.sh 46937c6f5ab14795964bc61df51df9560e05740e
 scripts/ci/add-runner.ps1 049eac842370a86d2d27f10434b07b43cf826696
 scripts/ci/add-runner.ps1 06ca6c99639b12e03efa3a17540400881d827dc7
 scripts/ci/add-runner.ps1 27eb9eda26e1bb4dcae9e83e76c57f412dc9688d

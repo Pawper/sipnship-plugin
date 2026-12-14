@@ -13,7 +13,8 @@
 # Linux in the environment, never on a command line and never printed (the Linux gets no sign-in of its own:
 # a job uses the token GitHub gives that job); runs scripts/ci/add-linux-runner.sh in the distro, which installs
 # the runner under that user's home with no root; then registers a Windows scheduled task, "SipNShip Linux
-# runner <name>", that starts the runner when this Windows user signs in and again whenever it ends. The task
+# runner <name>", that starts the runner with no window (through conhost --headless, like the runner watch) when this
+# Windows user signs in and again whenever it ends; the runner's output goes to runner.log in its folder, kept short. The task
 # runs the runner's own run.sh through wsl.exe, and a distro stays awake while a process runs in it: that is
 # how an otherwise idle WSL is kept up. It needs no systemd and no root, and survives a restart. What it
 # cannot do without root or a stored password: start before anyone has signed in to Windows (the Windows runners
@@ -26,9 +27,36 @@ param(
   [string]$Labels = "self-hosted,linux,x64,linux-build",
   [switch]$Check,
   [switch]$TaskOnly,
-  [switch]$DryRun
+  [switch]$DryRun,
+  [string]$ShowAction = ""
 )
 $ErrorActionPreference = "Stop"
+
+# The pure parts: text only, no task and no Linux touched (the test runs them through -ShowAction RUNNER_FOLDER).
+# The task starts the machine with no window: conhost --headless gives wsl.exe a console that is never drawn, the
+# way the runner watch is started. The launcher it runs (start.sh, made by add-linux-runner.sh) writes the
+# runner's output to runner.log in the runner folder and keeps it to its last 200 KB.
+function Get-LinuxRunnerTaskAction([string]$Distro, [string]$RunnerFolder) {
+  @{ Execute = "$env:SystemRoot\System32\conhost.exe"; Argument = "--headless wsl.exe -d $Distro --exec $RunnerFolder/start.sh" }
+}
+function Get-LinuxRunnerLogPath([string]$RunnerFolder) { "$RunnerFolder/runner.log" }
+# True when a task's action is the old visible kind: wsl.exe started directly, so a window stays on the desktop.
+function Test-LinuxRunnerTaskVisible([string]$Execute, [string]$Argument) { ($Execute -notmatch 'conhost') -or ($Argument -notmatch '--headless') }
+if ($ShowAction) {
+  $a = Get-LinuxRunnerTaskAction $Distro $ShowAction
+  Write-Output "Execute: $($a.Execute)"; Write-Output "Argument: $($a.Argument)"; Write-Output "Log: $(Get-LinuxRunnerLogPath $ShowAction)"
+  exit 0
+}
+
+if ($Check) {
+  # A task of the old visible kind is named here; the Linux side's own check follows below.
+  foreach ($t in @(Get-ScheduledTask -TaskName "SipNShip Linux runner *" -ErrorAction SilentlyContinue)) {
+    $act = $t.Actions | Select-Object -First 1
+    if (Test-LinuxRunnerTaskVisible $act.Execute $act.Arguments) {
+      Write-Output "Task '$($t.TaskName)' still opens a window on the desktop. Run this script again with -TaskOnly -Name <name> to start it with no window."
+    } else { Write-Output "Task '$($t.TaskName)' starts with no window." }
+  }
+}
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $inside = Join-Path $here "add-linux-runner.sh"
@@ -51,10 +79,11 @@ if (-not $Name) {
 }
 $taskName = "SipNShip Linux runner $Name"
 $home_ = (& wsl.exe -d $Distro -- sh -c 'echo ~').Trim()
-$runSh = "$home_/actions-runner-$(($repo -split '/')[1])/$Name/start.sh"
+$runnerFolder = "$home_/actions-runner-$(($repo -split '/')[1])/$Name"
+$taskAction = Get-LinuxRunnerTaskAction $Distro $runnerFolder
 
 if ($DryRun) {
-  Write-Output "Dry run: would register '$Name' for $repo in $Distro with labels $Labels, then make the task '$taskName' run wsl.exe -d $Distro --exec $runSh at sign-in."
+  Write-Output "Dry run: would register '$Name' for $repo in $Distro with labels $Labels, then make the task '$taskName' run $($taskAction.Execute) $($taskAction.Argument) at sign-in (no window; log $(Get-LinuxRunnerLogPath $runnerFolder))."
   exit 0
 }
 
@@ -69,11 +98,17 @@ try {
 }
 
 # Start at sign-in, restart when it ends, never time out, run on battery: the runner is a long-lived process.
-$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d $Distro --exec $runSh"
+if ($TaskOnly) {
+  # An install made before the log existed has the old launcher: remake it (a new file moved over the old one, so a runner running now is not cut off).
+  & wsl.exe -d $Distro -- sh $insidePath --write-start $runnerFolder
+  if ($LASTEXITCODE -ne 0) { throw "Could not remake the launcher in $runnerFolder (exit code $LASTEXITCODE); the task was not changed." }
+}
+$action = New-ScheduledTaskAction -Execute $taskAction.Execute -Argument $taskAction.Argument
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 if ($TaskOnly) { Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue }
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Description "Keeps the Linux build machine $Name for $repo running (and WSL awake)." -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 Write-Output "Runner $Name is registered inside $Distro and started by the task '$taskName' at every sign-in."
+Write-Output "It starts with no window; its output is in $(Get-LinuxRunnerLogPath $runnerFolder) inside $Distro."
 Write-Output "Next: gh api repos/$repo/actions/runners shows it online; the parts it takes are listed in scripts/ci/linux-parts.txt."
