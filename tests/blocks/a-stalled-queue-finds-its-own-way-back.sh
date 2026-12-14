@@ -71,3 +71,36 @@ eq "the notice job runs the shipped script and only reads the default branch" "1
 eq "the project's wake workflow and script are the template's, apart from the machine lines" "same 8" "$(cmp -s "$root/templates/scripts/ci/queue/wake.sh" "$root/../scripts/ci/queue/wake.sh" && echo same || echo differ) $(diff "$root/templates/.github/workflows/queue-wake.yml" "$root/../.github/workflows/queue-wake.yml" | grep -c '^[<>]')"
 eq "the audit and the brief name a green, unheld change after twenty minutes" "1 1" "$(grep -c 'GREEN_STUCK_MINUTES:-20' "$root/templates/scripts/ci/green-stuck-audit.sh") $(grep -c 'GREEN_STUCK_MINUTES=20' "$root/hooks/scripts/session-brief-network.sh")"
 eq "an event on a paused or held change, or a plain label being added, takes no machine" "1 1 0" "$(printf '%s\n' "$wk_yml" | grep -c "!contains(github.event.pull_request.labels.\*.name, 'queue:paused')") $(printf '%s\n' "$wk_yml" | grep -c "!contains(github.event.pull_request.labels.\*.name, 'queue:hold')") $(printf '%s\n' "$wk_yml" | grep -c 'types: \[unlabeled, labeled')"
+# The wake's own check run is on the change's head while it looks; it never counts for or against green, and a paused change is never waiting (#4455).
+wo_dir=$(mktemp -d); mkdir -p "$wo_dir/bin"
+cat > "$wo_dir/bin/gh" <<'WOEOF'
+#!/bin/sh
+case "$*" in
+  *"queue-drain.yml/dispatches"*) echo x >> "$WO_DIR/dispatches"; printf 'queued\t2026-12-13T10:00:00Z\n' > "$WO_DIR/runs" ;;
+  *"queue-drain.yml/runs?"*) cat "$WO_DIR/runs" ;;
+  *"issues?"*) cat "$WO_DIR/paused" ;;
+  *"/pulls?"*) cat "$WO_DIR/pulls" ;;
+  *"/pulls/931"*) echo sha931 ;;
+  *"/pulls/934"*) echo sha934 ;;
+  *"sha931/check-runs"*) cat "$WO_DIR/checks931" ;;
+  *"sha934/check-runs"*) cat "$WO_DIR/checks934" ;;
+esac
+WOEOF
+chmod +x "$wo_dir/bin/gh"
+wo_now=$(date -u +%Y-%m-%dT%H:%M:%SZ); wo_old=$(date -u -d '-40 minutes' +%Y-%m-%dT%H:%M:%SZ)
+wo_own=$(printf 'completed\tsuccess\t%s\tclassify\nin_progress\t\t\tnotice\n' "$wo_now")
+wo_run() { # MODE PULLS PAUSED CHECKS931 CHECKS934: how many drains the wake started
+  : > "$wo_dir/dispatches"; printf 'completed\t%s\n' "$wo_old" > "$wo_dir/runs"
+  printf '%s' "$2" > "$wo_dir/pulls"; printf '%s' "$3" > "$wo_dir/paused"; printf '%s' "$4" > "$wo_dir/checks931"; printf '%s' "$5" > "$wo_dir/checks934"
+  WO_DIR=$wo_dir PATH="$wo_dir/bin:$PATH" GH_REPO=o/r REF=main sh "$root/templates/scripts/ci/queue/wake.sh" "$1" >/dev/null 2>&1
+  grep -c x "$wo_dir/dispatches" || true
+}
+wo_one=$(printf '931\tfree\tCloses #1\n')
+wo_two=$(printf '931\tfree\tCloses #1\n934\tfree\tCloses #4\n')
+wo_green=$(printf 'completed\tsuccess\t%s\tclassify\n' "$wo_old")
+eq "a change green apart from the wake's own running check starts a drain" "1" "$(wo_run now "$wo_one" '' "$wo_own" '')"
+eq "the wake's own check never counts against green in the audit's line either" "#931: green for 0 minutes and not landed." "$(printf '%s' "$wo_own" > "$wo_dir/checks931"; printf '%s' "$wo_one" > "$wo_dir/pulls"; : > "$wo_dir/paused"; WO_DIR=$wo_dir PATH="$wo_dir/bin:$PATH" GREEN_STUCK_MINUTES=-1 sh "$root/templates/scripts/ci/green-stuck-audit.sh")"
+eq "a change whose only unfinished check is another job is not green" "0" "$(wo_run now "$wo_one" '' "$(printf 'completed\tsuccess\t%s\tclassify\nin_progress\t\t\ttests\n' "$wo_now")" '')"
+eq "a paused change is never counted as waiting" "0" "$(wo_run now "$wo_two" "$(printf '934\n')" "$(printf 'in_progress\t\t\ttests\n')" "$wo_green")"
+eq "a paused change beside a ready one still starts one drain, for the ready one" "1" "$(wo_run now "$wo_two" "$(printf '934\n')" "$wo_green" "$wo_green")"
+rm -rf "$wo_dir"
