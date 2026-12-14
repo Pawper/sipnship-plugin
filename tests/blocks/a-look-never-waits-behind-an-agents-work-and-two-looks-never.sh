@@ -12,10 +12,12 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/issues/"[0-9]*) echo open ;;
   "GET repos/{owner}/{repo}/pulls?state=all"*|"GET repos/{owner}/{repo}/pulls"*) : ;;
   "POST repos/{owner}/{repo}/issues/"[0-9]*"/comments")
-    until mkdir "$FAKE/lock" 2>/dev/null; do sleep 0.05; done
-    n=$(( $(wc -l < "$FAKE/comments") + 901 )); fl=$(printf '%s' "$body" | head -n 1)
-    printf '%s\t%s\t%s\t\n' "$n" "$(date +%s)" "$fl" >> "$FAKE/comments"; rmdir "$FAKE/lock"; echo "$n" ;;
-  "PATCH repos/{owner}/{repo}/issues/comments/"*) id=${url##*/}; fl=$(printf '%s' "$body" | head -n 1); until mkdir "$FAKE/lock" 2>/dev/null; do sleep 0.05; done; awk -F'\t' -v OFS='\t' -v id="$id" -v b="$fl" '$1 == id { $3 = b } { print }' "$FAKE/comments" > "$FAKE/c.new"; mv "$FAKE/c.new" "$FAKE/comments"; rmdir "$FAKE/lock" ;;
+    # The number is this process's own id: two posts running at once are two live processes, so they never share one.
+    # (A number counted from the file under a mkdir lock gave two simultaneous posts the same number on the Linux build
+    # machine, where two mkdir of one name both succeeded: issue 4442.) The one-line append is a single write.
+    n=$$; fl=$(printf '%s' "$body" | head -n 1)
+    printf '%s\t%s\t%s\t\n' "$n" "$(date +%s)" "$fl" >> "$FAKE/comments"; echo "$n" ;;
+  "PATCH repos/{owner}/{repo}/issues/comments/"*) id=${url##*/}; fl=$(printf '%s' "$body" | head -n 1); awk -F'\t' -v OFS='\t' -v id="$id" -v b="$fl" '$1 == id { $3 = b } { print }' "$FAKE/comments" > "$FAKE/c.$$"; mv "$FAKE/c.$$" "$FAKE/comments" ;;
 esac
 GHEOF
 chmod +x "$tl_dir/bin/gh"; : > "$tl_dir/comments"
