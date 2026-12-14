@@ -221,3 +221,4 @@ shell-4 a branch named like a batch is an ordinary change, and a batch is known 
 shell-3 the rules apply only in a project that was set up
 shell-3 a lock between processes is exclusive where the code runs (4471)
 shell-7 a label added after opening is read live
+shell-6 a release by the builder counts as their read

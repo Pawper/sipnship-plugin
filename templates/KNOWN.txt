@@ -1119,6 +1119,7 @@ scripts/ci/queue/rate-lib.sh 5b5309bf52ff81a0497ed6cbd704246018da8289
 scripts/ci/queue/red.sh 7ac3c9b5967e4605a8c5fa91a67aeaedfa510ae6
 scripts/ci/queue/red.sh e267ee73ca5d4708952223064eda66a8a4039729
 scripts/ci/queue/red.sh fb91903f5150f4326d4abc5a3fbde1600f65ae67
+scripts/ci/queue/release-note.sh 0740ef3e24560da7eff6b1d14d611de3db927df6
 scripts/ci/queue/requests.sh 010c702403a406509578d4cc6fec1e860f674c36
 scripts/ci/queue/requests.sh 028c6cd4fb3d360e6509ffa5ecad4319bbc6a2d8
 scripts/ci/queue/requests.sh 0813fbd12a2f1e3f4dd7dbd42709d7be186fc4ec
@@ -1131,6 +1132,7 @@ scripts/ci/queue/requests.sh 313128c5f994a428b301c607677bb4bb0341929b
 scripts/ci/queue/requests.sh 36d19effc79fd0c312240f066051de5130131387
 scripts/ci/queue/requests.sh 3788dcab43b03bd27ef28ca37d7bbd0ef70bd8ec
 scripts/ci/queue/requests.sh 3963df89443a70880addf9ff6c36515f2bf3cf33
+scripts/ci/queue/requests.sh 4241a13344887f0352ae5a9d3c0434808f30a317
 scripts/ci/queue/requests.sh 4d1c13acba2de3c6a004a626893016b8730d0876
 scripts/ci/queue/requests.sh 5ad313aa2d054a316103f85fdf40a82ae1519041
 scripts/ci/queue/requests.sh 63eb37085adf08e0d56b4f9025ab5ee07ca6ef1c

@@ -461,6 +461,7 @@ eq() {
 . "$root/tests/blocks/a-job-says-what-it-is-for.sh"
 . "$root/tests/blocks/a-dispatched-run-never-reports-a-false-green.sh"
 . "$root/tests/blocks/a-label-added-after-opening-is-read-live.sh"
+. "$root/tests/blocks/a-release-by-the-builder-counts-as-their-read.sh"
 . "$root/tests/blocks/a-dispatched-run-carries-every-part-its-change-s-own-run-carries.sh"
 . "$root/tests/blocks/a-lock-between-processes-is-exclusive-where-the-code-runs.sh"
 . "$root/tests/blocks/the-drive-reads-answers.sh"

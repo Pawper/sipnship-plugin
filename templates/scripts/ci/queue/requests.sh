@@ -13,7 +13,7 @@
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
 [ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
-[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"
+[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$here/service-auth.sh"; QUEUE_SERVICE_AUTH_LOADED=1; }
@@ -218,7 +218,7 @@ requests_tick_body() {
         [ -n "$rq_now" ] || continue
         rq_out=$(release_outcome "${rq_now%%$(printf '\001')*}" "${rq_now#*$(printf '\001')}")
         if [ "$rq_out" = released ]; then
-          gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/comments" -f body="Let go at the request of $rq_by: the hold is off." >/dev/null 2>&1 || true
+          gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/comments" -f body="$(release_note "$rq_by")" >/dev/null 2>&1 || true
         fi
         requests_answer "$rq_id" release "$rq_pr" "$rq_out" ;;
       drop)
