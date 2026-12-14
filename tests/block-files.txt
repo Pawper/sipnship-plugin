@@ -80,6 +80,7 @@ a batch anchored on the earliest pull request	plugin/tests/blocks/a-batch-anchor
 when a green pull request needs a second run	plugin/templates/scripts/ci/queue/serial.sh plugin/tests/blocks/when-a-green-pull-request-needs-a-second-run.sh scripts/ci/queue/serial.sh
 labels over REST, and waiting on a machine	plugin/tests/blocks/labels-over-rest-and-waiting-on-a-machine.sh
 serial merges, enforced by the queue	plugin/templates/scripts/ci/merge-queue.sh plugin/templates/scripts/ci/queue/choose.sh plugin/tests/blocks/serial-merges-enforced-by-the-queue.sh scripts/ci/merge-queue.sh scripts/ci/queue/choose.sh
+the queue lock file has exactly one holder	plugin/scripts/drive/claim.sh plugin/templates/scripts/ci/queue/file-lock.sh plugin/templates/scripts/ci/queue/state.sh plugin/templates/scripts/state.sh plugin/tests/blocks/the-queue-lock-file-has-one-holder.sh scripts/ci/queue/file-lock.sh scripts/ci/queue/state.sh scripts/state.sh
 the package a file belongs to	README.md brand/README.md design/README.md design/mocks/dashboard/README.md design/mocks/landing/README.md plugin/README.md plugin/templates/design/README.md plugin/tests/blocks/the-package-a-file-belongs-to.sh plugin/tests/fixtures/test-runner/unknown/a.test.ts plugin/tests/fixtures/test-runner/vitest/a.test.ts
 decision numbers inside a file	plugin/tests/blocks/decision-numbers-inside-a-file.sh
 env-lib	plugin/templates/scripts/env-lib.sh plugin/tests/blocks/env-lib.sh scripts/env-lib.sh

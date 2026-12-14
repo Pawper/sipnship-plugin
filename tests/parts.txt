@@ -42,6 +42,7 @@ shell-5 when a green pull request needs a second run
 shell-2 labels over REST, and waiting on a machine
 shell-2 serial merges, enforced by the queue
 shell-1 the API budget and one queue at a time
+shell-4 the queue lock file has exactly one holder
 shell-1 waits for a runner and the machine line
 shell-5 a green pull request starts the drain
 shell-5 the queue holds no machine while a batch is in its run

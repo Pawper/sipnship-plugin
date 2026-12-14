@@ -396,6 +396,7 @@ eq() {
 . "$root/tests/blocks/labels-over-rest-and-waiting-on-a-machine.sh"
 . "$root/tests/blocks/serial-merges-enforced-by-the-queue.sh"
 . "$root/tests/blocks/the-api-budget-and-one-queue-at-a-time.sh"
+. "$root/tests/blocks/the-queue-lock-file-has-one-holder.sh"
 . "$root/tests/blocks/the-package-a-file-belongs-to.sh"
 . "$root/tests/blocks/numbering.sh"
 . "$root/tests/blocks/decision-numbers-inside-a-file.sh"

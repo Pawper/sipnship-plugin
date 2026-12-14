@@ -12,6 +12,7 @@ gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
 # this file small. Guarded, never fatal: a test sourcing this file alone has no $here.
 [ -z "${here:-}" ] || [ ! -f "$here/queue/log-post.sh" ] || . "$here/queue/log-post.sh"
 
+[ -z "${here:-}" ] || [ ! -f "$here/queue/file-lock.sh" ] || . "$here/queue/file-lock.sh" # queue_lock_claim (#4496)
 # set_repo_var NAME VALUE: a repository variable, which the scheduled
 # drain workflow reads as vars.NAME. Needs a token that can administer the
 # repository (the owner's own gh sign-in can).
@@ -204,7 +205,7 @@ EOF_RUN
   tl_lock_begin=$(date +%s)
   remote_lock_take
   printf '%s\n' "$(( $(date +%s) - tl_lock_begin ))" > "$flaky_dir/lock-wait.seconds" 2>/dev/null || true
-  printf '%s\t%s\t%s\n' "$$" "$(date +%s)" "--$mode" > "$lock_file"
+  queue_lock_claim || queue_lock_lost
   have_lock=yes
   printf '%s %s\n' "$(date '+%H:%M')" "lock taken by --$mode (pid $$)" >> "$log_file" 2>/dev/null || true
   QUEUE_LOCKED=1; export QUEUE_LOCKED
@@ -297,4 +298,3 @@ workflow_wait_note() {
   grep -qi 'workflow' "$1" 2>/dev/null || return 0
   printf ' This change touches workflows, which the workflow'"'"'s own token cannot land; it waits for a drain run on your machine (sh scripts/ci/merge-queue.sh --drain).'
 }
-

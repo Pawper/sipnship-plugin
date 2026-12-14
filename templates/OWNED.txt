@@ -147,6 +147,7 @@ scripts/ci/queue/passed.sh
 scripts/ci/queue/attention.sh
 scripts/ci/queue/budget.sh
 scripts/ci/queue/lock.sh
+scripts/ci/queue/file-lock.sh
 scripts/ci/queue/rules-said.sh
 scripts/ci/queue/rules-line.sh
 scripts/ci/queue/line-lease.sh
