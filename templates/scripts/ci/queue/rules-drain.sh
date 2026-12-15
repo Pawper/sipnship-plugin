@@ -116,12 +116,11 @@ job_outcome() {
 # default "CI passed") fails whenever a job it waits on was cancelled, so a
 # job cancelled before any runner took it read as a red pull request and
 # was set aside as "failed CI twice". When another check was cancelled, the
-# summary's failure is left out, and the rollup is cancelled, which the
-# drain re-runs and waits on.
+# summary's failure is left out, and the rollup is cancelled, which the drain re-runs and waits on. A passed summary means CI is done: a cancelled job beside it is another workflow's (a replaced queue wake) and never counts.
 rest_rollup_named() {
   rrn=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v sum="${2:-CI passed}" '
-    NF >= 2 { name[NR] = $1; out[NR] = tolower($2); if (out[NR] ~ /cancelled/ && $1 != sum) canc = 1; n = NR }
-    END { for (i = 1; i <= n; i++) { if (canc && name[i] == sum && out[i] ~ /failure/) continue; print out[i] } }')
+    NF >= 2 { name[NR] = $1; out[NR] = tolower($2); if ($1 == sum && out[NR] == "success") sumok = 1; if (out[NR] ~ /cancelled/ && $1 != sum) canc = 1; n = NR }
+    END { for (i = 1; i <= n; i++) { if (canc && name[i] == sum && out[i] ~ /failure/) continue; if (sumok && out[i] ~ /cancelled/) continue; print out[i] } }')
   rest_rollup "$rrn"
 }
 

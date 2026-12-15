@@ -64,7 +64,8 @@ done <<EOF
 $runs
 EOF
 printf '%s' "$seen" | awk -F'\t' 'NF { printf "  %-40s %s\n", $1, $2 }'
-rollup=$(rest_rollup "$(printf '%s' "$seen" | cut -f2)")
+# The CI summary passing means a cancelled job of another workflow (the queue wake) is not the change's.
+rollup=$(rest_rollup "$(printf '%s' "$seen" | awk -F'\t' -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" 'NF { l[++n] = $2; if ($1 == sum && $2 == "success") ok = 1 } END { for (i = 1; i <= n; i++) if (!(ok && l[i] == "cancelled")) print l[i] }')")
 [ -z "$why" ] || printf '%s' "$why"
 case "$rollup" in pending) say_line ;; esac
 echo "$rollup"

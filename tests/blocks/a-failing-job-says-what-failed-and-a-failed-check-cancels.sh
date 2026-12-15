@@ -25,7 +25,7 @@ case "$*" in
   *check-runs/11/annotations*) [ -z "$NO_CHECKS" ] || { echo "HTTP 403" >&2; exit 1; }; printf 'checks failed at Fail when a change grows a source file past its size limit\tpackages/service/src/picture.ts has 703 lines, over the limit of 400, and this change adds to it (it had 702). Split before you add.\n' ;;
   *annotations*) ;;
   *actions/jobs/13*) echo 'Fail when STATUS.md is stale' ;;
-  *actions/runs/900/jobs*) printf 'checks\tcancelled\t11\ntests\tcancelled\t12\nCI passed\tfailure\t13\n' ;;
+  *actions/runs/900/jobs*) [ -z "$WAKE_ONLY" ] || { printf 'classify\tsuccess\t14\nCI passed\tsuccess\t15\nnotice\tcancelled\t16\n'; exit 0; }; printf 'checks\tcancelled\t11\ntests\tcancelled\t12\nCI passed\tfailure\t13\n' ;;
   *actions/runs\?head_sha*) echo 900 ;;
   *commits/*/check-runs*) echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1 ;;
 esac
@@ -36,6 +36,8 @@ eq "a checks job cancelled with an error annotation reads as that failure, with 
 eq "and the rollup is red, with checks shown failed and a bare cancel still cancelled" "red 1 1" "$(printf '%s\n' "$pc_out" | tail -n 1) $(printf '%s\n' "$pc_out" | grep -c '^  checks  *failure$') $(printf '%s\n' "$pc_out" | grep -c '^  tests  *cancelled$')"
 pc_out=$(cd "$pc_dir" && NO_CHECKS=1 PATH="$pc_dir/bin:$PATH" sh "$root/templates/scripts/pr-checks.sh" 7 2>&1)
 eq "a token with no checks access still gets the run names, the failing step and a plain note" "1 1 red" "$(printf '%s\n' "$pc_out" | grep -c "^CI passed: .*can't read check-run annotations") $(printf '%s\n' "$pc_out" | grep -c '^  CI passed  *failure$') $(printf '%s\n' "$pc_out" | tail -n 1)"
+pc_out=$(cd "$pc_dir" && WAKE_ONLY=1 PATH="$pc_dir/bin:$PATH" sh "$root/templates/scripts/pr-checks.sh" 7 2>&1); pc_rc=$?
+eq "a green CI with a cancelled queue-wake job on the same commit reads green" "green" "$(printf '%s\n' "$pc_out" | tail -n 1)"
 eq "the failing job finds itself by its runner" "102" "$(own_job "$(cat "$fr_fx/jobs-running.tsv")" garden-2 | cut -f1)"
 fr_lines=$(tail -n 3 "$fr_fx/part.txt")
 fr_sum=$(failure_summary 'tests (watering)' 'Run the watering part' "$fr_lines")
