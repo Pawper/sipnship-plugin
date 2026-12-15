@@ -40,3 +40,18 @@ eq "the tests job takes only the rest, and both the gate and the classify job ma
 eq "the sign-off waits for the Linux job and fails when a change's parts ran in neither" "1 1" \
   "$(grep -c 'needs: \[checks, classify, app, tests, tests-linux, screens\]' "$lm_ci") $(grep -c "needs.tests.result == 'skipped' && needs.tests-linux.result == 'skipped'" "$lm_ci")"
 rm -rf "$lm_dir"
+# The build's own install, type-check and production build (the "app" job) is placed the same way: by name, on
+# the Linux machine while it is online and idle, on the usual machine otherwise.
+lm_app=$(mktemp -d)
+printf 'beds\napp\n' > "$lm_app/parts.txt"
+eq "the garden's app build goes to the Linux machine only when listed and online" "yes no no" \
+  "$(LINUX_PARTS_FILE=$lm_app/parts.txt LINUX_ONLINE=yes sh "$lm" placed app) $(LINUX_PARTS_FILE=$lm_app/parts.txt LINUX_ONLINE=no sh "$lm" placed app) $(LINUX_PARTS_FILE=$lm_app/parts.txt LINUX_ONLINE=yes sh "$lm" placed trellis)"
+rm -rf "$lm_app"
+# This repository's own workflow: the app job asks for the Linux machine when the classify job said yes, takes the
+# same shell either way, and the list names it with the packages part.
+lm_own="$root/../.github/workflows/ci.yml"
+lm_ownlist="$root/../scripts/ci/linux-parts.txt"
+if [ -f "$lm_own" ] && [ -f "$lm_ownlist" ]; then
+  eq "the app job is placed by the classify job's read and keeps the Windows line as its fallback, and the list names it" "1 1 1 1 1" \
+    "$(grep -c "needs.classify.outputs.app_linux == 'yes' && '\[\"self-hosted\",\"linux\",\"linux-build\"\]'" "$lm_own") $(grep -c "shell: \${{ needs.classify.outputs.app_linux == 'yes' && 'bash --noprofile" "$lm_own") $(grep -c 'placed app' "$lm_own") $(grep -cx 'app' "$lm_ownlist") $(grep -cx 'packages' "$lm_ownlist")"
+fi
