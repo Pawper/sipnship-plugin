@@ -21,6 +21,7 @@
 //       a dispatch may name. Exit 2 when a needed job reads another job's
 //       results this run cannot stand in for, or an "if" cannot be read.
 //   node job-run.mjs eval EXPRESSION    prints its value (for tests).
+//   node job-run.mjs shell SHELL [OS]   prints the shell a step with that shell runs in on OS (for tests).
 //
 // The change: JOB_PR, JOB_SHA (the merge), JOB_HEAD_REF, JOB_BASE_REF,
 // JOB_LABELS (comma separated), JOB_PR_BODY (the pull request's text); what classify said: JOB_CLASSES, JOB_FULL,
@@ -80,6 +81,18 @@ export function parts(wf, ctx) {
   return out;
 }
 
+// resolveShell SHELL CTX: the shell a step runs in. A job may write its shell as an expression (the quick checks and the
+// app build choose a Linux machine's by what classify said), which is read here as on GitHub; a Windows path to bash on a
+// machine that is not Windows is that machine's own bash, so a part placed on a Linux machine runs as the change's own
+// Linux run does (spec 009, "The line uses every kind of machine").
+export function resolveShell(shell, ctx, platform = process.platform) {
+  let s = String(shell);
+  if (s.includes('${{')) s = String(interp(s, ctx));
+  s = s.trim();
+  if (platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(s)) s = s.replace(/^\S+/, 'bash');
+  return s;
+}
+
 function shellCommand(shell, file) {
   const s = String(shell).trim();
   if (s === 'bash') return ['bash', ['--noprofile', '--norc', '-eo', 'pipefail', file]];
@@ -134,7 +147,7 @@ export function runJob(wf, id, ctx) {
     const file = join(tmp, `step-${n}.sh`), out = join(tmp, `out-${n}`), envf = join(tmp, `env-${n}`), pathf = join(tmp, `path-${n}`);
     writeFileSync(file, str(interp(str(step.run), sctx)));
     for (const f of [out, envf, pathf]) writeFileSync(f, '');
-    const [prog, args] = shellCommand(process.env.JOB_SHELL || step.shell || shellDefault, file);
+    const [prog, args] = shellCommand(resolveShell(process.env.JOB_SHELL || step.shell || shellDefault, sctx), file);
     const wd = step['working-directory'] ?? wdDefault;
     const cwd = wd ? resolve(ctx.root, str(interp(str(wd), sctx))) : ctx.root;
     process.stdout.write(`::group::${name}\n`);
@@ -159,6 +172,7 @@ export function runJob(wf, id, ctx) {
 function main(argv) {
   const [cmd, a, b] = argv;
   try {
+    if (cmd === 'shell') { process.stdout.write(resolveShell(a, context(), b || process.platform) + '\n'); return 0; }
     if (cmd === 'eval') { process.stdout.write(str(evaluate(a, context())) + '\n'); return 0; }
     if (!a || !existsSync(a)) { say(`no workflow at ${a || '(none named)'}`); return 2; }
     const wf = parseYaml(readFileSync(a, 'utf8'));
