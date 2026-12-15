@@ -168,6 +168,23 @@ eq "nor are files that cannot be read" "rc 2" "$(po_bpo)"
 eq "the batch reads it on its re-run too, and holds an unreadable one open: both waits end in the one reading" "1 1 2 1" "$(grep -c '^if batch_first_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'if batch_again_wait; then batch_ok=yes' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c '^  batch_wait_rest$' "$root/templates/scripts/ci/queue/rescue.sh") $(grep -c '^  batch_proof_or_hold$' "$root/templates/scripts/ci/queue/rescue.sh")"
 po_hold=$( (unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; batch_sha=batch0; batch_pr=41; carried="12${po_tab}Water the rooftop beds on a timer"; batch_proof_or_hold; echo "went on") 2>&1; echo "rc $?")
 eq "an unreadable proof leaves the batch open, tells its members, and ends the run without closing it" "#12 waiting: its batch passed, but whether its tests ran could not be read yet; the batch stays open and is landed once that can be read|rc 0" "$(printf '%s\n' "$po_hold" | grep -v '^went on' | tr '\n' '|' | sed 's/|$//')"
+# A batch the line decided (its own run's checks skipped by design, "CI passed" handed over) has no "tests (NAME)" runs:
+# main's rules still say which parts it needs, and each shows "CI part: NAME" as success on that exact head (4590).
+po_line_checks=$(printf 'classify\tskipped\nchecks\tskipped\nCI passed\tsuccess')
+po_line() { po_case "$1" 'scripts/ci/classes.txt
+src/beds.ts' "$po_line_checks"; printf 'success\tEvery check that ran is green.\n' > "$PO_DIR/ci-passed-states"; printf '%s\n' "$2" > "$PO_DIR/states"; }
+po_line line-ok "$(printf 'CI part: web\tsuccess\nCI part: queue\tsuccess')"
+eq "a gate change the line passed, every part main's rules call for passed on its head, is proven" "rc 0" "$(po_bpo)"
+po_line line-missing "$(printf 'CI part: web\tsuccess')"
+eq "one needed part with no word on the head refuses, named as the page shows it" "rc 1: The batch changes the checks themselves, and main's own rules call for test parts its run did not pass (CI part: queue). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land." "$(po_bpo)"
+po_line line-red "$(printf 'CI part: queue\tfailure\nCI part: web\tsuccess\nCI part: queue\tsuccess')"
+eq "one whose newest word is red refuses too, an older pass never standing in" "rc 1: The batch changes the checks themselves, and main's own rules call for test parts its run did not pass (CI part: queue). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land." "$(po_bpo)"
+po_line line-pending "$(printf 'CI part: web\tsuccess\nCI part: queue\tpending')"
+eq "one still pending refuses, not passed" "rc 1" "$(po_bpo | cut -d: -f1)"
+po_line line-unread "$(printf 'CI part: web\tsuccess\nCI part: queue\tsuccess')"; echo 2 > "$PO_DIR/gh-fail-from"
+eq "words that cannot be read leave the batch open: cannot tell, never failed" "rc 2" "$(po_bpo)"
+po_line line-own "$(printf 'CI part: web\tsuccess')"; printf '%s\n' "$po_rules" | grep -v 'queue=' > "$PO_DIR/batch-rules"
+eq "a part the batch's own rules no longer name is not asked of the line either" "rc 0" "$(po_bpo)"
 
 # An open batch left by an earlier drain (old_batch_land) lands only from a batch branch, proven, at that head.
 po_obl() { ( unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; QUEUE_PROOF_RETRY_SECONDS=0; if old_batch_land 41 12 >/dev/null 2>&1; then echo landed; else echo "held: $(old_batch_refused)"; fi ) 2>&1; }
@@ -175,6 +192,11 @@ po_case obl-branch 'src/beds.ts' "$po_full"; printf 'maya/beds-timer\thead0\tpla
 eq "a marker pull request on an ordinary branch is never landed as a batch" "held: the queue held it: an open batch lands only when the queue marked it as a batch, and it is not marked or could not be read 0" "$(po_obl) $(po_merged 41)"
 po_case obl-gate 'scripts/ci/classes.txt' "$(printf 'tests (queue)\tskipped\nCI passed\tsuccess')"
 eq "an open gate-changing batch that skipped main's parts is held" "held 0" "$(po_obl | cut -d: -f1) $(po_merged 41)"
+# Settled by a later drain (old_batch_land): it lands at that head.
+po_line line-obl "$(printf 'CI part: web\tsuccess\nCI part: queue\tsuccess')"; printf 'batch-2026-12-04-020000\thead0\tmarked\n' > "$PO_DIR/batch-head"
+eq "a gate-changing batch the line passed, settled by a later drain, lands at its head" "landed 1" "$(po_obl) $(po_merged 41)"
+po_line line-obl-missing "$(printf 'CI part: web\tsuccess')"; printf 'batch-2026-12-04-020000\thead0\tmarked\n' > "$PO_DIR/batch-head"
+eq "and with a needed part's word missing it is held, nothing merged" "held 0" "$(po_obl | cut -d: -f1) $(po_merged 41)"
 # #4317: a batch whose checks cannot be read is held, but not for ever: past the time set, it is closed once, with
 # one note, and its changes go into a new batch.
 po_case obl-young 'scripts/ci/classes.txt' "$po_full"; : > "$PO_DIR/diff-fails"; date -u +%Y-%m-%dT%H:%M:%SZ > "$PO_DIR/created-at"

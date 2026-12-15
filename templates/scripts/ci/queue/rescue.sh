@@ -160,9 +160,18 @@ batch_proof_ok() {
   bpo_checks=$(check_lines "$batch_sha" 2>/dev/null) || true
   [ -n "$bpo_checks" ] || { sleep "${QUEUE_PROOF_RETRY_SECONDS:-30}"; bpo_checks=$(check_lines "$batch_sha" 2>/dev/null) || true; }
   [ -n "$bpo_checks" ] || return 2
-  bpo_miss=$(required_parts_say "$bpo_cls" "$bpo_main" "$bpo_checks" | while IFS= read -r bpo_l; do case " $bpo_own " in *" ${bpo_l%%:*} "*) printf '%s\n' "$bpo_l" ;; esac; done)
+  # A head the line decided has no "tests (NAME)" runs: its parts are the line's own "CI part: NAME" words on that exact head.
+  bpo_pre="tests ("; bpo_suf=")"; bpo_rc=0
+  if command -v line_decides >/dev/null 2>&1 && [ "$(line_decides "$bpo_checks" "$batch_sha")" = yes ]; then
+    bpo_pre="CI part: "; bpo_suf=""
+    bpo_all=$(line_parts_proof "$bpo_cls" "$bpo_main" "$batch_sha") || bpo_rc=$?
+  else
+    bpo_all=$(required_parts_say "$bpo_cls" "$bpo_main" "$bpo_checks")
+  fi
+  [ "$bpo_rc" -eq 0 ] || return 2
+  bpo_miss=$(printf '%s\n' "$bpo_all" | while IFS= read -r bpo_l; do case " $bpo_own " in *" ${bpo_l%%:*} "*) printf '%s\n' "$bpo_l" ;; esac; done)
   [ -n "$bpo_miss" ] || return 0
-  bpo_said="The batch changes the checks themselves, and main's own rules call for test parts its run did not pass ($(printf '%s\n' "$bpo_miss" | sed 's/:.*//' | sed 's/^/tests (/; s/$/)/' | paste -sd, - | sed 's/,/, /g')). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land."
+  bpo_said="The batch changes the checks themselves, and main's own rules call for test parts its run did not pass ($(printf '%s\n' "$bpo_miss" | sed 's/:.*//' | sed "s/^/$bpo_pre/; s/\$/$bpo_suf/" | paste -sd, - | sed 's/,/, /g')). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land."
   echo "$bpo_said"
   return 1
 }

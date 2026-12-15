@@ -1057,6 +1057,7 @@ scripts/ci/queue/line-lease.sh d43c1d69de28be4b35cfe7effaab87ea8e74ab5b
 scripts/ci/queue/line-lease.sh e0c28f582c2a45b1662355a5981d6a3a327040cd
 scripts/ci/queue/line-read.sh 11aa7c3d3f03334a068b2ae3c7f88281d65b9513
 scripts/ci/queue/line-read.sh 479b45a40b6bc9fb1752e799b775a3ecc8ec0899
+scripts/ci/queue/line-read.sh 5d51fa5f7d65db8e7190b25327cd3a73ac66609e
 scripts/ci/queue/line-read.sh 5ddf6da3dc96a70ecf4fd0c7054cccd05344afb5
 scripts/ci/queue/line-read.sh 778248827cddc27860d4edab19f8c82f3c00d5ef
 scripts/ci/queue/line-read.sh 830268be30edfc694f37c8f72c3869e8a4f5ba15
@@ -1193,6 +1194,7 @@ scripts/ci/queue/rescue.sh b76dd3d058a408cbc0686b8ab8039697c06496bc
 scripts/ci/queue/rescue.sh d09f82e8d2885b27b3cc5c30fa8579f39b122afd
 scripts/ci/queue/rescue.sh ef6d29ccac97351e3778cb901dfcaa0d36cbd6e6
 scripts/ci/queue/rescue.sh f3fb0803838b28de3d138a323afcf4c6f1d70d60
+scripts/ci/queue/rescue.sh fddebee4ad5c8fff9879039144878ce9ae071a5f
 scripts/ci/queue/round.sh 4cce79aeeb3a31365a234f5c0ed6ff25dd9bdb6c
 scripts/ci/queue/round.sh 83464ebf86b30b4b05c596fe8cba6531c939df1f
 scripts/ci/queue/round.sh b7b05fafb2ecfd00be67860e5f0d435315baebdd
@@ -1574,6 +1576,7 @@ scripts/ci/signoff-line.sh 7ee35a70f06f0d9802d9870eff1b3188e13b8116
 scripts/ci/skipped-parts-audit.sh 005f3337dfb0b99f5d53070d8d13e616b82d54a9
 scripts/ci/skipped-parts-audit.sh 5d5773e80fd8bdd1a5059b39eb643667e7d7ab78
 scripts/ci/skipped-parts-audit.sh 62188967b978f47e77811011ab195ad566895922
+scripts/ci/skipped-parts-audit.sh 6ac3a4e0b832dcd798d11294a567a6980aafd945
 scripts/ci/skipped-parts-audit.sh 6b1dd4c24b1414a9fd31ab9a40e4d0abf05ac6ed
 scripts/ci/skipped-parts-audit.sh c0a7a5eabfcf173dc6fc59b2b5058dc340505d6c
 scripts/ci/smoke.mjs 28327256992fad116be85f973b4128ab01d52fe9

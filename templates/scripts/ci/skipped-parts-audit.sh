@@ -11,6 +11,7 @@
 # Needs gh, signed in; REST and the gh cli, no state of its own.
 here=$(dirname "$0")
 . "$here/lib.sh"; . "$here/gate-lib.sh"; . "$here/required-parts-lib.sh"; . "$here/rules-edit-lib.sh"
+[ ! -f "$here/queue/line-read.sh" ] || . "$here/queue/line-read.sh" # a head the line decided shows "CI part: NAME" words, never "tests (NAME)" runs
 since=${1:-$(date -u -d '1 day ago' +%Y-%m-%d 2>/dev/null || date -u -v-1d +%Y-%m-%d)}
 [ -f "$here/classes.txt" ] || exit 0
 rules=$(cat "$here/classes.txt")
@@ -26,6 +27,11 @@ printf '%s\n' "$merged" | tr -d '\r' | while IFS="$(printf '\t')" read -r sp_num
   full=$(full_run_with_rules "$(full_run_decide "$sp_ref" "$sp_labels" "$classes" "$rules" "$sp_body")" "$sp_labels" "$files")
   [ "$own" = yes ] || [ "$full" = yes ] || continue
   checks=$(gh api "repos/{owner}/{repo}/commits/$sp_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.conclusion // .status)"' 2>/dev/null)
-  miss=$(required_parts_say "$classes" "$rules" "$checks")
+  if command -v line_decides >/dev/null 2>&1 && [ "$(line_decides "$checks" "$sp_sha")" = yes ]; then
+    sp_rc=0; miss=$(line_parts_proof "$classes" "$rules" "$sp_sha") || sp_rc=$?
+    [ "$sp_rc" -eq 0 ] || continue # words that cannot be read say nothing either way
+  else
+    miss=$(required_parts_say "$classes" "$rules" "$checks")
+  fi
   [ -z "$miss" ] || printf '#%s: %s\n' "$sp_num" "$(printf '%s\n' "$miss" | head -n 1)"
 done

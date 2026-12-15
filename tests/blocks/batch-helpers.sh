@@ -91,7 +91,12 @@ cat > "$sp_dir/bin/gh" <<'SPGH'
 case "$*" in
   *"pr list"*) printf '501\tabc123\tfix-thing\t\n' ;;
   *"pr diff 501"*) echo packages/service/src/x.ts ;;
-  *"commits/abc123/check-runs"*) [ -n "${SP_PASSED:-}" ] && echo 'tests (packages)	success' ;;
+  *"commits/abc123/check-runs"*)
+    if [ -n "${SP_LINE:-}" ]; then printf 'classify\tskipped\nchecks\tskipped\nCI passed\tsuccess\n'
+    elif [ -n "${SP_PASSED:-}" ]; then echo 'tests (packages)	success'; fi ;;
+  *"commits/abc123/statuses"*)
+    [ -z "${SP_WORDS_FAIL:-}" ] || exit 1
+    case "$*" in *'"CI passed"'*) printf 'success\tEvery check that ran is green.\n' ;; *) [ -z "${SP_WORDS:-}" ] || printf '%s\n' "$SP_WORDS" ;; esac ;;
 esac
 exit 0
 SPGH
@@ -99,6 +104,13 @@ chmod +x "$sp_dir/bin/gh"
 sp_run() { PATH="$sp_dir/bin:$PATH" sh "$sp_dir/scripts/ci/skipped-parts-audit.sh" 2026-11-01; }
 eq "a landing whose required part never ran is named" "#501: packages: its class (service) calls for this test part, on its \"!parts\" line of classes.txt, but \"tests (packages)\" has not run on this commit" "$(sp_run)"
 eq "the same landing says nothing once its required part passed" "" "$(SP_PASSED=1 sp_run)"
+# A landing the line decided has no "tests (NAME)" runs: its parts are the line's own "CI part: NAME" words on that head, so
+# a part that passed there is never reported as skipped, and one with no word or a red one still is.
+mkdir -p "$sp_dir/scripts/ci/queue"; cp "$root/templates/scripts/ci/queue/line-read.sh" "$root/templates/scripts/ci/queue/line-batch.sh" "$sp_dir/scripts/ci/queue/"
+eq "a landing the line passed, with its part's word green, is not reported as skipping its tests" "" "$(SP_LINE=1 SP_WORDS="$(printf 'CI part: packages\tsuccess')" sp_run)"
+eq "one whose part has no word on that head is named, as the page shows it" "#501: packages: its class (service) calls for this test part, on its \"!parts\" line of classes.txt, but \"CI part: packages\" has not run on this commit" "$(SP_LINE=1 SP_WORDS="$(printf 'CI part: web\tsuccess')" sp_run)"
+eq "one whose part word is red is named too" "#501: packages: its class (service) calls for this test part, on its \"!parts\" line of classes.txt, but \"CI part: packages\" is failure on this commit, not passed" "$(SP_LINE=1 SP_WORDS="$(printf 'CI part: packages\tfailure')" sp_run)"
+eq "words that cannot be read say nothing either way" "" "$(SP_LINE=1 SP_WORDS_FAIL=1 sp_run)"
 eq "the audit workflow runs it and adds its lines, in the workflow and its template alike" "2 2" "$(grep -c 'skipped=\$(sh scripts/ci/skipped-parts-audit.sh' "$root/../.github/workflows/audit.yml" "$root/templates/.github/workflows/audit.yml" | awk -F: '{ s += ($2 > 0) } END { print s }') $(grep -c 'if \[ -n "\$skipped" \]' "$root/../.github/workflows/audit.yml" "$root/templates/.github/workflows/audit.yml" | awk -F: '{ s += ($2 > 0) } END { print s }')"
 # The red-main report speaks only for a run on main (#2204).
 rr_stub=$(mktemp -d); mkdir -p "$rr_stub/bin"
