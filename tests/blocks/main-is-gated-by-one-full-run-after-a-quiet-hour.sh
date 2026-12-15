@@ -236,3 +236,8 @@ eq "the same run without the line's job still reads red (the filter is the only 
 eq "main's why and early-red ignore the line's run" "" "$(ln_last why)$(ln_last early-red)"
 eq "the project's gate and the plugin's copy both skip the line's run" "1 1" "$(grep -c 'ran" != line \] || continue' "$root/templates/scripts/ci/gate.sh") $(grep -c 'ran" != line \] || continue' "$root/../scripts/ci/gate.sh")"
 rm -rf "$ln_dir"
+# The two-hourly backstop: it checks main whenever main moved, however lately, and never stands aside for waiting pull requests.
+eq "a backstop with no quiet time runs on a main that moved a minute ago, and still not on one that has not moved" "run skip: main has not moved since the last gate" "$(gate_decide b7e1garden a3c9beds $((gt_now - 60)) $gt_now 0 schedule) $(gate_decide c4d2sensors c4d2sensors $((gt_now - 60)) $gt_now 0 schedule)"
+gt_ci=$root/templates/.github/workflows/ci.yml
+eq "the backstop's schedule line and the name the gate compares it with are the same text, in the plugin's workflow and in this project's" "1 1 1 1" "$(grep -c "^    - cron: '15 \*/2 \* \* \*'" "$gt_ci") $(grep -c "^  GATE_BACKSTOP_CRON: '15 \*/2 \* \* \*'" "$gt_ci") $(grep -c "^    - cron: '15 \*/2 \* \* \*'" "$root/../.github/workflows/ci.yml") $(grep -c "^  GATE_BACKSTOP_CRON: '15 \*/2 \* \* \*'" "$root/../.github/workflows/ci.yml")"
+eq "the gate reads the backstop for its quiet time and for standing aside" "1 1" "$(grep -c '"$GATE_SCHEDULE" != "${GATE_BACKSTOP_CRON:-}" \] || quiet=0' "$root/templates/scripts/ci/gate.sh") $(grep -c '"$GATE_SCHEDULE" != "$GATE_BACKSTOP_CRON"' "$gt_ci")"

@@ -40,9 +40,12 @@ name: CI
 
 on:
   pull_request:
-  # Main's full gate: hourly, on the same runners as everything else.
+  # Main's full gate: hourly, on the same runners as everything else, and a second schedule every two hours, the
+  # backstop: it checks main whenever main moved since the last check, whatever the quiet time and whatever waits for
+  # a machine, so landings never go more than about two hours unchecked (spec 009, "A change runs only the blocks whose files it touched").
   schedule:
     - cron: '0 * * * *'
+    - cron: '15 */2 * * *'
   # By hand, the gate runs whatever the quiet time. With a pull request
   # number it is instead one change's checks, started by the runner line
   # (spec 009, "How GitHub runs only what we send"): the "dispatched" job.
@@ -72,6 +75,8 @@ on:
 env:
   # How long main must go without a landing before the gate runs on it.
   GATE_QUIET_MINUTES: 60
+  # The schedule line above that is the two-hourly backstop (a test holds the two equal).
+  GATE_BACKSTOP_CRON: '15 */2 * * *'
 
 permissions:
   contents: read
@@ -130,12 +135,13 @@ jobs:
         name: Decide whether main is due its gate
         env:
           GH_TOKEN: ${{ github.token }}
+          GATE_SCHEDULE: ${{ github.event.schedule }}
         run: |
           why=$(sh scripts/ci/gate.sh decide "${{ github.event_name }}")
           # The hourly gate never crowds out pull requests: while any pull
           # request's run is still waiting for a runner, it stands aside and
           # the next hour tries again. A run started by hand on another branch always runs.
-          if [ "$why" = run ] && [ "${{ github.event_name }}" = schedule ]; then
+          if [ "$why" = run ] && [ "${{ github.event_name }}" = schedule ] && [ "$GATE_SCHEDULE" != "$GATE_BACKSTOP_CRON" ]; then
             waiting=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=queued&per_page=1" --jq '.total_count' 2>/dev/null | tr -d '\r')
             case "$waiting" in ''|*[!0-9]*|0) ;; *) why="skip: $waiting pull request runs are waiting for a runner, so main's check waits for the next hour" ;; esac
           fi

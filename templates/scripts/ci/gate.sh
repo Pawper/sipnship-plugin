@@ -142,6 +142,8 @@ case "$1" in
       exit 0
     fi
     quiet=${GATE_QUIET_MINUTES:-60}
+    # The two-hourly backstop checks main whenever it moved since the last check, however lately it moved.
+    [ -z "${GATE_SCHEDULE:-}" ] || [ "$GATE_SCHEDULE" != "${GATE_BACKSTOP_CRON:-}" ] || quiet=0
     # Not due on the quiet time alone: no run is read.
     early=$(gate_skip_early "${head%%	*}" "$(to_epoch "${head#*	}")" "$(date +%s)" "$quiet" "${2:-}")
     [ -z "$early" ] || { echo "$early"; exit 0; }

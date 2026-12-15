@@ -101,7 +101,13 @@ blocks_miss() {
   bm_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
   [ -f "$bm_tool" ] && [ -n "${TEST_TOUCHED_FILES:-}" ] && [ -f "$TEST_TOUCHED_FILES" ] || return 0
   bm_rd=; [ "$(switch_on narrow-blocks)" = yes ] && bm_rd="--reading narrow"
-  node "$bm_tool" miss $bm_rd --file "$TEST_TOUCHED_FILES" --log "$1" 2>&1 || true
+  bm_out=$(node "$bm_tool" miss $bm_rd --file "$TEST_TOUCHED_FILES" --log "$1" 2>&1) || true
+  printf '%s\n' "$bm_out"
+  # The same count as one notice on the part's job, titled "Block misses", which the service reads for Cost and the Main card.
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    bm_n=$(printf '%s\n' "$bm_out" | sed -n 's/^Block misses: \(.* failed blocks\).*$/\1/p' | head -n 1)
+    case "$bm_n" in ''|"0 of 0 "*) ;; *) echo "::notice title=Block misses::$bm_n" ;; esac
+  fi
 }
 case "$1" in
   matrix) parts_matrix "$(parts_with_blocks "$(class_parts "$2" "$rules")")" ;;

@@ -56,6 +56,11 @@ eq "main's full check says the miss in the part's log" "yes" "$(dp_yes grep -q '
 $dp_m
 EOT
 )"
+# The same count as one notice on the part's job, which the service reads for Cost and the Main card.
+dp_n=$(rules=''; GITHUB_ACTIONS=true BLOCK_FILES_TOOL="$dp_tool" TEST_TOUCHED_FILES="$dp_dir/service.files" blocks_miss "$dp_dir/part.log")
+eq "main's full check leaves the count as a notice titled Block misses" "::notice title=Block misses::1 of 2 failed blocks" "$(printf '%s\n' "$dp_n" | grep '^::notice')"
+dp_q=$(rules=''; unset GITHUB_ACTIONS; BLOCK_FILES_TOOL="$dp_tool" TEST_TOUCHED_FILES="$dp_dir/service.files" blocks_miss "$dp_dir/part.log")
+eq "and off GitHub it leaves none" "0" "$(printf '%s\n' "$dp_q" | grep -c '^::notice')"
 # The replay of past red runs.
 printf '%s\n' '{"run": 11, "files": ["plugin/tests/blocks/json-field.sh"], "blocks": ["json_field"]}' '{"run": 12, "files": ["packages/service/src/handler.ts"], "blocks": ["json_field"]}' '{"run": 13, "files": ["x"], "blocks": []}' > "$dp_dir/runs.jsonl"
 node "$dp_tool" replay "$dp_dir/runs.jsonl" > "$dp_dir/replay.out" 2>&1; dp_rc=$?
