@@ -1,5 +1,5 @@
 section 'template refresh, the sync in a throwaway project'
-. "$root/scripts/sync/sync-lib.sh"
+. "$root/scripts/sync/sync-lib.sh"; . "$root/scripts/sync/sync-steps-lib.sh"
 . "$root/scripts/sync/known-lib.sh"
 fixtures_sync="$root/tests/fixtures/sync"
 ss_new() {

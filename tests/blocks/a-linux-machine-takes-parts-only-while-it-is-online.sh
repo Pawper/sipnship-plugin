@@ -55,3 +55,24 @@ if [ -f "$lm_own" ] && [ -f "$lm_ownlist" ]; then
   eq "the app job is placed by the classify job's read and keeps the Windows line as its fallback, and the list names it" "1 1 1 1 1" \
     "$(grep -c "needs.classify.outputs.app_linux == 'yes' && '\[\"self-hosted\",\"linux\",\"linux-build\"\]'" "$lm_own") $(grep -c "shell: \${{ needs.classify.outputs.app_linux == 'yes' && 'bash --noprofile" "$lm_own") $(grep -c 'placed app' "$lm_own") $(grep -cx 'app' "$lm_ownlist") $(grep -cx 'packages' "$lm_ownlist")"
 fi
+# The template's quick checks are placed the same way, for any project: the classify job reads the placement, the checks
+# job takes the Linux machine when it said yes, and its fallback is the project's own runner and shell, written by the sync
+# into the expression (RUNS_ON_JSON as the list fromJSON reads, RUN_SHELL_QUOTED as the text between its quotes).
+eq "the template's checks job waits on the classify job's read and keeps the project's own line as its fallback" "1 1 1 1" \
+  "$(grep -c "runs-on: \${{ fromJSON(needs.classify.outputs.checks_linux == 'yes' && '\[\"self-hosted\",\"linux\",\"linux-build\"\]' || 'RUNS_ON_JSON') }}" "$lm_ci") $(grep -c "shell: \${{ needs.classify.outputs.checks_linux == 'yes' && 'bash --noprofile --norc -eo pipefail {0}' || 'RUN_SHELL_QUOTED' }}" "$lm_ci") $(grep -c 'checks_linux: ${{ steps.linux.outputs.checks }}' "$lm_ci") $(grep -c 'sh scripts/ci/linux-machine.sh placed checks' "$lm_ci")"
+lm_sync=$(
+  . "$root/scripts/sync/sync-lib.sh"
+  lm_tpl=$(cat "$lm_ci")
+  lm_wsh="'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -eo pipefail {0}'"
+  lm_win=$(filled_text "$lm_tpl" '[self-hosted, windows]' "$lm_wsh")
+  lm_hosted=$(filled_text "$lm_tpl" 'ubuntu-latest' 'bash')
+  a=$(printf '%s\n' "$lm_win" | grep -c "|| '\[\"self-hosted\",\"windows\"\]') }}")
+  b=$(printf '%s\n' "$lm_win" | grep -cF "|| 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -eo pipefail {0}' }}")
+  c=$(printf '%s\n' "$lm_hosted" | grep -c "|| '\[\"ubuntu-latest\"\]') }}")
+  d=$(printf '%s\n' "$lm_hosted" | grep -c "|| 'bash' }}")
+  e=$(printf '%s\n' "$lm_win" | grep -E '^[ 	]*(runs-on|shell):' | grep -cw 'RUNS_ON\|RUN_SHELL\|RUNS_ON_JSON\|RUN_SHELL_QUOTED')
+  f=$(same_text "$(unfill_text "$lm_win" '[self-hosted, windows]' "$lm_wsh")" "$lm_tpl" | tr -d '\n')
+  g=$(same_text "$(unfill_text "$lm_hosted" 'ubuntu-latest' 'bash')" "$lm_tpl" | tr -d '\n')
+  echo "$a $b $c $d $e $f $g"
+)
+eq "the sync writes the project's own runner and shell into the expression, leaves no placeholder, and reads it back to the template" "1 1 1 1 0 yes yes" "$lm_sync"

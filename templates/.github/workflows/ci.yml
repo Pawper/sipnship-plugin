@@ -192,8 +192,15 @@ jobs:
   checks:
     # Every cheap rule, one checkout. Each step names the rule it enforces;
     # the step that failed is the rule that was broken. Pull requests only.
+    # Waits only on "classify" (seconds), which reads, as the run starts, whether the project's Linux build
+    # machine is online and idle and "checks" is named in scripts/ci/linux-parts.txt. Then these steps run
+    # there, where a process starts far faster; otherwise on the project's own machines, as before.
+    needs: classify
     if: github.event_name == 'pull_request' && vars.CI_LINE != 'on'
-    runs-on: RUNS_ON
+    runs-on: ${{ fromJSON(needs.classify.outputs.checks_linux == 'yes' && '["self-hosted","linux","linux-build"]' || 'RUNS_ON_JSON') }}
+    defaults:
+      run:
+        shell: ${{ needs.classify.outputs.checks_linux == 'yes' && 'bash --noprofile --norc -eo pipefail {0}' || 'RUN_SHELL_QUOTED' }}
     permissions:
       # The workflow's own, plus actions: write so a failure can name its
       # step and then cancel the rest of its own run.
@@ -373,6 +380,7 @@ jobs:
       parts: ${{ steps.classes.outputs.parts }}
       win_parts: ${{ steps.linux.outputs.win }}
       linux_parts: ${{ steps.linux.outputs.linux }}
+      checks_linux: ${{ steps.linux.outputs.checks }}
       full: ${{ steps.classes.outputs.full }}
     steps:
       - uses: actions/checkout@v4
@@ -443,12 +451,14 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN || secrets.QUEUE_TOKEN }}
           PARTS: ${{ steps.classes.outputs.parts }}
         run: |
-          if [ -f scripts/ci/linux-machine.sh ] && split=$(sh scripts/ci/linux-machine.sh split "$PARTS") && [ -n "$split" ]; then
+          if [ -f scripts/ci/linux-machine.sh ] && LINUX_ONLINE=$(sh scripts/ci/linux-machine.sh online) && export LINUX_ONLINE && split=$(sh scripts/ci/linux-machine.sh split "$PARTS") && [ -n "$split" ]; then
             echo "$split" >> "$GITHUB_OUTPUT"
             echo "$split"
+            echo "checks=$(sh scripts/ci/linux-machine.sh placed checks)" >> "$GITHUB_OUTPUT"
           else
             echo "win=${PARTS:-[]}" >> "$GITHUB_OUTPUT"
             echo "linux=[]" >> "$GITHUB_OUTPUT"
+            echo "checks=no" >> "$GITHUB_OUTPUT"
           fi
 
   app:

@@ -48,7 +48,7 @@
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-family.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-family.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
 apply=no; force=no; only=""; no_commit=no; take=""
@@ -282,7 +282,7 @@ refusal_of() {
   case "$1" in .github/workflows/*.yml) ;; *) return 0 ;; esac
   r_text=$(filled_text "$(cat "$tpl/$1")" "$runs_on" "$run_shell")
   # Only the lines the fill touches: a comment keeps the placeholder names.
-  if printf '%s\n' "$r_text" | grep -E '^[ 	]*(runs-on|shell):' | grep -qw 'RUNS_ON\|RUN_SHELL'; then
+  if printf '%s\n' "$r_text" | grep -E '^[ 	]*(runs-on|shell):' | grep -qw 'RUNS_ON\|RUN_SHELL\|RUNS_ON_JSON\|RUN_SHELL_QUOTED'; then
     echo "needs to know where this project's jobs run, and ci.yml has no plain runs-on or shell to copy (none, or an expression); not written. Give ci.yml's first job a plain runs-on and shell, or write this file by hand."
     return 0
   fi

@@ -138,9 +138,30 @@ ci_shell() {
 # have it, so a workflow the sync filled compares as current, not edited.
 filled_text() {
   ft_t=$1
+  # The two forms inside an expression first (a job that is placed on the project's Linux machine while one
+  # is online reads RUNS_ON_JSON and RUN_SHELL_QUOTED), then the plain ones.
+  [ -n "$2" ] && ft_t=$(fill_lines "$ft_t" RUNS_ON_JSON "$(runs_on_json "$2")")
+  [ -n "$3" ] && ft_t=$(fill_lines "$ft_t" RUN_SHELL_QUOTED "$(shell_quoted "$3")")
   [ -n "$2" ] && ft_t=$(fill_lines "$ft_t" RUNS_ON "$2")
   [ -n "$3" ] && ft_t=$(fill_lines "$ft_t" RUN_SHELL "$3")
   printf '%s\n' "$ft_t"
+}
+
+# runs_on_json VALUE
+# A runs-on value as written ("ubuntu-latest" or "[self-hosted, windows]") as the JSON list an expression's
+# fromJSON reads: ["ubuntu-latest"] or ["self-hosted","windows"].
+runs_on_json() {
+  printf '%s' "$1" | tr -d '\r' | sed 's/^[ \t]*\[//; s/\][ \t]*$//' | awk -F, '{
+    out = ""
+    for (i = 1; i <= NF; i++) { v = $i; gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", v); if (v != "") out = out (out == "" ? "" : ",") "\"" v "\"" }
+    printf "[%s]", out }'
+}
+
+# shell_quoted VALUE
+# A shell value as written (quotes kept) as the text that goes between single quotes inside an expression:
+# its own outer quotes taken off and any single quote inside doubled.
+shell_quoted() {
+  printf '%s' "$1" | tr -d '\r' | sed "s/^[ \t]*//; s/[ \t]*\$//; s/^'\(.*\)'\$/\1/; s/^\"\(.*\)\"\$/\1/; s/'/''/g"
 }
 
 # fill_lines TEXT NAME VALUE
@@ -241,12 +262,25 @@ release_workflows() {
 # placeholders: a workflow the sync filled, as its template was. An empty
 # value leaves its lines alone.
 unfill_text() {
-  UF_RO=$2 UF_RS=$3 awk '
+  uf_roj=""; uf_rsq=""
+  [ -n "$2" ] && uf_roj=$(runs_on_json "$2")
+  [ -n "$3" ] && uf_rsq=$(shell_quoted "$3")
+  UF_RO=$2 UF_RS=$3 UF_ROJ=$uf_roj UF_RSQ=$uf_rsq awk '
     function rest(line, key,   i) { i = index(line, key); return substr(line, i + length(key)) }
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+    function put(line, val, name,   i) {
+      # the value between single quotes, once, back to its name
+      i = index(line, "\047" val "\047")
+      if (val == "" || i == 0) return line
+      return substr(line, 1, i) name substr(line, i + length(val) + 1)
+    }
     {
       line = $0
-      if (ENVIRON["UF_RO"] != "" && line ~ /^[ \t]*runs-on:/ && trim(rest(line, "runs-on:")) == ENVIRON["UF_RO"]) {
+      if (line ~ /^[ \t]*runs-on:[ \t]*\$\{\{/) {
+        line = put(line, ENVIRON["UF_ROJ"], "RUNS_ON_JSON")
+      } else if (line ~ /^[ \t]*shell:[ \t]*\$\{\{/) {
+        line = put(line, ENVIRON["UF_RSQ"], "RUN_SHELL_QUOTED")
+      } else if (ENVIRON["UF_RO"] != "" && line ~ /^[ \t]*runs-on:/ && trim(rest(line, "runs-on:")) == ENVIRON["UF_RO"]) {
         sub(/runs-on:.*/, "runs-on: RUNS_ON", line)
       } else if (ENVIRON["UF_RS"] != "" && line ~ /^[ \t]*shell:/ && trim(rest(line, "shell:")) == ENVIRON["UF_RS"]) {
         sub(/shell:.*/, "shell: RUN_SHELL", line)
@@ -297,89 +331,5 @@ new_template_files() {
     n = split(ENVIRON["NT_LISTED"], l, "\n"); for (i = 1; i <= n; i++) { sub(/\r$/, "", l[i]); if (l[i] != "") have[l[i]] = 1 }
     n = split(ENVIRON["NT_ALL"], a, "\n")
     for (i = 1; i <= n; i++) { p = a[i]; sub(/\r$/, "", p); if (p ~ /^scripts\// && !(p in have)) print p }
-  }'
-}
-
-# The step parser both step helpers share: for each line of a workflow, the
-# job it is in and, inside that job's steps, which step it belongs to and
-# that step's name.
-_steps_awk='
-function indent(s) { match(s, /^ */); return RLENGTH }
-function parse(text, pre,    n, ln, i, line, job, insteps, injobs, k, nm) {
-  n = split(text, ln, "\n"); job = ""; insteps = 0; injobs = 0; k = 0
-  for (i = 1; i <= n; i++) {
-    line = ln[i]; sub(/\r$/, "", line)
-    L[pre, i] = line; J[pre, i] = ""; S[pre, i] = 0
-    if (line ~ /^jobs:[ \t]*$/) { injobs = 1; job = ""; continue }
-    if (line ~ /^[^ \t#]/) { injobs = 0; job = ""; insteps = 0; continue }
-    if (injobs && line ~ /^  [A-Za-z0-9_-]+:[ \t]*$/) { job = line; sub(/^  /, "", job); sub(/:.*/, "", job); insteps = 0; continue }
-    if (job == "") continue
-    if (line ~ /^    steps:[ \t]*$/) { insteps = 1; continue }
-    if (insteps && line !~ /^[ \t]*$/ && indent(line) <= 4) insteps = 0
-    if (!insteps) continue
-    J[pre, i] = job
-    if (line ~ /^      - /) { k++; SN[pre, k] = ""; SJ[pre, k] = job }
-    S[pre, i] = k
-    nm = line
-    if (k && (nm ~ /^      - name:/ || nm ~ /^        name:/)) {
-      sub(/^ *-? *name:[ \t]*/, "", nm); sub(/[ \t]+$/, "", nm); gsub(/^["\047]|["\047]$/, "", nm)
-      SN[pre, k] = nm
-    }
-    if (k && line ~ /^ *(- )?run:[ \t]*echo[ \t]+["\047]?[Rr]eplace with/) SP[pre, k] = 1
-  }
-  N[pre] = n; K[pre] = k
-}
-function load(    k, j, pj, prev) {
-  parse(ENVIRON["ST_T"], "t"); parse(ENVIRON["ST_P"], "p")
-  for (k = 1; k <= K["p"]; k++) { pjob[SJ["p", k]] = 1; if (SN["p", k] != "") phave[SJ["p", k], SN["p", k]] = 1 }
-  prev = ""; pj = ""
-  for (k = 1; k <= K["t"]; k++) {
-    j = SJ["t", k]; if (j != pj) { prev = ""; pj = j }
-    if (SN["t", k] != "" && (j in pjob) && !((j, SN["t", k]) in phave)) { miss[k] = 1; mprev[k] = prev; if (SP["t", k]) ph[k] = 1 }
-    if (SN["t", k] != "") prev = SN["t", k]
-  }
-}'
-
-# missing_steps TEMPLATE_YAML PROJECT_YAML
-# Named steps of a template job that the project's same job lacks, as
-# "job<TAB>step name", one per line, with a third field "placeholder" when
-# the template's step only holds a placeholder (an echo of "replace with
-# ...", which a project replaces at bootstrap with its own steps) and so is
-# not carried. Jobs the project lacks are not here;
-# missing_jobs names those.
-missing_steps() {
-  ST_T="$1" ST_P="$2" awk "$_steps_awk"'
-  BEGIN { load(); for (k = 1; k <= K["t"]; k++) if (k in miss) printf "%s\t%s%s\n", SJ["t", k], SN["t", k], (k in ph) ? "\tplaceholder" : "" }'
-}
-
-# carry_steps TEMPLATE_YAML PROJECT_YAML
-# The project's workflow with each step missing_steps names carried in from
-# the template, whole, after the step that comes before it in the template
-# (by name), or at the end of the job's steps when that one is not here.
-# Everything else in the project's copy stays as it is: a project that had
-# edited its ci.yml kept it whole and never got the mock check's step.
-carry_steps() {
-  ST_T="$1" ST_P="$2" awk "$_steps_awk"'
-  function emit(j, after,    k, i) {
-    for (k = 1; k <= K["t"]; k++) if ((k in miss) && !(k in ph) && !(k in done) && SJ["t", k] == j && (after == "\001" || mprev[k] == after)) {
-      done[k] = 1
-      for (i = 1; i <= N["t"]; i++) if (S["t", i] == k) print L["t", i]
-      if (after != "\001") emit(j, SN["t", k])
-    }
-  }
-  function close_step() { if (cur) { emit(SJ["p", cur], SN["p", cur]); cur = 0 } }
-  BEGIN {
-    load(); cur = 0; cj = ""; nb = 0
-    for (i = 1; i <= N["p"]; i++) {
-      line = L["p", i]
-      if (J["p", i] != "" && line ~ /^[ \t]*$/) { blank[++nb] = line; continue }
-      if (S["p", i] != cur) close_step()
-      if (cj != "" && J["p", i] != cj) { emit(cj, "\001") }
-      for (b = 1; b <= nb; b++) print blank[b]; nb = 0
-      cj = J["p", i]; cur = S["p", i]
-      print line
-    }
-    close_step(); if (cj != "") emit(cj, "\001")
-    for (b = 1; b <= nb; b++) print blank[b]
   }'
 }

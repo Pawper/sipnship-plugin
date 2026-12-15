@@ -82,7 +82,7 @@ eq_own() {
       git fetch -q origin "+refs/pull/$1/head:refs/own/$1" && git checkout -q --detach origin/main &&
         git -c user.name=t -c user.email=t@example.com merge -q --no-ff --no-edit "refs/own/$1" >/dev/null 2>&1 || exit 1
     fi
-    export JOB_SHELL='sh -e {0}' JOB_SHA="$(git rev-parse HEAD)" JOB_HEAD_REF="$EQ_HEAD_REF" JOB_LABELS="${EQ_LABELS:-}" JOB_PR="$1" JOB_OUTPUTS="$EQ_DIR/own.out"
+    export RUNNER_TEMP="$EQ_DIR" JOB_SHELL='sh -e {0}' JOB_SHA="$(git rev-parse HEAD)" JOB_HEAD_REF="$EQ_HEAD_REF" JOB_LABELS="${EQ_LABELS:-}" JOB_PR="$1" JOB_OUTPUTS="$EQ_DIR/own.out"
     case "$EQ_HEAD_REF" in batch-*|rush-*) export JOB_PR_BODY="<!-- merge-queue:batch -->" ;; *) unset JOB_PR_BODY ;; esac # a batch carries the queue mark in its text (#4327)
     node scripts/ci/job-run.mjs run .github/workflows/ci.yml classify >/dev/null 2>&1 || exit 1
     export JOB_CLASSES="$(sed -n 's/^classes=//p' "$EQ_DIR/own.out")" JOB_FULL="$(sed -n 's/^full=//p' "$EQ_DIR/own.out")" JOB_PARTS="$(sed -n 's/^parts=//p' "$EQ_DIR/own.out")"
@@ -111,7 +111,7 @@ eq_dispatched_once() {
     # A stand-in run is given only what its case names, never what the job running this test was handed: a pull
     # request's own checks job has a BASE of its own, and a sent run has all of these.
     unset BASE HEAD PR PARTS PART RUN_URL
-    export PATH="$eq_root/bin:$PATH" JOB_SHELL='sh -e {0}' EQ_DIR EQ_HEAD_REF EQ_LABELS DISPATCHED_STATE="$EQ_DIR/state"
+    export PATH="$eq_root/bin:$PATH" RUNNER_TEMP="$EQ_DIR" JOB_SHELL='sh -e {0}' EQ_DIR EQ_HEAD_REF EQ_LABELS DISPATCHED_STATE="$EQ_DIR/state"
     cd "$EQ_DIR/repo" && git checkout -q --detach origin/main
     sh "$EQ_DIR/line-ci/scripts/ci/dispatched-run.sh" "$1" needed >/dev/null 2>&1
   ) || eq_code=$?
