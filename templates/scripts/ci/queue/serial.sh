@@ -225,7 +225,7 @@ serial_one() {
   record_flaky "$pr" "" passed
   queue_step="landing #$pr: waiting for a quiet main"
   wait_quiet_main
-  queue_step="landing #$pr: merging it"
+  queue_step="landing #$pr: merging it"; ! command -v requests_pause_serial >/dev/null 2>&1 || requests_pause_serial "$pr" || return 0 # the last look for a Pause (#4090, pause-look.sh)
   gh_write api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f merge_method=squash -f sha="$head" -f commit_title="$(serial_title "$(pr_field "$pr" 3)" "$pr" "${because:-alone}")" >/dev/null 2>"$gh_err" || { rate_stop; batch_line "$pr" "not merged" "GitHub refused the merge: $(head -n 1 "$gh_err" 2>/dev/null)$(workflow_wait_note "$gh_err")"; return 0; }
   batch_line "$pr" "merged serially" "$merged_why"; ci_dispatch "$base"; serial_landed_note; settle_merged "$pr"
   tidy_worktree "$head_branch"

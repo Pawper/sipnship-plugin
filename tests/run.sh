@@ -335,6 +335,7 @@ eq() {
 . "$root/tests/blocks/reading-a-run.sh"
 . "$root/tests/blocks/the-queue-on-the-service-road-spec-006.sh"
 . "$root/tests/blocks/requests-never-stop-the-drain-queue.sh"
+. "$root/tests/blocks/a-pause-is-seen-before-anything-lands.sh"
 . "$root/tests/blocks/the-drain-files-rule-requests-spec-016.sh"
 . "$root/tests/blocks/runner-doctor.sh"
 . "$root/tests/blocks/board-digest.sh"

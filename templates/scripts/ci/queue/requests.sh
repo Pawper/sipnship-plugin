@@ -13,7 +13,7 @@
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
 [ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
-[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"
+[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/pause-look.sh" ] || . "$here/queue/pause-look.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$here/service-auth.sh"; QUEUE_SERVICE_AUTH_LOADED=1; }
@@ -35,9 +35,9 @@ requests_open() {
         [ -f "$flaky_dir/requests.unreachable" ] || { say "Requests to the queue could not be read from SipNShip; going on without them." >&2; : > "$flaky_dir/requests.unreachable"; }
       fi ;;
     issue)
-      if [ -z "$req_issue" ]; then
+      [ -n "$req_issue" ] || req_issue=$(cat "$flaky_dir/requests.issue" 2>/dev/null || true); if [ -z "$req_issue" ]; then
         req_issue=$(gh api "repos/{owner}/{repo}/issues?labels=queue&state=all&per_page=20" --jq '[.[] | select(.title == "Merge queue")] | .[0].number // empty' 2>/dev/null) || { : > "$flaky_dir/requests.unread" 2>/dev/null || true; return 0; }
-        req_issue=$(printf '%s' "$req_issue" | tr -d '\r')
+        req_issue=$(printf '%s' "$req_issue" | tr -d '\r'); [ -z "$req_issue" ] || printf '%s\n' "$req_issue" > "$flaky_dir/requests.issue" 2>/dev/null || true
       fi
       [ -n "$req_issue" ] || return 0
       # Only a one-line comment in the exact form, whose author is the one it names.

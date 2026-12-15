@@ -230,4 +230,5 @@ batch_members_open() {
     bmo_out=$bo_pr; bmo_why="it was paused or held after the batch was put together; it joins no batch and lands only once it is let go"
     close_pr "$1" "A pull request in this batch ($bo_pr) was paused or held after the batch was put together, so the batch is not merged: a paused or held change joins no batch. The next batch is built from what is still free to land."; return 1
   done
+  ! command -v requests_pause_batch >/dev/null 2>&1 || requests_pause_batch "$1" "$2" || return 1 # the last look for a Pause request (#4090, requests.sh)
 }
