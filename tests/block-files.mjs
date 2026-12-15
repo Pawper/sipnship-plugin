@@ -1,13 +1,14 @@
 // Which files each block of the plugin suite reads, and which blocks a change must run.
 //   node tests/block-files.mjs derive [--write]   work out every block's files from what it loads; --write
-//                                                   writes tests/block-files.txt, else prints the counts
+//                                                   writes the file BLOCK_FILES_LIST names, else prints the counts
+//                                                   (no list is committed: every command derives it when it reads it)
 //   node tests/block-files.mjs check               fails a block that names a file that is gone, a block or
 //                                                   a list that no longer covers what it loads
 //   node tests/block-files.mjs select FILE... [--file LIST] [--part PART]
 //                                                   the blocks a change of those files runs, one a line;
 //                                                   the counts and the reason go to stderr
 //
-// tests/block-files.txt: a line is  NAME<TAB>path path ...  (paths from the repository root), the block's
+// The list (derived, or a file BLOCK_FILES_LIST names): a line is  NAME<TAB>path path ...  (paths from the repository root), the block's
 // name exactly as its section line gives it. A block with no line always runs. The line named * holds the
 // files every block loads (the prelude, the runner): a change to one runs every block. Spec 009, "A
 // change runs only the blocks whose files it touched".
@@ -18,7 +19,9 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const top = execFileSync('git', ['-C', here, 'rev-parse', '--show-toplevel']).toString().trim()
-const listFile = process.env.BLOCK_FILES_LIST || resolve(here, 'block-files.txt')
+// No list is committed: it is derived whenever it is read, so it can never be stale (about a quarter of a second).
+// BLOCK_FILES_LIST names a hand-made list file to read (the tests', to prove a short or gone-file list fails) or to write.
+const listFile = process.env.BLOCK_FILES_LIST || ''
 const rd = (p) => readFileSync(p, 'utf8').replace(/\r/g, '')
 
 // The suite as blocks: [{ name, text, file }] from run.sh with each block file in its place.
@@ -72,7 +75,7 @@ function sourced(file) {
   return namedBy(out)
 }
 function globalFiles(prelude) {
-  const seen = new Set(['plugin/tests/run.sh', 'plugin/tests/block-files.txt', 'plugin/tests/parts.txt', 'plugin/tests/block-files.mjs'])
+  const seen = new Set(['plugin/tests/run.sh', 'plugin/tests/parts.txt', 'plugin/tests/block-files.mjs'])
   const todo = []
   for (const l of prelude.split('\n')) if (/^\s*(?:\.|source)\s/.test(l)) for (const f of namedBy(new Set(l.match(tokenRe) || []))) todo.push(f)
   while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); for (const g of sourced(f)) todo.push(g) }
@@ -130,10 +133,14 @@ function derive() {
   }
   return { blocks, glob: [...glob].sort(), out, always }
 }
+function listText(d) {
+  return header + ['*\t' + d.glob.join(' '), ...[...d.out].map(([n, f]) => n + '\t' + f.join(' '))].join('\n') + '\n'
+}
 function readList() {
   const m = new Map()
-  if (!existsSync(listFile)) return m
-  for (const l of rd(listFile).split('\n')) {
+  let text
+  if (listFile) { if (!existsSync(listFile)) return m; text = rd(listFile) } else text = listText(derive())
+  for (const l of text.split('\n')) {
     if (!l || /^\s*#/.test(l)) continue
     const i = l.indexOf('\t')
     if (i < 0) continue
@@ -144,9 +151,9 @@ function readList() {
 const header = `# Which files each block of tests/run.sh reads, one line each: NAME<TAB>path path ... (paths from the
 # repository root). A change runs only the blocks whose files it touched, plus the blocks with no line here,
 # which always run. The line named * holds what every block loads: a change to one of those runs every block.
-# Made by: node tests/block-files.mjs derive --write. It names what each block itself mentions by name;
+# Derived at each read by node tests/block-files.mjs (nothing is committed). It names what each block itself mentions by name;
 # a change reaches the block through everything those files load and run in turn (worked out at each run); the suite fails a block whose list is short or names a missing file
-# (node tests/block-files.mjs check). Main's full check runs every block whatever this says.
+# (node tests/block-files.mjs check, for a list file BLOCK_FILES_LIST names). Main's full check runs every block whatever this says.
 `
 // The blocks a change of these files runs (and, with a part, only that part's): { run, hit, always, left, everything }.
 function selectBlocks(files, part = '') {
@@ -186,8 +193,7 @@ const cmd = process.argv[2]
 const args = process.argv.slice(3)
 if (cmd === 'derive') {
   const d = derive()
-  const text = header + ['*\t' + d.glob.join(' '), ...[...d.out].map(([n, f]) => n + '\t' + f.join(' '))].join('\n') + '\n'
-  if (args.includes('--write')) writeFileSync(listFile, text)
+  if (args.includes('--write')) { if (!listFile) { console.error('derive --write needs BLOCK_FILES_LIST=PATH: no list is committed, it is derived when read'); process.exit(2) } writeFileSync(listFile, listText(d)) }
   const sizes = [...d.out.values()].map((f) => f.length).sort((a, b) => a - b)
   console.log(`${d.blocks.length} blocks: ${d.out.size} name their files (median ${sizes[sizes.length >> 1] || 0}, largest ${sizes[sizes.length - 1] || 0}), ${d.always.length} always run; ${d.glob.length} files run every block`)
   if (args.includes('--always')) console.log(d.always.join('\n'))
@@ -201,10 +207,10 @@ if (cmd === 'derive') {
   for (const f of d.glob) if (!gl.has(f)) say(`the files every block loads are short: ${f}`)
   for (const [n, files] of list) {
     if (n === '*') { for (const f of files) if (!existsSync(resolve(top, f))) say(`* names a file that is gone: ${f}`); continue }
-    if (!names.has(n)) { say(`a block named in tests/block-files.txt is not in the suite: ${n}`); continue }
+    if (!names.has(n)) { say(`a block named in the list is not in the suite: ${n}`); continue }
     for (const f of files) if (!existsSync(resolve(top, f))) say(`block "${n}" names a file that is gone: ${f}`)
     const want = d.out.get(n)
-    if (!want) { say(`block "${n}" reads whole folders and must always run: take its line out of tests/block-files.txt`); continue }
+    if (!want) { say(`block "${n}" reads whole folders and must always run: take its line out of the list`); continue }
     const have = new Set(files)
     for (const f of want) if (!have.has(f)) say(`block "${n}" loads ${f} and its list does not name it (node tests/block-files.mjs derive --write)`)
   }
