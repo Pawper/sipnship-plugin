@@ -14,15 +14,16 @@ here=$(dirname "$0")
 since=${1:-$(date -u -d '1 day ago' +%Y-%m-%d 2>/dev/null || date -u -v-1d +%Y-%m-%d)}
 [ -f "$here/classes.txt" ] || exit 0
 rules=$(cat "$here/classes.txt")
-merged=$(gh pr list --state merged --search "merged:>=$since" --limit 100 --json number,headRefOid,headRefName,labels \
-  --jq '.[] | [.number, .headRefOid, .headRefName, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null) || exit 0
-printf '%s\n' "$merged" | tr -d '\r' | while IFS="$(printf '\t')" read -r sp_num sp_sha sp_ref sp_labels; do
+merged=$(gh pr list --state merged --search "merged:>=$since" --limit 100 --json number,headRefOid,headRefName,labels,body \
+  --jq '.[] | [.number, .headRefOid, .headRefName, ("_" + ((.body // "") | @base64)), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null) || exit 0
+printf '%s\n' "$merged" | tr -d '\r' | while IFS="$(printf '\t')" read -r sp_num sp_sha sp_ref sp_b64 sp_labels; do
   [ -n "$sp_num" ] || continue
+  sp_body=$(printf '%s' "${sp_b64#_}" | base64 -d 2>/dev/null) # the body tells a batch by its mark, never the branch name (#4514)
   files=$(gh pr diff "$sp_num" --name-only 2>/dev/null)
   [ -n "$files" ] || continue
   classes=$(classify_paths "$files" "$rules")
   own=$(own_run_decide "$classes" "$rules")
-  full=$(full_run_with_rules "$(full_run_decide "$sp_ref" "$sp_labels" "$classes" "$rules")" "$sp_labels" "$files")
+  full=$(full_run_with_rules "$(full_run_decide "$sp_ref" "$sp_labels" "$classes" "$rules" "$sp_body")" "$sp_labels" "$files")
   [ "$own" = yes ] || [ "$full" = yes ] || continue
   checks=$(gh api "repos/{owner}/{repo}/commits/$sp_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.conclusion // .status)"' 2>/dev/null)
   miss=$(required_parts_say "$classes" "$rules" "$checks")
