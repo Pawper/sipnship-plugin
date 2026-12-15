@@ -43,11 +43,11 @@ serial_one() {
   # call for stand skipped.
   pr_own=$(own_run_decide "$pr_classes" "$rules")
   pr_full=$(full_run_with_rules "$(full_run_decide "$hb" "$(pr_field "$pr" 8)" "$pr_classes" "$rules" "$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '.body // ""' 2>/dev/null)")" "$(pr_field "$pr" 8)" "$(gitb diff --name-only "$merge_base" "$head")") # a change to the rules gets a full run of its own (rules-edit-lib.sh)
-  # A conflict with main is said as one, with its files, instead of
-  # "updated" round after round while nothing can merge.
+  # A conflict with main is said as one, with its files, not "updated" round after round while nothing can merge.
   lists_only=""
   if [ "$(mergeable_word "$(pr_field "$pr" 5)")" = CONFLICTING ] || ! merge_tree_plain --write-tree origin/"$base" "$head" >/dev/null 2>&1; then
     files=$(merge_tree_plain --write-tree --name-only origin/"$base" "$head" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d')
+    [ -z "$files" ] || ! joined_by_rules "$head" >/dev/null 2>&1 || { join_land "$pr" "$head" "$hb"; return 0; } # only lists that join line by line clash: GitHub's merge refuses it, so main's join goes on the branch (queue/join.sh)
     if [ "$(generated_lists_only "$files")" = yes ]; then
       # Only the generated lists conflict (#3837): that is no conflict for the change. The queue merges main into the
       # branch, takes main's copy of the lists, makes them again and pushes that (known_heal); the checks of the new

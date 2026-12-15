@@ -2,6 +2,7 @@
 # What may be queued, and what is wrong with a pull request that may
 # not: its folder, its migrations, its head, a hold, a conflict, a red run.
 # Sourced by scripts/ci/merge-queue.sh; functions only.
+[ -z "${here:-}" ] || [ ! -f "$here/queue/join.sh" ] || . "$here/queue/join.sh" # lists that join line by line
 
 # worktree_of BRANCH: the local worktree that has the branch checked out.
 worktree_of() {
@@ -215,14 +216,10 @@ run_jobs_text() {
 # unstick_one: at a drain's end, unstick what it can of the open pull
 # requests, in number order, from the rules unstick_candidates,
 # unstick_busy, outside_cause and unstick_action give each one (#2565):
-# every real clash is flagged at once, in the same pass, since a comment
-# costs no runner; at most one is brought up to date or has its CI
-# re-run, never two, so CI never runs two re-merges at once
-# (scripts/ci/QUEUE.md, "Unsticking"). A second clash that merges cleanly
-# waits for that one CI-starting action to land before its own turn, next
-# drain. Held pull requests and an open batch's members are left alone,
-# and so is everything while a rush change lands. QUEUE_UNSTICK=off turns
-# it off.
+# every real clash is flagged at once, in the same pass, since a comment costs no runner; at most one is brought
+# up to date or has its CI re-run, never two (scripts/ci/QUEUE.md, "Unsticking"). A second clash that merges cleanly
+# waits for its turn, next drain. Held pull requests, an open batch's members and everything while a rush change
+# lands are left alone. QUEUE_UNSTICK=off turns it off.
 unstick_one() {
   [ "${QUEUE_UNSTICK:-on}" != off ] || return 0
   # A missing list means no rush.
@@ -242,11 +239,11 @@ unstick_one() {
     us_mw=$(printf '%s' "$us_row" | cut -f3); us_roll=$(printf '%s' "$us_row" | cut -f4)
     us_head=$(fetch_pr_head "$us_pr") || continue
     us_behind=$(gitb rev-list --count "$us_head..origin/$base" 2>/dev/null || echo 0)
-    us_merges=yes; us_files=""
+    us_merges=yes; us_files=""; us_union=""
     us_mt=$(merge_tree_plain --write-tree --name-only "origin/$base" "$us_head" 2>/dev/null) && us_rc=0 || us_rc=$?
     case $us_rc in
       0) ;;
-      1) us_merges=no; us_files=$(printf '%s\n' "$us_mt" | sed -n '2,$p' | sed '/^$/,$d') ;;
+      1) us_merges=no; us_files=$(printf '%s\n' "$us_mt" | sed -n '2,$p' | sed '/^$/,$d'); if joined_by_rules "$us_head" >/dev/null 2>&1; then us_merges=yes; us_union=yes; fi ;; # a clash only in joined lists is none (queue/join.sh)
       *) continue ;;
     esac
     us_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$us_head&per_page=10" --jq '.workflow_runs[] | [(.id | tostring), .status] | @tsv' 2>/dev/null | tr -d '\r')
@@ -268,6 +265,7 @@ unstick_one() {
         continue ;;
       update)
         [ "$us_started" = no ] || { say "Unsticking: #$us_pr is also behind $base and merges cleanly; its turn is next drain, once this one's CI is running."; continue; }
+        if [ "$us_union" = yes ]; then unstick_join "$us_pr" "$us_head" || true; continue; fi # GitHub's update-branch refuses a join of lists
         if gh_write api -X PUT "repos/{owner}/{repo}/pulls/$us_pr/update-branch" >/dev/null 2>"$gh_err"; then
           say "Unsticking: #$us_pr $( [ "$us_mw" = CONFLICTING ] && echo "showed a clash with $base that merges cleanly" || echo "was $us_behind commit(s) behind $base" ); merged $base into it, and CI runs on the new commit."
           # One comment with a hidden mark carrying when, so the card says main is being brought in and since when.

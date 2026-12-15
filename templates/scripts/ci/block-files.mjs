@@ -16,6 +16,8 @@
 //   section  regex, one group = the block's name, on the line that opens it (default ^section '(.*)')
 //   end      regex for the line after the last block                        (default ^# --- end of blocks)
 //   include  regex, one group = a block file's path from base, on a runner line that loads it
+//   list     regex, one group = a file of include lines from base, on a runner line that loads it: its lines stand in the
+//            runner's place, so a suite can keep its block lines in a list of their own (default the plugin's tests/blocks.list)
 //   command  what the part's command holds when it runs the suite (read by test-parts.sh; default tests/run.sh)
 // With none of it the tool reads the plugin's own suite, as before.
 // The list (derived, or a file BLOCK_FILES_LIST names): a line is  NAME<TAB>path path ...  (paths from the repository root), the block's
@@ -41,6 +43,7 @@ const partsRel = opt('parts', dirname(runnerRel) + '/parts.txt')
 const sectionRe = new RegExp(opt('section', "^section '(.*)'"))
 const endRe = new RegExp(opt('end', '^# --- end of blocks'))
 const includeRe = new RegExp(opt('include', '^\\. "\\$root\\/(tests\\/blocks\\/[^"/]+\\.sh)"$'))
+const listRe = new RegExp(opt('list', '^\\. "\\$root\\/(tests\\/blocks\\.list)"$'))
 const joinRel = (a, b) => (a === '.' || a === '' ? b : a + '/' + b)
 const selfRel = fileURLToPath(import.meta.url).replace(/\\/g, '/').replace(top.replace(/\\/g, '/') + '/', '')
 const rd = (p) => readFileSync(p, 'utf8').replace(/\r/g, '')
@@ -48,7 +51,11 @@ const rd = (p) => readFileSync(p, 'utf8').replace(/\r/g, '')
 // The suite as blocks: [{ name, text, file }] from run.sh with each block file in its place.
 function suite() {
   if (!existsSync(resolve(top, runnerRel))) { console.error(`block-files: no suite runner at ${runnerRel} (set runner in block-files.conf beside this tool)`); process.exit(2) }
-  const runText = rd(resolve(top, runnerRel)).split('\n')
+  // A line that loads the list of block lines stands for that list's own lines, in order; a runner with none reads as before.
+  const runText = rd(resolve(top, runnerRel)).split('\n').flatMap((line) => {
+    const m = line.match(listRe)
+    return m ? rd(resolve(top, baseRel, m[1])).split('\n').filter((l) => l !== '') : [line]
+  })
   const blocks = []
   let prelude = []
   let cur = null

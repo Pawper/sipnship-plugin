@@ -26,11 +26,27 @@ part_names() { parts_data | awk '{ if (!($1 in s)) { s[$1] = 1; print $1 } }'; }
 # the split. Everything below reads the suite as one script, the files put
 # back in their places, which is the one file the suite was before the split.
 
+# suite_list_expand RUN_SH: RUN_SH as it is, except that the line sourcing tests/blocks.list (the block files, one
+# source line each, in order: a list that joins line by line, so two changes that each add a block never clash in
+# run.sh) is replaced by the list's own lines, read beside RUN_SH. A run.sh with no such line is printed as it is.
+suite_list_expand() {
+  awk -v d="$(dirname "$1")" '
+    /^\. "\$root\/tests\/blocks\.list"$/ {
+      f = d "/blocks.list"; n = 0
+      while ((getline l < f) > 0) { print l; n++ }
+      close(f)
+      if (!n) { printf "the suite lists no block file: %s\n", f > "/dev/stderr"; bad = 1 }
+      next
+    }
+    { print }
+    END { exit bad }' "$1"
+}
+
 # suite_text RUN_SH: the whole suite as one script, each block line replaced
 # by its file (read beside RUN_SH). A run.sh that sources no block file is
 # printed as it is. Fails, naming the file, when a listed file is missing.
 suite_text() {
-  awk -v d="$(dirname "$1")" '
+  suite_list_expand "$1" | awk -v d="$(dirname "$1")" '
     /^\. "\$root\/tests\/blocks\/[^"\/]+\.sh"$/ {
       f = $0; sub(/^\. "\$root\/tests\//, "", f); sub(/"$/, "", f); f = d "/" f; n = 0
       while ((getline l < f) > 0) { print l; n++ }
@@ -39,13 +55,15 @@ suite_text() {
       next
     }
     { print }
-    END { exit bad }' "$1"
+    END { exit bad }'
 }
 
 # suite_text_at REV TOP: the whole suite as one script as it was at commit REV
 # of the repository at TOP (the plugin folder is plugin/ there).
 suite_text_at() {
   git -C "$2" show "$1:plugin/tests/run.sh" 2>/dev/null | awk -v rev="$1" -v top="$2" '
+    /^\. "\$root\/tests\/blocks\.list"$/ { c = "git -C \"" top "\" show \"" rev ":plugin/tests/blocks.list\""; while ((c | getline l) > 0) print l; close(c); next }
+    { print }' | awk -v rev="$1" -v top="$2" '
     /^\. "\$root\/tests\/blocks\/[^"\/]+\.sh"$/ {
       f = $0; sub(/^\. "\$root\/tests\//, "", f); sub(/"$/, "", f)
       c = "git -C \"" top "\" show \"" rev ":plugin/tests/" f "\""
