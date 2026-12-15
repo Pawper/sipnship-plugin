@@ -11,10 +11,13 @@
 #   signoff-line.sh wait SHA     writes the waiting status when the head has
 #                                no "CI passed" status yet (never over the
 #                                line's own word, which may already be there)
-#   signoff-line.sh settle SHA   in a run that really ran its checks, writes
-#                                the run's own result over a waiting status
-#                                (the switch went off and the checks were run
-#                                again), and touches nothing else
+#   signoff-line.sh settle SHA [failed]
+#                                in a run that really ran its checks, writes
+#                                the run's own result (a pass, or with "failed"
+#                                a failure) over a waiting status (the switch
+#                                went off and the checks were run again), and
+#                                touches nothing else, so no waiting result is
+#                                left behind
 #
 # Needs GH_TOKEN with permission to write commit statuses. Both exit 0 when
 # there is nothing to do and 1 when the status could not be written.
@@ -46,7 +49,8 @@ case "$mode" in
   settle)
     case "$newest" in
       "pending	$waiting")
-        signoff_write "$sha" success "Every check that ran is green." || { echo "signoff-line: could not write the result on $sha." >&2; exit 1; }
+        if [ "${3:-}" = failed ]; then st=failure; why="Failed: a check in this run failed."; else st=success; why="Every check that ran is green."; fi
+        signoff_write "$sha" "$st" "$why" || { echo "signoff-line: could not write the result on $sha." >&2; exit 1; }
         echo "The checks ran in this run, so its own result replaces the waiting one." ;;
     esac ;;
   *) echo "signoff-line: say wait or settle." >&2; exit 2 ;;

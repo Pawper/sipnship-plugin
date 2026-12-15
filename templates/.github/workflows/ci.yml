@@ -783,6 +783,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: sh scripts/ci/signoff-line.sh settle "${{ github.event.pull_request.head.sha }}"
+      - name: Write this run's failure over a waiting result
+        if: failure() && needs.checks.result != 'skipped' && needs.classify.result != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: sh scripts/ci/signoff-line.sh settle "${{ github.event.pull_request.head.sha }}" failed
 
   dispatched:
     # One change's checks, started by the runner line (spec 009, "How GitHub

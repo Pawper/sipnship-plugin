@@ -59,7 +59,7 @@ sl_stubs() {
   . "$sl_T/lib.sh"; . "$sl_T/gate-lib.sh"; . "$sl_T/required-parts-lib.sh"; . "$sl_T/rules-edit-lib.sh"; . "$sl_T/git-bounded-lib.sh"
   . "$sl_T/queue/rules-drain.sh"; . "$sl_T/queue/rules-batch.sh"; . "$sl_T/queue/rules-serial.sh"; . "$sl_T/queue/rules-said.sh"
   . "$sl_T/queue/rules-checkout.sh"; . "$sl_T/queue/rules-generated.sh"; . "$sl_T/queue/gather.sh"; . "$sl_T/queue/passed.sh"
-  . "$sl_T/queue/state.sh"; . "$sl_T/queue/choose.sh"; . "$sl_T/queue/serial.sh"
+  . "$sl_T/queue/state.sh"; . "$sl_T/queue/line-batch.sh"; . "$sl_T/queue/line-read.sh"; . "$sl_T/queue/choose.sh"; . "$sl_T/queue/serial.sh"
   flaky_dir=$sl_w/.sl-q; mkdir -p "$flaky_dir"; gh_err=$flaky_dir/gh.err; log_file=$flaky_dir/log
   diff_names_quiet_filter() { printf '%s\n' "$1"; }; gh_write() { printf 'gh_write %s\n' "$*" >> "$sl_log"; }
   gh() { case "$*" in *"pulls?state=open"*) printf '7\tfalse\t%s\tmain\n' "$(git -C "$sl_o" rev-parse mine)" ;; esac; return 0; }

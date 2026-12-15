@@ -84,7 +84,11 @@ line_batch_wait() {
     lbw_states=$(gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | [.state, (.description // "")] | @tsv' 2>/dev/null) || lbw_states=""
     case "$(line_status_word "$lbw_states")" in
       green) say "SipNShip's line checked this batch, and every check passed."; return 0 ;;
-      red) say "SipNShip's line checked this batch, and a check failed."; return 1 ;;
+      red) say "SipNShip's line checked this batch, and a check failed."
+        # The closing note names what the line said; the batch's own run passed (it handed over), so its checks name nothing.
+        lbw_why=$(printf '%s\n' "$lbw_states" | tr -d '\r' | awk -F'\t' 'NF { print $2; exit }')
+        bpo_said="The batch failed in SipNShip's line${lbw_why:+: ${lbw_why#Failed: }}. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched."
+        return 1 ;;
       refused)
         say "SipNShip's line cannot check this batch yet: it needs a kind of check the line does not start yet. The batch stays open, and none of its changes is set aside for it."
         return 3 ;;

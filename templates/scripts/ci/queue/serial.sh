@@ -112,7 +112,7 @@ serial_one() {
   po_on=$(prove_once_on "$rules")
   if [ "$po_on" = yes ] && [ "${QUEUE_CHAIN_PROVEN:-}" != yes ]; then
     queue_step="landing #$pr: reading where its tests passed"
-    po_miss=$(proof_missing "$pr_classes" "$rules" "$(check_lines "$head")")
+    po_miss=$(line_proof_missing "$pr_classes" "$rules" "$(check_lines "$head")" "$head")
     if [ -n "$po_miss" ]; then
       [ "${because:-}" = "dropped from batch" ] || batch_line "$pr" "not merged" "$(proof_refusal_say "$po_miss")"
       serial_unproven="${serial_unproven:-} $pr"; return 0
