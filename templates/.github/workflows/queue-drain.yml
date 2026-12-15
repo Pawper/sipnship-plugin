@@ -58,6 +58,13 @@ on:
     # queue/due.sh whether a drain is owed and ends in seconds when none is.
     - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
+    inputs:
+      # The service's own clock (spec 009) starts a drain with scheduled=true when GitHub's schedule is late: the run then
+      # takes every skip a scheduled one takes (paused, a session's drain, nothing open, a recent drain, none owed).
+      scheduled:
+        description: "Treat this run as a scheduled one"
+        required: false
+        default: "false"
   # A pull request's CI run that finishes starts a drain at once, instead
   # of waiting for the next two-hourly one: green only, so it lands. A red
   # or cancelled pull request run starts none (the next green one does; a
@@ -100,6 +107,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GAP: ${{ vars.QUEUE_DRAIN_GAP || '10' }}
+          # What kind of start this is, worked out once: a schedule, or a dispatch the service's own clock asked for
+          # with scheduled=true, counts as the schedule; a finished check or a person's plain dispatch never does.
+          RUN_KIND: ${{ (github.event_name == 'workflow_dispatch' && inputs.scheduled == 'true') && 'schedule' || github.event_name }}
         run: |
           now=$(date -u +%s)
           # Paused from a session (merge-queue.sh --pause 2h), or a session's
@@ -108,7 +118,7 @@ jobs:
           # AND the published state, when there is one, does not say idle:
           # a drain that died costs one window at most.
           until_epoch() { [ -n "$1" ] && date -u -d "$1" +%s 2>/dev/null || echo 0; }
-          if [ "${{ github.event_name }}" = schedule ]; then
+          if [ "$RUN_KIND" = schedule ]; then
             p="${{ vars.QUEUE_PAUSED_UNTIL }}"
             if [ "$(until_epoch "$p")" -gt "$now" ]; then
               echo "Paused until $p; skipping this one."
@@ -128,13 +138,13 @@ jobs:
           # Nothing open, nothing to drain: end here, in seconds, on one
           # call, instead of reading the board on a runner.
           open_prs=1
-          case "${{ github.event_name }}" in schedule) open_prs=$(gh api "repos/${{ github.repository }}/pulls?state=open&per_page=1" --jq 'length' 2>/dev/null || echo 1) ;; esac
+          case "$RUN_KIND" in schedule) open_prs=$(gh api "repos/${{ github.repository }}/pulls?state=open&per_page=1" --jq 'length' 2>/dev/null || echo 1) ;; esac
           if [ "$open_prs" = 0 ]; then
             echo "No pull request is open; nothing to drain."
             echo "skip=yes" >> "$GITHUB_OUTPUT"; exit 0
           fi
           last=$(gh api "repos/${{ github.repository }}/actions/workflows/queue-drain.yml/runs?status=completed&per_page=1" --jq '.workflow_runs[0].updated_at // ""' 2>/dev/null || true)
-          if [ -n "$last" ] && [ "${{ github.event_name }}" = schedule ]; then
+          if [ -n "$last" ] && [ "$RUN_KIND" = schedule ]; then
             age=$(( $(date -u +%s) - $(date -u -d "$last" +%s) ))
             if [ "$age" -lt $(( GAP * 60 )) ]; then
               echo "A drain finished $((age / 60)) minute(s) ago; skipping this one."
@@ -173,7 +183,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          DUE_FREQUENT: ${{ github.event_name == 'schedule' && github.event.schedule != '7 */2 * * *' && 'yes' || 'no' }}
+          DUE_FREQUENT: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scheduled == 'true')) && github.event.schedule != '7 */2 * * *' && 'yes' || 'no' }}
         run: sh scripts/ci/queue/due.sh
       # SipNShip's own main app first (spec 009): a token scoped to this
       # repository and to landing alone, asked for with the run's own
