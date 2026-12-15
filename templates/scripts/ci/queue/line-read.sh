@@ -51,7 +51,14 @@ line_required() {
 # checked the parts it needs.
 line_parts_say() {
   [ "$(line_left_lines "$3")" != yes ] || return 0
-  required_parts_say "$1" "$2" "$3"
+  lps_miss=$(required_parts_say "$1" "$2" "$3")
+  # With the head and its base named: a head that only makes the generated lists over a green one had its parts left
+  # out on purpose (#4540, as the pull request's own run reads it); the reason is said on stderr, and no part is missing.
+  if [ -n "$lps_miss" ] && [ -n "${5:-}" ] && command -v lists_carry >/dev/null 2>&1; then
+    lps_lc=$(lists_carry "$4" "$5")
+    case "$lps_lc" in yes*) lists_carry_say "${lps_lc#yes }" >&2; return 0 ;; esac
+  fi
+  [ -z "$lps_miss" ] || printf '%s\n' "$lps_miss"
 }
 
 # line_read LINES SHA: for a head whose own run left its checks to the line,

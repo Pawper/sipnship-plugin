@@ -325,6 +325,7 @@ eq() {
 . "$root/tests/blocks/sipnship-sends-the-change-of-a-background-helper.sh"
 . "$root/tests/blocks/batch-helpers.sh"
 . "$root/tests/blocks/proven-once-the-landing-rules-with-gh-and-git-stubbed.sh"
+. "$root/tests/blocks/a-list-commit-over-a-green-head-runs-no-test-part.sh"
 . "$root/tests/blocks/proven-once-real-landings-through-the-queue-in-a-sandbox.sh"
 . "$root/tests/blocks/timing-lines-of-the-drain.sh"
 . "$root/tests/blocks/session-brief.sh"

@@ -71,5 +71,36 @@ proof_refusal_say() {
 # classify job decides the matrix by, and a check that leaves its work to a
 # test part of the same run asks; needs gate-lib.sh's own_run_decide.
 parts_run_decide() {
+  # A head that only makes the generated lists over a green one (lists_carry) holds no parts (#4540).
+  if [ "${4:-}" = carry ]; then echo no; return 0; fi
   if [ "$1" = yes ] || [ "$(own_run_decide "$2" "$3")" = yes ]; then echo yes; else echo no; fi
 }
+
+# lists_carry_decide PARENTS FILES PARENT_STATE BEHIND: "yes" when a pull request's head commit is only the queue's list commit over
+# a head whose required check passed (#4540): exactly one parent, the files it changed all among the two generated lists
+# (plugin/shipped-manifest.json, plugin/templates/KNOWN.txt) and at least one, the parent's required check "success", and
+# the head not behind its base (BEHIND 0). Anything else, an unread value included, is "no": the run is in full, as always. Pure.
+lists_carry_decide() {
+  [ "$1" = 1 ] && [ "$3" = success ] && [ "$4" = 0 ] || { echo no; return 0; }
+  lcd_all=$(printf '%s\n' "$2" | tr ' ' '\n' | tr -d '\r' | sed '/^$/d')
+  lcd_other=$(printf '%s\n' "$lcd_all" | grep -vxF "$(printf '%s\n' plugin/templates/KNOWN.txt plugin/shipped-manifest.json)") || true
+  if [ -n "$lcd_all" ] && [ -z "$lcd_other" ]; then echo yes; else echo no; fi
+}
+
+# lists_carry HEAD BASEREF: lists_carry_decide for the commit HEAD, read from GitHub (the commit, its parent's check runs, how far
+# behind BASEREF it is): "yes PARENT" when the test parts its parent already passed need not run again over a commit that
+# only makes the generated lists, "no" otherwise; a read that fails is "no". The commit's own quick checks still run and
+# check those lists. Needs gh and the repository. Ends 0.
+lists_carry() {
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || { echo no; return 0; }
+  lc_row=$(gh api "repos/{owner}/{repo}/commits/$1" --jq '[(.parents | length), (.parents[0].sha // ""), ([.files[].filename] | join(" "))] | @tsv' 2>/dev/null) || { echo no; return 0; }
+  lc_n=$(printf '%s' "$lc_row" | cut -f1 | tr -d '\r'); lc_p=$(printf '%s' "$lc_row" | cut -f2 | tr -d '\r'); lc_f=$(printf '%s' "$lc_row" | cut -f3-)
+  [ "$lc_n" = 1 ] && [ -n "$lc_p" ] || { echo no; return 0; }
+  lc_s=$(gh api "repos/{owner}/{repo}/commits/$lc_p/check-runs?per_page=100" --jq "[.check_runs[] | select(.name == \"${QUEUE_SUMMARY_CHECK:-CI passed}\") | .conclusion] | first // \"\"" 2>/dev/null) || lc_s=""
+  lc_b=$(gh api "repos/{owner}/{repo}/compare/$2...$1" --jq .behind_by 2>/dev/null) || lc_b=""
+  if [ "$(lists_carry_decide "$lc_n" "$lc_f" "$(printf '%s' "$lc_s" | tr -d '\r')" "$(printf '%s' "$lc_b" | tr -d '\r')")" = yes ]; then echo "yes $lc_p"; else echo no; fi
+  return 0
+}
+
+# lists_carry_say PARENT: why the test parts are not asked of such a head, in plain words, for the audit that names a missing part.
+lists_carry_say() { printf 'its test parts were left out on purpose: this head only makes the generated template lists over %s, whose checks passed, and its own quick checks still check the lists\n' "$(printf '%s' "$1" | cut -c1-12)"; }
