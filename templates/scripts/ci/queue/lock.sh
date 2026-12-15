@@ -226,6 +226,7 @@ batch_members_open() {
       *) bmo_out=$bo_pr; case "$bo_state" in "closed true"*) bmo_why="it landed on its own meanwhile" ;; *) bmo_why="it was closed after the batch was put together" ;; esac
          close_pr "$1" "A pull request in this batch ($bo_pr) is no longer open, so the batch is not merged: it would land the same change twice. The next batch is built from what is still unmerged."; return 1 ;;
     esac
+    [ -n "$bo_held" ] || case " ${QUEUE_HELD_OK:-} " in *" $bo_pr "*) ;; *) ! command -v batch_member_hold_why >/dev/null 2>&1 || bo_held=$(batch_member_hold_why "$bo_pr") ;; esac # a design waiting for a read, or an issue waiting on the owner (#4080)
     [ -n "$bo_held" ] || continue
     bmo_out=$bo_pr; bmo_why="it was paused or held after the batch was put together; it joins no batch and lands only once it is let go"
     close_pr "$1" "A pull request in this batch ($bo_pr) was paused or held after the batch was put together, so the batch is not merged: a paused or held change joins no batch. The next batch is built from what is still free to land."; return 1

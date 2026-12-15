@@ -218,6 +218,7 @@ shell-7 the plan names the files of a held change once (drive)
 queue a change to the rules gets a full run and every caller agrees
 queue a change on a branch named like a batch is no batch, and a real batch on any branch is
 shell-1 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)
+shell-1 a batch never carries a change held for a read, is never held itself, and closes at the first failed check (queue)
 shell-2 a change runs only the blocks whose files it touched
 shell-2 the block-choice tool reads a project's own suite
 shell-2 a change drops the parts with no chosen block, a miss is named and the replay reads past red runs

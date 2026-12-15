@@ -137,7 +137,7 @@ while [ -n "$gather_todo" ]; do
 gather_have="$gather_have $gather_todo"
 for pr in $gather_todo; do
   if batch_assembly_over; then batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
-  hw=$(pr_held "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac # a by-hand --serial with a reason (#3863)
+  hw=$(pr_held "$pr"); [ -n "$hw" ] || hw=$(batch_member_hold_why "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac # a by-hand --serial with a reason (#3863)
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
   # the list was made has nothing left to merge.

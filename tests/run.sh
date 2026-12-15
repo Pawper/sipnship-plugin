@@ -525,6 +525,7 @@ eq() {
 . "$root/tests/blocks/a-change-to-the-rules-gets-a-full-run-and-every-caller-agrees.sh"
 . "$root/tests/blocks/a-change-on-a-branch-named-like-a-batch-is-no-batch.sh"
 . "$root/tests/blocks/a-change-proven-red-alone-is-held-back-with-what-is-stacked-on.sh"
+. "$root/tests/blocks/a-batch-never-carries-a-change-held-for-a-read.sh"
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
