@@ -358,6 +358,7 @@ eq() {
 . "$root/tests/blocks/state-label-from-body.sh"
 . "$root/tests/blocks/spec-check-reason.sh"
 . "$root/tests/blocks/a-change-runs-only-the-blocks-whose-files-it-touched.sh"
+. "$root/tests/blocks/the-block-choice-tool-reads-a-projects-own-suite.sh"
 . "$root/tests/blocks/a-change-drops-the-parts-with-no-chosen-block-and-a-miss-is-named.sh"
 . "$root/tests/blocks/rerun-free-classes.sh"
 . "$root/tests/blocks/board-mappings.sh"

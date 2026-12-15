@@ -391,6 +391,7 @@ scripts/ci/batch-lib.sh e8a6b28bccc0319b781886b5e5305a1a58de92ac
 scripts/ci/batch-lib.sh eec724acf036579f255f40014708a438191a48e3
 scripts/ci/batch-lib.sh f5da59099c390faae56dada5e9a47919c649560e
 scripts/ci/batch-lib.sh fa567389e19b830ba7a2c13fad6c6172d591f001
+scripts/ci/block-files.mjs 832d9cc04216d4f4392a9e7b9734468317f137e4
 scripts/ci/built-audit.sh 4a646eb2bb9de603e33ca3cdfaa69f7b85145980
 scripts/ci/built-audit.sh c5184899883ab4d0992d3aa2252c381f5ef15070
 scripts/ci/cancel-ended-runs.sh 11f1ac8bae14822249694f717431ec7de1549149
@@ -1551,6 +1552,7 @@ scripts/ci/spec-check.sh 7376d4abcec05bdb1542ddf6f33a4a4e0ee59306
 scripts/ci/spec-check.sh d64ec82b033803d21d02ca9577e30e099b7b93d8
 scripts/ci/step-names-check.sh fee05c4bd55db6d18df993b31e3f4799bebb2e43
 scripts/ci/test-parts.sh 5ccd1a2023e5635be9e795c984db6f1d23a5be2b
+scripts/ci/test-parts.sh 64e2689ba3ff2170faf297d5b985b0f49ee33ca7
 scripts/ci/test-parts.sh 72aa27e79d09e32d7485b4661a1776672c8504bd
 scripts/ci/test-parts.sh 78d61e23105992b5466957ff567c6303bc7178aa
 scripts/ci/test-parts.sh 84aaa1c36cabc8e6ec28e0569b2586d8ec602f76

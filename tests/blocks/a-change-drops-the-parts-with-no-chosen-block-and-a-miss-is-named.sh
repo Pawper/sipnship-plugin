@@ -4,7 +4,7 @@ section 'a change drops the parts with no chosen block, a miss is named and the 
 dp_tool="$root/tests/block-files.mjs"
 dp_dir=$(mktemp -d)
 dp_yes() { if "$@"; then echo yes; else echo no; fi; }
-eval "$(sed -n '/^switch_on()/p;/^deal_jobs()/,/^}/p;/^deal_blocks()/,/^}/p;/^parts_with_blocks()/,/^}/p;/^blocks_miss()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
+eval "$(sed -n '/^switch_on()/p;/^block_tool()/,/^}/p;/^block_cmd()/,/^}/p;/^deal_jobs()/,/^}/p;/^deal_blocks()/,/^}/p;/^parts_with_blocks()/,/^}/p;/^blocks_miss()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
 printf 'packages/service/src/handler.ts\n' > "$dp_dir/service.files"
 dp_parts=$(printf 'queue-console\tcd plugin && sh tests/run.sh --fail-fast --part queue && sh tests/run.sh --fail-fast --part console\nconsole-only\tcd plugin && sh tests/run.sh --fail-fast --part console\nshell-2\tcd plugin && sh tests/run.sh --fail-fast --part shell-2\npackages\tnpx vitest run packages/service')
 dp_names() { printf '%s\n' "$1" | cut -f1 | tr '\n' ' '; }

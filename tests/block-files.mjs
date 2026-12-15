@@ -8,6 +8,16 @@
 //                                                   the blocks a change of those files runs, one a line;
 //                                                   the counts and the reason go to stderr
 //
+// Another project's suite: a file block-files.conf beside this tool (or BLOCK_SUITE_<KEY> in the environment, which wins)
+// says where its runner and blocks are. One KEY=VALUE a line, # for a note; paths are from the repository root:
+//   runner   the runner script, which holds or loads the blocks            (default plugin/tests/run.sh)
+//   base     the folder the runner's $root names, for its include lines    (default: two folders above the runner)
+//   parts    the file that gives each block its part: PART NAME a line     (default parts.txt beside the runner; none is fine)
+//   section  regex, one group = the block's name, on the line that opens it (default ^section '(.*)')
+//   end      regex for the line after the last block                        (default ^# --- end of blocks)
+//   include  regex, one group = a block file's path from base, on a runner line that loads it
+//   command  what the part's command holds when it runs the suite (read by test-parts.sh; default tests/run.sh)
+// With none of it the tool reads the plugin's own suite, as before.
 // The list (derived, or a file BLOCK_FILES_LIST names): a line is  NAME<TAB>path path ...  (paths from the repository root), the block's
 // name exactly as its section line gives it. A block with no line always runs. The line named * holds the
 // files every block loads (the prelude, the runner): a change to one runs every block. Spec 009, "A
@@ -22,24 +32,36 @@ const top = execFileSync('git', ['-C', here, 'rev-parse', '--show-toplevel']).to
 // No list is committed: it is derived whenever it is read, so it can never be stale (about a quarter of a second).
 // BLOCK_FILES_LIST names a hand-made list file to read (the tests', to prove a short or gone-file list fails) or to write.
 const listFile = process.env.BLOCK_FILES_LIST || ''
+const conf = new Map()
+try { for (const l of readFileSync(resolve(here, 'block-files.conf'), 'utf8').replace(/\r/g, '').split('\n')) { const m = l.match(/^\s*([a-z]+)\s*=\s*(.*?)\s*$/); if (m) conf.set(m[1], m[2]) } } catch { /* no config: the plugin's own suite */ }
+const opt = (k, d) => process.env['BLOCK_SUITE_' + k.toUpperCase()] || conf.get(k) || d
+const runnerRel = opt('runner', 'plugin/tests/run.sh')
+const baseRel = opt('base', dirname(dirname(runnerRel)))
+const partsRel = opt('parts', dirname(runnerRel) + '/parts.txt')
+const sectionRe = new RegExp(opt('section', "^section '(.*)'"))
+const endRe = new RegExp(opt('end', '^# --- end of blocks'))
+const includeRe = new RegExp(opt('include', '^\\. "\\$root\\/(tests\\/blocks\\/[^"/]+\\.sh)"$'))
+const joinRel = (a, b) => (a === '.' || a === '' ? b : a + '/' + b)
+const selfRel = fileURLToPath(import.meta.url).replace(/\\/g, '/').replace(top.replace(/\\/g, '/') + '/', '')
 const rd = (p) => readFileSync(p, 'utf8').replace(/\r/g, '')
 
 // The suite as blocks: [{ name, text, file }] from run.sh with each block file in its place.
 function suite() {
-  const runText = rd(resolve(here, 'run.sh')).split('\n')
+  if (!existsSync(resolve(top, runnerRel))) { console.error(`block-files: no suite runner at ${runnerRel} (set runner in block-files.conf beside this tool)`); process.exit(2) }
+  const runText = rd(resolve(top, runnerRel)).split('\n')
   const blocks = []
   let prelude = []
   let cur = null
   let inEnd = false
   const feed = (line, file) => {
-    const m = line.match(/^section '(.*)'/)
+    const m = line.match(sectionRe)
     if (m) { cur = { name: m[1].replace(/'"'"'/g, "'"), lines: [], file }; blocks.push(cur) }
-    if (/^# --- end of blocks/.test(line)) { cur = null; inEnd = true }
+    if (endRe.test(line)) { cur = null; inEnd = true }
     if (cur) cur.lines.push(line); else prelude.push(line)
   }
   for (const line of runText) {
-    const m = line.match(/^\. "\$root\/(tests\/blocks\/[^"/]+\.sh)"$/)
-    if (m) { for (const l of rd(resolve(here, '..', m[1])).split('\n')) feed(l, 'plugin/' + m[1]) } else feed(line, 'plugin/tests/run.sh')
+    const m = line.match(includeRe)
+    if (m) { for (const l of rd(resolve(top, baseRel, m[1])).split('\n')) feed(l, joinRel(baseRel, m[1])) } else feed(line, runnerRel)
   }
   return { blocks: blocks.map((b) => ({ name: b.name, text: b.lines.join('\n'), file: b.file })), prelude: prelude.join('\n') }
 }
@@ -75,7 +97,7 @@ function sourced(file) {
   return namedBy(out)
 }
 function globalFiles(prelude) {
-  const seen = new Set(['plugin/tests/run.sh', 'plugin/tests/parts.txt', 'plugin/tests/block-files.mjs'])
+  const seen = new Set([runnerRel, partsRel, selfRel, ...(conf.size ? [selfRel.replace(/[^/]*$/, 'block-files.conf')] : [])])
   const todo = []
   for (const l of prelude.split('\n')) if (/^\s*(?:\.|source)\s/.test(l)) for (const f of namedBy(new Set(l.match(tokenRe) || []))) todo.push(f)
   while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); for (const g of sourced(f)) todo.push(g) }
@@ -164,11 +186,11 @@ function selectBlocks(files, part = '') {
   // No file at all is a change that could not be read (or one already landed): every block runs.
   const everything = (list.get('*') || []).some((f) => touched.has(f)) || !list.has('*') || touched.size === 0
   const partOf = new Map()
-  for (const l of rd(resolve(here, 'parts.txt')).split('\n')) { if (!l || /^\s*#/.test(l)) continue; const i = l.indexOf(' '); partOf.set(l.slice(i + 1), l.slice(0, i)) }
+  for (const l of existsSync(resolve(top, partsRel)) ? rd(resolve(top, partsRel)).split('\n') : []) { if (!l || /^\s*#/.test(l)) continue; const i = l.indexOf(' '); partOf.set(l.slice(i + 1), l.slice(0, i)) }
   let always = 0, hit = 0, left = 0
   const run = []
   for (const b of blocks) {
-    if (part && partOf.get(b.name) !== part) continue
+    if (part && partOf.size && partOf.get(b.name) !== part) continue
     const fl = list.get(b.name)
     if (everything || !fl) { run.push(b.name); if (!everything) always++; continue }
     if ([...closure(new Set(fl), glob)].some((f) => touched.has(f))) { run.push(b.name); hit++ } else left++

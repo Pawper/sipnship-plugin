@@ -17,6 +17,7 @@ scripts/ci/lib.sh
 scripts/ci/git-bounded-lib.sh
 scripts/ci/classify.sh
 scripts/ci/test-parts.sh
+scripts/ci/block-files.mjs
 scripts/ci/linux-machine.sh
 scripts/ci/part-step.sh
 scripts/ci/loop-tail-check.sh

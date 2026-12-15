@@ -22,15 +22,30 @@ machine_probe() {
   mp_t2=$(date +%s%N)
   echo "a start of sh takes $(( (mp_t1 - mp_t0) / 40000000 )) ms and a start of git $(( (mp_t2 - mp_t1) / 40000000 )) ms"
 }
+# block_tool: the tool that chooses blocks: BLOCK_FILES_TOOL, else the copy beside this script (a project's own suite,
+# with its block-files.conf), else the plugin's own. block_cmd: what a part's command holds when it runs the suite
+# (BLOCK_SUITE_CMD, else "command=" in the conf beside the tool, else tests/run.sh).
+block_tool() {
+  if [ -n "${BLOCK_FILES_TOOL:-}" ]; then echo "$BLOCK_FILES_TOOL"
+  elif [ -f "$here/block-files.mjs" ]; then echo "$here/block-files.mjs"
+  else echo plugin/tests/block-files.mjs; fi
+}
+block_cmd() {
+  if [ -n "${BLOCK_SUITE_CMD:-}" ]; then echo "$BLOCK_SUITE_CMD"; return 0; fi
+  bc_conf=$(dirname "$(block_tool)")/block-files.conf
+  bc_cmd=; [ -f "$bc_conf" ] && bc_cmd=$(tr -d '\r' < "$bc_conf" | sed -n 's/^[[:space:]]*command[[:space:]]*=[[:space:]]*//p' | head -n 1)
+  echo "${bc_cmd:-tests/run.sh}"
+}
 # touched_blocks CMD: a change runs only the blocks of the plugin suite whose files it touched (spec 009,
 # "A change runs only the blocks whose files it touched"). Only a part that runs tests/run.sh, only outside
 # main's full run (CI_FULL_RUN=yes runs every block), and only where the tool is (BLOCK_FILES_TOOL; a suite
 # with no lists runs whole). The files are TEST_TOUCHED_FILES (a list) or what the merge commit changed.
 # Off until classes.txt has a "!touched-blocks" line: then it only says what it would leave out.
 touched_blocks() {
-  tb_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  tb_tool=$(block_tool)
   [ "$CI_FULL_RUN" = yes ] && { echo "Blocks: main's full check, every block runs."; return 0; }
-  case "$1" in *tests/run.sh*--part*) ;; *) return 0 ;; esac
+  tb_run=$(block_cmd)
+  case "$1" in *"$tb_run"*--part*) ;; *) return 0 ;; esac
   [ -f "$tb_tool" ] || return 0
   tb_list=${TEST_TOUCHED_FILES:-}
   if [ -z "$tb_list" ]; then
@@ -63,7 +78,7 @@ switch_on() { if printf '%s\n' "$rules" | tr -d '\r' | grep -q "^[[:space:]]*!$1
 deal_jobs() {
   printf '%s\n' "$1" | while IFS="	" read -r dj_name dj_cmd; do
     [ -n "$dj_name" ] || continue
-    printf '%s' "$dj_cmd" | grep -q 'tests/run\.sh' || continue
+    printf '%s' "$dj_cmd" | grep -qF -e "$(block_cmd)" || continue
     dj_ps=$(printf '%s' "$dj_cmd" | grep -o -e '--part [A-Za-z0-9_-]*' | sed 's/--part //' | tr '\n' ',' | sed 's/,$//')
     if [ -n "$dj_ps" ]; then printf '%s=%s;' "$dj_name" "$dj_ps"; fi
   done
@@ -72,7 +87,7 @@ deal_jobs() {
 # seconds need (tests/block-files.mjs deal, TOUCHED_DEAL_TARGET seconds a job, 300 by default); fails when the tool
 # cannot answer. Needs TEST_TOUCHED_FILES.
 deal_blocks() {
-  db_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  db_tool=$(block_tool)
   db_rd=; [ "$(switch_on narrow-blocks)" = yes ] && db_rd="--reading narrow"
   node "$db_tool" deal $db_rd --file "$TEST_TOUCHED_FILES" --jobs "$1" --target "${TOUCHED_DEAL_TARGET:-300}" 2>/dev/null
 }
@@ -82,7 +97,7 @@ deal_blocks() {
 # (an average second for a block never measured): a job that is dealt no block is left out of the matrix, so no machine
 # is taken for a job that would end in seconds. Anything that is not a plugin job stays.
 parts_with_blocks() {
-  pw_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  pw_tool=$(block_tool)
   if [ "$CI_FULL_RUN" = yes ] || [ "$(switch_on touched-blocks)" != yes ] || [ -z "${TEST_TOUCHED_FILES:-}" ] || [ ! -f "$pw_tool" ] || [ ! -f "$TEST_TOUCHED_FILES" ]; then printf '%s\n' "$1"; return 0; fi
   pw_jobs=$(deal_jobs "$1")
   if [ -z "$pw_jobs" ] || ! pw_dealt=$(deal_blocks "$pw_jobs"); then printf '%s\n' "$1"; return 0; fi
@@ -98,7 +113,7 @@ parts_with_blocks() {
 # TEST_TOUCHED_FILES is the list of files those landings changed. The line "Block misses: N of M failed blocks"
 # is the count the Cost tab reads. Never changes the part's own result.
 blocks_miss() {
-  bm_tool=${BLOCK_FILES_TOOL:-plugin/tests/block-files.mjs}
+  bm_tool=$(block_tool)
   [ -f "$bm_tool" ] && [ -n "${TEST_TOUCHED_FILES:-}" ] && [ -f "$TEST_TOUCHED_FILES" ] || return 0
   bm_rd=; [ "$(switch_on narrow-blocks)" = yes ] && bm_rd="--reading narrow"
   bm_out=$(node "$bm_tool" miss $bm_rd --file "$TEST_TOUCHED_FILES" --log "$1" 2>&1) || true
