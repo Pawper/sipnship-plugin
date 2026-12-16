@@ -47,6 +47,14 @@ printf 'beds\napp\n' > "$lm_app/parts.txt"
 eq "the garden's app build goes to the Linux machine only when listed and online" "yes no no" \
   "$(LINUX_PARTS_FILE=$lm_app/parts.txt LINUX_ONLINE=yes sh "$lm" placed app) $(LINUX_PARTS_FILE=$lm_app/parts.txt LINUX_ONLINE=no sh "$lm" placed app) $(LINUX_PARTS_FILE=$lm_app/parts.txt LINUX_ONLINE=yes sh "$lm" placed trellis)"
 rm -rf "$lm_app"
+# The sign-off (it only reads each part's word and posts one) may be listed too: it is placed by its name, and it is
+# no test part, so the matrix's split never carries it into a change's run or main's.
+lm_sign=$(mktemp -d)
+printf 'beds\nsignoff\n' > "$lm_sign/parts.txt"
+eq "the garden's sign-off goes to the Linux machine only when listed and online" "yes no no" \
+  "$(LINUX_PARTS_FILE=$lm_sign/parts.txt LINUX_ONLINE=yes sh "$lm" placed signoff) $(LINUX_PARTS_FILE=$lm_sign/parts.txt LINUX_ONLINE=no sh "$lm" placed signoff) $(LINUX_PARTS_FILE=$lm_dir/../none-$$.txt LINUX_ONLINE=yes sh "$lm" placed signoff)"
+eq "a listed sign-off never turns up in the split of the test parts" 'win=["trellis"] linux=["beds"]' "$(LINUX_PARTS_FILE=$lm_sign/parts.txt LINUX_ONLINE=yes sh "$lm" split '["beds","trellis"]' | paste -sd' ' -)"
+rm -rf "$lm_sign"
 # This repository's own workflow: the app job asks for the Linux machine when the classify job said yes, takes the
 # same shell either way, and the list names it with the packages part.
 lm_own="$root/../.github/workflows/ci.yml"

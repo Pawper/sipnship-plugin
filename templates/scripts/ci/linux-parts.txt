@@ -1,2 +1,3 @@
 # Test parts that run on the project's Linux build machine while one is online and idle (scripts/ci/linux-machine.sh).
 # One part name a line. Empty: every part runs on the usual machines, as before.
+signoff
