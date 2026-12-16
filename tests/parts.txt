@@ -234,3 +234,4 @@ shell-6 a release by the builder counts as their read
 shell-2 two changes that each add a line to a joined list never clash, and the queue tries the join itself
 shell-6 a release works from a whole copy (4620)
 shell-6 release notes start from the last published release
+shell-6 a failed release does not hold back its own repair (4629)

@@ -414,7 +414,10 @@ eq "a pull request that only says Part of the issue is not named" "" "$(prs_clos
 eq "nothing waiting names nothing" "" "$(prs_closing_waiting "$wh_pairs" '')"
 eq "the colon form closes too" "804${wh_t}305" "$(prs_closing_waiting "$wh_pairs" '305')"
 eq "approval.sh marks a pull request whose issue waits as held" "1 1" "$(grep -c 'wh_prs=$(prs_closing_waiting' "$root/scripts/drive/approval.sh") $(grep -c '^    . .*waiting-hold-lib.sh' "$root/scripts/drive/approval.sh")"
-eq "the merge queue holds it too, from the same helper" "1 1" "$(grep -c 'held_wait=$(prs_closing_waiting' "$root/templates/scripts/ci/queue/held.sh") $(grep -c 'waiting-hold-lib.sh' "$root/templates/scripts/ci/queue/held.sh" | sed 's/^[1-9][0-9]*$/1/')"
+wh_held="$root/templates/scripts/ci/queue/held.sh"
+eq "the merge queue holds it too, from the same helper" "1 1" "$(grep -c 'held_pairs=$(prs_closing_waiting' "$wh_held") $(grep -c 'waiting-hold-lib.sh' "$wh_held" | sed 's/^[1-9][0-9]*$/1/')"
+# What it holds comes from the helper's own lines, and those reach the list of held changes.
+eq "the changes the helper names are the ones added to held" "1 1" "$(grep -c 'held_wait=$(printf .%s\\n. "$held_pairs" | cut -f1)' "$wh_held") $(grep -c 'held=$(printf .%s\\n%s\\n. .*"$held_wait"' "$wh_held")"
 wh_dir=$(mktemp -d); mkdir -p "$wh_dir/bin"
 cat > "$wh_dir/bin/gh" <<'WHEOF'
 #!/bin/sh

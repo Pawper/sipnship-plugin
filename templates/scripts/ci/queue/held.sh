@@ -89,6 +89,7 @@ drain_drop_waiting() {
   # however green.
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   : > "$flaky_dir/paused.now" 2>/dev/null || true
+  held_pairs=""
   held=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null \
     | while IFS="$(printf '\037')" read -r h_num h_labels h_body; do
       h_why=$(held_reason "$(printf '%s' "$h_labels" | tr ',' '\n')" "$(printf '%s' "$h_body" | sed 's/ | /\
@@ -109,7 +110,8 @@ drain_drop_waiting() {
   # A change whose issue waits on the owner is held too, label or not (#2030).
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   if command -v prs_closing_waiting >/dev/null 2>&1; then
-    held_wait=$(prs_closing_waiting "$(open_pr_pairs | awk -F'\t' '{ print $1 "\t" $3 }')" "$(waiting_issue_numbers)" | cut -f1)
+    held_pairs=$(prs_closing_waiting "$(open_pr_pairs | awk -F'\t' '{ print $1 "\t" $3 }')" "$(waiting_issue_numbers)")
+    held_wait=$(printf '%s\n' "$held_pairs" | cut -f1)
     held=$(printf '%s\n%s\n' "$(printf '%s' "$held" | tr ' ' '\n')" "$held_wait" | awk 'NF && !s[$0]++ { printf "%s ", $0 }')
   fi
   if [ -n "$held" ]; then
@@ -118,7 +120,9 @@ drain_drop_waiting() {
       for dh_n in $held; do
         if grep -qx "$dh_n" "$flaky_dir/paused.now" 2>/dev/null; then dh_paused="$dh_paused $dh_n"; else dh_held="$dh_held $dh_n"; fi
       done
-      [ -z "$dh_held" ] || say "round $round: held, not merged:$(printf ' #%s' $dh_held)"
+      if [ -n "$dh_held" ]; then
+        if command -v held_names >/dev/null 2>&1; then say "round $round: held, not merged:$(held_names "$dh_held" "${held_pairs:-}")"; else say "round $round: held, not merged:$(printf ' #%s' $dh_held)"; fi
+      fi
       [ -z "$dh_paused" ] || say "round $round: paused, not merged:$(printf ' #%s' $dh_paused)"
     fi
     last_held=$held
