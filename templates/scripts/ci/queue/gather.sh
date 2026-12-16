@@ -37,14 +37,22 @@ batch_out() {
 # gather_look: read the open changes aimed at the base once, for the gathering
 # batch (spec 009): "pending<TAB>N" for how many are still in their quick checks,
 # then "ready<TAB>NUMBER" for each whose checks passed and that is not a draft
-# and not a batch itself. One REST list, one rollup each.
+# and not a batch itself. One REST list, one rollup each. A change the round sets
+# aside (held_reason: paused, or held by a label or a "Queue: hold" line) can never
+# join this batch, so it is neither waited for nor offered (#4591); its labels and
+# body come in the same list, and the rule is the round's own.
 gather_look() {
   gl_pend=0; gl_ready=""
-  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)"' 2>/dev/null | tr -d '\r') || gl_list=""
-  for gl_row in $gl_list; do
+  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || gl_list=""
+  while IFS="$(printf '\037')" read -r gl_row gl_labels gl_body; do
+    [ -n "$gl_row" ] || continue
     gl_n=${gl_row%%:*}; gl_s=${gl_row#*:}
+    [ -z "$(held_reason "$(printf '%s' "$gl_labels" | tr ',' '\n')" "$(printf '%s' "$gl_body" | sed 's/ | /\
+/g')")" ] || continue
     case "$(pr_rollup "$gl_s")" in green) gl_ready="$gl_ready $gl_n" ;; pending) gl_pend=$((gl_pend + 1)) ;; esac
-  done
+  done <<GL_EOF
+$gl_list
+GL_EOF
   printf 'pending\t%s\n' "$gl_pend"
   for gl_n in $gl_ready; do printf 'ready\t%s\n' "$gl_n"; done
 }

@@ -202,6 +202,29 @@ eq "five minutes after the first member joined the run starts anyway" "start" "$
 eq "four minutes fifty-nine is still waiting" "wait" "$(gather_step 2 1000 1299)"
 eq "a late change is the one not already in the batch" "44" "$(gather_late "41 42 44" "41 42 43")"
 eq "nothing late when every ready change is in" "" "$(gather_late "41 42" "41 42")"
+# The gathering batch waits only for changes that could join it (#4591): a paused or held change, green or not,
+# is neither waited for nor offered. gh and the rollup are stubbed; the label and body rule is the round's own.
+# Each case runs in a subshell of its own, so the stubs, the sourced scripts and every name they define go with it:
+# blocks share one shell inside a part, and a stub `gh` left behind answered the session brief's later block.
+# gl_case takes the rows on its input, one change a line: number, head, labels, body, tab-separated.
+gl_case() (
+  . "$root/templates/scripts/ci/queue/rules-serial.sh"
+  . "$root/templates/scripts/ci/queue/gather.sh"
+  base=main
+  GL_ROWS=$(tr '\t' '\037' | while IFS="$(printf '\037')" read -r n s l b; do printf '%s:%s\037%s\037%s\n' "$n" "$s" "$l" "$b"; done)
+  gh() { printf '%s\n' "$GL_ROWS"; }
+  pr_rollup() { case "$1" in g*) echo green ;; *) echo pending ;; esac; }
+  gather_look
+)
+eq "a paused change still pending starts the batch at once" "pending	0" "$(printf '41\tpending41\tqueue:paused\tWaiting for the line\n' | gl_case)"
+eq "a held change still pending is not waited for" "pending	0" "$(printf '42\tpending42\tqueue:hold,state:ready\tCloses #42\n' | gl_case)"
+eq "a change held by its own line is not waited for" "pending	0" "$(printf '43\tpending43\t\tCloses #43 |  | Queue: hold\n' | gl_case)"
+eq "an ordinary change still in its quick checks is waited for" "pending	1" "$(printf '44\tpending44\tstate:ready\tCloses #44\n' | gl_case)"
+eq "one of each waits only for the ordinary one" "pending	1" "$(printf '41\tpending41\tqueue:paused\tx\n42\tpending42\tqueue:hold\tx\n44\tpending44\tstate:ready\tx\n' | gl_case)"
+eq "a green paused or held change is not offered as ready" "pending	0
+ready	47" "$(printf '45\tgreen45\tqueue:paused\tx\n46\tgreen46\tqueue:hold\tx\n47\tgreen47\tstate:ready\tx\n' | gl_case)"
+unset -f gl_case
+eq "the cases leave no stub behind for the blocks after this one" "|||" "$([ "$(command -v gh 2>/dev/null)" != gh ] || echo gh)|$(command -v pr_rollup 2>/dev/null)|$(command -v gather_look 2>/dev/null)|$(command -v gl_case 2>/dev/null)"
 eq "the row says when the run started and how many are in it" "Full run started at 2:14 PM with 3 changes in it" "$(gather_row 3 '2:14 PM')"
 eq "one change reads as one" "Full run started at 2:14 PM with 1 change in it" "$(gather_row 1 '2:14 PM')"
 eq "green never asks this, and reads as done either way" "done" "$(batch_cancel_step green 0 2)"
