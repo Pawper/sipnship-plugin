@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync } = require('child_process'); const held = require('./wake-held');
 
 /** The longest a look may run, as the runner wake allows: its agents work for up to ninety minutes. */
 const TICK_MAX_MS = 100 * 60000;
@@ -233,7 +233,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     } catch { return false; }
   };
   const busyRun = look ? 0 : await runnerWakeBusy(root, run);
-  if (busyRun) return { outcome: `the project's own wake (run ${busyRun}) is already working on it`, model: false, recorded: await passed('runner-wake-busy') };
+  if (busyRun) return { outcome: `the project's own wake (run ${busyRun}) is already working on it`, model: false, recorded: await passed('runner-wake-busy'), held: { runId: busyRun, ended: () => held.runEnded(root, busyRun, run) } };
   // The gate (look-gate.sh, #3362): a look with nothing moved since the last quiet one, or with the hour's allowance
   // nearly spent, is not taken, and costs no more than a free reading; with the allowance low or the drive's share
   // used, a press reads less too, the quick check with no plan and no model unless a fix agent is owed.
@@ -375,7 +375,7 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     t.running = false;
     // A look that could not start is said apart from one that ended: the band tells the builder within the minute.
     report(result && result.failed ? { failed: true, ...(result.why ? { why: result.why } : {}), ...(result.signedOut ? { signedOut: true, agent: result.agent } : {}) } : { done: true });
-    log(result);
+    log(result); t.held = held.after(t, kind, result, now()); // a wake that stepped back for the project's own run is held, once
     // A signed-out agent fails every look the same way: a wake held behind this one waits (the heartbeat tries it
     // again no sooner than SIGNED_OUT_RETRY_MS), and the next wake pressed tries at once.
     t.signedOutAt = result && result.signedOut ? now() : 0;
@@ -391,7 +391,7 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     return go();
   };
   /** At a heartbeat: a wake held behind another process's look runs once that look has ended. */
-  t.retry = () => (!t.running && t.pending && (!t.signedOutAt || now() - t.signedOutAt >= SIGNED_OUT_RETRY_MS) ? go() : Promise.resolve());
+  t.retry = () => { const wait = !!t.signedOutAt && now() - t.signedOutAt < SIGNED_OUT_RETRY_MS; return !t.running && t.pending && !wait ? go() : held.step(t, now, note, t.wake, wait) || Promise.resolve(); }; // a waiting wake first
   return t;
 }
 

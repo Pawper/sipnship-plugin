@@ -238,3 +238,4 @@ shell-6 a failed release does not hold back its own repair (4629)
 shell-1 a helper's tests and a Hermes round start with no sign-in of any kind
 shell-1 the drive picks one fit job and says when it leaves one for Claude
 shell-1 the drive chooses who takes a round and reads out of usage from Claude's words
+shell-1 a wake that stepped back for the project's own run is held and taken again

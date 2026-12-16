@@ -24,6 +24,7 @@ const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
+const wakeHeld = require('./wake-held');
 const { lockPath, lockedBy, takeOverLost } = require('./wake-lock');
 const older = require('./older-copy');
 const { versionOf } = require('./plugin-versions');
@@ -267,6 +268,9 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   const found = takeOverLost(root, older.pidState, now());
   let lost = found && found.fact;
   if (found) note(found.note);
+
+  // A wake held for the project's own run survives a restart of this connection: kept beside the pid file, read here.
+  looks.store = wakeHeld.fileStore(file(env, `${repoId}.held`), root); wakeHeld.restore(looks, looks.store);
 
   const end = (why) => {
     if (ended) return;

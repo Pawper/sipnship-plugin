@@ -228,3 +228,4 @@
 . "$root/tests/blocks/a-helpers-tests-and-a-hermes-round-start-with-no-sign-in-of-any-kind.sh"
 . "$root/tests/blocks/the-drive-picks-one-fit-job-and-says-when-it-leaves-one-for-claude.sh"
 . "$root/tests/blocks/the-drive-chooses-who-takes-a-round-and-reads-out-of-usage-from-claudes-words.sh"
+. "$root/tests/blocks/a-wake-that-stepped-back-for-the-projects-own-run-is-held-and-taken-again.sh"
