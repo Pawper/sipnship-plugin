@@ -73,7 +73,7 @@ eq "never, with a sign-in able to write: no write to the variable, no label call
   "$(nk_count "$nk_out" '^set CI_KEEP_RUNNER')|$(nk_count "$nk_out" '/labels')|$(printf '%s\n' "$nk_out" | tail -n 1)"
 eq "what is published says none is kept: no kept line for the Queue, no kept machine for the Machines list, no note" "0 0 0 0" \
   "$(wc -c < "$nk_dir/q/runner-kept" | tr -d ' ') $(wc -c < "$nk_dir/q/kept.machines" | tr -d ' ') $(wc -c < "$nk_dir/q/runner-labels" | tr -d ' ') $(wc -c < "$nk_dir/state/kept-idle" | tr -d ' ')"
-eq "nothing is lent: the queue never reads what waits to weigh a loan" "0|0" "$(nk_count "$nk_out" 'pulls?state=open')|$(nk_count "$nk_out" 'ci.yml/runs')"
+eq "nothing is lent: the queue never reads what waits to weigh a loan" "0|0" "$(nk_count "$nk_out" 'pulls?state=open')|$(nk_count "$nk_out" 'ci.yml/runs?status')"  # the one read left is the look for waiting jobs no machine can take (#4139), which has event=pull_request first
 eq "its one line says in plain words that none is kept because the project asked for none" "1" "$(nk_count "$nk_out" "^say runners: $nk_words\$")"
 eq "the sign-off place is handled first, exactly as before" "1" "$(nk_count "$nk_out" '^set CI_SIGNOFF_RUNNER on$')"
 nk_fresh; nk_out=$(nk_case never "" twice)

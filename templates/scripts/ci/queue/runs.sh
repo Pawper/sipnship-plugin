@@ -2,7 +2,7 @@
 # Reading a CI run and waiting for it: the run, its jobs, the required
 # check, the runners, a diagnosis, the flaky record. Sourced by
 # scripts/ci/merge-queue.sh; functions only.
-
+[ -z "${here:-}" ] || [ ! -f "$here/queue/stranded.sh" ] || . "$here/queue/stranded.sh" # stranded_restart (#4139)
 # latest_run BRANCH -> "id<TAB>status<TAB>conclusion": the newest run of the
 # CI workflow on the branch (QUEUE_CI_WORKFLOW, default ci.yml). The newest
 # run of any workflow was once a quick side workflow that finished first
@@ -83,7 +83,7 @@ runner_labels_keep() {
   rk_list=$(gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(",")), (.busy | tostring)] | @tsv' 2>/dev/null) || rk_ok=no
   rk_all=$(printf '%s' "$rk_list" | tr -d '\r'); rk_list=$(signoff_build_runners "$rk_all" "$(signoff_marks)") # the sign-off place is no build machine
   signoff_runner_keep "$rk_ok" "$rk_all" # first, so an empty list still turns the sign-off place off
-  ! keep_none "$rk_var" || { keep_none_apply; return 0; } # the project asked for none: nothing kept, said and published
+  ! keep_none "$rk_var" || { keep_none_apply; stranded_restart; return 0; } # the project asked for none: nothing kept, said and published
   [ "$rk_ok" = no ] || [ -n "$rk_list" ] || return 0 # no build machine registered: nothing to keep, and nothing to say
   if [ "$rk_ok" = yes ]; then
     # How many are kept follows how many changes wait green and whether a
@@ -135,7 +135,7 @@ RKKPLAN
     [ "${rk_cannot_said:-}" = "$rk_words" ] || say "runners: $rk_words"
     rk_cannot_said=$rk_words
   fi
-  return 0
+  stranded_restart; return 0 # the labels may just have moved under jobs already waiting (#4139)
 }
 
 # idle_runner_count: how many self-hosted runners are online and free, 0

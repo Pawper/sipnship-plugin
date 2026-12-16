@@ -74,6 +74,7 @@
 . "$root/tests/blocks/held-steps-recorded-on-the-pull-request.sh"
 . "$root/tests/blocks/check-runs-and-mergeable-state-through-rest.sh"
 . "$root/tests/blocks/a-project-that-keeps-no-machine-for-landing.sh"
+. "$root/tests/blocks/jobs-waiting-for-machines-that-are-gone-start-again-once.sh"
 . "$root/tests/blocks/a-linux-machine-takes-parts-only-while-it-is-online.sh"
 . "$root/tests/blocks/the-linux-build-machine-starts-with-no-window-and-keeps-a-short-log.sh"
 . "$root/tests/blocks/a-test-run-asks-the-desktop-keyring-for-nothing.sh"

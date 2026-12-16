@@ -244,3 +244,38 @@ keep_none_apply() {
   [ "$kn_why" = "${rk_last_why:-}" ] || say "runners: $kn_why"
   rk_last_why=$kn_why
 }
+
+# --- Jobs already waiting when the machines kept for landing change (#4139) ---
+
+# A job keeps the machines it asked for when it joined GitHub's line. When the keeping is switched on or off the
+# labels on the machines move but a waiting job's labels do not, so a job can end up asking for a set that no online
+# machine carries and wait for ever beside free ones. A Linux job whose Linux machine went offline is the same fault.
+
+# stranded_run_act JOBS RUNNERS [CHEAP]: "restart" when a run's waiting jobs can be started again without
+# throwing away work, nothing otherwise. JOBS is "name<TAB>status<TAB>conclusion<TAB>labels" a line (the run's jobs,
+# labels comma separated); RUNNERS is "status<TAB>labels" a line; CHEAP is the names, space separated, of jobs that
+# may already have finished (the run's classify step, a few seconds). It says restart only when
+#  - no job is running, and every finished job was skipped or is a CHEAP one (a run with test parts done keeps them),
+#  - at least one waiting job asks for labels that no ONLINE machine carries all of (busy or idle: a job some online
+#    machine could take is only waiting its turn), and
+#  - the runners could be read: an empty list is a list that could not be read, and starts nothing.
+# A run that has a "place" job belongs to the drain's rescue of builds stuck on a machine that went offline
+# (queue/rescue.sh, with its own wait limit), so there is one rule for it, not two. Only a job that asks for self-hosted can be stranded: one waiting for a GitHub-hosted machine matches no registered
+# runner and is not judged here. A job for the sign-off place is left to its own rescue (signoff-lib.sh).
+stranded_run_act() {
+  { printf '%s\n' "$1" | sed 's/^/J\t/'; printf '%s\n' "$2" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' -v cheap="${3:-classify}" '
+    function carried(job,   n, w, i, j, ok) {
+      n = split(tolower(job), w, ",")
+      for (j = 1; j <= nr; j++) { ok = 1; for (i = 1; i <= n; i++) if (w[i] != "" && index("," rl[j] ",", "," w[i] ",") == 0) { ok = 0; break }; if (ok) return 1 }
+      return 0 }
+    BEGIN { m = split(cheap, c, " "); for (i = 1; i <= m; i++) fine[c[i]] = 1 }
+    $1 == "R" && NF >= 3 { if ($2 == "online") { nr++; rl[nr] = tolower($3) }; next }
+    $1 == "J" && NF >= 5 {
+      if ($2 == "place" || index($2, "place / ") == 1) placed = 1 # a placed run belongs to rescue.sh
+      if ($3 == "in_progress") busy = 1
+      else if ($3 == "completed") { if ($4 != "skipped" && !($2 in fine)) done = 1 }
+      else if (index("," tolower($5) ",", ",self-hosted,") > 0 && index("," tolower($5) ",", ",signoff,") == 0) { n++; lab[n] = $5 }
+    }
+    END { if (nr == 0 || busy || done || placed) exit
+      for (i = 1; i <= n; i++) if (!carried(lab[i])) { print "restart"; exit } }'
+}
