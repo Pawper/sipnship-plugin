@@ -285,6 +285,7 @@ scripts/ci/RUNNERS.md 55ac0609556f6eea861f72f374f6284360d09d8a
 scripts/ci/RUNNERS.md 5dff20ce63bd1a71b30c5f98069e899ad07b30d3
 scripts/ci/RUNNERS.md 62ee7834d10c4c48caaae833a0c11c7b153571d1
 scripts/ci/RUNNERS.md 64a1bb8884722ffc80ce45b4fedc627e7f5792ca
+scripts/ci/RUNNERS.md 67682105ad544d601b38f65ac735276229ce97ec
 scripts/ci/RUNNERS.md 7bd98e695209231b2669fe9faa965ae7b2255f81
 scripts/ci/RUNNERS.md 7daa52a1bce5c4272e2e0dd7118211fed37f4c9b
 scripts/ci/RUNNERS.md 860fdc3b070fbeaa1f05372eac313a5b30eaa87d
@@ -381,6 +382,7 @@ scripts/ci/batch-lib.sh b09f3b506abfd1fc4445fd094068148b6d2c365b
 scripts/ci/batch-lib.sh b31d0a9be0897402491804a5c4414544bcbc5398
 scripts/ci/batch-lib.sh b9194f780f06cbf947c3c9b133701a489664deb8
 scripts/ci/batch-lib.sh bddee3c45acff18180c631b700ea96172eadda6d
+scripts/ci/batch-lib.sh c83f2617dba2c7989e5719a03186be87797f407c
 scripts/ci/batch-lib.sh c8feb8a287d2008d849b183b598dcde31fe71351
 scripts/ci/batch-lib.sh d9ab50fcdd5c44d58d3233fdea856b30ef2e9cbb
 scripts/ci/batch-lib.sh da8fb07a6d74659ece3ae8e7300911169113b0f8
@@ -619,6 +621,8 @@ scripts/ci/live-report.mjs 8fb8796afd56e82daa413793b346154fd2bbaad4
 scripts/ci/log-post-lib.sh 0c14e812c2d6a90b7b609e2cd9e97b6d914fc09e
 scripts/ci/log-post-lib.sh bd106a6509fd2bd38759a3d2c5fbec7ca84379ea
 scripts/ci/loop-tail-check.sh 306ec9edcf2c0de8802fe3e86defe1e92f83c3c2
+scripts/ci/machine-faults.txt 1130d82aa6579f61abcc39b33c5296e5b529c89d
+scripts/ci/machine-faults.txt 1f6b89e9de2f6ac156f3b22c80e886a8110a55d4
 scripts/ci/machine-offline-lib.sh 52db856af8e7c8adc93cfb6271a4ecf148fa095b
 scripts/ci/machine-upkeep.sh ce09de3fc5de94d8a9b24b5aec3e36a2928e97e3
 scripts/ci/main-cover-lib.sh 1cf749023f74e231efe58253aa5cf39e81b47d91
@@ -957,6 +961,7 @@ scripts/ci/queue/choose.sh 5119165a32a3c6e0b0b61c913204882aa58b6024
 scripts/ci/queue/choose.sh 5f1b6dfe9d5912d8c81eafcb4e8cfc61de275897
 scripts/ci/queue/choose.sh 64e01a00fbcd8724c0bef2e66fbb3ec44c52f6c3
 scripts/ci/queue/choose.sh 674c8cb38a3c285c1bb7941f61a05d676c580a19
+scripts/ci/queue/choose.sh 6b7ae1102b191fb8bd8b683acce8b03717ef49be
 scripts/ci/queue/choose.sh 786f10e61796607ea2a8e888580c166d71e70aa5
 scripts/ci/queue/choose.sh 93cef437ee968d706ee00cc4d9a25388a0c11f0c
 scripts/ci/queue/choose.sh 9dbe6db047389e6a6fca9ab947be8179dd5b1c2d
@@ -971,8 +976,10 @@ scripts/ci/queue/choose.sh c614ff951156068b3aa5aec3904720f95fe15001
 scripts/ci/queue/choose.sh c82a56207abe7f3039a65f146168834c9ffb8fb9
 scripts/ci/queue/choose.sh d238baf5dc34b99f4c948fb0a5c7cf467d2d3243
 scripts/ci/queue/choose.sh d74660fbd916ddfee320db7fb2b46e637883f8f1
+scripts/ci/queue/choose.sh e0c34a54df2530d3a8cc8d65a0c5d3dad25e1f41
 scripts/ci/queue/choose.sh e505fd9d845ec6d58a760640d2e887a19d5510c5
 scripts/ci/queue/choose.sh ee4d8afffc5ad8edb609c94dd17a81b1e9ece95d
+scripts/ci/queue/choose.sh fac8821695c756aad67fa09a592e8b68e3157581
 scripts/ci/queue/choose.sh fc2f6acd63830bf715a048dbfb2e5f5353b751c3
 scripts/ci/queue/deploy.sh 03a76e277912be27728cb53434bf494a9a11cdfd
 scripts/ci/queue/deploy.sh 0e30107daeb2ed1b4c59a09e532e58f878775ff5
@@ -1209,6 +1216,8 @@ scripts/ci/queue/rules-batch.sh ae46cd7b2b496931c244552def578316ec3274ea
 scripts/ci/queue/rules-batch.sh b8b1d30ae0fb727e2e09c993f0cbf9fb96ef0cc5
 scripts/ci/queue/rules-batch.sh cc2f47a8894caddcbcb32e1edbd12f89ff272815
 scripts/ci/queue/rules-batch.sh dfddb012febbc015ddc0ec4dbca89735f627b596
+scripts/ci/queue/rules-cause.sh 7248123e5b24d97140a4dced6c6bfe38d6dd8dc3
+scripts/ci/queue/rules-cause.sh f9bd1c12b6afc9ad3ace36a515bb40ea25b6ff60
 scripts/ci/queue/rules-checkout.sh 06b95fff53011faf597d2e86616f4f494192c973
 scripts/ci/queue/rules-checkout.sh 193bbc62c91e82eab7697547f9a731f024335a9b
 scripts/ci/queue/rules-checkout.sh 42919dbc967de9f203ab7d925d9ed0d18bda86f0
@@ -1229,6 +1238,7 @@ scripts/ci/queue/rules-deploy.sh bef3abe1a9f87451159b5d5d8001efa9337132be
 scripts/ci/queue/rules-deploy.sh e75862f5c0d87dc1f1b3d236f04685b59df97c31
 scripts/ci/queue/rules-deploy.sh f5c88fa4b7014fd4c11f60e221cfe21a8f7817e4
 scripts/ci/queue/rules-deploy.sh fd469f962a3e4479d41bd2421fc496e02764d76f
+scripts/ci/queue/rules-drain.sh 081b36aa0b371e17b06b22b0f7d414d6dd9d3ed7
 scripts/ci/queue/rules-drain.sh 17667ea5380133e3e64b436c869e66b04f2f38eb
 scripts/ci/queue/rules-drain.sh 51e1f9cb36dcc777910f93efa1e8de5420061de3
 scripts/ci/queue/rules-drain.sh 70a04902429d9fff555610e413e02b8b1396cec7
@@ -1237,6 +1247,7 @@ scripts/ci/queue/rules-drain.sh a7ab64f01b908f3fda7b93e94a505538b126ab0a
 scripts/ci/queue/rules-drain.sh a9f250c9ae9bef2af229c6c049cc8d8fde83351a
 scripts/ci/queue/rules-drain.sh ba557c696f117c7521e64b5456572e56a7dd859a
 scripts/ci/queue/rules-drain.sh c9224ce39cef60412cc96b813723aa1a5e81af29
+scripts/ci/queue/rules-drain.sh d3ca2f2b665a5c5c2b8329370f117e08731fd2fd
 scripts/ci/queue/rules-drain.sh e63b0f505552ce5a101dab760bb5290cb8ffec52
 scripts/ci/queue/rules-drain.sh f17fcc432d16cf74a85be6a52f96fe58d01bed48
 scripts/ci/queue/rules-drain.sh f780bbff331a146a84698325ec579838cde2b1ff
