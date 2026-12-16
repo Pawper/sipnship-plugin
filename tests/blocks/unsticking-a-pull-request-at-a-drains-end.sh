@@ -11,6 +11,20 @@ rerun bbb222" "$(unstick_marks "$(cat "$us_fx/comments-marked.txt")")"
 eq "a mark is read back as written" "rerun ccc333" "$(unstick_marks "$(unstick_mark rerun ccc333)")"
 eq "an install that hit a file lock is outside the code" "an install error (EPERM)" "$(outside_cause "$(cat "$us_fx/jobs-install-eperm.tsv")")"
 eq "a runner lost mid-run is outside the code" "a runner lost mid-run" "$(outside_cause "$(cat "$us_fx/jobs-runner-lost.tsv")")"
+eq "a crash exit before any test (npx, exit 139) is the machine's, not the change's" "a crash of the program" "$(outside_cause "$(printf 'web\tfailure\tRun the part\tnpx: Segmentation fault; Process completed with exit code 139.')")"
+eq "a process the machine could not start is the machine's" "a process the machine could not start" "$(outside_cause "$(printf 'shell-2\tfailure\tRun the part\tCreateProcessW failed for sh.exe, errno 11; fork: Resource temporarily unavailable')")"
+eq "a crash beside a failed test in another job is the code's" "" "$(outside_cause "$(printf 'web\tfailure\tRun the part\tSegmentation fault\nshell-3\tfailure\tRun the part\tFAIL one comparison differs')")"
+us_ok='2026-12-15T13:50:01.1234567Z ok    a rule check cancelled with an '"'"'operation was canceled'"'"' line is not infrastructure
+2026-12-15T13:50:02.7654321Z ok    the kept runner went offline: the queue says so
+2026-12-15T13:50:03.0000000Z  ✓ runner lost: lost communication with the server 4ms'
+us_fail='2026-12-15T13:59:20.0000000Z FAIL  drive reads Auto Drive
+2026-12-15T13:59:20.0000001Z   actual: sh: fork: Resource temporarily unavailable'
+us_picked() { printf '%s\n' "$1" | machine_fault_clean | grep -iE "error|$(machine_fault_ere)" | tr '\n' ' '; }
+eq "a passing test's own words, with a timestamp or a tick, are no fault: the log lines the drain keeps are none" "" "$(us_picked "$us_ok")"
+eq "a real failure beside those passing lines is read as the code's" "" "$(outside_cause "$(printf 'shell-2\tfailure\tRun the part\t%s' "$(printf '%s\n' "$us_ok" "FAIL  drive reads Auto Drive" | machine_fault_clean | grep -iE "error|$(machine_fault_ere)" | tr '\n\t' '  ')")")"
+eq "a fork failure inside the actual text of a failed test still counts, beside passing lines" "a process the machine could not start" "$(outside_cause "$(printf 'shell-2\tfailure\tRun the part\t%s' "$(printf '%s\n' "$us_ok" "$us_fail" | machine_fault_clean | grep -iE "error|$(machine_fault_ere)" | tr '\n\t' '  ')")")"
+eq "a crash on a machine is no fault when the list is not there" "" "$(MACHINE_FAULTS_FILE=/nonexistent outside_cause "$(printf 'web\tfailure\tRun the part\tSegmentation fault')")"
+eq "the log lines the drain picks include a crash's" "yes" "$(printf 'Segmentation fault\nFork: Resource temporarily unavailable\nplain line\n' | grep -ciE "error|$(machine_fault_ere)" | grep -qx 2 && echo yes)"
 eq "a job cancelled with no step failed is outside the code" "a cancelled run" "$(outside_cause "$(cat "$us_fx/jobs-cancelled.tsv")")"
 eq "a failed test beside an install error is the code's" "" "$(outside_cause "$(cat "$us_fx/jobs-install-and-test.tsv")")"
 eq "an out-of-date lockfile is the change's own, EPERM or not" "" "$(outside_cause "$(cat "$us_fx/jobs-lockfile.tsv")")"

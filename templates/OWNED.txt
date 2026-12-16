@@ -125,6 +125,8 @@ scripts/ci/queue/deploy.sh
 scripts/ci/queue/overlaps.sh
 scripts/ci/queue/rules-batch.sh
 scripts/ci/queue/rules-drain.sh
+scripts/ci/queue/rules-cause.sh
+scripts/ci/machine-faults.txt
 scripts/ci/queue/rules-rerun.sh
 scripts/ci/queue/rerun.sh
 scripts/ci/queue/rules-serial.sh

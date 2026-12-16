@@ -243,37 +243,6 @@ unstick_marks() {
   printf '%s\n' "$1" | tr -d '\r' | sed -n 's/.*<!-- merge-queue:unstick \([a-z]*\) \([0-9a-fA-F]*\) -->.*/\1 \2/p'
 }
 
-# outside_cause JOBS [SUMMARY]
-# JOBS is one job of a pull request's newest CI run per line: "name<TAB>
-# conclusion<TAB>the step that failed<TAB>text", where text is the job's
-# annotations and the error lines of its log. Print, in a few words, the
-# cause outside the code when every job that did not pass stopped for one:
-# an install step that hit a Windows file lock (EPERM, EBUSY), a runner
-# lost or shut down mid-run, a network error, a set-up step, or a job
-# cancelled with no step of its own failed. Print nothing when any job
-# failed in the code, when the lockfile is out of date (that is the
-# change's own), or when no job failed. The summary job (SUMMARY, default
-# "CI passed") fails whenever another does, so it is not read.
-outside_cause() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v sum="${2:-CI passed}" '
-    NF == 0 || $1 == sum { next }
-    {
-      c = tolower($2); s = tolower($3); t = tolower($4)
-      if (c == "" || c == "success" || c == "skipped" || c == "neutral") next
-      n++
-      w = ""
-      if (t ~ /outdated_lockfile|lockfile (is )?(out of date|not up to date)/) { code = 1; next }
-      if ((c == "cancelled" || c == "canceled") && s == "") w = "a cancelled run"
-      else if (t ~ /lost communication|shutdown signal|runner .*(went offline|was lost)|operation was canceled/) w = "a runner lost mid-run"
-      else if (s ~ /install|set ?up|setup|cache/ && t ~ /eperm|ebusy/) { w = (t ~ /eperm/) ? "an install error (EPERM)" : "an install error (EBUSY)" }
-      else if (t ~ /econnreset|etimedout|eai_again|socket hang up|err_pnpm_fetch|enotfound/) w = "a network error"
-      else if (s ~ /^(set up job|checkout|run actions\/checkout|post )/) w = "a runner set-up step"
-      if (w == "") { code = 1; next }
-      if (why == "") why = w
-    }
-    END { if (n > 0 && !code) print why }'
-}
-
 # unstick_action ROW MARKS BUSY
 # ROW is one stuck pull request's facts: "MERGEABLE<TAB>ROLLUP<TAB>HEAD<TAB>
 # BEHIND<TAB>MERGES<TAB>CAUSE<TAB>RUN". MERGEABLE is the drain's word

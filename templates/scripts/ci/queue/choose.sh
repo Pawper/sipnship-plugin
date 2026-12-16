@@ -206,7 +206,7 @@ run_jobs_text() {
       success|skipped|neutral|'') ;;
       *)
         if [ "$rj_name" != "${QUEUE_SUMMARY_CHECK:-CI passed}" ]; then
-          rj_text="$(gh api "repos/{owner}/{repo}/check-runs/$rj_id/annotations" --jq '[.[].message] | join("; ")' 2>/dev/null) $(gh api "repos/{owner}/{repo}/actions/jobs/$rj_id/logs" 2>/dev/null | grep -iE 'error|eperm|ebusy|econnreset|etimedout|lost communication|shutdown signal|lockfile' | head -n 12)"
+          rj_text="$(gh api "repos/{owner}/{repo}/check-runs/$rj_id/annotations" --jq '[.[].message] | join("; ")' 2>/dev/null) $(gh api "repos/{owner}/{repo}/actions/jobs/$rj_id/logs" 2>/dev/null | machine_fault_clean | grep -iE "error|eperm|ebusy|lockfile|$(machine_fault_ere)" | head -n 12)"
         fi ;;
     esac
     printf '%s\t%s\t%s\t%s\n' "$rj_name" "$rj_conc" "$rj_step" "$(printf '%s' "$rj_text" | tr '\t\r\n' '   ' | cut -c1-2000)"
