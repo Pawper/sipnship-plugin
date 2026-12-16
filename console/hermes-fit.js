@@ -28,6 +28,9 @@ const SAY = {
   'too-many': `It changes more than three files.`,
   'not-ordinary-file': 'It touches a file that is not an ordinary source or test file.',
   sensitive: 'It is about signing in, money, deleting or what agents may do.',
+  'set-aside': "A Hermes agent worked on it twice, but the project's own folder changed while it worked, so SipNShip could not be sure the work was only the agent's and set it aside both times.",
+  'not-started': 'A Hermes agent could not be started for it twice, so it is left for Claude.',
+  failed: 'A Hermes agent tried it and could not finish, so it will not be tried again until the words change.',
 };
 
 /** The files named by the first Touches line near the top of the body, or null when there is none. */

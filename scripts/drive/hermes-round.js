@@ -16,6 +16,8 @@
 // Nothing here is called by the drive yet: a person or the drive asks for one job at a time. No test starts a real
 // Hermes agent or runs a model; they give `agent` a stand-in.
 
+const identity = require('./process-identity.js');
+const { gh } = require('./gh-program.js');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -23,7 +25,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const noRun = require('../checks/no-run-here.js');
 const { guard } = require('./hermes-guard.js');
-const { hermesChoice } = require('../../console/workflow-rules.js');
+const { hermesChoice, hermesNamed } = require('../../console/workflow-rules.js');
 
 const PROFILE = 'sipnship-rounds';
 const MAX_TURNS = 40;
@@ -75,26 +77,36 @@ function killTree(pid) {
   try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
 }
 
-/** Stop: ends the job's Hermes and what it started, and marks the job stopped so no change is opened from it. */
-function stop(root, issue) {
+/**
+ * Stop: ends the job's Hermes and what it started, and marks the job stopped so no change is opened from it. A job that
+ * already ended does nothing; a process number that now belongs to another program is left alone, and said.
+ */
+function stop(root, issue, d = {}) {
   const file = stateFile(root, issue);
   if (!fs.existsSync(file)) return { stopped: false, sentence: `Nothing is running for this issue.` };
   const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.writeFileSync(file, JSON.stringify({ ...state, stopped: true }));
-  killTree(state.pid);
-  return { stopped: true, sentence: 'Stopped. The Hermes agent and everything it started has ended, and nothing was sent to GitHub.' };
+  if (state.ended) return { stopped: false, sentence: `Nothing is running for this issue.` };
+  const result = identity.endIfOurs(state, d.kill || killTree, d.who || identity.read);
+  if (result === 'ended') {
+    fs.writeFileSync(file, JSON.stringify({ ...state, stopped: true }));
+    return { stopped: true, sentence: 'Stopped. The Hermes agent and everything it started has ended, and nothing was sent to GitHub.' };
+  }
+  if (result === 'gone') { fs.writeFileSync(file, JSON.stringify({ ...state, stopped: true, ended: true })); return { stopped: false, sentence: 'Nothing is running for this issue.' }; }
+  return { stopped: false, left: result, sentence: `${identity.LEFT_ALONE[result]} Nothing was ended.` };
 }
 
 function realIssue(root, number) {
-  const r = spawnSync('gh', ['api', `repos/{owner}/{repo}/issues/${number}`], { cwd: root, encoding: 'utf8', timeout: 60000 });
+  const r = gh(root, ['api', `repos/{owner}/{repo}/issues/${number}`]);
   if (r.status !== 0) throw new Error('the issue could not be read');
   const o = JSON.parse(r.stdout);
-  return { number: o.number, title: o.title, body: o.body || '', open: o.state === 'open', pull: Boolean(o.pull_request) };
+  // GitHub's own shape: labels are objects with a name; the fit rule reads them as names.
+  const labels = (o.labels || []).map((l) => (typeof l === 'string' ? l : l && l.name)).filter(Boolean);
+  return { number: o.number, title: o.title, body: o.body || '', open: o.state === 'open', pull: Boolean(o.pull_request), labels };
 }
 
 function realChoiceLine(root) {
   if (process.env.SIPNSHIP_WORKFLOW_MODELS) return process.env.SIPNSHIP_WORKFLOW_MODELS;
-  const r = spawnSync('gh', ['api', 'repos/{owner}/{repo}/actions/variables/SIPNSHIP_WORKFLOW_MODELS', '--jq', '.value'], { cwd: root, encoding: 'utf8', timeout: 60000 });
+  const r = gh(root, ['api', 'repos/{owner}/{repo}/actions/variables/SIPNSHIP_WORKFLOW_MODELS', '--jq', '.value']);
   return r.status === 0 ? r.stdout.trim() : '';
 }
 
@@ -125,7 +137,7 @@ function realKeyNames(provider) {
 }
 
 function realCopy(root, issue) {
-  const r = spawnSync('sh', [sh(path.join(__dirname, '..', 'work-copy.sh')), sh(root), `hermes-${issue}`], { encoding: 'utf8', timeout: 600000 });
+  const r = spawnSync('sh', [sh(path.join(__dirname, '..', 'work-copy.sh')), sh(root), `hermes-${issue}-${Date.now().toString(36)}${process.pid.toString(36)}`], { encoding: 'utf8', timeout: 600000 });
   if (r.status !== 0) throw new Error((r.stderr || 'the work copy could not be made').trim().split('\n').pop());
   return r.stdout.trim().split('\n').pop();
 }
@@ -170,6 +182,7 @@ function runRound(root, number, opts) {
   return noRun.whileMarked(() => runRoundMarked(root, number, opts));
 }
 
+/** `unready` on a no-start: the model could not be told, a key is missing or the profile was refused; a condition of this machine now, not of the job. */
 /** `d` replaces the outside world in tests: the issue, the choice, the hermes command, the copy, the opening. */
 async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}) {
   root = path.resolve(root);
@@ -179,7 +192,9 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   try { issue = (d.readIssue || realIssue)(root, number); } catch (e) { return said(`The issue could not be read, so nothing was started.`); }
   if (issue.pull) return said(`That is a change, not an issue, so nothing was started.`);
   if (!issue.open) return said(`That issue is closed, so nothing was started.`);
-  const choice = hermesChoice((d.choiceLine || realChoiceLine)(root), kind);
+  // The choice a caller gives (the turn's, first or second) is used only when the saved workflow names that very Hermes choice.
+  const line = (d.choiceLine || realChoiceLine)(root);
+  const choice = d.choice ? hermesNamed(line, kind, d.choice) : hermesChoice(line, kind);
   if (!choice) return said(`This project does not give this kind of work to Hermes, so nothing was started.`);
   // A change Hermes wrote is not tested here; the project's own checks must be able to test it, or the job stays with Claude, before anything starts.
   if (!(d.ciRunsTests || realCiRunsTests)(root)) return said(`This project's own checks do not run tests, and nothing a Hermes agent wrote is run on this computer, so a Hermes change could not be checked at all. The job is left for Claude, and nothing was started.`);
@@ -196,8 +211,8 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
     resolved = await (d.resolveModel || ((c) => profile.resolveModel(c)))(choice);
     const settings = profile.keyNames(choice, { ask: d.keyNames || realKeyNames });
     key = (d.readKey || ((c, n) => profile.readKey(c, { root: require('../../console/hermes-install.js').hermesRoot(), names: n })))(choice, settings);
-  } catch (e) { return said(`${e.sentence || 'The model for this job could not be told, so nothing was started.'} The job is left for Claude.`); }
-  try { (d.install || ((m) => require('../../console/hermes-install.js').install({ resolved: m })))(resolved); } catch (e) { return said(e.sentence ? `${e.sentence}` : `SipNShip's rules could not be put in Hermes, so nothing was started.`); }
+  } catch (e) { return said(`${e.sentence || 'The model for this job could not be told, so nothing was started.'} The job is left for Claude.`, { unready: true }); }
+  try { (d.install || ((m) => require('../../console/hermes-install.js').install({ resolved: m })))(resolved); } catch (e) { return said(e.sentence ? `${e.sentence}` : `SipNShip's rules could not be put in Hermes, so nothing was started.`, { unready: true }); }
   let copy;
   try { copy = (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
   // The fence is proved on, with no model, before the model gets the job; a fence that cannot be shown means the job is not started.
@@ -212,22 +227,26 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   const child = spawn(hermes.command, args, { cwd: copy, env, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
   const file = stateFile(root, number);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, copy, started: new Date().toISOString() }));
+  // Who the process is, as the system gives it right now, kept so a later Stop or sweep ends only this one.
+  const who = (d.who || identity.read)(child.pid);
+  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, copy, started: new Date().toISOString(), identity: who.start && who.program ? { start: who.start, program: who.program } : null }));
   const hard = setTimeout(() => killTree(child.pid), ((d.budget || BUDGET_SECONDS) + 60) * 1000);
   const code = await new Promise((resolve) => { child.on('exit', (c) => resolve(c)); child.on('error', () => resolve(-1)); });
   clearTimeout(hard);
   const state = JSON.parse(fs.readFileSync(file, 'utf8'));
   fs.writeFileSync(file, JSON.stringify({ ...state, ended: true }));
-  if (state.stopped) return said('Stopped. Nothing was sent to GitHub.', { stopped: true, copy });
-  if (code !== 0) return said(`Hermes did not finish the job, so nothing was sent to GitHub. The work stays in ${copy}.`, { copy });
+  // From here Hermes was started: what follows is a job that ran, not one that never began.
+  const said2 = (sentence, more = {}) => said(sentence, { started: true, ...more });
+  if (state.stopped) return said2('Stopped. Nothing was sent to GitHub.', { stopped: true, copy });
+  if (code !== 0) return said2(`Hermes did not finish the job, so nothing was sent to GitHub. The work stays in ${copy}.`, { copy });
   // Git runs commands named in its settings: they are compared by plain reads first, and no git runs when they differ.
-  if (guard(root, copy) !== guardBefore) return said(`Git's own settings changed while Hermes worked, and we do not know that Hermes did it. The job is set aside, and no git command was run on it. The work stays in ${copy}.`, { copy, setAside: true });
-  if (snapshot(root) !== before) return said(`Hermes changed something outside its work copy, so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
+  if (guard(root, copy) !== guardBefore) return said2(`Git's own settings changed while Hermes worked, and we do not know that Hermes did it. The job is set aside, and no git command was run on it. The work stays in ${copy}.`, { copy, setAside: true });
+  if (snapshot(root) !== before) return said2(`The project's own folder changed while Hermes worked, so the job is set aside and nothing was sent to GitHub. We do not know that Hermes did it. The work stays in ${copy}.`, { copy, setAside: true });
   const opened = (d.open || realOpen)(root, copy, { issue: issue.number, title: issue.title, body: issue.body });
-  return { done: Boolean(opened.opened), sentence: opened.sentence, copy, pull: opened.pull };
+  return { done: Boolean(opened.opened), started: true, sentence: opened.sentence, copy, pull: opened.pull };
 }
 
-module.exports = { profileHome, brief, hermesArgs, snapshot, stop, runRound, roundEnv, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
+module.exports = { profileHome, brief, hermesArgs, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

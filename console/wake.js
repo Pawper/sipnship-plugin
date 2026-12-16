@@ -24,6 +24,7 @@ const { spawn, execFileSync } = require('child_process');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');
+const { stepFor: hermesStep } = require('../scripts/drive/hermes-turn.js');
 const wakeHeld = require('./wake-held');
 const { lockPath, lockedBy, takeOverLost } = require('./wake-lock');
 const older = require('./older-copy');
@@ -259,7 +260,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
   const theLock = lockPath(root);
-  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, hermes: hermesStep(root), look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
 
   // A lock naming a process that no longer exists: the look it held was lost when that process ended, with no
   // "look ended" line ever written and no answer kept for it (#3492). Said once, cleared so it never holds a

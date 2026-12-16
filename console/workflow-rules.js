@@ -74,6 +74,15 @@ function hermesChoice(line, kind) {
   return k && k.first.harness === 'hermes' ? k.first : undefined;
 }
 
+// The saved choice of a kind of work, first or second, that is a Hermes agent and is the very choice given; else
+// undefined. A round started for a choice the saved workflow does not name is refused.
+function hermesNamed(line, kind, given) {
+  const canon = workflowParam(line);
+  const k = canon && JSON.parse(canon).kinds[kind];
+  if (!k || !given) return undefined;
+  return [k.first, k.second].find((c) => c.harness === 'hermes' && c.provider === given.provider && c.model === given.model && c.effort === given.effort && c.thinking === given.thinking);
+}
+
 /**
  * The program-start reading the session brief already makes, read into one word: 'busy' when a start now takes 30 ms or
  * more and over twice the machine's own quiet start, 'free' when both are numbers and it does not, and 'unknown' when
@@ -116,4 +125,4 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown' } = {}) {
   return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };
 }
 
-module.exports = { workflowParam, driveChoices, hermesChoice, turnFor, machineReading };
+module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading };

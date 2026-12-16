@@ -69,7 +69,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // A job after which the project's own folder differs is set aside, and a failed one is not sent.
   const opens = opened.length;
   const esc = await runRound(home, 38, deps(['esc', STUB_ESCAPES], { readIssue: () => ({ ...ISSUE, number: 38 }) }));
-  say('escape', esc.setAside === true && !esc.done && opened.length === opens && /outside its work copy/.test(esc.sentence), esc);
+  say('escape', esc.setAside === true && !esc.done && opened.length === opens && /own folder changed while Hermes worked/.test(esc.sentence) && /do not know that Hermes did it/.test(esc.sentence), esc);
   fs.rmSync(path.join(home, 'escaped.txt'), { force: true });
   const bad = await runRound(home, 39, deps(['bad', STUB_FAILS], { readIssue: () => ({ ...ISSUE, number: 39 }) }));
   say('failed', !bad.done && opened.length === opens && /did not finish/.test(bad.sentence), bad);

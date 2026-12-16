@@ -222,7 +222,7 @@ function plainWhy(text) {
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
-async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null }) {
+async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null, hermes = null }) {
   const kind = look ? 'look' : 'wake';
   // A start this computer heard and did not take is left on the drive issue, with why, so the wake report can
   // count it beside the starts (#3013, #3017). Recording it never holds up or changes the wake's own outcome.
@@ -263,6 +263,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // report can say which started it (#2984, plugin/scripts/drive/wake-lib.sh's wake_started_by).
   // The look's own gh goes first on its path, so each call the headless drive makes is counted as it is made, under
   // the look's name (#3364); with no gh to wrap, it is measured around as before.
+  const hm = hermes ? await hermes.before() : null; if (hm && hm.result) return hm.result; // a Hermes turn first, only when the saved workflow names one
   const counting = await countingEnv({ root, plugin, run, env, kind, platform });
   const r = await run('claude', ['-p', PROMPT, ...lookAllowedTools(plugin, platform)], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', withErrors: true, env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
   keepAnswer(root, kind, r.status, r.stdout);
@@ -270,9 +271,10 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   // Signed out is said apart from every other failure and is not tried again here: a look that succeeds later clears it.
   if (signedOutOf(r.stdout, r.status)) return { outcome: `${AGENT_NAME} is signed out on this computer; sign in again there and the next look carries on`, model: true, counted: Object.keys(counting).length > 0, failed: true, signedOut: true, agent: AGENT_NAME };
+  const refused = hermes && await hermes.after(r, Object.keys(counting).length > 0); if (refused) return refused; // out of usage: asked again here
   if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;
-  if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it", model: true, counted };
+  if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it" + (hm ? hm.before : ''), model: true, counted };
   // "Started" is said only for what is still working now that the look has ended (#3404): a claim and a worktree.
   let said = { outcome: `started: ${v.why}`, unstarted: false };
   if (/goals?$/.test(v.why)) {
@@ -280,7 +282,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     said = startedOutcome(v.why, c && c.stdout);
   }
   if (said.unstarted) return { outcome: said.outcome + (why ? `; the agent said: ${why}` : ''), model: true, counted, failed: true, ...(why ? { why } : {}), recorded: await passed('nothing-started') };
-  return { outcome: said.outcome, model: true, counted };
+  return { outcome: said.outcome + (hm ? hm.before : ''), model: true, counted };
 }
 
 /**
