@@ -113,7 +113,7 @@ const commit = spawnSync('git', ['-C', path.join(base, 'plant'), 'commit', '-q',
 say('a-commit-still-works-without-a-saved-git-setting', fresh.status === 0 && commit.status === 0, [fresh.status, fresh.stderr, commit.stderr]);
 
 // The Hermes agent's environment.
-const round = roundEnv({ HERMES_HOME: path.join(base, 'hermes') }, { harness: 'hermes', provider: 'nebius', model: 'glm-5.3' });
+const round = roundEnv({ HERMES_HOME: path.join(base, 'hermes') }, { harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }, undefined, undefined, { name: 'NEBIUS_API_KEY', value: process.env.NEBIUS_API_KEY });
 const agent = look({ ...round }, path.join(base, 'agent.json'));
 say('agent-finds-no-saved-sign-in', agent.found && agent.found.length === 0, agent);
 say('agent-keeps-its-home-its-key-and-the-caches', agent.hermes === path.join(base, 'hermes') && agent.key === 'real-nebius' && agent.cache === at('npm-cache'), agent);

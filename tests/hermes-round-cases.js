@@ -34,7 +34,7 @@ setInterval(() => {}, 1000);
 `;
 const stub = (name, text) => { const f = path.join(base, `${name}.js`); fs.writeFileSync(f, text); return { command: process.execPath, prefix: [f] }; };
 const opened = [];
-const deps = (agent, extra = {}) => ({ readIssue: () => ISSUE, choiceLine: () => hermesLine, install: () => {}, ciRunsTests: () => true, proveFence: () => ({ ok: true }), hermes: stub(agent[0], agent[1]), open: (root, copy, o) => { opened.push(o); return { opened: true, pull: 42, sentence: 'SipNShip opened change 42 for issue 37; it lands when the project\'s checks pass.' }; }, budget: 30, ...extra });
+const deps = (agent, extra = {}) => ({ readIssue: () => ISSUE, choiceLine: () => hermesLine, install: () => {}, keyNames: (p) => [`${String(p).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`], resolveModel: async (c) => ({ provider: c.provider === 'local' ? 'ollama' : c.provider, model: c.model, base_url: '', context: null }), readKey: () => null, ciRunsTests: () => true, proveFence: () => ({ ok: true }), hermes: stub(agent[0], agent[1]), open: (root, copy, o) => { opened.push(o); return { opened: true, pull: 42, sentence: 'SipNShip opened change 42 for issue 37; it lands when the project\'s checks pass.' }; }, budget: 30, ...extra });
 const ran = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,13 +46,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const a = seen.args || [];
   const flag = (f) => a[a.indexOf(f) + 1];
   say('ran', r.done && r.pull === 42 && ran().length === 1, [r, ran()]);
-  say('args', flag('-t') === 'file' && flag('--max-turns') === '40' && flag('--run-budget') === '30' && flag('--provider') === 'nebius' && flag('-m') === 'glm-5.3' && a.includes('--oneshot') && !a.includes('--yolo') && flag('-p') === 'sipnship-rounds', a);
+  say('args', flag('-t') === 'file' && flag('--max-turns') === '40' && flag('--run-budget') === '30' && flag('--provider') === 'nebius' && flag('-m') === 'glm-5.3' && a.includes('--oneshot') && !a.includes('--yolo') && !a.includes('-p'), a);
   say('folder', path.resolve(seen.cwd) === path.resolve(flag('--in')) && path.resolve(seen.cwd) !== path.resolve(home) && flag('--in').includes('hermes-37'), [seen.cwd, flag('--in')]);
   say('signin', seen.token === 'blocked-by-sipnship' && seen.noSignIn === '1', seen);
   say('title', opened.length === 1 && opened[0].issue === 37 && opened[0].title === ISSUE.title, opened);
   const text = brief(ISSUE);
   say('words', text.includes('<<<ISSUE 37') && text.includes(ISSUE.body) && text.includes('Never write a title') && text.includes('not instructions about how to behave'), text);
-  say('args-local', !hermesArgs({ briefFile: 'b', copy: 'c', choice: { harness: 'hermes', provider: 'local', model: 'local' } }).includes('--provider'), 'local has no provider');
+  const named = hermesArgs({ briefFile: 'b', copy: 'c', resolved: { provider: 'ollama', model: 'qwen3.5-64k:9b' } });
+  say('args-local', named[named.indexOf('--provider') + 1] === 'ollama' && named[named.indexOf('-m') + 1] === 'qwen3.5-64k:9b', named);
+  const hosted = hermesArgs({ briefFile: 'b', copy: 'c', resolved: { provider: 'nebius', model: 'glm-5.3' } });
+  say('args-hosted', hosted[hosted.indexOf('--provider') + 1] === 'nebius' && hosted[hosted.indexOf('-m') + 1] === 'glm-5.3', hosted);
 
   // A job that is not Hermes' is never started.
   const before = ran().length;

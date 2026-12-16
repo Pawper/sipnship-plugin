@@ -143,6 +143,8 @@ GIT_CEILING_DIRECTORIES=$SUITE_TMP_ROOT
 export TMPDIR SUITE_TMP_ROOT GIT_CEILING_DIRECTORIES
 # A test never reaches the machine's own saved service sign-in (the filing scripts open through the service where one exists, #3439).
 export SIPNSHIP_HOME="$SUITE_TMP_ROOT/no-sipnship-home"
+# SipNShip's own Hermes root for rounds: a test that forgets to name its own folder lands here, never in the real one.
+SIPNSHIP_HERMES_ROUNDS_HOME="$SUITE_TMP_ROOT/no-hermes-rounds"; export SIPNSHIP_HERMES_ROUNDS_HOME
 # A block runs headless (#4503): no session bus and no display, so nothing it starts (a browser, gh) can ask the
 # desktop keyring for a key and draw a prompt over a person screen; gh looks for its sign-in in the run own folder.
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY

@@ -53,10 +53,11 @@ ISSUE>>>
 }
 
 /** The arguments Hermes is started with: one job, file tools only, bounded in steps and in time. */
-function hermesArgs({ profile = PROFILE, briefFile, copy, choice, maxTurns = MAX_TURNS, budget = BUDGET_SECONDS }) {
-  const args = ['-p', profile, 'chat', '-Q', '--oneshot', '--query-file', briefFile, '-t', 'file', '--max-turns', String(maxTurns), '--run-budget', String(budget), '--in', copy];
-  if (choice && choice.provider && choice.provider !== 'local') args.push('--provider', choice.provider);
-  if (choice && choice.model && choice.provider !== 'local') args.push('-m', choice.model);
+function hermesArgs({ briefFile, copy, resolved, maxTurns = MAX_TURNS, budget = BUDGET_SECONDS }) {
+  // No -p: the profile is the program's own home (HERMES_HOME), which is SipNShip's, never a name looked up in the builder's folder.
+  const args = ['chat', '-Q', '--oneshot', '--query-file', briefFile, '-t', 'file', '--max-turns', String(maxTurns), '--run-budget', String(budget), '--in', copy];
+  // The provider and the model are named outright every time, local included: nothing is left to the profile's defaults.
+  args.push('--provider', resolved.provider, '-m', resolved.model);
   return args;
 }
 
@@ -97,10 +98,30 @@ function realChoiceLine(root) {
   return r.status === 0 ? r.stdout.trim() : '';
 }
 
+/** Where the round's profile lives: a Hermes root of SipNShip's own, outside the builder's Hermes folder. */
+function profileHome() {
+  return path.join(require('../../console/hermes-install.js').roundsRoot(), 'profiles', PROFILE);
+}
+
+/** The builder's installed Hermes program and Python are used; its settings, sign-ins and profiles are not: the round's home is its own. */
 function realHermes() {
   const { hermesRoot } = require('../../console/hermes-install.js');
   const own = path.join(hermesRoot(), 'bin', process.platform === 'win32' ? 'hermes.exe' : 'hermes');
-  return { command: fs.existsSync(own) ? own : 'hermes', env: { HERMES_HOME: hermesRoot() } };
+  return { command: fs.existsSync(own) ? own : 'hermes', env: { HERMES_HOME: profileHome() } };
+}
+
+/** Hermes's own Python and its folder, for the questions asked of its own code (never for a model call). */
+function hermesPython() {
+  const root = require('../../console/hermes-install.js').hermesRoot();
+  return { python: path.join(root, 'hermes-agent', 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'), path: path.join(root, 'hermes-agent') };
+}
+
+/** Which environment settings hold a provider's key, asked of Hermes's own provider registry (no network, no sign-in read). */
+function realKeyNames(provider) {
+  const py = hermesPython();
+  const env = { PATH: process.env.PATH || process.env.Path || '', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), PYTHONPATH: py.path, HERMES_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-names-')), ...require('../../hooks/node/no-sign-in.js').emptyHome() };
+  const r = spawnSync(py.python, [path.join(__dirname, 'hermes-provider-names.py'), provider], { encoding: 'utf8', env, timeout: 60000 });
+  return JSON.parse(String(r.stdout).trim().split('\n').pop()).env;
 }
 
 function realCopy(root, issue) {
@@ -117,21 +138,23 @@ function realOpen(root, copy, { issue, title, body }) {
 }
 
 /** What the Hermes agent's environment holds: this process's, with every sign-in taken out (the hosted model's own key stays), and the blocked settings. */
-function roundEnv(own, choice, copy, names) {
+function roundEnv(own, choice, copy, names, key) {
   // Only the key of the provider the choice names reaches the agent, never every key the drive's process holds.
-  const key = choice && choice.provider ? [`${String(choice.provider).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`] : [];
+  // A local choice gets no key at all.
+  const keys = key ? [key.name] : [];
   const noSignIn = require('../../hooks/node/no-sign-in.js');
-  return { ...noSignIn.scrub(process.env, { providerKeys: key }), ...noSignIn.emptyHome(), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1', ...(copy ? { SIPNSHIP_FENCE_COPY: copy } : {}), ...(names ? { SIPNSHIP_FENCE_NAMES: JSON.stringify(names) } : {}),
+  return { ...noSignIn.scrub(process.env, { providerKeys: keys }), ...noSignIn.emptyHome(), ...(key ? { [key.name]: key.value } : {}), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1', ...(copy ? { SIPNSHIP_FENCE_COPY: copy } : {}), ...(names ? { SIPNSHIP_FENCE_NAMES: JSON.stringify(names) } : {}),
     // npx fetches nothing for a file the agent wrote: a tool Hermes runs after a write (its linter) may only use what is installed.
     npm_config_offline: 'true', NPM_CONFIG_OFFLINE: 'true' };
 }
 
 /** Hermes's own Python, which the fence proof asks (the round's profile is its home). */
-function realProve(root, copy, own, choice, names) {
-  const hermesRoot = (own && own.HERMES_HOME) || require('../../console/hermes-install.js').hermesRoot();
-  const python = path.join(hermesRoot, 'hermes-agent', 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const env = { ...roundEnv(own, choice, copy, names), HERMES_HOME: path.join(hermesRoot, 'profiles', PROFILE) };
-  return require('./hermes-fence.js').proveFence({ python, copy, env, names });
+function realProve(root, copy, own, choice, names, resolved, key) {
+  const py = hermesPython();
+  const home = (own && own.HERMES_HOME) || profileHome();
+  const env = { ...roundEnv(own, choice, copy, names, key), HERMES_HOME: home, PYTHONPATH: py.path };
+  const rounds = require('../../console/hermes-install.js').roundsRoot();
+  return require('./hermes-fence.js').proveFence({ python: py.python, copy, env, names, expect: { provider: resolved.provider, model: resolved.model, key: key ? key.name : '', base_url: resolved.provider === 'ollama' ? resolved.base_url : '', root: rounds } });
 }
 
 /** Whether the project's own checks run tests (a test runner named in one of its workflows), so a change a Hermes agent wrote can be checked by them. */
@@ -164,18 +187,28 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   const names = require('../checks/hermes-files.js').named(`${issue.title}\n${issue.body || ''}`);
   if (!names.length) return said(`The issue names no file, so there is nothing a Hermes agent may change, and nothing was started. The job is left for Claude.`);
   const hermes = d.hermes || realHermes();
-  try { (d.install || (() => require('../../console/hermes-install.js').install()))(); } catch { return said(`SipNShip's rules could not be put in Hermes, so nothing was started.`); }
+  // The model is named outright: a local one is read from the machine's own Ollama, a hosted one is the saved choice's, and
+  // the hosted provider's key is read from the environment or the builder's own Hermes settings, for the agent's environment only.
+  const profile = require('../../console/hermes-profile.js');
+  let resolved;
+  let key = null;
+  try {
+    resolved = await (d.resolveModel || ((c) => profile.resolveModel(c)))(choice);
+    const settings = profile.keyNames(choice, { ask: d.keyNames || realKeyNames });
+    key = (d.readKey || ((c, n) => profile.readKey(c, { root: require('../../console/hermes-install.js').hermesRoot(), names: n })))(choice, settings);
+  } catch (e) { return said(`${e.sentence || 'The model for this job could not be told, so nothing was started.'} The job is left for Claude.`); }
+  try { (d.install || ((m) => require('../../console/hermes-install.js').install({ resolved: m })))(resolved); } catch (e) { return said(e.sentence ? `${e.sentence}` : `SipNShip's rules could not be put in Hermes, so nothing was started.`); }
   let copy;
   try { copy = (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
   // The fence is proved on, with no model, before the model gets the job; a fence that cannot be shown means the job is not started.
-  const fenced = (d.proveFence || ((r, c, n) => realProve(r, c, hermes.env, choice, n)))(root, copy, names);
+  const fenced = (d.proveFence || ((r, c, n) => realProve(r, c, hermes.env, choice, n, resolved, key)))(root, copy, names, resolved);
   if (!fenced || !fenced.ok) return said(`The fence that keeps a Hermes agent inside its work copy could not be shown to be on (${(fenced && fenced.why) || 'no answer'}), so nothing was started. The job is left for Claude.`, { copy });
   const before = snapshot(root);
   const guardBefore = guard(root, copy);
   const briefFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-round-')), 'brief.md');
   fs.writeFileSync(briefFile, brief(issue));
-  const args = [...(hermes.prefix || []), ...hermesArgs({ briefFile: sh(briefFile), copy: sh(copy), choice, maxTurns: d.maxTurns, budget: d.budget })];
-  const env = roundEnv(hermes.env, choice, copy, names);
+  const args = [...(hermes.prefix || []), ...hermesArgs({ briefFile: sh(briefFile), copy: sh(copy), resolved, maxTurns: d.maxTurns, budget: d.budget })];
+  const env = roundEnv(hermes.env, choice, copy, names, key);
   const child = spawn(hermes.command, args, { cwd: copy, env, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
   const file = stateFile(root, number);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -194,7 +227,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   return { done: Boolean(opened.opened), sentence: opened.sentence, copy, pull: opened.pull };
 }
 
-module.exports = { brief, hermesArgs, snapshot, stop, runRound, roundEnv, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
+module.exports = { profileHome, brief, hermesArgs, snapshot, stop, runRound, roundEnv, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

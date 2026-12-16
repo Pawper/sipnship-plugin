@@ -10,6 +10,16 @@ const { runRound, roundEnv } = require('../scripts/drive/hermes-round.js');
 const { proveFence } = require('../scripts/drive/hermes-fence.js');
 const { put, git, say, project, base, fs, path } = require('./hermes-fake-project.js')(process.argv[2]);
 const { spawnSync } = require('child_process');
+// What a clean round profile says to Hermes's own reader, and what the round chose
+const GOOD = { model: { default: 'qwen3.5-64k:9b', provider: 'ollama' }, fallback_providers: [], fallback_models: {}, plugins: { enabled: ['sipnship'] }, lsp: { enabled: false }, mcp_servers: { sipnship: {} } };
+const cfg = (more = {}) => JSON.stringify({ ...GOOD, ...more });
+fs.mkdirSync(base, { recursive: true });
+const ROUNDS = path.join(base, 'sipnship-rounds-root');
+fs.mkdirSync(ROUNDS, { recursive: true });
+const LOCAL_URL = 'http://127.0.0.1:11434/v1';
+const RT_LOCAL = JSON.stringify({ provider: 'custom', base_url: LOCAL_URL, api_key: 'no-key-required' });
+const EXPECT = { provider: 'ollama', model: 'qwen3.5-64k:9b', key: '', base_url: LOCAL_URL, root: ROUNDS };
+const MINIMAL = { ...Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'PATHEXT', 'LOCALAPPDATA'].filter((k) => process.env[k]).map((k) => [k, process.env[k]])), HERMES_HOME: fs.mkdtempSync(path.join(base, 'profile-')), STUB_ROOT: ROUNDS, STUB_RUNTIME: RT_LOCAL };
 const python = process.argv[3];
 const fwd = (p) => p.replace(/\\/g, '/');
 
@@ -30,6 +40,12 @@ const stub = (loads) => {
   const dir = path.join(base, `stub${loads ? 'On' : 'Off'}`);
   put(dir, 'hermes_cli/__init__.py', '__version__ = "0.23.6+stand-in"\n');
   put(dir, 'hermes_cli/config.py', 'import json, os\ndef load_config_readonly():\n    if os.environ.get("STUB_CONFIG") == "broken": raise RuntimeError("no config")\n    return json.loads(os.environ.get("STUB_CONFIG", "{\\"lsp\\": {\\"enabled\\": false}, \\"mcp_servers\\": {\\"sipnship\\": {}}}"))\n');
+  put(dir, 'hermes_constants.py', 'import os\nfrom pathlib import Path\ndef get_default_hermes_root():\n    return Path(os.environ.get("STUB_ROOT", ""))\n');
+  put(dir, 'hermes_cli/auth.py', 'def _global_auth_file_path():\n    return None\n');
+  put(dir, 'hermes_cli/providers.py', 'ALIASES = {"nebius": "nebius-token-factory", "ollama": "custom", "local": "custom"}\ndef normalize_provider(name):\n    return ALIASES.get(name.lower(), name.lower())\n');
+  put(dir, 'hermes_cli/runtime_provider.py', 'import json, os\ndef resolve_runtime_provider(requested=None, **k):\n    return json.loads(os.environ.get("STUB_RUNTIME") or "{}")\n');
+  put(dir, 'agent/__init__.py', '');
+  put(dir, 'agent/agent_init_fallback.py', 'def _fallback_entries(fallback_model):\n    if isinstance(fallback_model, dict):\n        fallback_model = [fallback_model]\n    if not isinstance(fallback_model, list):\n        return []\n    return [f for f in fallback_model if isinstance(f, dict) and f.get("provider") and f.get("model")]\n');
   put(dir, 'hermes_cli/agent_plugins.py', 'import os\ndef has_enabled_agent_plugin_mcp(raw):\n    return os.environ.get("STUB_PLUGIN_MCP") == "1"\n');
   put(dir, 'hermes_cli/plugins.py', `import importlib.util, os
 _hooks = []
@@ -56,14 +72,14 @@ def _dispatch_pre_tool_call_hooks(tool_name, args, **kw):
   // 2. The fence is proved to be on, with no model, before the job is handed over; a fence that is not loaded does not start it.
   if (!python) { for (const k of ['fence-proof-passes', 'fence-proof-fails-when-not-loaded', 'fence-proof-leaves-planted-file']) say(k, true); } else {
     const planted = path.join(base, 'planted'); const before = fs.existsSync(planted);
-    const on = proveFence({ python, copy: copyWith(), env: { PYTHONPATH: stub(true) }, run: spawnSync });
+    const on = proveFence({ python, copy: copyWith(), env: { ...MINIMAL, PYTHONPATH: stub(true), STUB_CONFIG: cfg() }, expect: EXPECT, run: spawnSync });
     say('fence-proof-passes', on.ok === true, on);
-    const off = proveFence({ python, copy: copyWith(), env: { PYTHONPATH: stub(false) }, run: spawnSync });
+    const off = proveFence({ python, copy: copyWith(), env: { ...MINIMAL, PYTHONPATH: stub(false), STUB_CONFIG: cfg() }, expect: EXPECT, run: spawnSync });
     say('fence-proof-fails-when-not-loaded', off.ok === false && /not|fence/i.test(off.why || ''), off);
     say('fence-proof-leaves-planted-file', fs.existsSync(planted) === before, 'the probe changed something');
   }
   if (python) {
-    const ask = (extra) => proveFence({ python, copy: copyWith(), env: { PYTHONPATH: stub(true), ...extra }, run: spawnSync });
+    const ask = (extra, expect = EXPECT) => proveFence({ python, copy: copyWith(), env: { ...MINIMAL, PYTHONPATH: stub(true), STUB_CONFIG: cfg(), ...extra }, expect, run: spawnSync });
     const lspOn = ask({ STUB_CONFIG: JSON.stringify({ lsp: { enabled: true }, mcp_servers: {} }) });
     say('proof-says-language-servers-on', lspOn.ok === false && /language server/i.test(lspOn.why), lspOn);
     const lspMissing = ask({ STUB_CONFIG: JSON.stringify({ mcp_servers: {} }) });
@@ -80,7 +96,44 @@ def _dispatch_pre_tool_call_hooks(tool_name, args, **kw):
     say('refusal-names-the-version', /0\.23\.6\+stand-in/.test(refusedWithVersion.why || ''), refusedWithVersion);
     const mine = ask({});
     say('proof-saw-relative-made-absolute', mine.ok === true, mine);
-  } else for (const k of ['proof-says-language-servers-on', 'proof-no-lsp-setting-is-no', 'proof-cannot-tell-is-no', 'proof-mcp-server-the-toolset-would-start', 'proof-plugin-mcp-is-no', 'proof-names-the-version', 'refusal-names-the-version', 'proof-saw-relative-made-absolute']) say(k, true);
+    // A planted default profile like the builder's own: a hosted default with fallbacks, other plugins, a .env, other keys.
+    const planted = ask({ STUB_CONFIG: cfg({ model: { default: 'deepseek/deepseek-v4-pro', provider: 'openrouter' }, fallback_providers: ['openrouter'], fallback_models: { openrouter: [] }, plugins: { enabled: ['sipnship', 'hindsight'] } }) });
+    say('proof-refuses-the-builders-default-profile', planted.ok === false && /not the chosen ones/.test(planted.why) && /fallback/.test(planted.why) && /plugin other than/.test(planted.why), planted);
+    say('proof-wrong-model-alone', ask({ STUB_CONFIG: cfg({ model: { default: 'another:7b', provider: 'ollama' } }) }).ok === false, 'a different model');
+    say('proof-wrong-provider-alone', ask({ STUB_CONFIG: cfg({ model: { default: 'qwen3.5-64k:9b', provider: 'openrouter' } }) }).ok === false, 'a different provider');
+    say('proof-fallback-alone', ask({ STUB_CONFIG: cfg({ fallback_providers: ['openrouter'] }) }).ok === false, 'a fallback provider');
+    say('proof-other-plugin-alone', ask({ STUB_CONFIG: cfg({ plugins: { enabled: ['sipnship', 'a-mobile-connector'] } }) }).ok === false, 'a second plugin');
+    const other = ask({ OPENROUTER_API_KEY: 'not-ours' });
+    say('proof-other-key-loaded', other.ok === false && /key other than/.test(other.why) && !JSON.stringify(other).includes('not-ours'), other);
+    const localWithKey = ask({ NEBIUS_API_KEY: 'not-ours' });
+    say('proof-local-gets-no-key', localWithKey.ok === false && !JSON.stringify(localWithKey).includes('not-ours'), localWithKey);
+    const hostedOwn = ask({ NEBIUS_API_KEY: 'its-own', STUB_RUNTIME: JSON.stringify({ provider: 'nebius-token-factory', base_url: 'https://tokenfactory.example/v1', api_key: 'its-own' }), STUB_CONFIG: cfg({ model: { default: 'glm-5.3', provider: 'nebius' } }) }, { provider: 'nebius', model: 'glm-5.3', key: 'NEBIUS_API_KEY', root: ROUNDS });
+    say('proof-hosted-with-its-own-key', hostedOwn.ok === true, hostedOwn);
+    // The root Hermes derives, the second models it could be given, and what its own resolver lands on.
+    const builderRoot = ask({ STUB_ROOT: path.join(base, 'the-builders-hermes') });
+    say('proof-root-is-the-builders', builderRoot.ok === false && /root is not SipNShip's own/.test(builderRoot.why), builderRoot);
+    const rootWithAuth = fs.mkdtempSync(path.join(base, 'root-'));
+    fs.writeFileSync(path.join(rootWithAuth, 'auth.json'), '{}');
+    const sawRoot = proveFence({ python, copy: copyWith(), env: { ...MINIMAL, PYTHONPATH: stub(true), STUB_CONFIG: cfg(), STUB_ROOT: rootWithAuth }, expect: { ...EXPECT, root: rootWithAuth }, run: spawnSync });
+    say('proof-root-holds-a-sign-in-file', sawRoot.ok === false && /root is not SipNShip's own/.test(sawRoot.why), sawRoot);
+    for (const [name, more] of [['fallback-model-singular', { fallback_model: { provider: 'openrouter', model: 'x/y' } }], ['fallback-model-list', { fallback_model: [{ provider: 'openrouter', model: 'x/y' }] }], ['delegation-fallback', { delegation: { fallback_providers: [{ provider: 'openrouter', model: 'x/y' }] } }], ['delegation-pinned-provider', { delegation: { provider: 'openrouter' } }], ['delegation-pinned-model', { delegation: { model: 'x/y' } }], ['moa-preset', { moa: { active_preset: 'default' } }], ['auxiliary-to-another-provider', { auxiliary: { compression: { provider: 'openrouter' } } }]]) {
+      const got = ask({ STUB_CONFIG: cfg(more) });
+      say(`proof-${name}`, got.ok === false && /fallback/.test(got.why), got);
+    }
+    say('proof-auxiliary-left-on-auto-is-fine', ask({ STUB_CONFIG: cfg({ auxiliary: { compression: { provider: 'auto' }, vision: { provider: '' } } }) }).ok === true, 'auto is the main model');
+    const wrongHost = ask({ STUB_RUNTIME: JSON.stringify({ provider: 'custom', base_url: 'http://192.168.1.20:11434/v1', api_key: 'x' }) });
+    say('proof-resolver-lands-on-another-machine', wrongHost.ok === false && /resolver does not land/.test(wrongHost.why), wrongHost);
+    const wrongProvider = ask({ STUB_RUNTIME: JSON.stringify({ provider: 'openrouter', base_url: LOCAL_URL, api_key: 'x' }) });
+    say('proof-resolver-lands-on-another-provider', wrongProvider.ok === false && /resolver does not land/.test(wrongProvider.why), wrongProvider);
+    const pooled = ask({ NEBIUS_API_KEY: 'its-own', STUB_RUNTIME: JSON.stringify({ provider: 'nebius-token-factory', base_url: 'https://tokenfactory.example/v1', api_key: 'a-pooled-one' }), STUB_CONFIG: cfg({ model: { default: 'glm-5.3', provider: 'nebius' } }) }, { provider: 'nebius', model: 'glm-5.3', key: 'NEBIUS_API_KEY', root: ROUNDS });
+    say('proof-resolver-uses-another-key-than-the-chosen', pooled.ok === false && /resolver does not land/.test(pooled.why) && !JSON.stringify(pooled).includes('a-pooled-one'), pooled);
+    const envHome = fs.mkdtempSync(path.join(base, 'home-'));
+    fs.writeFileSync(path.join(envHome, '.env'), 'OPENROUTER_API_KEY=planted\n');
+    const withEnv = ask({ HERMES_HOME: envHome });
+    say('proof-profile-with-a-dotenv', withEnv.ok === false && !JSON.stringify(withEnv).includes('planted'), withEnv);
+    const noExpect = proveFence({ python, copy: copyWith(), env: { ...MINIMAL, PYTHONPATH: stub(true), STUB_CONFIG: cfg() }, run: spawnSync });
+    say('proof-with-no-choice-said-is-no', noExpect.ok === false && /not the chosen ones/.test(noExpect.why), noExpect);
+  } else for (const k of ['proof-says-language-servers-on', 'proof-no-lsp-setting-is-no', 'proof-cannot-tell-is-no', 'proof-mcp-server-the-toolset-would-start', 'proof-plugin-mcp-is-no', 'proof-names-the-version', 'refusal-names-the-version', 'proof-saw-relative-made-absolute', 'proof-refuses-the-builders-default-profile', 'proof-wrong-model-alone', 'proof-wrong-provider-alone', 'proof-fallback-alone', 'proof-other-plugin-alone', 'proof-other-key-loaded', 'proof-local-gets-no-key', 'proof-hosted-with-its-own-key', 'proof-profile-with-a-dotenv', 'proof-with-no-choice-said-is-no', 'proof-root-is-the-builders', 'proof-root-holds-a-sign-in-file', 'proof-fallback-model-singular', 'proof-fallback-model-list', 'proof-delegation-fallback', 'proof-delegation-pinned-provider', 'proof-delegation-pinned-model', 'proof-moa-preset', 'proof-auxiliary-to-another-provider', 'proof-auxiliary-left-on-auto-is-fine', 'proof-resolver-lands-on-another-machine', 'proof-resolver-lands-on-another-provider', 'proof-resolver-uses-another-key-than-the-chosen']) say(k, true);
   const broken = proveFence({ python: process.execPath, copy: copyWith(), env: {}, run: () => ({ status: 0, stdout: 'not json' }) });
   say('fence-proof-unreadable-is-no', broken.ok === false, broken);
 
@@ -91,7 +144,7 @@ def _dispatch_pre_tool_call_hooks(tool_name, args, **kw):
   const agent = path.join(base, 'agent.js');
   fs.writeFileSync(agent, `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ fence: process.env.SIPNSHIP_FENCE_COPY, cwd: process.cwd() }) + '\\n'); fs.writeFileSync('${WATER}', 'export const water = () => 2;\\n');`);
   const started = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
-  const deps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(line), install: () => {}, ciRunsTests: () => true, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(), proveFence: () => ({ ok: true }), open: () => ({ opened: true, pull: 43, sentence: 'x' }), ...extra });
+  const deps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(line), install: () => {}, keyNames: (p) => [`${String(p).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`], resolveModel: async (c) => ({ provider: c.provider === 'local' ? 'ollama' : c.provider, model: c.model, base_url: '', context: null }), readKey: () => null, ciRunsTests: () => true, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(), proveFence: () => ({ ok: true }), open: () => ({ opened: true, pull: 43, sentence: 'x' }), ...extra });
   const r1 = await runRound(home, 37, deps());
   const seen = JSON.parse(started()[0] || '{}');
   say('round-names-its-copy', r1.done && seen.fence && path.resolve(seen.fence) === path.resolve(seen.cwd), [seen, r1]);

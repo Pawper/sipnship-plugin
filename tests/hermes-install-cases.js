@@ -5,6 +5,7 @@ const path = require('path');
 const { install, hermesRoot } = require('../console/hermes-install');
 
 const root = process.argv[2];
+const own = `${root}-rounds`; // SipNShip's own Hermes root, a different folder from the builder's
 const calls = [];
 const run = (args) => {
   calls.push(args.join(' '));
@@ -13,9 +14,10 @@ const run = (args) => {
     fs.writeFileSync(path.join(root, 'profiles', args[2], 'config.yaml'), '');
   }
 };
-install({ env: { HERMES_HOME: root }, run });
-install({ env: { HERMES_HOME: root }, run });
-console.log(calls.join(' | '));
+install({ env: { HERMES_HOME: root, SIPNSHIP_HERMES_ROUNDS_HOME: own }, run, resolved: { provider: 'ollama', model: 'qwen3.5-64k:9b', base_url: 'http://127.0.0.1:11434/v1', context: 64000 } });
+install({ env: { HERMES_HOME: root, SIPNSHIP_HERMES_ROUNDS_HOME: own }, run, resolved: { provider: 'ollama', model: 'qwen3.5-64k:9b', base_url: 'http://127.0.0.1:11434/v1', context: 64000 } });
+console.log(calls.join(' | ') || 'no-hermes-command');
+console.log(fs.existsSync(path.join(root, 'profiles', 'sipnship-rounds')) ? 'builders-folder=touched' : 'builders-folder=untouched');
 calls.length = 0;
 fs.mkdirSync(path.join(root, 'profiles', 'mine'), { recursive: true });
 fs.writeFileSync(path.join(root, 'profiles', 'mine', 'config.yaml'), '');
@@ -23,8 +25,8 @@ install({ env: { HERMES_HOME: root }, run, profile: 'mine' });
 console.log(calls.some((c) => c.includes('create')) ? 'named=created' : 'named=ok');
 console.log(calls.some((c) => c.includes('lsp')) ? 'named-keeps-its-settings=wrong' : 'named-keeps-its-settings=ok');
 console.log(path.resolve(hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'mine') })) === path.resolve(root) ? 'root=ok' : 'root=wrong');
-const soul = path.join(root, 'profiles', 'sipnship-rounds', 'SOUL.md');
+const soul = path.join(own, 'profiles', 'sipnship-rounds', 'SOUL.md');
 console.log(fs.existsSync(soul) && fs.readFileSync(soul, 'utf8').includes('SipNShip coordinator') && !fs.existsSync(path.join(root, 'profiles', 'mine', 'SOUL.md')) ? 'soul=ok' : 'soul=wrong');
 fs.writeFileSync(soul, "The builder's own words.");
-install({ env: { HERMES_HOME: root }, run });
+install({ env: { HERMES_HOME: root, SIPNSHIP_HERMES_ROUNDS_HOME: own }, run, resolved: { provider: 'ollama', model: 'qwen3.5-64k:9b', base_url: 'http://127.0.0.1:11434/v1', context: 64000 } });
 console.log(fs.readFileSync(soul, 'utf8') === "The builder's own words." ? 'kept=ok' : 'kept=wrong');

@@ -24,11 +24,17 @@ const WORDS = {
   relative_made_absolute: 'a relative path is not handed back as an absolute one',
   language_servers_off: 'the language servers are not shown to be off',
   no_tool_server: 'a tool server could start',
+  model_is_the_chosen_one: 'the model and provider Hermes would use are not the chosen ones',
+  no_fallback: 'a fallback model is set',
+  no_plugin_but_ours: 'a plugin other than SipNShip\'s is enabled',
+  root_of_our_own: 'the Hermes root is not SipNShip\'s own empty one, so saved sign-ins could be reached',
+  resolver_lands_on_the_chosen_one: 'Hermes\'s own resolver does not land on the chosen provider, address and key',
+  no_key_but_the_chosen_ones: 'a key other than the chosen provider\'s is loaded, or the profile holds a sign-in file',
 };
 
 /** {ok, why, version, readAgainst}. `python` is Hermes's own; `env` is the round's; `names` the files the issue names; `run` is spawnSync, replaced in tests. */
-function proveFence({ python, copy, env = {}, names = [], run = spawnSync }) {
-  const full = { ...(('PATH' in env || 'Path' in env) ? {} : process.env), ...env, SIPNSHIP_FENCE_COPY: copy, SIPNSHIP_FENCE_NAMES: JSON.stringify(names.length ? names : (env.SIPNSHIP_FENCE_NAMES ? JSON.parse(env.SIPNSHIP_FENCE_NAMES) : ['fence-probe.ts'])) };
+function proveFence({ python, copy, env = {}, names = [], expect = {}, run = spawnSync }) {
+  const full = { ...(('PATH' in env || 'Path' in env) ? {} : process.env), ...env, SIPNSHIP_FENCE_COPY: copy, SIPNSHIP_EXPECT_PROVIDER: expect.provider || '', SIPNSHIP_EXPECT_MODEL: expect.model || '', SIPNSHIP_EXPECT_KEY: expect.key || '', SIPNSHIP_EXPECT_BASE_URL: expect.base_url || '', SIPNSHIP_EXPECT_ROOT: expect.root || '', SIPNSHIP_FENCE_NAMES: JSON.stringify(names.length ? names : (env.SIPNSHIP_FENCE_NAMES ? JSON.parse(env.SIPNSHIP_FENCE_NAMES) : ['fence-probe.ts'])) };
   let said;
   try {
     const first = JSON.parse(full.SIPNSHIP_FENCE_NAMES)[0] || '';

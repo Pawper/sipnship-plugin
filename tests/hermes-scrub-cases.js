@@ -42,7 +42,7 @@ say('tests-see-the-blocked-settings', seen.GH_TOKEN === 'blocked-by-sipnship' &&
 say('tests-keep-the-rest', seen.MAYA_BED_COUNT === '12' && seen.PATH === process.env.PATH, 0);
 
 // The environment the Hermes agent of a round is started with.
-const round = roundEnv({ HERMES_HOME: path.join(base, 'hermes') }, { harness: 'hermes', provider: 'nebius', model: 'glm-5.3' });
+const round = roundEnv({ HERMES_HOME: path.join(base, 'hermes') }, { harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }, undefined, undefined, { name: 'NEBIUS_API_KEY', value: process.env.NEBIUS_API_KEY });
 say('round-keeps-only-the-key-its-choice-names', round.NEBIUS_API_KEY === 'real-nebius' && round.OTHER_API_KEY === undefined && round.ANTHROPIC_API_KEY === undefined, Object.keys(round).filter((k) => /KEY/.test(k)));
 say('address-with-a-password-is-taken-out-whatever-its-name', plain.DATABASE_URL === undefined && plain.REDIS_URL === undefined && round.DATABASE_URL === undefined, 0);
 const noChoice = roundEnv({});

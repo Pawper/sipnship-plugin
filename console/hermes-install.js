@@ -7,7 +7,7 @@
 //
 //   node console/hermes-install.js [PROFILE]
 //
-// With a PROFILE the builder names one of theirs: the rules are added to it, and nothing else in it changes but
+// SipNShip's own profile is made from nothing (console/hermes-profile.js). With a PROFILE the builder names one of theirs: the rules are added to it, and nothing else in it changes but
 // the time a rule may take (a work copy installs packages before a hand-off).
 
 const fs = require('fs');
@@ -21,6 +21,19 @@ const PROFILE = 'sipnship-rounds';
 function hermesRoot(env = process.env, platform = process.platform) {
   const home = env.HERMES_HOME || (platform === 'win32' ? path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'hermes') : path.join(os.homedir(), '.hermes'));
   return path.basename(path.dirname(home)) === 'profiles' ? path.dirname(path.dirname(home)) : home;
+}
+
+/**
+ * SipNShip's own Hermes root, outside the builder's Hermes folder: the profile for rounds lives here. Hermes reads a root's
+ * sign-in file, credential pool and shared store whenever its home is a profile, so a profile under the builder's folder would
+ * reach every sign-in they saved; here the root is SipNShip's and holds none.
+ */
+function roundsRoot(env = process.env, platform = process.platform) {
+  if (env.SIPNSHIP_HERMES_ROUNDS_HOME) return env.SIPNSHIP_HERMES_ROUNDS_HOME;
+  const base = platform === 'win32'
+    ? (env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'))
+    : (env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'));
+  return path.join(base, 'sipnship', 'hermes-rounds');
 }
 
 function pointer(source) {
@@ -55,27 +68,37 @@ function writeInstructions(home, plugin) {
   fs.writeFileSync(file, fs.readFileSync(path.join(plugin, 'hermes', 'instructions.md'), 'utf8'));
 }
 
-function install({ env = process.env, plugin = path.resolve(__dirname, '..'), platform = process.platform, run, profile = PROFILE } = {}) {
+function install({ env = process.env, plugin = path.resolve(__dirname, '..'), platform = process.platform, run, profile = PROFILE, resolved } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(profile)) throw new Error(`not a Hermes profile name: ${profile}`);
   const root = hermesRoot(env, platform);
   const home = path.join(root, 'profiles', profile);
   const own = path.join(root, 'bin', platform === 'win32' ? 'hermes.exe' : 'hermes');
   const hermes = run || ((args) => execFileSync(fs.existsSync(own) ? own : 'hermes', args, { env: { ...env, HERMES_HOME: root }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
-  // Its model and sign-in to the model are copied from the builder's own profile, once; no command alias is made.
+  if (profile === PROFILE) {
+    // SipNShip's own profile is made from nothing and names its model outright; nothing of the builder's is copied into it.
+    if (!resolved) throw new Error('the round\'s model was not named');
+    return require('./hermes-profile.js').makeProfile({ root: roundsRoot(env, platform), profile, resolved, put: (h) => {
+      const dir = path.join(h, 'plugins', 'sipnship');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(path.join(plugin, 'hermes', 'plugin.yaml'), path.join(dir, 'plugin.yaml'));
+      fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
+      writeInstructions(h, plugin);
+    } });
+  }
+  // A profile the builder named is theirs: it is made from their own, once if it is missing; no command alias is made.
   if (!fs.existsSync(path.join(home, 'config.yaml'))) hermes(['profile', 'create', profile, '--clone', '--no-alias']);
   const dir = path.join(home, 'plugins', 'sipnship');
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(plugin, 'hermes', 'plugin.yaml'), path.join(dir, 'plugin.yaml'));
   fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
-  if (profile === PROFILE) writeInstructions(home, plugin);
   hermes(['-p', profile, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
   hermes(['-p', profile, 'config', 'set', 'plugins.hook_callback_timeout', '480']);
-  if (profile === PROFILE) hermes(['-p', profile, 'config', 'set', 'lsp.enabled', 'false']); // a write must not start a language server; the round's proof reads it back
   return { profile, home };
 }
 
-module.exports = { install, hermesRoot, PROFILE };
+module.exports = { install, hermesRoot, roundsRoot, PROFILE };
 if (require.main === module) {
-  const done = install({ profile: process.argv[2] || PROFILE });
+  if (!process.argv[2]) { console.log('SipNShip makes its own Hermes profile at the start of each round, with the model that round names. Name one of your own profiles to put the rules in it.'); process.exit(0); }
+  const done = install({ profile: process.argv[2] });
   console.log(`SipNShip's rules are in the Hermes profile "${done.profile}".`);
 }

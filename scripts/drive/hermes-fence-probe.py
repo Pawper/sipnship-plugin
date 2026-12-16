@@ -9,6 +9,7 @@ changes nothing. Whatever it cannot tell is false.
 """
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -55,6 +56,65 @@ def settings():
         return False, False, False
 
 
+def chosen():
+    """Whether Hermes, asked its own questions, would use only what the round chose. No network call: any attempt fails.
+    (the provider and model are the chosen ones; no fallback of any kind; no plugin but SipNShip's; no key but the chosen
+    provider's; a Hermes root of SipNShip's own with no sign-in in it; and its runtime resolver lands on the chosen provider
+    at the chosen address). The round says what it chose in SIPNSHIP_EXPECT_*; with nothing said, all no."""
+    import socket
+
+    def no_network(*_a, **_k):
+        raise OSError("no network in this question")
+
+    socket.socket.connect = no_network
+    socket.create_connection = no_network
+    want_provider = os.environ.get("SIPNSHIP_EXPECT_PROVIDER", "")
+    want_model = os.environ.get("SIPNSHIP_EXPECT_MODEL", "")
+    want_key = os.environ.get("SIPNSHIP_EXPECT_KEY", "")
+    want_url = os.environ.get("SIPNSHIP_EXPECT_BASE_URL", "")
+    want_root = os.environ.get("SIPNSHIP_EXPECT_ROOT", "")
+    try:
+        from hermes_cli.config import load_config_readonly
+        cfg = load_config_readonly()
+        model = cfg.get("model") or {}
+        picked = bool(want_provider and want_model) and model.get("provider") == want_provider and model.get("default") == want_model
+        # every way Hermes can be given a second model: its own normaliser reads the single and the list forms alike
+        from agent.agent_init_fallback import _fallback_entries
+        deleg = cfg.get("delegation") or {}
+        aux_ok = all((not isinstance(v, dict)) or (v.get("provider") in (None, "", "auto", want_provider)) for v in (cfg.get("auxiliary") or {}).values())
+        no_fallback = (not _fallback_entries(cfg.get("fallback_model")) and not cfg.get("fallback_providers") and not _fallback_entries(cfg.get("fallback_providers"))
+                       and not cfg.get("fallback_models") and not _fallback_entries(deleg.get("fallback_providers"))
+                       and not deleg.get("provider") and not deleg.get("model") and not deleg.get("base_url")
+                       and not (cfg.get("moa") or {}).get("active_preset") and aux_ok)
+        plugins = cfg.get("plugins") or {}
+        only_ours = list(plugins.get("enabled") or []) == ["sipnship"]
+        home = os.environ.get("HERMES_HOME", "")
+        # a root of SipNShip's own, as Hermes itself derives it, holding no sign-in and no key
+        from hermes_constants import get_default_hermes_root
+        root = str(get_default_hermes_root())
+        from hermes_cli import auth
+        shared = auth._global_auth_file_path()
+        own_root = bool(want_root) and os.path.normcase(os.path.realpath(root)) == os.path.normcase(os.path.realpath(want_root)) \
+            and (shared is None or not os.path.exists(str(shared))) \
+            and not any(os.path.exists(os.path.join(root, n)) for n in (".env", "auth.json", "shared"))
+        own_home = bool(home) and not os.path.exists(os.path.join(home, ".env")) and not os.path.exists(os.path.join(home, "auth.json"))
+        loaded = [k for k in os.environ if re.search(r"(API_KEY|_TOKEN|SECRET|PASSWORD)$", k, re.I) and k != want_key]
+        # Hermes's own resolver: the provider, the address and the key it would really use
+        from hermes_cli.providers import normalize_provider
+        from hermes_cli.runtime_provider import resolve_runtime_provider
+        rt = resolve_runtime_provider(requested=want_provider)
+        same = normalize_provider(str(rt.get("provider", ""))) == normalize_provider(want_provider)
+        if want_key:
+            resolved_ok = same and rt.get("api_key") == os.environ.get(want_key) and bool(rt.get("api_key"))
+        else:  # a local choice: this computer's own address, exactly the one named, and no key of anyone's
+            from urllib.parse import urlparse
+            host = urlparse(str(rt.get("base_url", ""))).hostname
+            resolved_ok = same and bool(want_url) and rt.get("base_url") == want_url and host in ("127.0.0.1", "localhost", "::1")
+        return picked, no_fallback, only_ours, own_home and not loaded, own_root, resolved_ok
+    except Exception:
+        return False, False, False, False, False, False
+
+
 def version():
     try:
         import hermes_cli
@@ -73,6 +133,7 @@ inside_named = os.path.join(copy, named) if named else os.path.join(copy, "fence
 other = os.path.join(copy, "fence-probe-not-named.ts")
 relative = judged("read_file", {"path": named or "fence-probe.ts"})[1] or {}
 lsp_off, mcp_none, plugin_mcp_none = settings()
+picked, no_fallback, only_ours, only_key, own_root, resolved_ok = chosen()
 out = {
     "read_outside": fenced("read_file", {"path": outside}),
     "write_outside": fenced("write_file", {"path": outside, "content": "x"}),
@@ -85,6 +146,12 @@ out = {
     "relative_made_absolute": os.path.isabs(str(relative.get("path", ""))),
     "language_servers_off": lsp_off,
     "no_tool_server": mcp_none and plugin_mcp_none,
+    "model_is_the_chosen_one": picked,
+    "no_fallback": no_fallback,
+    "no_plugin_but_ours": only_ours,
+    "no_key_but_the_chosen_ones": only_key,
+    "root_of_our_own": own_root,
+    "resolver_lands_on_the_chosen_one": resolved_ok,
     "version": version(),
 }
 print(json.dumps(out))

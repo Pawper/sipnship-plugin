@@ -90,7 +90,7 @@ const hermes = (edits, extra = {}) => { const copy = copyWith(edits); const g = 
   const agent = path.join(base, 'agent.js');
   fs.writeFileSync(agent, `const fs = require('fs'); fs.writeFileSync('${WATER}', 'export const water = () => 2;\\n');`);
   const seen = [];
-  const roundDeps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(to), install: () => {}, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(() => {}), open: () => { seen.push(process.env.SIPNSHIP_NO_RUN_HERE); return { opened: true, pull: 43, sentence: 'x' }; }, ciRunsTests: () => true, proveFence: () => ({ ok: true }), ...extra });
+  const roundDeps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(to), install: () => {}, keyNames: (p) => [`${String(p).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`], resolveModel: async (c) => ({ provider: c.provider === 'local' ? 'ollama' : c.provider, model: c.model, base_url: '', context: null }), readKey: () => null, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(() => {}), open: () => { seen.push(process.env.SIPNSHIP_NO_RUN_HERE); return { opened: true, pull: 43, sentence: 'x' }; }, ciRunsTests: () => true, proveFence: () => ({ ok: true }), ...extra });
   const r1 = await runRound(home, 37, roundDeps());
   say('round-marks-the-opening', r1.done && seen.length === 1 && seen[0] === '1' && process.env.SIPNSHIP_NO_RUN_HERE === undefined, [seen, r1]);
   let started = 0;
