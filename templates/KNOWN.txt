@@ -1073,6 +1073,7 @@ scripts/ci/queue/line-read.sh 5d51fa5f7d65db8e7190b25327cd3a73ac66609e
 scripts/ci/queue/line-read.sh 5ddf6da3dc96a70ecf4fd0c7054cccd05344afb5
 scripts/ci/queue/line-read.sh 778248827cddc27860d4edab19f8c82f3c00d5ef
 scripts/ci/queue/line-read.sh 830268be30edfc694f37c8f72c3869e8a4f5ba15
+scripts/ci/queue/line-read.sh d927b65c2dedbe39aadae30da905dfb93c6dbea3
 scripts/ci/queue/line-read.sh e2be65e2d6e11d7f755333401d7479a02ad7e1a4
 scripts/ci/queue/line-read.sh f4dece37402788ddab70f8fe96b7239156e93e10
 scripts/ci/queue/lock.sh 08b5ea0744bf8c529caceeac3e8bb303f9e98afe
@@ -1530,6 +1531,7 @@ scripts/ci/report-red.sh a4b8523b81919f6bdf0e9382d0e614f9c06b5244
 scripts/ci/report-red.sh a558b0e46839df53672ada1bc059a9436476eb76
 scripts/ci/report-red.sh d6aaf515970ca8fd23438d42de6ec7769b965fd9
 scripts/ci/required-parts-lib.sh 2226ef275277f80278a6e2e105da8052d39f887d
+scripts/ci/required-parts-lib.sh 27fdc96d8b340699ef1cf83488e340833701e6ec
 scripts/ci/required-parts-lib.sh 3a58ed5669a0b5a1327bae5bb10f9eb2b4576c80
 scripts/ci/required-parts-lib.sh 551139cfebd41fb83dff918d7b7214f050881bc8
 scripts/ci/required-parts-lib.sh 5fd94d745b99e14ba2175e59f38933793e219456
