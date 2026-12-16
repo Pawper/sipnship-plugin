@@ -223,3 +223,4 @@
 . "$root/tests/blocks/the-line-places-a-part-on-the-kind-of-machine-that-can-run-it.sh"
 . "$root/tests/blocks/a-batch-never-carries-a-change-held-for-a-read.sh"
 . "$root/tests/blocks/a-release-works-from-a-whole-copy.sh"
+. "$root/tests/blocks/release-notes-start-from-the-last-published-release.sh"
