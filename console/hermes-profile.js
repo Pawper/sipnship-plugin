@@ -62,8 +62,12 @@ function loopback(address) {
   } catch { return false; }
 }
 
-/** The machine's own Ollama says which model is meant and how much it holds in mind. Anything it cannot say is a no. */
-async function resolveModel(choice, { ollama = process.env.SIPNSHIP_OLLAMA || OLLAMA, fetchJson } = {}) {
+/**
+ * The machine's own Ollama says which model is meant and how much it holds in mind. A local choice is only "local": the one model that
+ * can do the job (room set for what Hermes needs, and tools) is used, the loaded one winning if it fits; none or several is a no that says
+ * what was found. Anything Ollama cannot say is a no.
+ */
+async function resolveModel(choice, { ollama = process.env.SIPNSHIP_OLLAMA || OLLAMA, fetchJson, minContext, readMin = readMinContext } = {}) {
   if (!choice || !choice.provider) throw new Plain('No model was named, so nothing was started.');
   if (choice.provider !== 'local') {
     if (!choice.model) throw new Plain('The saved choice names no model, so nothing was started.');
@@ -76,26 +80,43 @@ async function resolveModel(choice, { ollama = process.env.SIPNSHIP_OLLAMA || OL
   });
   const unsure = (why) => new Plain(`The local model could not be told (${why}), so nothing was started. No hosted model is used instead.`);
   if (!loopback(ollama)) throw unsure('a local model runs on this computer, and the address given is not this computer\'s own');
+  const need = minContext || readMin();
+  if (!need) throw unsure('how much room Hermes needs could not be read from the installed Hermes');
   let tags;
   let running;
   try { tags = await get(`${ollama}/api/tags`); running = await get(`${ollama}/api/ps`); } catch { throw unsure('the machine\'s own Ollama did not answer'); }
   const installed = (tags.models || []).map((m) => m.name);
   const loaded = (running.models || []).map((m) => m.name);
-  let model;
-  if (choice.model && choice.model !== 'local') {
-    if (!installed.includes(choice.model)) throw unsure(`Ollama does not have ${choice.model}`);
-    model = choice.model;
-  } else if (loaded.length === 1) model = loaded[0];
-  else if (!loaded.length && installed.length === 1) model = installed[0];
-  else throw unsure(loaded.length > 1 ? 'more than one model is running' : 'the choice does not name one and several are installed');
-  let context = null;
+  if (choice.model && choice.model !== 'local' && !installed.includes(choice.model)) throw unsure(`Ollama does not have ${choice.model}`);
+  // A model is a candidate only if it can do the job: room set for at least what Hermes needs, and tools. Ollama says both (/api/show).
+  const asked = choice.model && choice.model !== 'local' ? [choice.model] : installed;
+  const shown = [];
+  for (const name of asked) {
+    try {
+      const info = await get(`${ollama}/api/show`, { model: name });
+      const m = /num_ctx\s+(\d+)/.exec(String(info.parameters || ''));
+      const context = m ? Number(m[1]) : null;
+      const tools = Array.isArray(info.capabilities) && info.capabilities.includes('tools');
+      shown.push({ name, context, tools, why: !tools ? 'cannot use tools' : !context ? 'has no room set' : context < need ? `has room for only ${context}` : null });
+    } catch { shown.push({ name, context: null, tools: false, why: 'could not be read' }); }
+  }
+  const fits = shown.filter((x) => !x.why);
+  const who = (list) => list.map((x) => (x.why ? `${x.name} (${x.why})` : x.name)).join(', ');
+  const loadedFit = fits.filter((x) => loaded.includes(x.name));
+  let pick;
+  if (loadedFit.length === 1) pick = loadedFit[0];
+  else if (fits.length === 1) pick = fits[0];
+  else if (!fits.length) throw unsure(`no model here has enough room set, at least ${need}, and tools: ${who(shown) || 'none are installed'}. Set its room to ${need} or more in Ollama for the one model you want a Hermes round to use`);
+  else throw unsure(`more than one model fits: ${who(fits)}. SipNShip does not choose between them; load the one you want in Ollama, or take the other out`);
+  return { provider: 'ollama', model: pick.name, base_url: `${ollama}/v1`, context: pick.context };
+}
+
+/** How much room Hermes needs a model to have, read from the installed Hermes's own code (never written here from memory), or null. */
+function readMinContext(root = require('./hermes-install.js').hermesRoot()) {
   try {
-    const shown = await get(`${ollama}/api/show`, { model });
-    const m = /num_ctx\s+(\d+)/.exec(String(shown.parameters || ''));
-    context = m ? Number(m[1]) : null;
-  } catch { throw unsure(`its size in mind for ${model} was not readable`); }
-  if (!context) throw unsure(`${model} has no size in mind set on it`);
-  return { provider: 'ollama', model, base_url: `${ollama}/v1`, context };
+    const m = /^MINIMUM_CONTEXT_LENGTH\s*=\s*([\d_]+)/m.exec(fs.readFileSync(path.join(root, 'hermes-agent', 'agent', 'model_metadata.py'), 'utf8'));
+    return m ? Number(m[1].replace(/_/g, '')) : null;
+  } catch { return null; }
 }
 
 /** What the round's profile says, in full. JSON is YAML, so the file is plain to Hermes and needs no escaping. */
@@ -134,4 +155,4 @@ function makeProfile({ root, profile, resolved, put }) {
   return { profile, home };
 }
 
-module.exports = { keyNames, fromDotenv, readKey, resolveModel, profileConfig, makeProfile, loopback, Plain, MADE };
+module.exports = { readMinContext, keyNames, fromDotenv, readKey, resolveModel, profileConfig, makeProfile, loopback, Plain, MADE };

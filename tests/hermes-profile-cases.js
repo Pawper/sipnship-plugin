@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { install } = require('../console/hermes-install.js');
-const { resolveModel, readKey, keyNames, loopback, Plain } = require('../console/hermes-profile.js');
+const { resolveModel, readKey, readMinContext, keyNames, loopback, Plain } = require('../console/hermes-profile.js');
 const { roundEnv, hermesArgs, runRound } = require('../scripts/drive/hermes-round.js');
 const say = (name, ok, got) => process.stdout.write(`${name}=${ok ? 'ok' : JSON.stringify(got)}\n`);
 const base = path.resolve(process.argv[2]);
@@ -66,26 +66,54 @@ const HOSTED = { provider: 'nebius', model: 'glm-5.3', base_url: '', context: nu
   say('made-by-us-is-set-right', again.model.default === 'glm-5.3' && again.model.provider === 'nebius' && again.model.base_url === '' && !('context_length' in again.model), again.model);
 
   // 3. The local model and its address are the machine's own Ollama's, or the round does not start.
-  const ollama = ({ tags = ['qwen3.5-64k:9b'], loaded = ['qwen3.5-64k:9b'], params = 'num_ctx 64000\nnum_predict 4096', fail = false } = {}) => async (url) => {
+  // Ollama's answers: each installed model with the room set on it, what it can do, and whether reading it fails.
+  const FITS = { params: 'num_ctx 64000\nnum_predict 4096', caps: ['completion', 'tools'] };
+  const ollama = ({ models = { 'qwen3.5-64k:9b': FITS }, loaded = ['qwen3.5-64k:9b'], fail = false } = {}) => async (url, body) => {
     if (fail) throw new Error('refused');
-    if (url.endsWith('/api/tags')) return { models: tags.map((name) => ({ name })) };
+    if (url.endsWith('/api/tags')) return { models: Object.keys(models).map((name) => ({ name })) };
     if (url.endsWith('/api/ps')) return { models: loaded.map((name) => ({ name })) };
-    return { parameters: params };
+    const m = models[body.model];
+    if (!m || m.breaks) throw new Error('status 500');
+    return { parameters: m.params, capabilities: m.caps };
   };
   const local = { harness: 'hermes', provider: 'local', model: 'local' };
-  const ask = async (choice, o) => { try { return await resolveModel(choice, { ollama: 'http://127.0.0.1:11434', fetchJson: ollama(o) }); } catch (e) { return e; } };
+  const ask = async (choice, o) => { try { return await resolveModel(choice, { ollama: 'http://127.0.0.1:11434', fetchJson: ollama(o), minContext: 64000 }); } catch (e) { return e; } };
+  const NOROOM = { params: 'temperature 1', caps: ['completion', 'tools'] };
+  const EMBED = { params: 'num_ctx 64000', caps: ['embedding'] };
   const one = await ask(local);
   say('local-the-loaded-one', one.provider === 'ollama' && one.model === 'qwen3.5-64k:9b' && one.context === 64000 && one.base_url === 'http://127.0.0.1:11434/v1', one);
   const idle = await ask(local, { loaded: [] });
   say('local-the-only-installed-one', idle.model === 'qwen3.5-64k:9b', idle);
-  const named = await ask({ ...local, model: 'other:7b' }, { tags: ['qwen3.5-64k:9b', 'other:7b'], loaded: ['qwen3.5-64k:9b'] });
+  const named = await ask({ ...local, model: 'other:7b' }, { models: { 'qwen3.5-64k:9b': FITS, 'other:7b': FITS }, loaded: ['qwen3.5-64k:9b'] });
   say('local-the-named-one', named.model === 'other:7b', named);
   const no = (r, why) => r instanceof Plain && /could not be told/.test(r.sentence) && /nothing was started/.test(r.sentence) && /No hosted model is used instead/.test(r.sentence) && why.test(r.sentence);
-  say('local-several-installed-none-chosen', no(await ask(local, { tags: ['a:1', 'b:2'], loaded: [] }), /several are installed/), 'it guessed');
-  say('local-several-running', no(await ask(local, { tags: ['a:1', 'b:2'], loaded: ['a:1', 'b:2'] }), /more than one model is running/), 'it guessed');
+  // The owner's computer: two models installed, neither loaded; only one has room set.
+  const owners = await ask(local, { models: { 'qwen3.5-64k:9b': FITS, 'qwen3.5:9b': NOROOM }, loaded: [] });
+  say('local-owners-two-models-one-fits', owners.model === 'qwen3.5-64k:9b' && owners.context === 64000, owners);
+  say('local-none-fit-names-them-and-the-one-thing', no(await ask(local, { models: { 'a:1': NOROOM, 'b:2': { params: 'num_ctx 4096', caps: ['tools'] } }, loaded: [] }), /no model here has enough room set, at least 64000, and tools: a:1 \(has no room set\), b:2 \(has room for only 4096\)\. Set its room to 64000 or more in Ollama/), 'it started or said nothing');
+  say('local-two-fit-never-picked', no(await ask(local, { models: { 'a:1': FITS, 'b:2': FITS }, loaded: [] }), /more than one model fits: a:1, b:2\. SipNShip does not choose between them; load the one you want/), 'it picked one');
+  say('local-loaded-that-fits-wins-beside-another-that-fits', (await ask(local, { models: { 'a:1': FITS, 'b:2': FITS }, loaded: ['b:2'] })).model === 'b:2', 'the loaded one did not win');
+  const notLoaded = await ask(local, { models: { 'a:1': NOROOM, 'b:2': FITS }, loaded: ['a:1'] });
+  say('local-loaded-that-does-not-fit-loses-to-one-that-does', notLoaded.model === 'b:2', notLoaded);
+  say('local-two-loaded-both-fit-is-not-picked', no(await ask(local, { models: { 'a:1': FITS, 'b:2': FITS }, loaded: ['a:1', 'b:2'] }), /more than one model fits/), 'it picked one');
+  const embedded = await ask(local, { models: { 'nomic-embed:1': EMBED, 'b:2': FITS }, loaded: [] });
+  say('local-embedding-model-never-counts', embedded.model === 'b:2' && no(await ask(local, { models: { 'nomic-embed:1': EMBED }, loaded: [] }), /nomic-embed:1 \(cannot use tools\)/), embedded);
+  const noTools = await ask(local, { models: { 'a:1': { params: 'num_ctx 64000', caps: ['completion'] }, 'b:2': FITS }, loaded: [] });
+  say('local-no-tools-never-counts', noTools.model === 'b:2', noTools);
+  const broken = await ask(local, { models: { 'a:1': { breaks: true }, 'b:2': FITS }, loaded: [] });
+  say('local-show-failing-for-one-uses-the-other', broken.model === 'b:2', broken);
+  say('local-show-failing-for-the-only-one-says-so', no(await ask(local, { models: { 'a:1': { breaks: true } }, loaded: [] }), /a:1 \(could not be read\)/), 'it started');
+  say('local-nothing-installed', no(await ask(local, { models: {}, loaded: [] }), /none are installed/), 'it started');
+  say('local-named-that-does-not-fit', no(await ask({ ...local, model: 'a:1' }, { models: { 'a:1': NOROOM, 'b:2': FITS }, loaded: [] }), /a:1 \(has no room set\)/), 'it started the named one');
   say('local-named-not-installed', no(await ask({ ...local, model: 'absent:1' }), /does not have absent:1/), 'it fell to something else');
   say('local-ollama-silent', no(await ask(local, { fail: true }), /did not answer/), 'it fell to a hosted one');
-  say('local-no-size-set', no(await ask(local, { params: 'num_predict 4096' }), /no size in mind/), 'it guessed a size');
+  let unread = null;
+  try { await resolveModel(local, { ollama: 'http://127.0.0.1:11434', fetchJson: ollama(), readMin: () => null }); } catch (e) { unread = e; }
+  say('local-needs-hermes-to-say-what-it-needs', unread instanceof Plain && /how much room Hermes needs/.test(unread.sentence) && /nothing was started/.test(unread.sentence), unread && (unread.sentence || unread.model)); // never a number from memory
+  const fake = fs.mkdtempSync(path.join(base, 'hermes-code-'));
+  fs.mkdirSync(path.join(fake, 'hermes-agent', 'agent'), { recursive: true });
+  fs.writeFileSync(path.join(fake, 'hermes-agent', 'agent', 'model_metadata.py'), 'X = 1\nMINIMUM_CONTEXT_LENGTH = 48_000\n');
+  say('minimum-is-read-from-hermes-code', readMinContext(fake) === 48000 && readMinContext(path.join(base, 'nowhere')) === null, [readMinContext(fake), readMinContext(path.join(base, 'nowhere'))]);
   const hosted = await resolveModel({ harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }, {});
   say('hosted-is-the-saved-choice', hosted.provider === 'nebius' && hosted.model === 'glm-5.3' && hosted.context === null, hosted);
 
