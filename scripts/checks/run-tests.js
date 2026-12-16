@@ -74,7 +74,8 @@ function runVitest(folder, tests) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-run-')), 'report.json');
   const r = spawnSync(process.execPath, [runner, 'run', '--minWorkers=1', '--maxWorkers=4', '--reporter=json', `--outputFile=${out}`, ...tests], {
     cwd: folder, encoding: 'utf8', timeout: MINUTES * 60000,
-    env: { ...process.env, ...noSignIn.environment(), NO_COLOR: '1', CI: '1' },
+    // The tests are code an agent wrote: they start with no sign-in of any kind from this process, only the blocked settings.
+    env: { ...noSignIn.scrub(process.env), ...noSignIn.environment(), NO_COLOR: '1', CI: '1' },
   });
   if (r.error && r.error.code === 'ETIMEDOUT') return { status: 'timeout' };
   let report;

@@ -112,6 +112,14 @@ function realOpen(root, copy, { issue, title }) {
   try { return JSON.parse(r.stdout.trim().split('\n').pop()); } catch { return { opened: false, sentence: `SipNShip could not finish sending this to GitHub. The work stays in ${copy}.` }; }
 }
 
+/** What the Hermes agent's environment holds: this process's, with every sign-in taken out (the hosted model's own key stays), and the blocked settings. */
+function roundEnv(own, choice) {
+  // Only the key of the provider the choice names reaches the agent, never every key the drive's process holds.
+  const key = choice && choice.provider ? [`${String(choice.provider).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`] : [];
+  const noSignIn = require('../../hooks/node/no-sign-in.js');
+  return { ...noSignIn.scrub(process.env, { providerKeys: key }), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1' };
+}
+
 /** Runs one job. `d` replaces the outside world in tests: the issue, the choice, the hermes command, the copy, the opening. */
 async function runRound(root, number, { kind = 'small-change', ...d } = {}) {
   root = path.resolve(root);
@@ -131,7 +139,7 @@ async function runRound(root, number, { kind = 'small-change', ...d } = {}) {
   const briefFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-round-')), 'brief.md');
   fs.writeFileSync(briefFile, brief(issue));
   const args = [...(hermes.prefix || []), ...hermesArgs({ briefFile: sh(briefFile), copy: sh(copy), choice, maxTurns: d.maxTurns, budget: d.budget })];
-  const env = { ...process.env, ...(hermes.env || {}), ...require('../../hooks/node/no-sign-in.js').environment(), SIPNSHIP_NO_SIGN_IN: '1' };
+  const env = roundEnv(hermes.env, choice);
   const child = spawn(hermes.command, args, { cwd: copy, env, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
   const file = stateFile(root, number);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -148,7 +156,7 @@ async function runRound(root, number, { kind = 'small-change', ...d } = {}) {
   return { done: Boolean(opened.opened), sentence: opened.sentence, copy, pull: opened.pull };
 }
 
-module.exports = { brief, hermesArgs, snapshot, stop, runRound, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
+module.exports = { brief, hermesArgs, snapshot, stop, runRound, roundEnv, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

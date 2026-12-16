@@ -41,5 +41,27 @@ function environment() {
   return env;
 }
 
-module.exports = { reason, environment };
+// Names that hold a sign-in of any kind: a token, secret, password, credential or private key, a GitHub, Claude or
+// Anthropic setting, the drive's and the queue's own tokens, an SSH agent. A hosted model's own key (a name ending in
+// API_KEY) is kept only for the Hermes agent that needs it to reach its model.
+const SIGN_IN_NAME = /(^|_)(TOKENS?|SECRETS?|PASSWORDS?|PASSWD|OAUTH|CREDENTIALS?|PRIVATE_?KEY|ACCESS_?KEY)(_|$)|^(GH|GITHUB|CLAUDE|CLAUDECODE|ANTHROPIC|DRIVE|QUEUE)(_|$)|^SSH_AUTH_SOCK$/i;
+// Any name ending in _KEY (an API key, a release key, a payment key) is a sign-in too; and a value that is an address with a
+// password in it (postgres://user:pass@host) is one whatever its name.
+const KEY_NAME = /_KEY$/i;
+const ADDRESS_WITH_PASSWORD = /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]*:[^/\s@]+@/i;
+
+/** A copy of `env` with every sign-in taken out. `providerKeys` is the names of the one hosted-model key the agent that calls it needs; every other key goes. */
+function scrub(env, { providerKeys = [] } = {}) {
+  const keep = new Set((Array.isArray(providerKeys) ? providerKeys : []).map((n) => String(n).toUpperCase()));
+  const out = {};
+  for (const [name, value] of Object.entries(env || {})) {
+    if (SIGN_IN_NAME.test(name)) continue;
+    if (KEY_NAME.test(name) && !keep.has(name.toUpperCase())) continue;
+    if (ADDRESS_WITH_PASSWORD.test(String(value))) continue;
+    out[name] = value;
+  }
+  return out;
+}
+
+module.exports = { reason, environment, scrub };
 if (require.main === module) process.stdout.write(JSON.stringify(environment()));
