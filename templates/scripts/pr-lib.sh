@@ -92,3 +92,28 @@ checks_wait_decide() {
     printf 'wait: waiting behind %s runs (leave only after %s minutes, or when no machine is online)\n' "${1:-0}" "$cwd_b"
   fi
 }
+
+# checks_decided_say WORD SEEN
+# For a change whose checks were left to SipNShip's line (scripts/ci/queue/line-read.sh): the words that say so, for the
+# line's WORD (green, red or pending) and SEEN, the change's check lines ("name<TAB>outcome"), in which each test part the
+# line ran reads "CI part: NAME" as the page shows it. First that the line is what decides, so a reader knows why its own
+# sign-off passing is not the answer, then what the line said: the parts that passed, the ones that failed, the ones still
+# waiting. A pass names what passed and never says every test ran. A word that is none of the three reads as not read.
+checks_decided_say() {
+  printf '%s\n' "This change's checks were left to SipNShip's line, which decides: its own sign-off passing is not the answer."
+  cds_p=$(printf '%s\n' "$2" | awk -F'\t' 'index($1, "CI part: ") == 1 && $2 == "success" { printf "%s%s", s, $1; s = ", " }')
+  cds_f=$(printf '%s\n' "$2" | awk -F'\t' 'index($1, "CI part: ") == 1 && $2 != "success" && $2 != "in_progress" && $2 != "pending" && $2 != "queued" && $2 != "waiting" { printf "%s%s", s, $1; s = ", " }')
+  cds_w=$(printf '%s\n' "$2" | awk -F'\t' 'index($1, "CI part: ") == 1 && ($2 == "in_progress" || $2 == "pending" || $2 == "queued" || $2 == "waiting") { printf "%s%s", s, $1; s = ", " }')
+  case "$1" in
+    green)
+      if [ -n "$cds_p" ]; then printf 'The line passed it. What passed: %s.\n' "$cds_p"
+      else printf 'The line passed it, naming no test part on this commit: only what its own words say ran was checked.\n'; fi ;;
+    red)
+      printf 'The line failed it.%s\n' "${cds_f:+ Failed: $cds_f.}"
+      [ -z "$cds_p" ] || printf 'What passed: %s.\n' "$cds_p" ;;
+    pending)
+      printf 'The line has not finished, so this change is waiting; it is not failed.%s\n' "${cds_w:+ Still waiting: $cds_w.}"
+      [ -z "$cds_p" ] || printf 'What passed so far: %s.\n' "$cds_p" ;;
+    *) printf "The line's word could not be read, so nothing is said of this change's checks.\n" ;;
+  esac
+}

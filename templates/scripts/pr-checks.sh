@@ -67,6 +67,18 @@ printf '%s' "$seen" | awk -F'\t' 'NF { printf "  %-40s %s\n", $1, $2 }'
 # The CI summary passing means a cancelled job of another workflow (the queue wake) is not the change's.
 rollup=$(rest_rollup "$(printf '%s' "$seen" | awk -F'\t' -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" 'NF { l[++n] = $2; if ($1 == sum && $2 == "success") ok = 1 } END { for (i = 1; i <= n; i++) if (!(ok && l[i] == "cancelled")) print l[i] }')")
 [ -z "$why" ] || printf '%s' "$why"
+# A change whose checks were left to SipNShip's line (its own sign-off handed over): the line's word decides, read by the
+# queue's own reading (queue/line-read.sh, #4560), never a second copy of its rule. Nothing for any other change, and
+# nothing when the project has no line, so those read as they always did. At most one or two more reads.
+if [ -f "$here/ci/queue/line-read.sh" ] && [ -f "$here/ci/queue/line-batch.sh" ]; then
+  . "$here/ci/queue/line-batch.sh"; . "$here/ci/queue/line-read.sh"
+  lr_seen=$(printf '%s' "$seen" | sed '/^$/d')
+  lr_word=$(line_read "$lr_seen" "$sha")
+  if [ -n "$lr_word" ]; then
+    checks_decided_say "$lr_word" "$lr_seen"
+    case "$lr_word" in green|red|pending) rollup=$lr_word ;; *) rollup=pending ;; esac
+  fi
+fi
 case "$rollup" in pending) say_line ;; esac
 echo "$rollup"
 case "$rollup" in green) exit 0 ;; red) exit 1 ;; *) exit 2 ;; esac
