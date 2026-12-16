@@ -226,3 +226,4 @@
 . "$root/tests/blocks/release-notes-start-from-the-last-published-release.sh"
 . "$root/tests/blocks/a-failed-release-does-not-hold-back-its-own-repair.sh"
 . "$root/tests/blocks/the-drive-picks-one-fit-job-and-says-when-it-leaves-one-for-claude.sh"
+. "$root/tests/blocks/the-drive-chooses-who-takes-a-round-and-reads-out-of-usage-from-claudes-words.sh"

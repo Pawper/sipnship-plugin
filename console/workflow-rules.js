@@ -74,4 +74,46 @@ function hermesChoice(line, kind) {
   return k && k.first.harness === 'hermes' ? k.first : undefined;
 }
 
-module.exports = { workflowParam, driveChoices, hermesChoice };
+/**
+ * The program-start reading the session brief already makes, read into one word: 'busy' when a start now takes 30 ms or
+ * more and over twice the machine's own quiet start, 'free' when both are numbers and it does not, and 'unknown' when
+ * either cannot be read (no quiet reading yet, or a reading that is not a number).
+ */
+function machineReading(nowMs, quietMs) {
+  const num = (x) => (typeof x === 'number' ? x : /^\d+$/.test(String(x ?? '')) ? Number(x) : NaN);
+  const n = num(nowMs);
+  const q = num(quietMs);
+  if (!Number.isFinite(n) || !Number.isFinite(q)) return 'unknown';
+  return n >= 30 && n > 2 * q ? 'busy' : 'free';
+}
+
+/**
+ * Who takes a round of this kind of work, from the saved workflow: { who: 'first' | 'second' | 'none', choice, hermes,
+ * why }, or null when the project saved nothing (a recommended setup counts for nothing: a hosted model costs money, so
+ * starting one is the builder's choice). `hermes` says the choice is a Hermes agent. The second takes the work when
+ * Claude is out of usage or the computer is busy. A busy computer matters for a local model, which it would slow and be
+ * slowed by; a hosted one does not wait for it, because the model work is elsewhere and a busy computer is the very
+ * reason the second choice exists. A computer whose busyness cannot be read starts no Hermes agent at all.
+ */
+function turnFor(line, kind, { outOfUsage = false, machine = 'unknown' } = {}) {
+  const canon = workflowParam(line);
+  const k = canon && JSON.parse(canon).kinds[kind];
+  if (!k) return null;
+  // Each choice is asked "can it work now, and if not why"; the first that can gets the job, so a choice that cannot work
+  // is never returned. Claude works on a busy computer; a Hermes agent needs the busyness to be readable, and a local
+  // one needs the computer free, since the model runs on it.
+  const can = (c) => {
+    if (c.harness === 'claude') return outOfUsage ? 'Claude is out of usage' : '';
+    if (machine !== 'free' && machine !== 'busy') return 'how busy this computer is could not be read, so no Hermes agent was started';
+    return machine === 'busy' && c.provider === 'local' ? 'this computer is busy and the model runs on it, so the job waits' : '';
+  };
+  const answer = (who, why) => ({ who, choice: k[who], hermes: k[who].harness === 'hermes', why });
+  const blocked = { first: can(k.first), second: can(k.second) };
+  // A busy computer sends Claude's work to the second choice, but only when the second can take it.
+  if (!blocked.first && !blocked.second && k.first.harness === 'claude' && machine === 'busy') return answer('second', 'this computer is busy');
+  if (!blocked.first) return answer('first', 'first choice');
+  if (!blocked.second) return answer('second', blocked.first);
+  return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };
+}
+
+module.exports = { workflowParam, driveChoices, hermesChoice, turnFor, machineReading };
