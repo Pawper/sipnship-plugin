@@ -235,3 +235,4 @@ shell-2 two changes that each add a line to a joined list never clash, and the q
 shell-6 a release works from a whole copy (4620)
 shell-6 release notes start from the last published release
 shell-6 a failed release does not hold back its own repair (4629)
+shell-1 the drive picks one fit job and says when it leaves one for Claude
