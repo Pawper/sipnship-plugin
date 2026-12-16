@@ -88,18 +88,37 @@ lists_carry_decide() {
   if [ -n "$lcd_all" ] && [ -z "$lcd_other" ]; then echo yes; else echo no; fi
 }
 
-# lists_carry HEAD BASEREF: lists_carry_decide for the commit HEAD, read from GitHub (the commit, its parent's check runs, how far
+# lists_carry HEAD BASEREF [CLASSES RULES MODE]: lists_carry_decide for the commit HEAD, read from GitHub (the commit, its parent's check runs, how far
 # behind BASEREF it is): "yes PARENT" when the test parts its parent already passed need not run again over a commit that
 # only makes the generated lists, "no" otherwise; a read that fails is "no". The commit's own quick checks still run and
 # check those lists. Needs gh and the repository. Ends 0.
+# With the runner line on, a parent's "CI passed" is green by handing over to the line (scripts/ci/signoff-line.sh), which
+# proves "checks" alone, never the test parts (#4615). Such a parent carries only when the caller names the classes and rules
+# it needs proven and MODE ("jobs" asks "app" and "screens" too, "parts" the test parts alone), and the line's own words on
+# exactly that parent show every one passed (line_parts_proof). A caller that names none (the classify job, the package
+# type-check) gets "no" for such a parent, and so does a parent whose hand-over cannot be read (line-read.sh is not at hand):
+# everything runs, as for any read that fails. With the line off, the answer is as it always was.
 lists_carry() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || { echo no; return 0; }
   lc_row=$(gh api "repos/{owner}/{repo}/commits/$1" --jq '[(.parents | length), (.parents[0].sha // ""), ([.files[].filename] | join(" "))] | @tsv' 2>/dev/null) || { echo no; return 0; }
   lc_n=$(printf '%s' "$lc_row" | cut -f1 | tr -d '\r'); lc_p=$(printf '%s' "$lc_row" | cut -f2 | tr -d '\r'); lc_f=$(printf '%s' "$lc_row" | cut -f3-)
   [ "$lc_n" = 1 ] && [ -n "$lc_p" ] || { echo no; return 0; }
-  lc_s=$(gh api "repos/{owner}/{repo}/commits/$lc_p/check-runs?per_page=100" --jq "[.check_runs[] | select(.name == \"${QUEUE_SUMMARY_CHECK:-CI passed}\") | .conclusion] | first // \"\"" 2>/dev/null) || lc_s=""
+  lc_runs=$(gh api "repos/{owner}/{repo}/commits/$lc_p/check-runs?per_page=100" --jq '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv' 2>/dev/null) || lc_runs=""
+  lc_s=$(printf '%s\n' "$lc_runs" | tr -d '\r' | awk -F'\t' -v w="${QUEUE_SUMMARY_CHECK:-CI passed}" '$1 == w { print $3; exit }')
   lc_b=$(gh api "repos/{owner}/{repo}/compare/$2...$1" --jq .behind_by 2>/dev/null) || lc_b=""
-  if [ "$(lists_carry_decide "$lc_n" "$lc_f" "$(printf '%s' "$lc_s" | tr -d '\r')" "$(printf '%s' "$lc_b" | tr -d '\r')")" = yes ]; then echo "yes $lc_p"; else echo no; fi
+  [ "$(lists_carry_decide "$lc_n" "$lc_f" "$(printf '%s' "$lc_s" | tr -d '\r')" "$(printf '%s' "$lc_b" | tr -d '\r')")" = yes ] || { echo no; return 0; }
+  # The parent's green may be the line's hand-over: then only its own words on that commit say what passed.
+  if ! command -v line_left_lines >/dev/null 2>&1; then
+    for lc_f2 in "${here:-.}/queue/line-read.sh" scripts/ci/queue/line-read.sh; do [ ! -f "$lc_f2" ] || { . "$lc_f2"; break; }; done
+  fi
+  command -v line_left_lines >/dev/null 2>&1 && command -v line_parts_proof >/dev/null 2>&1 || { echo no; return 0; }
+  if [ "$(line_left_lines "$lc_runs")" = yes ]; then
+    [ -n "${5:-}" ] || { echo no; return 0; }
+    lc_jobs=""; [ "$5" != jobs ] || lc_jobs=jobs
+    lc_rc=0; lc_miss=$(line_parts_proof "${3:-}" "${4:-}" "$lc_p" $lc_jobs 2>/dev/null) || lc_rc=$?
+    [ "$lc_rc" -eq 0 ] && [ -z "$lc_miss" ] || { echo no; return 0; }
+  fi
+  echo "yes $lc_p"
   return 0
 }
 
