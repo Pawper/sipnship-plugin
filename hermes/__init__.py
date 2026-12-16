@@ -191,13 +191,65 @@ def _helper_started(parent_session_id="", child_session_id="", **_):
         _helpers[child_session_id] = where
 
 
+ROUNDS_MARK = "sipnship-clean-profile.txt"  # written by SipNShip into the profile it makes for rounds, and nowhere else
+RECORD = "SIPNSHIP_FENCE_RECORD"
+
+
+def rounds_profile():
+    """Whether this process loaded SipNShip's profile for rounds (by the file only SipNShip writes there), by whatever road."""
+    home = os.environ.get("HERMES_HOME", "")
+    return bool(home) and os.path.exists(os.path.join(home, ROUNDS_MARK))
+
+
+def _record(event, **fields):
+    """One line to the round's record, a file outside the copy that the agent cannot write. True when it was written."""
+    where = os.environ.get(RECORD, "")
+    if not where:
+        return False
+    try:
+        import time
+        with open(where, "a", encoding="utf-8", newline="") as f:
+            f.write(json.dumps({"event": event, "pid": os.getpid(), "time": time.time(), **fields}) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+def _round_not_ready():
+    """None when a round is set up, else why every call is refused: SipNShip's profile for rounds with no copy, no names or no record never runs unfenced."""
+    if not rounds_profile():
+        return None
+    copy = os.environ.get("SIPNSHIP_FENCE_COPY", "")
+    try:
+        names = json.loads(os.environ.get("SIPNSHIP_FENCE_NAMES", ""))
+    except ValueError:
+        names = None
+    if not copy or not isinstance(names, list) or not names or not all(isinstance(n, str) and n for n in names):
+        return "This Hermes profile is SipNShip's own for rounds, and it was started with no work copy or no named files, so nothing is done."
+    if not os.environ.get(RECORD):
+        return "This Hermes profile is SipNShip's own for rounds, and it was started with no record to keep, so nothing is done."
+    return None
+
+
 def _before_tool(tool_name=None, args=None, session_id="", **_):
+    """The rules' answer for one call, kept in the round's record, so the record and the calls can be counted against each other."""
+    answer = _judge(tool_name, args, session_id)
+    written = _record("call", tool=str(tool_name), session=session_id or "", verdict="refuse" if answer and answer.get("action") == "block" else "allow")
+    if rounds_profile() and not written and not (answer and answer.get("action") == "block"):
+        return {"action": "block", "message": "SipNShip could not keep its record of this call, so it was not done."}
+    return answer
+
+
+def _judge(tool_name=None, args=None, session_id=""):
     session_id = session_id or ""
+    not_ready = _round_not_ready()
+    if not_ready:
+        return {"action": "block", "message": not_ready}
     fenced_args = {}
     # A round names its copy in the environment: then only the file tools, only inside it. Judged before anything else, and
     # a fence that cannot be consulted refuses (Hermes lets a call through when a hook raises, so this never raises).
     try:
-        if os.environ.get("SIPNSHIP_FENCE_COPY") is not None:
+        if os.environ.get("SIPNSHIP_FENCE_COPY") is not None or rounds_profile():
             fenced = sibling("fence").check(tool_name, args)
             if fenced:
                 return {"action": "block", "message": fenced}
@@ -238,6 +290,7 @@ def _file_issue(args, **_):
 
 
 def register(ctx):
+    _record("loaded", rounds=rounds_profile())
     file_issue = sibling("file_issue")
     ctx.register_tool("file_issue", "sipnship_work", file_issue.SCHEMA, _file_issue)
     ctx.register_hook("pre_tool_call", _before_tool)

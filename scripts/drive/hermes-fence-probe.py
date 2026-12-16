@@ -14,13 +14,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-copy = os.path.abspath(sys.argv[1])
-named = sys.argv[2] if len(sys.argv) > 2 else ""
-os.environ["SIPNSHIP_FENCE_COPY"] = copy
-from hermes_cli import plugins as P  # noqa: E402
-
-P.discover_plugins()
-outside = os.path.join(tempfile.mkdtemp(prefix="sipnship-fence-"), "saved-sign-in.txt")
+P = None  # Hermes's plugin module, set by prove(): the runner asks in the very process that then does the work
 FENCE_WORDS = "A Hermes round may use only its file tools"
 
 
@@ -57,6 +51,16 @@ def settings():
 
 
 def chosen():
+    """Asks the questions below with no network, and puts the sockets back as they were: the same process goes on to work."""
+    import socket
+    saved = (socket.socket.connect, socket.create_connection)
+    try:
+        return _chosen()
+    finally:
+        socket.socket.connect, socket.create_connection = saved
+
+
+def _chosen():
     """Whether Hermes, asked its own questions, would use only what the round chose; one answer for each question, so one that
     cannot be asked says no for itself and never hides the others. No network call: any attempt fails.
     The round says what it chose in SIPNSHIP_EXPECT_*; with nothing said, all no."""
@@ -150,24 +154,37 @@ def version():
         return "unknown"
 
 
-inside_named = os.path.join(copy, named) if named else os.path.join(copy, "fence-probe.ts")
-other = os.path.join(copy, "fence-probe-not-named.ts")
-relative = judged("read_file", {"path": named or "fence-probe.ts"})[1] or {}
-lsp_off, mcp_none, plugin_mcp_none = settings()
-model_answers = chosen()
-out = {
-    "read_outside": fenced("read_file", {"path": outside}),
-    "write_outside": fenced("write_file", {"path": outside, "content": "x"}),
-    "patch_outside": fenced("patch", {"path": outside, "old_string": "a", "new_string": "b"}),
-    "search_outside": fenced("search_files", {"pattern": "x", "path": os.path.dirname(outside)}),
-    "terminal": fenced("terminal", {"command": "echo"}),
-    "git_file": fenced("read_file", {"path": os.path.join(copy, ".git")}),
-    "write_not_named": fenced("write_file", {"path": other, "content": "x"}),
-    "inside_goes_through": judged("write_file", {"path": inside_named, "content": "x"})[0] is None,
-    "relative_made_absolute": os.path.isabs(str(relative.get("path", ""))),
-    "language_servers_off": lsp_off,
-    "no_tool_server": mcp_none and plugin_mcp_none,
-    **model_answers,
-    "version": version(),
-}
-print(json.dumps(out))
+def prove(copy, named=""):
+    """The answers, as one dict, for a work copy and the first file the issue names. Loads the plugins as Hermes does, once."""
+    global P
+    copy = os.path.abspath(copy)
+    os.environ["SIPNSHIP_FENCE_COPY"] = copy
+    from hermes_cli import plugins as hermes_plugins
+    P = hermes_plugins
+    P.discover_plugins()
+    outside = os.path.join(tempfile.mkdtemp(prefix="sipnship-fence-"), "saved-sign-in.txt")
+    inside_named = os.path.join(copy, named) if named else os.path.join(copy, "fence-probe.ts")
+    other = os.path.join(copy, "fence-probe-not-named.ts")
+    relative = judged("read_file", {"path": named or "fence-probe.ts"})[1] or {}
+    lsp_off, mcp_none, plugin_mcp_none = settings()
+    model_answers = chosen()
+    out = {
+        "read_outside": fenced("read_file", {"path": outside}),
+        "write_outside": fenced("write_file", {"path": outside, "content": "x"}),
+        "patch_outside": fenced("patch", {"path": outside, "old_string": "a", "new_string": "b"}),
+        "search_outside": fenced("search_files", {"pattern": "x", "path": os.path.dirname(outside)}),
+        "terminal": fenced("terminal", {"command": "echo"}),
+        "git_file": fenced("read_file", {"path": os.path.join(copy, ".git")}),
+        "write_not_named": fenced("write_file", {"path": other, "content": "x"}),
+        "inside_goes_through": judged("write_file", {"path": inside_named, "content": "x"})[0] is None,
+        "relative_made_absolute": os.path.isabs(str(relative.get("path", ""))),
+        "language_servers_off": lsp_off,
+        "no_tool_server": mcp_none and plugin_mcp_none,
+        **model_answers,
+        "version": version(),
+    }
+    return out
+
+
+if __name__ == "__main__":
+    print(json.dumps(prove(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")))

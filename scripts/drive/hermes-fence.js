@@ -43,6 +43,12 @@ function proveFence({ python, copy, env = {}, names = [], expect = {}, run = spa
     if (!r || r.status !== 0) return { ok: false, why: 'the fence could not be asked about: its check did not finish' };
     said = JSON.parse(String(r.stdout).trim().split('\n').pop());
   } catch { return { ok: false, why: 'the fence could not be asked about: its answer could not be read' }; }
+  return judge(said);
+}
+
+/** The answers the probe gave, judged: {ok, why, version, readAgainst, no, answers}. Anything but a clear yes is no. */
+function judge(said) {
+  said = said || {};
   const version = typeof said.version === 'string' ? said.version : 'unknown';
   const failed = Object.keys(WORDS).filter((k) => said[k] !== true);
   const answers = Object.fromEntries(Object.keys(WORDS).map((k) => [k, said[k] === true]));
@@ -51,4 +57,4 @@ function proveFence({ python, copy, env = {}, names = [], expect = {}, run = spa
   return { ok: true, version, readAgainst: READ_AGAINST, sameVersion: known, no: [], answers };
 }
 
-module.exports = { proveFence, PROBE, READ_AGAINST };
+module.exports = { proveFence, judge, PROBE, READ_AGAINST };

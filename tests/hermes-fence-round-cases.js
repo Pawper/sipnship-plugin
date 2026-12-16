@@ -165,7 +165,7 @@ def _dispatch_pre_tool_call_hooks(tool_name, args, **kw):
   const agent = path.join(base, 'agent.js');
   fs.writeFileSync(agent, `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ fence: process.env.SIPNSHIP_FENCE_COPY, cwd: process.cwd() }) + '\\n'); fs.writeFileSync('${WATER}', 'export const water = () => 2;\\n');`);
   const started = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
-  const deps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(line), install: () => {}, keyNames: (p) => [`${String(p).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`], resolveModel: async (c) => ({ provider: c.provider === 'local' ? 'ollama' : c.provider, model: c.model, base_url: '', context: null }), readKey: () => null, ciRunsTests: () => true, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(), proveFence: () => ({ ok: true }), open: () => ({ opened: true, pull: 43, sentence: 'x' }), ...extra });
+  const deps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(line), install: () => {}, keyNames: (p) => [`${String(p).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`], resolveModel: async (c) => ({ provider: c.provider === 'local' ? 'ollama' : c.provider, model: c.model, base_url: '', context: null }), readKey: () => null, ciRunsTests: () => true, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(), readRun: () => ({ started: true, outcome: 'finished', network_refused: [] }), open: () => ({ opened: true, pull: 43, sentence: 'x' }), ...extra });
   const r1 = await runRound(home, 37, deps());
   const seen = JSON.parse(started()[0] || '{}');
   say('round-names-its-copy', r1.done && seen.fence && path.resolve(seen.fence) === path.resolve(seen.cwd), [seen, r1]);
@@ -182,7 +182,7 @@ def _dispatch_pre_tool_call_hooks(tool_name, args, **kw):
   const { hermesRoot } = require('../console/hermes-install.js');
   say('hermes-root-is-read-from-the-real-environment', hermesRoot() === hermesRoot(process.env) && !String(hermesRoot()).startsWith(String(e3.HOME)), [hermesRoot(), e3.HOME]);
   const before = started().length;
-  const r2 = await runRound(home, 37, deps({ proveFence: () => ({ ok: false, why: 'the fence did not load' }) }));
+  const r2 = await runRound(home, 37, deps({ readRun: () => ({ started: false, why: 'the fence did not load' }), hermes: { command: process.execPath, prefix: ['-e', 'process.exit(0)'] } }));
   say('no-fence-no-start', !r2.done && started().length === before && /fence/i.test(r2.sentence) && /Claude/.test(r2.sentence), [r2, started().length]);
 
   const before2 = started().length;

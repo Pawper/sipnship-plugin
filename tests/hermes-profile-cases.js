@@ -8,7 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { install } = require('../console/hermes-install.js');
 const { resolveModel, readKey, readMinContext, keyNames, loopback, Plain } = require('../console/hermes-profile.js');
-const { roundEnv, hermesArgs, runRound } = require('../scripts/drive/hermes-round.js');
+const { roundEnv, jobFor, runRound } = require('../scripts/drive/hermes-round.js');
 const say = (name, ok, got) => process.stdout.write(`${name}=${ok ? 'ok' : JSON.stringify(got)}\n`);
 const base = path.resolve(process.argv[2]);
 fs.mkdirSync(base, { recursive: true });
@@ -166,6 +166,6 @@ const HOSTED = { provider: 'nebius', model: 'glm-5.3', base_url: '', context: nu
   say('round-without-a-key-starts-nothing', !noKey.done && started === 0 && /key for nebius was not found/.test(noKey.sentence) && /left for Claude/.test(noKey.sentence), [noKey, started]);
   const theirsRound = await runRound(project, 37, deps({ resolveModel: async () => LOCAL, readKey: () => null, install: () => { throw new Plain('A Hermes profile named sipnship-rounds is already here and SipNShip did not make it in its clean form, so it is left exactly as it is and nothing was started. The job is left for Claude.'); } }));
   say('round-meets-a-profile-it-did-not-make', !theirsRound.done && started === 0 && /left exactly as it is/.test(theirsRound.sentence), [theirsRound, started]);
-  const args = hermesArgs({ briefFile: 'b', copy: 'c', resolved: LOCAL });
-  say('round-names-provider-and-model-for-local', args[args.indexOf('--provider') + 1] === 'ollama' && args[args.indexOf('-m') + 1] === 'qwen3.5-64k:9b', args);
+  const given = jobFor({ briefFile: 'b', copy: 'c', names: ['a.ts'], resolved: LOCAL, record: 'r', result: 'x', root: 'z' });
+  say('round-names-provider-and-model-for-local', given.provider === 'ollama' && given.model === 'qwen3.5-64k:9b' && given.base_url === LOCAL.base_url, given);
 })().catch((e) => { process.stdout.write(`crashed=${JSON.stringify(String(e && e.stack))}\n`); });

@@ -9,7 +9,7 @@ hr_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else print
 hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX")
 
 eq "a job given to Hermes runs in a work copy with file tools only, limits and no sign-in, and the change is opened from the issue; a job that is not Hermes', or a closed issue, starts nothing; one that touched the project's folder is set aside; Stop ends Hermes and what it started" \
-  "ran=ok args=ok folder=ok signin=ok title=ok words=ok args-local=ok args-hosted=ok refused=ok escape=ok failed=ok stop=ok stop-none=ok" \
+  "ran=ok args=ok folder=ok signin=ok title=ok words=ok args-local=ok args-hosted=ok refused=ok escape=ok failed=ok mismatch-sets-aside=ok network-sets-aside=ok no-name-is-ended-mid-turn-not-a-set-aside=ok finished-is-opened-whatever-the-exit-code=ok stop=ok stop-none=ok" \
   "$(node "$(hr_m "$root/tests/hermes-round-cases.js")" "$(hr_m "$hr_dir/one")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 
 # A test never writes to SipNShip's real Hermes root for rounds, on this computer or on a build machine: nothing in it was created,

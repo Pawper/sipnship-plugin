@@ -226,7 +226,7 @@ test('a tick whose Claude run succeeds clears what was kept about usage', async 
 
 test('a round takes the choice it is given only when the saved workflow names that very Hermes choice', async () => {
   const { runRound } = require('../../scripts/drive/hermes-round.js');
-  const deps = (choice) => ({ readIssue: () => WATER, choiceLine: () => LINE, install: () => {}, ...HOSTED, ciRunsTests: () => true, proveFence: () => ({ ok: true }), makeCopy: () => { throw new Error('stop here'); }, choice });
+  const deps = (choice) => ({ readIssue: () => WATER, choiceLine: () => LINE, install: () => {}, ...HOSTED, ciRunsTests: () => true, readRun: () => ({ started: true, outcome: 'finished', network_refused: [] }), makeCopy: () => { throw new Error('stop here'); }, choice });
   const named = await runRound(home(), 37, deps({ harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }));
   assert.match(named.sentence, /work copy could not be made/, 'the second choice the workflow names went past the choice');
   for (const given of [{ harness: 'hermes', provider: 'nebius', model: 'another' }, { harness: 'hermes', provider: 'local', model: 'local' }, { harness: 'claude', provider: 'anthropic', model: 'haiku' }]) {
@@ -462,7 +462,7 @@ test('the set-aside sentence says only what is known: the folder changed while H
   const agent = path.join(root, 'agent.js');
   fs.writeFileSync(agent, `require('fs').writeFileSync(${JSON.stringify(path.join(project, 'bed-notes.txt'))}, 'herbs');`);
   const r = await round.runRound(project, 37, {
-    kind: 'small-change', choice: { harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }, choiceLine: () => LINE, readIssue: () => WATER, install: () => {}, ...HOSTED, ciRunsTests: () => true, proveFence: () => ({ ok: true }),
+    kind: 'small-change', choice: { harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }, choiceLine: () => LINE, readIssue: () => WATER, install: () => {}, ...HOSTED, ciRunsTests: () => true, readRun: () => ({ started: true, outcome: 'finished', network_refused: [] }),
     makeCopy: () => { fs.mkdirSync(path.join(root, 'copy'), { recursive: true }); return path.join(root, 'copy'); }, hermes: { command: process.execPath, prefix: [agent], env: {} }, who: () => ({ gone: true }), budget: 30,
   });
   assert.strictEqual(r.setAside, true);
@@ -486,7 +486,7 @@ function realRoundWorld(root, over = {}) {
   const proofs = []; const opened = [];
   const w = world(project, { issues: [WATER], d: {
     runRound: (r, n, o) => round.runRound(r, n, { kind: 'small-change', ...o, choiceLine: () => LINE, readIssue: () => WATER, install: () => {}, ...HOSTED, ciRunsTests: () => true,
-      proveFence: (rt, c, names) => { proofs.push([c, names]); return over.proof || { ok: true }; },
+      readRun: (file) => { const job = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'job.json'), 'utf8')); proofs.push([job.copy, job.names]); return over.proof ? { started: false, why: over.proof.why } : { started: true, outcome: 'finished', network_refused: [] }; },
       makeCopy: () => { fs.mkdirSync(copy, { recursive: true }); return copy; }, hermes: { command: process.execPath, prefix: [agent], env: {} }, who: () => ({ gone: true }), budget: 30,
       open: (rt, c, a) => { opened.push(a); return { opened: true, sentence: 'Opened the change for the herb bed, held until you release it.', pull: 4700 }; } }),
   } });
@@ -517,7 +517,6 @@ test('a fence proof that is refused starts nothing, is counted as not started, a
   assert.strictEqual(h.handled, true);
   assert.match(h.outcome, /language servers are not shown to be off/, 'the reason is the proof\'s own');
   assert.match(h.outcome, /left for Claude/);
-  assert.ok(!fs.existsSync(t.seen), 'the agent was never started');
   assert.strictEqual(t.opened.length, 0);
   const tries = t.tries()[37];
   assert.strictEqual(tries.notStarted, 1, 'counted as never started');
@@ -549,7 +548,7 @@ for (const [f, t] of [['packages/garden/src/water.ts', 'export const water = () 
   const gh = (args) => { ghCalls.push(args.join(' ')); return { status: 0, stdout: args.includes('--jq') ? labels : '{}' }; };
   const w = world(garden, { issues: [WATER], d: {
     runRound: (r, n, o) => round.runRound(garden, n, { kind: 'small-change', ...o, choiceLine: () => LINE, readIssue: () => WATER, install: () => {}, ...HOSTED, ciRunsTests: () => true,
-      proveFence: () => ({ ok: true }), who: () => ({ gone: true }), budget: 30, hermes: { command: process.execPath, prefix: [agent], env: {} },
+      readRun: () => ({ started: true, outcome: 'finished', network_refused: [] }), who: () => ({ gone: true }), budget: 30, hermes: { command: process.execPath, prefix: [agent], env: {} },
       makeCopy: () => { git(garden, 'worktree', 'add', '-q', '--no-track', '-b', 'hermes-held', copy, 'origin/main'); return copy; },
       open: (rt, c, a) => openChange(garden, c, { agent: 'hermes', ask: `${a.title}\n${a.body || ''}`, issue: { number: a.issue, title: a.title }, gh }) }),
   } });
@@ -635,7 +634,7 @@ async function silentOllama(root, usage, hermesFirst = false) {
   const w = world(project, { issues: [WATER], line, d: {
     readLine: () => line,
     runRound: (r, n, o) => round.runRound(r, n, { kind: 'small-change', ...o, choiceLine: () => line, readIssue: () => WATER, ciRunsTests: () => true,
-      install: () => { calls.push('install'); }, makeCopy: () => { calls.push('copy'); return root; }, proveFence: () => { calls.push('proof'); return { ok: true }; },
+      install: () => { calls.push('install'); }, makeCopy: () => { calls.push('copy'); return root; }, readRun: () => { calls.push('proof'); return { started: true, outcome: 'finished', network_refused: [] }; },
       hermes: { command: process.execPath, prefix: [agent], env: {} }, who: () => ({ gone: true }), budget: 30,
       open: () => { calls.push('open'); return { opened: true, sentence: 'x' }; } }),
   } });
