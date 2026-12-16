@@ -166,6 +166,27 @@ line_read() {
   case "$(line_status_word "$lr_states")" in
     green) echo green ;;
     red) echo red ;;
-    *) echo pending ;;
+    *) line_unstarted_note "$2" "$lr_states"; echo pending ;;
   esac
+}
+
+# line_unstarted_say STATES: "yes" when the newest "CI passed" word of a head is the sign-off's "waiting for the line".
+line_unstarted_say() {
+  case "$(printf '%s\n' "${1:-}" | tr -d '\r' | awk 'NF { print; exit }')" in
+    pending*"Waiting for SipNShip's line"*) echo yes ;;
+    *) echo no ;;
+  esac
+}
+
+# line_unstarted_note SHA STATES: leaves a mark in the round's folder on a head that waits for the line with none of its
+# parts started (no "CI part: " word on it), and removes the mark otherwise; the drain counts the marks to say so (#4670).
+# One more read, only for a head that waits for the line.
+line_unstarted_note() {
+  [ -n "${flaky_dir:-}" ] || return 0
+  rm -f "$flaky_dir/unstarted-$1" 2>/dev/null
+  [ "$(line_unstarted_say "$2")" = yes ] || return 0
+  lun_parts=$(gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '[.[] | select(.context | startswith("CI part: "))] | length' 2>/dev/null | tr -d '\r') || return 0
+  [ "$lun_parts" = 0 ] || return 0
+  mkdir -p "$flaky_dir" 2>/dev/null || return 0
+  : > "$flaky_dir/unstarted-$1"
 }

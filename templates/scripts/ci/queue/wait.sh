@@ -71,6 +71,29 @@ drain_held_for() {
   echo "$dhf"
 }
 
+# drain_unstarted LIST BASE
+# How many of the pending pull requests aimed at BASE only wait for the line, with none of their parts started
+# (queue/line-read.sh leaves a mark on each head), so they are not "still running CI".
+drain_unstarted() {
+  du_n=0
+  for du_pr in $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v base="$2" 'NF >= 5 && $2 == "false" && $5 == base && $4 == "pending" { print $1 }'); do
+    du_sha=$(pr_field "$du_pr" 2)
+    if [ -n "$du_sha" ] && [ -e "${flaky_dir:-/nonexistent}/unstarted-$du_sha" ]; then
+      du_n=$((du_n + 1))
+    fi
+  done
+  echo "$du_n"
+}
+
+# drain_waiting_say WAITING UNSTARTED: what the drain waits on, in true words: running CI, or waiting for the line to
+# start any part of it, or both.
+drain_waiting_say() {
+  if [ "${2:-0}" -le 0 ] 2>/dev/null; then printf '%s pull request(s) still running CI' "$1"
+  elif [ "$2" -ge "$1" ]; then printf '%s pull request(s) waiting for the line to start their checks, none of them running yet' "$1"
+  else printf '%s pull request(s) still running CI and %s waiting for the line to start their checks' "$(($1 - $2))" "$2"
+  fi
+}
+
 # drain_end_line KIND WAITING [QUEUED_ONLY] [BOUND]: the drain's last line when
 # it ends rather than wait. KIND is hold or wait; BOUND is hold_bound_said's.
 # A round that left green changes (passed_n, queue/passed.sh) never says
@@ -81,7 +104,7 @@ drain_end_line() {
   case "$1" in
     hold) printf 'One pull request is green and %s still running CI%s; it is held so a merge alone does not send them back round CI.%s Ending here to free this runner; a drain starts again when one of their checks finishes.\n' "$2" "$del_q" "$del_b" ;;
     *) del_w="Nothing is green yet"; [ "${passed_n:-0}" -gt 0 ] 2>/dev/null && del_w="Nothing more can land now ($passed_n green, named above with why)"
-       printf '%s; waiting on %s pull request(s) still running CI%s. Ending here; a drain starts again when one of their checks finishes.\n' "$del_w" "$2" "$del_q" ;;
+       printf '%s; waiting on %s%s. Ending here; a drain starts again when one of their checks finishes.\n' "$del_w" "$(if command -v drain_waiting_say >/dev/null 2>&1; then drain_waiting_say "$2" "${line_unstarted_n:-0}"; else printf "%s pull request(s) still running CI" "$2"; fi)" "$del_q" ;;
   esac
 }
 

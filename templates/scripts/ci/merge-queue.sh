@@ -283,7 +283,7 @@ if [ "$mode" = drain ]; then
     queue_step="drain round $round: choosing what to merge"; round_read "$open"
     pick=$(drain_candidates "$round_pool_list" "$base" "$tried")
     rush_round_pick # Land now on one: alone; on several: one batch of only them; Land next: at the front (queue/rush-levels.sh)
-    redmain_round; passed_round; waiting=$(( $(drain_waiting "$round_pool_list" "$base" "$retried") + round_out ))
+    redmain_round; passed_round; waiting=$(( $(drain_waiting "$round_pool_list" "$base" "$retried") + round_out )); line_unstarted_n=$(drain_unstarted "$round_pool_list" "$base")
     n=$(printf '%s\n' "$pick" | sed '/^$/d' | wc -l | tr -d ' ')
     elapsed=$(( $(date +%s) - d_start ))
     # Wait here, or end and free the runner (queue/wait.sh)? On a runner a
@@ -302,7 +302,7 @@ if [ "$mode" = drain ]; then
     # terminal only): a pull request whose checks turned green just after
     # this round's read was once left behind with the queue "done".
     case "$step" in
-      wait) say "round $round: nothing new is green; $waiting pull request(s) still running CI, waiting two minutes."; late_wait_note "$round"; sleep 120; continue ;;
+      wait) say "round $round: nothing new is green; $(drain_waiting_say "$waiting" "${line_unstarted_n:-0}"), waiting two minutes."; late_wait_note "$round"; sleep 120; continue ;;
       end-wait) say "round $round: $(drain_end_line wait "$waiting" "$queued_only")"; break ;;
       stop) say "round $round: nothing new is green, and $waiting still running after $drain_minutes minutes; stopping."; break ;;
       look) last_look=1; say "round $round: nothing green right now; one more look in a minute before stopping."; sleep 60; round=$((round - 1)); continue ;;

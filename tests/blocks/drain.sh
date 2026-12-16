@@ -132,6 +132,15 @@ eq "the hold's bound never stops a wait for others" "end-wait stop" "$(drain_wai
 eq "the end line says what it waits on" "Nothing is green yet; waiting on 3 pull request(s) still running CI, whose checks are all queued for a runner. Ending here; a drain starts again when one of their checks finishes." "$(drain_end_line wait 3 yes)"
 eq "a round that left green changes never says nothing is green" "Nothing more can land now (2 green, named above with why); waiting on 1 pull request(s) still running CI. Ending here; a drain starts again when one of their checks finishes." "$(passed_n=2 drain_end_line wait 1 no)"
 eq "and for a hold, why the green one is held" "One pull request is green and 2 still running CI; it is held so a merge alone does not send them back round CI. Ending here to free this runner; a drain starts again when one of their checks finishes." "$(drain_end_line hold 2 no)"
+# A change that only waits for the line, with no part started, is not "still running CI" (#4670).
+eq "waiting words: all running CI, as before" "3 pull request(s) still running CI" "$(drain_waiting_say 3 0)"
+eq "waiting words: none started, only waiting for the line" "1 pull request(s) waiting for the line to start their checks, none of them running yet" "$(drain_waiting_say 1 1)"
+eq "waiting words: some of each" "2 pull request(s) still running CI and 1 waiting for the line to start their checks" "$(drain_waiting_say 3 1)"
+eq "the end line says so" "Nothing is green yet; waiting on 1 pull request(s) waiting for the line to start their checks, none of them running yet. Ending here; a drain starts again when one of their checks finishes." "$(line_unstarted_n=1 drain_end_line wait 1 no)"
+eq "the sign-off's waiting word is read as waiting" "yes no" "$(line_unstarted_say "$(printf "pending\tWaiting for SipNShip's line to check this change")") $(line_unstarted_say "$(printf 'success\tEvery check that ran is green.')")"
+un_dir=$(mktemp -d); : > "$un_dir/unstarted-sha42"
+eq "only the pending ones marked as waiting for the line are counted" "1" "$( pr_field() { printf 'sha%s' "$1"; }; flaky_dir=$un_dir; drain_unstarted "$open" main )"
+rm -rf "$un_dir"
 # The loop reads the step, and ends only between rounds: a batch the drain
 # opened is waited for inside the batch, never left to a later drain.
 mq_tpl="$root/templates/scripts/ci/merge-queue.sh"
