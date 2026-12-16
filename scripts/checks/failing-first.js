@@ -15,17 +15,18 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { runVitest, defaultBase, TEST, CODE } = require('./run-tests.js');
+const noRun = require('./no-run-here.js');
 
 const SUPPORT = /(^|\/)(test|tests)\//; // helpers and fixtures travel with the tests, not with the code
 
 function git(folder, args) {
-  const r = spawnSync('git', ['-C', folder, ...args], { encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync('git', ['-C', folder, '-c', 'core.fsmonitor=false', ...args], { encoding: 'utf8', timeout: 60000 });
   return r.status === 0 ? r.stdout : null;
 }
 
 function changedFiles(folder, base) {
   const lines = (t) => (t || '').split('\n').filter(Boolean);
-  return [...new Set([...lines(git(folder, ['diff', '--name-only', '--no-renames', base])), ...lines(git(folder, ['ls-files', '-o', '--exclude-standard']))])].sort();
+  return [...new Set([...lines(git(folder, ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', base])), ...lines(git(folder, ['ls-files', '-o', '--exclude-standard']))])].sort();
 }
 
 function before(folder, base, p) {
@@ -49,6 +50,7 @@ function put(folder, p, data, aside) {
 
 /** Why this change has no new test that fails without it, or null when it has one. */
 function missing(folder, base, paths) {
+  if (noRun.marked()) return noRun.SENTENCE; // a Hermes round: nothing an agent wrote runs on this computer
   const tests = paths.filter((p) => TEST.test(p) && fs.existsSync(path.join(folder, p)));
   const code = paths.filter((p) => !TEST.test(p) && !SUPPORT.test(p) && CODE.test(p));
   if (!code.length) return null;
@@ -84,6 +86,7 @@ function missing(folder, base, paths) {
 }
 
 function check(folder, base) {
+  if (noRun.marked()) return { verdict: 'refused', reason: noRun.SENTENCE, sentence: noRun.SENTENCE };
   const paths = changedFiles(folder, base || defaultBase(folder));
   if (!paths.some((p) => !TEST.test(p) && !SUPPORT.test(p) && CODE.test(p))) {
     return { verdict: 'not-needed', reason: null, sentence: 'No code changed, so no new test is needed.' };

@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const noSignIn = require('../../hooks/node/no-sign-in.js');
+const noRun = require('./no-run-here.js');
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$/;
@@ -20,7 +21,7 @@ const SUFFIXES = ['.test.ts', '.test.tsx', '.test.js', '.spec.ts', '.test.mjs'];
 const MINUTES = 7;
 
 function git(folder, args) {
-  const r = spawnSync('git', ['-C', folder, ...args], { encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync('git', ['-C', folder, '-c', 'core.fsmonitor=false', ...args], { encoding: 'utf8', timeout: 60000 });
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
@@ -37,7 +38,7 @@ function defaultBase(folder) {
 function changedCode(folder, base) {
   const lines = (text) => (text || '').split('\n').filter(Boolean);
   const names = new Set([
-    ...lines(git(folder, ['diff', '--name-only', '--no-renames', base])),
+    ...lines(git(folder, ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', base])),
     ...lines(git(folder, ['ls-files', '-o', '--exclude-standard'])),
   ]);
   return [...names].filter((p) => CODE.test(p) && fs.existsSync(path.join(folder, p))).sort();
@@ -69,6 +70,7 @@ function named(paths) {
 
 /** Runs the test files with the project's own vitest. Returns {status, passed, failed, total, cases}, or just {status}. */
 function runVitest(folder, tests) {
+  if (noRun.marked()) return { status: 'refused' }; // a Hermes round: nothing an agent wrote runs on this computer
   const runner = path.join(folder, 'node_modules', 'vitest', 'vitest.mjs');
   if (!fs.existsSync(runner)) return { status: 'not-run' };
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-run-')), 'report.json');
@@ -90,6 +92,7 @@ function runVitest(folder, tests) {
 }
 
 function check(folder, base, files) {
+  if (noRun.marked()) return { verdict: 'refused', files: [], tests: [], counts: null, sentence: noRun.SENTENCE };
   const code = files && files.length ? files : changedCode(folder, base || defaultBase(folder));
   const result = { verdict: 'no-tests', files: code, tests: [], counts: null, sentence: '' };
   if (!code.length) { result.sentence = 'No code changed, so there is nothing for SipNShip to test.'; return result; }

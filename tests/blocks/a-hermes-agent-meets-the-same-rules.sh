@@ -6,7 +6,7 @@ hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX"); git init -q "$hr_dir/p" 2>/dev/
 mark_set_up "$hr_dir/p"
 
 eq "installing makes a profile of SipNShip's own once, turns the rules on in it, and leaves the builder's profile alone" \
-  "profile create sipnship-rounds --clone --no-alias | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds config set plugins.hook_callback_timeout 480 | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds config set plugins.hook_callback_timeout 480 named=ok root=ok soul=ok kept=ok" \
+  "profile create sipnship-rounds --clone --no-alias | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds config set plugins.hook_callback_timeout 480 | -p sipnship-rounds config set lsp.enabled false | -p sipnship-rounds plugins enable sipnship --no-allow-tool-override | -p sipnship-rounds config set plugins.hook_callback_timeout 480 | -p sipnship-rounds config set lsp.enabled false named=ok named-keeps-its-settings=ok root=ok soul=ok kept=ok" \
   "$(node "$(hr_m "$root/tests/hermes-install-cases.js")" "$(hr_m "$hr_dir/hermes")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 
 git -C "$hr_dir/p" remote add up https://github.com/example/app 2>/dev/null

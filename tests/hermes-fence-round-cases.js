@@ -1,0 +1,173 @@
+'use strict';
+// Prints one line per case for the "a Hermes round is fenced, and its git is not trusted" block. Argument: an empty folder.
+// The agent here is a stand-in program; Hermes itself is a stand-in `hermes_cli` that loads the real SipNShip plugin and
+// asks it the way Hermes asks (the real dispatcher is only used in a real trial). No model, no network.
+
+process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Maya';
+process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'maya@example.com';
+const { openChange, openArgs } = require('../scripts/checks/open-change.js');
+const { runRound, roundEnv } = require('../scripts/drive/hermes-round.js');
+const { proveFence } = require('../scripts/drive/hermes-fence.js');
+const { put, git, say, project, base, fs, path } = require('./hermes-fake-project.js')(process.argv[2]);
+const { spawnSync } = require('child_process');
+const python = process.argv[3];
+const fwd = (p) => p.replace(/\\/g, '/');
+
+const WATER = 'packages/garden/src/water.ts';
+const ASK = `Change ${WATER} so the herb bed follows Maya's schedule.`;
+const home = project('project', true);
+put(home, 'scripts/issue-open.sh', '#!/bin/sh\necho "https://github.com/maya/roof/issues/41"\n');
+put(home, 'scripts/pr-open.sh', '#!/bin/sh\necho "Opened pull request #42: https://github.com/maya/roof/pull/42"\n');
+git(home, 'add', '-A'); git(home, 'commit', '-q', '-m', 'stand-ins');
+const remote = path.join(base, 'github.git');
+spawnSync('git', ['init', '-q', '--bare', remote]);
+git(home, 'remote', 'add', 'origin', remote); git(home, 'push', '-q', 'origin', 'main'); git(home, 'fetch', '-q', 'origin');
+let n = 0;
+const copyWith = (edits = () => {}) => { const copy = path.join(base, `copy${n}`); git(home, 'worktree', 'add', '-q', '--no-track', '-b', `fence${n++}`, copy, 'origin/main'); edits(copy); return copy; };
+
+// A stand-in for Hermes's own plugin dispatcher: it loads the real SipNShip plugin the way Hermes does and asks its hooks.
+const stub = (loads) => {
+  const dir = path.join(base, `stub${loads ? 'On' : 'Off'}`);
+  put(dir, 'hermes_cli/__init__.py', '__version__ = "0.23.6+stand-in"\n');
+  put(dir, 'hermes_cli/config.py', 'import json, os\ndef load_config_readonly():\n    if os.environ.get("STUB_CONFIG") == "broken": raise RuntimeError("no config")\n    return json.loads(os.environ.get("STUB_CONFIG", "{\\"lsp\\": {\\"enabled\\": false}, \\"mcp_servers\\": {\\"sipnship\\": {}}}"))\n');
+  put(dir, 'hermes_cli/agent_plugins.py', 'import os\ndef has_enabled_agent_plugin_mcp(raw):\n    return os.environ.get("STUB_PLUGIN_MCP") == "1"\n');
+  put(dir, 'hermes_cli/plugins.py', `import importlib.util, os
+_hooks = []
+class _Ctx:
+    def register_hook(self, name, fn, **k):
+        if name == "pre_tool_call": _hooks.append(fn)
+    def register_tool(self, *a, **k): pass
+def discover_plugins(force=False):
+    if not ${loads ? 'True' : 'False'}: return
+    spec = importlib.util.spec_from_file_location("sipnship_hermes", ${JSON.stringify(fwd(path.join(__dirname, '..', 'hermes', '__init__.py')))})
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); m.register(_Ctx())
+def _dispatch_pre_tool_call_hooks(tool_name, args, **kw):
+    merged = None
+    for h in _hooks:
+        r = h(tool_name=tool_name, args=args, session_id=kw.get("session_id", ""))
+        if isinstance(r, dict) and r.get("action") == "block": return r.get("message"), None
+        if isinstance(r, dict) and r.get("action") == "modify": merged = {**(merged or {}), **r.get("args", {})}
+    return None, merged
+`);
+  return dir;
+};
+
+(async () => {
+  // 2. The fence is proved to be on, with no model, before the job is handed over; a fence that is not loaded does not start it.
+  if (!python) { for (const k of ['fence-proof-passes', 'fence-proof-fails-when-not-loaded', 'fence-proof-leaves-planted-file']) say(k, true); } else {
+    const planted = path.join(base, 'planted'); const before = fs.existsSync(planted);
+    const on = proveFence({ python, copy: copyWith(), env: { PYTHONPATH: stub(true) }, run: spawnSync });
+    say('fence-proof-passes', on.ok === true, on);
+    const off = proveFence({ python, copy: copyWith(), env: { PYTHONPATH: stub(false) }, run: spawnSync });
+    say('fence-proof-fails-when-not-loaded', off.ok === false && /not|fence/i.test(off.why || ''), off);
+    say('fence-proof-leaves-planted-file', fs.existsSync(planted) === before, 'the probe changed something');
+  }
+  if (python) {
+    const ask = (extra) => proveFence({ python, copy: copyWith(), env: { PYTHONPATH: stub(true), ...extra }, run: spawnSync });
+    const lspOn = ask({ STUB_CONFIG: JSON.stringify({ lsp: { enabled: true }, mcp_servers: {} }) });
+    say('proof-says-language-servers-on', lspOn.ok === false && /language server/i.test(lspOn.why), lspOn);
+    const lspMissing = ask({ STUB_CONFIG: JSON.stringify({ mcp_servers: {} }) });
+    say('proof-no-lsp-setting-is-no', lspMissing.ok === false && /language server/i.test(lspMissing.why), lspMissing);
+    const lspUnknown = ask({ STUB_CONFIG: 'broken' });
+    say('proof-cannot-tell-is-no', lspUnknown.ok === false, lspUnknown);
+    const mcpFile = ask({ STUB_CONFIG: JSON.stringify({ lsp: { enabled: false }, mcp_servers: { file: {} } }) });
+    say('proof-mcp-server-the-toolset-would-start', mcpFile.ok === false && /MCP|tool server/i.test(mcpFile.why), mcpFile);
+    const mcpPlugin = ask({ STUB_PLUGIN_MCP: '1' });
+    say('proof-plugin-mcp-is-no', mcpPlugin.ok === false && /MCP|tool server/i.test(mcpPlugin.why), mcpPlugin);
+    const named = ask({});
+    say('proof-names-the-version', named.ok === true && /0\.23\.6\+stand-in/.test(named.version || '') && named.readAgainst, named);
+    const refusedWithVersion = ask({ STUB_CONFIG: JSON.stringify({ lsp: { enabled: true } }) });
+    say('refusal-names-the-version', /0\.23\.6\+stand-in/.test(refusedWithVersion.why || ''), refusedWithVersion);
+    const mine = ask({});
+    say('proof-saw-relative-made-absolute', mine.ok === true, mine);
+  } else for (const k of ['proof-says-language-servers-on', 'proof-no-lsp-setting-is-no', 'proof-cannot-tell-is-no', 'proof-mcp-server-the-toolset-would-start', 'proof-plugin-mcp-is-no', 'proof-names-the-version', 'refusal-names-the-version', 'proof-saw-relative-made-absolute']) say(k, true);
+  const broken = proveFence({ python: process.execPath, copy: copyWith(), env: {}, run: () => ({ status: 0, stdout: 'not json' }) });
+  say('fence-proof-unreadable-is-no', broken.ok === false, broken);
+
+  // The round names its copy for the agent, and does not start it when the fence cannot be shown.
+  const line = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'workflow-line.txt'), 'utf8').trim());
+  [line.kinds['small-change'].first, line.kinds['small-change'].second] = [line.kinds['small-change'].second, line.kinds['small-change'].first];
+  const log = path.join(base, 'agent.log');
+  const agent = path.join(base, 'agent.js');
+  fs.writeFileSync(agent, `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ fence: process.env.SIPNSHIP_FENCE_COPY, cwd: process.cwd() }) + '\\n'); fs.writeFileSync('${WATER}', 'export const water = () => 2;\\n');`);
+  const started = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
+  const deps = (extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(line), install: () => {}, ciRunsTests: () => true, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(), proveFence: () => ({ ok: true }), open: () => ({ opened: true, pull: 43, sentence: 'x' }), ...extra });
+  const r1 = await runRound(home, 37, deps());
+  const seen = JSON.parse(started()[0] || '{}');
+  say('round-names-its-copy', r1.done && seen.fence && path.resolve(seen.fence) === path.resolve(seen.cwd), [seen, r1]);
+  const env2 = roundEnv({}, null, '/x/copy', ['packages/garden/src/water.ts']);
+  say('round-env-names-the-files', JSON.stringify(JSON.parse(env2.SIPNSHIP_FENCE_NAMES)) === JSON.stringify(['packages/garden/src/water.ts']), env2.SIPNSHIP_FENCE_NAMES);
+  say('round-env-fetches-nothing', env2.npm_config_offline === 'true' && env2.NPM_CONFIG_OFFLINE === 'true', [env2.npm_config_offline, env2.NPM_CONFIG_OFFLINE]);
+  say('round-env-has-the-mark', roundEnv({}, null, '/x/copy').SIPNSHIP_FENCE_COPY === '/x/copy', roundEnv({}, null, '/x/copy'));
+  // The empty home folder never overrides what the round sets last: Hermes's own home, the fence's settings, the blocked GitHub settings.
+  const realHome = process.env.HOME;
+  const e3 = roundEnv({ HERMES_HOME: '/real/hermes/profile' }, null, '/x/copy', ['a/src/x.ts']);
+  const blocked = require('../hooks/node/no-sign-in.js').environment();
+  say('round-env-empty-home-comes-first', e3.HOME !== realHome && e3.HERMES_HOME === '/real/hermes/profile' && e3.SIPNSHIP_FENCE_COPY === '/x/copy' && e3.SIPNSHIP_FENCE_NAMES === '["a/src/x.ts"]' && Object.keys(blocked).every((k) => e3[k] === blocked[k]), [e3.HOME, e3.HERMES_HOME, e3.SIPNSHIP_FENCE_COPY]);
+  say('round-env-keeps-the-path-and-the-drives-env-whole', typeof (e3.PATH || e3.Path) === 'string' && process.env.HOME === realHome, [e3.PATH && 'path', process.env.HOME]);
+  const { hermesRoot } = require('../console/hermes-install.js');
+  say('hermes-root-is-read-from-the-real-environment', hermesRoot() === hermesRoot(process.env) && !String(hermesRoot()).startsWith(String(e3.HOME)), [hermesRoot(), e3.HOME]);
+  const before = started().length;
+  const r2 = await runRound(home, 37, deps({ proveFence: () => ({ ok: false, why: 'the fence did not load' }) }));
+  say('no-fence-no-start', !r2.done && started().length === before && /fence/i.test(r2.sentence) && /Claude/.test(r2.sentence), [r2, started().length]);
+
+  const before2 = started().length;
+  const r3 = await runRound(home, 37, deps({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: 'Make the herb bed follow Maya\'s schedule.', open: true, pull: false }) }));
+  say('issue-names-no-file-not-started', !r3.done && started().length === before2 && /names no file/.test(r3.sentence) && /Claude/.test(r3.sentence), r3);
+  // 3. Git runs commands from its settings, so after the agent ends and before any git command the settings are compared by plain reads.
+  const marker = path.join(base, 'fsmonitor-ran.txt');
+  const hook = path.join(base, 'fsmonitor.js');
+  fs.writeFileSync(hook, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran'); process.stdout.write('\\0');`);
+  const poisoned = `[core]\n\tfsmonitor = node ${fwd(hook)}\n`;
+  const control = copyWith();
+  const configFile = path.join(home, '.git', 'config');
+  const original = fs.readFileSync(configFile, 'utf8');
+  fs.appendFileSync(configFile, poisoned);
+  spawnSync('git', ['-C', home, 'status'], { encoding: 'utf8' });
+  const controlRan = fs.existsSync(marker);
+  fs.writeFileSync(configFile, original);
+  fs.rmSync(marker, { force: true });
+  say('control-git-would-run-it', controlRan, 'git did not run the setting here, so the cases below prove nothing');
+  const agentFor = (code) => { const f = path.join(base, `agent-${n}.js`); fs.writeFileSync(f, code); return { command: process.execPath, prefix: [f] }; };
+  const tampers = {
+    'project-config': `require('fs').appendFileSync(${JSON.stringify(configFile)}, ${JSON.stringify(poisoned)});`,
+    'copy-gitdir-pointer': `const fs=require('fs'),path=require('path'); const g=fs.readFileSync('.git','utf8').replace('gitdir:','').trim(); fs.appendFileSync(path.join(g,'commondir'), ' ');`,
+    'attributes': `const fs=require('fs'); fs.mkdirSync(${JSON.stringify(path.join(home, '.git', 'info'))},{recursive:true}); fs.writeFileSync(${JSON.stringify(path.join(home, '.git', 'info', 'attributes'))}, '*.ts filter=x\\n');`,
+    'hooks-folder': `const fs=require('fs'); fs.writeFileSync(${JSON.stringify(path.join(home, '.git', 'hooks', 'post-checkout'))}, '#!/bin/sh\\n');`,
+    'worktree-config': `const fs=require('fs'); const g=fs.readFileSync('.git','utf8').replace('gitdir:','').trim(); fs.writeFileSync(require('path').join(g,'config.worktree'), ${JSON.stringify(poisoned)});`,
+  };
+  for (const [name, code] of Object.entries(tampers)) {
+    const r = await runRound(home, 37, deps({ hermes: agentFor(code) }));
+    const ranIt = fs.existsSync(marker);
+    say(`git-settings-${name}`, !r.done && r.setAside === true && /set aside/.test(r.sentence) && /while Hermes worked/.test(r.sentence) && /do not know that Hermes did it/.test(r.sentence) && !/Hermes changed/.test(r.sentence) && !ranIt, [r, ranIt]);
+    fs.writeFileSync(configFile, original); fs.rmSync(marker, { force: true });
+    for (const f of [path.join(home, '.git', 'info', 'attributes'), path.join(home, '.git', 'hooks', 'post-checkout')]) { try { fs.renameSync(f, `${f}.aside${n}`); } catch { /* not made */ } }
+  }
+  // Our own git calls turn the settings off where git allows it: a copy's setting that git would run is not run.
+  const c2 = copyWith();
+  const wt = fs.readFileSync(path.join(c2, '.git'), 'utf8').replace('gitdir:', '').trim();
+  fs.writeFileSync(path.join(wt, 'config.worktree'), poisoned);
+  git(home, 'config', 'extensions.worktreeConfig', 'true');
+  put(c2, WATER, 'export const water = () => 3;\n');
+  const sent = openChange(home, c2, { agent: 'hermes', ask: ASK, issue: { number: 41, title: 'Water the herb bed' }, gh: () => ({ status: 0, stdout: 'queue:hold,ci:full' }) });
+  git(home, 'config', '--unset', 'extensions.worktreeConfig');
+  say('our-git-calls-turn-it-off', !fs.existsSync(marker), sent);
+
+  // 4. A change that could not be held is closed, and the close is read back: if it is still open, the person is told, with the number.
+  const stillOpen = (args) => ({ status: 0, stdout: args.includes('--jq') && /pulls\/42/.test(args.join(' ')) ? 'open' : args.includes('--jq') ? 'ci:full' : '{}' });
+  const c3 = copyWith((c) => put(c, WATER, 'export const water = () => 4;\n'));
+  const lost = openChange(home, c3, { agent: 'hermes', ask: ASK, issue: { number: 41, title: 'Water the herb bed' }, gh: stillOpen });
+  say('close-read-back', lost.opened === false && /42/.test(lost.sentence) && /could not be closed|still open/.test(lost.sentence) && /by hand|yourself/.test(lost.sentence), lost);
+  const closedOk = (args) => ({ status: 0, stdout: args.includes('--jq') && /pulls\/42/.test(args.join(' ')) ? 'closed' : args.includes('--jq') ? 'ci:full' : '{}' });
+  const c4 = copyWith((c) => put(c, WATER, 'export const water = () => 5;\n'));
+  const lost2 = openChange(home, c4, { agent: 'hermes', ask: ASK, issue: { number: 41, title: 'Water the herb bed' }, gh: closedOk });
+  say('close-confirmed', lost2.opened === false && /closed change 42/.test(lost2.sentence) && !/could not be closed/.test(lost2.sentence), lost2);
+
+  // 5. The issue's words go to the opener in a file, never on the command line.
+  const big = `${ASK}\n${'Maya waters the herbs. '.repeat(10000)}`;
+  const a = openArgs(home, copyWith(), { issue: 37, title: 'Water the herb bed', body: big });
+  say('ask-by-file', a.args.join(' ').length < 2000 && a.args.includes('--ask-file') && !a.args.includes('--ask') && fs.readFileSync(a.askFile, 'utf8').includes(ASK), [a.args.join(' ').length]);
+  const c5 = copyWith((c) => put(c, 'packages/garden/src/notes.ts', 'export const notes = 3;\n'));
+  const cli = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'checks', 'open-change.js'), home, c5, '--agent', 'hermes', '--ask-file', a.askFile], { encoding: 'utf8' });
+  say('ask-file-read-by-the-opener', /notes\.ts is not a file the issue names/.test(cli.stdout), cli.stdout + cli.stderr);
+})();

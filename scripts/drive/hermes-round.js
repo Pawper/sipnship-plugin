@@ -21,6 +21,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const noRun = require('../checks/no-run-here.js');
+const { guard } = require('./hermes-guard.js');
 const { hermesChoice } = require('../../console/workflow-rules.js');
 
 const PROFILE = 'sipnship-rounds';
@@ -60,7 +62,7 @@ function hermesArgs({ profile = PROFILE, briefFile, copy, choice, maxTurns = MAX
 
 /** What must be the same after the job: the project's own folder and its git settings. */
 function snapshot(root) {
-  const git = (...a) => (spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }).stdout || '').trim();
+  const git = (...a) => (spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...a], { encoding: 'utf8' }).stdout || '').trim();
   return JSON.stringify({ head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain=v1'), config: git('config', '--local', '--list') });
 }
 
@@ -107,21 +109,46 @@ function realCopy(root, issue) {
   return r.stdout.trim().split('\n').pop();
 }
 
-function realOpen(root, copy, { issue, title }) {
-  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'checks', 'open-change.js'), root, copy, '--issue', String(issue), '--title', title], { encoding: 'utf8', timeout: 1200000 });
+/** The opener's command line: the issue's words go in a file, because Windows cuts a command line off near 32,000 characters. */
+function realOpen(root, copy, { issue, title, body }) {
+  const { args } = require('../checks/open-change.js').openArgs(root, copy, { issue, title, body });
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 1200000, env: { ...process.env, [noRun.MARK]: '1' } });
   try { return JSON.parse(r.stdout.trim().split('\n').pop()); } catch { return { opened: false, sentence: `SipNShip could not finish sending this to GitHub. The work stays in ${copy}.` }; }
 }
 
 /** What the Hermes agent's environment holds: this process's, with every sign-in taken out (the hosted model's own key stays), and the blocked settings. */
-function roundEnv(own, choice) {
+function roundEnv(own, choice, copy, names) {
   // Only the key of the provider the choice names reaches the agent, never every key the drive's process holds.
   const key = choice && choice.provider ? [`${String(choice.provider).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`] : [];
   const noSignIn = require('../../hooks/node/no-sign-in.js');
-  return { ...noSignIn.scrub(process.env, { providerKeys: key }), ...noSignIn.emptyHome(), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1' };
+  return { ...noSignIn.scrub(process.env, { providerKeys: key }), ...noSignIn.emptyHome(), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1', ...(copy ? { SIPNSHIP_FENCE_COPY: copy } : {}), ...(names ? { SIPNSHIP_FENCE_NAMES: JSON.stringify(names) } : {}),
+    // npx fetches nothing for a file the agent wrote: a tool Hermes runs after a write (its linter) may only use what is installed.
+    npm_config_offline: 'true', NPM_CONFIG_OFFLINE: 'true' };
 }
 
-/** Runs one job. `d` replaces the outside world in tests: the issue, the choice, the hermes command, the copy, the opening. */
-async function runRound(root, number, { kind = 'small-change', ...d } = {}) {
+/** Hermes's own Python, which the fence proof asks (the round's profile is its home). */
+function realProve(root, copy, own, choice, names) {
+  const hermesRoot = (own && own.HERMES_HOME) || require('../../console/hermes-install.js').hermesRoot();
+  const python = path.join(hermesRoot, 'hermes-agent', 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const env = { ...roundEnv(own, choice, copy, names), HERMES_HOME: path.join(hermesRoot, 'profiles', PROFILE) };
+  return require('./hermes-fence.js').proveFence({ python, copy, env, names });
+}
+
+/** Whether the project's own checks run tests (a test runner named in one of its workflows), so a change a Hermes agent wrote can be checked by them. */
+function realCiRunsTests(root) {
+  const dir = path.join(root, '.github', 'workflows');
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)); } catch { return false; }
+  return names.some((f) => /\b(vitest|jest|mocha|pytest)\b|\b(npm|pnpm|yarn)( run)? test\b|node --test/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+}
+
+/** Runs one job, with the mark set that keeps anything the agent wrote from running on this computer. */
+function runRound(root, number, opts) {
+  return noRun.whileMarked(() => runRoundMarked(root, number, opts));
+}
+
+/** `d` replaces the outside world in tests: the issue, the choice, the hermes command, the copy, the opening. */
+async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}) {
   root = path.resolve(root);
   const said = (sentence, more = {}) => ({ done: false, sentence, ...more });
   if (!KINDS.includes(kind)) return said(`Hermes is not offered for that kind of work yet.`);
@@ -131,15 +158,24 @@ async function runRound(root, number, { kind = 'small-change', ...d } = {}) {
   if (!issue.open) return said(`That issue is closed, so nothing was started.`);
   const choice = hermesChoice((d.choiceLine || realChoiceLine)(root), kind);
   if (!choice) return said(`This project does not give this kind of work to Hermes, so nothing was started.`);
+  // A change Hermes wrote is not tested here; the project's own checks must be able to test it, or the job stays with Claude, before anything starts.
+  if (!(d.ciRunsTests || realCiRunsTests)(root)) return said(`This project's own checks do not run tests, and nothing a Hermes agent wrote is run on this computer, so a Hermes change could not be checked at all. The job is left for Claude, and nothing was started.`);
+  // The files the issue names are known before the start, and the fence lets a write go only to them and their tests.
+  const names = require('../checks/hermes-files.js').named(`${issue.title}\n${issue.body || ''}`);
+  if (!names.length) return said(`The issue names no file, so there is nothing a Hermes agent may change, and nothing was started. The job is left for Claude.`);
   const hermes = d.hermes || realHermes();
   try { (d.install || (() => require('../../console/hermes-install.js').install()))(); } catch { return said(`SipNShip's rules could not be put in Hermes, so nothing was started.`); }
   let copy;
   try { copy = (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
+  // The fence is proved on, with no model, before the model gets the job; a fence that cannot be shown means the job is not started.
+  const fenced = (d.proveFence || ((r, c, n) => realProve(r, c, hermes.env, choice, n)))(root, copy, names);
+  if (!fenced || !fenced.ok) return said(`The fence that keeps a Hermes agent inside its work copy could not be shown to be on (${(fenced && fenced.why) || 'no answer'}), so nothing was started. The job is left for Claude.`, { copy });
   const before = snapshot(root);
+  const guardBefore = guard(root, copy);
   const briefFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-round-')), 'brief.md');
   fs.writeFileSync(briefFile, brief(issue));
   const args = [...(hermes.prefix || []), ...hermesArgs({ briefFile: sh(briefFile), copy: sh(copy), choice, maxTurns: d.maxTurns, budget: d.budget })];
-  const env = roundEnv(hermes.env, choice);
+  const env = roundEnv(hermes.env, choice, copy, names);
   const child = spawn(hermes.command, args, { cwd: copy, env, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
   const file = stateFile(root, number);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -151,8 +187,10 @@ async function runRound(root, number, { kind = 'small-change', ...d } = {}) {
   fs.writeFileSync(file, JSON.stringify({ ...state, ended: true }));
   if (state.stopped) return said('Stopped. Nothing was sent to GitHub.', { stopped: true, copy });
   if (code !== 0) return said(`Hermes did not finish the job, so nothing was sent to GitHub. The work stays in ${copy}.`, { copy });
+  // Git runs commands named in its settings: they are compared by plain reads first, and no git runs when they differ.
+  if (guard(root, copy) !== guardBefore) return said(`Git's own settings changed while Hermes worked, and we do not know that Hermes did it. The job is set aside, and no git command was run on it. The work stays in ${copy}.`, { copy, setAside: true });
   if (snapshot(root) !== before) return said(`Hermes changed something outside its work copy, so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
-  const opened = (d.open || realOpen)(root, copy, { issue: issue.number, title: issue.title });
+  const opened = (d.open || realOpen)(root, copy, { issue: issue.number, title: issue.title, body: issue.body });
   return { done: Boolean(opened.opened), sentence: opened.sentence, copy, pull: opened.pull };
 }
 

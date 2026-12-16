@@ -15,7 +15,7 @@ const toHermes = JSON.parse(line);
 [toHermes.kinds['small-change'].first, toHermes.kinds['small-change'].second] = [toHermes.kinds['small-change'].second, toHermes.kinds['small-change'].first];
 const hermesLine = JSON.stringify(toHermes);
 
-const ISSUE = { number: 37, title: 'Water the herb bed on a schedule', body: 'The herb bed is watered once a day. It should follow the schedule Maya sets.', open: true, pull: false };
+const ISSUE = { number: 37, title: 'Water the herb bed on a schedule', body: 'The herb bed is watered once a day. It should follow the schedule Maya sets. Change packages/garden/src/water.ts.', open: true, pull: false };
 const log = path.join(base, 'agent.log');
 const STUB_OK = `const fs = require('fs');
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), token: process.env.GH_TOKEN, noSignIn: process.env.SIPNSHIP_NO_SIGN_IN }) + '\\n');
@@ -34,7 +34,7 @@ setInterval(() => {}, 1000);
 `;
 const stub = (name, text) => { const f = path.join(base, `${name}.js`); fs.writeFileSync(f, text); return { command: process.execPath, prefix: [f] }; };
 const opened = [];
-const deps = (agent, extra = {}) => ({ readIssue: () => ISSUE, choiceLine: () => hermesLine, install: () => {}, hermes: stub(agent[0], agent[1]), open: (root, copy, o) => { opened.push(o); return { opened: true, pull: 42, sentence: 'SipNShip opened change 42 for issue 37; it lands when the project\'s checks pass.' }; }, budget: 30, ...extra });
+const deps = (agent, extra = {}) => ({ readIssue: () => ISSUE, choiceLine: () => hermesLine, install: () => {}, ciRunsTests: () => true, proveFence: () => ({ ok: true }), hermes: stub(agent[0], agent[1]), open: (root, copy, o) => { opened.push(o); return { opened: true, pull: 42, sentence: 'SipNShip opened change 42 for issue 37; it lands when the project\'s checks pass.' }; }, budget: 30, ...extra });
 const ran = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

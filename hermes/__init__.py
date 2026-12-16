@@ -193,6 +193,17 @@ def _helper_started(parent_session_id="", child_session_id="", **_):
 
 def _before_tool(tool_name=None, args=None, session_id="", **_):
     session_id = session_id or ""
+    fenced_args = {}
+    # A round names its copy in the environment: then only the file tools, only inside it. Judged before anything else, and
+    # a fence that cannot be consulted refuses (Hermes lets a call through when a hook raises, so this never raises).
+    try:
+        if os.environ.get("SIPNSHIP_FENCE_COPY") is not None:
+            fenced = sibling("fence").check(tool_name, args)
+            if fenced:
+                return {"action": "block", "message": fenced}
+            fenced_args = sibling("fence").absolute(tool_name, args)  # Hermes resolves what the fence judged
+    except Exception:
+        return {"action": "block", "message": "SipNShip's fence could not be checked, so this was not done."}
     args = args if isinstance(args, dict) else {}
     try:
         changed = redirect(tool_name, args, *_helpers[session_id]) if session_id in _helpers else {}
@@ -218,6 +229,7 @@ def _before_tool(tool_name=None, args=None, session_id="", **_):
                 work.remember(session_id, issue)
     except Exception as error:  # a rule that could not be applied is not a yes
         return {"action": "block", "message": f"SipNShip's rules could not be applied, so this was not done: {error}"}
+    changed = {**fenced_args, **changed}
     return {"action": "modify", "args": changed} if changed else None
 
 

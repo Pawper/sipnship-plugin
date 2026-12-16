@@ -3,7 +3,7 @@
 // pull request. The agent never holds the sign-in; this step does, and the agent only finishes its work.
 // One script for every agent runtime; it prints one line of JSON.
 //
-//   node open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--issue N --title TEXT] [--checked]
+//   node open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--issue N --title TEXT] [--agent hermes --ask-file FILE] [--checked]
 //
 // Sent only when the change is small (few files, few lines), ordinary source or test (nothing about sign-in, money,
 // deleting, setup or the project's own rules), its tests pass, and a new test of it fails without it.
@@ -17,6 +17,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { check: runTests, defaultBase } = require('./run-tests.js');
 const { check: failingFirst, changedFiles } = require('./failing-first.js');
+const noRun = require('./no-run-here.js');
+const hermesFiles = require('./hermes-files.js');
 
 const MOST_FILES = 3;
 const MOST_LINES = 80;
@@ -33,7 +35,7 @@ function run(cwd, command, args, env) {
   return r.stdout.trim();
 }
 
-const git = (tree, args) => run(tree, 'git', ['-c', 'core.hooksPath=/dev/null', '-C', tree, ...args]);
+const git = (tree, args) => run(tree, 'git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', tree, ...args]);
 
 let shell;
 function sh() {  // Git's own POSIX shell on Windows, where a bare `sh` may be missing
@@ -50,7 +52,7 @@ function tooMuch(copy, base, paths) {
   if (outside) return `it touches ${outside}, which is not ordinary source or test`;
   const touchy = paths.find((p) => SENSITIVE.test(p));
   if (touchy) return `it touches ${touchy}, which is about sign-in, money or deleting`;
-  const lines = git(copy, ['diff', '--numstat', base]).split('\n').filter(Boolean)
+  const lines = git(copy, ['diff', '--no-ext-diff', '--no-textconv', '--numstat', base]).split('\n').filter(Boolean)
     .reduce((sum, row) => sum + row.split('\t').slice(0, 2).reduce((s, n) => s + (/^\d+$/.test(n) ? Number(n) : 0), 0), 0)
     + paths.filter((p) => !git(copy, ['ls-files', p])).reduce((s, p) => s + fs.readFileSync(path.join(copy, p), 'utf8').split('\n').length, 0);
   return lines > MOST_LINES ? `it changes ${lines} lines, more than a small job` : null;
@@ -88,13 +90,29 @@ function specFor(root, paths) {
   return null;
 }
 
-function openChange(root, copy, { base, goal = '', checked = false, issue: named = null } = {}) {
+/** The real `gh`, for the two reads and the closing a Hermes change needs; a test passes its own. */
+const realGh = (root) => (args) => spawnSync('gh', args, { cwd: root, encoding: 'utf8', timeout: 60000 });
+
+/** A Hermes change that could not be held for the builder is closed with a comment; the branch stays and the job is left for Claude. */
+function closeUnheld(gh, number, branch) {
+  const why = 'SipNShip could not put a hold on this change, so it is closed: a change a Hermes agent wrote lands only when you release it. The branch is kept, and the job is left for Claude.';
+  gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${number}/comments`, '-f', `body=${why}`]);
+  gh(['api', '-X', 'PATCH', `repos/{owner}/{repo}/pulls/${number}`, '-f', 'state=closed']);
+  const after = gh(['api', `repos/{owner}/{repo}/pulls/${number}`, '--jq', '.state']);
+  if (!after || after.status !== 0 || String(after.stdout).trim() !== 'closed') return { opened: false, branch, sentence: `Change ${number} could not be held and could not be closed either, so it may still be open and could be landed: close it by hand now. The branch is ${branch}, and the job is left for Claude.` };
+  return { opened: false, branch, sentence: `SipNShip closed change ${number} because it could not be held for you to release. The branch ${branch} is kept, and the job is left for Claude.` };
+}
+
+function openChange(root, copy, { base, goal = '', checked = false, issue: named = null, agent = null, ask = '', gh = null } = {}) {
+  // A Hermes agent wrote this: the mark makes run-tests.js and failing-first.js refuse for as long as this runs, so nothing it wrote runs here.
+  if (agent === 'hermes' && !noRun.marked()) return noRun.whileMarkedSync(() => openChange(root, copy, { base, goal, checked, issue: named, agent, ask, gh }));
+  const hermes = agent === 'hermes';
   base = base || defaultBase(copy);
   const stays = (why) => ({ opened: false, sentence: `SipNShip did not send this to GitHub: ${why}. It stays in ${copy}.` });
   const paths = changedFiles(copy, base);
-  const big = tooMuch(copy, base, paths);
+  const big = tooMuch(copy, base, paths) || (hermes ? hermesFiles.tooFar(paths, ask) : null);
   if (big) return stays(big);
-  if (!checked) {
+  if (!checked && !hermes) {
     const tests = runTests(copy, base);
     if (tests.verdict !== 'passed') return stays('its tests do not pass here');
     const proof = failingFirst(copy, base);
@@ -114,13 +132,20 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
     }
     git(copy, ['reset', '-q', '--soft', base]);
     git(copy, ['add', '--', ...paths]);
-    git(copy, ['commit', '-q', '-m', `${title}\n\nWritten by a local model through Hermes; tests run by SipNShip.`]);
+    git(copy, ['commit', '-q', '-m', `${title}\n\nWritten by a local model through Hermes; ${hermes ? 'its tests have not been run on this computer.' : 'tests run by SipNShip.'}`]);
     git(copy, ['push', '-q', 'origin', `${branch}:refs/heads/${branch}`]);
     const spec = specFor(root, paths);
-    const body = bodyFile(`${title}. Written by a local model through Hermes; SipNShip ran its tests: they pass, and a new one fails without the change.\n\nCloses #${issue}\n\n${spec ? `Spec: ${spec}\n` : ''}`);
-    const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch]);
+    const body = bodyFile(`${title}. ${hermes ? noRun.WORDS : 'Written by a local model through Hermes; SipNShip ran its tests: they pass, and a new one fails without the change.'}\n\nCloses #${issue}\n\n${spec ? `Spec: ${spec}\n` : ''}`);
+    // A Hermes change opens held (the hold, and the full checks, on from the first call) and the hold is read back.
+    const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch], hermes ? { PR_LABELS: 'queue:hold,ci:full' } : undefined);
     const number = /(?:#|pull\/)(\d+)/.exec(said);
     if (!number) throw new Error(said.slice(-300));
+    if (hermes) {
+      const read = (gh || realGh(root))(['api', `repos/{owner}/{repo}/issues/${number[1]}`, '--jq', '[.labels[].name] | join(",")']);
+      const labels = read && read.status === 0 ? String(read.stdout).trim().split(',') : [];
+      if (!labels.includes('queue:hold')) return closeUnheld(gh || realGh(root), number[1], branch);
+      return { opened: true, held: true, issue: Number(issue), pull: Number(number[1]), branch, sentence: `SipNShip opened change ${number[1]} for issue ${issue} and is holding it. ${noRun.WORDS}` };
+    }
     const note = spec ? '' : ' No spec names these files, so one check will ask for it.';
     return { opened: true, issue: Number(issue), pull: Number(number[1]), branch, sentence: `SipNShip opened change ${number[1]} for issue ${issue}; it lands when the project's checks pass.${note}` };
   } catch (error) {
@@ -128,7 +153,14 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
   }
 }
 
-module.exports = { openChange, tooMuch, titleOf, plainTitle, MOST_FILES, MOST_LINES };
+/** The command line that runs this for a Hermes round: the issue's words go in a file (Windows cuts a command line off near 32,000 characters). */
+function openArgs(root, copy, { issue, title, body }) {
+  const askFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-ask-')), 'issue.txt');
+  fs.writeFileSync(askFile, `${title}\n${body || ''}`);
+  return { askFile, args: [__filename, root, copy, '--issue', String(issue), '--title', title, '--agent', 'hermes', '--ask-file', askFile] };
+}
+
+module.exports = { openChange, openArgs, tooMuch, titleOf, plainTitle, MOST_FILES, MOST_LINES };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
@@ -137,8 +169,11 @@ if (require.main === module) {
   const goal = take('--goal') || '';
   const number = take('--issue');
   const named = number ? { number: Number(number), title: take('--title') || '' } : null;
+  const agent = take('--agent');
+  const askFile = take('--ask-file');
+  const ask = askFile ? fs.readFileSync(askFile, 'utf8') : '';
   const at = args.indexOf('--checked');
   const checked = at >= 0 && args.splice(at, 1).length === 1;
-  if (args.length < 2) { process.stderr.write('usage: open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--issue N --title TEXT] [--checked]\n'); process.exit(2); }
-  process.stdout.write(JSON.stringify(openChange(path.resolve(args[0]), path.resolve(args[1]), { base, goal, checked, issue: named })) + '\n');
+  if (args.length < 2) { process.stderr.write('usage: open-change.js PROJECT_FOLDER WORK_COPY [--base REF] [--goal TEXT] [--issue N --title TEXT] [--agent hermes --ask ISSUE_TEXT] [--checked]\n'); process.exit(2); }
+  process.stdout.write(JSON.stringify(openChange(path.resolve(args[0]), path.resolve(args[1]), { base, goal, checked, issue: named, agent, ask })) + '\n');
 }

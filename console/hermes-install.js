@@ -70,6 +70,7 @@ function install({ env = process.env, plugin = path.resolve(__dirname, '..'), pl
   if (profile === PROFILE) writeInstructions(home, plugin);
   hermes(['-p', profile, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
   hermes(['-p', profile, 'config', 'set', 'plugins.hook_callback_timeout', '480']);
+  if (profile === PROFILE) hermes(['-p', profile, 'config', 'set', 'lsp.enabled', 'false']); // a write must not start a language server; the round's proof reads it back
   return { profile, home };
 }
 

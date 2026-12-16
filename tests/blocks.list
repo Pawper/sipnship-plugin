@@ -228,5 +228,8 @@
 . "$root/tests/blocks/a-helpers-tests-and-a-hermes-round-start-with-no-sign-in-of-any-kind.sh"
 . "$root/tests/blocks/the-drive-picks-one-fit-job-and-says-when-it-leaves-one-for-claude.sh"
 . "$root/tests/blocks/the-drive-chooses-who-takes-a-round-and-reads-out-of-usage-from-claudes-words.sh"
+. "$root/tests/blocks/nothing-a-hermes-agent-wrote-runs-on-this-computer.sh"
+. "$root/tests/blocks/a-hermes-rounds-file-tools-stay-inside-its-copy.sh"
+. "$root/tests/blocks/a-hermes-round-is-fenced-and-its-git-is-not-trusted.sh"
 . "$root/tests/blocks/a-helpers-tests-and-a-hermes-agent-start-with-an-empty-home-folder.sh"
 . "$root/tests/blocks/a-wake-that-stepped-back-for-the-projects-own-run-is-held-and-taken-again.sh"
