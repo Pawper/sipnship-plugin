@@ -42,7 +42,7 @@ hl_gates() {
     gh_err=/dev/null
     check_lines() { tr -d '\r' < "$ll_dir/checks" | awk -F'\t' '{ print $1 "\t" ($3 != "" ? $3 : $2) }'; }
     proof_missing() { echo "tests (shell-2)"; }
-    printf '%s %s %s' "$(required_on eeee41)" "$(pr_rollup eeee41)" "$(line_proof_missing core "" "$(cat "$ll_dir/checks")" | head -n 1 | tr -d '\n')"
+    printf '%s %s %s' "$(required_on eeee41)" "$(pr_rollup eeee41)" "$(line_proof_missing docs "" "$(cat "$ll_dir/checks")" "eeee41" | head -n 1 | tr -d '\n')"
   )
 }
 eq "a change whose sign-off handed over waits while the line has said nothing, or is still checking it" "pending pending  pending pending " "$(hl_gates "" "$hl_handed") $(hl_gates "pending${hl_tab}Waiting for SipNShip's line to check this change" "$hl_handed")"

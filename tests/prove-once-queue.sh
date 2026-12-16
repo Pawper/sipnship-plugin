@@ -11,7 +11,7 @@
 #   --red                       runs batch_red on a red batch of one, #12.
 # The real batch.sh is run by tests/prove-once-sandbox.sh instead. PO_ROOT is the plugin folder. PO_DIR is the
 # scenario's folder: rules (classes.txt), files (the change's paths), checks ("name<TAB>outcome" a line), labels,
-# main-files, batch-rules, batch-head, held, red-main (an open red-main issue's number), requests (one
+# main-files, statuses-fail (the commit statuses cannot be read), batch-rules, batch-head, held, red-main (an open red-main issue's number), requests (one
 # "id<TAB>kind<TAB>pr<TAB>by<TAB>why" a line), serial-out, diff-fails, merge-sha and gh-fail-from (the call from which
 # gh fails); calls is written there.
 T=$PO_ROOT/templates/scripts/ci
@@ -28,7 +28,7 @@ gh() {
   if [ -f "$PO_DIR/gh-fail-from" ] && [ "$po_n" -ge "$(cat "$PO_DIR/gh-fail-from")" ]; then echo "HTTP 403: API rate limit exceeded" >&2; return 1; fi
   case "$*" in
     *check-runs*) awk -F'\t' 'NF >= 2 { print $1 "\t" $2 "\t1" }' "$PO_DIR/checks" ;;
-    *commits/*statuses*) case "$*" in *'"CI passed"'*) cat "$PO_DIR/ci-passed-states" 2>/dev/null ;; *) cat "$PO_DIR/states" 2>/dev/null ;; esac ;;
+    *commits/*statuses*) [ ! -f "$PO_DIR/statuses-fail" ] || return 1; case "$*" in *'"CI passed"'*) cat "$PO_DIR/ci-passed-states" 2>/dev/null ;; *) cat "$PO_DIR/states" 2>/dev/null ;; esac ;;
     *"pulls/"*created_at*) cat "$PO_DIR/created-at" 2>/dev/null || true ;;
     *"pulls/"*"head.ref"*"head.sha"*) cat "$PO_DIR/batch-head" 2>/dev/null || printf 'batch-2026-12-04-020000\tbatch0\tmarked\n' ;;
     *"pulls/"*"state"*"head.sha"*"mergeable_state"*) printf 'open\thead0\tclean\n' ;;

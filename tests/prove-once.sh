@@ -225,6 +225,45 @@ eq "any other open batch is closed as replaced, once, as before" "closed batch P
 po_case obl-ok 'src/beds.ts' "$po_full"; printf 'abc\n' > "$PO_DIR/merge-sha"
 eq "a proven open batch lands at the head that was read" "landed 1" "$(po_obl) $(grep -c 'pulls/41/merge -f merge_method=merge -f sha=batch0' "$PO_DIR/calls")"
 
+# #4607: with the line on, a change that lands alone must show the line's own words for every part its files call for. The line's
+# sign-off covers only the parts its run carried, which for a change that is not a full run is "checks" alone, so its green said nothing
+# of the tests. po_lined NAME FILES WORDS: a head whose checks were left to the line, its sign-off passed, and these words on it.
+po_lined() { po_case "$1" "$2" "$po_line_checks"; printf 'success\tEvery check that ran is green.\n' > "$PO_DIR/ci-passed-states"; printf '%s\n' "$3" > "$PO_DIR/states"; }
+po_lined_all=$(printf 'CI part: checks\tsuccess\nCI part: web\tsuccess\nCI part: app\tsuccess\nCI part: screens\tsuccess')
+po_lined 4607-quick 'src/beds.ts' "$(printf 'CI part: checks\tsuccess')"
+po_out=$(po_serial_one 12)
+eq "a change the line passed on its quick checks alone is refused, its parts named as the page shows them" "#12 not merged: its tests have not run on this exact version yet, and a change lands only where they passed; it goes into a batch, whose one full run tests it (checks not yet passed: CI part: web, CI part: app, CI part: screens)" "$(printf '%s\n' "$po_out" | grep '^#12 ')"
+eq "and merges nothing, and is left for the batch of one, ending 0" "0 unproven: 12 rc 0" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^unproven:') $(printf '%s\n' "$po_out" | tail -n 1)"
+po_out=$(po_queue drain 12 1)
+eq "run as the queue runs it, that refusal ends in a batch of one for it, which takes no one else only when main is red" "1 batch 12 only= held-ok=" "$(grep -c '^batch ' "$PO_DIR/calls") $(grep '^batch ' "$PO_DIR/calls")"
+echo 77 > "$PO_DIR/red-main"; : > "$PO_DIR/calls"; po_out=$(po_queue drain 12 1)
+eq "and with main red, it is a batch of one that takes no one else, still never merged on its quick checks" "0 batch 12 only=yes held-ok=" "$(po_merged 12) $(grep '^batch ' "$PO_DIR/calls")"
+po_lined 4607-full 'src/beds.ts' "$po_lined_all"
+po_out=$(po_serial_one 12)
+eq "a change whose own full run passed on that head still lands alone, with no second run" "1 #12 merged serially: main moved only outside its classes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^#12 ')"
+po_lined 4607-red 'src/beds.ts' "$(printf 'CI part: checks\tsuccess\nCI part: web\tsuccess\nCI part: app\tfailure\nCI part: screens\tsuccess')"
+po_out=$(po_serial_one 12)
+eq "a part whose word is not a pass refuses, whatever the others say" "0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep -q 'checks not yet passed: CI part: app)' && echo yes)"
+po_lined 4607-old 'src/beds.ts' "$(printf 'CI part: checks\tsuccess\nCI part: web\tsuccess\nCI part: app\tsuccess\nCI part: screens\tsuccess\nCI part: app\tfailure')"
+eq "the newest word of a part decides, as the statuses list them" "1" "$(po_serial_one 12 >/dev/null; po_merged 12)"
+po_lined 4607-docs 'docs/beds.md' "$(printf 'CI part: checks\tsuccess')"
+eq "a change of docs alone still lands alone, as it does now" "1" "$(po_serial_one 12 >/dev/null; po_merged 12)"
+po_lined 4607-unread 'src/beds.ts' "$po_lined_all"; : > "$PO_DIR/statuses-fail"
+po_out=$(po_serial_one 12)
+eq "words that cannot be read are no pass: nothing merges, every part is said as not read, and the landing ends 0" "0 rc 0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | tail -n 1) $(printf '%s\n' "$po_out" | grep -q 'checks not yet passed: CI part: web, CI part: app, CI part: screens)' && echo yes)"
+po_lined 4607-gate 'scripts/ci/merge-queue.sh' "$(printf 'CI part: checks\tsuccess')"
+po_out=$(po_serial_one 12)
+eq "a change to the gate itself, read by the line, is refused until its own test part passed on that head" "0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep -q 'checks not yet passed: CI part: queue)' && echo yes)"
+# The other readers of the line's green (#4607): the audit of a part skipped says it from the same words, for a change that must
+# prove its own parts (a full run, or a class on the own-run line).
+po_lps() { ( unset here; PO_ROOT=$root; export PO_DIR; . "$root/tests/prove-once-queue.sh"; line_parts_say "$1" "$po_rules" "$(check_lines head0)" head0 ) 2>&1 | cut -d: -f1 | tr '\n' ' '; }
+po_lined 4607-say 'src/beds.ts' "$(printf 'CI part: checks\tsuccess')"
+eq "a full run's audit names a test part the line never ran, instead of reading the sign-off as proof" "web " "$(po_lps app)"
+po_lined 4607-say-ok 'src/beds.ts' "$po_lined_all"
+eq "and says nothing when the line's words show it passed" "" "$(po_lps app)"
+po_lined 4607-say-unread 'src/beds.ts' "$po_lined_all"; : > "$PO_DIR/statuses-fail"
+eq "and when the words cannot be read it says so, never reading it as a pass" "tests " "$(po_lps app)"
+
 # Every new helper ends 0 on an empty or failed read, called as the queue calls it.
 eq "the new helpers end 0 on empty input under set -e" "ok no yes" "$( ( set -e; a=$(prove_once_on ''); b=$(proof_missing '' '' ''); c=$(proof_refusal_say ''); d=$(rules=''; batch_one_serial ''); e=$(. "$root/templates/scripts/ci/queue/serial.sh"; serial_unproven_alone '' '' '' ''); echo "ok $d $e" ) 2>&1)"
 eq "proof_missing reads an unreadable check list as nothing passed" "web: its class (app) calls for this test part, on its \"!parts\" line of classes.txt, but \"tests (web)\" has not run on this commit" "$(proof_missing 'app' "$po_rules" '' | head -n 1)"

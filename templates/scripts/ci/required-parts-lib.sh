@@ -59,9 +59,10 @@ proof_missing() {
 
 # proof_refusal_say MISSING: the line a change is told when it would land on
 # its own checks with its tests not run there (#3863): the checks that did not
-# pass, by the names its page shows, and what happens next. Never fails.
+# pass, by the names its page shows ("CI part: NAME" for a head the line checked, whose lines say so), and what happens next.
+# Never fails.
 proof_refusal_say() {
-  prs_names=$(printf '%s\n' "$1" | tr -d '\r' | awk -F': ' 'NF > 1 { n = ($1 == "app" || $1 == "screens") ? $1 : "tests (" $1 ")"; o = o (o == "" ? "" : ", ") n } END { print o }')
+  prs_names=$(printf '%s\n' "$1" | tr -d '\r' | awk -F': ' 'NF > 1 { n = (index($0, "\"CI part: ") ? "CI part: " $1 : (($1 == "app" || $1 == "screens") ? $1 : "tests (" $1 ")")); o = o (o == "" ? "" : ", ") n } END { print o }')
   printf 'its tests have not run on this exact version yet, and a change lands only where they passed; it goes into a batch, whose one full run tests it (checks not yet passed: %s)\n' "${prs_names:-none named}"
 }
 

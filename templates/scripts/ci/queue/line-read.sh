@@ -69,20 +69,50 @@ line_required() {
   echo "$lrq_state"
 }
 
-# line_proof_missing CLASSES RULES LINES SHA: proof_missing, except that a head the
-# line checked has no test part of its own run to show: the line's sign-off
-# checked the parts it needs, and its word already decided the gate.
+# line_proof_missing CLASSES RULES LINES SHA [BASE]: proof_missing, except that a head the line checked is read by the line's
+# own words on exactly that head ("CI part: NAME", line_parts_proof): every test part its classes call for, and "app" and
+# "screens" where they call for those. The line's sign-off checked only the parts its run carried, which for a change that is not
+# a full run is "checks" alone, so its green proves nothing of the tests (#4607). Words that cannot be read are not a pass:
+# every part called for is said as not read, and the change goes into a batch like any other that is not proven. With BASE, a head
+# that only makes the generated lists over a green one (lists_carry) is missing nothing, as line_parts_say reads it.
 line_proof_missing() {
-  [ "$(line_decides "$3" "${4:-}")" != yes ] || return 0
-  proof_missing "$1" "$2" "$3"
+  [ "$(line_decides "$3" "${4:-}")" = yes ] || { proof_missing "$1" "$2" "$3"; return 0; }
+  lpm_rc=0; lpm_miss=$(line_parts_proof "$1" "$2" "${4:-}" jobs) || lpm_rc=$?
+  [ "$lpm_rc" -eq 0 ] || lpm_miss=$(line_parts_unread "$1" "$2")
+  [ -n "$lpm_miss" ] || return 0
+  if [ -n "${5:-}" ] && command -v lists_carry >/dev/null 2>&1; then
+    lpm_lc=$(lists_carry "${4:-}" "$5")
+    case "$lpm_lc" in yes*) lists_carry_say "${lpm_lc#yes }" >&2; return 0 ;; esac
+  fi
+  printf '%s\n' "$lpm_miss"
 }
 
-# line_parts_say CLASSES RULES LINES: required_parts_say, except that a head
-# the line checked has its parts skipped here on purpose: the line's sign-off
-# checked the parts it needs.
+# line_jobs_wanted CLASSES: "app" and/or "screens", a word a line, when CLASSES call for that job (the classes ci.yml's own "if"
+# lines name, matched as whole words, as proof_missing reads them). Pure.
+line_jobs_wanted() {
+  for ljw_job in app screens; do
+    ljw_want="app core deps tests other"; [ "$ljw_job" = app ] || ljw_want="app other"
+    for ljw_c in $1; do case " $ljw_want " in *" $ljw_c "*) echo "$ljw_job"; break ;; esac; done
+  done
+}
+
+# line_parts_unread CLASSES RULES: every part CLASSES call for, test parts and jobs, said as not read, in line_parts_proof's form,
+# for a head whose words could not be read: unreadable is never a pass and never a failure of the change.
+line_parts_unread() {
+  { class_parts "$1" "$2" | cut -f1; line_jobs_wanted "$1"; } | sed '/^$/d' | while IFS= read -r lpu_name; do
+    echo "$lpu_name: its words on this commit could not be read, so \"CI part: $lpu_name\" is not taken as passed"
+  done
+}
+
+# line_parts_say CLASSES RULES LINES SHA [BASE]: required_parts_say, except that a head the line checked has no "tests (NAME)" runs:
+# its test parts are the line's own words on that head (line_parts_proof). Words that cannot be read are one line saying so.
 line_parts_say() {
-  [ "$(line_decides "$3" "${4:-}")" != yes ] || return 0
-  lps_miss=$(required_parts_say "$1" "$2" "$3")
+  if [ "$(line_decides "$3" "${4:-}")" = yes ]; then
+    lps_rc=0; lps_miss=$(line_parts_proof "$1" "$2" "${4:-}") || lps_rc=$?
+    [ "$lps_rc" -eq 0 ] || lps_miss="tests: its words on this commit could not be read, so its test parts are not taken as passed"
+  else
+    lps_miss=$(required_parts_say "$1" "$2" "$3")
+  fi
   # With the head and its base named: a head that only makes the generated lists over a green one had its parts left
   # out on purpose (#4540, as the pull request's own run reads it); the reason is said on stderr, and no part is missing.
   if [ -n "$lps_miss" ] && [ -n "${5:-}" ] && command -v lists_carry >/dev/null 2>&1; then
@@ -92,11 +122,12 @@ line_parts_say() {
   [ -z "$lps_miss" ] || printf '%s\n' "$lps_miss"
 }
 
-# line_parts_proof CLASSES RULES SHA: for a head the line decided, what required_parts_say says for a head whose own run
+# line_parts_proof CLASSES RULES SHA [jobs]: for a head the line decided, what required_parts_say says for a head whose own run
 # ran its parts, read from the words the line wrote: each test part CLASSES calls for under RULES must show "CI part: NAME"
 # as success on exactly SHA. One line each for a part with no word or a word that is not a pass, in required_parts_say's
 # form (NAME first, then why), naming the check as the page shows it. Ends 2 when the words cannot be read, never "failed":
-# unreadable is not a verdict. The newest word of a name decides.
+# unreadable is not a verdict. The newest word of a name decides. With "jobs", "app" and "screens" are asked too where CLASSES call
+# for them (line_jobs_wanted), in the form proof_missing says them.
 line_parts_proof() {
   lpp_words=$(gh api "repos/{owner}/{repo}/commits/$3/statuses?per_page=100" --jq '.[] | [.context, .state] | @tsv' 2>/dev/null) || return 2
   printf '%s\n' "$(class_parts "$1" "$2")" | while IFS="$(printf '\t')" read -r lpp_name lpp_cmd; do
@@ -110,6 +141,15 @@ line_parts_proof() {
       success) ;;
       missing) echo "$lpp_name: its class ($lpp_why) calls for this test part, on its \"!parts\" line of classes.txt, but \"CI part: $lpp_name\" has not run on this commit" ;;
       *) echo "$lpp_name: its class ($lpp_why) calls for this test part, on its \"!parts\" line of classes.txt, but \"CI part: $lpp_name\" is $lpp_state on this commit, not passed" ;;
+    esac
+  done
+  [ "${4:-}" = jobs ] || return 0
+  for lpp_job in $(line_jobs_wanted "$1"); do
+    lpp_state=$(printf '%s\n' "$lpp_words" | tr -d '\r' | awk -F'\t' -v n="CI part: $lpp_job" '$1 == n { print $2; f = 1; exit } END { if (!f) print "missing" }')
+    case "$lpp_state" in
+      success) ;;
+      missing) echo "$lpp_job: its classes call for the \"$lpp_job\" job, but \"CI part: $lpp_job\" has not run on this commit" ;;
+      *) echo "$lpp_job: its classes call for the \"$lpp_job\" job, but \"CI part: $lpp_job\" is $lpp_state on this commit, not passed" ;;
     esac
   done
   return 0
