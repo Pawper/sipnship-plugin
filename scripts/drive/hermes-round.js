@@ -117,7 +117,7 @@ function roundEnv(own, choice) {
   // Only the key of the provider the choice names reaches the agent, never every key the drive's process holds.
   const key = choice && choice.provider ? [`${String(choice.provider).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`] : [];
   const noSignIn = require('../../hooks/node/no-sign-in.js');
-  return { ...noSignIn.scrub(process.env, { providerKeys: key }), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1' };
+  return { ...noSignIn.scrub(process.env, { providerKeys: key }), ...noSignIn.emptyHome(), ...(own || {}), ...noSignIn.environment(), SIPNSHIP_NO_SIGN_IN: '1' };
 }
 
 /** Runs one job. `d` replaces the outside world in tests: the issue, the choice, the hermes command, the copy, the opening. */

@@ -63,5 +63,35 @@ function scrub(env, { providerKeys = [] } = {}) {
   return out;
 }
 
-module.exports = { reason, environment, scrub };
+/**
+ * An empty home folder for a program that must not find a saved sign-in: every place one is looked up from the home and
+ * profile settings (HOME and USERPROFILE, HOMEDRIVE and HOMEPATH, APPDATA and LOCALAPPDATA on Windows, the XDG folders on
+ * Linux, GitHub's, Claude's and npm's own settings) points into a fresh folder, so GitHub's, Claude's, npm's, git's, ssh's and
+ * the cloud tools' saved logins are not found. The package caches stay where they were, because a cache holds no sign-in
+ * and a test run needs it. A git name is given so a test that commits still can. `dir` is where to make it (a new temporary
+ * folder when none is given); `from` is the environment the caches are read from. Never deleted; it is in the temporary folder.
+ */
+function emptyHome(dir, from = process.env, platform = process.platform) {
+  const fs = require('fs');
+  const home = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-home-'));
+  const sub = (...p) => path.join(home, ...p);
+  for (const p of [home, sub('AppData', 'Roaming'), sub('AppData', 'Local'), sub('.config'), sub('.local', 'share'), sub('.cache'), sub('.local', 'state')]) fs.mkdirSync(p, { recursive: true });
+  const root = path.parse(home).root;
+  // The caches as the programs would have found them from the real home, named outright now that the home moves.
+  const real = from.HOME || from.USERPROFILE || os.homedir();
+  const local = from.LOCALAPPDATA || path.join(real, 'AppData', 'Local');
+  const cache = from.npm_config_cache || from.NPM_CONFIG_CACHE || (platform === 'win32' ? path.join(local, 'npm-cache') : path.join(real, '.npm'));
+  const store = from.npm_config_store_dir || from.NPM_CONFIG_STORE_DIR || (platform === 'win32' ? path.join(local, 'pnpm', 'store') : platform === 'darwin' ? path.join(real, 'Library', 'pnpm', 'store') : path.join(from.XDG_DATA_HOME || path.join(real, '.local', 'share'), 'pnpm', 'store'));
+  return {
+    HOME: home, USERPROFILE: home, HOMEDRIVE: root.replace(/[\\/]+$/, ''), HOMEPATH: home.slice(root.length - 1).replace(/\//g, '\\'),
+    APPDATA: sub('AppData', 'Roaming'), LOCALAPPDATA: sub('AppData', 'Local'),
+    XDG_CONFIG_HOME: sub('.config'), XDG_DATA_HOME: sub('.local', 'share'), XDG_CACHE_HOME: sub('.cache'), XDG_STATE_HOME: sub('.local', 'state'),
+    GH_CONFIG_DIR: sub('.config', 'gh'), CLAUDE_CONFIG_DIR: sub('.claude'),
+    NPM_CONFIG_USERCONFIG: sub('.npmrc'), npm_config_userconfig: sub('.npmrc'),
+    npm_config_cache: cache, npm_config_store_dir: store,
+    GIT_AUTHOR_NAME: 'SipNShip helper', GIT_AUTHOR_EMAIL: 'helper@example.invalid', GIT_COMMITTER_NAME: 'SipNShip helper', GIT_COMMITTER_EMAIL: 'helper@example.invalid',
+  };
+}
+
+module.exports = { reason, environment, scrub, emptyHome };
 if (require.main === module) process.stdout.write(JSON.stringify(environment()));
