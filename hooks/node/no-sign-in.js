@@ -29,10 +29,13 @@ function reason(cmd) {
   return hit ? `Blocked because ${hit[0]} is not for an agent here: SipNShip does the GitHub steps. Leave your work in your folder and report it.` : null;
 }
 
+/** What GH_TOKEN and GITHUB_TOKEN hold in an agent's environment so that they find nothing real; the one place it is written. */
+const BLOCKED = 'blocked-by-sipnship';
+
 function environment() {
   const blocked = [['credential.helper', ''], ['url.sipnship-blocked://.pushInsteadOf', 'https://github.com/'], ['url.sipnship-blocked://.pushInsteadOf', 'git@github.com:']];
   const env = {
-    GH_TOKEN: 'blocked-by-sipnship', GITHUB_TOKEN: 'blocked-by-sipnship',
+    GH_TOKEN: BLOCKED, GITHUB_TOKEN: BLOCKED,
     GH_CONFIG_DIR: path.join(os.tmpdir(), 'sipnship-no-sign-in').replace(/\\/g, '/'),
     GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: 'false', GIT_SSH_COMMAND: 'false',
     GIT_CONFIG_COUNT: String(blocked.length),
@@ -93,5 +96,5 @@ function emptyHome(dir, from = process.env, platform = process.platform) {
   };
 }
 
-module.exports = { reason, environment, scrub, emptyHome };
+module.exports = { reason, environment, scrub, emptyHome, BLOCKED };
 if (require.main === module) process.stdout.write(JSON.stringify(environment()));

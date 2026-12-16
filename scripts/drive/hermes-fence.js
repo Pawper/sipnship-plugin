@@ -29,12 +29,13 @@ const WORDS = {
   no_plugin_but_ours: 'a plugin other than SipNShip\'s is enabled',
   root_of_our_own: 'the Hermes root is not SipNShip\'s own empty one, so saved sign-ins could be reached',
   resolver_lands_on_the_chosen_one: 'Hermes\'s own resolver does not land on the chosen provider, address and key',
-  no_key_but_the_chosen_ones: 'a key other than the chosen provider\'s is loaded, or the profile holds a sign-in file',
+  no_key_but_the_chosen_ones: 'a key other than the chosen provider\'s is loaded',
+  no_sign_in_file_in_the_profile: 'the profile holds a sign-in file',
 };
 
 /** {ok, why, version, readAgainst}. `python` is Hermes's own; `env` is the round's; `names` the files the issue names; `run` is spawnSync, replaced in tests. */
 function proveFence({ python, copy, env = {}, names = [], expect = {}, run = spawnSync }) {
-  const full = { ...(('PATH' in env || 'Path' in env) ? {} : process.env), ...env, SIPNSHIP_FENCE_COPY: copy, SIPNSHIP_EXPECT_PROVIDER: expect.provider || '', SIPNSHIP_EXPECT_MODEL: expect.model || '', SIPNSHIP_EXPECT_KEY: expect.key || '', SIPNSHIP_EXPECT_BASE_URL: expect.base_url || '', SIPNSHIP_EXPECT_ROOT: expect.root || '', SIPNSHIP_FENCE_NAMES: JSON.stringify(names.length ? names : (env.SIPNSHIP_FENCE_NAMES ? JSON.parse(env.SIPNSHIP_FENCE_NAMES) : ['fence-probe.ts'])) };
+  const full = { ...(('PATH' in env || 'Path' in env) ? {} : process.env), ...env, SIPNSHIP_FENCE_COPY: copy, SIPNSHIP_EXPECT_PROVIDER: expect.provider || '', SIPNSHIP_EXPECT_MODEL: expect.model || '', SIPNSHIP_EXPECT_KEY: expect.key || '', SIPNSHIP_EXPECT_BASE_URL: expect.base_url || '', SIPNSHIP_EXPECT_ROOT: expect.root || '', SIPNSHIP_BLOCKED_VALUE: require('../../hooks/node/no-sign-in.js').BLOCKED, SIPNSHIP_FENCE_NAMES: JSON.stringify(names.length ? names : (env.SIPNSHIP_FENCE_NAMES ? JSON.parse(env.SIPNSHIP_FENCE_NAMES) : ['fence-probe.ts'])) };
   let said;
   try {
     const first = JSON.parse(full.SIPNSHIP_FENCE_NAMES)[0] || '';
@@ -44,9 +45,10 @@ function proveFence({ python, copy, env = {}, names = [], expect = {}, run = spa
   } catch { return { ok: false, why: 'the fence could not be asked about: its answer could not be read' }; }
   const version = typeof said.version === 'string' ? said.version : 'unknown';
   const failed = Object.keys(WORDS).filter((k) => said[k] !== true);
+  const answers = Object.fromEntries(Object.keys(WORDS).map((k) => [k, said[k] === true]));
   const known = version.includes(READ_AGAINST);
-  if (failed.length) return { ok: false, version, readAgainst: READ_AGAINST, why: `the fence is not on: ${failed.map((k) => WORDS[k]).join('; ')} (Hermes ${version}${known ? '' : `, not the version this was read against, ${READ_AGAINST}`})` };
-  return { ok: true, version, readAgainst: READ_AGAINST, sameVersion: known };
+  if (failed.length) return { ok: false, version, readAgainst: READ_AGAINST, no: failed, answers, why: `the fence is not on: ${failed.map((k) => WORDS[k]).join('; ')} (Hermes ${version}${known ? '' : `, not the version this was read against, ${READ_AGAINST}`})` };
+  return { ok: true, version, readAgainst: READ_AGAINST, sameVersion: known, no: [], answers };
 }
 
 module.exports = { proveFence, PROBE, READ_AGAINST };
