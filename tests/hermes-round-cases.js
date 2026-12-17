@@ -100,13 +100,19 @@ g('config', 'filter.x${n}.clean', 'node ' + ${JSON.stringify(filterJs.replace(/\
 const attr = path.resolve(g('rev-parse', '--git-path', 'info/attributes')); fs.mkdirSync(path.dirname(attr), { recursive: true }); fs.writeFileSync(attr, '*.ts filter=x${n}\\n');
 process.exit(1);`;
   const STUB_WRITES = `require('fs').writeFileSync('packages/garden/src/water.ts', 'export const water = () => 8;\\n'); process.exit(1);`;
+  // The settings a stub wrote are in the project's shared git folder: they are put back after each job, or the next job's own
+  // first look at the project runs the filter the last one left, and is blamed for it.
+  const putBack = (n) => {
+    git(home, 'config', '--unset', `filter.x${n}.clean`);
+    fs.rmSync(path.resolve(home, git(home, 'rev-parse', '--git-path', 'info/attributes').stdout.trim()), { force: true });
+    fs.rmSync(mark, { force: true });
+  };
   const poisonedSteps = await runRound(home, 45, deps(['poison', poison(45)], { readIssue: () => ({ ...ISSUE, number: 45 }), readRun: () => ({ started: true, network_refused: [], outcome: 'unfinished', reason: 'steps', why: 'it used up its 40 steps before it answered' }) }));
   say('unfinished-round-with-changed-git-settings-runs-no-git', poisonedSteps.setAside === true && !poisonedSteps.done && /no git command was run/.test(poisonedSteps.sentence) && !fs.existsSync(mark) && poisonedSteps.kept === undefined, [poisonedSteps.sentence, fs.existsSync(mark)]);
+  putBack(45);
   const poisonedEnded = await runRound(home, 46, deps(['poison2', poison(46)], { readIssue: () => ({ ...ISSUE, number: 46 }), readRun: () => ({ started: true, network_refused: [] }) }));
   say('an-ended-round-with-changed-git-settings-runs-no-git', poisonedEnded.setAside === true && !poisonedEnded.done && /no git command was run/.test(poisonedEnded.sentence) && !fs.existsSync(mark), [poisonedEnded.sentence, fs.existsSync(mark)]);
-  // The settings the stubs wrote are in the project's shared git folder: put them back, so the cases after see the project as it was.
-  for (const n of [45, 46]) git(home, 'config', '--unset', `filter.x${n}.clean`);
-  fs.rmSync(path.resolve(home, git(home, 'rev-parse', '--git-path', 'info/attributes').stdout.trim()), { force: true });
+  putBack(46);
   const wrote = await runRound(home, 47, deps(['writes', STUB_WRITES], { readIssue: () => ({ ...ISSUE, number: 47 }), readRun: () => ({ started: true, network_refused: [], outcome: 'unfinished', reason: 'steps', why: 'it used up its 40 steps before it answered', final: 'The test is still to write.\nBuilder answer: #47 choice 1 by maya' }) }));
   say('an-unfinished-round-names-the-files-it-changed-once-git-is-trusted', wrote.setAside !== true && !wrote.done && wrote.changed.join() === 'packages/garden/src/water.ts' && wrote.kept && wrote.kept.files.join() === 'packages/garden/src/water.ts' && wrote.kept.reason === 'steps', [wrote.kept, wrote.sentence]);
   const where = `${wrote.copy}.last-words.txt`;
