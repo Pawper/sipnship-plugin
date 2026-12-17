@@ -437,6 +437,7 @@ scripts/ci/checks-local.sh c3a720e44528389c2cfb65079d740cbd75702a29
 scripts/ci/checks-local.sh c457be99f35acc292ea1a1fe4059f201c50464f1
 scripts/ci/checks-local.sh de75c5e91fae8eacffe3e22965e6443712cf04de
 scripts/ci/checks-local.sh f987bc04330f81f5ca96fac710e237c60d29a174
+scripts/ci/ci-note.sh 3609f283b0f98962a5d9e3226bb3e352eba135da
 scripts/ci/classify.sh f997c48460b962c6d7ecd0e0428901ae46eb7cc3
 scripts/ci/classify.sh ffce692eabc9f10dae99261c194270f388824ca3
 scripts/ci/client-env-check.sh 0c054b2adbe91f3418b4e3027bfa5edc6ac6684e
@@ -1041,14 +1042,17 @@ scripts/ci/queue/halve.sh 7e328b5e1505b424ee8c7b1f5808feaf7d6d8ade
 scripts/ci/queue/halve.sh 7e83a5d4c54ae65b756aeed9a744ec60183ee34c
 scripts/ci/queue/halve.sh 9cb7caab50f75fd7b5324807d6e4edab19ee434d
 scripts/ci/queue/halve.sh a2e338e6c6fa3a090f381bea0018753bd6726caa
+scripts/ci/queue/halve.sh b8245cbb3ad21bc9cc773a58be36370534a9417e
 scripts/ci/queue/halve.sh bc08104e3b4773ddac19300395091a2be8b27565
 scripts/ci/queue/halve.sh e23878ba21acec8cd453cdaedc670f515280e3f2
 scripts/ci/queue/halve.sh e999ee7c2d42847e4bccaf567ab2cae67be78607
 scripts/ci/queue/halve.sh f11c9f4534c5ee9b743b0086684dd52721d47cd8
+scripts/ci/queue/halving.sh 7659e00771a430be48e9658d1607120ef7eba672
 scripts/ci/queue/halving.sh 9e0935847e604a8aadcf9e16a4818df4d7620941
 scripts/ci/queue/held.sh 131d1317a7fc4e892df47d7f866cb6590a436b5c
 scripts/ci/queue/held.sh 2a4a660a9f93c93f4135fe36b3ea0a625a8a4904
 scripts/ci/queue/held.sh 3b5b921c7b0819a6604d50f321212b19a0741cc5
+scripts/ci/queue/held.sh 3bb88a2ec1bb89bb41f86bed4f5220ea016e5312
 scripts/ci/queue/held.sh 46cc374da0394ef1d57a14eff98394655b541e97
 scripts/ci/queue/held.sh 49123b1f73b30fe194517a6595e1f3f091f55ca4
 scripts/ci/queue/held.sh 4a47ae4363abb99b427ec0b47f19a647136f62a8
@@ -1171,6 +1175,7 @@ scripts/ci/queue/requests.sh 010c702403a406509578d4cc6fec1e860f674c36
 scripts/ci/queue/requests.sh 028c6cd4fb3d360e6509ffa5ecad4319bbc6a2d8
 scripts/ci/queue/requests.sh 0813fbd12a2f1e3f4dd7dbd42709d7be186fc4ec
 scripts/ci/queue/requests.sh 0841566644107fcc1504ea5a2ab4ba974b77cd2d
+scripts/ci/queue/requests.sh 1554883fb3600b83eb5e2ddfacab316cd89b053a
 scripts/ci/queue/requests.sh 22d12a2b9dcab9410438fc80e683fbac3a0ba77b
 scripts/ci/queue/requests.sh 24d749f709d28b7f91cfa4f63080ad9051686f45
 scripts/ci/queue/requests.sh 2ca57a7c45aaa41dac804d381412bfe3288bc237
@@ -1203,6 +1208,7 @@ scripts/ci/queue/requests.sh f6afd28e92a38d40fb1896f88de28aca8abe877f
 scripts/ci/queue/requests.sh f73fabdf22193bd75131df060663bd46ccefa4a8
 scripts/ci/queue/requests.sh fdcfb4b7324a1be5f8d92984a7aa497d62eb54a1
 scripts/ci/queue/rerun.sh 0061016aad77b0ac0b94004eeb23d2da0731d1ba
+scripts/ci/queue/rerun.sh 71f34113ee6d365b8fa3e5b5d9951bc6f23478b4
 scripts/ci/queue/rerun.sh dc892744448e0c6423a637ce1ce3aeadc12a0962
 scripts/ci/queue/rescue.sh 11f5d60066352ae18a151e51eb8432e315020d76
 scripts/ci/queue/rescue.sh 2d11d8bbdcaec2cca1db1c2d1e6bc2de5475441d
@@ -1221,6 +1227,7 @@ scripts/ci/queue/rescue.sh fddebee4ad5c8fff9879039144878ce9ae071a5f
 scripts/ci/queue/round.sh 4cce79aeeb3a31365a234f5c0ed6ff25dd9bdb6c
 scripts/ci/queue/round.sh 83464ebf86b30b4b05c596fe8cba6531c939df1f
 scripts/ci/queue/round.sh b7b05fafb2ecfd00be67860e5f0d435315baebdd
+scripts/ci/queue/round.sh f2a4ba7ef757ba4e0aa3f419b67704bc640cdfdb
 scripts/ci/queue/rule-issues.sh 4b69ca7942f9a4c5cdfb8f9ec673df0cb8e869b2
 scripts/ci/queue/rules-batch.sh 124e3d168f13442accefe05f03dc9dfacd68467e
 scripts/ci/queue/rules-batch.sh 164cb1227947e28fe0ac1b5e91618c220493387a
@@ -1394,6 +1401,7 @@ scripts/ci/queue/rush.sh 25783b984796a3d95cfeea831bc62cd39d2224a7
 scripts/ci/queue/rush.sh 68ccdda4e38829518ab2453bd351b289d3baeca8
 scripts/ci/queue/rush.sh 7713146ea1fda2b2332556c5a2aaa89a1ed1a144
 scripts/ci/queue/rush.sh 7fdd04f84b6e5acb305a3c7df0d82288e188d479
+scripts/ci/queue/rush.sh 885606c095f4dc1f6ab17aec35a4e00bfd49dca9
 scripts/ci/queue/rush.sh 8aef868e451dc9b21165f962a16e66293997d744
 scripts/ci/queue/rush.sh 8b2ebc6850a6db78bef2488740f346c207d2ed7a
 scripts/ci/queue/rush.sh a6b9c8797c9eb4f4d53d407bff3b18f47c3c3dd5
@@ -1454,6 +1462,7 @@ scripts/ci/queue/settle.sh 717704d41f883344ac60ade4adfcc91c7fb379f8
 scripts/ci/queue/settle.sh d50fa9d5e9be55012368526ba1e8335584800397
 scripts/ci/queue/settle.sh e350e294550e28947fc42beef4a97e947dbc9474
 scripts/ci/queue/settle.sh fb8605457f1b78e02964b71a34f1b426f781b6fe
+scripts/ci/queue/settle.sh fe7ebfcdbf00f87980a499e2254fc6debb0ae135
 scripts/ci/queue/shared-batch.sh 76cddeaad922ab963a486632ed81864bbce1bbf5
 scripts/ci/queue/state.sh 0621ab171240a3999c4642d8524dc93e3e1e6d67
 scripts/ci/queue/state.sh 080475338b6b2f05240ff095c481ce16522b0cb2
@@ -1531,6 +1540,8 @@ scripts/ci/remove-runner.ps1 b6e829e790e3229b4f29109492a9b122ba8800d6
 scripts/ci/report-flake.sh 9ae4311e8889bd14b3ec7c6b74fae1a2bfd38785
 scripts/ci/report-flake.sh a87c3b9365a3cb45856d5f29fd1613465e12b133
 scripts/ci/report-green.sh 1ceb30ad1976591490aad633238d49e54bc64b0d
+scripts/ci/report-green.sh 7f763aee863323f97e9f704dd07a67fd233257ea
+scripts/ci/report-green.sh 9d13c4d39df7246893079329d6b471b7c6613bcf
 scripts/ci/report-green.sh d6da6a13568ac9a49b38c50b225202cb42d87ad8
 scripts/ci/report-green.sh df900fe5e71f621ecd3d61ebe2192ef5819d0923
 scripts/ci/report-red.sh 09658823d9c1d223757b03eae61a086a0789ab3b
@@ -1540,8 +1551,10 @@ scripts/ci/report-red.sh 3c075efb5b0c60e3a622bacd409b33becface718
 scripts/ci/report-red.sh 6b14e7a7f6d30fa7cb861a88d50b6908065e3a2a
 scripts/ci/report-red.sh 7f628bb20451d9856a49892034cb929541ff86d3
 scripts/ci/report-red.sh 8fde004763393c7bda38a97b9d49fc9bac6f976b
+scripts/ci/report-red.sh 97013e3308078945d40d8dfc98ceec5544460c6c
 scripts/ci/report-red.sh a4b8523b81919f6bdf0e9382d0e614f9c06b5244
 scripts/ci/report-red.sh a558b0e46839df53672ada1bc059a9436476eb76
+scripts/ci/report-red.sh b2cf1fca44cf57a31921eae06a30c038b55da844
 scripts/ci/report-red.sh d6aaf515970ca8fd23438d42de6ec7769b965fd9
 scripts/ci/required-parts-lib.sh 2226ef275277f80278a6e2e105da8052d39f887d
 scripts/ci/required-parts-lib.sh 27fdc96d8b340699ef1cf83488e340833701e6ec
@@ -1558,6 +1571,7 @@ scripts/ci/rules-guard.sh 154af6622a5010a84e4be7f1cd1e42e5c24a5d10
 scripts/ci/rules-lib.sh 44daae06f816352b362d719a1437c4800dbbb7e4
 scripts/ci/rules-lib.sh 5e7e08e5ac635fdedd212a5680bcffe41e854a1b
 scripts/ci/rules-lib.sh 8802b5c9bb9341949d582f25cd7b93ddf6118910
+scripts/ci/rules-sync.sh c0c2792fb60875485045f1921eca4491a45ad1d3
 scripts/ci/rules-sync.sh fd440f6ed91f418ec0bc712b4d90e683b82c28c5
 scripts/ci/rules-sync.sh feb162fe83c857889cdfc4aa3455a7ceaf93333f
 scripts/ci/run-lib.sh 05ae7db3aabe8daff0627d631361d639d175f484
@@ -1641,6 +1655,7 @@ scripts/ci/test-parts.sh fdfec76af0f029d7707465bc96360cb68739b203
 scripts/ci/vercel-ignore.sh 4332c3b3327451b58885d6c769c7d889ab317f22
 scripts/ci/vercel-ignore.sh cefad70378df8684ce0d399154370d6ca615c2c9
 scripts/ci/vercel-ignore.sh cffaae6c27984d90db3c9504214ef29503a8dd49
+scripts/ci/wait-for.sh 7daabfc212d7fd386f4559a0ea2814bfaffb8f6d
 scripts/ci/wait-for.sh ef2496d9746c30aa11226714d9448416598e66e3
 scripts/ci/waiting-hold-audit.sh 81b6bfba1f969c7603dee69f03fc337bd005f251
 scripts/ci/waiting-hold-audit.sh 9fe403c645ef1cf8d79b9b4a29ae0e90b825e0a4
