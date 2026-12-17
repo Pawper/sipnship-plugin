@@ -249,3 +249,4 @@ shell-1 a Hermes round's profile is made clean and names its model
 shell-1 a Hermes round on a hosted model can start
 shell-1 a helper's tests and a Hermes agent start with an empty home folder
 shell-1 a wake that stepped back for the project's own run is held and taken again
+shell-1 a process is known by its start and boot on Linux, not by its name

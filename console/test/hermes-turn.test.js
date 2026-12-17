@@ -162,20 +162,22 @@ test('a round that throws still releases its claims and ends its Hermes agent', 
 test('a Hermes agent left running by a tick that ended is found and ended by the next one', async () => {
   const root = home();
   const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  const file = path.join(root, 'rounds', 'x-37.json');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const who = require('../../scripts/drive/process-identity.js').read(kid.pid);
-  assert.ok(who.start && who.program, 'the system names the live process: ' + JSON.stringify(who));
-  fs.writeFileSync(file, JSON.stringify({ pid: kid.pid, copy: '/copy', started: new Date(NOW - 3 * 3600000).toISOString(), identity: { start: who.start, program: who.program } }));
-  const ended = [];
-  sweep(path.dirname(file), NOW, (pid) => { ended.push(pid); try { process.kill(pid); } catch { /* gone */ } });
-  assert.deepStrictEqual(ended, [kid.pid]);
-  assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).ended, true);
-  const fresh = path.join(root, 'rounds', 'y-38.json');
-  fs.writeFileSync(fresh, JSON.stringify({ pid: 1, copy: '/copy', started: new Date(NOW - 60000).toISOString() }));
-  const none = [];
-  sweep(path.dirname(file), NOW, (pid) => none.push(pid));
-  assert.deepStrictEqual(none, [], 'a job still inside its time is left alone, and an ended one is not ended twice');
+  try {
+    const file = path.join(root, 'rounds', 'x-37.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const who = require('../../scripts/drive/process-identity.js').read(kid.pid);
+    assert.ok(who.start && who.program, 'the system names the live process: ' + JSON.stringify(who));
+    fs.writeFileSync(file, JSON.stringify({ pid: kid.pid, copy: '/copy', started: new Date(NOW - 3 * 3600000).toISOString(), identity: { start: who.start, program: who.program } }));
+    const ended = [];
+    sweep(path.dirname(file), NOW, (pid) => { ended.push(pid); try { process.kill(pid); } catch { /* gone */ } });
+    assert.deepStrictEqual(ended, [kid.pid]);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).ended, true);
+    const fresh = path.join(root, 'rounds', 'y-38.json');
+    fs.writeFileSync(fresh, JSON.stringify({ pid: 1, copy: '/copy', started: new Date(NOW - 60000).toISOString() }));
+    const none = [];
+    sweep(path.dirname(file), NOW, (pid) => none.push(pid));
+    assert.deepStrictEqual(none, [], 'a job still inside its time is left alone, and an ended one is not ended twice');
+  } finally { kid.kill(); }
 });
 
 test('a round is called left behind only after its own time: 30 minutes and more for a hosted model, 15 for the local one', async () => {
@@ -364,10 +366,13 @@ test('a state file naming a live process that is not ours leaves that process al
     assert.deepStrictEqual(ended, []);
     assert.match(left[0].why, /belongs to another program/);
     assert.ok(alive(other.pid), 'the other program is still running');
-    // Another program with the same start but a different path is not ours either.
-    fs.writeFileSync(file, JSON.stringify({ pid: other.pid, copy: '/copy', started: longAgo, identity: { start: who.start, program: 'C:\\\\Other\\\\hermes.exe' } }));
-    assert.deepStrictEqual(sweep(dir, NOW, (pid) => ended.push(pid)).length, 1);
-    assert.deepStrictEqual(ended, []);
+    // Another program with the same start but a different path is not ours either. (On Linux the path never decides: a
+    // launcher that replaces itself with another program keeps its number and its start, and is still ours.)
+    if (process.platform !== 'linux') {
+      fs.writeFileSync(file, JSON.stringify({ pid: other.pid, copy: '/copy', started: longAgo, identity: { start: who.start, program: 'C:\\\\Other\\\\hermes.exe' } }));
+      assert.deepStrictEqual(sweep(dir, NOW, (pid) => ended.push(pid)).length, 1);
+      assert.deepStrictEqual(ended, []);
+    }
     // When the system will not say who it is, it is left and said.
     fs.writeFileSync(file, JSON.stringify({ pid: other.pid, copy: '/copy', started: longAgo, identity: { start: who.start, program: who.program } }));
     const unreadable = sweep(dir, NOW, (pid) => ended.push(pid), () => ({ unreadable: true }));

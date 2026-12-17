@@ -92,13 +92,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Stop ends Hermes and everything it started, and nothing is sent.
   const job = runRound(home, 40, deps(['sleeps', STUB_SLEEPS], { readIssue: () => ({ ...ISSUE, number: 40 }), budget: 600 }));
   const pidsFile = path.join(base, 'pids.json');
-  for (let i = 0; i < 100 && !fs.existsSync(pidsFile); i++) await sleep(100);
-  await sleep(300);
-  const pids = JSON.parse(fs.readFileSync(pidsFile, 'utf8'));
-  const up = alive(pids.parent) && alive(pids.kid);
-  const said = stop(home, 40);
-  const result = await job;
-  for (let i = 0; i < 50 && (alive(pids.parent) || alive(pids.kid)); i++) await sleep(100);
-  say('stop', up && said.stopped && result.stopped && !result.done && !alive(pids.parent) && !alive(pids.kid) && opened.length === opens, { up, said, result });
+  try {
+    for (let i = 0; i < 100 && !fs.existsSync(pidsFile); i++) await sleep(100);
+    await sleep(300);
+    const pids = JSON.parse(fs.readFileSync(pidsFile, 'utf8'));
+    const up = alive(pids.parent) && alive(pids.kid);
+    const said = stop(home, 40);
+    const result = await job;
+    for (let i = 0; i < 50 && (alive(pids.parent) || alive(pids.kid)); i++) await sleep(100);
+    say('stop', up && said.stopped && result.stopped && !result.done && !alive(pids.parent) && !alive(pids.kid) && opened.length === opens, { up, said, result });
+  } finally {
+    // Whatever failed above, the stand-in and the program it started end here: they are this run's own, named in its file.
+    try { const left = JSON.parse(fs.readFileSync(pidsFile, 'utf8')); for (const p of [left.parent, left.kid]) { if (alive(p)) { try { process.kill(p); } catch { /* gone */ } } } } catch { /* never started */ }
+  }
   say('stop-none', stop(home, 99).stopped === false && fs.existsSync(stateFile(home, 40)), 'nothing running');
 })();
