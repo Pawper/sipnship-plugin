@@ -50,7 +50,7 @@ sh "${WAKE_UPDATE:-$here/../release/update-if-behind.sh}" 2>/dev/null | tail -n 
 if [ -n "$wc_sync" ] && [ "$(own_plugin_checkout)" = yes ]; then
   echo "release: not attempted; the checkout is behind main (see above), so it is left for the next tick"
 else
-  sh "${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}" 2>/dev/null | tail -n 1 | grep -v '^release: nothing to release' || true
+  sh "${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}" | tail -n 1 | grep -v '^release: nothing to release' || true
 fi
 # A red change with nobody on it is looked for first, by script, before the slow plan: its fix agent is owed within minutes (#1897).
 sh "${WAKE_FIX_SIDE:-$here/fix-side.sh}" --apply 2>/dev/null | tail -n 3  # fixes a fix agent could not push are merged when what they wait on lands, with no model (#2260)

@@ -229,7 +229,7 @@ printf '#!/bin/sh\ncp "$2" "%s/issue-seen.txt"\necho "Filed issue #501: https://
 printf '#!/bin/sh\ncat .scratch/body.md > "%s/body-seen.txt"\necho "Opened pull request #502: https://example.test/502"\n' "$pr_dir" > "$pr_dir/pr-open.sh"
 printf '#!/bin/sh\ncase "$2" in claim) echo "claimed tok" ;; *) echo released ;; esac\n' > "$pr_dir/claim.sh"
 : > "$pr_dir/pulls.txt"
-pr_run() { (cd "$pr_dir/maya-garden" && PATH="$pr_gh:$PATH" PREPARE_ISSUES="$pr_dir/issues.txt" PREPARE_PULLS="$pr_dir/pulls.txt" PREPARE_CLAIM="$pr_dir/claim.sh" ISSUE_OPEN="$pr_dir/issue-open.sh" PR_OPEN="$pr_dir/pr-open.sh" PREPARE_WORKTREES="$pr_dir/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>&1); }
+pr_run() { (cd "$pr_dir/maya-garden" && PATH="$pr_gh:$PATH" PREPARE_ISSUES="$pr_dir/issues.txt" PREPARE_PULLS="$pr_dir/pulls.txt" PREPARE_CLAIM="$pr_dir/claim.sh" ISSUE_OPEN="$pr_dir/issue-open.sh" PR_OPEN="$pr_dir/pr-open.sh" PREPARE_WORKTREES="$pr_dir/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>/dev/null); }
 : > "$pr_dir/issues.txt"
 eq "a plugin change on main with no release open is announced by a dry run" "release: would prepare 0.43.55 (1 plugin changes unreleased)" "$(pr_run --dry-run)"
 printf '600\tRelease the plugin as 0.43.55\n' > "$pr_dir/pulls.txt"

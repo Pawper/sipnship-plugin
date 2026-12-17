@@ -18,6 +18,10 @@
 #
 #   sh plugin/scripts/release/prepare.sh [--dry-run]
 #
+# Every git call is bounded (PREPARE_GIT_SECONDS, 45 by default, through gitb) and each step prints a line on stderr as it
+# starts, so a call that stops answering ends as "could not prepare ... (what timed out)" and shows where. Worst case: no git
+# call starts after 240 seconds (PREPARE_TOTAL_SECONDS), and the last one that does ends within 45 plus a 5 second grace
+# (PREPARE_GIT_SECONDS), so git holds this script for 290 seconds at most, well inside the wake job's ten minutes.
 # Run from the project root. The number is the one past the newer of main's
 # version and the newest published tag, as the plan proposes it. Stand-ins
 # for the suite: PREPARE_ISSUES (lines "NUMBER<TAB>TITLE", with a third column
@@ -33,6 +37,30 @@ dry=no; [ "$1" = --dry-run ] && dry=yes
 . "$plugin/scripts/drive/drive-lib.sh"
 . "$plugin/scripts/drive/release-lib.sh"
 say() { echo "release: $*"; exit 0; }
+# The claim helpers come first: a git call that times out gives the claim back (once there is one).
+claim=${PREPARE_CLAIM:-$plugin/scripts/drive/claim.sh}
+token=
+release_claim() { [ -z "$token" ] || [ -z "$issue" ] || sh "$claim" "$issue" release "$token" "$1" >/dev/null 2>&1 || true; }
+fail() { release_claim "the release could not be finished: $1"; say "could not prepare $next ($1)"; }
+# One line on stderr as each step starts, so a step that stops answering shows where in the log (the one result line stays on
+# stdout, which is all the wake check keeps).
+step() { echo "release step: $*" >&2; }
+# Every git call of this script is bounded, so one that stops answering (a lock, a stalled network, a sign-in prompt) ends
+# with a plain reason inside the bound, never the wake's own ten-minute cancel. gitb (git-bounded-lib.sh) does the ending;
+# where that file is missing git runs as it was. gtry DESC ARGS...: runs git ARGS, leaves its output in $gout and its
+# status in $grc, and a call that ran out of time ends the whole try with "DESC timed out" (the next look carries on).
+gsecs=${PREPARE_GIT_SECONDS:-45}
+# And the whole of it has a budget: no git call is started once PREPARE_TOTAL_SECONDS (240) have gone by since the start.
+gstart=$(date +%s); gtotal=${PREPARE_TOTAL_SECONDS:-240}
+gb() { if type gitb >/dev/null 2>&1; then GIT_BOUND_SECONDS=$gsecs gitb "$@"; else git "$@"; fi; }
+gtry() {
+  gdesc=$1; shift
+  [ $(( $(date +%s) - gstart )) -lt "$gtotal" ] || fail "ran out of time before $gdesc${issue:+ (issue #$issue)}"
+  step "$gdesc"
+  gout=$(gb "$@" 2>/dev/null); grc=$?
+  case "$grc" in 124|137) fail "$gdesc timed out after ${gsecs}s${issue:+ (issue #$issue)}" ;; esac
+  return 0
+}
 
 ref=$(release_ref)
 cur=$(newer_plugin_version "$(plugin_version_at "$ref")" "$(published_plugin_version)")
@@ -69,7 +97,8 @@ open=$(find_open pull any)
 [ -z "$open" ] || say "$next is already open (#$open)"
 branch="release-$(printf '%s' "$next" | tr . -)"
 pushed=no
-if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then pushed=yes; fi
+gtry "looking for the branch $branch on origin" ls-remote --exit-code --heads origin "$branch"
+[ "$grc" != 0 ] || pushed=yes
 issue=$(find_open issue no)
 if [ -z "$issue" ]; then
   # Marked in progress: a person is on it, and it is not taken over. (A branch of ours means the issue is ours to finish.)
@@ -91,10 +120,6 @@ if [ "$dry" = yes ]; then
   say "would prepare $next ($count plugin changes unreleased)"
 fi
 
-claim=${PREPARE_CLAIM:-$plugin/scripts/drive/claim.sh}
-token=
-release_claim() { [ -z "$token" ] || [ -z "$issue" ] || sh "$claim" "$issue" release "$token" "$1" >/dev/null 2>&1 || true; }
-fail() { release_claim "the release could not be finished: $1"; say "could not prepare $next ($1)"; }
 # take_claim: one look at a time finishes a release. A claim another look holds, or a try still running, is left alone.
 take_claim() {
   tc_out=$(sh "$claim" "$issue" claim 2>&1) || say "$next is already open (#$issue, another look is finishing it)"
@@ -132,33 +157,44 @@ fi
 root=$(git rev-parse --show-toplevel)
 base=${PREPARE_WORKTREES:-$(dirname "$root")/worktrees/$(basename "$root")}
 mkdir -p "$base"
-git worktree prune >/dev/null 2>&1 || true
-git fetch -q origin main >/dev/null 2>&1 || true
-wt=$(git worktree list --porcelain | awk -v b="refs/heads/$branch" '$1 == "worktree" { w = substr($0, 10) } $1 == "branch" && $2 == b { print w; exit }')
+gtry "tidying the worktree list" worktree prune
+gtry "fetching main" fetch -q origin main
+gtry "listing the worktrees" worktree list --porcelain
+wt=$(printf '%s\n' "$gout" | awk -v b="refs/heads/$branch" '$1 == "worktree" { w = substr($0, 10) } $1 == "branch" && $2 == b { print w; exit }')
 if [ -z "$wt" ] || [ ! -d "$wt" ]; then
   wt="$base/$branch"
   if [ -e "$wt" ]; then
     n=1; while [ -e "$wt.aside-$n" ]; do n=$((n + 1)); done
     mv "$wt" "$wt.aside-$n" || fail "the folder $wt is in the way and could not be moved aside, for issue #$issue"
   fi
-  if git rev-parse -q --verify "refs/heads/$branch" >/dev/null 2>&1; then
-    git worktree add "$wt" "$branch" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+  gtry "looking for the branch $branch here" rev-parse -q --verify "refs/heads/$branch"
+  if [ "$grc" = 0 ]; then
+    gtry "making the worktree" worktree add "$wt" "$branch"
+    [ "$grc" = 0 ] || fail "the worktree $wt could not be made for issue #$issue"
   elif [ "$pushed" = yes ]; then
-    git fetch -q origin "$branch" >/dev/null 2>&1 || fail "the branch $branch could not be fetched for issue #$issue"
-    git worktree add "$wt" -b "$branch" "origin/$branch" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+    gtry "fetching the branch $branch" fetch -q origin "$branch"
+    [ "$grc" = 0 ] || fail "the branch $branch could not be fetched for issue #$issue"
+    gtry "making the worktree" worktree add "$wt" -b "$branch" "origin/$branch"
+    [ "$grc" = 0 ] || fail "the worktree $wt could not be made for issue #$issue"
   else
-    git worktree add "$wt" -b "$branch" "$ref" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+    gtry "making the worktree" worktree add "$wt" -b "$branch" "$ref"
+    [ "$grc" = 0 ] || fail "the worktree $wt could not be made for issue #$issue"
   fi
 fi
 # Always run: the bump writes several files and running it twice changes nothing, so a cut in the middle of it is mended.
+step "bumping the version"
 sh "$wt/plugin/scripts/release/bump.sh" "$next" >/dev/null 2>&1 || fail "the version bump failed in $wt for issue #$issue"
 mkdir -p "$wt/.scratch"
 printf 'Releases the plugin as %s.\n\nCloses #%s\n\nSpec: specs/constitution.md\n' "$next" "$issue" > "$wt/.scratch/body.md"
-git -C "$wt" add -A >/dev/null 2>&1
-if ! git -C "$wt" diff --cached --quiet >/dev/null 2>&1; then
-  git -C "$wt" commit -q -m "Release the plugin as $next" >/dev/null 2>&1 || fail "the commit failed in $wt for issue #$issue"
+gtry "adding the changes" -C "$wt" add -A
+gtry "checking what is to be committed" -C "$wt" diff --cached --quiet
+if [ "$grc" != 0 ]; then
+  gtry "committing" -C "$wt" commit -q -m "Release the plugin as $next"
+  [ "$grc" = 0 ] || fail "the commit failed in $wt for issue #$issue"
 fi
-git -C "$wt" push -q -u origin "$branch" >/dev/null 2>&1 || fail "the branch could not be pushed from $wt for issue #$issue"
+gtry "pushing the branch" -C "$wt" push -q -u origin "$branch"
+[ "$grc" = 0 ] || fail "the branch could not be pushed from $wt for issue #$issue"
+step "opening the pull request"
 pr=$(cd "$wt" && sh "${PR_OPEN:-scripts/pr-open.sh}" "Release the plugin as $next" .scratch/body.md 2>&1 | sed -n 's/^Opened pull request #\([0-9][0-9]*\).*/\1/p' | head -n 1)
 [ -n "$pr" ] || fail "the pull request could not be opened from $wt for issue #$issue"
 release_claim "the release is open as a pull request"

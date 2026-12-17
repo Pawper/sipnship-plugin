@@ -42,7 +42,7 @@ esac
 EOF
   : > "$cut/issues.txt"; : > "$cut/pulls.txt"; : > "$cut/closed.txt"
 }
-cut_run() { (cd "$cut/maya-garden" && CUT=$cut PREPARE_CLOSED="$cut/closed.txt" PATH="$cut_gh:$PATH" PREPARE_ISSUES="$cut/issues.txt" PREPARE_PULLS="$cut/pulls.txt" ISSUE_OPEN="$cut/issue-open.sh" PR_OPEN="$cut/pr-open.sh" PREPARE_CLAIM="$cut/claim.sh" PREPARE_WORKTREES="$cut/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>&1); }
+cut_run() { (cd "$cut/maya-garden" && CUT=$cut PREPARE_CLOSED="$cut/closed.txt" PATH="$cut_gh:$PATH" PREPARE_ISSUES="$cut/issues.txt" PREPARE_PULLS="$cut/pulls.txt" ISSUE_OPEN="$cut/issue-open.sh" PR_OPEN="$cut/pr-open.sh" PREPARE_CLAIM="$cut/claim.sh" PREPARE_WORKTREES="$cut/worktrees" sh "${CUT_PREPARE:-$root/scripts/release/prepare.sh}" "$@" 2>>"$cut/steps.txt"); }
 cut_count() { if [ -f "$1" ]; then grep -c . "$1"; else echo 0; fi; }
 cut_wt() { printf '%s\n' "$cut/worktrees/release-0-43-55"; }
 cut_origin_version() { git -C "$cut/origin.git" show release-0-43-55:plugin/.claude-plugin/plugin.json 2>/dev/null | sed -n 's/.*"version": "\(.*\)".*/\1/p'; }
@@ -150,3 +150,66 @@ eq "the next look finishes what the failed one left" "$OPENED" "$(cut_run)"
 # With nothing open at all the issue is filed, as before.
 cut_new
 eq "with no release open the issue is filed, the bump made and the pull request opened" "release: opened pull request #502 for 0.43.55 (issue #501)" "$(cut_run)"
+
+# One line per step on stderr as it starts, in order, and nothing but the one result line on stdout.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+cut_out=$(cut_run)
+eq "a clean look prints one result line on stdout" "$OPENED" "$cut_out"
+eq "and one line per step on stderr, in order" "$(printf '%s\n' \
+  'release step: looking for the branch release-0-43-55 on origin' 'release step: tidying the worktree list' 'release step: fetching main' \
+  'release step: listing the worktrees' 'release step: looking for the branch release-0-43-55 here' 'release step: making the worktree' \
+  'release step: bumping the version' 'release step: adding the changes' 'release step: checking what is to be committed' \
+  'release step: committing' 'release step: pushing the branch' 'release step: opening the pull request')" "$(cat "$cut/steps.txt")"
+
+# A git that never answers, for each bounded step: the look ends inside its bound with the step named, gives its claim back, and the
+# next look carries on from where it stopped. The stand-in sleeps for the one call named in CUT_STALL (the words of the call, flags
+# left out, begin with it); every other call is the real git. The bound is one second (PREPARE_GIT_SECONDS); no test measures time.
+cut_real_git=$(command -v git)
+cut_stall_new() {
+  mkdir -p "$cut/gitshim"
+  cat > "$cut/gitshim/git" <<'EOF2'
+#!/bin/sh
+words=; skip=no
+for a in "$@"; do
+  if [ "$skip" = yes ]; then skip=no; continue; fi
+  case "$a" in -C) skip=yes ;; -*) ;; *) words="$words${words:+ }$a" ;; esac
+done
+case "$words" in "$CUT_STALL"*) [ -z "$CUT_STALL" ] || exec sleep 30 ;; esac
+exec "$CUT_REAL_GIT" "$@"
+EOF2
+  chmod +x "$cut/gitshim/git"
+}
+cut_stalled() { (export CUT_STALL="$1" CUT_REAL_GIT="$cut_real_git" PREPARE_GIT_SECONDS=1; PATH="$cut/gitshim:$PATH"; cut_run); }
+cut_stall_case() {
+  # $1 the call that stalls, $2 what the line names, $3 " (issue #600)" once the issue is known
+  cut_new; printf "$HAND" > "$cut/issues.txt"; cut_stall_new
+  eq "a $1 that never answers ends the look with the step named" "release: could not prepare 0.43.55 ($2 timed out after 1s$3)" "$(cut_stalled "$1")"
+  eq "and the next look carries on from there" "$OPENED" "$(cut_run)"
+}
+cut_stall_case "ls-remote" "looking for the branch release-0-43-55 on origin" ""
+cut_stall_case "worktree prune" "tidying the worktree list" " (issue #600)"
+cut_stall_case "fetch origin main" "fetching main" " (issue #600)"
+cut_stall_case "worktree list" "listing the worktrees" " (issue #600)"
+cut_stall_case "rev-parse" "looking for the branch release-0-43-55 here" " (issue #600)"
+cut_stall_case "worktree add" "making the worktree" " (issue #600)"
+cut_stall_case "add" "adding the changes" " (issue #600)"
+cut_stall_case "diff" "checking what is to be committed" " (issue #600)"
+cut_stall_case "commit" "committing" " (issue #600)"
+cut_stall_case "push" "pushing the branch" " (issue #600)"
+# Fetching a branch that is only on origin.
+cut_new; printf "$HAND" > "$cut/issues.txt"; cut_stall_new
+(git clone -q "$cut/origin.git" "$cut/other" && cd "$cut/other" && git config user.email t@t && git config user.name t && git checkout -q -b release-0-43-55 && sh plugin/scripts/release/bump.sh 0.43.55 && git add -A && git commit -q -m "Release the plugin as 0.43.55" && git push -q origin release-0-43-55) >/dev/null 2>&1
+eq "a fetch of the branch that never answers ends the look with the step named" "release: could not prepare 0.43.55 (fetching the branch release-0-43-55 timed out after 1s (issue #600))" "$(cut_stalled "fetch origin release-0-43-55")"
+eq "and the next look carries on from there" "$OPENED" "$(cut_run)"
+
+# The whole of it has a budget: with none left no git call is started, and the next look carries on.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+eq "a look with its time spent starts no git call and says so" "release: could not prepare 0.43.55 (ran out of time before looking for the branch release-0-43-55 on origin)" "$(PREPARE_TOTAL_SECONDS=0 cut_run)"
+eq "and the next look carries on" "$OPENED" "$(cut_run)"
+
+# Where the bounded git file is missing the script still works, git as it was. A copy of the plugin's scripts, without it.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+mkdir -p "$cut/copy/templates/scripts/ci"
+cp -r "$root/hooks" "$root/scripts" "$cut/copy/" 2>/dev/null; cp -r "$root/.claude-plugin" "$cut/copy/" 2>/dev/null
+cp "$root/templates/scripts/ci/"*.sh "$cut/copy/templates/scripts/ci/" 2>/dev/null; mv "$cut/copy/templates/scripts/ci/git-bounded-lib.sh" "$cut/git-bounded-lib.sh.aside"
+eq "without the bounded git file a look still finishes the release" "$OPENED" "$(CUT_PREPARE="$cut/copy/scripts/release/prepare.sh" cut_run)"
