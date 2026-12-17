@@ -243,3 +243,4 @@
 . "$root/tests/blocks/a-wake-that-stepped-back-for-the-projects-own-run-is-held-and-taken-again.sh"
 . "$root/tests/blocks/a-test-file-that-never-ends-is-stopped-and-named.sh"
 . "$root/tests/blocks/a-process-is-known-by-its-start-and-boot-on-linux-not-by-its-name.sh"
+. "$root/tests/blocks/a-release-cut-off-halfway-is-finished-on-the-next-look.sh"

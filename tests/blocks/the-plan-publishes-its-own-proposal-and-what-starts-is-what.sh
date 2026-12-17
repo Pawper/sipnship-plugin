@@ -227,18 +227,21 @@ git init -q -b main "$pr_dir/maya-garden"
 ) >/dev/null 2>&1
 printf '#!/bin/sh\ncp "$2" "%s/issue-seen.txt"\necho "Filed issue #501: https://example.test/501"\n' "$pr_dir" > "$pr_dir/issue-open.sh"
 printf '#!/bin/sh\ncat .scratch/body.md > "%s/body-seen.txt"\necho "Opened pull request #502: https://example.test/502"\n' "$pr_dir" > "$pr_dir/pr-open.sh"
-pr_run() { (cd "$pr_dir/maya-garden" && PATH="$pr_gh:$PATH" PREPARE_ISSUES="$pr_dir/issues.txt" ISSUE_OPEN="$pr_dir/issue-open.sh" PR_OPEN="$pr_dir/pr-open.sh" PREPARE_WORKTREES="$pr_dir/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>&1); }
+printf '#!/bin/sh\ncase "$2" in claim) echo "claimed tok" ;; *) echo released ;; esac\n' > "$pr_dir/claim.sh"
+: > "$pr_dir/pulls.txt"
+pr_run() { (cd "$pr_dir/maya-garden" && PATH="$pr_gh:$PATH" PREPARE_ISSUES="$pr_dir/issues.txt" PREPARE_PULLS="$pr_dir/pulls.txt" PREPARE_CLAIM="$pr_dir/claim.sh" ISSUE_OPEN="$pr_dir/issue-open.sh" PR_OPEN="$pr_dir/pr-open.sh" PREPARE_WORKTREES="$pr_dir/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>&1); }
 : > "$pr_dir/issues.txt"
 eq "a plugin change on main with no release open is announced by a dry run" "release: would prepare 0.43.55 (1 plugin changes unreleased)" "$(pr_run --dry-run)"
-printf '600\tRelease the plugin as 0.43.55\n' > "$pr_dir/issues.txt"
-eq "a release already open is named and none is prepared" "release: 0.43.55 is already open (#600)" "$(pr_run)"
-: > "$pr_dir/issues.txt"
+printf '600\tRelease the plugin as 0.43.55\n' > "$pr_dir/pulls.txt"
+eq "a release already open (a pull request) is named and none is prepared" "release: 0.43.55 is already open (#600)" "$(pr_run)"
+: > "$pr_dir/pulls.txt"
 eq "with none open the issue is filed, the bump made and the pull request opened" "release: opened pull request #502 for 0.43.55 (issue #501)" "$(pr_run)"
 eq "the release branch carries the bump and the body closes the issue" "0.43.55 1" "$(git -C "$pr_dir/worktrees/release-0-43-55" show HEAD:plugin/.claude-plugin/plugin.json | sed -n 's/.*"version": "\(.*\)".*/\1/p') $(grep -c '^Closes #501$' "$pr_dir/body-seen.txt")"
 eq "the issue it files opens with a Touches line, so the filing script accepts it" "Touches: plugin/scripts/release/ plugin/.claude-plugin/plugin.json plugin/package.json" "$(sed -n 1p "$pr_dir/issue-seen.txt")"
 printf '#!/bin/sh\ncase "$*" in *POST*) printf "501\\thttps://example.test/501\\n" ;; *) exit 1 ;; esac\n' > "$pr_gh/gh"
 eq "the body it files is accepted by the real filing script, which refuses a body with no Touches line" "Filed issue #501: https://example.test/501 2" "$(PATH="$pr_gh:$PATH" sh "$root/templates/scripts/issue-open.sh" T "$pr_dir/issue-seen.txt" state:ready 2>&1) $(printf 'Release it\n' > "$pr_dir/bare.md"; PATH="$pr_gh:$PATH" sh "$root/templates/scripts/issue-open.sh" T "$pr_dir/bare.md" state:ready >/dev/null 2>&1; echo $?)"
-eq "a second look finds the branch and prepares nothing more" "release: 0.43.55 is already open (branch release-0-43-55)" "$(pr_run)"
+printf '502\tRelease the plugin as 0.43.55\n' > "$pr_dir/pulls.txt"
+eq "a second look finds the pull request and prepares nothing more" "release: 0.43.55 is already open (#502)" "$(pr_run)"
 eq "the wake check runs the release script" "1" "$(grep -c 'release/prepare.sh' "$root/scripts/drive/wake-check.sh")"
 # The nightly audit names an installed copy more than an hour behind.
 ia_dir=$(mktemp -d)

@@ -1,0 +1,152 @@
+# A release whose preparation was cut off (the drive's wake check cancelled after the issue was filed, or a step failed) is
+# finished on the next look under the same issue: an open release issue with no pull request is not "open", only a pull
+# request is. One look finishes it at a time (the issue is claimed), and an issue a person has in progress is left alone.
+# Every case is a throwaway repository with a bare origin; the issue, the pull request and the claim are stand-ins, and the
+# script itself is never run for real.
+section 'a release cut off halfway is finished on the next look'
+
+# cut_new: a fresh repository (Maya's rooftop garden, one plugin change past its release) and its stand-ins, in $cut.
+cut_new() {
+  cut=$(mktemp -d); cut_gh="$cut/bin"; mkdir -p "$cut_gh" "$cut/origin.git" "$cut/claims"
+  printf '#!/bin/sh\ncase "$*" in *tags*) echo plugin-v0.43.54 ;; *) exit 1 ;; esac\n' > "$cut_gh/gh"; chmod +x "$cut_gh/gh"
+  git init -q --bare "$cut/origin.git"
+  git init -q -b main "$cut/maya-garden"
+  (
+    cd "$cut/maya-garden" && git config user.email t@t && git config user.name t && git config core.autocrlf false
+    mkdir -p plugin/.claude-plugin plugin/scripts/release
+    printf '{\n  "name": "sipnship",\n  "version": "0.43.54"\n}\n' > plugin/.claude-plugin/plugin.json
+    cat > plugin/scripts/release/bump.sh <<'EOF'
+#!/bin/sh
+cd "$(dirname "$0")/../../.." || exit 1
+sed "s/\"version\": \"[^\"]*\"/\"version\": \"$1\"/" plugin/.claude-plugin/plugin.json > plugin/.claude-plugin/plugin.json.new && cat plugin/.claude-plugin/plugin.json.new > plugin/.claude-plugin/plugin.json && mv plugin/.claude-plugin/plugin.json.new plugin/.claude-plugin/plugin.json.aside
+[ -z "$BUMP_STOP_AFTER_FIRST" ] || exit 0
+sed "s/\"version\": \"[^\"]*\"/\"version\": \"$1\"/" plugin/package.json > plugin/package.json.new && cat plugin/package.json.new > plugin/package.json && mv plugin/package.json.new plugin/package.json.aside
+EOF
+    printf '{\n  "name": "sipnship",\n  "version": "0.43.54"\n}\n' > plugin/package.json
+    printf '.scratch/\n*.aside\n' > .gitignore
+    git add -A && git commit -q -m "Release the plugin as 0.43.54" && printf 'a\n' > plugin/watering.txt && git add -A && git commit -q -m "A plugin change" && git remote add origin "$cut/origin.git" && git push -q origin main
+  ) >/dev/null 2>&1
+  printf '#!/bin/sh\necho x >> "%s/issues-filed.txt"\necho "Filed issue #501: https://example.test/501"\n' "$cut" > "$cut/issue-open.sh"
+  printf '#!/bin/sh\ncat .scratch/body.md > "%s/body-seen.txt"\necho x >> "%s/pulls-opened.txt"\nprintf "502\\tRelease the plugin as 0.43.55\\n" >> "%s/pulls.txt"\necho "Opened pull request #502: https://example.test/502"\n' "$cut" "$cut" "$cut" > "$cut/pr-open.sh"
+  # The claim: a link per issue stands in for the claim comment, which GitHub numbers in the order it received them. A link and
+  # not a folder: two looks at the same moment must not both win, and `mkdir` of an existing folder was seen to succeed in that
+  # race (Ubuntu's own mkdir, about four times in ten).
+  cat > "$cut/claim.sh" <<'EOF'
+#!/bin/sh
+f="$CUT/claims/$1"
+echo "$(date +%s.%N) pid $$ $2 $1" >> "$CUT/claim.log"
+case "$2" in
+  claim) if ln -s . "$f" 2>/dev/null; then echo "claimed tok$1"; else echo "taken: another look holds it"; exit 1; fi ;;
+  release) mv "$f" "$f.released.$$" 2>/dev/null; echo released ;;
+esac
+EOF
+  : > "$cut/issues.txt"; : > "$cut/pulls.txt"; : > "$cut/closed.txt"
+}
+cut_run() { (cd "$cut/maya-garden" && CUT=$cut PREPARE_CLOSED="$cut/closed.txt" PATH="$cut_gh:$PATH" PREPARE_ISSUES="$cut/issues.txt" PREPARE_PULLS="$cut/pulls.txt" ISSUE_OPEN="$cut/issue-open.sh" PR_OPEN="$cut/pr-open.sh" PREPARE_CLAIM="$cut/claim.sh" PREPARE_WORKTREES="$cut/worktrees" sh "$root/scripts/release/prepare.sh" "$@" 2>&1); }
+cut_count() { if [ -f "$1" ]; then grep -c . "$1"; else echo 0; fi; }
+cut_wt() { printf '%s\n' "$cut/worktrees/release-0-43-55"; }
+cut_origin_version() { git -C "$cut/origin.git" show release-0-43-55:plugin/.claude-plugin/plugin.json 2>/dev/null | sed -n 's/.*"version": "\(.*\)".*/\1/p'; }
+OPENED="release: opened pull request #502 for 0.43.55 (issue #600)"
+HAND='600\tRelease the plugin as 0.43.55\n'
+
+# Cut after the issue: no worktree, no branch, no pull request. The next look finishes it under the same issue.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+eq "an open release issue with no branch and no pull request is finished under the same issue" "$OPENED" "$(cut_run)"
+eq "no second issue was filed, the branch carries the bump and the pull request closes the issue" "0 0.43.55 1" "$(cut_count "$cut/issues-filed.txt") $(cut_origin_version) $(grep -c '^Closes #600$' "$cut/body-seen.txt")"
+eq "its claim is released when it is done" "yes" "$(ls "$cut/claims" | grep -q released && echo yes || echo no)"
+
+# Cut after the worktree: the worktree and branch are there, nothing else.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main) >/dev/null 2>&1
+eq "a worktree and branch made by an earlier try are carried on" "$OPENED" "$(cut_run)"
+eq "the carried-on branch holds the bump, pushed" "0.43.55" "$(cut_origin_version)"
+
+# Cut after the bump: the bump is in the worktree, not committed.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55) >/dev/null 2>&1
+eq "a bump not yet committed is committed, pushed and opened" "$OPENED" "$(cut_run)"
+eq "and the branch carries it" "0.43.55 1" "$(cut_origin_version) $(git -C "$(cut_wt)" log --oneline origin/main..HEAD | grep -c .)"
+
+# Cut after the commit: committed here, never pushed.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55") >/dev/null 2>&1
+eq "a commit never pushed is pushed and opened, with no second commit" "$OPENED 1" "$(cut_run) $(git -C "$(cut_wt)" log --oneline origin/main..HEAD | grep -c .)"
+
+# Cut after the push: the branch is on the remote, there is no pull request.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55" && git -C "$(cut_wt)" push -q -u origin release-0-43-55) >/dev/null 2>&1
+eq "a branch pushed with no pull request gets its pull request, under the same issue" "$OPENED 0 1" "$(cut_run) $(cut_count "$cut/issues-filed.txt") $(cut_count "$cut/pulls-opened.txt")"
+# The same, from a clone that never had the branch: another computer pushed it, and it is fetched and carried on.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(git clone -q "$cut/origin.git" "$cut/other" && cd "$cut/other" && git config user.email t@t && git config user.name t && git checkout -q -b release-0-43-55 && sh plugin/scripts/release/bump.sh 0.43.55 && git add -A && git commit -q -m "Release the plugin as 0.43.55" && git push -q origin release-0-43-55) >/dev/null 2>&1
+eq "a branch that is only on the remote is fetched and its pull request opened" "$OPENED 1" "$(cut_run) $(cut_count "$cut/pulls-opened.txt")"
+
+# Cut in the middle of the bump: the first file holds the number, the others do not. The bump is run again, so all agree.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && BUMP_STOP_AFTER_FIRST=1 sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55" && git -C "$(cut_wt)" push -q -u origin release-0-43-55) >/dev/null 2>&1
+eq "a cut after the first file of the bump is mended: every file holds the number" "$OPENED 0.43.55" "$(cut_run) $(git -C "$cut/origin.git" show release-0-43-55:plugin/package.json | sed -n 's/.*"version": "\(.*\)".*/\1/p')"
+
+# A pull request a person closed without merging is not opened again.
+cut_new; printf "$HAND" > "$cut/issues.txt"; printf '2151\trelease-0-43-55\n' > "$cut/closed.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55" && git -C "$(cut_wt)" push -q -u origin release-0-43-55) >/dev/null 2>&1
+eq "a release closed by hand is left alone, and none is opened" "release: 0.43.55 was closed by hand (#2151), so it is left alone 0" "$(cut_run) $(cut_count "$cut/pulls-opened.txt")"
+eq "and a dry run says so too" "release: 0.43.55 was closed by hand (#2151), so it is left alone" "$(cut_run --dry-run)"
+
+# Half-made leftovers.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+mkdir -p "$cut/worktrees/release-0-43-55"; printf 'half\n' > "$cut/worktrees/release-0-43-55/half-made.txt"
+eq "a folder in the way that is no worktree is moved aside, and the release is made" "$OPENED yes" "$(cut_run) $([ -f "$cut/worktrees/release-0-43-55.aside-1/half-made.txt" ] && echo yes || echo no)"
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && git branch release-0-43-55 origin/main) >/dev/null 2>&1
+eq "a branch of an earlier try with no worktree gets one and is carried on" "$OPENED" "$(cut_run)"
+
+# A release that is really open is left alone: a pull request, with or without its issue.
+cut_new; printf "$HAND" > "$cut/issues.txt"; printf '700\tRelease the plugin as 0.43.55\n' > "$cut/pulls.txt"
+eq "a release with a pull request is named and nothing is made" "release: 0.43.55 is already open (#700) no no" "$(cut_run) $([ -d "$cut/worktrees" ] && echo yes || echo no) $([ -d "$cut/claims/600" ] && echo yes || echo no)"
+
+# Two looks at once: one claims first, the other leaves it alone.
+cut_new; printf "$HAND" > "$cut/issues.txt"; mkdir "$cut/claims/600"
+eq "a try still running (the issue is claimed) is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run) $([ -d "$cut/worktrees" ] && echo yes || echo no)"
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cut_run > "$cut/look-1.txt") & cp_1=$!
+(cut_run > "$cut/look-2.txt") & cp_2=$!
+wait "$cp_1" "$cp_2"
+eq "two looks at the same moment: one finishes it, the other leaves it alone, and one pull request is opened" "1 1 1" "$(cat "$cut/look-1.txt" "$cut/look-2.txt" | grep -c 'opened pull request') $(cat "$cut/look-1.txt" "$cut/look-2.txt" | grep -c 'is already open') $(cut_count "$cut/pulls-opened.txt")"
+
+# What each of the two looks said, for the failing case to show.
+cut_said() { printf 'first look:  %s\nsecond look: %s\nclaims:\n%s\npulls: %s\n' "$(cat "$1" 2>/dev/null)" "$(cat "$2" 2>/dev/null)" "$(cat "$cut/claim.log" 2>/dev/null)" "$(cat "$cut/pulls.txt" 2>/dev/null)"; }
+[ "$(cat "$cut/look-1.txt" "$cut/look-2.txt" | grep -c 'is already open')" = 1 ] || cut_said "$cut/look-1.txt" "$cut/look-2.txt"
+
+# The same, with the order forced every time: the second look reads the lists, is held before its claim, and the first look
+# finishes the release and gives the claim back in that gap. The second then takes the claim, reads again, and finds the pull request.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+cat > "$cut/hold.sh" <<'EOF'
+: > "$CUT/held"
+n=0
+while [ ! -f "$CUT/go" ] && [ "$n" -lt 600 ]; do sleep 0.1; n=$((n + 1)); done
+EOF
+(export PREPARE_HOLD="$cut/hold.sh"; cut_run > "$cut/second-look.txt") & cp_h=$!
+cut_n=0
+while [ ! -f "$cut/held" ] && [ "$cut_n" -lt 600 ]; do sleep 0.1; cut_n=$((cut_n + 1)); done
+cut_run > "$cut/first-look.txt"
+: > "$cut/go"
+wait "$cp_h"
+eq "a look held between its read and its claim, while another finishes the release, reads again and finds it open" "$OPENED|release: 0.43.55 is already open (#502)|1" "$(cat "$cut/first-look.txt")|$(cat "$cut/second-look.txt")|$(cut_count "$cut/pulls-opened.txt")"
+eq "and it gave its claim back" "yes" "$(ls "$cut/claims" | grep -c released | awk '{ print ($1 >= 2) ? "yes" : "no" }')"
+
+# An issue a person has in progress is not taken over.
+cut_new; printf '600\tRelease the plugin as 0.43.55\tin-progress\n' > "$cut/issues.txt"
+eq "an issue a person filed by hand and has in progress is left alone" "release: 0.43.55 is already open (#600, someone is working on it) no" "$(cut_run) $([ -d "$cut/worktrees" ] && echo yes || echo no)"
+eq "and a dry run says it is open too" "release: 0.43.55 is already open (#600, someone is working on it)" "$(cut_run --dry-run)"
+cut_new; printf "$HAND" > "$cut/issues.txt"
+eq "a dry run of a cut release says it would finish it" "release: would finish 0.43.55 under issue #600" "$(cut_run --dry-run)"
+
+# A try that fails leaves the release free for the next look.
+cut_new; printf "$HAND" > "$cut/issues.txt"; git -C "$cut/maya-garden" remote set-url origin "$cut/nowhere.git"
+eq "a push that fails is said, and the claim is released" "yes" "$(cut_run | grep -q 'could not prepare 0.43.55 (the branch could not be pushed' && ls "$cut/claims" | grep -q released && echo yes || echo no)"
+git -C "$cut/maya-garden" remote set-url origin "$cut/origin.git"
+eq "the next look finishes what the failed one left" "$OPENED" "$(cut_run)"
+
+# With nothing open at all the issue is filed, as before.
+cut_new
+eq "with no release open the issue is filed, the bump made and the pull request opened" "release: opened pull request #502 for 0.43.55 (issue #501)" "$(cut_run)"

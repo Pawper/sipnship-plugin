@@ -1,12 +1,18 @@
 #!/bin/sh
 # Prepare the plugin release by script the moment plugin changes sit on main
 # with no release open: file the issue, bump the version in its own worktree,
-# push the branch and open the pull request. No person and no model: the
+# push the branch and open the pull request. A release cut off after any of
+# those steps is finished on the next look under the same issue (an open
+# release issue with no pull request is not "open"; only a pull request is),
+# one look at a time (the issue is claimed), and an issue a person has in
+# progress is left alone. No person and no model: the
 # drive's wake check runs this before the plan, so a release stops waiting
 # for a proposal to be read and approved. Never merges (the queue does) and
 # never tags. Prints one line and exits 0 whatever happens:
 #   release: nothing to release
 #   release: 0.43.55 is already open (#2150)
+#   release: 0.43.55 is already open (#2150, another look is finishing it)
+#   release: 0.43.55 is already open (#2150, someone is working on it)
 #   release: opened pull request #2151 for 0.43.55 (issue #2150)
 #   release: could not prepare 0.43.55 (why)
 #
@@ -14,9 +20,10 @@
 #
 # Run from the project root. The number is the one past the newer of main's
 # version and the newest published tag, as the plan proposes it. Stand-ins
-# for the suite: PREPARE_ISSUES and PREPARE_PULLS name files of "NUMBER<TAB>
-# TITLE" lines instead of asking GitHub; ISSUE_OPEN and PR_OPEN name other
-# scripts; PREPARE_WORKTREES names the folder the worktree goes in.
+# for the suite: PREPARE_ISSUES (lines "NUMBER<TAB>TITLE", with a third column
+# "in-progress" for an issue a person has in progress) and PREPARE_PULLS name
+# files instead of asking GitHub; ISSUE_OPEN, PR_OPEN and PREPARE_CLAIM name
+# other scripts; PREPARE_WORKTREES names the folder the worktree goes in.
 here=$(cd "$(dirname "$0")" && pwd)
 plugin=$(cd "$here/../.." && pwd)
 dry=no; [ "$1" = --dry-run ] && dry=yes
@@ -34,47 +41,125 @@ next=$(next_patch "$cur")
 case "$count" in ''|0|*[!0-9]*) say "nothing to release" ;; esac
 [ -n "$next" ] || say "nothing to release (no version to count from)"
 
-# One REST call each for the open issues and pull requests; any whose title names the number and says plugin or release is the release.
-if [ -n "${PREPARE_ISSUES:-}" ]; then items=$(cat "$PREPARE_ISSUES" "${PREPARE_PULLS:-/dev/null}" 2>/dev/null)
-else
-  items=$(gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | [.number, .title] | @tsv' 2>/dev/null | tr -d '\r')
-fi
-open=$(printf '%s\n' "$items" | awk -F'\t' -v v="$next" '
-  { s = $2; i = index(s, v); if (!i) next
-    c = substr(s, i + length(v), 1)
-    if (c ~ /[0-9]/ || (c == "." && substr(s, i + length(v) + 1, 1) ~ /[0-9]/)) next
-    if (tolower(s) !~ /(plugin|release)/) next
-    print $1; exit }')
+# One REST call for the open issues and pull requests (the issues list holds both): "NUMBER<TAB>TITLE<TAB>KIND<TAB>PERSON",
+# KIND "issue" or "pull", PERSON "yes" when the issue is marked in progress. Any whose title names the number and says
+# plugin or release is the release. Stand-ins: PREPARE_ISSUES lines are "NUMBER<TAB>TITLE[<TAB>in-progress]", PREPARE_PULLS
+# lines "NUMBER<TAB>TITLE".
+read_items() {
+  if [ -n "${PREPARE_ISSUES:-}" ]; then
+    items=$( { tr -d '\r' < "$PREPARE_ISSUES" | awk -F'\t' 'NF { print $1 "\t" $2 "\tissue\t" ($3 == "in-progress" ? "yes" : "no") }'
+               [ -f "${PREPARE_PULLS:-/dev/null}" ] && tr -d '\r' < "$PREPARE_PULLS" | awk -F'\t' 'NF { print $1 "\t" $2 "\tpull\tno" }'; } 2>/dev/null )
+  else
+    items=$(gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | [.number, .title, (if .pull_request then "pull" else "issue" end), (if ([.labels[].name] | index("state:in-progress")) then "yes" else "no" end)] | @tsv' 2>/dev/null | tr -d '\r')
+  fi
+}
+read_items
+# find_open KIND PERSON: the first open item of that kind (and, for PERSON yes or no, marked or not) naming the number.
+find_open() {
+  printf '%s\n' "$items" | awk -F'\t' -v v="$next" -v kind="$1" -v person="$2" '
+    $3 != kind || (person != "any" && $4 != person) { next }
+    { s = $2; i = index(s, v); if (!i) next
+      c = substr(s, i + length(v), 1)
+      if (c ~ /[0-9]/ || (c == "." && substr(s, i + length(v) + 1, 1) ~ /[0-9]/)) next
+      if (tolower(s) !~ /(plugin|release)/) next
+      print $1; exit }'
+}
+# A release is really open only with a pull request; a pushed branch or an issue alone is a cut that is finished below.
+open=$(find_open pull any)
 [ -z "$open" ] || say "$next is already open (#$open)"
 branch="release-$(printf '%s' "$next" | tr . -)"
-if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then say "$next is already open (branch $branch)"; fi
-[ "$dry" = no ] || say "would prepare $next ($count plugin changes unreleased)"
+pushed=no
+if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then pushed=yes; fi
+issue=$(find_open issue no)
+if [ -z "$issue" ]; then
+  # Marked in progress: a person is on it, and it is not taken over. (A branch of ours means the issue is ours to finish.)
+  someone=$(find_open issue yes)
+  if [ -n "$someone" ]; then
+    [ "$pushed" = yes ] || say "$next is already open (#$someone, someone is working on it)"
+    issue=$someone
+  fi
+fi
+# A pull request of this branch that a person closed without merging is their no: it is not opened again. One REST read, only
+# for a branch that is already pushed. PREPARE_CLOSED (lines "NUMBER<TAB>BRANCH") stands in for it.
+if [ "$pushed" = yes ]; then
+  if [ -n "${PREPARE_CLOSED:-}" ]; then closed=$(tr -d '\r' < "$PREPARE_CLOSED" 2>/dev/null | awk -F'\t' -v b="$branch" '$2 == b { print $1; exit }')
+  else closed=$(gh api "repos/{owner}/{repo}/pulls?state=closed&per_page=100&sort=updated&direction=desc" --jq ".[] | select(.head.ref == \"$branch\" and .merged_at == null) | .number" 2>/dev/null | head -n 1 | tr -d '\r'); fi
+  [ -z "$closed" ] || say "$next was closed by hand (#$closed), so it is left alone"
+fi
+if [ "$dry" = yes ]; then
+  if [ -n "$issue" ] || [ "$pushed" = yes ]; then say "would finish $next${issue:+ under issue #$issue}"; fi
+  say "would prepare $next ($count plugin changes unreleased)"
+fi
 
-fail() { say "could not prepare $next ($1)"; }
-mkdir -p .scratch
-cat > .scratch/release-issue.md <<EOF
+claim=${PREPARE_CLAIM:-$plugin/scripts/drive/claim.sh}
+token=
+release_claim() { [ -z "$token" ] || [ -z "$issue" ] || sh "$claim" "$issue" release "$token" "$1" >/dev/null 2>&1 || true; }
+fail() { release_claim "the release could not be finished: $1"; say "could not prepare $next ($1)"; }
+# take_claim: one look at a time finishes a release. A claim another look holds, or a try still running, is left alone.
+take_claim() {
+  tc_out=$(sh "$claim" "$issue" claim 2>&1) || say "$next is already open (#$issue, another look is finishing it)"
+  token=$(printf '%s\n' "$tc_out" | sed -n 's/^claimed \([^ ]*\).*/\1/p' | head -n 1)
+}
+
+if [ -n "$issue" ]; then
+  # PREPARE_HOLD (a script) stands in for the moment between the first read and the claim, which another look can fill.
+  [ -z "${PREPARE_HOLD:-}" ] || sh "$PREPARE_HOLD"
+  take_claim
+  # The lists above were read before the claim, and another look may have finished the release since (opened its pull
+  # request and given the claim back). One more read, only on the way that goes on to make something.
+  read_items
+  open=$(find_open pull any)
+  if [ -n "$open" ]; then release_claim "the release is already open"; say "$next is already open (#$open)"; fi
+  if [ -z "$(find_open issue any)" ]; then release_claim "the release's issue is no longer open"; say "$next is already finished (#$issue is no longer open)"; fi
+else
+  mkdir -p .scratch
+  cat > .scratch/release-issue.md <<EOF
 Touches: plugin/scripts/release/ plugin/.claude-plugin/plugin.json plugin/package.json
 
 Release the plugin as $next: $count plugin changes sit on main with no release open. Prepared by the drive's wake check: the version bump and the pull request come with this issue.
 
 Spec: specs/constitution.md
 EOF
-out=$(sh "${ISSUE_OPEN:-scripts/issue-open.sh}" "Release the plugin as $next" .scratch/release-issue.md state:ready 2>&1) || fail "the issue could not be filed: $(printf '%s' "$out" | tail -n 1)"
-issue=$(printf '%s\n' "$out" | sed -n 's/^Filed issue #\([0-9][0-9]*\).*/\1/p' | head -n 1)
-[ -n "$issue" ] || fail "the issue number was not read from: $(printf '%s' "$out" | tail -n 1)"
+  out=$(sh "${ISSUE_OPEN:-scripts/issue-open.sh}" "Release the plugin as $next" .scratch/release-issue.md state:ready 2>&1) || fail "the issue could not be filed: $(printf '%s' "$out" | tail -n 1)"
+  issue=$(printf '%s\n' "$out" | sed -n 's/^Filed issue #\([0-9][0-9]*\).*/\1/p' | head -n 1)
+  [ -n "$issue" ] || fail "the issue number was not read from: $(printf '%s' "$out" | tail -n 1)"
+  take_claim
+fi
 
+# The work copy. A try cut off earlier is carried on, never a reason to stop: a worktree of the branch is used as it is, a
+# branch with no worktree gets one, a branch pushed and not here is fetched, and a folder in the way that is no worktree is
+# moved aside (nothing is deleted).
 root=$(git rev-parse --show-toplevel)
 base=${PREPARE_WORKTREES:-$(dirname "$root")/worktrees/$(basename "$root")}
-wt="$base/$branch"
 mkdir -p "$base"
+git worktree prune >/dev/null 2>&1 || true
 git fetch -q origin main >/dev/null 2>&1 || true
-git worktree add "$wt" -b "$branch" "$ref" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+wt=$(git worktree list --porcelain | awk -v b="refs/heads/$branch" '$1 == "worktree" { w = substr($0, 10) } $1 == "branch" && $2 == b { print w; exit }')
+if [ -z "$wt" ] || [ ! -d "$wt" ]; then
+  wt="$base/$branch"
+  if [ -e "$wt" ]; then
+    n=1; while [ -e "$wt.aside-$n" ]; do n=$((n + 1)); done
+    mv "$wt" "$wt.aside-$n" || fail "the folder $wt is in the way and could not be moved aside, for issue #$issue"
+  fi
+  if git rev-parse -q --verify "refs/heads/$branch" >/dev/null 2>&1; then
+    git worktree add "$wt" "$branch" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+  elif [ "$pushed" = yes ]; then
+    git fetch -q origin "$branch" >/dev/null 2>&1 || fail "the branch $branch could not be fetched for issue #$issue"
+    git worktree add "$wt" -b "$branch" "origin/$branch" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+  else
+    git worktree add "$wt" -b "$branch" "$ref" >/dev/null 2>&1 || fail "the worktree $wt could not be made for issue #$issue"
+  fi
+fi
+# Always run: the bump writes several files and running it twice changes nothing, so a cut in the middle of it is mended.
 sh "$wt/plugin/scripts/release/bump.sh" "$next" >/dev/null 2>&1 || fail "the version bump failed in $wt for issue #$issue"
 mkdir -p "$wt/.scratch"
 printf 'Releases the plugin as %s.\n\nCloses #%s\n\nSpec: specs/constitution.md\n' "$next" "$issue" > "$wt/.scratch/body.md"
 git -C "$wt" add -A >/dev/null 2>&1
-git -C "$wt" commit -q -m "Release the plugin as $next" >/dev/null 2>&1 || fail "the commit failed in $wt for issue #$issue"
+if ! git -C "$wt" diff --cached --quiet >/dev/null 2>&1; then
+  git -C "$wt" commit -q -m "Release the plugin as $next" >/dev/null 2>&1 || fail "the commit failed in $wt for issue #$issue"
+fi
 git -C "$wt" push -q -u origin "$branch" >/dev/null 2>&1 || fail "the branch could not be pushed from $wt for issue #$issue"
 pr=$(cd "$wt" && sh "${PR_OPEN:-scripts/pr-open.sh}" "Release the plugin as $next" .scratch/body.md 2>&1 | sed -n 's/^Opened pull request #\([0-9][0-9]*\).*/\1/p' | head -n 1)
 [ -n "$pr" ] || fail "the pull request could not be opened from $wt for issue #$issue"
+release_claim "the release is open as a pull request"
 say "opened pull request #$pr for $next (issue #$issue)"
