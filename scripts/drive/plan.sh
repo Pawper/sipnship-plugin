@@ -51,7 +51,7 @@ here=$(dirname "$0")
 . "$here/deploy-goal-lib.sh"
 . "$here/rank-lib.sh"
 . "$here/red-batch-lib.sh"
-. "$here/claim-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
+. "$here/claim-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
 # names it on its error stream, and reads what that call would have told as not known, as for any failed call. A read
@@ -266,6 +266,8 @@ if [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ] && [ "$plan_late" = n
   round=$(plan_landing "$round" "$ages" "$batch_pr" "$snapshot" "$runs")  # batch members and held pull requests never count toward a drain
   round=$(red_batch_goals "$round" "$(cat .scratch/queue/red-batches.tsv 2>/dev/null)" "$pr_shas" "$(git rev-parse -q --verify origin/main 2>/dev/null)")  # no drain for pull requests whose last batch went red on the same commits and the same main; the failing test is named (red-batch-lib.sh)
   round=$(hold_drain_for_main "$round" "$MAINFIX_ISSUES")  # no drain while main fails the test a batch would fail on (rank-lib.sh)
+elif [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ]; then
+  round=$(landing_unread "$round")  # a look that ran short of time before it read the batch proposes no landing at all, and says why (#4225)
 fi
 round=$(held_green_line "$round" "$snapshot")  # green pull requests held for the builder's read: one line of their own, never landing and never toward a drain
 # Unreleased plugin work, read from the remote's main (release-lib.sh): one release goal, or a hold naming the pull request or issue already making it.

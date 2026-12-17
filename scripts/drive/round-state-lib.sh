@@ -51,6 +51,9 @@ running_round() {
     }'
 }
 
+# HOLD_WORDS_JQ_DEF: a jq definition, hold_words, run on one pull request: the sentence of its title or body that holds the change for the owner's (or builder's) read, or "". Only a sentence that speaks of this change counts (#4729): one that opens with "this ..." (change, draft, design, spec, mocks), or with "held" or "waits" and no other subject. A sentence about other work ("that work waits for the owner's read of the spec"), a bullet of a "not done here" list, or a later step never does; where that cannot be told plainly, the label and the "Queue: hold" line decide. The apostrophe is matched as any one character so the program holds no quote.
+HOLD_WORDS_JQ_DEF='def hold_words: ((.title // "") + ". " + (.body // "")) | [splits("[.!?:][ \t]+|\r?\n")] | map(select(test("^[ \t]*[^-*[:space:]]") and test("draft[^.]{0,80}(for (the )?(owner|builder|your)(.s)? read|to read)|(held|waits?) for (the )?(owner|builder|your)(.s)? read|(owner|builder)(.s)? (to )?read (it|the draft)|its (own )?design[^.]{0,40}(held|waiting|waits|awaits)"; "i") and test("^[ \t]*(an? (draft|design|spec)|this (change|pull request|draft|design|spec|mocks?)|it|its|held|holds?|waits?|waiting|draft|design|spec|mocks?)\\b"; "i") and (test("not done|not here|later|follow-?up|other|next|separate|that work|those"; "i") | not))) | (first // "") | .[0:120]; '
+
 # A round that only waits on the owner holds no agent and no runner (#2030), so the approval step reads
 # its issues and pull requests through these two filters (jq programs, run on the REST lists):
 # RUNNING_ISSUES_JQ prints the number of each open issue that is In progress and not also waiting on
@@ -63,7 +66,7 @@ HELD_PRS_JQ='.[] | [.number, ((([.labels[].name | ascii_downcase] | (index("queu
 # owner's (or builder's) read, whatever label or "Queue: hold" line it does or does not carry: the same
 # wording reads_held() (reads-held-lib.sh) reads from an issue, read here from the pull request itself, so
 # a round the drive is approving never disagrees with the round it already proposed (#2598).
-PULL_LINES_JQ='.[] | [.number, (if ((([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold"))) != null) or ((.body // "") | test("(^|\n)Queue: hold"; "i")) or (((.title // "") + " " + (.body // "")) | test("draft[^.]{0,80}(for (the )?(owner|builder|your)('"'"'s)? read|to read)|(held|waits?) for (the )?(owner|builder|your)('"'"'s)? read|(owner|builder)('"'"'s)? (to )?read (it|the draft)"; "i"))) then "yes" else "no" end), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), ((.body // "") | [scan("(?i)\\b(?:refs?|references|spec for|part of|relates to|related to):? #([0-9]+)") | .[0]] | join(","))] | @tsv'
+PULL_LINES_JQ="$HOLD_WORDS_JQ_DEF"'.[] | [.number, (if ((([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold"))) != null) or ((.body // "") | test("(^|\n)Queue: hold"; "i")) or ((hold_words) != "")) then "yes" else "no" end), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), ((.body // "") | [scan("(?i)\\b(?:refs?|references|spec for|part of|relates to|related to):? #([0-9]+)") | .[0]] | join(","))] | @tsv'
 
 # started_units COMMENTS
 # The units of the latest started round on the drive issue (its sipnship-

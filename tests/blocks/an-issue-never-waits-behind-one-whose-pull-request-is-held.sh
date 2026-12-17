@@ -55,7 +55,7 @@ eq "a held pull request's labels are read once for the list, and an issue that n
 eq "the plan holds a build named by its held design in the fixed words" "hold${hr_t}4400${hr_t}Tier rows${hr_t}Its design is waiting for your read (#321); no agent is started on it" "$( ( num=4400; title="Tier rows"; issue_text="Held until the design in #321 lands."; pr_list=$bf_list; reasons=""; design_held_hold && printf '%s\n' "$reasons" ) )"
 eq "an agent started on something that waits says so on the issue in one line" "1" "$(grep -c 'Nothing was built here' "$root/scripts/drive/claim.sh")"
 # #3235: a change whose body says its own design is held is itself held for the read, in the one list the plan reads.
-eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/pr-read-lib.sh")"
+eq "a pull request body that says its design is held reads as held" "1" "$(grep -c 'its (own )?design\[^.\]{0,40}(held|waiting|waits|awaits)' "$root/scripts/drive/round-state-lib.sh")"
 eq "the plan calls the design hold before the draft hold" "1" "$(grep -c 'design_held_hold && continue ;; esac; held_draft_hold' "$root/scripts/drive/plan.sh")"
 # #3389: a build's own "Design: #N" line, read straight (not something that refers to the build or names it loosely), is followed to the design issue's own state: its held pull request, or its own waiting-on-owner label when it has no pull request open yet.
 eq "a build's own Design line names its issue" "311" "$(design_issue_number "Design: #311")"
@@ -91,9 +91,9 @@ eq "the approval's pull-line query keeps the number, the hold and what the body 
 # A design/spec/mocks pull request held for the owner's read by its own words, not a label or a
 # "Queue: hold" line, is read as held too (#2598): the running round it belongs to then holds nothing
 # but its own area, instead of blocking every later round that shares no file with it.
-eq "the approval's pull-line query also reads a design change held by its own words, not only a label" "yes" "$(grep -q 'PULL_LINES_JQ=.*draft\[' "$root/scripts/drive/round-state-lib.sh" && echo yes)"
-eq "the plan's pull-list query reads the same held-by-its-words wording" "yes" "$(grep -q 'draft\[' "$root/scripts/drive/pr-read-lib.sh" && echo yes)"
-eq "the plan and the approval never disagree: both read the exact same held-by-its-words wording" "1" "$(printf '%s\n%s\n' "$(grep -o 'draft\[\^\.\]{0,80}[^"]*' "$root/scripts/drive/round-state-lib.sh" | head -n 1)" "$(grep -o 'draft\[\^\.\]{0,80}[^"]*' "$root/scripts/drive/pr-read-lib.sh" | head -n 1)" | sort -u | wc -l | tr -d ' ')"
+eq "the approval's pull-line query also reads a design change held by its own words, not only a label" "yes" "$(grep -q 'PULL_LINES_JQ=.*hold_words' "$root/scripts/drive/round-state-lib.sh" && echo yes)"
+eq "the plan's pull-list query reads the same held-by-its-words wording" "yes" "$(grep -q 'hold_words' "$root/scripts/drive/pr-read-lib.sh" && echo yes)"
+eq "the plan and the approval never disagree: both read the exact same held-by-its-words wording" "1" "$(printf '%s\n%s\n' "$(grep -c 'def hold_words' "$root/scripts/drive/round-state-lib.sh")" "$(grep -c 'HOLD_WORDS_JQ_DEF' "$root/scripts/drive/pr-read-lib.sh")" | sort -u | wc -l | tr -d ' ')"
 # issue_titles was once set by a statement hidden after a trailing # comment,
 # so it was always empty and an area hold named the issue it waits behind by
 # number, never by title (#2066).

@@ -41,13 +41,16 @@ const ok = (name, yes, got) => { said[name] = true; say(name, yes, got); };
 /** Every process on this computer: pid, parent and command line. */
 function procs() {
   if (process.platform === 'win32') {
-    const r = spawnSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.CommandLine)" }'], { encoding: 'utf8', timeout: 60000 });
-    return String(r.stdout).split(/\r?\n/).filter(Boolean).map((l) => { const [pid, ppid, ...cmd] = l.split('|'); return { pid: Number(pid), ppid: Number(ppid), cmd: cmd.join('|') }; });
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() })|$($_.CommandLine)" }'], { encoding: 'utf8', timeout: 60000 });
+    return String(r.stdout).split(/\r?\n/).filter(Boolean).map((l) => { const [pid, ppid, start, ...cmd] = l.split('|'); return { pid: Number(pid), ppid: Number(ppid), startMs: start ? Number(start) : null, cmd: cmd.join('|') }; });
   }
-  const r = spawnSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' });
-  return String(r.stdout).split('\n').filter(Boolean).map((l) => { const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l); return { pid: Number(m[1]), ppid: Number(m[2]), cmd: m[3] }; });
+  const r = spawnSync('ps', ['-eo', 'pid=,ppid=,etimes=,args='], { encoding: 'utf8' });
+  const now = Date.now();
+  return String(r.stdout).split('\n').filter(Boolean).map((l) => { const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l); return { pid: Number(m[1]), ppid: Number(m[2]), startMs: now - Number(m[3]) * 1000, cmd: m[4] }; });
 }
-const descendants = (all, root) => { const got = new Set([root]); for (let again = true; again;) { again = false; for (const p of all) if (!got.has(p.pid) && got.has(p.ppid)) { got.add(p.pid); again = true; } } return got; };
+/** A program is a child only if it did not start before its parent: the machine gives a number out again, so a program started long ago by a parent that is gone would read as the child of a new program that got the number (the rule process-identity.js uses for Stop). ps counts whole seconds, so two are allowed. */
+const startedAfter = (child, parent) => child.startMs == null || parent == null || parent.startMs == null || child.startMs >= parent.startMs - 2000;
+const descendants = (all, root) => { const byPid = new Map(all.map((p) => [p.pid, p])); const got = new Set([root]); for (let again = true; again;) { again = false; for (const p of all) if (!got.has(p.pid) && got.has(p.ppid) && startedAfter(p, byPid.get(p.ppid))) { got.add(p.pid); again = true; } } return got; };
 
 /** Watches a round's own process tree while it runs, so that what it started can be shown gone after. */
 function watch(number) {
