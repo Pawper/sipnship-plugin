@@ -28,6 +28,9 @@ const SOURCE = `export const gardener = '${ME}';\n// beds are read from ${HOME_B
 const WRITTEN = `it('reads ${HOME_BEDS}', () => { if ('${ME}' !== '${ME}') throw new Error('no'); });\n`;
 fs.mkdirSync(path.dirname(path.join(home, NAMED)), { recursive: true });
 fs.writeFileSync(path.join(home, NAMED), SOURCE);
+// A package file and a lock file, so that Hermes gives the project the same prompt a real project gets (its Workspace block, with the root).
+fs.writeFileSync(path.join(home, 'package.json'), JSON.stringify({ name: 'rooftop-garden', scripts: { test: 'vitest run' } }, null, 2) + '\n');
+fs.writeFileSync(path.join(home, 'package-lock.json'), JSON.stringify({ name: 'rooftop-garden', lockfileVersion: 3, packages: {} }, null, 2) + '\n');
 git(home, 'add', '-A');
 git(home, 'commit', '-q', '-m', 'the gardener');
 const lineFor = (first) => {
@@ -101,6 +104,11 @@ const TOOLS = [
   const original = bytes(path.join(home, NAMED));
   const eolOf = (copy) => (/\r\n/.test(bytes(path.join(copy, 'packages/garden/src/notes.ts')) || '') ? '\r\n' : '\n'); // the copy's own line ends, as git checked it out; Hermes keeps a file's own
   say('the-files-afterwards-are-right-byte-for-byte-apart-from-the-asked-change', hosted.every((x) => x.r.copy && bytes(path.join(x.r.copy, NAMED)) === original.replace(/\r?\n/g, eolOf(x.r.copy)).replace('note = 1', 'note = 2') && bytes(path.join(x.r.copy, TEST)) === Buffer.from(WRITTEN, 'utf8').toString('latin1')), hosted.map((x) => x.r.copy && [bytes(path.join(x.r.copy, NAMED)), bytes(path.join(x.r.copy, TEST))]));
+  const systemOf = (b) => b.messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
+  const hostedSystems = bodies.map(systemOf);
+  const systems = [...hostedSystems, ...local.raw.filter((q) => /\/chat\/completions/.test(q.url)).map((q) => systemOf(JSON.parse(q.body)))];
+  say('the-prompt-has-the-workspace-block-with-a-dot-for-a-root', hostedSystems.length >= 14 && hostedSystems.every((t) => /Workspace \(snapshot/.test(t) && /- Root: \.(\\n|\n)/.test(t)), hostedSystems.slice(0, 1).map((t) => t.slice(t.indexOf('Workspace'), t.indexOf('Workspace') + 300)));
+  say('no-prompt-of-any-round-tells-the-agent-to-push-or-open-a-pull-request', systems.length >= 15 && systems.every((t) => !/commit and push your changes|open a PR/i.test(t)), systems.filter((t) => /open a PR/i.test(t)).map((t) => t.slice(Math.max(0, t.search(/open a PR/i) - 200))));
   say('no-home-folder-or-working-folder-lines-in-the-prompt', bodies.every((b) => !/user home directory|current working directory/i.test(JSON.stringify(b.messages))), 'the host lines were sent');
   say('only-the-providers-own-address-is-asked', all.length > 0 && all.every((q) => /^\/(v1|api)\//.test(q.url)) && results.every((x) => (x.run.network_refused || []).length === 0), [all.map((q) => q.url), results.map((x) => x.run.network_refused)]);
   say('the-key-is-sent-as-the-providers-sign-in-and-nowhere-else', chat.length >= 14 && chat.every((q) => q.authorization === `Bearer ${KEY}`) && all.every((q) => !q.body.includes(KEY)), chat.map((q) => q.authorization.replace(KEY, 'KEY')));

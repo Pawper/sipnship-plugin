@@ -118,3 +118,10 @@ failures.append(hook._relative_result(tool_name="read_file", result=json.dumps(r
 say("a-failing-hide-gives-a-plain-message-and-no-folder", all(isinstance(f, str) and "kept this reply back" in f and "Maya" not in f and "gardener" not in f for f in failures), failures)
 line = hosted.profile_line(object())
 say("a-hosted-provider-is-told-no-folder-by-the-profile-line", "\\" not in line and "/" not in line and ":" not in line.replace("session runs", ""), line)
+BLOCK = "Workspace (snapshot at session start):\n- Root: C:\\Users\\Maya\\work\\copy\n- Branch: main\n- Worktree: linked, isolated on branch main (git state shared with primary tree). Changes here do not affect the main working tree or other agents; commit and push your changes, and open a PR if appropriate.\n- Status: clean"
+hosted_block = hosted.round_workspace_block(BLOCK, True)
+say("a-hosted-rounds-workspace-root-is-a-dot-and-the-rest-stays", "- Root: .\n" in hosted_block and "- Branch: main" in hosted_block and "- Status: clean" in hosted_block and "Maya" not in hosted_block, hosted_block)
+local_block = hosted.round_workspace_block(BLOCK, False)
+say("the-sentence-about-pushing-goes-from-every-round", "push" not in hosted_block and "push" not in local_block and "PR" not in local_block and "C:\\Users\\Maya\\work\\copy" in local_block and "other agents" in local_block, local_block)
+say("a-folder-left-in-a-built-prompt-is-found-in-any-spelling", hosted.folders_in_prompt("see c:/users/maya/work/copy/x and more", ["C:\\Users\\Maya\\work\\copy", "D:\\other"]) == ["C:\\Users\\Maya\\work\\copy"]
+    and hosted.folders_in_prompt("see C:\\\\Users\\\\Maya\\\\work", ["C:\\Users\\Maya\\work"]) != [] and hosted.folders_in_prompt("a dot . and Root: .", ["C:\\Users\\Maya\\work\\copy", "", None]) == [], "no")
