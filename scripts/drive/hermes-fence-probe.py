@@ -50,6 +50,26 @@ def settings():
         return False, False, False
 
 
+def sign_in_file_ok(path, want_provider, secret):
+    """No sign-in file at all, or, for a hosted round only, the one Hermes writes itself for the key it was given: rows for the chosen
+    provider and no secret (scripts/drive/hermes-hosted.py says what that is). A local round, which is given no key, has none."""
+    if not os.path.exists(path):
+        return True
+    if not secret:
+        return False
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sipnship_hosted", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hermes-hosted.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        from hermes_cli.providers import normalize_provider
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        return not mod.sign_in_file_problems(text, lambda n: normalize_provider(n) == normalize_provider(want_provider), secret)
+    except Exception:
+        return False
+
+
 def chosen():
     """Asks the questions below with no network, and puts the sockets back as they were: the same process goes on to work."""
     import socket
@@ -106,7 +126,7 @@ def _chosen():
         pass
     try:
         home = os.environ.get("HERMES_HOME", "")
-        answers["no_sign_in_file_in_the_profile"] = bool(home) and not os.path.exists(os.path.join(home, ".env")) and not os.path.exists(os.path.join(home, "auth.json"))
+        answers["no_sign_in_file_in_the_profile"] = bool(home) and not os.path.exists(os.path.join(home, ".env")) and sign_in_file_ok(os.path.join(home, "auth.json"), want_provider, os.environ.get(want_key, "") if want_key else "")
         loaded = [k for k, v in os.environ.items()
                   if re.search(r"(API_KEY|_TOKEN|SECRET|PASSWORD)$", k, re.I) and k != want_key and not (k in ("GH_TOKEN", "GITHUB_TOKEN") and bool(blocked) and v == blocked)]
         answers["no_key_but_the_chosen_ones"] = not loaded

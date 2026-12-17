@@ -10,6 +10,7 @@ const http = require('http');
 function start(script) {
   const seen = [];
   const bodies = [];
+  const raw = []; // every request whole: method, path, the authorization header and the body as sent
   const sockets = new Set();
   let n = 0;
   const server = http.createServer((req, res) => {
@@ -17,6 +18,7 @@ function start(script) {
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       seen.push(`${req.method} ${req.url}`);
+      raw.push({ method: req.method, url: req.url, authorization: req.headers.authorization || '', body });
       try { const b = JSON.parse(body || '{}'); if (b.messages) bodies.push({ stream: Boolean(b.stream), tools: (b.tools || []).map((t) => t.function.name), roles: b.messages.map((m) => m.role), last: String((b.messages[b.messages.length - 1] || {}).content || '').slice(0, 80), keys: Object.keys(b).filter((k) => !['messages', 'tools'].includes(k)).sort(), extra: Object.fromEntries(Object.entries(b).filter(([k]) => !['messages', 'tools', 'model', 'stream', 'stream_options'].includes(k))) }); } catch { /* not json */ }
       // Hermes asks an Ollama-style address about the model (how much room it has) before the first turn; only the chat turn plays the script.
       if (!/^\/v1\/chat\/completions/.test(req.url)) { if (req.method === 'POST') { res.statusCode = 404; res.setHeader('content-type', 'application/json'); res.end('{}'); return; } }
@@ -55,6 +57,7 @@ function start(script) {
     port: server.address().port,
     seen,
     bodies,
+    raw,
     close: () => new Promise((done) => { for (const s of sockets) s.destroy(); server.close(done); }),
   })));
 }

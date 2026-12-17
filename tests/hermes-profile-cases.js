@@ -65,6 +65,12 @@ const HOSTED = { provider: 'nebius', model: 'glm-5.3', base_url: '', context: nu
   const again = JSON.parse(fs.readFileSync(path.join(home, 'config.yaml'), 'utf8'));
   say('made-by-us-is-set-right', again.model.default === 'glm-5.3' && again.model.provider === 'nebius' && again.model.base_url === '' && !('context_length' in again.model), again.model);
 
+  // ... the sign-in file a hosted round left (Hermes's own) is put aside for the next, whatever its kind, in a profile SipNShip made only.
+  fs.writeFileSync(path.join(home, 'auth.json'), '{"version":1,"providers":{},"credential_pool":{}}\n');
+  fs.writeFileSync(path.join(home, 'auth.lock'), '');
+  installTo(root, LOCAL);
+  say('a-hosted-rounds-sign-in-file-is-put-aside-for-the-next-round', !fs.existsSync(path.join(home, 'auth.json')) && !fs.existsSync(path.join(home, 'auth.lock')) && fs.existsSync(path.join(home, 'auth.json.last-round')), fs.readdirSync(home));
+
   // 3. The local model and its address are the machine's own Ollama's, or the round does not start.
   // Ollama's answers: each installed model with the room set on it, what it can do, and whether reading it fails.
   const FITS = { params: 'num_ctx 64000\nnum_predict 4096', caps: ['completion', 'tools'] };
@@ -117,7 +123,11 @@ const HOSTED = { provider: 'nebius', model: 'glm-5.3', base_url: '', context: nu
   fs.writeFileSync(path.join(fake, 'hermes-agent', 'agent', 'model_metadata.py'), 'X = 1\nMINIMUM_CONTEXT_LENGTH = 48_000\n');
   say('minimum-is-read-from-hermes-code', readMinContext(fake) === 48000 && readMinContext(path.join(base, 'nowhere')) === null, [readMinContext(fake), readMinContext(path.join(base, 'nowhere'))]);
   const hosted = await resolveModel({ harness: 'hermes', provider: 'nebius', model: 'glm-5.3' }, {});
-  say('hosted-is-the-saved-choice', hosted.provider === 'nebius' && hosted.model === 'glm-5.3' && hosted.context === null, hosted);
+  say('hosted-is-the-saved-choice', hosted.provider === 'nebius' && hosted.model === 'zai-org/GLM-5.3' && hosted.context === null, hosted);
+  const unknownHosted = await resolveModel({ harness: 'hermes', provider: 'nebius', model: 'glm-9' }, {}).catch((e) => e);
+  const unknownProvider = await resolveModel({ harness: 'hermes', provider: 'nowhere', model: 'glm-5.3' }, {}).catch((e) => e);
+  const inherited = await resolveModel({ harness: 'hermes', provider: 'nebius', model: 'constructor' }, {}).catch((e) => e);
+  say('hosted-name-with-no-entry-is-a-no-start', [unknownHosted, unknownProvider, inherited].every((e) => e instanceof Plain && /nothing was started/.test(e.sentence)), [unknownHosted.message, unknownProvider.message, inherited.message]);
 
   // 4. The key: the environment, else the builder's own Hermes settings; never in a file; a local choice gets none.
   const rootK = planted('hermes-3');

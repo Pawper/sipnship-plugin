@@ -285,6 +285,27 @@ def _judge(tool_name=None, args=None, session_id=""):
     return {"action": "modify", "args": changed} if changed else None
 
 
+_KEPT_BACK = json.dumps({"error": "SipNShip kept this reply back: it could not be shown without the folders of this computer. "
+                                  "If you changed a file, read it again to see what it holds now."})
+
+
+def _relative_result(tool_name=None, result=None, **_):
+    """Hermes' transform_tool_result hook: in a round on a hosted model, what a file tool adds to its reply names no folder of the builder's
+    (hermes/relative.py: paths relative to the copy; the project's own text exactly as it is). A reply that cannot be shown so, or a hiding
+    that fails, gives a short plain message in its place: a failure never sends a folder."""
+    if os.environ.get("SIPNSHIP_HOSTED_ROUND") != "1":
+        return None
+    try:
+        relative = sibling("relative")
+        copy = os.environ.get("SIPNSHIP_FENCE_COPY", "")
+        if not copy or not isinstance(result, str):
+            return _KEPT_BACK
+        hide = json.loads(os.environ.get("SIPNSHIP_HIDE") or "{}")
+        return relative.shape_reply(result, copy, hide.get("folders") or [])
+    except Exception:
+        return _KEPT_BACK
+
+
 def _file_issue(args, **_):
     return sibling("file_issue").handle(args, _project(_folder({})))
 
@@ -297,6 +318,7 @@ def register(ctx):
     ctx.register_hook("subagent_start", _helper_started)
     links = sibling("links")
     ctx.register_hook("transform_tool_result", links.after_tool)
+    ctx.register_hook("transform_tool_result", _relative_result)
     ctx.register_hook("transform_llm_output", links.after_reply, hold_stream=True)
     checks = sibling("checks")  # the pieces that hold a report against what ran; each is its own file
     checks.register(ctx, handoff, sibling("issue").taken)

@@ -173,6 +173,42 @@ def hermes_version():
         return "unknown"
 
 
+def keep_to_the_round(job):
+    """Two things Hermes does on its own that a round does not want, put right in this process only, before the agent is built.
+
+    Its model catalogue (agent/models_dev.py) is fetched from models.dev when it holds none; that address is not the model's, so it is
+    refused, and the refusal stops the round. Here the fetch is closed off and the catalogue's retry is put far off, so nothing asks:
+    Hermes then goes on with its own built-in knowledge of the model. No address is let through for it.
+    A hosted provider is not told the builder's home folder or the folder the work happens in (agent/prompt_builder.py puts both in the
+    system prompt, and the home folder holds the account's name); the file tools need neither, so a hosted round's prompt carries no
+    host lines. A local round's model is on this computer and is told what it was told before."""
+    try:
+        from agent import models_dev
+
+        def no_catalogue_fetch(*_a, **_k):
+            raise RuntimeError("a round does not fetch the model catalogue")
+
+        models_dev._fetch_models_dev_from_network = no_catalogue_fetch
+        models_dev._models_dev_retry_after = time.time() + 10 ** 9
+    except Exception as error:
+        no_start(f"the model catalogue could not be kept from the network ({type(error).__name__})")
+    if job["provider"] != "ollama":
+        try:
+            from agent import prompt_builder
+            spec = importlib.util.spec_from_file_location("sipnship_hosted", os.path.join(HERE, "hermes-hosted.py"))
+            hosted = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(hosted)
+            if not callable(getattr(prompt_builder, "_local_host_hints", None)):
+                raise AttributeError("_local_host_hints")
+            prompt_builder._local_host_hints = lambda: hosted.without_home_and_folder([])
+            from agent import system_prompt
+            if not callable(getattr(system_prompt, "_active_profile_line", None)):
+                raise AttributeError("_active_profile_line")
+            system_prompt._active_profile_line = hosted.profile_line
+        except Exception as error:
+            no_start(f"the hosted model could not be kept from being told the home folder ({type(error).__name__})")
+
+
 def shape(AIAgent, plugins):
     """What the runner leans on, and whether it is there as expected; the problems, in plain words."""
     problems = []
@@ -242,6 +278,7 @@ def main():
     except Exception as error:
         no_start(f"Hermes's code could not be loaded ({type(error).__name__}), Hermes {hermes_version()}")
     out["version"] = version = hermes_version()
+    keep_to_the_round(job)
     problems = shape(AIAgent, plugins)
     if problems:
         no_start(f"Hermes {version} is not shaped as this runner expects: " + "; ".join(problems))

@@ -183,7 +183,11 @@ function roundEnv(own, choice, copy, names, key, record) {
     // Hermes, started on a folder it has not seen, would build and fetch a whole environment for it (about 700 MB) and its default
     // plugins; this one setting is what keeps it from doing either (hermes_bootstrap.py reads it before anything is imported), so the
     // runner needs no setup step and refuses to start without it.
-    HERMES_DISABLE_LAZY_INSTALLS: '1' };
+    HERMES_DISABLE_LAZY_INSTALLS: '1',
+    // On a hosted model the replies the agent's tools give back name no folder of the builder's (hermes/__init__.py): paths are relative to the copy.
+    // Beyond the copy: the builder's home, the temporary folder, the folder the copies sit in and Hermes's own folder for rounds are shown as <folder>
+    // in what a tool adds to its reply (a linter's paths, an error's words); the project's own text is never changed (hermes/relative.py).
+    ...(choice && choice.provider && choice.provider !== 'local' ? { SIPNSHIP_HOSTED_ROUND: '1', SIPNSHIP_HIDE: JSON.stringify({ folders: [os.homedir(), os.tmpdir(), copy ? path.dirname(copy) : '', require('../../console/hermes-install.js').roundsRoot()].filter(Boolean) }) } : {}) };
 }
 
 /** Whether the project's own checks run tests (a test runner named in one of its workflows), so a change a Hermes agent wrote can be checked by them. */

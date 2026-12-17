@@ -32,3 +32,4 @@
 # the machine quiet. Its other half, "quick checks before a push", took 113 s before they were split.
 120 quick checks that run out of time
 300 a Hermes round runs in a process SipNShip starts, with no gateway
+120 a Hermes round on a hosted model can start

@@ -21,6 +21,13 @@ const OLLAMA = 'http://127.0.0.1:11434';
 class Plain extends Error { constructor(sentence) { super(sentence); this.sentence = sentence; } }
 
 /**
+ * A hosted provider's own name for a model, by the provider and the saved name; the one table. The saved choice keeps the short name
+ * (`glm-5.3`) and the round sends the provider's (Nebius lists `zai-org/GLM-5.3`, read from its own list). A hosted name with no entry
+ * here is a no-start: a name guessed or passed on as it is would ask for a model the provider does not have.
+ */
+const HOSTED_MODELS = { nebius: { 'glm-5.3': 'zai-org/GLM-5.3' } };
+
+/**
  * The environment names Hermes itself reads a hosted provider's key from, in its own order (its provider registry answers, with
  * no network); [] for a local choice, which gets no key at all. `ask` runs Hermes's own Python (scripts/drive/hermes-provider-names.py).
  */
@@ -71,7 +78,10 @@ async function resolveModel(choice, { ollama = process.env.SIPNSHIP_OLLAMA || OL
   if (!choice || !choice.provider) throw new Plain('No model was named, so nothing was started.');
   if (choice.provider !== 'local') {
     if (!choice.model) throw new Plain('The saved choice names no model, so nothing was started.');
-    return { provider: choice.provider, model: choice.model, base_url: '', context: null };
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const own = has(HOSTED_MODELS, choice.provider) && has(HOSTED_MODELS[choice.provider], choice.model) ? HOSTED_MODELS[choice.provider][choice.model] : null;
+    if (!own) throw new Plain(`SipNShip does not know ${choice.provider}'s own name for ${choice.model}, so nothing was started.`);
+    return { provider: choice.provider, model: own, base_url: '', context: null };
   }
   const get = fetchJson || (async (url, body) => {
     const r = await fetch(url, body ? { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(15000) } : { signal: AbortSignal.timeout(15000) });
@@ -149,6 +159,12 @@ function makeProfile({ root, profile, resolved, put }) {
     throw new Plain(`A Hermes profile named ${profile} is already here and SipNShip did not make it in its clean form, so it is left exactly as it is and nothing was started. To let SipNShip make its own, move that folder aside (${home}) and the next round makes a clean one. The job is left for Claude.`);
   }
   fs.mkdirSync(home, { recursive: true });
+  // The sign-in file and its lock are Hermes's own, written by a hosted round for the key it was given. A round on another kind of
+  // model (a local one is given no key and must find no such file) starts from a profile without them, so they are put aside here, in
+  // this profile only (it carries the mark above, so SipNShip made it), never in the builder's Hermes folder; a hosted round makes them again.
+  for (const name of ['auth.json', 'auth.lock']) {
+    try { fs.renameSync(path.join(home, name), path.join(home, `${name}.last-round`)); } catch { /* not there */ }
+  }
   fs.writeFileSync(path.join(home, MADE), 'Made by SipNShip from nothing, for its rounds only, in a Hermes root of its own. SipNShip rewrites config.yaml at the start of each round.\n');
   fs.writeFileSync(path.join(home, 'profile.yaml'), 'display_name: SipNShip rounds\n');
   fs.writeFileSync(path.join(home, 'config.yaml'), `${JSON.stringify(profileConfig(resolved), null, 2)}\n`);
@@ -156,4 +172,4 @@ function makeProfile({ root, profile, resolved, put }) {
   return { profile, home };
 }
 
-module.exports = { readMinContext, keyNames, fromDotenv, readKey, resolveModel, profileConfig, makeProfile, loopback, Plain, MADE };
+module.exports = { HOSTED_MODELS, readMinContext, keyNames, fromDotenv, readKey, resolveModel, profileConfig, makeProfile, loopback, Plain, MADE };
