@@ -34,9 +34,12 @@ jobs:
     steps:
       # Only scripts/ is read here: a one-commit checkout of that folder keeps this short
       # job on the runner for seconds, so it never holds up a test job behind it.
+      # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
+      # job that keeps no sign-in the moment git needs a file it lacks (#4621).
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
+          path: sparse
           fetch-depth: 1
       - name: Set the state label from the State field
         env:
@@ -45,6 +48,7 @@ jobs:
           BODY: ${{ github.event.issue.body }}
           NUMBER: ${{ github.event.issue.number }}
         shell: RUN_SHELL
+        working-directory: sparse
         run: |
           . scripts/ci/lib.sh
           # The project's own label form: "state:ready" or "state: ready".

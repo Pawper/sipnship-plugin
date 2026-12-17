@@ -6,7 +6,7 @@ section 'the line lease is looked at in a small run of its own'
 # variables are files. Then scripts/ci/line-audit.sh: the nightly audit's
 # words when the line is on and its order could not be given back.
 la_dir=$(mktemp -d "$root/../.scratch/la.XXXXXX")
-mkdir -p "$la_dir/bin" "$la_dir/vars" "$la_dir/work/scripts/ci/queue"
+mkdir -p "$la_dir/bin" "$la_dir/vars" "$la_dir/work/sparse/scripts/ci/queue" # the job checks out into a folder of its own, sparse/
 la_now=$(date -u +%s)
 la_at() { date -u -d "@$((la_now + $1))" +%Y-%m-%dT%H:%M:%SZ; }
 cat > "$la_dir/bin/gh" <<'LAGHEOF'
@@ -38,8 +38,8 @@ echo "fake gh: no answer for $args" >&2
 exit 1
 LAGHEOF
 chmod +x "$la_dir/bin/gh"
-cp "$root/templates/scripts/ci/queue/line-lease.sh" "$root/templates/scripts/ci/queue/rules-line.sh" "$la_dir/work/scripts/ci/queue/"
-cp "$root/templates/scripts/ci/line-audit.sh" "$la_dir/work/scripts/ci/"
+cp "$root/templates/scripts/ci/queue/line-lease.sh" "$root/templates/scripts/ci/queue/rules-line.sh" "$la_dir/work/sparse/scripts/ci/queue/"
+cp "$root/templates/scripts/ci/line-audit.sh" "$la_dir/work/sparse/scripts/ci/"
 
 for la_pair in "shipped:$root/templates/.github/workflows" "repository:$root/../.github/workflows"; do
   la_label=${la_pair%%:*}; la_wf=${la_pair#*:}/line-lease.yml
@@ -87,7 +87,7 @@ la_audit() {
   (
     export PATH="$la_dir/bin:$PATH" LA_DIR="$la_dir" GH_REPO=maya/rooftop-garden GH_TOKEN=workflow LINE_AUDIT_NOW="$la_now" LINE_SIGNIN=yes LA_LAST="$(la_at -300)" CI_LINE="$la_sw" CI_LINE_UNTIL="$la_until"
     for kv in "$@"; do export "$kv"; done
-    sh -e "$la_dir/work/scripts/ci/line-audit.sh" 2>&1
+    sh -e "$la_dir/work/sparse/scripts/ci/line-audit.sh" 2>&1
   )
 }
 eq "a project whose switch is off hears nothing, and nothing is asked of GitHub" "|0" "$(la_audit off "$(la_at -9000)" LINE_SIGNIN=no LA_RUNS=missing)|$(grep -c . "$la_dir/calls")"

@@ -53,11 +53,15 @@ jobs:
       where: ${{ steps.place.outputs.where }}
     defaults:
       run:
+        working-directory: sparse
         shell: bash --noprofile --norc -eo pipefail {0}
     steps:
+      # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
+      # job that keeps no sign-in the moment git needs a file it lacks (#4621).
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts/ci
+          path: sparse
       # The runners can be read only with the queue's identity (its App, or
       # QUEUE_TOKEN); without it your machines are taken to be up.
       - name: Sign in as the queue

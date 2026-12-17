@@ -33,13 +33,17 @@ jobs:
     timeout-minutes: 5
     defaults:
       run:
+        working-directory: sparse
         shell: bash --noprofile --norc -eo pipefail {0}
     steps:
+      # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
+      # job that keeps no sign-in the moment git needs a file it lacks (#4621).
       - uses: actions/checkout@v4
         with:
           # Main as it is when the run starts, never the commit the run was asked for at (#3952).
           ref: ${{ github.event.repository.default_branch || github.ref_name }}
           sparse-checkout: scripts/ci
+          path: sparse
       - name: Sign in as the queue
         id: app
         env:

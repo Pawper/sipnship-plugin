@@ -50,15 +50,19 @@ jobs:
     steps:
       # Only scripts/ is read here: a one-commit checkout of that folder keeps this short
       # job on the runner for seconds, so it never holds up a test job behind it.
+      # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
+      # job that keeps no sign-in the moment git needs a file it lacks (#4621).
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
+          path: sparse
           fetch-depth: 1
       - name: Make labels, State and Status agree
         env:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
           GH_REPO: ${{ github.repository }}
         shell: RUN_SHELL
+        working-directory: sparse
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "PROJECT_TOKEN is not set; the sync cannot write to the board. See the comment at the top of this workflow."
