@@ -29,7 +29,7 @@ halving_advance() {
     if [ "$ha_sib" = yes ] && [ "$ha_prev" = 0 ] && [ "$ha_single" = yes ]; then
       echo "The half before it landed green and #$ha_members is the only change left in its half, so it is the one that broke the batch."
       queue_note_post "$ha_members" "$(halving_say "$ha_members" "$ha_why")" >/dev/null 2>&1 || true
-      batch_suspect "$ha_members" "$ha_why"
+      batch_suspect "$ha_members" "${ha_why:-the batch went red with it and green without it}" # proven by the comparison, so held whether or not the failure can be read
       batch_line "$ha_members" "dropped" "the batch went red with it and green without it${ha_why:+ ($ha_why)}"
       batch_line "$ha_members" "waits for a new push" "it is not landed on its pull request checks alone; they do not run the tests"
       ha_prev=1

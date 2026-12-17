@@ -30,7 +30,35 @@ red_remote_hold() {
   rrh_cur=$(red_refs redhold | awk -F'\t' -v r="refs/queue/redhold/$1" '$1 == r { print $2 }')
   [ "$rrh_cur" != "$2" ] || return 0
   [ -z "$rrh_cur" ] || red_ref_drop "refs/queue/redhold/$1"
-  gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redhold/$1" -f sha="$2" >/dev/null 2>&1 || true
+  # Written, then read back; a write that did not take is tried once more, and said when it still did not, so a hold
+  # is never told to the builder that the next drain cannot read (#4759).
+  for rrh_try in 1 2; do
+    gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redhold/$1" -f sha="$2" >/dev/null 2>&1 || true
+    [ "$(red_refs redhold | awk -F'\t' -v r="refs/queue/redhold/$1" '$1 == r { print $2 }')" != "$2" ] || return 0
+  done
+  echo "The hold on #$1 could not be recorded on GitHub; this queue's own list keeps it for now." >&2
+  return 0
+}
+
+# red_unheld PRS: the members of a batch of two or more without the changes proven red at their current head
+# (refs/queue/redhold, the local cache): such a change is never batched with others until it is pushed again,
+# whichever path built the batch (a drain's list, a half, the rest after a culprit, a chain kept on a note).
+# A batch of one is left as it is: that is the retry alone. Reads the head of each held member over REST.
+red_unheld() {
+  ru_n=$(printf '%s\n' $1 | grep -c .) || true
+  ru_sus=$(red_suspects)
+  if [ "${ru_n:-0}" -lt 2 ] || [ -z "$ru_sus" ]; then printf '%s\n' $1; return 0; fi
+  for ru_pr in $1; do
+    ru_at=$(printf '%s\n' "$ru_sus" | awk -F'\t' -v n="$ru_pr" '$1 == n { print $2 }')
+    if [ -n "$ru_at" ]; then
+      ru_cur=$(gh api "repos/{owner}/{repo}/pulls/$ru_pr" --jq .head.sha 2>/dev/null | tr -d '\r') || ru_cur=""
+      if [ -n "$ru_cur" ] && printf '%s\n' "$ru_at" | grep -qx "$ru_cur"; then
+        echo "#$ru_pr is left out of this batch: it was proven red at its current commit, and waits for a new push." >&2
+        continue
+      fi
+    fi
+    printf '%s\n' "$ru_pr"
+  done
 }
 
 # red_suspects: "number<TAB>head" of every held change, from GitHub and from this checkout's cache.

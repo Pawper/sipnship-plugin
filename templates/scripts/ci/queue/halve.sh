@@ -161,7 +161,7 @@ batch_red() {
     br_rest=$(printf '%s\n' $br_members | grep -vx "$br_cul" | tr '\n' ' '); br_rest=${br_rest% }
     echo "The failed tests follow the files of #$br_cul, so it is taken out; the rest, #$(printf '%s' "$br_rest" | sed 's/ / #/g'), run once as the batch."
     queue_note_post "$br_cul" "$(culprit_say "$br_cul" "$br_test")" >/dev/null 2>&1 || true
-    batch_suspect "$br_cul" "$br_why"
+    batch_suspect "$br_cul" "${br_why:-its tests failed when tested with the others}" # proven by its files, so held whether or not the failure can be read
     batch_line "$br_cul" "dropped" "its tests failed when tested with the others${br_test:+ ($br_test)}"
     batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
     if [ "$br_wake" = yes ]; then halving_rest_by_wake "$br_rest" "$br_inh" "$br_test"; else batch_half_run "$br_rest" || true; fi
@@ -180,7 +180,7 @@ batch_red() {
   elif [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ]; then
     # The first half is green and the other is one pull request: it is the one.
     queue_note_post "$br_b" "$(halving_say "$br_b" "$br_test")" >/dev/null 2>&1 || true
-    batch_suspect "$br_b" "$br_why"
+    batch_suspect "$br_b" "${br_why:-the batch went red with it and green without it}" # proven by the comparison, so held whether or not the failure can be read
     batch_line "$br_b" "dropped" "the batch went red with it and green without it${br_test:+ ($br_test)}"
     batch_line "$br_b" "waits for a new push" "it is not landed on its pull request checks alone; they do not run the tests"
   else

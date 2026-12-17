@@ -127,7 +127,7 @@ case "$mode" in
     echo "Could not clear QUEUE_PAUSED_UNTIL."; exit 1 ;;
 esac
 
-prs=$(batch_order $prs)
+prs=$(batch_order $prs); [ "$mode" != batch ] || { prs=$(red_unheld "$prs"); [ -n "$prs" ] || { echo "Nothing to batch: every change in it was proven red and waits for a new push."; exit 0; }; } # a change proven red at its current commit is never batched with others until it is pushed (#4759)
 [ -n "$prs" ] || [ "$mode" = drain ] || { echo "Usage: sh scripts/ci/merge-queue.sh [--batch | --serial | --drain] [--base BRANCH] PR..." >&2; exit 2; }
 count=$(printf '%s\n' "$prs" | wc -l | tr -d ' ')
 if [ -z "$mode" ]; then
