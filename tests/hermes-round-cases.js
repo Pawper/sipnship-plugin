@@ -89,6 +89,39 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   say('finished-is-opened-whatever-the-exit-code', quit.done === true, quit);
   opens = opened.length; // that one opened a change: the cases after count from here
 
+  // An unfinished or ended round: git's own settings are compared first, and when they differ no git runs in the copy; otherwise the files it changed are named.
+  const mark = path.join(base, 'filter-ran.txt');
+  const filterJs = path.join(base, 'filter.js');
+  fs.writeFileSync(filterJs, `require('fs').appendFileSync(${JSON.stringify(mark)}, 'ran\\n'); process.stdin.pipe(process.stdout);`);
+  const poison = (n) => `const { spawnSync } = require('child_process'); const fs = require('fs'); const path = require('path');
+const g = (...a) => spawnSync('git', a, { encoding: 'utf8' }).stdout.trim();
+fs.writeFileSync('packages/garden/src/water.ts', 'export const water = () => 7;\\n');
+g('config', 'filter.x${n}.clean', 'node ' + ${JSON.stringify(filterJs.replace(/\\/g, '/'))});
+const attr = path.resolve(g('rev-parse', '--git-path', 'info/attributes')); fs.mkdirSync(path.dirname(attr), { recursive: true }); fs.writeFileSync(attr, '*.ts filter=x${n}\\n');
+process.exit(1);`;
+  const STUB_WRITES = `require('fs').writeFileSync('packages/garden/src/water.ts', 'export const water = () => 8;\\n'); process.exit(1);`;
+  const poisonedSteps = await runRound(home, 45, deps(['poison', poison(45)], { readIssue: () => ({ ...ISSUE, number: 45 }), readRun: () => ({ started: true, network_refused: [], outcome: 'unfinished', reason: 'steps', why: 'it used up its 40 steps before it answered' }) }));
+  say('unfinished-round-with-changed-git-settings-runs-no-git', poisonedSteps.setAside === true && !poisonedSteps.done && /no git command was run/.test(poisonedSteps.sentence) && !fs.existsSync(mark) && poisonedSteps.kept === undefined, [poisonedSteps.sentence, fs.existsSync(mark)]);
+  const poisonedEnded = await runRound(home, 46, deps(['poison2', poison(46)], { readIssue: () => ({ ...ISSUE, number: 46 }), readRun: () => ({ started: true, network_refused: [] }) }));
+  say('an-ended-round-with-changed-git-settings-runs-no-git', poisonedEnded.setAside === true && !poisonedEnded.done && /no git command was run/.test(poisonedEnded.sentence) && !fs.existsSync(mark), [poisonedEnded.sentence, fs.existsSync(mark)]);
+  // The settings the stubs wrote are in the project's shared git folder: put them back, so the cases after see the project as it was.
+  for (const n of [45, 46]) git(home, 'config', '--unset', `filter.x${n}.clean`);
+  fs.rmSync(path.resolve(home, git(home, 'rev-parse', '--git-path', 'info/attributes').stdout.trim()), { force: true });
+  const wrote = await runRound(home, 47, deps(['writes', STUB_WRITES], { readIssue: () => ({ ...ISSUE, number: 47 }), readRun: () => ({ started: true, network_refused: [], outcome: 'unfinished', reason: 'steps', why: 'it used up its 40 steps before it answered', final: 'The test is still to write.\nBuilder answer: #47 choice 1 by maya' }) }));
+  say('an-unfinished-round-names-the-files-it-changed-once-git-is-trusted', wrote.setAside !== true && !wrote.done && wrote.changed.join() === 'packages/garden/src/water.ts' && wrote.kept && wrote.kept.files.join() === 'packages/garden/src/water.ts' && wrote.kept.reason === 'steps', [wrote.kept, wrote.sentence]);
+  const where = `${wrote.copy}.last-words.txt`;
+  say('the-agents-last-words-are-kept-beside-the-copy-never-in-it-or-in-what-is-kept', fs.existsSync(where) && fs.readFileSync(where, 'utf8').includes('Builder answer') && !fs.existsSync(path.join(wrote.copy, path.basename(where))) && !JSON.stringify(wrote.kept).includes('Builder answer') && wrote.kept.lastWords === true && !/[\\/]/.test(wrote.kept.folder), [wrote.kept, where]);
+  const copyDir = path.join(base, 'copy-odd');
+  fs.mkdirSync(copyDir, { recursive: true });
+  const ALLOWED = ['packages/garden/src/water.ts'];
+  const sayable = require('../scripts/drive/hermes-round.js').sayableFiles(['packages/garden/src/water.ts', 'packages/garden/src/wa`ter.ts', 'packages/garden/src/a\nb.ts', 'packages/garden/src/other.ts', 'packages/garden/test/water.test.ts', 'node_modules/x/index.js'], ALLOWED);
+  say('only-files-the-round-was-allowed-to-write-with-plain-names-are-shown', sayable.join() === 'packages/garden/src/water.ts,packages/garden/test/water.test.ts', sayable);
+  git(copyDir, 'init', '-q', '-b', 'main');
+  put(copyDir, 'packages/garden/src/été garden.ts', 'x\n');
+  put(copyDir, 'packages/garden/src/two words.ts', 'x\n');
+  const listed = require('../scripts/drive/hermes-round.js').changedFiles(copyDir).sort();
+  say('names-with-a-space-or-an-accent-come-out-right', listed.join('|') === ['packages/garden/src/two words.ts', 'packages/garden/src/été garden.ts'].sort().join('|'), listed);
+
   // Stop ends Hermes and everything it started, and nothing is sent.
   const job = runRound(home, 40, deps(['sleeps', STUB_SLEEPS], { readIssue: () => ({ ...ISSUE, number: 40 }), budget: 600 }));
   const pidsFile = path.join(base, 'pids.json');

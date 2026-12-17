@@ -28,6 +28,19 @@ class Plain extends Error { constructor(sentence) { super(sentence); this.senten
 const HOSTED_MODELS = { nebius: { 'glm-5.3': 'zai-org/GLM-5.3' } };
 
 /**
+ * What a hosted model costs, in dollars per million tokens, by provider and the saved name: tokens in that are not cached, tokens in that
+ * the provider had cached, and tokens out. Read from the provider's own price list on the date given; prices change, so a round says what
+ * the table says and the date it was read. A hosted model with no entry has no known cost: the round still has its limits on steps and time.
+ */
+const HOSTED_PRICES = { nebius: { 'glm-5.3': { in: 1.40, cached: 0.26, out: 4.40, read: '2026-12-16' } } };
+
+/** The price of a saved choice, or null when it is not known (a local choice costs nothing and has none). */
+function priceFor(choice) {
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  return choice && has(HOSTED_PRICES, choice.provider) && has(HOSTED_PRICES[choice.provider], choice.model) ? HOSTED_PRICES[choice.provider][choice.model] : null;
+}
+
+/**
  * The environment names Hermes itself reads a hosted provider's key from, in its own order (its provider registry answers, with
  * no network); [] for a local choice, which gets no key at all. `ask` runs Hermes's own Python (scripts/drive/hermes-provider-names.py).
  */
@@ -172,4 +185,4 @@ function makeProfile({ root, profile, resolved, put }) {
   return { profile, home };
 }
 
-module.exports = { HOSTED_MODELS, readMinContext, keyNames, fromDotenv, readKey, resolveModel, profileConfig, makeProfile, loopback, Plain, MADE };
+module.exports = { HOSTED_MODELS, HOSTED_PRICES, priceFor, readMinContext, keyNames, fromDotenv, readKey, resolveModel, profileConfig, makeProfile, loopback, Plain, MADE };

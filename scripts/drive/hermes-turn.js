@@ -188,7 +188,7 @@ async function hermesJob(root, turn, { x, now, again, claudeCan }) {
     else if (!result.started) e.notStarted += 1;
     else {
       e.failed = true;
-      const note = leftNote('failed');
+      const note = leftNote('failed', result.kept);
       if (!alreadyNoted(x.comments(root, job), 'failed')) x.postNote(root, job, note.body);
     }
     tries[job] = e;

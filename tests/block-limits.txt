@@ -33,4 +33,5 @@
 120 quick checks that run out of time
 300 a Hermes round runs in a process SipNShip starts, with no gateway
 120 a Hermes round on a hosted model can start
+120 a Hermes round that runs out says what it finished
 120 a process is known by its start and boot on Linux, not by its name

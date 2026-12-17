@@ -72,8 +72,24 @@ function fitJob(issue, { approved = [] } = {}) {
 const marker = (reason) => `<!-- sipnship:left-for-claude ${reason} -->`;
 
 /** The note an issue gets when it is left for Claude: plain words, no number, the hidden mark so it is said once. */
-function leftNote(reason) {
-  return { reason, body: `SipNShip left this one for Claude. ${SAY[reason] || ''} Nothing is wrong; a Hermes agent only takes small, clearly named changes.\n${marker(reason)}` };
+function leftNote(reason, kept) {
+  return { reason, body: `SipNShip left this one for Claude. ${SAY[reason] || ''}${reason === 'failed' ? keptWords(kept) : ''} Nothing is wrong; a Hermes agent only takes small, clearly named changes.\n${marker(reason)}` };
+}
+
+const STOPPED = { steps: 'it used up its steps', time: 'it ran out of time', money: 'it reached its money limit', ended: 'it was ended before it answered' };
+
+/**
+ * What an unfinished round left, in SipNShip's own words, for the note on the issue (a round that changed no file leaves nothing to say). Only the
+ * round's reason, the names of files it was allowed to write that hold no odd character, and the NAME of the folder its work is kept in (never its path,
+ * which holds the account's name). The agent's own words are never here: they are kept in a file beside the work.
+ */
+function keptWords(kept) {
+  if (!kept || !Array.isArray(kept.files) || !kept.files.length) return '';
+  const files = kept.files.filter((f) => typeof f === 'string' && f.length < 200 && !/[\u0000-\u001f\u007f`]/.test(f)).slice(0, 8);
+  if (!files.length) return '';
+  const why = STOPPED[kept.reason] || 'it stopped before it answered';
+  const folder = typeof kept.folder === 'string' && /^[A-Za-z0-9._-]+$/.test(kept.folder) ? kept.folder : '';
+  return ` It stopped because ${why}, after changing ${files.map((f) => `\`${f}\``).join(', ')}. The work so far is kept on the computer that ran it${folder ? `, in a folder named ${folder}` : ''}${kept.lastWords ? ', with its last words beside it' : ''}, so whoever takes this next can start from it.`;
 }
 
 /** Whether one of an issue's comments already carries this reason's note. */

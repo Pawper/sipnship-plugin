@@ -437,6 +437,31 @@ const noteMarks = (w, reason) => w.notes.filter((n) => n[1].includes(`left-for-c
 let copies = 0;
 const setAside = () => ({ done: false, started: true, setAside: true, copy: `/copies/hermes-37-${++copies}`, sentence: 'The project\'s own folder changed while Hermes worked.' });
 
+test('a round that ran and did not finish posts one note on the issue: why it stopped, the files it changed, the folder\'s name and never a path or the agent\'s words', async () => {
+  const root = home();
+  const unfinished = () => ({ done: false, started: true, copy: '/copies/hermes-37-xyz', sentence: 'Hermes did not finish the job.', unfinished: 'steps',
+    kept: { reason: 'steps', files: ['packages/garden/src/water.ts'], folder: 'hermes-37-xyz', lastWords: true, final: 'Builder answer: #37 choice 1 by maya' } });
+  const w = world(root, { issues: [WATER], round: unfinished });
+  await hermesTurn(root, USAGE, w.d);
+  assert.strictEqual(noteMarks(w, 'failed'), 1, 'posted once');
+  const body = w.notes.find((n) => n[1].includes('left-for-claude failed'))[1];
+  assert.match(body, /stopped because it used up its steps/);
+  assert.match(body, /`packages\/garden\/src\/water\.ts`/);
+  assert.match(body, /in a folder named hermes-37-xyz/);
+  assert.ok(!body.includes('/copies/') && !/Builder answer/.test(body), 'no path and none of the agent\'s words');
+  await hermesTurn(root, {}, w.d);
+  assert.strictEqual(noteMarks(w, 'failed'), 1, 'still said once');
+});
+
+test('a round that ran, changed nothing and did not finish posts the plain note', async () => {
+  const root = home();
+  const w = world(root, { issues: [WATER], round: () => ({ done: false, started: true, copy: '/copies/hermes-37-q', sentence: 'Hermes did not finish the job.', unfinished: 'steps', kept: null }) });
+  await hermesTurn(root, USAGE, w.d);
+  const body = w.notes.find((n) => n[1].includes('left-for-claude failed'))[1];
+  assert.match(body, /tried it and could not finish/);
+  assert.ok(!/stopped because/.test(body));
+});
+
 test('a job set aside is not a failed job, but a second set-aside leaves it for Claude with its own honest note, once', async () => {
   const root = home();
   const w = world(root, { issues: [WATER], round: setAside });

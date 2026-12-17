@@ -40,6 +40,9 @@ import time
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
+_ends = importlib.util.spec_from_file_location("sipnship_turn_end", os.path.join(HERE, "hermes-turn-end.py"))
+ends = importlib.util.module_from_spec(_ends)  # how the turn ended and what it cost
+_ends.loader.exec_module(ends)
 FOUR = {"read_file", "write_file", "patch", "search_files"}
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 # What this runner passes to AIAgent; one that is gone means Hermes changed and nothing starts.
@@ -124,20 +127,6 @@ def end_everything():
         except OSError:
             pass
     os._exit(124)
-
-
-def why_unfinished(done, max_turns):
-    """Why a turn Hermes gave back is not a finished one: (kind, plain words), from the result's own fields."""
-    reason = str(done.get("turn_exit_reason") or "")
-    if reason.startswith("max_iterations_reached") or reason.startswith("error_near_max_iterations"):
-        return "steps", f"it used up its {max_turns} steps before it answered"
-    if reason == "budget_exhausted" or "budget" in reason:
-        return "time", "it used up its time before it answered"
-    if done.get("interrupted") or reason.startswith("interrupted"):
-        return "interrupted", "the turn was interrupted before it answered"
-    if done.get("failed") or done.get("error"):
-        return "error", "the turn ended with an error" + (f" ({str(done.get('error'))[:160]})" if done.get("error") else f" ({reason[:120]})" if reason else "")
-    return "other", "the turn ended without a final answer" + (f" ({reason[:120]})" if reason else "")
 
 
 def unfinished(kind, words):
@@ -323,10 +312,13 @@ def main():
     threading.Timer(float(job["budget"]) + 20, end_everything).start()
     with open(job["brief"], encoding="utf-8") as f:
         words = f.read()
+    ends.watch_the_money(out, job, agent)
     try:
         done = agent.run_conversation(words)
     except Exception as error:
+        ends.account(out, job, agent)
         unfinished("error", f"Hermes stopped the turn with an error ({type(error).__name__}: {str(error)[:160]})")
+    ends.account(out, job, agent)
     # 8. the calls made, against the calls judged
     messages = done.get("messages") if isinstance(done, dict) else None
     if not isinstance(messages, list):
@@ -356,7 +348,7 @@ def main():
         out["why"] = "something tried to reach the network: " + "; ".join(out["network_refused"])
         finish(2)
     if not out["completed"]:
-        kind, words_why = why_unfinished(done, int(job["max_turns"]))
+        kind, words_why = ends.why_unfinished(out, job, done)
         unfinished(kind, words_why)
     out["outcome"] = "finished"
     finish(0)

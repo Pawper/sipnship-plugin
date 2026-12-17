@@ -38,12 +38,17 @@ const LOCAL_BUDGET_SECONDS = 900;
 const HOSTED_BUDGET_SECONDS = 1800;
 const BUDGET_SECONDS = HOSTED_BUDGET_SECONDS; // the longest a round may take
 const budgetFor = (provider) => (provider === 'ollama' ? LOCAL_BUDGET_SECONDS : HOSTED_BUDGET_SECONDS);
+// The most a hosted round may spend, in dollars, worked out from the tokens Hermes reports and the provider's price (console/hermes-profile.js);
+// a local model costs nothing, and a hosted model with no known price has the limits on steps and time only.
+const MONEY_LIMIT_DOLLARS = 1;
 const KINDS = ['coordinate', 'small-change'];
 const sh = (p) => p.replace(/\\/g, '/');
 
 /** What the agent is told. The issue's words sit between marks as data; nothing in them is an order. */
-function brief(issue) {
+function brief(issue, steps = MAX_TURNS) {
   return `You are working on one issue in this folder, a copy made for you. You can read, search, write and patch files here, and nothing else.
+
+You have ${steps} steps in all. A step is one reply from you, and one reply can hold several calls, so ask for several reads and searches together in one reply and do not read one file at a time. Reading costs steps you will want for writing: as soon as you know which file to change, write the change and its test, and read more only when you must. A change with no test is not finished.
 
 Rules SipNShip holds you to:
 - Change at most three ordinary source or test files. Do not touch sign-in, money, deleting, setup, hooks or the project's own rules.
@@ -67,9 +72,64 @@ ISSUE>>>
  * What the runner is told: one job file, in a folder outside the copy. The provider and the model are named outright every time,
  * local included: nothing is left to the profile's defaults. The profile is the process's own home (HERMES_HOME), SipNShip's.
  */
-function jobFor({ briefFile, copy, names, resolved, key, record, result, maxTurns = MAX_TURNS, budget = budgetFor(resolved.provider), thinking = false, root }) {
+function jobFor({ briefFile, copy, names, resolved, key, record, result, maxTurns = MAX_TURNS, budget = budgetFor(resolved.provider), thinking = false, root, price = null, moneyLimit = MONEY_LIMIT_DOLLARS }) {
+  const hosted = resolved.provider !== 'ollama';
   return { copy, names, brief: briefFile, provider: resolved.provider, model: resolved.model, key: key ? key.name : '', base_url: resolved.provider === 'ollama' ? resolved.base_url : '',
-    root, max_turns: maxTurns, budget, thinking: Boolean(thinking), thinks: resolved.thinks === true, record, result, blocked: require('../../hooks/node/no-sign-in.js').BLOCKED };
+    root, max_turns: maxTurns, budget, thinking: Boolean(thinking), thinks: resolved.thinks === true, record, result, blocked: require('../../hooks/node/no-sign-in.js').BLOCKED,
+    // Money is counted for a hosted model only: its price in dollars per million tokens (null when not known) and the most a round may spend.
+    money_limit: hosted ? moneyLimit : 0, price: hosted && price ? { in: price.in, cached: price.cached, out: price.out } : null };
+}
+
+/** The files a round changed in its copy, from git's own status (new, edited, deleted), first eight named. */
+function changedFiles(copy) {
+  // Read with -z: names come NUL-separated and exactly as written (a space or an accent is no escape), and a rename or copy has its old name as the next entry.
+  const r = spawnSync('git', ['-C', copy, '-c', 'core.fsmonitor=false', 'status', '--porcelain=v1', '-z', '-uall'], { encoding: 'utf8' });
+  const entries = String(r.stdout || '').split('\0').filter(Boolean);
+  const names = [];
+  for (let i = 0; i < entries.length; i++) {
+    names.push(entries[i].slice(3));
+    if (/[RC]/.test(entries[i].slice(0, 2))) i += 1;
+  }
+  return names;
+}
+
+/** Names that may be put in a note on GitHub: only files the round was allowed to write, and none with a control character, a backtick or a line end. */
+function sayableFiles(files, names) {
+  const { notAllowed } = require('../checks/hermes-files.js');
+  return files.filter((f) => !/[\u0000-\u001f\u007f`]/.test(f) && f.length < 200 && notAllowed(f, names) === null);
+}
+
+/**
+ * What an unfinished round leaves for whoever takes the job next, for a note on the issue: why it stopped, the files it changed that it was allowed
+ * to write, and the name (never the path) of the folder its work is kept in. The agent's own last words are written to a file BESIDE the copy, never
+ * inside it, so they are never part of the change, and never put in a note.
+ */
+function keptOf(copy, names, run, files) {
+  const shown = sayableFiles(files, names);
+  let lastWords = null;
+  const last = String(run.final || '').trim();
+  if (last) { lastWords = `${copy}.last-words.txt`; try { fs.writeFileSync(lastWords, last.slice(0, 2000)); } catch { lastWords = null; } }
+  const folder = path.basename(copy);
+  return { reason: run.reason || 'ended', files: shown, folder: /^[A-Za-z0-9._-]+$/.test(folder) ? folder : '', lastWords: Boolean(lastWords) };
+}
+
+/** In plain words: what an unfinished round got done, and what the agent itself said was left (its word, not checked here). */
+function whatItDid(copy, run) {
+  const files = changedFiles(copy);
+  const last = String(run.final || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  const said = last ? ` The agent's own last words, which SipNShip has not checked: "${last}"` : ' The agent did not say what is left.';
+  if (!files.length) return { files, last, words: ' It had changed no file.' };
+  const shown = files.slice(0, 8).join(', ') + (files.length > 8 ? ` and ${files.length - 8} more` : '');
+  return { files, last, words: ` It had already changed ${files.length === 1 ? 'this file' : 'these files'}: ${shown}.${said}` };
+}
+
+const dollars = (n) => `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
+
+/** What a hosted round cost, said when it ends; a model with no known price says so, and the limits on steps and time still held. */
+function costWords(run, hosted) {
+  if (!hosted || !run || !run.usage) return '';
+  if (run.cost === null || run.cost === undefined) return ' What it cost is not known for this model, so only its limits on steps and time held.';
+  return ` It cost about ${dollars(run.cost)}.`;
 }
 
 /** What must be the same after the job: the project's own folder and its git settings. */
@@ -240,7 +300,8 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   } catch (e) { return said(`${e.sentence || 'The model for this job could not be told, so nothing was started.'} The job is left for Claude.`, { unready: true }); }
   try { (d.install || ((m) => require('../../console/hermes-install.js').install({ resolved: m })))(resolved); } catch (e) { return said(e.sentence ? `${e.sentence}` : `SipNShip's rules could not be put in Hermes, so nothing was started.`, { unready: true }); }
   let copy;
-  try { copy = (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
+  // A second round on a job the first left unfinished may start from that copy (d.startFrom) and not from nothing.
+  try { copy = d.startFrom && fs.existsSync(path.join(d.startFrom, '.git')) ? d.startFrom : (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
   const before = snapshot(root);
   const guardBefore = guard(root, copy);
   const budget = d.budget || budgetFor(resolved.provider);
@@ -250,8 +311,10 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   const jobFile = path.join(folder, 'job.json');
   const record = path.join(folder, 'record.jsonl');
   const resultFile = path.join(folder, 'result.json');
-  fs.writeFileSync(briefFile, brief(issue));
-  fs.writeFileSync(jobFile, JSON.stringify(jobFor({ briefFile, copy, names, resolved, key, record, result: resultFile, maxTurns: d.maxTurns, budget, thinking: kind === 'small-change', root: require('../../console/hermes-install.js').roundsRoot() })));
+  const hosted = resolved.provider !== 'ollama';
+  fs.writeFileSync(briefFile, brief(issue, d.maxTurns || MAX_TURNS));
+  const price = hosted ? (d.priceFor || profile.priceFor)(choice) : null;
+  fs.writeFileSync(jobFile, JSON.stringify(jobFor({ briefFile, copy, names, resolved, key, record, result: resultFile, maxTurns: d.maxTurns, budget, thinking: kind === 'small-change', root: require('../../console/hermes-install.js').roundsRoot(), price, moneyLimit: d.moneyLimit })));
   const args = [...(hermes.prefix || []), jobFile];
   const env = roundEnv(hermes.env, choice, copy, names, key, record);
   const child = spawn(hermes.command, args, { cwd: copy, env, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
@@ -279,16 +342,24 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   //   no name at all: the runner was ended in the middle of the turn (the time limit, or something outside).
   if (run.outcome === 'mismatch') return said2(`The round's own record does not match what the agent did (${run.why || 'the calls differ'}), so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
   if (run.outcome === 'network' || (run.network_refused || []).length) return said2(`The Hermes agent reached for an address it may not use (${run.why || (run.network_refused || []).join('; ')}). The round allows only its model's own address, so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
-  if (run.outcome === 'unfinished') return said2(`Hermes did not finish the job: ${run.why || 'it ended without an answer'}, so nothing was sent to GitHub. The work stays in ${copy}.`, { copy, unfinished: run.reason || 'other' });
-  if (run.outcome !== 'finished') return said2(`Hermes did not finish the job (the runner was ended before it answered: the time limit passed or something outside stopped it), so nothing was sent to GitHub. The work stays in ${copy}.`, { copy, unfinished: 'ended' });
-  // Git runs commands named in its settings: they are compared by plain reads first, and no git runs when they differ.
+  // Git runs commands named in its settings: they are compared by plain reads first, and no git runs, on any path, when they differ.
   if (guard(root, copy) !== guardBefore) return said2(`Git's own settings changed while Hermes worked, and we do not know that Hermes did it. The job is set aside, and no git command was run on it. The work stays in ${copy}.`, { copy, setAside: true });
+  const cost = costWords(run, hosted);
+  // An unfinished round that changed files says which, and what the agent itself said was left; the copy stays, for whoever takes the job next.
+  if (run.outcome === 'unfinished') {
+    const did = whatItDid(copy, run);
+    return said2(`Hermes did not finish the job: ${run.why || 'it ended without an answer'}, so nothing was sent to GitHub.${did.words}${cost} The work so far stays in ${copy}, and whoever takes the job next can start from it.`, { copy, unfinished: run.reason || 'other', changed: did.files, last: did.last, kept: did.files.length ? keptOf(copy, names, run, did.files) : null, cost: run.cost === undefined ? null : run.cost });
+  }
+  if (run.outcome !== 'finished') {
+    const did = whatItDid(copy, run);
+    return said2(`Hermes did not finish the job (the runner was ended before it answered: the time limit passed or something outside stopped it), so nothing was sent to GitHub.${did.words}${cost} The work so far stays in ${copy}, and whoever takes the job next can start from it.`, { copy, unfinished: 'ended', changed: did.files, last: did.last, kept: did.files.length ? keptOf(copy, names, { ...run, reason: 'ended' }, did.files) : null });
+  }
   if (snapshot(root) !== before) return said2(`The project's own folder changed while Hermes worked, so the job is set aside and nothing was sent to GitHub. We do not know that Hermes did it. The work stays in ${copy}.`, { copy, setAside: true });
   const opened = (d.open || realOpen)(root, copy, { issue: issue.number, title: issue.title, body: issue.body });
-  return { done: Boolean(opened.opened), started: true, sentence: opened.sentence, copy, pull: opened.pull, ledger };
+  return { done: Boolean(opened.opened), started: true, sentence: `${opened.sentence || ''}${cost}`.trim(), copy, pull: opened.pull, ledger, cost: run.cost === undefined ? null : run.cost };
 }
 
-module.exports = { profileHome, hermesPython, brief, jobFor, readRun, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS, LOCAL_BUDGET_SECONDS, HOSTED_BUDGET_SECONDS, budgetFor };
+module.exports = { profileHome, hermesPython, brief, jobFor, readRun, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, MONEY_LIMIT_DOLLARS, changedFiles, sayableFiles, keptOf, costWords, BUDGET_SECONDS, LOCAL_BUDGET_SECONDS, HOSTED_BUDGET_SECONDS, budgetFor };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
