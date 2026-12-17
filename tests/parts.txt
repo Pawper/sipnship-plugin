@@ -250,4 +250,5 @@ shell-1 a Hermes round on a hosted model can start
 shell-1 a Hermes round that runs out says what it finished
 shell-1 a helper's tests and a Hermes agent start with an empty home folder
 shell-1 a wake that stepped back for the project's own run is held and taken again
+shell-1 a test file that never ends is stopped and named
 shell-1 a process is known by its start and boot on Linux, not by its name
