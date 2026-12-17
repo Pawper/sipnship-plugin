@@ -14,6 +14,9 @@ ho_py=""
 for ho_p in python3 python py; do "$ho_p" -c 'pass' >/dev/null 2>&1 && { ho_py=$ho_p; break; }; done
 
 # The profile for rounds is closed unless a round set it up: no Hermes is needed to ask it.
+if [ -z "$ho_py" ]; then
+  printf 'NOT RUN: the profile'"'"'s closed rules and the network guard, because there is no Python for this account on this computer. Run this block where there is one.\n'
+else
 eq "SipNShip's profile for Hermes rounds refuses every tool call unless a round has given it a copy, files and a record; a call is recorded; a record that cannot be kept means the call is not done; the builder's own profile is not held to this" \
   "profile-for-rounds-refuses-when-no-copy-no-names-no-record=ok profile-for-rounds-refuses-when-no-copy=ok profile-for-rounds-refuses-when-empty-copy=ok profile-for-rounds-refuses-when-no-names=ok profile-for-rounds-refuses-when-empty-names=ok profile-for-rounds-refuses-when-names-not-a-list=ok profile-for-rounds-refuses-when-names-not-text=ok profile-for-rounds-refuses-when-names-unreadable=ok profile-for-rounds-refuses-when-no-record=ok profile-for-rounds-refuses-terminal-with-no-setup=ok profile-for-rounds-refuses-write_file-with-no-setup=ok profile-for-rounds-refuses-file_issue-with-no-setup=ok profile-for-rounds-refuses-execute_code-with-no-setup=ok every-refusal-is-recorded-as-a-refusal=ok set-up-round-lets-a-read-in-the-copy-through=ok set-up-round-refuses-a-read-outside-and-records-it=ok a-record-that-cannot-be-kept-refuses=ok the-builders-own-profile-is-not-held-to-it=ok" \
   "$("$ho_py" "$(ho_m "$root/tests/hermes-closed-cases.py")" "$(ho_m "$ho_dir/closed")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
@@ -23,6 +26,7 @@ eq "SipNShip's profile for Hermes rounds refuses every tool call unless a round 
 eq "the network guard refuses every road outside the model's own address, whatever function is called, and lets the model's address and the process talking to itself through; each refusal is recorded" \
   "connect-to-the-models-address-is-let-through=ok this-process-talking-to-itself-is-let-through=ok nothing-so-far-was-refused=ok connect-to-another-service-on-this-computer=ok connect-outside=ok connect-ex-outside=ok create-connection-outside=ok connect-through-a-reference-kept-from-before=ok send-to-outside=ok send-to-through-a-reference-kept-from-before=ok sendmsg-outside=ok udp-connect-outside=ok send-to-the-models-host-on-another-port=ok getaddrinfo-outside=ok getaddrinfo-through-a-reference-kept-from-before=ok gethostbyname-outside=ok gethostbyname-ex-outside=ok gethostbyaddr-outside=ok getnameinfo-outside=ok bind-to-every-address=ok asyncio-proactor-connect-outside=ok asyncio-proactor-open-connection-outside=ok asyncio-proactor-connect-to-another-service=ok asyncio-proactor-send-to-outside=ok asyncio-proactor-to-the-models-address-is-let-through=ok asyncio-selector-connect-outside=ok every-refusal-is-in-the-record=ok" \
   "$("$ho_py" "$(ho_m "$root/tests/hermes-guard-roads.py")" "$(ho_m "$ho_dir/roads")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+fi
 
 # The real runner, on the installed Hermes, against a scripted stand-in for a model. Only where Hermes is installed.
 ho_hermes=$(node -e "const p = require('$(ho_m "$root/scripts/drive/hermes-round.js")').hermesPython().python; process.stdout.write(require('fs').existsSync(p) ? 'yes' : 'no')")
