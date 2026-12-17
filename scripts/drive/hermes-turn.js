@@ -51,7 +51,7 @@ function sweep(dir, now = Date.now(), kill = round.killTree, who = identity.read
     const file = path.join(dir, f);
     const s = readJson(file);
     if (!s || s.ended || !s.pid || !Number.isFinite(Date.parse(s.started))) continue;
-    if (now - Date.parse(s.started) <= (round.BUDGET_SECONDS + 120) * 1000) continue;
+    if (now - Date.parse(s.started) <= ((Number(s.budget) || round.BUDGET_SECONDS) + 120) * 1000) continue;
     let result;
     try { result = identity.endIfOurs(s, kill, who); } catch { result = 'unreadable'; }
     if (result === 'ended' || result === 'gone') writeJson(file, { ...s, ended: true });

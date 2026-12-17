@@ -97,7 +97,8 @@ async function resolveModel(choice, { ollama = process.env.SIPNSHIP_OLLAMA || OL
       const m = /num_ctx\s+(\d+)/.exec(String(info.parameters || ''));
       const context = m ? Number(m[1]) : null;
       const tools = Array.isArray(info.capabilities) && info.capabilities.includes('tools');
-      shown.push({ name, context, tools, why: !tools ? 'cannot use tools' : !context ? 'has no room set' : context < need ? `has room for only ${context}` : null });
+      const thinks = Array.isArray(info.capabilities) && info.capabilities.includes('thinking');
+      shown.push({ name, context, tools, thinks, why: !tools ? 'cannot use tools' : !context ? 'has no room set' : context < need ? `has room for only ${context}` : null });
     } catch { shown.push({ name, context: null, tools: false, why: 'could not be read' }); }
   }
   const fits = shown.filter((x) => !x.why);
@@ -108,7 +109,7 @@ async function resolveModel(choice, { ollama = process.env.SIPNSHIP_OLLAMA || OL
   else if (fits.length === 1) pick = fits[0];
   else if (!fits.length) throw unsure(`no model here has enough room set, at least ${need}, and tools: ${who(shown) || 'none are installed'}. Set its room to ${need} or more in Ollama for the one model you want a Hermes round to use`);
   else throw unsure(`more than one model fits: ${who(fits)}. SipNShip does not choose between them; load the one you want in Ollama, or take the other out`);
-  return { provider: 'ollama', model: pick.name, base_url: `${ollama}/v1`, context: pick.context };
+  return { provider: 'ollama', model: pick.name, base_url: `${ollama}/v1`, context: pick.context, thinks: pick.thinks === true };
 }
 
 /** How much room Hermes needs a model to have, read from the installed Hermes's own code (never written here from memory), or null. */

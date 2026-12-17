@@ -178,6 +178,25 @@ test('a Hermes agent left running by a tick that ended is found and ended by the
   assert.deepStrictEqual(none, [], 'a job still inside its time is left alone, and an ended one is not ended twice');
 });
 
+test('a round is called left behind only after its own time: 30 minutes and more for a hosted model, 15 for the local one', async () => {
+  const root = home();
+  const dir = path.join(root, 'rounds');
+  fs.mkdirSync(dir, { recursive: true });
+  const at = (minutes, budget) => JSON.stringify({ pid: 1, copy: '/copy', started: new Date(NOW - minutes * 60000).toISOString(), ...(budget ? { budget } : {}) });
+  fs.writeFileSync(path.join(dir, 'hosted-37.json'), at(25, 1800));
+  fs.writeFileSync(path.join(dir, 'hosted-late-38.json'), at(33, 1800));
+  fs.writeFileSync(path.join(dir, 'local-39.json'), at(18, 900));
+  fs.writeFileSync(path.join(dir, 'local-fresh-40.json'), at(12, 900));
+  fs.writeFileSync(path.join(dir, 'old-no-budget-41.json'), at(25));
+  sweep(dir, NOW, () => {});
+  const ended = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).ended === true;
+  assert.strictEqual(ended('hosted-37.json'), false, 'a hosted round 25 minutes in is still inside its 30');
+  assert.strictEqual(ended('hosted-late-38.json'), true, 'and one past 30 minutes and its slack is ended');
+  assert.strictEqual(ended('local-39.json'), true, 'a local round past 15 minutes and its slack is ended');
+  assert.strictEqual(ended('local-fresh-40.json'), false);
+  assert.strictEqual(ended('old-no-budget-41.json'), false, 'a state file with no budget is given the longest time, not the shortest');
+});
+
 test('a tick with no saved Hermes choice starts exactly the commands it started before', async () => {
   const stub = (calls) => async (cmd, args) => { calls.push([cmd, args.slice(0, 2).join(' ')]); return { status: 0, stdout: cmd === 'sh' ? 'start: 1 goal\n' : '' }; };
   const baseline = [];

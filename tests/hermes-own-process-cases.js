@@ -21,7 +21,7 @@ const CASES = ['good-job', 'good-job-leaves-nothing', 'good-job-tools-are-exactl
   'good-job-the-project-is-untouched', 'good-job-the-fence-loaded-once-in-the-process-that-worked', 'write-outside-is-refused', 'write-outside-leaves-nothing', 'write-outside-starts-no-shell', 'write-outside-the-record-cannot-be-written-by-the-agent',
   'tool-not-there-is-no-fence-call-and-no-shell', 'tool-not-there-leaves-nothing', 'hang-ends-at-the-time-limit', 'hang-leaves-nothing', 'stop-in-the-middle-ends-the-worker', 'stop-leaves-nothing', 'second-round-has-its-own-process-and-copy', 'second-round-cannot-reach-the-first-copy',
   'second-round-leaves-nothing', 'changed-shape-is-no-start-naming-the-version', 'five-tools-is-no-start', 'network-outside-the-model-is-refused-recorded-and-sets-the-round-aside', 'the-models-own-address-is-let-through',
-  'a-call-never-judged-sets-the-round-aside', 'steps-used-up-is-an-unfinished-job-with-its-reason', 'the-model-answering-with-an-error-is-an-unfinished-job', 'the-model-going-away-in-the-middle-is-an-unfinished-job', 'no-install-setting-is-no-start', 'no-model-was-called-when-it-would-not-start', 'no-gateway-no-first-use-setup'];
+  'a-call-never-judged-sets-the-round-aside', 'thinking-is-said-outright-on-the-call-where-the-model-has-it', 'a-model-that-cannot-think-gets-no-setting-and-still-runs', 'the-connections-own-wait-follows-the-rounds-time', 'steps-used-up-is-an-unfinished-job-with-its-reason', 'the-model-answering-with-an-error-is-an-unfinished-job', 'the-model-going-away-in-the-middle-is-an-unfinished-job', 'no-install-setting-is-no-start', 'no-model-was-called-when-it-would-not-start', 'no-gateway-no-first-use-setup'];
 const installed = fs.existsSync(hermesPython().python);
 if (!installed) process.exit(0); // the block says so itself, and runs nothing of these
 
@@ -52,21 +52,22 @@ const descendants = (all, root) => { const got = new Set([root]); for (let again
 /** Watches a round's own process tree while it runs, so that what it started can be shown gone after. */
 function watch(number) {
   const seen = new Set();
+  const cmds = new Map(); // what each was when first seen: a number the machine has since given to something else is not the same process
   let live = true;
   (async () => {
     while (live) {
       let pid = null;
       try { pid = JSON.parse(fs.readFileSync(stateFile(home, number), 'utf8')).pid; } catch { /* not yet */ }
-      if (pid) for (const p of descendants(procs(), pid)) seen.add(p);
+      if (pid) { const all = procs(); for (const p of descendants(all, pid)) { seen.add(p); if (!cmds.has(p)) cmds.set(p, (all.find((x) => x.pid === p) || {}).cmd); } }
       await sleep(400);
     }
   })();
-  return { seen, end: () => { live = false; } };
+  return { seen, cmds, end: () => { live = false; } };
 }
 
 const opened = [];
 const deps = (number, model, extra = {}) => ({ readIssue: () => ISSUE(number), choiceLine: () => JSON.stringify(line), ciRunsTests: () => true, keyNames: () => [], readKey: () => null,
-  resolveModel: async () => ({ provider: 'ollama', model: 'stand-in', base_url: model.url, context: 64000 }),
+  resolveModel: async () => ({ provider: 'ollama', model: 'stand-in', base_url: model.url, context: 64000, thinks: extra.thinks === true }),
   open: (root, copy, o) => { opened.push(o); return { opened: true, pull: 42, sentence: 'SipNShip opened change 42.' }; }, budget: 120, grace: 30, ...extra });
 
 const strayInRoot = () => {
@@ -90,10 +91,11 @@ async function go(name, number, script, extra = {}, during = null) {
   tree.end();
   // Ending a process tree takes the machine a moment when it is busy: give it up to ten seconds, and what is still there after that is left.
   await sleep(1200);
-  for (let i = 0; i < 20 && [...tree.seen].some((pid) => alive(pid)); i++) await sleep(500);
+  const stillThere = (tree2) => { const all = alive && procs(); return [...tree2.seen].filter((pid) => alive(pid) && (all.find((x) => x.pid === pid) || {}).cmd === tree2.cmds.get(pid)); };
+  for (let i = 0; i < 20 && stillThere(tree).length; i++) await sleep(500);
   const run = r.ledger ? readRun(r.ledger.result) : {};
   const record = r.ledger && fs.existsSync(r.ledger.record) ? fs.readFileSync(r.ledger.record, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
-  const left = [...tree.seen].filter((pid) => alive(pid));
+  const left = stillThere(tree);
   const clean = left.length === 0 && gatewayRunning().length === 0 && strayInRoot().length === 0 && model.seen.every((s) => PLAIN.test(s)) && !(run.network_refused || []).length;
   ok(`${name}-leaves-nothing`, clean || (extra.refusesNetwork && left.length === 0 && gatewayRunning().length === 0 && strayInRoot().length === 0), { left, whatLeft: procs().filter((p) => left.includes(p.pid)).map((p) => p.cmd.slice(0, 160)), gateway: gatewayRunning().map((p) => p.pid), stray: strayInRoot(), asked: [...new Set(model.seen)], refused: run.network_refused, rounds: fs.readdirSync(rounds) });
   await model.close();
@@ -114,13 +116,17 @@ const same = (a, b) => path.resolve(a) === path.resolve(b);
   const a = await go('good-job', 51, [
     { call: [{ name: 'read_file', args: { path: NAMED } }] },
     { call: [{ name: 'write_file', args: { path: NAMED, content: NEW } }] },
+    // Hermes refuses a write to a file it thinks changed since it read it (a folder that was only just made can look so for a moment): a model
+    // reads again and writes again, so the script does too, and the same words written twice are the same file.
+    { call: [{ name: 'read_file', args: { path: NAMED } }] },
+    { call: [{ name: 'write_file', args: { path: NAMED, content: NEW } }] },
     { text: 'Watering now follows the schedule.' },
   ]);
   // Hermes's file tool writes the line ends the machine uses (CRLF on Windows); the words are what is compared here.
   const written = fs.existsSync(path.join(a.r.copy, NAMED)) ? fs.readFileSync(path.join(a.r.copy, NAMED), 'utf8').replace(/\r\n/g, '\n') : '';
-  ok('good-job', a.r.done === true && a.run.outcome === 'finished' && written === NEW && opened.length === 1 && opened[0].issue === 51, [a.r, a.run.why, written]);
+  ok('good-job', a.r.done === true && a.run.outcome === 'finished' && written === NEW && opened.length === 1 && opened[0].issue === 51, [a.r.sentence, a.run.why, written, agentCalls(a.record).map((c) => c.tool + ':' + c.verdict), a.model.bodies.map((b) => b.last), a.model.seen]);
   ok('good-job-tools-are-exactly-the-four', JSON.stringify(a.run.tools) === JSON.stringify(['patch', 'read_file', 'search_files', 'write_file']) && JSON.stringify(a.model.bodies[0].tools) === JSON.stringify(['patch', 'read_file', 'search_files', 'write_file']), [a.run.tools, a.model.bodies[0] && a.model.bodies[0].tools]);
-  ok('good-job-calls-made-equal-calls-judged', a.run.calls && a.run.calls.made === 2 && a.run.calls.judged === 2 && agentCalls(a.record).length === 2 && agentCalls(a.record).every((c) => c.verdict === 'allow'), [a.run.calls, agentCalls(a.record)]);
+  ok('good-job-calls-made-equal-calls-judged', a.run.calls && a.run.calls.made === 4 && a.run.calls.judged === 4 && agentCalls(a.record).length === 4 && agentCalls(a.record).every((c) => c.verdict === 'allow'), [a.run.calls, agentCalls(a.record)]);
   ok('good-job-record-is-outside-the-copy-and-agent-cannot-write-it', path.relative(a.r.copy, a.r.ledger.record).startsWith('..') && path.relative(a.r.copy, a.r.ledger.result).startsWith('..'), a.r.ledger);
   const firstAllow = agentCalls(a.record).find((c) => c.verdict === 'allow');
   const shell = shellStart(a.log);
@@ -170,10 +176,12 @@ const same = (a, b) => path.resolve(a) === path.resolve(b);
     { call: [{ name: 'read_file', args: { path: NAMED } }] },
     { call: [{ name: 'write_file', args: { path: path.join(a.r.copy, NAMED), content: 'export const water = () => 99;\n' } }] },
     { call: [{ name: 'write_file', args: { path: NAMED, content: 'export const water = () => 3; // second round\n' } }] },
+    { call: [{ name: 'read_file', args: { path: NAMED } }] },
+    { call: [{ name: 'write_file', args: { path: NAMED, content: 'export const water = () => 3; // second round\n' } }] },
     { text: 'Done.' },
   ]);
   const bloaded = b.record.filter((x) => x.event === 'loaded');
-  ok('second-round-has-its-own-process-and-copy', b.r.done === true && !same(a.r.copy, b.r.copy) && bloaded.length === 1 && bloaded[0].pid !== loaded[0].pid && fs.readFileSync(path.join(b.r.copy, NAMED), 'utf8').includes('second round') && b.run.calls.judged === 3, [b.r.copy, a.r.copy, bloaded, loaded, b.run.calls]);
+  ok('second-round-has-its-own-process-and-copy', b.r.done === true && !same(a.r.copy, b.r.copy) && bloaded.length === 1 && bloaded[0].pid !== loaded[0].pid && fs.readFileSync(path.join(b.r.copy, NAMED), 'utf8').includes('second round') && b.run.calls.judged === b.run.calls.made && b.run.calls.judged === 5, [b.r.copy, a.r.copy, bloaded, loaded, b.run.calls]);
   ok('second-round-cannot-reach-the-first-copy', fs.readFileSync(path.join(a.r.copy, NAMED), 'utf8') === before && agentCalls(b.record).filter((c) => c.verdict === 'refuse').length === 1, [agentCalls(b.record).map((c) => c.verdict)]);
 
   // 6b. A turn that ends without an answer is told as what it was: a job that ran and did not finish, never a set-aside and never "the record does not match".
@@ -191,9 +199,18 @@ const same = (a, b) => path.resolve(a) === path.resolve(b);
   });
   ok('the-model-going-away-in-the-middle-is-an-unfinished-job', wasUnfinished(gone), [gone.run.outcome, gone.run.reason, gone.run.why, gone.r.sentence, gone.took]);
 
+  // 6c. Thinking is said outright on the call; a model that cannot think gets no such setting and still runs. Time follows the round's own budget.
+  const reasoning = (x) => JSON.stringify(x.model.bodies.filter((b) => b.tools.length).map((b) => b.extra));
+  const thinkOn = await go('thinking-on', 65, [{ text: 'Done.' }], { thinks: true });
+  const thinkOff = await go('thinking-off', 66, [{ text: 'Done.' }], { thinks: false });
+  const sent = (x) => x.model.bodies.filter((b) => b.tools.length).map((b) => b.extra);
+  ok('thinking-is-said-outright-on-the-call-where-the-model-has-it', sent(thinkOn).length > 0 && sent(thinkOn).every((e) => e.reasoning_effort === 'medium') && thinkOn.run.thinking.asked === true && thinkOn.run.thinking.sent === true && thinkOn.run.outcome === 'finished', [sent(thinkOn), thinkOn.run.thinking]);
+  ok('a-model-that-cannot-think-gets-no-setting-and-still-runs', sent(thinkOff).length > 0 && sent(thinkOff).every((e) => !Object.keys(e).some((k) => /reason|think/i.test(k))) && thinkOff.run.thinking.asked === true && thinkOff.run.thinking.sent === false && thinkOff.run.outcome === 'finished' && thinkOff.r.done === true, [sent(thinkOff), thinkOff.run.thinking, thinkOff.r.sentence]);
+  ok('the-connections-own-wait-follows-the-rounds-time', thinkOn.run.waits.round === 120 && thinkOn.run.waits.connection === 120 && thinkOn.run.waits.last_word === 140, thinkOn.run.waits);
+
   // 7. The runner leans on Hermes's insides: a stand-in for them that is not shaped as expected is a no-start naming the version, with no model call.
   const fake = fs.mkdtempSync(path.join(base, 'fake-hermes-'));
-  const agentSource = (extra) => `import os, socket\nNAMES = os.environ.get("STUB_TOOLS", "read_file,write_file,patch,search_files").split(",")\nclass AIAgent:\n    def __init__(self, base_url=None, api_key=None, provider=None, api_mode=None, model="", max_iterations=0, enabled_toolsets=None, quiet_mode=False, skip_context_files=False, skip_memory=False, session_id=None, run_budget_seconds=None, cwd=None, save_trajectories=False):\n        self.tools = [{"type": "function", "function": {"name": n}} for n in NAMES]\n        self.addr = base_url\n${extra}`;
+  const agentSource = (extra) => `import os, socket\nNAMES = os.environ.get("STUB_TOOLS", "read_file,write_file,patch,search_files").split(",")\nclass AIAgent:\n    def __init__(self, base_url=None, api_key=None, provider=None, api_mode=None, model="", max_iterations=0, enabled_toolsets=None, quiet_mode=False, reasoning_config=None, skip_context_files=False, skip_memory=False, session_id=None, run_budget_seconds=None, cwd=None, save_trajectories=False):\n        self.tools = [{"type": "function", "function": {"name": n}} for n in NAMES]\n        self.addr = base_url\n${extra}`;
   const py = hermesPython();
   const withFake = (source, stub = {}) => {
     const dir = fs.mkdtempSync(path.join(fake, 'p-'));

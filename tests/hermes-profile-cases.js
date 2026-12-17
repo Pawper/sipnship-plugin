@@ -82,6 +82,8 @@ const HOSTED = { provider: 'nebius', model: 'glm-5.3', base_url: '', context: nu
   const EMBED = { params: 'num_ctx 64000', caps: ['embedding'] };
   const one = await ask(local);
   say('local-the-loaded-one', one.provider === 'ollama' && one.model === 'qwen3.5-64k:9b' && one.context === 64000 && one.base_url === 'http://127.0.0.1:11434/v1', one);
+  const thinker = await ask(local, { models: { 'qwen3.5-64k:9b': { ...FITS, caps: ['completion', 'tools', 'thinking'] } } });
+  say('local-says-whether-the-model-can-think', one.thinks === false && thinker.thinks === true, [one.thinks, thinker.thinks]);
   const idle = await ask(local, { loaded: [] });
   say('local-the-only-installed-one', idle.model === 'qwen3.5-64k:9b', idle);
   const named = await ask({ ...local, model: 'other:7b' }, { models: { 'qwen3.5-64k:9b': FITS, 'other:7b': FITS }, loaded: ['qwen3.5-64k:9b'] });

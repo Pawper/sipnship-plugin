@@ -43,7 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FOUR = {"read_file", "write_file", "patch", "search_files"}
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 # What this runner passes to AIAgent; one that is gone means Hermes changed and nothing starts.
-AGENT_ARGS = ("base_url", "api_key", "provider", "api_mode", "model", "max_iterations", "enabled_toolsets", "quiet_mode",
+AGENT_ARGS = ("base_url", "api_key", "provider", "api_mode", "model", "max_iterations", "enabled_toolsets", "quiet_mode", "reasoning_config",
               "skip_context_files", "skip_memory", "session_id", "run_budget_seconds", "cwd", "save_trajectories")
 
 job = {}
@@ -147,6 +147,21 @@ def unfinished(kind, words):
     finish(1)
 
 
+def wants_thinking(job, rt):
+    """True when the round asks for thinking and the model has it. A local model says so itself (Ollama's own list of what it can do, read by
+    SipNShip); a hosted one is asked of Hermes's own offline model list, and one it does not know is not told to think."""
+    if not job.get("thinking"):
+        return False
+    if job["provider"] == "ollama":
+        return job.get("thinks") is True
+    try:
+        from agent.models_dev import get_model_capabilities
+        caps = get_model_capabilities(str(rt.get("provider") or job["provider"]), job["model"], allow_network=False)
+        return bool(caps is not None and caps.supports_reasoning is True)
+    except Exception:
+        return False
+
+
 def hermes_version():
     try:
         import hermes_cli
@@ -204,6 +219,13 @@ def main():
         if os.path.commonpath([where, copy]) == copy:
             no_start("the record and the result must be outside the work copy, where the agent cannot write")
     guard = new_guard()
+    # Hermes's own wait on the connection follows the round's time, never a number of its own: the whole request may take as long as the
+    # round does (its default is 30 minutes however short the round), and a local server that is slow to start answering is waited for that long.
+    budget_seconds = str(int(float(job["budget"])))
+    os.environ["HERMES_API_TIMEOUT"] = budget_seconds
+    if job["provider"] == "ollama":
+        os.environ["HERMES_LOCAL_STREAM_STALE_TIMEOUT"] = budget_seconds
+    out["waits"] = {"round": int(budget_seconds), "connection": int(budget_seconds), "last_word": int(budget_seconds) + 20}
     os.chdir(copy)
     for k in ("PROVIDER", "MODEL", "KEY", "BASE_URL", "ROOT"):
         os.environ["SIPNSHIP_EXPECT_" + k] = str(job.get({"KEY": "key"}.get(k, k.lower()), "") or "")
@@ -243,13 +265,18 @@ def main():
         no_start(f"Hermes {version} could not say where the model is")
     guard.allow(host, port, local)
     out["model"] = {"provider": str(rt.get("provider")), "address": f"{host}:{port}", "asked_for": job["provider"]}
-    # 5. the agent, and the tools the model would see
+    # 5. the agent, and the tools the model would see. Thinking is said outright on the call, never left to the server's default: on when the
+    #    round asks for it and the model has it (a local model says so itself; a hosted one is asked of Hermes's own offline list); a model
+    #    that cannot think gets no such setting and still runs.
+    think = wants_thinking(job, rt)
+    out["thinking"] = {"asked": bool(job.get("thinking")), "sent": think}
     session = "round-" + secrets.token_hex(6)
     try:
         agent = AIAgent(base_url=rt["base_url"], api_key=rt.get("api_key") or "none", provider=rt.get("provider") or job["provider"],
                         api_mode=rt.get("api_mode"), model=job["model"], max_iterations=int(job["max_turns"]), enabled_toolsets=["file"],
                         quiet_mode=True, skip_context_files=True, skip_memory=True, session_id=session,
-                        run_budget_seconds=float(job["budget"]), cwd=copy, save_trajectories=False)
+                        run_budget_seconds=float(job["budget"]), cwd=copy, save_trajectories=False,
+                        reasoning_config=({"enabled": True, "effort": "medium"} if think else None))
         seen = sorted(t["function"]["name"] for t in (agent.tools or []))
     except Exception as error:
         no_start(f"the agent could not be built on Hermes {version} ({type(error).__name__}: {str(error)[:200]})")

@@ -31,7 +31,13 @@ const { hermesChoice, hermesNamed } = require('../../console/workflow-rules.js')
 
 const PROFILE = 'sipnship-rounds';
 const MAX_TURNS = 40;
-const BUDGET_SECONDS = 900;
+// How long a round may take, by where its model runs: a hosted model took 13 and about 22 minutes on earlier runs, the local model's passes were
+// well inside 15. Everything that follows from the time is derived from the round's own budget (the runner's last word, the hard kill, the
+// sweep that calls a left-behind round stale, Hermes's own wait on the connection), never written again beside it.
+const LOCAL_BUDGET_SECONDS = 900;
+const HOSTED_BUDGET_SECONDS = 1800;
+const BUDGET_SECONDS = HOSTED_BUDGET_SECONDS; // the longest a round may take
+const budgetFor = (provider) => (provider === 'ollama' ? LOCAL_BUDGET_SECONDS : HOSTED_BUDGET_SECONDS);
 const KINDS = ['coordinate', 'small-change'];
 const sh = (p) => p.replace(/\\/g, '/');
 
@@ -61,9 +67,9 @@ ISSUE>>>
  * What the runner is told: one job file, in a folder outside the copy. The provider and the model are named outright every time,
  * local included: nothing is left to the profile's defaults. The profile is the process's own home (HERMES_HOME), SipNShip's.
  */
-function jobFor({ briefFile, copy, names, resolved, key, record, result, maxTurns = MAX_TURNS, budget = BUDGET_SECONDS, root }) {
+function jobFor({ briefFile, copy, names, resolved, key, record, result, maxTurns = MAX_TURNS, budget = budgetFor(resolved.provider), thinking = false, root }) {
   return { copy, names, brief: briefFile, provider: resolved.provider, model: resolved.model, key: key ? key.name : '', base_url: resolved.provider === 'ollama' ? resolved.base_url : '',
-    root, max_turns: maxTurns, budget, record, result, blocked: require('../../hooks/node/no-sign-in.js').BLOCKED };
+    root, max_turns: maxTurns, budget, thinking: Boolean(thinking), thinks: resolved.thinks === true, record, result, blocked: require('../../hooks/node/no-sign-in.js').BLOCKED };
 }
 
 /** What must be the same after the job: the project's own folder and its git settings. */
@@ -233,6 +239,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   try { copy = (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
   const before = snapshot(root);
   const guardBefore = guard(root, copy);
+  const budget = d.budget || budgetFor(resolved.provider);
   // The brief, the job, the record of judged calls and the result sit in a folder outside the copy, where the agent's file tools cannot write.
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-round-'));
   const briefFile = path.join(folder, 'brief.md');
@@ -240,7 +247,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   const record = path.join(folder, 'record.jsonl');
   const resultFile = path.join(folder, 'result.json');
   fs.writeFileSync(briefFile, brief(issue));
-  fs.writeFileSync(jobFile, JSON.stringify(jobFor({ briefFile, copy, names, resolved, key, record, result: resultFile, maxTurns: d.maxTurns, budget: d.budget, root: require('../../console/hermes-install.js').roundsRoot() })));
+  fs.writeFileSync(jobFile, JSON.stringify(jobFor({ briefFile, copy, names, resolved, key, record, result: resultFile, maxTurns: d.maxTurns, budget, thinking: kind === 'small-change', root: require('../../console/hermes-install.js').roundsRoot() })));
   const args = [...(hermes.prefix || []), jobFile];
   const env = roundEnv(hermes.env, choice, copy, names, key, record);
   const child = spawn(hermes.command, args, { cwd: copy, env, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
@@ -248,8 +255,8 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // Who the process is, as the system gives it right now, kept so a later Stop or sweep ends only this one.
   const who = (d.who || identity.read)(child.pid);
-  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, copy, started: new Date().toISOString(), identity: who.start && who.program ? { start: who.start, program: who.program } : null }));
-  const hard = setTimeout(() => killTree(child.pid), ((d.budget || BUDGET_SECONDS) + (d.grace === undefined ? 60 : d.grace)) * 1000);
+  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, copy, started: new Date().toISOString(), budget, identity: who.start && who.program ? { start: who.start, program: who.program } : null }));
+  const hard = setTimeout(() => killTree(child.pid), (budget + (d.grace === undefined ? 60 : d.grace)) * 1000);
   const code = await new Promise((resolve) => { child.on('exit', (c) => resolve(c)); child.on('error', () => resolve(-1)); });
   clearTimeout(hard);
   const state = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -277,7 +284,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   return { done: Boolean(opened.opened), started: true, sentence: opened.sentence, copy, pull: opened.pull, ledger };
 }
 
-module.exports = { profileHome, hermesPython, brief, jobFor, readRun, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS };
+module.exports = { profileHome, hermesPython, brief, jobFor, readRun, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, BUDGET_SECONDS, LOCAL_BUDGET_SECONDS, HOSTED_BUDGET_SECONDS, budgetFor };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

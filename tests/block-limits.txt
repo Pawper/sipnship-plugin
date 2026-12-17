@@ -31,4 +31,4 @@
 # and four runs that wait out a five-second limit by the real clock; measured 74 s on Windows on 2026-12-04, with
 # the machine quiet. Its other half, "quick checks before a push", took 113 s before they were split.
 120 quick checks that run out of time
-240 a Hermes round runs in a process SipNShip starts, with no gateway
+300 a Hermes round runs in a process SipNShip starts, with no gateway
