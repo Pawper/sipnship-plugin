@@ -3,6 +3,7 @@ section 'drive sets right an In progress issue nobody works'
 . "$root/scripts/drive/auto-lib.sh"
 . "$root/scripts/drive/round-lib.sh"
 . "$root/scripts/drive/stale-lib.sh"
+. "$root/scripts/drive/answers-lib.sh"; . "$root/scripts/drive/stale-hold-lib.sh"
 sl_now=1793926800
 sl_old=$(date -u -d "@$(( sl_now - 18000 ))" +%Y-%m-%dT%H:%M:%SZ)
 sl_new=$(date -u -d "@$(( sl_now - 1800 ))" +%Y-%m-%dT%H:%M:%SZ)
@@ -48,8 +49,9 @@ cat > "$sa_dir/bin/gh" <<'GH'
 case "$*" in
   *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log"; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;  # the app's note path hands the body as a file
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
-  *"/comments"*) cat "$SA_DIR/comments" 2>/dev/null ;;
-  *"pulls/1201"*) printf 'Frost alerts for the rooftop beds\thttps://github.com/maya/rooftop-garden/pull/1201\n' ;;
+  *"issues/1106 "*|*"issues/1108 "*|*"issues/1109 "*) printf "open\nstate:in-progress\ntask\n" ;;
+  *"/comments"*) cat "$SA_DIR/comments" 2>/dev/null; true ;;
+  *"pulls/1201"*) printf 'Frost alerts for the rooftop beds\thttps://github.com/maya/rooftop-garden/pull/1201\topen\tyes\n' ;;
 esac
 GH
 chmod +x "$sa_dir/bin/gh"
@@ -68,8 +70,9 @@ cat > "$sa_dir/bin/gh" <<'GH'
 case "$*" in
   *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
-  *"/comments"*) cat "$SA_DIR/comments2" 2>/dev/null ;;
-  *"pulls/1202"*) printf 'A draft of the frost alert spec, to read before it ships\thttps://github.com/maya/rooftop-garden/pull/1202\n' ;;
+  *"issues/1106 "*|*"issues/1108 "*|*"issues/1109 "*) printf "open\nstate:in-progress\ntask\n" ;;
+  *"/comments"*) cat "$SA_DIR/comments2" 2>/dev/null; true ;;
+  *"pulls/1202"*) printf 'A draft of the frost alert spec, to read before it ships\thttps://github.com/maya/rooftop-garden/pull/1202\topen\tyes\n' ;;
 esac
 GH
 chmod +x "$sa_dir/bin/gh"
@@ -82,8 +85,9 @@ cat > "$sa_dir/bin/gh" <<'GH'
 case "$*" in
   *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log" ; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
-  *"/comments"*) cat "$SA_DIR/comments3" 2>/dev/null ;;
-  *"pulls/1203"*) printf 'Renames a column on the shed list\thttps://github.com/maya/rooftop-garden/pull/1203\n' ;;
+  *"issues/1106 "*|*"issues/1108 "*|*"issues/1109 "*) printf "open\nstate:in-progress\ntask\n" ;;
+  *"/comments"*) cat "$SA_DIR/comments3" 2>/dev/null; true ;;
+  *"pulls/1203"*) printf 'Renames a column on the shed list\thttps://github.com/maya/rooftop-garden/pull/1203\topen\tyes\n' ;;
 esac
 GH
 chmod +x "$sa_dir/bin/gh"

@@ -104,6 +104,7 @@ stale_lines() {
 stale_say() {
   printf '%s\n' "$1" | awk -F'\t' -v h="${2:-2}" '
     $1 != "stale" { next }
+    $3 == "approved" { printf "stale: #%s \"%s\" waited on you, but you approved it and its pull request #%s is no longer held; it is put right, so it can land.\n", $2, $5, $4; next }
     $3 == "waiting" { printf "stale: #%s \"%s\" was In progress, but its pull request #%s is held for you; it is moved to Waiting on you, with the question on it.\n", $2, $5, $4; next }
     $6 == "idle" { printf "stale: #%s \"%s\" was In progress with no claim, no branch and no pull request, so nobody is on it; it is back to Ready and planned as ready work.\n", $2, $5; next }
     $6 == "landed" { printf "stale: #%s \"%s\" was In progress, but its unit'"'"'s pull request has merged or closed and did not name it, so nobody is on it; it is back to Ready.\n", $2, $5; next }
@@ -138,23 +139,34 @@ stale_labels_json() {
 # The ask's first sentence names which of the three it is held for, when
 # that is known (stale_ask's CATEGORY, below). Prints a line for any it
 # could not set.
+# A look reads the board once, and a builder may answer while it runs, so before it
+# moves an issue to Waiting on you it reads the pull request and the issue's comments
+# again: it leaves the State alone when the hold is off, or when the newest question
+# has an approval after it; a read that fails writes nothing this time. The labels
+# it writes are those the issue has at that moment, not those of the first read.
 stale_apply() {
   sa_tab=$(printf '\037')
   printf '%s\n' "$1" | tr '\t' '\037' | while IFS="$sa_tab" read -r sa_k sa_num sa_kind sa_pr sa_title; do
     [ "$sa_k" = stale ] || continue
-    sa_labels=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v n="$sa_num" '$1 == "issue" && $2 == n { print $4; exit }' | tr ',' '\n')
-    sa_slug=ready; [ "$sa_kind" = waiting ] && sa_slug=waiting-on-owner
+    sa_from=in-progress; sa_slug=ready
+    [ "$sa_kind" = waiting ] && sa_slug=waiting-on-owner
+    [ "$sa_kind" != approved ] || sa_from=waiting-on-owner
     if [ "$sa_kind" = waiting ]; then
-      sa_cmts=$(gh api "repos/{owner}/{repo}/issues/$sa_num/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null)
+      sa_lines=$(stale_comments_now "$sa_num") || { echo "stale: could not read the comments of #$sa_num just now, so nothing is written for it this time; the next look tries again."; continue; }
+      sa_cmts=$(printf '%s\n' "$sa_lines" | awk -v sep="$ASK_NEXT" '{ gsub(/\\n/, "\n"); a[NR] = $0 } END { for (i = NR; i >= 1; i--) printf "%s%s", a[i], (i > 1 ? "\n" sep "\n" : "") }')
+      sa_pull=$(stale_pull_now "$sa_pr") || { echo "stale: could not read pull request #$sa_pr just now; #$sa_num is left In progress, and the next look tries again."; continue; }
+      if [ "$(printf '%s' "$sa_pull" | cut -f3)" != open ] || [ "$(printf '%s' "$sa_pull" | cut -f4)" != yes ]; then
+        echo "stale: pull request #$sa_pr is no longer held, so #$sa_num is left as it is."; continue
+      fi
+      if [ "$(stale_answered "$sa_lines" "$sa_pr" "$sa_num")" = yes ]; then
+        echo "stale: the question on #$sa_num about #$sa_pr was approved, so #$sa_num is left as it is."; continue
+      fi
       # Already asked (a look that posted it may have been cut before its State write): no second ask, the State still set (#3876).
       if printf '%s' "$sa_cmts" | grep -qF "$(held_ask_mark "$sa_pr")"; then
         echo "stale: #$sa_num already carries the question about #$sa_pr, so only its State is set."
-        stale_labels_json "$sa_labels" "$sa_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$sa_num/labels" --input - >/dev/null 2>&1 \
-          || echo "stale: could not change #$sa_num's State; it is read as $sa_slug for this plan only."
+        stale_put_state "$sa_num" "$sa_from" "$sa_slug"
         continue
       fi
-      sa_pull=$(gh api "repos/{owner}/{repo}/pulls/$sa_pr" --jq '[.title, .html_url] | @tsv' 2>/dev/null | tr -d '\r')
-      [ -n "$sa_pull" ] || { echo "stale: could not read pull request #$sa_pr; #$sa_num is left In progress."; continue; }
       # Which of the three it is held for (specs/022-asks): a new or amended design
       # (reads_held, from the pull request's own title), else a stated reason comment
       # (held_reason_category); empty keeps held_ask's plain fallback sentence.
@@ -169,8 +181,7 @@ stale_apply() {
       app_post_note_text "$sa_num" "$(stale_ask "$sa_pr" "$(printf '%s' "$sa_pull" | cut -f1)" "$(printf '%s' "$sa_pull" | cut -f2)" "$sa_cat")" "the drive" \
         || { echo "stale: could not post the question on #$sa_num; it is left In progress."; continue; }
     fi
-    stale_labels_json "$sa_labels" "$sa_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$sa_num/labels" --input - >/dev/null 2>&1 \
-      || echo "stale: could not change #$sa_num's State; it is read as $sa_slug for this plan only."
+    stale_put_state "$sa_num" "$sa_from" "$sa_slug"
   done
 }
 
@@ -178,12 +189,12 @@ stale_apply() {
 # changed, so the rest of the plan reads the board as it now is.
 stale_facts() {
   printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' -v stale="$2" '
-    BEGIN { n = split(stale, ls, "\n"); for (i = 1; i <= n; i++) { split(ls[i], f, "\t"); if (f[1] == "stale") to[f[2]] = (f[3] == "waiting" ? "waiting-on-owner" : "ready") } }
+    BEGIN { n = split(stale, ls, "\n"); for (i = 1; i <= n; i++) { split(ls[i], f, "\t"); if (f[1] == "stale") { to[f[2]] = (f[3] == "waiting" ? "waiting-on-owner" : "ready"); if (f[3] == "approved") appr[f[2]] = 1 } } }
     $1 == "issue" && ($2 in to) {
       m = split($4, a, ","); out = ""
       for (j = 1; j <= m; j++) {
         l = a[j]
-        if (tolower(l) ~ /^state: ?in[- ]progress$/) { l = (l ~ /: /) ? "state: " to[$2] : "state:" to[$2]; if (l ~ /: /) gsub(/-/, " ", l) }
+        if (tolower(l) ~ /^state: ?in[- ]progress$/ || (($2 in appr) && tolower(l) ~ /^state: ?waiting[- ]on[- ]owner$/)) { l = (l ~ /: /) ? "state: " to[$2] : "state:" to[$2]; if (l ~ /: /) gsub(/-/, " ", l) }
         out = out (out == "" ? "" : ",") l
       }
       $4 = out
@@ -194,8 +205,8 @@ stale_facts() {
 # stale_snapshot SNAPSHOT STALE: the plan's snapshot with each stale issue's state changed.
 stale_snapshot() {
   printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' -v stale="$2" '
-    BEGIN { n = split(stale, ls, "\n"); for (i = 1; i <= n; i++) { split(ls[i], f, "\t"); if (f[1] == "stale") to[f[2]] = (f[3] == "waiting" ? "waiting-on-owner" : "ready") } }
-    $1 == "issue" && ($2 in to) && $4 == "in-progress" { $4 = to[$2] }
+    BEGIN { n = split(stale, ls, "\n"); for (i = 1; i <= n; i++) { split(ls[i], f, "\t"); if (f[1] == "stale") { to[f[2]] = (f[3] == "waiting" ? "waiting-on-owner" : "ready"); if (f[3] == "approved") appr[f[2]] = 1 } } }
+    $1 == "issue" && ($2 in to) && ($4 == "in-progress" || (($2 in appr) && $4 == "waiting-on-owner")) { $4 = to[$2] }
     { print }'
 }
 

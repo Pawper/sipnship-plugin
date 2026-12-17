@@ -144,6 +144,7 @@
 . "$root/tests/blocks/drive-publishes-its-rounds.sh"
 . "$root/tests/blocks/drive-reads-auto-drive.sh"
 . "$root/tests/blocks/drive-sets-right-an-in-progress-issue-nobody-works.sh"
+. "$root/tests/blocks/an-approved-change-is-not-put-back-to-waiting-by-an-older-look.sh"
 . "$root/tests/blocks/drive-runs-rounds-of-units.sh"
 . "$root/tests/blocks/temp-files-stay-in-the-run-and-nothing-it-starts-outlives-it.sh"
 . "$root/tests/blocks/hotspots-size-limits-overlaps-and-job-time.sh"

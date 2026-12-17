@@ -125,6 +125,7 @@ shell-6 drive bundles issues by the files they touch
 shell-1 drive publishes its rounds
 shell-2 drive reads Auto Drive
 shell-5 drive sets right an In progress issue nobody works
+shell-5 an approved change is not put back to waiting by a look that began before the approval
 shell-5 drive runs rounds of units
 shell-3 hook counterparts
 queue rule switches in the hooks
