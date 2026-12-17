@@ -63,6 +63,7 @@ shell-1 a Hermes agent files an issue in the builder own words
 shell-1 a Hermes helper works on an existing issue from its own words
 shell-1 a Hermes helper is told what SipNShip will check
 shell-1 a round given to a Hermes agent runs one job and Stop ends it
+shell-1 a held Hermes change says first what it removed from the code that was there
 shell-1 a Hermes round runs in a process SipNShip starts, with no gateway
 shell-1 SipNShip runs the tests a helper changed
 shell-1 a code change carries a test that fails without it

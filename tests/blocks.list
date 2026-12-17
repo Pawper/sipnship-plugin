@@ -11,6 +11,7 @@
 . "$root/tests/blocks/a-hermes-agent-files-an-issue-in-the-builders-own-words.sh"
 . "$root/tests/blocks/a-hermes-helper-works-on-an-existing-issue-from-its-own.sh"
 . "$root/tests/blocks/a-round-given-to-hermes-runs-one-job-and-stop-ends-it.sh"
+. "$root/tests/blocks/a-held-hermes-change-says-first-what-it-removed.sh"
 . "$root/tests/blocks/a-hermes-round-runs-in-a-process-sipnship-starts-with-no-gateway.sh"
 . "$root/tests/blocks/a-hermes-helper-is-told-what-sipnship-will-check.sh"
 . "$root/tests/blocks/sipnship-runs-a-helpers-tests-itself.sh"

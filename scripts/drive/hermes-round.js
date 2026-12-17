@@ -41,6 +41,7 @@ function brief(issue) {
 
 Rules SipNShip holds you to:
 - Change at most three ordinary source or test files. Do not touch sign-in, money, deleting, setup, hooks or the project's own rules.
+- Keep every function, value, type and test that is already there, unless the issue itself asks you to remove or rename it. A job that asks you to add something never removes anything.
 - Add a test that fails without your change and passes with it. SipNShip runs the tests itself; do not say they passed.
 - You hold no GitHub sign-in and cannot push. SipNShip opens the change and writes its title from the issue. Never write a title, a pull request or an issue.
 - Stay in this folder. Anything outside it is a failure.

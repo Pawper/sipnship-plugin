@@ -1,0 +1,11 @@
+# A Hermes agent asked only to add something may delete or rename what was there, and the change still opens. SipNShip reads the changed
+# files plainly, before and after (exported names and test titles), and the held change says first what went; the job is not set aside,
+# since an issue can rightly ask for a removal. The words say what the reading cannot see, and the agent is told in its brief to keep
+# what is there. Stand-ins only: a bare folder for GitHub, no model, no network.
+section 'a held Hermes change says first what it removed from the code that was there'
+rc_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+rc_dir=$(mktemp -d "${TMPDIR:-/tmp}/rc-XXXXXX")
+
+eq "removed or renamed functions, classes, values, types and test titles are named, an addition is not, a file that is gone has all its names gone, a file it cannot read is listed and not guessed, the held change says so first and still opens, and the brief tells the agent to keep what is there" \
+  "finds-exported-function-class-value-type-and-listed-name=ok finds-test-titles-in-either-quote=ok ignores-names-inside-comments=ok an-addition-takes-nothing-away=ok a-renamed-function-is-named=ok a-removed-function-and-its-test-are-both-named=ok a-file-that-is-gone-has-all-its-names-gone=ok a-file-it-cannot-read-is-listed-not-guessed=ok a-new-file-takes-nothing-away=ok the-words-name-what-went-and-what-cannot-be-seen=ok a-test-whose-own-text-changed-is-named-as-changed-not-removed=ok the-words-say-the-test-now-checks-something-else=ok a-test-changed-only-in-spacing-is-not-named=ok a-test-whose-end-cannot-be-found-is-compared-to-the-next-start=ok a-removal-and-a-rewritten-test-are-both-said=ok a-value-written-as-a-function-is-not-removed=ok a-function-moved-into-an-export-list-is-not-removed=ok a-name-no-longer-exported-at-all-is-still-removed=ok a-test-title-is-never-matched-as-an-export=ok a-held-change-that-removed-code-is-still-opened=ok the-removal-is-the-first-thing-on-the-held-change=ok the-removal-is-in-the-outcome-too=ok a-change-that-only-added-says-nothing-of-removal=ok the-brief-says-keep-what-is-there-unless-asked=ok" \
+  "$(node "$(rc_m "$root/tests/removed-code-cases.js")" "$(rc_m "$rc_dir/one")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"

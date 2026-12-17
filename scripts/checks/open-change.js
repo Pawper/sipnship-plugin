@@ -19,6 +19,7 @@ const { check: runTests, defaultBase } = require('./run-tests.js');
 const { check: failingFirst, changedFiles } = require('./failing-first.js');
 const noRun = require('./no-run-here.js');
 const hermesFiles = require('./hermes-files.js');
+const removedCode = require('./removed-code.js');
 
 const MOST_FILES = 3;
 const MOST_LINES = 80;
@@ -118,6 +119,8 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
     const proof = failingFirst(copy, base);
     if (proof.verdict === 'missing') return stays(proof.reason);
   }
+  // What the agent took away from what was there is said first on a held change; it does not set the job aside, since an issue can ask for a removal.
+  const took = hermes ? removedCode.words(removedCode.removedFrom(copy, base, paths)) : '';
   // A named issue is the one this change closes, under its own title; with none, the change files its own.
   const title = named && named.title ? String(named.title).split(/\s+/).join(' ').slice(0, 120) : plainTitle(goal, paths);
   try {
@@ -135,7 +138,7 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
     git(copy, ['commit', '-q', '-m', `${title}\n\nWritten by a local model through Hermes; ${hermes ? 'its tests have not been run on this computer.' : 'tests run by SipNShip.'}`]);
     git(copy, ['push', '-q', 'origin', `${branch}:refs/heads/${branch}`]);
     const spec = specFor(root, paths);
-    const body = bodyFile(`${title}. ${hermes ? noRun.WORDS : 'Written by a local model through Hermes; SipNShip ran its tests: they pass, and a new one fails without the change.'}\n\nCloses #${issue}\n\n${spec ? `Spec: ${spec}\n` : ''}`);
+    const body = bodyFile(`${took ? `${took}\n\n` : ''}${title}. ${hermes ? noRun.WORDS : 'Written by a local model through Hermes; SipNShip ran its tests: they pass, and a new one fails without the change.'}\n\nCloses #${issue}\n\n${spec ? `Spec: ${spec}\n` : ''}`);
     // A Hermes change opens held (the hold, and the full checks, on from the first call) and the hold is read back.
     const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch], hermes ? { PR_LABELS: 'queue:hold,ci:full' } : undefined);
     const number = /(?:#|pull\/)(\d+)/.exec(said);
@@ -144,7 +147,7 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
       const read = (gh || realGh(root))(['api', `repos/{owner}/{repo}/issues/${number[1]}`, '--jq', '[.labels[].name] | join(",")']);
       const labels = read && read.status === 0 ? String(read.stdout).trim().split(',') : [];
       if (!labels.includes('queue:hold')) return closeUnheld(gh || realGh(root), number[1], branch);
-      return { opened: true, held: true, issue: Number(issue), pull: Number(number[1]), branch, sentence: `SipNShip opened change ${number[1]} for issue ${issue} and is holding it. ${noRun.WORDS}` };
+      return { opened: true, held: true, issue: Number(issue), pull: Number(number[1]), branch, sentence: `SipNShip opened change ${number[1]} for issue ${issue} and is holding it. ${took}${took ? ' ' : ''}${noRun.WORDS}` };
     }
     const note = spec ? '' : ' No spec names these files, so one check will ask for it.';
     return { opened: true, issue: Number(issue), pull: Number(number[1]), branch, sentence: `SipNShip opened change ${number[1]} for issue ${issue}; it lands when the project's checks pass.${note}` };
