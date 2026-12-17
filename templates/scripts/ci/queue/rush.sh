@@ -102,7 +102,7 @@ rush_heads() {
       [ "$(gh api "repos/{owner}/{repo}/pulls/$rh_a" --jq .merged 2>/dev/null)" = true ] || rh_end="#$rh_a ahead of it did not land, so #$rh_pr is tested again without it"
     done
     [ -n "$rh_end" ] || continue
-    gh_write api -X POST "repos/{owner}/{repo}/issues/$rh_num/comments" -f body="Closed by the queue: $rh_end." >/dev/null 2>&1 || true
+    queue_note_post "$rh_num" "Closed by the queue: $rh_end." >/dev/null 2>&1 || true
     gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$rh_num" -f state=closed >/dev/null 2>&1 || true
     awk -F'\t' -v OFS='\t' -v n="$rh_name" '$2 == n { $5 = "closed" } { print }' "$flaky_dir/rush.heads" > "$flaky_dir/rush.heads.new" && mv "$flaky_dir/rush.heads.new" "$flaky_dir/rush.heads"
   done

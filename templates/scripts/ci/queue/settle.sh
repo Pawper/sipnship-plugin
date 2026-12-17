@@ -118,7 +118,7 @@ settle_merged() {
     # Speak only for an issue the pull request's body names; one it never worked on is put back quietly (#2267).
     if [ "$(settle_said_open "$1" "$sm_n")" != yes ] && printf '%s
 ' "$sm_named" | grep -qx "$sm_n"; then
-      gh_write api -X POST "repos/{owner}/{repo}/issues/$sm_n/comments" -f body="Pull request #$1 merged without closing this issue, so it is back to Ready; nobody is on it now." >/dev/null 2>&1 || true
+      queue_note_post "$sm_n" "Pull request #$1 merged without closing this issue, so it is back to Ready; nobody is on it now." >/dev/null 2>&1 || true
     fi
     settle_set "$sm_n" ready && say "  #$sm_n: In progress with no pull request open any more; back to Ready." || true
   done
@@ -134,7 +134,7 @@ settle_held() {
     [ "$(settle_in_progress "$sh_n")" = yes ] || continue
     [ "$(settle_asked "$sh_n" "$1")" = no ] || continue
     sh_ask=$(settle_ask "$1") || continue
-    gh_write api -X POST "repos/{owner}/{repo}/issues/$sh_n/comments" -f body="$sh_ask" >/dev/null 2>&1 || continue
+    queue_note_post "$sh_n" "$sh_ask" >/dev/null 2>&1 || continue
     settle_set "$sh_n" waiting-on-owner && say "  #$sh_n: its pull request #$1 is held for you; moved to Waiting on you." || true
   done
 }

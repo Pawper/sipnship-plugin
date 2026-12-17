@@ -139,6 +139,8 @@ hh_env() {
   say() { echo "$*"; }
   batch_line() { printf 'line %s %s\n' "$1" "$2" >> "$hh_dir/calls"; }
   gh_write() { printf 'gh_write %s\n' "$*" >> "$hh_dir/calls"; return 0; }
+  # As note-post.sh does when the app cannot be reached: this test loads only the files it names.
+  queue_note_post() { gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }
   batch_suspect() { printf 'suspect %s [%s]\n' "$1" "$2" >> "$hh_dir/calls"; }
   # The fake child queue process batch_half_run starts: it records what it was handed and, when it leaves for a wake,
   # marks it as batch_leave_for_wake does.

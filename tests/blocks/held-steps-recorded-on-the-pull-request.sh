@@ -39,7 +39,7 @@ hh_run() (
 eq "a held change waiting on a landed one keeps its wait and is not updated" "0
 188>176" "$(HH_LABELS=queue:after,queue:hold hh_run)"
 eq "the same change without the hold has main merged in" "1" "$(HH_LABELS=queue:after hh_run | head -n 1)"
-eq "the command posts the mark and the label through REST" "1 1 0" "$(grep -c 'issues/\$pr/comments' "$root/templates/scripts/ci/wait-for.sh") $(grep -c "labels\[\]=queue:after" "$root/templates/scripts/ci/wait-for.sh") $(grep -c 'gh pr \|gh issue ' "$root/templates/scripts/ci/wait-for.sh")"
+eq "the command posts the mark and the label through REST" "1 1 0" "$(grep -c 'ci_note "\$pr"' "$root/templates/scripts/ci/wait-for.sh") $(grep -c "labels\[\]=queue:after" "$root/templates/scripts/ci/wait-for.sh") $(grep -c 'gh pr \|gh issue ' "$root/templates/scripts/ci/wait-for.sh")"
 eq "the command refuses a missing number" "2" "$(sh "$root/templates/scripts/ci/wait-for.sh" 188 >/dev/null 2>&1; echo $?)"
 hs_json=$(. "$root/templates/scripts/ci/publish-lib.sh"; publish_json "" "" "" "" "$(printf '176\tFrost dates for each bed\tserial\t2026-10-31T22:00:00Z\tno\n177\tEmpty beds show a planting hint\tserial\t2026-10-31T22:10:00Z\tyes\n178\tBeds can be renamed\tserial\t2026-10-31T22:20:00Z\t')" "" "" "$(printf 'abc1234\tgreen')" "" idle "" "" "" 2026-10-31T23:00:00Z "" "$(printf '188\t176\tmerge-main\tgarden-4\tmerge main in\n190\t177\twake\t-\tpush the fix')")
 eq "the published landings say which ship nothing, and say nothing when unknown" "false|true|undefined" "$(printf '%s' "$hs_json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(j.landed.map(l=>String(l.ships)).join("|"))})')"

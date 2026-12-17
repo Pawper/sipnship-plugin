@@ -15,6 +15,7 @@
 top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$top" || exit 1
 . "$top/scripts/ci/rules-lib.sh"
+. "$top/scripts/ci/ci-note.sh"
 file=.claude/rules-off.txt
 
 want=$(printf '%s\n' ${RULES_OFF:-} | rules_ids_of | tr '\n' ' ' | sed 's/ $//')
@@ -71,5 +72,5 @@ for old in $(printf '%s\n' "$open" | cut -d' ' -f1); do
   gh api -X PATCH "repos/{owner}/{repo}/pulls/$old" -f state=closed >/dev/null
 done
 
-gh api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -f body="Queue request: land-now #$pr by rules-sync: First because it changes a rule" >/dev/null
+ci_note "$pr" "Queue request: land-now #$pr by rules-sync: First because it changes a rule" >/dev/null
 echo "Asked the queue to land #$pr first."

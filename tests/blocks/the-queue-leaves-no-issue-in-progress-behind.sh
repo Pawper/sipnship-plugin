@@ -25,7 +25,7 @@ esac
 exit 0
 GH
 chmod +x "$st/bin/gh"
-st_run() { ( PATH="$st/bin:$PATH"; export PATH; ST_LOG="$st/log"; ST_DIR="$st"; export ST_LOG ST_DIR; flaky_dir="$st/q"; SETTLE_WAIT=0; export SETTLE_WAIT; say() { :; }; gh_write() { gh "$@"; }; project_label_form() { echo compact; }; "$@" ) >/dev/null 2>&1; }
+st_run() { ( PATH="$st/bin:$PATH"; export PATH; ST_LOG="$st/log"; ST_DIR="$st"; export ST_LOG ST_DIR; flaky_dir="$st/q"; SETTLE_WAIT=0; export SETTLE_WAIT; say() { :; }; gh_write() { gh "$@"; }; queue_note_post() { gh_write api -X POST "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }; project_label_form() { echo compact; }; "$@" ) >/dev/null 2>&1; }
 st_in_progress() { for n in "$@"; do [ "$(PATH="$st/bin:$PATH" ST_DIR="$st" settle_in_progress "$n")" = yes ] && printf '%s ' "$n"; done; printf '.'; }
 printf 'open\tstate:in-progress|task\n' > "$st/issue-226"; : > "$st/log"
 st_run settle_merged 500

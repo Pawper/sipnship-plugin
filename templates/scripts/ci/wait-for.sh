@@ -19,6 +19,7 @@
 set -e
 here=$(dirname "$0")
 . "$here/batch-lib.sh"
+. "$here/ci-note.sh"
 pr=$1; after=$2; step=${3:-merge-main}; session=${4:--}
 case "$pr:$after" in :*|*:|*[!0-9:]*) echo "Usage: sh scripts/ci/wait-for.sh PR AFTER [merge-main|\"the step in words\"] [SESSION]" >&2; exit 2 ;; esac
 kind=$(after_step "$step")
@@ -26,6 +27,6 @@ if [ "$kind" = merge-main ]; then words="merge main in"; then_say="the merge que
 else words=$step; then_say="the merge queue's report and the session brief name the session that takes it"; fi
 title=$(gh api "repos/{owner}/{repo}/pulls/$after" --jq .title 2>/dev/null | tr -d '\r' || true)
 body=$(printf 'Waiting for #%s%s to land, then: %s. When it lands, %s.\n\n%s' "$after" "${title:+ ($title)}" "$words" "$then_say" "$(after_mark "$after" "$kind" "$session" "$words")")
-gh api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -f body="$body" > /dev/null
+ci_note "$pr" "$body" > /dev/null
 gh api -X POST "repos/{owner}/{repo}/issues/$pr/labels" -f 'labels[]=queue:after' > /dev/null
 echo "Recorded on #$pr: waits for #$after, then $words."

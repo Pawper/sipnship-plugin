@@ -218,7 +218,7 @@ requests_tick_body() {
         [ -n "$rq_now" ] || continue
         rq_out=$(release_outcome "${rq_now%%$(printf '\001')*}" "${rq_now#*$(printf '\001')}")
         if [ "$rq_out" = released ]; then
-          gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/comments" -f body="$(release_note "$rq_by")" >/dev/null 2>&1 || true
+          queue_note_post "$rq_pr" "$(release_note "$rq_by")" >/dev/null 2>&1 || true
         fi
         requests_answer "$rq_id" release "$rq_pr" "$rq_out" ;;
       drop)

@@ -29,7 +29,7 @@ drain_rerun_one() {
         dr_seen=$(rerun_marks "$(gh api "repos/{owner}/{repo}/issues/$dr_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null)")
         dr_call=$(red_rerun "$(run_jobs_text "$dr_rid")" "$dr_seen" "$dr_head" "$dr_mark" "$dr_edited")
         if [ "$(rerun_seen "$dr_seen" "$dr_head" "$dr_mark")" != same ]; then
-          gh_write api -X POST "repos/{owner}/{repo}/issues/$dr_pr/comments" -f body="$(pr_rerun_note "$dr_call" "$dr_head" "$dr_mark")" >/dev/null 2>&1 || true
+          queue_note_post "$dr_pr" "$(pr_rerun_note "$dr_call" "$dr_head" "$dr_mark")" >/dev/null 2>&1 || true
         fi
         dr_why=${dr_call#* }
         if [ "${dr_call%% *}" = skip ]; then

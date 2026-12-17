@@ -160,7 +160,7 @@ batch_red() {
   if [ -n "$br_cul" ]; then
     br_rest=$(printf '%s\n' $br_members | grep -vx "$br_cul" | tr '\n' ' '); br_rest=${br_rest% }
     echo "The failed tests follow the files of #$br_cul, so it is taken out; the rest, #$(printf '%s' "$br_rest" | sed 's/ / #/g'), run once as the batch."
-    gh_write api -X POST "repos/{owner}/{repo}/issues/$br_cul/comments" -f body="$(culprit_say "$br_cul" "$br_test")" >/dev/null 2>&1 || true
+    queue_note_post "$br_cul" "$(culprit_say "$br_cul" "$br_test")" >/dev/null 2>&1 || true
     batch_suspect "$br_cul" "$br_why"
     batch_line "$br_cul" "dropped" "its tests failed when tested with the others${br_test:+ ($br_test)}"
     batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
@@ -179,7 +179,7 @@ batch_red() {
   if [ "$br_wake" = yes ]; then :
   elif [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ]; then
     # The first half is green and the other is one pull request: it is the one.
-    gh_write api -X POST "repos/{owner}/{repo}/issues/$br_b/comments" -f body="$(halving_say "$br_b" "$br_test")" >/dev/null 2>&1 || true
+    queue_note_post "$br_b" "$(halving_say "$br_b" "$br_test")" >/dev/null 2>&1 || true
     batch_suspect "$br_b" "$br_why"
     batch_line "$br_b" "dropped" "the batch went red with it and green without it${br_test:+ ($br_test)}"
     batch_line "$br_b" "waits for a new push" "it is not landed on its pull request checks alone; they do not run the tests"
@@ -288,7 +288,7 @@ redmain_round() {
     rm_fixes=$rm_found
     rm_first=$(printf '%s\n' "$rm_found" | sed -n 1p)
     gh api "repos/{owner}/{repo}/issues/$rm_issue/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF "Pull request #$rm_first already holds the fix" || \
-      gh_write api -X POST "repos/{owner}/{repo}/issues/$rm_issue/comments" -f body="Pull request #$rm_first already holds the fix for the failing check and is green, so the queue lands it first, alone, with no Closes line needed." >/dev/null 2>&1 || true
+      queue_note_post "$rm_issue" "Pull request #$rm_first already holds the fix for the failing check and is green, so the queue lands it first, alone, with no Closes line needed." >/dev/null 2>&1 || true
   fi
   pick=$(redmain_pick "$rm_cands" "$rm_fixes")
   say "round $round: $(redmain_say "$rm_issue" "$pick" "$rm_fixes" "$rm_found")"

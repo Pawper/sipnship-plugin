@@ -28,7 +28,7 @@ git -C "$rw" init -q -b main
 git -C "$rw" config user.email t@example.com
 git -C "$rw" config user.name t
 mkdir -p "$rw/scripts/ci" "$rw/.claude"
-for rw_f in scripts/rules.sh scripts/pr-open.sh scripts/pr-lib.sh scripts/ci/rules-lib.sh scripts/ci/rules-sync.sh; do cp "$root/templates/$rw_f" "$rw/$rw_f"; done
+for rw_f in scripts/rules.sh scripts/pr-open.sh scripts/pr-lib.sh scripts/ci/rules-lib.sh scripts/ci/rules-sync.sh scripts/ci/ci-note.sh; do cp "$root/templates/$rw_f" "$rw/$rw_f"; done
 cp "$rw_l/rules.txt" "$rw/.claude/rules.txt"
 printf '%s\n' 'id: never-delete' 'words: Never delete; move aside' 'locked: yes' 'hook: block-delete' 'row: Never delete | The hook refuses rm' '' 'id: design' 'words: The look has one source' 'check: scripts/ci/design-check.sh' 'row: The look has one source | The design step fails a raw colour' > "$rw/.claude/rules.txt"
 printf '# Maya'"'"'s rooftop garden\n\n<!-- rules: begin. Built by sh scripts/rules.sh build; do not edit by hand. -->\nold\n<!-- rules: end -->\n' > "$rw/AGENTS.md"

@@ -87,5 +87,5 @@ round_alone_say() {
   ras_line=$(round_alone_line "$2" "${round_out:-0}")
   [ -n "$ras_line" ] || return 0
   say "$ras_line"
-  gh_write api -X POST "repos/{owner}/{repo}/issues/$(printf '%s' "$2" | tr -d ' \n')/comments" -f body="$ras_line" >/dev/null 2>&1 || true
+  queue_note_post "$(printf "%s" "$2" | tr -d " \n")" "$ras_line" >/dev/null 2>&1 || true
 }

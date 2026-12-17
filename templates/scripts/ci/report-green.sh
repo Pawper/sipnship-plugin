@@ -14,6 +14,9 @@
 # second attempt went green, this script found the open issue, and a one-off
 # network failure on the PATCH call alone (no retry) left it open with every
 # machine free until a person closed it by hand (#3139).
+here=$(dirname "$0")
+# What main is doing is told even where the note helper is missing: the note then goes with the runner's own sign-in.
+if [ -f "$here/ci-note.sh" ]; then . "$here/ci-note.sh"; else ci_note() { gh api "repos/$repo/issues/$1/comments" -f body="$2"; }; fi
 repo=${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)}
 server=${GITHUB_SERVER_URL:-https://github.com}
 run_id=$1; sha=${2:-}
@@ -57,7 +60,7 @@ for n in $open; do
     note="Main's commit $(printf '%s' "$sha" | cut -c1-7) was reported red, and the same commit passed: $url."
   fi
   if rg_retry gh api -X PATCH "repos/$repo/issues/$n" -f state=closed; then
-    rg_retry gh api "repos/$repo/issues/$n/comments" -f body="$note Closed by CI." || true
+    rg_retry ci_note "$n" "$note Closed by CI." || true
     echo "closed #$n"
   else
     echo "Could not close #$n after three tries ($(head -n 1 "$rg_err" 2>/dev/null | tr -d '\r')); close it by hand."

@@ -54,7 +54,7 @@ EOF
           hs_left=$((hs_left + 1)); printf '%s\t%s\t%s\t%s\t%s\n' "$hs_pr" "$hs_after" "$hs_step" "$hs_ses" "$hs_words" >> "$hs_out" ;;
         merge)
           if gh_write api -X PUT "repos/{owner}/{repo}/pulls/$hs_pr/update-branch" >/dev/null 2>"$gh_err"; then
-            gh_write api -X POST "repos/{owner}/{repo}/issues/$hs_pr/comments" -f body="$(after_note merged "$hs_after")" >/dev/null 2>&1 || true
+            queue_note_post "$hs_pr" "$(after_note merged "$hs_after")" >/dev/null 2>&1 || true
             say "Held step: #$hs_after landed, so main was merged into #$hs_pr as its agent recorded; CI runs on the new commit."
             sync_worktree "$(pr_field "$hs_pr" 1)"
             held_merged=yes
@@ -64,7 +64,7 @@ EOF
             hs_left=$((hs_left + 1)); printf '%s\t%s\t%s\t%s\t%s\n' "$hs_pr" "$hs_after" "$hs_step" "$hs_ses" "$hs_words" >> "$hs_out"
           fi ;;
         wake)
-          gh_write api -X POST "repos/{owner}/{repo}/issues/$hs_pr/comments" -f body="$(after_note wake "$hs_after" "$hs_words")" >/dev/null 2>&1 || true
+          queue_note_post "$hs_pr" "$(after_note wake "$hs_after" "$hs_words")" >/dev/null 2>&1 || true
           say "$(after_wake_line "$hs_pr" "$hs_after" "$hs_ses" "$hs_words")" ;;
         *)
           [ "$hs_landed" = yes ] && say "Held step: #$hs_after landed; main is merged into #$hs_pr at a drain's end with no other CI running."
@@ -267,7 +267,7 @@ hold_designs() {
     settle_held "$hd_pr"
     hd_left=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr" --jq '.body // ""' 2>/dev/null | tr -d '\r' | grep -iE '^[[:space:]]*Leftover:' | grep -oE '#[0-9]+' | tr -d '#')
     for hd_n in $hd_left; do
-      gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_n/comments" -f body="Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved." >/dev/null 2>&1 || true
+      queue_note_post "$hd_n" "Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved." >/dev/null 2>&1 || true
     done
   done
   return 0

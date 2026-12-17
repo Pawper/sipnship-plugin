@@ -18,6 +18,8 @@ case "${GITHUB_REF:-refs/heads/main}" in
 esac
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
+# What main is doing is told even where the note helper is missing: the note then goes with the runner's own sign-in.
+if [ -f "$here/ci-note.sh" ]; then . "$here/ci-note.sh"; else ci_note() { gh api "repos/$repo/issues/$1/comments" -f body="$2"; }; fi
 [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh" # a project with the new script and not the new library carries on without the list
 . "$here/checkout-lib.sh"
 repo=${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)}
@@ -80,7 +82,7 @@ say() {
   if gh api "repos/$repo/issues/$open/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -qF "$url"; then
     echo "Run $2 is already on the red-main issue #$open."; return
   fi
-  gh api "repos/$repo/issues/$open/comments" -f body="$note" >/dev/null
+  ci_note "$open" "$note" >/dev/null
   echo "Added run $2 to the open red-main issue #$open."
   run_again "$1" "$3" "$open"
 }
@@ -96,7 +98,7 @@ run_again() {
   ra_said=$(gh api "repos/$repo/issues/$3/comments?per_page=100" --jq '.[].body' 2>/dev/null)
   [ "$(rerun_due "$1" "$2" "$ra_said")" = yes ] || return 0
   if gh api -X POST "repos/$repo/actions/workflows/ci.yml/dispatches" -f ref="${RED_REF:-main}" >/dev/null 2>&1; then
-    gh api "repos/$repo/issues/$3/comments" -f body="$(rerun_note "$2")" >/dev/null 2>&1 || true
+    ci_note "$3" "$(rerun_note "$2")" >/dev/null 2>&1 || true
     echo "Started the check again for $2."
   else
     echo "The check could not be started again for $2; the next hourly gate runs it."

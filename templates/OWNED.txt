@@ -93,6 +93,7 @@ scripts/ci/queue-landing-token.sh
 scripts/ci/service-auth.sh
 scripts/ci/log-post-lib.sh
 scripts/ci/note-post-lib.sh
+scripts/ci/ci-note.sh
 scripts/ci/queue/requests.sh
 scripts/ci/queue/rule-issues.sh
 scripts/ci/queue/pause.sh
