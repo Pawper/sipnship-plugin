@@ -14,6 +14,7 @@ const roundsHome = nodePath.join(nodePath.resolve(process.argv[2]), 'rounds-home
 process.env.SIPNSHIP_HERMES_ROUNDS_HOME = roundsHome;
 const { spawnSync } = require('child_process');
 const { runRound } = require('../scripts/drive/hermes-round.js');
+const { guard, sameGuard, gitDirs } = require('../scripts/drive/hermes-guard.js');
 const { hermesTurn } = require('../scripts/drive/hermes-turn.js');
 const hold = require('../scripts/drive/hermes-hold.js');
 const { put, git, say, project, base, fs, path } = require('./hermes-fake-project.js')(process.argv[2]);
@@ -135,12 +136,13 @@ const { put, git, say, project, base, fs, path } = require('./hermes-fake-projec
   const r7 = await runRound(home, 37, deps(agentOf('push', pushing)));
   const cfg7 = fs.readFileSync(configFile, 'utf8');
   const r7next = await runRound(home, 37, deps(finishing));
-  say('the-existing-set-aside-also-trips-on-a-push-with-u-during-the-job', r7.setAside === true, r7);
+  say('the-guard-does-not-set-a-job-aside-for-a-push-with-u-during-it', r7.setAside !== true && r7.done === true, r7);
   say('a-push-with-u-during-the-job-writes-its-lines', /\[branch "main"\]/.test(cfg7) && /merge = refs\/heads\/main/.test(cfg7), cfg7);
   say('a-push-with-u-alone-holds-nothing-and-the-next-job-starts', !fs.existsSync(heldFile) && r7next.done === true, [r7.sentence, r7next.sentence, fs.existsSync(heldFile)]);
   clean();
   const r8 = await runRound(home, 37, deps(agentOf('push-and-filter', pushing + `require('fs').appendFileSync(${JSON.stringify(configFile)}, ${JSON.stringify(left)});`)));
   const h8 = hold.check(home);
+  say('a-job-with-those-lines-and-a-filter-is-set-aside', r8.setAside === true, r8);
   say('a-push-with-u-plus-a-filter-is-held-and-only-the-filter-is-said', h8.holding === true && /filter\.tidy\.clean/.test(h8.sentence) && !/branch/.test(h8.sentence), [r8.sentence, h8]);
   const rec8 = JSON.parse(fs.readFileSync(heldFile, 'utf8'));
   say('the-lines-of-gits-own-are-kept-in-the-record', Array.isArray(rec8.harmless) && rec8.harmless.some((l) => /^branch\.main\.remote = origin$/.test(l)), rec8.harmless);
@@ -148,10 +150,58 @@ const { put, git, say, project, base, fs, path } = require('./hermes-fake-projec
   const urlRemote = `require('fs').appendFileSync(${JSON.stringify(configFile)}, '\\n[branch "x"]\\n\\tremote = https://example.invalid/maya.git\\n');`;
   const r9 = await runRound(home, 37, deps(agentOf('url', urlRemote)));
   const h9 = hold.check(home);
+  say('a-job-with-a-branch-remote-that-is-a-url-is-set-aside', r9.setAside === true, r9);
   say('a-branch-remote-that-is-a-url-is-held', h9.holding === true && /branch\.x\.remote/.test(h9.sentence), [r9.sentence, h9]);
   clean();
   const newName = `require('fs').appendFileSync(${JSON.stringify(configFile)}, '\\n[branch "x"]\\n\\tremote = elsewhere\\n');`;
   await runRound(home, 37, deps(agentOf('newname', newName)));
   say('a-branch-remote-naming-a-remote-the-config-did-not-have-is-held', hold.check(home).holding === true, hold.check(home));
+  clean();
+
+  // 8. The guard itself: the same reading of the settings before and after, with the lines git writes by itself set aside. Plain reads.
+  const BRANCH = (remote, merge) => `\n[branch "main"]\n\tremote = ${remote}\n\tmerge = ${merge}\n`;
+  const sg = (start, change) => {
+    clean();
+    fs.writeFileSync(configFile, original + start);
+    const copy = copyWith();
+    const before = guard(home, copy);
+    const text0 = fs.readFileSync(configFile, 'utf8');
+    change(copy);
+    const same = sameGuard(before, guard(home, copy));
+    return { same, text0 };
+  };
+  const gd = gitDirs(home);
+  const writes = (rel, text) => () => { const f = path.join(gd.dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+  const add = (text) => () => fs.appendFileSync(configFile, text);
+  const guardRows = [
+    ['tracking-lines-naming-dot-and-a-branch-are-the-same', '', add(BRANCH('.', 'refs/heads/main')), true],
+    ['tracking-lines-naming-a-remote-the-config-had-are-the-same', '', add(BRANCH('origin', 'refs/heads/main')), true],
+    ['tracking-lines-taken-away-are-the-same', BRANCH('origin', 'refs/heads/main'), () => fs.writeFileSync(configFile, original), true],
+    ['a-remote-that-is-a-url-is-not-the-same', '', add(BRANCH('https://example.invalid/maya.git', 'refs/heads/main')), false],
+    ['a-remote-the-config-did-not-have-is-not-the-same', '', add(BRANCH('elsewhere', 'refs/heads/main')), false],
+    ['a-merge-that-is-not-a-branch-is-not-the-same', '', add(BRANCH('origin', '!evil')), false],
+    ['tracking-lines-with-a-filter-are-not-the-same', '', add(BRANCH('origin', 'refs/heads/main') + left), false],
+    ['any-other-key-is-not-the-same', '', add('\n[core]\n\tabbrev = 9\n'), false],
+    ['a-comment-is-not-the-same', '', add('\n# a note\n'), false],
+    ['an-attributes-file-is-not-the-same', '', writes('info/attributes', '*.ts filter=tidy\n'), false],
+    ['a-hook-is-not-the-same', '', writes('hooks/post-checkout', '#!/bin/sh\n'), false],
+    ['text-that-cannot-be-read-as-plain-lines-is-not-the-same', '\n[core] bare = false\n', add(BRANCH('origin', 'refs/heads/main')), false],
+    ['a-line-with-a-continuation-is-not-the-same', '', add('\n[branch "z"]\n\tremote = origin\\\n'), false],
+  ];
+  for (const [name, start, change, want] of guardRows) {
+    const r = sg(start, change);
+    say(`the-guard-${name}`, r.same === want, [name, r]);
+    for (const f of ['info/attributes', 'hooks/post-checkout']) fs.rmSync(path.join(gd.dir, f), { force: true });
+  }
+  const workCopy = copyWith();
+  fs.writeFileSync(path.join(gitDirs(workCopy).dir, 'config.worktree'), left);
+  clean();
+  const beforeWt = guard(home, workCopy);
+  fs.writeFileSync(path.join(gitDirs(workCopy).dir, 'config.worktree'), left + BRANCH('origin', 'refs/heads/main'));
+  say('the-guard-a-changed-config-worktree-is-not-the-same', sameGuard(beforeWt, guard(home, workCopy)) === false, 'config.worktree');
+  if (canShim) { shimOn(); const w2 = guard(home, workCopy); sameGuard(w2, guard(home, workCopy)); sameGuard(beforeWt, w2); const n = gitCalls(); shimOff(); say('the-guard-reads-no-git-at-all', n.length === 0, n); }
+  say('the-guard-wrote-nothing-to-the-settings', fs.readFileSync(configFile, 'utf8') === original, fs.readFileSync(configFile, 'utf8'));
+  const own = (f) => fs.readFileSync(path.join(__dirname, '..', 'scripts', 'drive', f), 'utf8');
+  say('guard-and-hold-share-one-rule', /require\('\.\/hermes-git-lines\.js'\)/.test(own('hermes-guard.js')) && /require\('\.\/hermes-git-lines\.js'\)/.test(own('hermes-hold.js')) && !/function harmlessLine|branch\\\./.test(own('hermes-guard.js') + own('hermes-hold.js')), 'two copies of the rule');
   clean();
 })();

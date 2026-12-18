@@ -26,7 +26,7 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const noRun = require('../checks/no-run-here.js');
-const { guard } = require('./hermes-guard.js');
+const { guard, sameGuard } = require('./hermes-guard.js');
 const hold = require('./hermes-hold.js');
 const { hermesChoice, hermesNamed } = require('../../console/workflow-rules.js');
 
@@ -136,7 +136,9 @@ function costWords(run, hosted) {
 /** What must be the same after the job: the project's own folder and its git settings. */
 function snapshot(root) {
   const git = (...a) => (spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...a], { encoding: 'utf8' }).stdout || '').trim();
-  return JSON.stringify({ head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain=v1'), config: git('config', '--local', '--list') });
+  // The settings themselves are compared by plain reads (guard, sameGuard), which already set a job aside for any change except git's own
+  // tracking lines; listing them again here through git would set it aside for those lines too.
+  return JSON.stringify({ head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain=v1') });
 }
 
 const stateFile = (root, issue) => path.join(os.tmpdir(), 'sipnship-rounds', `${crypto.createHash('sha1').update(path.resolve(root)).digest('hex').slice(0, 10)}-${issue}.json`);
@@ -352,7 +354,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   if (run.outcome === 'mismatch') return said2(`The round's own record does not match what the agent did (${run.why || 'the calls differ'}), so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
   if (run.outcome === 'network' || (run.network_refused || []).length) return said2(`The Hermes agent reached for an address it may not use (${run.why || (run.network_refused || []).join('; ')}). The round allows only its model's own address, so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
   // Git runs commands named in its settings: they are compared by plain reads first, and no git runs, on any path, when they differ.
-  if (guard(root, copy) !== guardBefore) return said2(`Git's own settings changed while Hermes worked, and we do not know that Hermes did it. The job is set aside, and no git command was run on it. The work stays in ${copy}.`, { copy, setAside: true });
+  if (!sameGuard(guardBefore, guard(root, copy))) return said2(`Git's own settings changed while Hermes worked, and we do not know that Hermes did it. The job is set aside, and no git command was run on it. The work stays in ${copy}.`, { copy, setAside: true });
   const cost = costWords(run, hosted);
   // An unfinished round that changed files says which, and what the agent itself said was left; the copy stays, for whoever takes the job next.
   if (run.outcome === 'unfinished') {

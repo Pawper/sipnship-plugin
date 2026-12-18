@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { sameConfig } = require('./hermes-git-lines.js');
 
 const sha = (file) => {
   try { return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return 'none'; }
@@ -37,7 +38,31 @@ function guard(root, copy) {
     for (const f of [path.join(g.dir, 'config'), path.join(g.dir, 'config.worktree'), path.join(g.dir, 'info', 'attributes'), path.join(g.dir, 'commondir'), path.join(g.dir, 'gitdir'), path.join(g.common, 'config'), path.join(g.common, 'info', 'attributes')]) files.push(f);
   }
   const hooks = [mine.dir, mine.common, theirs.dir, theirs.common].filter(Boolean).map((d) => hooksOf(path.join(d, 'hooks')));
-  return JSON.stringify({ files: [...new Set(files)].map((f) => `${f}:${sha(f)}`), hooks, mine, theirs });
+  // The text of each project config is kept beside its hash, so a later reading can tell git's own tracking lines from a change.
+  const texts = {};
+  for (const f of new Set(files)) if (path.basename(f) === 'config') { try { texts[f] = fs.readFileSync(f, 'utf8'); } catch { /* unreadable: its hash says so */ } }
+  return JSON.stringify({ files: [...new Set(files)].map((f) => `${f}:${sha(f)}`), texts, hooks, mine, theirs });
 }
 
-module.exports = { guard, gitDirs, sha };
+/**
+ * Are two readings of guard() the same? Exactly when every file, hook and folder is the same, except that a config differing only by the
+ * lines git writes by itself with tracking (hermes-git-lines.js, the rule the hold uses too) is the same. Anything else, any other file,
+ * a config that cannot be read as plain lines: not the same. Plain reads only.
+ */
+function sameGuard(a, b) {
+  if (a === b) return true;
+  let x;
+  let y;
+  try { x = JSON.parse(a); y = JSON.parse(b); } catch { return false; }
+  if (JSON.stringify([x.hooks, x.mine, x.theirs]) !== JSON.stringify([y.hooks, y.mine, y.theirs])) return false;
+  if (x.files.length !== y.files.length) return false;
+  for (let i = 0; i < x.files.length; i += 1) {
+    if (x.files[i] === y.files[i]) continue;
+    const f = x.files[i].replace(/:[^:]*$/, '');
+    if (f !== y.files[i].replace(/:[^:]*$/, '') || path.basename(f) !== 'config') return false;
+    if (!sameConfig(x.texts[f], y.texts[f])) return false;
+  }
+  return true;
+}
+
+module.exports = { guard, sameGuard, gitDirs, sha };

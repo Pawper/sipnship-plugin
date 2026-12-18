@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { gitDirs, sha } = require('./hermes-guard.js');
+const { keysOf, harmlessLine } = require('./hermes-git-lines.js');
 
 /** The rounds' lasting folder (SIPNSHIP_HERMES_ROUNDS_HOME names another, as for the rest of the round's state). */
 const holdsFolder = () => path.join(require('../../console/hermes-install.js').roundsRoot(), 'holds');
@@ -44,34 +45,7 @@ function settingsOf(root) {
   return out;
 }
 
-/** The setting names in a git config text, each with its value: [section "sub"] and key lines, read as text. */
-function keysOf(text) {
-  const out = {};
-  let section = '';
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const s = raw.match(/^\s*\[([^\s\]"]+)(?:\s+"([^"]*)")?\s*\]/);
-    if (s) { section = s[2] === undefined ? s[1].toLowerCase() : `${s[1].toLowerCase()}.${s[2]}`; continue; }
-    const k = raw.match(/^\s*([A-Za-z][\w-]*)\s*(?:=\s*(.*))?$/);
-    if (k && section) out[`${section}.${k[1].toLowerCase()}`] = (k[2] || '').trim();
-  }
-  return out;
-}
-
 const linesOf = (text) => new Set(String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
-
-/** The remotes a config text names: [remote "NAME"] sections. */
-const remotesOf = (text) => new Set(Object.keys(keysOf(text)).map((k) => (k.match(/^remote\.(.+)\.[^.]+$/) || [])[1]).filter(Boolean));
-
-/**
- * Lines ordinary git writes by itself (a push with -u, a tracking branch) that cannot run a command: branch.NAME.remote naming "." or a
- * remote the config already had, and branch.NAME.merge naming a branch (refs/heads/...). They are kept in the record and never said or
- * held. Anything else, including a branch.NAME.remote that is a URL or a remote the config did not have, is held as any other setting.
- */
-function harmlessLine(key, value, wasText) {
-  if (/^branch\..+\.remote$/.test(key)) return value === '.' || remotesOf(wasText).has(value);
-  if (/^branch\..+\.merge$/.test(key)) return /^refs\/heads\//.test(value);
-  return false;
-}
 
 /** What a job changed: { added: facts for what it added or changed (these hold), removed: names of what it took away, harmless: lines of git's own (kept, not said) }. */
 function changesOf(was, became) {
