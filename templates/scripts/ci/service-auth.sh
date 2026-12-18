@@ -46,11 +46,30 @@ service_why() {  # CURL_EXIT STATUS ANSWER
 }
 
 # A call that timed out, or died after it was sent, may still have opened the issue: look before opening a second.
-# Prints NUMBER<tab>URL of an issue with this title opened in the last five minutes.
+# Prints NUMBER<tab>URL of an issue with this title opened in the last five minutes. The look is made twice, SIPNSHIP_SETTLE
+# seconds after a timeout (5) and again twice that later (10): the service can open the issue after the call was given up on, and
+# GitHub's list can trail a new issue by a moment. What it cannot cover is a service that opens it later than that; only a key the
+# service honours once would (the look is not a lock). The choosing is done here, in node, on the list as GitHub answers it, so a
+# test can stand in for the list.
 service_made_issue() {  # TITLE CURL_EXIT STATUS
   case "$2:$3" in 28:*|52:*|56:*|*:502|*:503|*:504|*:524) ;; *) return 1 ;; esac
-  [ "$2" != 28 ] || sleep "${SIPNSHIP_SETTLE:-5}"
-  sm_found=$(SM_TITLE=$1 gh api "repos/{owner}/{repo}/issues?state=all&sort=created&direction=desc&per_page=10" \
-    --jq '[.[] | select(.pull_request == null and .title == env.SM_TITLE and (now - (.created_at | fromdateiso8601)) < 300)][0] // empty | "\(.number)\t\(.html_url)"' 2>/dev/null | tr -d '\r')
-  [ -n "$sm_found" ] && printf '%s\n' "$sm_found"
+  command -v node >/dev/null 2>&1 || return 1
+  sm_pause=${SIPNSHIP_SETTLE:-5}
+  [ "$2" != 28 ] || sleep "$sm_pause"
+  sm_try=0
+  while [ "$sm_try" -lt 2 ]; do
+    sm_list=$(gh api "repos/{owner}/{repo}/issues?state=all&sort=created&direction=desc&per_page=10" 2>/dev/null) || sm_list=
+    sm_found=$(printf '%s' "$sm_list" | SM_TITLE=$1 node -e '
+      let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+        try {
+          const t = String(process.env.SM_TITLE || "").trim();
+          const hit = JSON.parse(s).find((i) => i && !i.pull_request && String(i.title || "").trim() === t && (Date.now() - Date.parse(i.created_at)) < 300000);
+          if (hit) process.stdout.write(hit.number + "\t" + hit.html_url + "\n");
+        } catch { /* not a list: nothing found */ }
+      });' 2>/dev/null | tr -d '\r')
+    if [ -n "$sm_found" ]; then printf '%s\n' "$sm_found"; return 0; fi
+    sm_try=$((sm_try + 1))
+    [ "$sm_try" -ge 2 ] || sleep $((sm_pause * 2))
+  done
+  return 1
 }

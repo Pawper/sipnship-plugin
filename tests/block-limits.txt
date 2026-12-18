@@ -38,3 +38,4 @@
 120 a Hermes job set aside for git settings holds the next one
 120 a process is known by its start and boot on Linux, not by its name
 180 a release cut off halfway is finished on the next look
+60 a filing that timed out is looked for twice before it is filed again

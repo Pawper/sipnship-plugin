@@ -89,7 +89,11 @@ printf '#!/bin/sh\ncat > /dev/null 2>&1 || true\nprintf "{\\"code\\":\\"open_ref
 io_out=$(io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready)
 eq "a refusal says the status and the service's own sentence" "The service could not open this issue (it answered 403: GitHub did not let SipNShip open this), so it is filed with your own sign-in instead." "$(printf '%s\n' "$io_out" | head -n 1)"
 printf '#!/bin/sh\nprintf "\\n000"\nexit 28\n' > "$io_dir/bin/curl"
+# The look for it reads GitHub's list of recent issues: the stand-in answers that call with one made a moment ago.
+cp "$io_dir/bin/gh" "$io_dir/gh.plain"
+printf '#!/bin/sh\ncase "$*" in\n  *labels?per_page*) printf "bug\\nstate: ready\\n"; exit 0 ;;\n  *state=all*) node -e '"'"'console.log(JSON.stringify([{ number: 7, title: "Add watering plan", html_url: "https://example/7", created_at: new Date().toISOString() }]))'"'"'; exit 0 ;;\nesac\nfor a in "$@"; do printf "[%%s]\\n" "$a"; done > "%s/args"\nprintf "7\\thttps://example/7\\n"\n' "$io_dir" > "$io_dir/bin/gh"
 io_out=$(SIPNSHIP_SETTLE=0 io_app sh "$root/templates/scripts/issue-open.sh" "Add watering plan" "$io_dir/body.md" state:ready)
+cp "$io_dir/gh.plain" "$io_dir/bin/gh"
 eq "after a timeout an issue the service did open is found, never filed twice" "Filed issue #7: https://example/7 | no create" "$io_out | $(grep -qxF '[POST]' "$io_dir/args" && echo created || echo no create)"
 eq "a project with no service sign-in files as before, silently" "Filed issue #7: https://example/7" "$io_out"
 eq "a low budget says what to do" "GraphQL 312 of 5,000 left, resets 09:19Z (in 23 min); REST 3,469 of 5,000 left, resets 09:19Z (in 23 min). Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it." "$(budget_line "312	5000	1760001540	3469	5000	1760001540" 1760000200)"
