@@ -249,6 +249,7 @@
 . "$root/tests/blocks/a-look-short-of-time-proposes-no-landing-drive.sh"
 . "$root/tests/blocks/a-drain-that-only-saw-a-batch-in-its-run-skips-the-unsticking-tail.sh"
 . "$root/tests/blocks/a-note-the-drive-wrote-itself-never-approves-a-round.sh"
+. "$root/tests/blocks/a-release-of-only-its-own-files-lands-on-mains-proof-4805.sh"
 . "$root/tests/blocks/one-release-carries-every-plugin-change-landed-since-the-last.sh"
 . "$root/tests/blocks/a-filing-that-timed-out-is-looked-for-twice-before-it-is-filed-again.sh"
 . "$root/tests/blocks/a-workflow-file-github-cannot-read-never-lands.sh"

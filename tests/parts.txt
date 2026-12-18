@@ -259,6 +259,7 @@ shell-5 a change is held for a read only by words about itself (drive, #4729)
 shell-5 a look short of time proposes no landing, and a batch member is never landed by hand (drive, #4225)
 shell-5 a drain that only saw a batch in its run skips the unsticking tail (queue, #3879)
 shell-4 a note the drive wrote itself never approves a round
+shell-5 a release of only its own files lands on the proof main already has, with no second full run (#4805)
 shell-5 one release carries every plugin change landed since the last
 shell-1 a filing that timed out is looked for twice before it is filed again
 shell-4 a workflow file GitHub cannot read never lands

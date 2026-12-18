@@ -112,7 +112,7 @@ serial_one() {
   po_on=$(prove_once_on "$rules")
   if [ "$po_on" = yes ] && [ "${QUEUE_CHAIN_PROVEN:-}" != yes ]; then
     queue_step="landing #$pr: reading where its tests passed"
-    po_miss=$(line_proof_missing "$pr_classes" "$rules" "$(check_lines "$head")" "$head" "$base")
+    po_miss=$(line_proof_missing "$pr_classes" "$rules" "$(check_lines "$head")" "$head" "$base"); [ -z "$po_miss" ] || ! command -v release_proof_waive >/dev/null 2>&1 || po_miss=$(release_proof_waive "$merge_base" "$head" "$(gitb rev-parse origin/"$base" 2>/dev/null)" "$po_miss") # a release of only its own files lands on main's proof (release-alone.sh)
     if [ -n "$po_miss" ]; then
       [ "${because:-}" = "dropped from batch" ] || batch_line "$pr" "not merged" "$(proof_refusal_say "$po_miss")"
       serial_unproven="${serial_unproven:-} $pr"; return 0
