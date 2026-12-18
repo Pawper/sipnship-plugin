@@ -3,6 +3,8 @@
 // folder to build in. The test program and the Hermes agent are stand-ins that write down what their environment holds,
 // so no model runs and no real agent starts. The environment of this process is given every kind of sign-in first.
 
+// These cases are about the run without a sandbox (the one for a machine with none): the other is tried by the sandbox block.
+process.env.BOX_WHY = 'cannot-start';
 const fs = require('fs');
 const path = require('path');
 

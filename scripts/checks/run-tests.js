@@ -14,11 +14,14 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const noSignIn = require('../../hooks/node/no-sign-in.js');
 const noRun = require('./no-run-here.js');
+const sandbox = require('./box.js');
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SUFFIXES = ['.test.ts', '.test.tsx', '.test.js', '.spec.ts', '.test.mjs'];
 const MINUTES = 7;
+const SECONDS = Number(process.env.SIPNSHIP_TESTS_SECONDS) || MINUTES * 60; // the one time limit; the variable is for the tests of this file
+const REPORT = '.sipnship-report.json'; // where a sandboxed run leaves its report; the caller reads it and removes it
 
 function git(folder, args) {
   const r = spawnSync('git', ['-C', folder, '-c', 'core.fsmonitor=false', ...args], { encoding: 'utf8', timeout: 60000 });
@@ -69,26 +72,46 @@ function named(paths) {
 }
 
 /** Runs the test files with the project's own vitest. Returns {status, passed, failed, total, cases}, or just {status}. */
-function runVitest(folder, tests) {
+function runOnce(folder, tests) {
   if (noRun.marked()) return { status: 'refused' }; // a Hermes round: nothing an agent wrote runs on this computer
   const runner = path.join(folder, 'node_modules', 'vitest', 'vitest.mjs');
   if (!fs.existsSync(runner)) return { status: 'not-run' };
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-run-')), 'report.json');
-  const r = spawnSync(process.execPath, [runner, 'run', '--minWorkers=1', '--maxWorkers=4', '--reporter=json', `--outputFile=${out}`, ...tests], {
-    cwd: folder, encoding: 'utf8', timeout: MINUTES * 60000,
-    // The tests are code an agent wrote: they start with no sign-in of any kind from this process, only the blocked settings.
-    env: { ...noSignIn.scrub(process.env), ...noSignIn.emptyHome(), ...noSignIn.environment(), NO_COLOR: '1', CI: '1' },
-  });
-  if (r.error && r.error.code === 'ETIMEDOUT') return { status: 'timeout' };
+  // Where the machine can make a sandbox (Linux, WSL) the tests run in it: no sign-in, no network, only this copy to read or
+  // change, and the time limit kills it. Elsewhere they run as before (no sign-in in their environment, an empty home) and the
+  // result says plainly that there was no sandbox.
+  const box = sandbox.available(folder);
+  const flags = ['run', '--minWorkers=1', '--maxWorkers=4', '--reporter=json'];
+  let out;
+  let r;
+  if (box.ok) {
+    out = path.join(folder, REPORT);
+    fs.rmSync(out, { force: true });
+    r = sandbox.run(folder, 'node', ['node_modules/vitest/vitest.mjs', ...flags, `--outputFile=${REPORT}`, ...tests], { seconds: SECONDS });
+    if ((r.error && r.error.code === 'ETIMEDOUT') || r.status === 124 || r.status === 137) return { status: 'timeout', sandbox: true };
+  } else {
+    out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-run-')), 'report.json');
+    r = spawnSync(process.execPath, [runner, ...flags, `--outputFile=${out}`, ...tests], {
+      cwd: folder, encoding: 'utf8', timeout: SECONDS * 1000,
+      // The tests are code an agent wrote: they start with no sign-in of any kind from this process, only the blocked settings.
+      env: { ...noSignIn.scrub(process.env), ...noSignIn.emptyHome(), ...noSignIn.environment(), NO_COLOR: '1', CI: '1' },
+    });
+    if (r.error && r.error.code === 'ETIMEDOUT') return { status: 'timeout', sandbox: false, why: box.words };
+  }
   let report;
-  try { report = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { return { status: 'broke' }; }
+  try { report = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { return { status: 'broke', sandbox: box.ok, why: box.words }; }
   const cases = {};
   for (const suite of report.testResults || []) {
-    const file = path.relative(folder, suite.name).replace(/\\/g, '/');
+    const named = box.ok ? path.join(folder, path.posix.relative('/work', String(suite.name).replace(/\\/g, '/'))) : suite.name; // a sandboxed run names files under /work
+    const file = path.relative(folder, named).replace(/\\/g, '/');
     for (const c of suite.assertionResults || []) cases[`${file}\u0000${c.fullName}`] = c.status;
   }
   const loaded = [...new Set(Object.keys(cases).map((k) => k.split("\u0000")[0]))];
-  return { status: r.status === 0 ? "passed" : "failed", passed: report.numPassedTests, failed: report.numFailedTests, total: report.numTotalTests || 0, cases, loaded };
+  return { status: r.status === 0 ? "passed" : "failed", passed: report.numPassedTests, failed: report.numFailedTests, total: report.numTotalTests || 0, cases, loaded, sandbox: box.ok, why: box.words };
+}
+
+/** Runs the tests; the sandboxed run's report file never stays in the copy, whichever way the run ended. */
+function runVitest(folder, tests) {
+  try { return runOnce(folder, tests); } finally { fs.rmSync(path.join(folder, REPORT), { force: true }); }
 }
 
 function check(folder, base, files) {
@@ -106,12 +129,16 @@ function check(folder, base, files) {
   if (ran.total === 0) ran.status = 'broke';
   result.verdict = ran.status;
   if (ran.status === 'not-run') result.sentence = `${who} changed, and SipNShip could not run the tests here, so nothing about them is checked.`;
-  else if (ran.status === 'timeout') result.sentence = `${who} changed, and the tests did not finish in ${MINUTES} minutes, so they are not passing yet.`;
+  else if (ran.status === 'timeout') result.sentence = `${who} changed, and the tests did not finish in ${SECONDS >= 60 ? Math.round(SECONDS / 60) + ' minutes' : SECONDS + ' seconds'}, so they are not passing yet.`;
   else if (ran.status === 'broke') result.sentence = `${who} changed, and the test run broke before running a test, so nothing about them is checked.`;
   else {
     result.counts = { passed: ran.passed, failed: ran.failed, total: ran.total };
     const words = ran.failed ? `${ran.failed} failed, ${ran.passed} passed` : `${ran.passed} passed`;
     result.sentence = `SipNShip ran the tests for ${who}: ${ran.status === 'passed' ? 'PASSED' : 'FAILED'} (${words}).`;
+  }
+  if (ran.sandbox !== undefined) { // tests were started: where, always said
+    result.sandbox = ran.sandbox;
+    result.sentence += ' ' + sandbox.words(ran.sandbox, ran.why);
   }
   return result;
 }

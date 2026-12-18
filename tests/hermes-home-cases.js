@@ -4,6 +4,8 @@
 // process's own environment points at it; the programs below are stand-ins that look in those usual places and write down
 // what they find. No real agent, no model, no real sign-in.
 
+// These cases are about the run without a sandbox (the one for a machine with none): the other is tried by the sandbox block.
+process.env.BOX_WHY = 'cannot-start';
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');

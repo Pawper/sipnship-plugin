@@ -16,6 +16,9 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { runVitest, defaultBase, TEST, CODE } = require('./run-tests.js');
 const noRun = require('./no-run-here.js');
+const sandbox = require('./box.js');
+
+let ranTests = false; // whether the last check started any tests, so its result says where they ran only then
 
 const SUPPORT = /(^|\/)(test|tests)\//; // helpers and fixtures travel with the tests, not with the code
 
@@ -60,6 +63,7 @@ function missing(folder, base, paths) {
   const aside = fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-proof-'));
   try {
     const withIt = runVitest(folder, tests);
+    ranTests = withIt.status !== 'not-run' && withIt.status !== 'refused';
     if (withIt.status === 'not-run') throw new Error('the tests cannot be run here');
     if (withIt.status !== 'passed') return 'its tests do not pass with the change';
     let old = {};
@@ -91,10 +95,13 @@ function check(folder, base) {
   if (!paths.some((p) => !TEST.test(p) && !SUPPORT.test(p) && CODE.test(p))) {
     return { verdict: 'not-needed', reason: null, sentence: 'No code changed, so no new test is needed.' };
   }
+  ranTests = false;
   const why = missing(folder, base || defaultBase(folder), paths);
+  const box = sandbox.available(folder); // the runs above all went where this says, so the result says it too
+  const where = ranTests ? ' ' + sandbox.words(box.ok, box.words) : ''; // said only when tests were started
   return why
-    ? { verdict: 'missing', reason: why, sentence: `SipNShip found no proof for this change: ${why}.` }
-    : { verdict: 'proven', reason: null, sentence: 'A new test fails without this change and passes with it, shown by SipNShip\'s own run.' };
+    ? { verdict: 'missing', reason: why, sandbox: box.ok, sentence: `SipNShip found no proof for this change: ${why}.${where}` }
+    : { verdict: 'proven', reason: null, sandbox: box.ok, sentence: `A new test fails without this change and passes with it, shown by SipNShip's own run.${where}` };
 }
 
 module.exports = { check, missing, changedFiles };

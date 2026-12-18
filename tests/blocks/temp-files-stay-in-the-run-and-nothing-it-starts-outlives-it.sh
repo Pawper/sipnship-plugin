@@ -2,7 +2,16 @@ section 'temp files stay in the run, and nothing it starts outlives it'
 eq "every block's temp folder is inside the run's own root" "yes" "$(case "$TMPDIR" in */.scratch/tests-tmp/run-*) echo yes ;; *) echo no ;; esac)"
 tt_probe=$(mktemp -d)
 eq "mktemp lands in the run's root" "$TMPDIR" "$(dirname "$tt_probe")"
-eq "no script the suite runs writes to the system Temp folder, only through TMPDIR" "" "$(cd "$root" && grep -rn '/tmp' --include='*.sh' hooks scripts templates 2>/dev/null | grep -v 'TMPDIR:-/tmp' | grep -v '^[^:]*:[0-9]*:[ 	]*#' | head -n 5)"
+tt_system_tmp() { (cd "$1" && grep -rn '/tmp' --include='*.sh' hooks scripts templates 2>/dev/null | grep -v 'TMPDIR:-/tmp' | grep -v '^[^:]*:[0-9]*:[ 	]*#' | grep -v -e '^scripts/checks/box\.sh:[0-9]*:.*--tmpfs /tmp --tmpfs /home/agent' -e '^scripts/checks/box\.sh:[0-9]*:.*--setenv TMPDIR /tmp --setenv' | head -n 5); }
+eq "no script the suite runs writes to the system Temp folder, only through TMPDIR" "" "$(tt_system_tmp "$root")"
+tt_fake=$(mktemp -d)
+mkdir -p "$tt_fake/scripts/checks" "$tt_fake/hooks" "$tt_fake/templates"
+printf '%s\n' 'bwrap --tmpfs /tmp --tmpfs /home/agent "$@"' 'bwrap --setenv TMPDIR /tmp --setenv LANG C.UTF-8 "$@"' > "$tt_fake/scripts/checks/box.sh"
+eq "the sandbox's own in-memory /tmp, inside its script, is not the machine's Temp folder" "" "$(tt_system_tmp "$tt_fake")"
+printf '%s\n' 'echo x > /tmp/leak' >> "$tt_fake/scripts/checks/box.sh"
+eq "a real write to /tmp in the same script is still caught" "1" "$(tt_system_tmp "$tt_fake" | grep -c 'box.sh:3:echo x > /tmp/leak')"
+printf '%s\n' 'bwrap --tmpfs /tmp --tmpfs /home/agent "$@"' > "$tt_fake/scripts/other.sh"
+eq "the same line in any other script is still caught" "1" "$(tt_system_tmp "$tt_fake" | grep -c 'other.sh:1:')"
 mkdir -p "$TMPDIR/keep-me"
 eq "the clean-up refuses a folder that is not a run's root" "yes" "$(SUITE_TMP_ROOT="$TMPDIR/keep-me" suite_tmp_clean; [ -d "$TMPDIR/keep-me" ] && echo yes)"
 tt_runs() { ls "$(dirname "$TMPDIR")" | grep -c '^run-'; }

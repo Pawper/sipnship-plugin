@@ -3,6 +3,8 @@
 // The project is Maya's rooftop-garden app with a stand-in test runner: a line "it NAME" is a test, and passes
 // unless NAME holds FAIL. No model, no network.
 
+// These cases are about the run without a sandbox (the one for a machine with none): the other is tried by the sandbox block.
+process.env.BOX_WHY = 'cannot-start';
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -19,7 +21,7 @@ say('nothing', check(pass, null, []).sentence.startsWith('No code changed'), che
 
 put(pass, 'packages/garden/src/water.ts', 'export const water = () => 2;\n');
 const ok = check(pass, null, []);
-say('passed', ok.verdict === 'passed' && ok.sentence === 'SipNShip ran the tests for water.ts: PASSED (1 passed).' && ok.counts.total === 1, ok);
+say('passed', ok.verdict === 'passed' && ok.sentence.startsWith('SipNShip ran the tests for water.ts: PASSED (1 passed). They ran WITHOUT a sandbox') && ok.sandbox === false && ok.counts.total === 1, ok);
 say('named', JSON.stringify(testsFor(pass, ['packages/garden/src/water.ts'])) === '["packages/garden/test/water.test.ts"]', testsFor(pass, ['packages/garden/src/water.ts']));
 say('signin', fs.readFileSync(path.join(pass, 'token-seen.txt'), 'utf8') === 'blocked-by-sipnship', fs.readFileSync(path.join(pass, 'token-seen.txt'), 'utf8'));
 

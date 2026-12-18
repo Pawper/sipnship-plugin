@@ -256,3 +256,4 @@
 . "$root/tests/blocks/the-wait-for-other-changes-to-join-a-batch-has-its-own-lap.sh"
 . "$root/tests/blocks/the-batch-window-waits-only-for-changes-whose-checks-are-running.sh"
 . "$root/tests/blocks/the-drain-says-where-each-stretch-of-a-round-goes.sh"
+. "$root/tests/blocks/a-helpers-tests-run-in-a-sandbox-where-the-machine-has-one.sh"
