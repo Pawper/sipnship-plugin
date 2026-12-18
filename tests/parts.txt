@@ -259,3 +259,4 @@ shell-5 a change is held for a read only by words about itself (drive, #4729)
 shell-5 a look short of time proposes no landing, and a batch member is never landed by hand (drive, #4225)
 shell-5 one release carries every plugin change landed since the last
 shell-4 a workflow file GitHub cannot read never lands
+shell-5 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)

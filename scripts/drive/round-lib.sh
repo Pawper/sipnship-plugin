@@ -55,13 +55,13 @@ setting() {
 # twelfth to fourteenth. Every other line passes through.
 overlay_rest() {
   { printf '%s\n' "$2" | sed 's/^/R	/'; printf '%s\n' "$1" | sed 's/^/S	/'; } | tr -d '\r' | awk -F'\t' -v OFS='\t' '
-    $1 == "R" && $2 != "" { st[$2] = $3; reds[$2] = $4; held[$2] = $5; busy[$2] = $6; pend[$2] = $7; mred[$2] = $8; ps[$2] = $9; gs[$2] = $10; rw[$2] = $11; next }
+    $1 == "R" && $2 != "" { st[$2] = $3; reds[$2] = $4; held[$2] = $5; busy[$2] = $6; pend[$2] = $7; mred[$2] = $8; ps[$2] = $9; gs[$2] = $10; rw[$2] = $11; why[$2] = $12; next }
     $1 == "S" && $2 == "pr" && ($3 in st) {
       m = $6
       if (st[$3] == "dirty") m = "conflicting"
       else if (st[$3] != "" && st[$3] != "unknown") m = "mergeable"
       line = $2 OFS $3 OFS $4 OFS $5 OFS m OFS $7 OFS (reds[$3] == "" ? 0 : reds[$3] + 0) OFS (held[$3] == "yes" ? "yes" : "no") OFS (busy[$3] == "yes" ? "yes" : "no") OFS (pend[$3] == "yes" || pend[$3] == "paused" ? pend[$3] : "no") OFS (mred[$3] == "" ? "none" : mred[$3])
-      if (ps[$3] != "" || rw[$3] != "") line = line OFS ps[$3] OFS gs[$3] OFS rw[$3]
+      if (ps[$3] != "" || rw[$3] != "" || why[$3] != "") { line = line OFS ps[$3] OFS gs[$3] OFS rw[$3]; if (why[$3] != "") line = line OFS why[$3] }
       print line
       next
     }

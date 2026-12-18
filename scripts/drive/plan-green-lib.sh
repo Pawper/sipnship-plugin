@@ -112,7 +112,7 @@ say_every_pr() {
   { printf '%s\n' "$1" | sed 's/^/R	/'; printf '%s\n' "$2" | sed 's/^/S	/'; } | tr -d '\r' | awk -F'\t' '
     $1 == "R" { line[++n] = $2; for (i = 3; i <= NF; i++) line[n] = line[n] "\t" $i; head = $2; if (head ~ /^(merge|merge-batch|fix-pr|set-aside|merge-main|busy|landing|drain|hold|held) /) { sub(/[:\t].*/, "", head); k = split(head, w, / +/); for (j = 2; j <= k; j++) said[w[j]] = 1 } next }
     $1 == "S" && $2 == "pr" && !($3 in said) {
-      if ($9 == "yes") extra = extra "hold " $3 "\t" $4 "\tIts pull request is held for your read; nothing is sent to it\n"
+      if ($9 == "yes") extra = extra "hold " $3 "\t" $4 "\t" ($16 == "paused" ? "Its pull request is paused by a person, so nothing lands or is sent to it until it is resumed" : $16 == "draft" ? "Its pull request is a draft, so nothing lands or is sent to it until it is ready for review" : "Its pull request is held for your read; nothing is sent to it") "\n"
       else extra = extra "busy " $3 "\t" $4 "\t" (($5 == "pending") ? "its checks are still running" : ($5 == "unread") ? "its checks could not be read this look; they are read again at the next" : "GitHub has not said yet whether it can merge") "\n"
     }
     END {
@@ -128,10 +128,19 @@ say_every_pr() {
 # unnumbered line before the stop line: "held 41 42: green, waiting for the
 # builder's read". Nothing is added when none is green and held.
 held_green_line() {
-  hg_nums=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' '$1 == "pr" && $4 == "green" && $8 == "yes" { printf "%s ", $2 }' | sed 's/ $//')
-  if [ -z "$hg_nums" ]; then printf '%s\n' "$1"; return 0; fi
-  printf '%s\n' "$1" | awk -v line="held $hg_nums: green, waiting for the builder's read" '
-    /^stop:/ && !done { print line; done = 1 }
+  # One line a reason (#4180): held for the read (the label or a hold line), paused by a person, or a draft. None is landed.
+  hg_all=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' '$1 == "pr" && $4 == "green" && $8 == "yes" { print $2 "\t" ($15 == "" ? "hold" : $15) }')
+  [ -n "$hg_all" ] || { printf '%s\n' "$1"; return 0; }
+  hg_hold=$(printf '%s\n' "$hg_all" | awk -F'\t' '$2 == "hold" { printf "%s ", $1 }' | sed 's/ $//')
+  hg_paused=$(printf '%s\n' "$hg_all" | awk -F'\t' '$2 == "paused" { printf "%s ", $1 }' | sed 's/ $//')
+  hg_draft=$(printf '%s\n' "$hg_all" | awk -F'\t' '$2 == "draft" { printf "%s ", $1 }' | sed 's/ $//')
+  printf '%s\n' "$1" | awk -v a="$hg_hold" -v b="$hg_paused" -v c="$hg_draft" '
+    function say() {
+      if (a != "") print "held " a ": green, waiting for the builder'\''s read"
+      if (b != "") print "held " b ": green, paused by a person, so it waits until it is resumed"
+      if (c != "") print "held " c ": green, a draft, so it waits until it is ready for review"
+    }
+    /^stop:/ && !done { say(); done = 1 }
     { print }
-    END { if (!done) print line }'
+    END { if (!done) say() }'
 }

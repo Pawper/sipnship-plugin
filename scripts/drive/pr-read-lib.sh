@@ -13,9 +13,9 @@ pr_rows_joined() {
     BEGIN {
       n = split(ENVIRON["PRJ_SVC"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); k = f[2] SUBSEP f[3]; if (f[1] == "pull" && !(k in svc)) svc[k] = f[4] }
       n = split(ENVIRON["PRJ_SNAP"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); if (f[1] == "pr" && !(f[2] in ci)) ci[f[2]] = f[4] }
-      n = split(ENVIRON["PRJ_HEADS"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); if (f[1] == "PR" && !(f[2] in hs)) { hs[f[2]] = f[4]; hh[f[2]] = f[3]; ht[f[2]] = f[5] } }
+      n = split(ENVIRON["PRJ_HEADS"], s, "\n"); for (i = 1; i <= n; i++) { split(s[i], f, "\t"); if (f[1] == "PR" && !(f[2] in hs)) { hs[f[2]] = f[4]; hh[f[2]] = f[3]; ht[f[2]] = f[5]; hd[f[2]] = f[6] } }
     }
-    $1 != "" { st = ($3 != "" && (($1 SUBSEP $3) in svc)) ? svc[$1, $3] : ""; print $1, $2, $3, $4, $5, $6, $7, st, ci[$1], hs[$1], hh[$1], ht[$1] }'
+    $1 != "" { st = ($3 != "" && (($1 SUBSEP $3) in svc)) ? svc[$1, $3] : ""; print $1, $2, $3, $4, $5, $6, $7, st, ci[$1], hs[$1], hh[$1], ht[$1] (hd[$1] != "" ? OFS "" hd[$1] : "") }'
 }
 
 # pr_heads_read
@@ -28,12 +28,12 @@ pr_rows_joined() {
 pr_heads_read() {
   gh api graphql -F owner='{owner}' -F name='{repo}' -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
   pullRequests(states:OPEN,first:100){nodes{
-    number headRefOid mergeStateStatus
+    number headRefOid mergeStateStatus isDraft
     commits(last:1){nodes{commit{oid committedDate statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl}}}}}}}
   }}}}' --jq '.data.repository.pullRequests.nodes[] | . as $p | ($p.commits.nodes[0].commit // {}) as $c
     | (($c.oid // "") == ($p.headRefOid // "-")) as $same
     | (["PR", ($p.number | tostring), ($p.headRefOid // ""), (($p.mergeStateStatus // "") | ascii_downcase),
-        (if $same then (($c.committedDate // "") | if . == "" then "" else (fromdateiso8601 | tostring) end) else "" end)] | @tsv),
+        (if $same then (($c.committedDate // "") | if . == "" then "" else (fromdateiso8601 | tostring) end) else "" end), (if $p.isDraft then "draft" else "" end)] | @tsv),
       ((if $same then ($c.statusCheckRollup.contexts.nodes // [])[] else empty end) | select(.__typename == "CheckRun")
         | ["CK", ($p.number | tostring), $p.headRefOid, ((.status // "") | ascii_downcase), ((.conclusion // "") | ascii_downcase),
            (.name // ""), ([(.detailsUrl // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | join("\u001f"))' 2>/dev/null | tr -d '\r'
@@ -77,7 +77,7 @@ read_open_pull_requests() {
   # Each row carries the service's answer for its head, the board's checks word and the one read's answers, joined in one
   # pass, so the loop starts no process of its own for them.
   if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi; pr_read_from=$plan_el; pr_out_of_time=0
-  while IFS="$us" read -r p_num p_ref p_sha0 p_labels p_hold p_closes p_refs p_svc_state p_ci p_gstate p_gsha p_gtime; do
+  while IFS="$us" read -r p_num p_ref p_sha0 p_labels p_hold p_closes p_refs p_svc_state p_ci p_gstate p_gsha p_gtime p_draft; do
     [ -n "$p_num" ] || continue
     # A board with many open changes cannot spend the whole plan here (#3619): past PLAN_PR_SECONDS the rest are left out of this round's goals, said once below, and the plan goes on to publish.
     if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi
@@ -155,10 +155,16 @@ read_open_pull_requests() {
       held_since="${held_since:-}${p_num}${tab}${p_head}
 "
     fi
-    held_by "$p_labels" "$p_hold" >/dev/null; p_at=""; p_go=""; p_rw=""
+    held_by "$p_labels" "$p_hold" >/dev/null; p_at=""; p_go=""; p_rw=""; p_why=""
+    if [ "$hb" = yes ]; then p_why=hold
+    elif [ "$p_ci" != red ]; then
+      case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_why=paused ;; esac
+      [ -n "$p_why" ] || [ "$p_draft" != draft ] || p_why=draft
+    fi
+    [ -z "$p_why" ] || hb=yes  # paused by a person, held or a draft: nobody lands it and no agent is sent (#4180)
     case "$p_head" in ''|*[!0-9]*) ;; *) p_at=$(clock_of "$p_head"); p_go=$(clock_of "$(( p_head + p_wait * 60 ))") ;; esac
     [ -z "$p_redsay" ] || p_rw=$(reds_words "$p_redsay" "$p_mainn")
-    rest_lines="${rest_lines}${p_num}${tab}${p_state}${tab}${p_reds}${tab}${hb}${tab}${p_busy}${tab}${p_pend}${tab}${p_mainred}${tab}${p_at}${tab}${p_go}${tab}${p_rw}
+    rest_lines="${rest_lines}${p_num}${tab}${p_state}${tab}${p_reds}${tab}${hb}${tab}${p_busy}${tab}${p_pend}${tab}${p_mainred}${tab}${p_at}${tab}${p_go}${tab}${p_rw}${tab}${p_why}
 "
   done <<EOF_PRS
 $(pr_rows_joined "$pr_list" "$pr_svc" "$snapshot" "$pr_heads")
