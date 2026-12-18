@@ -245,9 +245,9 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
   refs="$refs$(carried_refs "$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '.body // ""' 2>/dev/null)" "$pr")
 "
   batch_line "$pr" "merged into the batch"; batch_note member "$pr" "$title" merged; batch_moment building; requests_waiting "$prs"
-  b_merged=$((b_merged + 1))
+  b_merged=$((b_merged + 1)); b_lap "#$pr: recording it in the batch"
 done
-gather_more
+gather_more; b_lap "waiting for other changes to join"
 done
 : > "$flaky_dir/now" 2>/dev/null || true
 

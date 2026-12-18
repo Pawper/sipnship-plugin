@@ -261,3 +261,4 @@ shell-5 one release carries every plugin change landed since the last
 shell-1 a filing that timed out is looked for twice before it is filed again
 shell-4 a workflow file GitHub cannot read never lands
 shell-5 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)
+shell-5 the wait for other changes to join a batch has its own lap (queue, #3879)
