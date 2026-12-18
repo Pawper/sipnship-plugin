@@ -129,7 +129,7 @@ b_merged=0; b_asm_start=$(date +%s)
 : > "$flaky_dir/batch.state" 2>/dev/null || true
 batch_note branch "$branch"
 for pr in $prs; do batch_note member "$pr" "$(pr_field "$pr" 3)" planned; done
-batch_moment cut; requests_waiting "$prs"
+batch_moment cut; requests_waiting "$prs"; b_lap "telling SipNShip the batch is cut and answering requests"
 # The batch takes changes until its run really starts (spec 009): the first pass is the list the queue was given;
 # each later pass is the changes that finished their quick checks meanwhile. A halving's halves are fixed sets.
 gather_todo=$prs; gather_have=""; gather_first=""
@@ -137,7 +137,7 @@ while [ -n "$gather_todo" ]; do
 gather_have="$gather_have $gather_todo"
 for pr in $gather_todo; do
   if batch_assembly_over; then batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
-  hw=$(pr_held "$pr"); [ -n "$hw" ] || hw=$(batch_member_hold_why "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac # a by-hand --serial with a reason (#3863)
+  hw=$(pr_held "$pr"); [ -n "$hw" ] || hw=$(batch_member_hold_why "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac; b_lap "#$pr: reading whether it is held"; : # a by-hand --serial with a reason (#3863)
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
   # the list was made has nothing left to merge.

@@ -247,7 +247,7 @@ if [ "$mode" = drain ]; then
     for bp in $turn_batches; do
       batch_close_held "$bp" || old_batch_settle "$bp" # landed, closed with its reason, settled out past its time, or in its run (queue/old-batch.sh)
     done
-    turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break # the rest wait their turn behind a batch in its run (queue/turn.sh)
+    turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break; gather_lap "listing the open changes and settling open batches (landing a green one is in it)" # the rest wait their turn behind a batch in its run (queue/turn.sh)
     queue_step="drain round $round: reading each pull request's state"
     listed=$(drop_members "$listed" "$members $settled")
     open=$(printf '%s\n' "$listed" | while IFS="$tab" read -r o_num o_draft o_sha o_base; do
@@ -268,7 +268,7 @@ if [ "$mode" = drain ]; then
     rush_now=$(rush_landable "$open" "$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ')" | tr '\n' ' ')
     rush_round_gate # narrows open to the rush, or stops pausing once it is overdue (queue/rush.sh, #3073)
     queue_step="drain round $round: re-running failed jobs"
-    drain_rescue # a build stuck on a machine that went offline starts again elsewhere (queue/rescue.sh)
+    drain_rescue; gather_lap "putting the rush list, stuck builds and one retry each right" # a build stuck on a machine that went offline starts again elsewhere (queue/rescue.sh)
     # A red pull request gets one retry; a second red, or a conflict, is named when the drain ends.
     for r in $(drain_retry "$(rush_unpaused "$open")" "$base" "$retried"); do # a pause for a rush is never retried early
       drain_rerun_one "$r"
@@ -279,8 +279,8 @@ if [ "$mode" = drain ]; then
 ' "$attention" "$(drain_attention "$(rush_unpaused "$open")" "$base" "$retried")" | sed '/^$/d' | sort -u -n)
     printf '%s\n' "$open" > "$flaky_dir/open.tsv" 2>/dev/null || true
     printf '%s\n' "$attention" | sed '/^$/d' | awk -F'\t' '{ w = ($2 != "" ? $2 : "failed CI twice"); printf "%s\t%s\t%s\t\n", $1, w, (w ~ /cancelled/ ? "every job was cancelled again" : "its checks stay red") }' > "$flaky_dir/attention.tsv" 2>/dev/null || true
-    publish_now draining "$flaky_dir/open.tsv"
-    queue_step="drain round $round: choosing what to merge"; round_read "$open"
+    publish_now draining "$flaky_dir/open.tsv"; gather_lap "telling SipNShip the open changes and what needs attention"
+    queue_step="drain round $round: choosing what to merge"; round_read "$open"; gather_lap "reading each change for the round (round_read)"
     pick=$(drain_candidates "$round_pool_list" "$base" "$tried")
     rush_round_pick # Land now on one: alone; on several: one batch of only them; Land next: at the front (queue/rush-levels.sh)
     redmain_round; passed_round; waiting=$(( $(drain_waiting "$round_pool_list" "$base" "$retried") + round_out )); line_unstarted_n=$(drain_unstarted "$round_pool_list" "$base")

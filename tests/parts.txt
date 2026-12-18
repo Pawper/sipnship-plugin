@@ -263,3 +263,4 @@ shell-4 a workflow file GitHub cannot read never lands
 shell-5 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)
 shell-5 the wait for other changes to join a batch has its own lap (queue, #3879)
 shell-5 the batch window waits only for changes whose checks are running (queue, #3879)
+shell-5 the drain says where each stretch of a round goes (queue, #4811)
