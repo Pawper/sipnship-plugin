@@ -348,7 +348,7 @@ if [ "$mode" = drain ]; then
   queue_step="taking held steps"
   [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] && say "Past the $drain_minutes-minute budget: the held steps, the unsticking and the re-read of failures are left to the next drain." || held_steps
   queue_step="unsticking one pull request"
-  [ "$held_merged" = yes ] || [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] || unstick_one
+  [ "$held_merged" = yes ] || [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] || unstick_skipped_in_run || unstick_one
   # Re-read each one before calling it a failure: a pull request red
   # earlier in the drain may be green, or only cancelled, by now.
   still=""

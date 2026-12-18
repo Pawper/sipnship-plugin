@@ -219,11 +219,23 @@ hold_json_add() {
   printf ',"holds":%s}\n' "${2:-[]}"
 }
 
+# unstick_skipped_in_run (#3879): true, with a line said, for a drain that ended only because a batch is in its full run and
+# merged nothing (main is where the drain found it). A batch's run is another pull request's CI running, so the drain's end
+# could start no re-merge or re-run anyway (unstick_busy says so); the one thing it could still do, name a clash in a
+# comment, waits for the drain the batch's finish starts a few minutes later, which lands it and ends with the whole tail.
+# The held steps are not skipped (they wake a waiting session whose wait ended some other way) and neither is the re-read
+# of this drain's findings (it only corrects what the report says). A drain that merged anything runs every step.
+unstick_skipped_in_run() {
+  [ "${drain_ended_in_run:-}" = yes ] && [ -n "${d_end:-}" ] && [ "$d_end" = "${d_begin:-}" ] || return 1
+  say "Unsticking: left to the drain that lands the batch, whose full run is going; nothing could be started now."
+}
+
 # batch_in_run_ends MEMBERS ROUND: true, with a line said, when a batch is in its full run (#3575). The drain then
 # ends and frees the machine: merging or batching the others now would move main under that batch, or build a new
 # batch that closes it as superseded. A batch that had passed its run was once closed that way and nothing landed
 # for two hours. The drain its run's end starts lands it first, by the settling of open batches.
 batch_in_run_ends() {
   [ -n "$(printf '%s' "$1" | tr -d ' ')" ] || return 1
+  drain_ended_in_run=yes
   say "round $2: a batch is in its full run; nothing else is merged or batched until it lands, so it is never superseded. Ending this drain; the next one lands it."
 }
