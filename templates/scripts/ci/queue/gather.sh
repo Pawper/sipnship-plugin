@@ -34,26 +34,76 @@ batch_out() {
   batch_publish
 }
 
+# gather_joinable PENDING RUNNING KNOWN: of the changes still in their quick checks, how many can join the batch in time:
+# "JOINABLE QUEUED". PENDING is their head commits; RUNNING the head commits whose CI run is in progress on a machine;
+# KNOWN is "yes" when RUNNING was read, "no" when the read failed (then every one is waited for, as before the rule).
+gather_joinable() {
+  if [ "${3:-no}" != yes ]; then printf '%s 0\n' "$(printf '%s\n' $1 | grep -c .)"; return 0; fi
+  printf '%s\n' $1 | awk -v run=" $(printf '%s ' $2 | tr '\n' ' ')" 'NF { if (index(run, " " $1 " ")) j++; else q++ } END { printf "%d %d\n", j, q }'
+}
+
+# gather_not_running PENDING RUNNING: the head commits of PENDING that no run in progress (RUNNING) names, one a line.
+gather_not_running() {
+  printf '%s\n' $1 | awk -v run=" $(printf '%s ' $2 | tr '\n' ' ')" 'NF && !index(run, " " $1 " ") { print $1 }'
+}
+
+# gather_parts_running STATES: "yes" when a part of a change's checks is running on a machine by its own words on the head
+# (STATES: "CONTEXT<TAB>STATE<TAB>DESCRIPTION" a line, newest first, as the statuses list gives them): the newest word of
+# "CI passed" or of a "CI part: NAME" is pending and says it is running or reading. A part that only waits in line
+# ("Waiting for a machine in line", "Waiting for SipNShip's line ...") is not running. "no" otherwise. Pure.
+gather_parts_running() {
+  printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' '
+    NF >= 2 && !($1 in seen) { seen[$1] = 1
+      if (($1 == "CI passed" || $1 ~ /^CI part: /) && $2 == "pending" && $3 ~ /^(Running|Reading)/) run = 1 }
+    END { print run ? "yes" : "no" }'
+}
+
+# gather_say_queued N: the one plain line when the window ends at once because the only changes left cannot join in time.
+gather_say_queued() {
+  printf 'No other change can join in time: %s %s still waiting for a machine to start %s quick checks, so the batch goes now.\n' "$1" "$([ "$1" = 1 ] && echo change || echo changes)" "$([ "$1" = 1 ] && echo its || echo their)"
+}
+
 # gather_look: read the open changes aimed at the base once, for the gathering
 # batch (spec 009): "pending<TAB>N" for how many are still in their quick checks,
 # then "ready<TAB>NUMBER" for each whose checks passed and that is not a draft
 # and not a batch itself. One REST list, one rollup each. A change the round sets
 # aside (held_reason: paused, or held by a label or a "Queue: hold" line) can never
 # join this batch, so it is neither waited for nor offered (#4591); its labels and
-# body come in the same list, and the rule is the round's own.
+# body come in the same list, and the rule is the round's own. A change still in its quick checks is waited for only
+# while those checks are running on a machine (#3879): one whose checks are queued for a machine, or not asked for
+# yet, cannot turn green inside the window (the batch itself is among those holding machines), so it is counted on
+# a line of its own, "queued<TAB>N", and not as pending. The running ones come from one more list call, of the CI
+# workflow's runs in progress (head commits); when it fails every pending change is waited for, as before.
 gather_look() {
-  gl_pend=0; gl_ready=""
+  gl_pend=0; gl_ready=""; gl_pshas=""
   gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || gl_list=""
   while IFS="$(printf '\037')" read -r gl_row gl_labels gl_body; do
     [ -n "$gl_row" ] || continue
     gl_n=${gl_row%%:*}; gl_s=${gl_row#*:}
     [ -z "$(held_reason "$(printf '%s' "$gl_labels" | tr ',' '\n')" "$(printf '%s' "$gl_body" | sed 's/ | /\
 /g')")" ] || continue
-    case "$(pr_rollup "$gl_s")" in green) gl_ready="$gl_ready $gl_n" ;; pending) gl_pend=$((gl_pend + 1)) ;; esac
+    case "$(pr_rollup "$gl_s")" in green) gl_ready="$gl_ready $gl_n" ;; pending) gl_pend=$((gl_pend + 1)); gl_pshas="$gl_pshas $gl_s" ;; esac
   done <<GL_EOF
 $gl_list
 GL_EOF
+  gl_queued=0
+  if [ "$gl_pend" -gt 0 ]; then
+    if gl_run=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?status=in_progress&per_page=100" --jq '.workflow_runs[].head_sha' 2>/dev/null); then gl_known=yes; gl_run=$(printf '%s\n' "$gl_run" | tr -d '\r'); else gl_known=no; gl_run=""; fi
+    gl_j=$(gather_joinable "$gl_pshas" "$gl_run" "$gl_known"); gl_pend=${gl_j%% *}; gl_queued=${gl_j##* }
+    # On the line for build machines a change's checks run by dispatch, which has no pull request run of its own: its words on its head
+    # say whether a part is running or still waits in line. One read of them for each change the first read called queued; one that
+    # cannot be read is waited for, as before.
+    if [ "$gl_known" = yes ] && [ "$gl_queued" -gt 0 ]; then
+      for gl_x in $(gather_not_running "$gl_pshas" "$gl_run"); do
+        if gl_st=$(gh api "repos/{owner}/{repo}/commits/$gl_x/statuses?per_page=100" --jq '.[] | [.context, .state, (.description // "")] | @tsv' 2>/dev/null); then
+          [ "$(gather_parts_running "$gl_st")" = yes ] || continue
+        fi
+        gl_pend=$((gl_pend + 1)); gl_queued=$((gl_queued - 1))
+      done
+    fi
+  fi
   printf 'pending\t%s\n' "$gl_pend"
+  [ "$gl_queued" -le 0 ] || printf 'queued\t%s\n' "$gl_queued"
   for gl_n in $gl_ready; do printf 'ready\t%s\n' "$gl_n"; done
 }
 
@@ -114,7 +164,11 @@ gather_more() {
     gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
     gather_todo=$(printf '%s\n' $gather_todo | head -n "$(( $(batch_max) - ${b_merged:-0} ))")
     [ -z "$gather_todo" ] || { b_total=$((b_total + $(printf '%s\n' $gather_todo | grep -c .))); return 0; }
-    [ "$(gather_step "$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p')" "$gather_first" "$(date +%s)")" = wait ] || return 0
+    gm_pend=$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p'); gm_queued=$(printf '%s\n' "$gl_out" | sed -n 's/^queued\t//p')
+    if [ "$(gather_step "$gm_pend" "$gather_first" "$(date +%s)")" != wait ]; then
+      if [ "${gm_pend:-0}" -le 0 ] && [ "${gm_queued:-0}" -gt 0 ]; then gather_say_queued "$gm_queued"; fi
+      return 0
+    fi
     batch_moment gathering; sleep "${QUEUE_GATHER_SLEEP:-30}"
   done
 }

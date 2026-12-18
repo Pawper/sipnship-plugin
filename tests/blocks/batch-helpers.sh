@@ -212,7 +212,7 @@ gl_case() (
   . "$root/templates/scripts/ci/queue/gather.sh"
   base=main
   GL_ROWS=$(tr '\t' '\037' | while IFS="$(printf '\037')" read -r n s l b; do printf '%s:%s\037%s\037%s\n' "$n" "$s" "$l" "$b"; done)
-  gh() { printf '%s\n' "$GL_ROWS"; }
+  gh() { case "$*" in *workflows*) printf '%s\n' "$GL_ROWS" | sed 's/^[0-9]*://; s/\x1f.*//' ;; *) printf '%s\n' "$GL_ROWS" ;; esac; }
   pr_rollup() { case "$1" in g*) echo green ;; *) echo pending ;; esac; }
   gather_look
 )

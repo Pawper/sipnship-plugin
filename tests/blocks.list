@@ -252,3 +252,4 @@
 . "$root/tests/blocks/a-workflow-file-github-cannot-read-never-lands.sh"
 . "$root/tests/blocks/a-change-paused-held-or-conflicting-is-never-proposed-for.sh"
 . "$root/tests/blocks/the-wait-for-other-changes-to-join-a-batch-has-its-own-lap.sh"
+. "$root/tests/blocks/the-batch-window-waits-only-for-changes-whose-checks-are-running.sh"
