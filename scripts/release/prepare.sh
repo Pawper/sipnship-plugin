@@ -10,6 +10,7 @@
 # for a proposal to be read and approved. Never merges (the queue does) and
 # never tags. Prints one line and exits 0 whatever happens:
 #   release: nothing to release
+#   release: waiting for 2 other plugin changes on the way to main; the release goes with them or in 12 minutes, whichever comes first
 #   release: 0.43.55 is already open (#2150)
 #   release: 0.43.55 is already open (#2150, another look is finishing it)
 #   release: 0.43.55 is already open (#2150, someone is working on it)
@@ -68,6 +69,8 @@ count=$(plugin_unreleased_count "$ref")
 next=$(next_patch "$cur")
 case "$count" in ''|0|*[!0-9]*) say "nothing to release" ;; esac
 [ -n "$next" ] || say "nothing to release (no version to count from)"
+# One release carries every plugin change landed since the last: it waits while others are on their way, never past the gap (#3813).
+wait_why=$(release_wait_reason "$ref"); [ -z "$wait_why" ] || say "$wait_why"
 
 # One REST call for the open issues and pull requests (the issues list holds both): "NUMBER<TAB>TITLE<TAB>KIND<TAB>PERSON",
 # KIND "issue" or "pull", PERSON "yes" when the issue is marked in progress. Any whose title names the number and says

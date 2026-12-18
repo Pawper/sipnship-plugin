@@ -138,6 +138,43 @@ release_unpublished_say() {
   printf 'the newest release has not been published: the plugin is made at %s, the public repository shows %s\n' "$1" "$2"
 }
 
+# release_wait_reason REF
+# The one rule for when a release is not yet due (#3813), read by prepare.sh and by release_proposal alike; nothing
+# is printed when it is due. One release carries every plugin change landed since the last, so it waits while another
+# plugin change is on its way to main, and goes when none is, or when the oldest unreleased plugin change has waited
+# the gap (RELEASE_GAP_MINUTES, 20 by default), whichever comes first. The gap is a ceiling for every change, an
+# urgent one included, so nothing waits past it. A plugin change is on its way when an open pull request that is not a
+# release, not a draft and not held or paused touches plugin/ (REST: the list, then the files of each, at most 40).
+# Stand-ins: RELEASE_NOW (epoch seconds), RELEASE_OLDEST (epoch seconds of the oldest unreleased plugin commit),
+# RELEASE_COMING (a file with one number per line, the plugin pull requests on their way).
+release_wait_reason() {
+  rw_ref=${1:-main}
+  rw_gap=${RELEASE_GAP_MINUTES:-20}; case "$rw_gap" in ''|*[!0-9]*) rw_gap=20 ;; esac
+  rw_now=${RELEASE_NOW:-$(date +%s)}
+  rw_old=${RELEASE_OLDEST:-}
+  if [ -z "$rw_old" ]; then
+    rw_rel=$(gitb log -1 --format=%H -G'"version"' "$rw_ref" -- plugin/.claude-plugin/plugin.json 2>/dev/null)
+    [ -z "$rw_rel" ] || rw_old=$(gitb log --format=%ct "$rw_rel..$rw_ref" -- plugin/ 2>/dev/null | tail -n 1)
+  fi
+  case "$rw_old" in ''|*[!0-9]*) return 0 ;; esac
+  rw_age=$(( (rw_now - rw_old) / 60 ))
+  [ "$rw_age" -lt "$rw_gap" ] || return 0
+  rw_coming=$(release_coming_plugin_changes)
+  [ -n "$rw_coming" ] || return 0
+  rw_n=$(printf '%s\n' "$rw_coming" | wc -l | tr -d ' ')
+  printf 'waiting for %s other plugin change%s on the way to main; the release goes with them or in %s minutes, whichever comes first\n' "$rw_n" "$([ "$rw_n" = 1 ] || echo s)" "$(( rw_gap - rw_age ))"
+}
+
+# release_coming_plugin_changes: the numbers of open pull requests that touch plugin/ and are not held back (see above).
+release_coming_plugin_changes() {
+  if [ -n "${RELEASE_COMING:-}" ]; then tr -d '\r' < "$RELEASE_COMING" 2>/dev/null | grep -E '^[0-9]+$'; return 0; fi
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft | not) | select(.title | startswith("Release the plugin") | not) | select(([.labels[].name] | index("queue:paused") or index("queue:hold")) | not) | .number' 2>/dev/null | tr -d '\r' | head -n 40 | while read -r rc_pr; do
+    [ -n "$rc_pr" ] || continue
+    gh api "repos/{owner}/{repo}/pulls/$rc_pr/files?per_page=100" --jq '.[].filename' 2>/dev/null | grep -q '^plugin/' && echo "$rc_pr"
+  done
+  return 0
+}
+
 # release_proposal FACTS PULLS
 # The one line the plan adds for a plugin release, or nothing: the release goal
 # when plugin commits sit unreleased on the remote's main and no open pull
@@ -153,6 +190,8 @@ release_proposal() {
     return 0
   fi
   rp_next=$(next_patch "$rp_ver")
+  rp_wait=$(release_wait_reason "$rp_ref")
+  if [ -n "$rp_wait" ]; then printf 'note: the release of %s is %s\n' "$rp_next" "$rp_wait"; return 0; fi
   # A release that failed to publish for a refused key is not followed by another until the key works again; the next one carries everything since (#3231).
   rp_red=$(release_red_issue)
   if [ -n "$rp_red" ]; then release_red_say "$rp_red" "$rp_next"; return 0; fi
