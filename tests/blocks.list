@@ -247,3 +247,4 @@
 . "$root/tests/blocks/a-release-cut-off-halfway-is-finished-on-the-next-look.sh"
 . "$root/tests/blocks/a-change-is-held-only-by-words-about-itself-drive.sh"
 . "$root/tests/blocks/a-look-short-of-time-proposes-no-landing-drive.sh"
+. "$root/tests/blocks/a-workflow-file-github-cannot-read-never-lands.sh"

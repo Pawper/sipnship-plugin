@@ -251,6 +251,9 @@ jobs:
       - name: Fail when a workflow step that runs a script has no name
         # Every pull request: GitHub shows an unnamed step as its script, and the Queue's runner rows would read it as text.
         run: sh scripts/ci/check-log.sh sh scripts/ci/step-names-check.sh
+      - name: Fail when a workflow file is one GitHub cannot read
+        # Every pull request: GitHub refuses the whole file for what a line check cannot see (a colon and a space in a plain value), and runs nothing from it.
+        run: sh scripts/ci/check-log.sh node scripts/ci/workflows-check.mjs
       - name: Fail when STATUS.md is stale
         # Every pull request: the page must never go stale.
         run: sh scripts/ci/check-log.sh sh status/check.sh
