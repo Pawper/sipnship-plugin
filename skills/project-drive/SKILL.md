@@ -191,7 +191,10 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/approval.sh"
 ```
 
 It prints the approved goals and who approved them, or one line saying why there is nothing: no drive issue,
-no proposal, no reply yet, or a reply that approved nothing. A reply that named a goal but approved none of it
+no proposal, no reply yet, or a reply that approved nothing. A reply that approved nothing and was not "none"
+is answered once on the drive issue (`reply-answer.sh`, run by the wake): nothing was started, and how to reply.
+A reply is read by its first line alone: all, none, numbers, or all but numbers, with a short lead-in or ending
+(`reply-lib.sh`); the drive's own notes are never a reply. A reply that named a goal but approved none of it
 says which check held it in the same breath, not only the reply: a proposed unit on no known area, or a goal
 already recorded done in an earlier look and so never derived again from the same static proposal (`#2052`,
 `#3192`, `#3312`) — the stall line (`wake_repeat_note`) carries that same reason once the round has been

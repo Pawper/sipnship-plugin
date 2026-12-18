@@ -204,6 +204,7 @@ if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why"; fi
 # The issue and its prior count were already read above, before the approval ran (#2513); they are not
 # read a second time here.
 if [ -n "$wc_issue" ]; then
+  sh "$here/reply-answer.sh" "$out" >/dev/null 2>&1 || true  # a reply that started nothing is answered once on the drive issue
   started=no; [ "$kind" = start ] && started=yes
   newcount=$(wake_repeat_count "$pk" "$pc" "$rk" "$started")
   if [ "$newcount" != "$pc" ] || [ "$rk" != "$pk" ]; then

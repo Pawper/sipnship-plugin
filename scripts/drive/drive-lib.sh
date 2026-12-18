@@ -115,7 +115,8 @@ number_proposal() {
 # NUMBERED is the output of number_proposal; REPLY is a person'\''s answer:
 # "all", "none", a list of numbers ("1 3 4" or "1, 3, 4"), or "all but 2 3".
 # Print the approved goal lines without their numbers, in proposal order.
-# A reply that names nothing approves nothing.
+# A reply that names nothing approves nothing, and so does prose that holds a number: only
+# the whole reply being all, none, a list of numbers, or all but a list, approves anything.
 approved_goals() {
   ag_reply=$(printf '%s' "$2" | tr 'A-Z' 'a-z' | tr -d '\r')
   printf '%s\n' "$1" | awk -v reply="$ag_reply" '
@@ -124,6 +125,8 @@ approved_goals() {
       if (reply ~ /^[ \t]*all[ \t]*but/) { mode = "allbut"; sub(/^[ \t]*all[ \t]*but/, "", reply) }
       else if (reply ~ /^[ \t]*all([ \t]|$)/) mode = "all"
       else if (reply ~ /^[ \t]*none([ \t]|$)/) mode = "none"
+      if (mode == "all" && reply !~ /^[ \t]*all[ \t]*[.!]*[ \t]*$/) mode = "none"
+      else if (mode != "all" && mode != "none" && reply !~ /^[ \t]*[0-9]+([ \t,]+(and[ \t]+)?[0-9]+)*[ \t]*[.!]?[ \t]*$/) mode = "none"
       gsub(/[^0-9]+/, " ", reply)
       c = split(reply, nums, " ")
       for (i = 1; i <= c; i++) if (nums[i] != "") picked[nums[i] + 0] = 1

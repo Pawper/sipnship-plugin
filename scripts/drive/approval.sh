@@ -5,7 +5,8 @@
 # The drive issue is the open issue labeled "drive". A proposal is a comment
 # that starts with "Proposal". An approval is the newest comment after that
 # proposal written by someone other than the proposer, whose first line is
-# "all", "none", a list of numbers, or "all but" a list of numbers.
+# "all", "none", a list of numbers, or "all but" a list, with a short lead-in or ending around it
+# ("yes, 1 and 2", "ok all", "start 2 please"); reply-lib.sh tells the forms, and the drive's own notes, apart.
 #
 # Auto Drive: when the drive issue carries the label drive:auto, approval is
 # standing. The latest proposal is approved whole, with no reply needed, and
@@ -46,12 +47,14 @@ here=$(dirname "$0")
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"
 . "$here/idle-lib.sh"
+. "$here/reply-lib.sh"
 
 if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
   echo "nothing: gh is not available or not signed in"
   exit 0
 fi
 
+rm -f .scratch/drive/reply-answer.txt 2>/dev/null
 drive_line=$(drive_issue_line)
 auto=$(auto_drive_state "$drive_line")
 [ "$auto" != failed ] || { echo "nothing: the lookup of the drive issue failed, so no reply could be read; try again"; exit 0; }
@@ -78,7 +81,7 @@ printf '%s\n' "$comments" | while IFS="$tab" read -r at author body; do :; done
 # proposal too, one dispatch goal per unit, unless it only repeats the
 # numbered proposal before it; a started round that shares an issue with the
 # proposal is that proposal started, so no earlier reply approves it again.
-state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" '
+state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
   function marker_goals(b,   j, s, out) {
     j = b; sub(/.*sipnship-proposal /, "", j); sub(/"held":.*/, "", j); out = ""
     while (match(j, /"issues":\[[0-9, ]*\]/)) {
@@ -156,14 +159,14 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" '
     if (proposal != "" && $2 != me && (body ~ /^Queue request: start-now( #0)? by / || body ~ /^Queue request: start-round( #0)? by /)) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = pissues; next }
     # The other requests and answers left here are not a reply to the proposal (work-requests.sh reads them).
     if (body ~ /^Queue (request: (start-next|start-now|hold-agent|send-agent|land-next|land-now|deploy-now) ?|answer: )/) next
-    if (proposal != "" && $2 != me) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = "" }
+    if (proposal != "" && $2 != me) { first = body; sub(/\n.*/, "", first); if (canon(first) == "" && ours(body)) next; reply = first; by = $2; pressed = ""; rat = $1 }
   }
   END {
     if (proposal == "") { print "noproposal"; exit }
     # Only when the numbered proposal names other dispatches than the tab shows, so the numbers of a reply keep their meaning otherwise.
     if (mk) { pd = dispatched(proposal); if (!(within(pd, mknamed) && within(mknamed, pd)) && !(pd == " " && mknamed == " ")) proposal = merge_round(proposal, mkgoals) }
     if (reply == "") print "noreply"
-    else print "reply\t" by "\t" reply
+    else print "reply\t" by "\t" reply "\t" rat
     print proposal
   }')
 
@@ -185,9 +188,11 @@ elif [ "$head1" = noreply ]; then
 else
   reply_by=$(printf '%s' "$head1" | cut -f2)
   reply=$(printf '%s' "$head1" | cut -f3)
+  # What reply-answer.sh needs to say once, for this reply, that it started nothing: the issue, the reply's time, and whether that note is already there.
+  mkdir -p .scratch/drive; { echo "$issue"; printf '%s\n' "$head1" | cut -f4; printf '%s\n' "$comments" | grep -qF "sipnship-reply-answered {\"at\":\"$(printf '%s' "$head1" | cut -f4)\"}" && echo yes || echo no; } > .scratch/drive/reply-answer.txt 2>/dev/null
 fi
 
-approved=$(approved_goals "$proposal" "$reply")
+approved=$(approved_goals "$proposal" "$(reply_canon "$reply")")
 approved_named=$approved
 # A goal already recorded as done (goal-done.sh, after a round found it no
 # longer true) is never derived again from this same static proposal and
