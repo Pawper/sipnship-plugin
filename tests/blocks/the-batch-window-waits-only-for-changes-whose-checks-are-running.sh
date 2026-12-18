@@ -8,7 +8,7 @@ bw_case() (
   gh() {
     case "$*" in
       *workflows*) [ "${BW_FAIL:-}" != yes ] || return 1; printf '%s\n' ${BW_RUNNING:-} ;;
-      *commits/*/statuses*) [ "${BW_STFAIL:-}" != yes ] || return 1; bw_sha=${*#*commits/}; bw_sha=${bw_sha%%/*}; eval "printf '%b\\n' \"\${BW_ST_$bw_sha:-}\"" ;;
+      *commits/*/statuses*) [ "${BW_STFAIL:-}" != yes ] || return 1; bw_all="$*"; bw_sha=${bw_all#*commits/}; bw_sha=${bw_sha%%/*}; eval "printf '%b\\n' \"\${BW_ST_$bw_sha:-}\"" ;;
       *) printf '%s\n' "$GL_ROWS" ;;
     esac
   }
