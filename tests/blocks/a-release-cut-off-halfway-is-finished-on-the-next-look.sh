@@ -28,21 +28,23 @@ EOF
   ) >/dev/null 2>&1
   printf '#!/bin/sh\necho x >> "%s/issues-filed.txt"\necho "Filed issue #501: https://example.test/501"\n' "$cut" > "$cut/issue-open.sh"
   printf '#!/bin/sh\ncat .scratch/body.md > "%s/body-seen.txt"\necho x >> "%s/pulls-opened.txt"\nprintf "502\\tRelease the plugin as 0.43.55\\n" >> "%s/pulls.txt"\necho "Opened pull request #502: https://example.test/502"\n' "$cut" "$cut" "$cut" > "$cut/pr-open.sh"
-  # The claim: a link per issue stands in for the claim comment, which GitHub numbers in the order it received them. A link and
-  # not a folder: two looks at the same moment must not both win, and `mkdir` of an existing folder was seen to succeed in that
-  # race (Ubuntu's own mkdir, about four times in ten).
+  # The claim: a file per issue stands in for the claim comment, which GitHub numbers in the order it received them. A file made
+  # with noclobber (an exclusive create) and not a folder: two looks at the same moment must not both win, and `mkdir` of an
+  # existing folder was seen to succeed in that race (Ubuntu's own mkdir, about four times in ten). Not a link either: `ln -s`
+  # needs a right a busy or differently set up Windows machine may not give, and then every claim in the block fails (#4813).
   cat > "$cut/claim.sh" <<'EOF'
 #!/bin/sh
 f="$CUT/claims/$1"
 echo "$(date +%s.%N) pid $$ $2 $1" >> "$CUT/claim.log"
 case "$2" in
-  claim) if ln -s . "$f" 2>/dev/null; then echo "claimed tok$1"; else echo "taken: another look holds it"; exit 1; fi ;;
+  claim) if (set -C; : > "$f") 2>/dev/null; then echo "claimed tok$1"; else echo "taken: another look holds it"; exit 1; fi ;;
   release) mv "$f" "$f.released.$$" 2>/dev/null; echo released ;;
 esac
 EOF
   : > "$cut/issues.txt"; : > "$cut/pulls.txt"; : > "$cut/closed.txt"
 }
 cut_run() { (cd "$cut/maya-garden" && CUT=$cut PREPARE_CLOSED="$cut/closed.txt" PATH="$cut_gh:$PATH" PREPARE_ISSUES="$cut/issues.txt" PREPARE_PULLS="$cut/pulls.txt" ISSUE_OPEN="$cut/issue-open.sh" PR_OPEN="$cut/pr-open.sh" PREPARE_CLAIM="$cut/claim.sh" PREPARE_WORKTREES="$cut/worktrees" sh "${CUT_PREPARE:-$root/scripts/release/prepare.sh}" "$@" 2>>"$cut/steps.txt"); }
+cut_run_with() { (cd "$cut/maya-garden" && CUT=$cut PREPARE_CLOSED="$cut/closed.txt" PATH="$cut_gh:$PATH" PREPARE_ISSUES="$cut/issues.txt" PREPARE_PULLS="$cut/pulls.txt" ISSUE_OPEN="$cut/issue-open.sh" PR_OPEN="$cut/pr-open.sh" PREPARE_CLAIM="$1" PREPARE_WORKTREES="$cut/worktrees" sh "${CUT_PREPARE:-$root/scripts/release/prepare.sh}" 2>>"$cut/steps.txt"); }
 cut_count() { if [ -f "$1" ]; then grep -c . "$1"; else echo 0; fi; }
 cut_wt() { printf '%s\n' "$cut/worktrees/release-0-43-55"; }
 cut_origin_version() { git -C "$cut/origin.git" show release-0-43-55:plugin/.claude-plugin/plugin.json 2>/dev/null | sed -n 's/.*"version": "\(.*\)".*/\1/p'; }
@@ -213,3 +215,24 @@ mkdir -p "$cut/copy/templates/scripts/ci"
 cp -r "$root/hooks" "$root/scripts" "$cut/copy/" 2>/dev/null; cp -r "$root/.claude-plugin" "$cut/copy/" 2>/dev/null
 cp "$root/templates/scripts/ci/"*.sh "$cut/copy/templates/scripts/ci/" 2>/dev/null; mv "$cut/copy/templates/scripts/ci/git-bounded-lib.sh" "$cut/git-bounded-lib.sh.aside"
 eq "without the bounded git file a look still finishes the release" "$OPENED" "$(CUT_PREPARE="$cut/copy/scripts/release/prepare.sh" cut_run)"
+
+# A claim that failed for a reason of its own is not "another look is finishing it" (#4813): the line says what failed, and the next look,
+# whose claim works, finishes the release. Stand-in claims: one that fails with an error, one that says nothing, one that is slow, and one held by
+# someone else, which still says another look has it.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\necho "taken: the claim could not be posted"\nexit 1\n' > "$cut/claim-fails.sh"
+eq "a claim that could not be posted says so, not that another look has it" "release: 0.43.55 is open (#600), but its claim could not be taken (taken: the claim could not be posted); the next look tries again" "$(cut_run_with "$cut/claim-fails.sh")"
+eq "and it made nothing: no issue, no pull request" "0 0" "$(cut_count "$cut/issues-filed.txt") $(cut_count "$cut/pulls-opened.txt")"
+eq "the next look, whose claim works, finishes it under the same issue" "$OPENED" "$(cut_run)"
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\nexit 1\n' > "$cut/claim-silent.sh"
+eq "a claim that fails with no word says it gave no answer" "release: 0.43.55 is open (#600), but its claim could not be taken (no answer from the claim); the next look tries again" "$(cut_run_with "$cut/claim-silent.sh")"
+printf '#!/bin/sh\necho "taken: the issue could not be read"\nexit 1\n' > "$cut/claim-unread.sh"
+eq "a claim that could not read the issue says that" "release: 0.43.55 is open (#600), but its claim could not be taken (taken: the issue could not be read); the next look tries again" "$(cut_run_with "$cut/claim-unread.sh")"
+printf '#!/bin/sh\necho "taken: another starter claimed it (tok9)"\nexit 1\n' > "$cut/claim-held.sh"
+eq "a claim another starter holds still says another look is finishing it" "release: 0.43.55 is already open (#600, another look is finishing it)" "$(cut_run_with "$cut/claim-held.sh")"
+printf '#!/bin/sh\nsleep 3\necho "claimed tok600"\n' > "$cut/claim-slow.sh" # waits-on-clock-ok: the stand-in only answers late; nothing here is set against a number of seconds
+eq "a claim that takes seconds to answer is waited for, and the release is finished" "$OPENED" "$(cut_run_with "$cut/claim-slow.sh")"
+# The stand-in claim needs no right to make links: with `ln` failing, the block's own claim still works.
+cut_new; printf "$HAND" > "$cut/issues.txt"; mkdir -p "$cut/nolink"; printf '#!/bin/sh\nexit 1\n' > "$cut/nolink/ln"; chmod +x "$cut/nolink/ln"
+eq "the stand-in claim works where links cannot be made" "$OPENED" "$(PATH="$cut/nolink:$PATH" cut_run)"

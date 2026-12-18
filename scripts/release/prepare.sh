@@ -14,6 +14,7 @@
 #   release: 0.43.55 is already open (#2150)
 #   release: 0.43.55 is already open (#2150, another look is finishing it)
 #   release: 0.43.55 is already open (#2150, someone is working on it)
+#   release: 0.43.55 is open (#2150), but its claim could not be taken (taken: the claim could not be posted); the next look tries again
 #   release: opened pull request #2151 for 0.43.55 (issue #2150)
 #   release: could not prepare 0.43.55 (why)
 #
@@ -125,7 +126,15 @@ fi
 
 # take_claim: one look at a time finishes a release. A claim another look holds, or a try still running, is left alone.
 take_claim() {
-  tc_out=$(sh "$claim" "$issue" claim 2>&1) || say "$next is already open (#$issue, another look is finishing it)"
+  # Only a claim someone else holds says another look is finishing it. A claim that failed for anything else (the issue or the
+  # comment could not be read or posted, the claim gave no answer) says so, with what it said, and the next look tries again.
+  tc_out=$(sh "$claim" "$issue" claim 2>&1) || {
+    tc_why=$(printf '%s\n' "$tc_out" | tr -d '\r' | sed -n '1p' | cut -c1-160)
+    case "$tc_why" in
+      taken:*"could not"*|"") say "$next is open (#$issue), but its claim could not be taken (${tc_why:-no answer from the claim}); the next look tries again" ;;
+      *) say "$next is already open (#$issue, another look is finishing it)" ;;
+    esac
+  }
   token=$(printf '%s\n' "$tc_out" | sed -n 's/^claimed \([^ ]*\).*/\1/p' | head -n 1)
 }
 
