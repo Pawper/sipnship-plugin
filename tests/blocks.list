@@ -239,6 +239,7 @@
 . "$root/tests/blocks/a-hermes-rounds-profile-is-made-clean-and-names-its-model.sh"
 . "$root/tests/blocks/a-hermes-round-on-a-hosted-model-can-start.sh"
 . "$root/tests/blocks/a-hermes-round-that-runs-out-says-what-it-finished.sh"
+. "$root/tests/blocks/a-hermes-job-set-aside-for-git-settings-holds-the-next-one.sh"
 . "$root/tests/blocks/a-helpers-tests-and-a-hermes-agent-start-with-an-empty-home-folder.sh"
 . "$root/tests/blocks/a-wake-that-stepped-back-for-the-projects-own-run-is-held-and-taken-again.sh"
 . "$root/tests/blocks/a-test-file-that-never-ends-is-stopped-and-named.sh"

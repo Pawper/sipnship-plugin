@@ -40,4 +40,4 @@ function guard(root, copy) {
   return JSON.stringify({ files: [...new Set(files)].map((f) => `${f}:${sha(f)}`), hooks, mine, theirs });
 }
 
-module.exports = { guard };
+module.exports = { guard, gitDirs, sha };

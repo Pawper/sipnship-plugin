@@ -27,6 +27,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const noRun = require('../checks/no-run-here.js');
 const { guard } = require('./hermes-guard.js');
+const hold = require('./hermes-hold.js');
 const { hermesChoice, hermesNamed } = require('../../console/workflow-rules.js');
 
 const PROFILE = 'sipnship-rounds';
@@ -274,6 +275,9 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   root = path.resolve(root);
   const said = (sentence, more = {}) => ({ done: false, sentence, ...more });
   if (!KINDS.includes(kind)) return said(`Hermes is not offered for that kind of work yet.`);
+  // Settings an earlier set-aside job left changed: no job starts and no git runs here (not even the issue's read, which asks git where the project lives).
+  const held = hold.check(root);
+  if (held.holding) return said(held.sentence, { held: true });
   let issue;
   try { issue = (d.readIssue || realIssue)(root, number); } catch (e) { return said(`The issue could not be read, so nothing was started.`); }
   if (issue.pull) return said(`That is a change, not an issue, so nothing was started.`);
@@ -304,6 +308,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   try { copy = d.startFrom && fs.existsSync(path.join(d.startFrom, '.git')) ? d.startFrom : (d.makeCopy || realCopy)(root, number); } catch (e) { return said(`The work copy could not be made (${e.message}), so nothing was started.`); }
   const before = snapshot(root);
   const guardBefore = guard(root, copy);
+  const settingsBefore = hold.settingsOf(root);
   const budget = d.budget || budgetFor(resolved.provider);
   // The brief, the job, the record of judged calls and the result sit in a folder outside the copy, where the agent's file tools cannot write.
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sipnship-round-'));
@@ -331,7 +336,11 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   // From here Hermes was started: what follows is a job that ran, not one that never began.
   // Where the round's record of judged calls and the runner's result are, kept for whoever wants to read them after.
   const ledger = { record, result: resultFile };
-  const said2 = (sentence, more = {}) => said(sentence, { started: true, ledger, ...more });
+  let heldNote = '';
+  const said2 = (sentence, more = {}) => said(`${sentence}${heldNote}`, { started: true, ledger, ...more });
+  // However the job ended, a change to the project's own git settings is kept (what they were, what they became) and holds the next job.
+  const kept = hold.record(root, settingsBefore, hold.settingsOf(root));
+  if (kept.failed) heldNote = ` The project's git settings were left changed, and the note that would hold the next job back could not be written (${kept.failed}), so the next job is not held: please look at them.`;
   if (state.stopped) return said2('Stopped. Nothing was sent to GitHub.', { stopped: true, copy });
   // The runner's own word: what it checked before the model was called, and what it counted after.
   const run = (d.readRun || readRun)(resultFile);

@@ -35,5 +35,6 @@
 120 a Hermes round on a hosted model can start
 120 a test file that never ends is stopped and named
 120 a Hermes round that runs out says what it finished
+120 a Hermes job set aside for git settings holds the next one
 120 a process is known by its start and boot on Linux, not by its name
 180 a release cut off halfway is finished on the next look

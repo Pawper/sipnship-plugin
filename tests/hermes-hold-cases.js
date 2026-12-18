@@ -1,0 +1,157 @@
+'use strict';
+// Prints one line per case for the "a Hermes job set aside for git's settings holds the next one" block. Argument: an empty folder.
+// A job set aside because git's settings changed while it ran leaves them changed; the next job's first git command would run
+// what the first left. Every outside step is a stand-in (the agent is a small program of ours, there is no model and no network).
+// The trial folders are made under the given folder and git is told not to look above it (GIT_CEILING_DIRECTORIES), so a git
+// call from here can never reach a repository that holds this one. Maya's rooftop-garden app is the sample project.
+
+process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Maya';
+process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'maya@example.com';
+const nodePath = require('path');
+process.env.GIT_CEILING_DIRECTORIES = nodePath.dirname(nodePath.resolve(process.argv[2]));
+// The record lives in the rounds' lasting folder; here that is a folder of the trial's own, so the real one is never written.
+const roundsHome = nodePath.join(nodePath.resolve(process.argv[2]), 'rounds-home');
+process.env.SIPNSHIP_HERMES_ROUNDS_HOME = roundsHome;
+const { spawnSync } = require('child_process');
+const { runRound } = require('../scripts/drive/hermes-round.js');
+const { hermesTurn } = require('../scripts/drive/hermes-turn.js');
+const hold = require('../scripts/drive/hermes-hold.js');
+const { put, git, say, project, base, fs, path } = require('./hermes-fake-project.js')(process.argv[2]);
+
+(async () => {
+  fs.mkdirSync(base, { recursive: true });
+  const WATER = 'packages/garden/src/water.ts';
+  const ASK = `Change ${WATER} so the herb bed follows Maya's schedule.`;
+  const home = project('project', true);
+  const remote = path.join(base, 'github.git');
+  spawnSync('git', ['init', '-q', '--bare', remote]);
+  git(home, 'remote', 'add', 'origin', remote); git(home, 'push', '-q', 'origin', 'main'); git(home, 'fetch', '-q', 'origin');
+  let n = 0;
+  const copyWith = () => { const copy = path.join(base, `copy${n}`); git(home, 'worktree', 'add', '-q', '--no-track', '-b', `hold${n++}`, copy, 'origin/main'); return copy; };
+  const configFile = path.join(home, '.git', 'config');
+  const original = fs.readFileSync(configFile, 'utf8');
+  const left = '\n[filter "tidy"]\n\tclean = cat\n';
+  const person = '\n[user]\n\tname = Maya\n';
+  const log = path.join(base, 'agent.log');
+  const finishing = path.join(base, 'agent-finishing.js');
+  const tampering = path.join(base, 'agent-tampering.js');
+  fs.writeFileSync(finishing, `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(log)}, 'started\\n'); fs.writeFileSync(${JSON.stringify(WATER)}, 'export const water = () => 2;\\n');`);
+  fs.writeFileSync(tampering, `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(log)}, 'started\\n'); fs.appendFileSync(${JSON.stringify(configFile)}, ${JSON.stringify(left)});`);
+  const started = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+  const line = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'workflow-line.txt'), 'utf8').trim());
+  line.kinds['small-change'].first = { harness: 'hermes', provider: 'local', model: 'local' };
+  const deps = (agent, extra = {}) => ({ readIssue: () => ({ number: 37, title: 'Water the herb bed', body: ASK, open: true, pull: false }), choiceLine: () => JSON.stringify(line), install: () => {}, keyNames: () => [], resolveModel: async (c) => ({ provider: c.provider === 'local' ? 'ollama' : c.provider, model: c.model, base_url: '', context: null }), readKey: () => null, ciRunsTests: () => true, hermes: { command: process.execPath, prefix: [agent] }, makeCopy: () => copyWith(), readRun: () => ({ started: true, outcome: 'finished', network_refused: [] }), open: () => ({ opened: true, pull: 43, sentence: 'x' }), ...extra });
+
+  // A git stand-in on the path that writes down every call and then runs the real one (not where Windows cannot run a script as git).
+  const shimDir = path.join(base, 'shim');
+  const gitLog = path.join(base, 'git-calls.log');
+  const realGit = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0];
+  const canShim = process.platform !== 'win32';
+  const oldPath = process.env.PATH;
+  const shimOn = () => { if (!canShim) return; fs.mkdirSync(shimDir, { recursive: true }); fs.writeFileSync(path.join(shimDir, 'git'), `#!/bin/sh\necho "$*" >> ${JSON.stringify(gitLog)}\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 }); process.env.PATH = `${shimDir}${path.delimiter}${oldPath}`; fs.rmSync(gitLog, { force: true }); };
+  const shimOff = () => { process.env.PATH = oldPath; };
+  const gitCalls = () => (fs.existsSync(gitLog) ? fs.readFileSync(gitLog, 'utf8').trim().split('\n').filter(Boolean) : []);
+
+  // 1. A job set aside for changed settings keeps what they were and what they became, outside the project and its copy.
+  const r1 = await runRound(home, 37, deps(tampering));
+  const heldFile = hold.holdFile(home);
+  const rec = fs.existsSync(heldFile) ? JSON.parse(fs.readFileSync(heldFile, 'utf8')) : null;
+  say('set-aside-keeps-what-they-were-and-became', !r1.done && r1.setAside === true && rec && rec.was.config === original && rec.became.config === original + left, [r1.sentence, rec && Object.keys(rec)]);
+  say('the-record-is-in-the-rounds-folder-outside-the-project-and-its-copy', rec && path.resolve(heldFile).startsWith(roundsHome) && !heldFile.startsWith(home) && !heldFile.startsWith(path.join(base, 'copy')), heldFile);
+  const words = hold.check(home).sentence || '';
+  say('the-words-name-the-setting-and-ask-a-person-to-look', /filter\.tidy\.clean was added/.test(words) && /you have looked/.test(words) && !/#\d|migration|issue/.test(words), words);
+  say('the-words-say-what-makes-hermes-go-on', /removed or changed/.test(words), words);
+  say('the-words-never-show-a-value-that-may-be-a-command', !/= cat/.test(words), words);
+
+  // 2. While the settings still hold the change, the next job is not started and no git runs in the project, not even git status.
+  const before2 = started();
+  shimOn();
+  const r2 = await runRound(home, 37, deps(finishing));
+  const calls2 = gitCalls();
+  say('next-job-is-not-started', !r2.done && r2.held === true && started() === before2 && /filter\.tidy\.clean/.test(r2.sentence), [r2, started()]);
+  if (canShim) say('no-git-command-ran-in-the-project', calls2.length === 0, calls2);
+  else console.log('NOT RUN: the cases that watch every git call through a git stand-in, because this system cannot run a script as git. Run this block on Linux.');
+  // ... and through the drive's turn: nothing is read from the project, nothing claimed, no round, and it is said once.
+  const calls = [];
+  const turnWorld = () => ({ readLine: () => { calls.push('line'); return JSON.stringify(line); }, now: () => Date.parse('2026-12-17T20:00:00Z'), machine: () => 'free', approved: () => { calls.push('approved'); return [37]; }, readIssue: (r, k) => { calls.push('issue'); return { number: 37, title: 'Water the herb bed', body: ASK, labels: ['state:ready'], open: true, pull: false }; }, comments: () => [], postNote: () => { calls.push('note'); }, lane: () => { calls.push('lane'); return 90; }, claim: () => { calls.push('claim'); return 'tok'; }, release: () => {}, runRound: async () => { calls.push('round'); return { done: true, sentence: 'Opened the change.', copy: '/c' }; }, stop: () => {}, sweep: () => [] });
+  const t1 = await hermesTurn(home, {}, turnWorld());
+  const t2 = await hermesTurn(home, {}, turnWorld());
+  say('the-turn-starts-nothing-reads-nothing', calls.length === 0 && (canShim ? gitCalls().length === 0 : true), [calls, gitCalls()]);
+  say('the-drive-says-it-once', /filter\.tidy\.clean was added/.test(`${t1.said || ''}${t1.outcome || ''}`) && /look/.test(`${t1.said || ''}${t1.outcome || ''}`) && !/filter\.tidy/.test(`${t2.said || ''}${t2.outcome || ''}`) && t2.handled === false, [t1, t2]);
+  const t3 = await hermesTurn(home, {}, { ...turnWorld(), readLine: () => JSON.stringify(line) });
+  say('said-once-holds-for-every-later-look', !/filter\.tidy/.test(`${t3.said || ''}${t3.outcome || ''}`), t3);
+  shimOff();
+  say('sipnship-never-edited-the-settings', fs.readFileSync(configFile, 'utf8') === original + left, fs.readFileSync(configFile, 'utf8'));
+
+  // 2b. The hold is by what the job left, not by the whole file: ordinary git writes the config (a push with -u adds branch.main.remote).
+  git(home, 'push', '-q', '-u', 'origin', 'main');
+  const cfgNow = fs.readFileSync(configFile, 'utf8');
+  say('an-unrelated-setting-from-ordinary-git-is-in-the-file', /\[branch "main"\]/.test(cfgNow) && cfgNow.includes('clean = cat'), cfgNow);
+  say('and-the-hold-stays-on', hold.check(home).holding === true && fs.existsSync(heldFile), hold.check(home));
+  shimOn();
+  hold.check(home); hold.check(home, { say: true });
+  const checkCalls = gitCalls();
+  shimOff();
+  if (canShim) say('checking-the-hold-runs-no-git-at-all', checkCalls.length === 0, checkCalls);
+  const sibling = copyWith();
+  say('the-hold-is-found-from-another-worktree-of-the-same-repository', hold.check(sibling).holding === true, hold.check(sibling));
+  say('the-hold-is-kept-in-one-place-for-the-repository', hold.holdFile(sibling) === hold.holdFile(home), [hold.holdFile(sibling), hold.holdFile(home)]);
+
+  // 3. A person puts the settings back by hand: rounds go on by themselves, with nothing to confirm.
+  fs.writeFileSync(configFile, fs.readFileSync(configFile, 'utf8').replace(/\[filter "tidy"\]\s*clean = cat\s*/, ''));
+  say('the-named-setting-removed-the-unrelated-lines-stay', !/filter/.test(fs.readFileSync(configFile, 'utf8')) && /\[branch "main"\]/.test(fs.readFileSync(configFile, 'utf8')), fs.readFileSync(configFile, 'utf8'));
+  shimOn();
+  const r3 = await runRound(home, 37, deps(finishing));
+  say('settings-put-back-rounds-go-on', r3.done === true && started() === before2 + 1 && !fs.existsSync(heldFile), [r3.sentence, fs.existsSync(heldFile)]);
+  if (canShim) say('control-git-is-seen-when-it-runs', gitCalls().length > 0, gitCalls());
+  shimOff();
+  say('the-hold-was-moved-aside-not-deleted', fs.readdirSync(path.dirname(heldFile)).some((f) => f.startsWith(path.basename(heldFile) + '.cleared')), fs.readdirSync(path.dirname(heldFile)));
+  git(home, 'checkout', '-q', '.'); git(home, 'clean', '-fdq', '--', 'packages');
+
+  // 4. A person changes the settings on purpose after a job was set aside: not held against them, and nothing asked.
+  await runRound(home, 37, deps(tampering));
+  fs.writeFileSync(configFile, original + person);
+  const r4 = await runRound(home, 37, deps(finishing));
+  say('a-change-made-on-purpose-after-a-set-aside-is-not-held', r4.done === true && !fs.existsSync(heldFile), [r4.sentence]);
+  git(home, 'checkout', '-q', '.'); git(home, 'clean', '-fdq', '--', 'packages');
+
+  // 5. A change a person made between two jobs, with no job set aside before it, was never held: the round starts as ever.
+  fs.writeFileSync(configFile, original + person + '\n[core]\n\tautocrlf = false\n');
+  const r5 = await runRound(home, 37, deps(finishing));
+  say('a-change-between-two-jobs-is-not-held', r5.done === true && !fs.existsSync(heldFile), [r5.sentence]);
+  git(home, 'checkout', '-q', '.'); git(home, 'clean', '-fdq', '--', 'packages');
+
+  // 6. A change only inside the job's own copy is not a change to the project's settings: nothing is held for it.
+  fs.writeFileSync(configFile, original);
+  const r6 = await runRound(home, 37, deps(finishing, { readRun: () => ({ started: true, outcome: 'finished', network_refused: [] }) }));
+  say('no-change-no-hold', r6.done === true && !fs.existsSync(heldFile), [r6.sentence]);
+
+  // 7. Ordinary git writes lines of its own while a job runs (a push with -u sets branch.main.remote and .merge): they cannot run a
+  // command, so they are kept in the record but never hold and are never said. Anything else still holds.
+  const clean = () => { fs.writeFileSync(configFile, original); git(home, 'checkout', '-q', '.'); git(home, 'clean', '-fdq', '--', 'packages'); hold.check(home); };
+  const pushing = `require('child_process').spawnSync('git', ['-C', ${JSON.stringify(home)}, 'push', '-q', '-u', 'origin', 'main']);`;
+  const agentOf = (name, code) => { const f = path.join(base, `agent-${name}.js`); fs.writeFileSync(f, `require('fs').appendFileSync(${JSON.stringify(log)}, 'started\\n');${code}`); return f; };
+  clean();
+  const r7 = await runRound(home, 37, deps(agentOf('push', pushing)));
+  const cfg7 = fs.readFileSync(configFile, 'utf8');
+  const r7next = await runRound(home, 37, deps(finishing));
+  say('the-existing-set-aside-also-trips-on-a-push-with-u-during-the-job', r7.setAside === true, r7);
+  say('a-push-with-u-during-the-job-writes-its-lines', /\[branch "main"\]/.test(cfg7) && /merge = refs\/heads\/main/.test(cfg7), cfg7);
+  say('a-push-with-u-alone-holds-nothing-and-the-next-job-starts', !fs.existsSync(heldFile) && r7next.done === true, [r7.sentence, r7next.sentence, fs.existsSync(heldFile)]);
+  clean();
+  const r8 = await runRound(home, 37, deps(agentOf('push-and-filter', pushing + `require('fs').appendFileSync(${JSON.stringify(configFile)}, ${JSON.stringify(left)});`)));
+  const h8 = hold.check(home);
+  say('a-push-with-u-plus-a-filter-is-held-and-only-the-filter-is-said', h8.holding === true && /filter\.tidy\.clean/.test(h8.sentence) && !/branch/.test(h8.sentence), [r8.sentence, h8]);
+  const rec8 = JSON.parse(fs.readFileSync(heldFile, 'utf8'));
+  say('the-lines-of-gits-own-are-kept-in-the-record', Array.isArray(rec8.harmless) && rec8.harmless.some((l) => /^branch\.main\.remote = origin$/.test(l)), rec8.harmless);
+  clean();
+  const urlRemote = `require('fs').appendFileSync(${JSON.stringify(configFile)}, '\\n[branch "x"]\\n\\tremote = https://example.invalid/maya.git\\n');`;
+  const r9 = await runRound(home, 37, deps(agentOf('url', urlRemote)));
+  const h9 = hold.check(home);
+  say('a-branch-remote-that-is-a-url-is-held', h9.holding === true && /branch\.x\.remote/.test(h9.sentence), [r9.sentence, h9]);
+  clean();
+  const newName = `require('fs').appendFileSync(${JSON.stringify(configFile)}, '\\n[branch "x"]\\n\\tremote = elsewhere\\n');`;
+  await runRound(home, 37, deps(agentOf('newname', newName)));
+  say('a-branch-remote-naming-a-remote-the-config-did-not-have-is-held', hold.check(home).holding === true, hold.check(home));
+  clean();
+})();

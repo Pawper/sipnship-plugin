@@ -21,6 +21,7 @@ const { turnFor, machineReading } = require('../../console/workflow-rules.js');
 const { workflowParam } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
 const round = require('./hermes-round.js');
+const hold = require('./hermes-hold.js');
 const identity = require('./process-identity.js');
 const { gh: ghProgram } = require('./gh-program.js');
 
@@ -112,6 +113,15 @@ function hermesKind(line) {
  */
 async function hermesTurn(root, opts = {}, d = {}) {
   const x = { ...real, ...d };
+  // Git's settings an earlier set-aside job left changed still hold: nothing is read from the project that runs git, no job starts, and the
+  // plain words are said once. A Claude turn that can work goes on as before.
+  const held = hold.check(root, { say: true });
+  if (held.holding) {
+    const usageHeld = readUsage(root);
+    const claudeCanHeld = !(usageHeld && x.now() < usageHeld.retryAt);
+    if (claudeCanHeld) return held.first ? { handled: false, said: held.sentence } : { handled: false };
+    return { handled: true, outcome: held.first ? held.sentence : 'No Hermes job was started: the project\'s git settings are still as the earlier job left them.' };
+  }
   const line = x.readLine(root);
   if (!hermesKind(line)) return { handled: false };
   const now = x.now();
