@@ -83,6 +83,15 @@ gather_say_queued() {
 # yet, cannot turn green inside the window (the batch itself is among those holding machines), so it is counted on
 # a line of its own, "queued<TAB>N", and not as pending. The running ones come from one more list call, of the CI
 # workflow's runs in progress (head commits); when it fails every pending change is waited for, as before.
+gather_open_members() {
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .body' 2>/dev/null | batch_members "$(cat)"
+}
+# gather_drop_carried READY CARRIED: the ready numbers (space separated) that no open batch carries.
+gather_drop_carried() {
+  gdc_c=" $(printf '%s' "$2" | tr '\n' ' ') "; gdc_o=""
+  for gdc_n in $1; do case "$gdc_c" in *" $gdc_n "*) ;; *) gdc_o="$gdc_o $gdc_n" ;; esac; done
+  printf '%s' "$gdc_o"
+}
 gather_look() {
   gl_pend=0; gl_ready=""; gl_pshas=""
   gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || gl_list=""
@@ -95,6 +104,9 @@ gather_look() {
   done <<GL_EOF
 $gl_list
 GL_EOF
+  # A change an open batch already carries is that batch's, never offered to this one: a halved red batch's first half was open
+  # while its changes turned ready here, and the batch built from them was closed two minutes later (#4973).
+  [ -z "$gl_ready" ] || gl_ready=$(gather_drop_carried "$gl_ready" "$(gather_open_members)")
   gl_queued=0
   if [ "$gl_pend" -gt 0 ]; then
     if gl_run=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?status=in_progress&per_page=100" --jq '.workflow_runs[].head_sha' 2>/dev/null); then gl_known=yes; gl_run=$(printf '%s\n' "$gl_run" | tr -d '\r'); else gl_known=no; gl_run=""; fi

@@ -9,6 +9,7 @@ bw_case() (
     case "$*" in
       *workflows*) [ "${BW_FAIL:-}" != yes ] || return 1; printf '%s\n' ${BW_RUNNING:-} ;;
       *commits/*/statuses*) [ "${BW_STFAIL:-}" != yes ] || return 1; bw_all="$*"; bw_sha=${bw_all#*commits/}; bw_sha=${bw_sha%%/*}; eval "printf '%b\\n' \"\${BW_ST_$bw_sha:-}\"" ;;
+      *'| .body'*) printf '%s\n' "${BW_OPEN:-}" ;;
       *) printf '%s\n' "$GL_ROWS" ;;
     esac
   }
@@ -40,6 +41,16 @@ eq "words that cannot be read are waited for, as before" "pending	2" "$(printf '
 eq "a change with no words at all on its head is queued" "pending	0
 queued	1" "$(printf '41\tpending41\tstate:ready\tx\n' | BW_RUNNING= bw_case)"
 eq "a change running by a pull request run asks for no words of its head" "pending	1" "$(printf '41\tpending41\tstate:ready\tx\n' | BW_RUNNING=pending41 BW_STFAIL=yes bw_case)"
+# 2026-12-19 (#4973): a halved red batch's first half was open while its members turned ready, and a second batch was built from them and closed two minutes later.
+bw_open="One integration run for the pull requests below
+
+- #43 Water the herb boxes
+- #44 Fix the trellis"
+eq "a change an open batch carries is not offered to a new batch" "pending	0
+ready	47" "$(printf '43\tgreen43\tstate:ready\tx\n44\tgreen44\tstate:ready\tx\n47\tgreen47\tstate:ready\tx\n' | BW_RUNNING= BW_OPEN="$bw_open" bw_case)"
+eq "with no open batch every ready change is offered" "pending	0
+ready	43
+ready	47" "$(printf '43\tgreen43\tstate:ready\tx\n47\tgreen47\tstate:ready\tx\n' | BW_RUNNING= bw_case)"
 unset -f bw_case
 . "$root/templates/scripts/ci/queue/gather.sh"
 eq "a part running is read from the newest word" "yes" "$(gather_parts_running "$(printf 'CI part: app\tpending\tRunning this part\n')")"
