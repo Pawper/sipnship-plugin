@@ -118,7 +118,17 @@ remove_one() {
     cmd //c rmdir /s /q "$(cd "$1" && pwd -W 2>/dev/null | tr '/' '\\')\\node_modules" >/dev/null 2>&1 || true
   fi
   # git's own reason is kept for the message: "would not remove it" alone left a backlog unexplained.
-  remove_why=$(git worktree remove "$1" 2>&1) || return 1
+  remove_why=$(git worktree remove "$1" 2>&1) && return 0
+  # Git stops partway on Windows ("Directory not empty") after it has already let the worktree go, and no later
+  # tidy looks at the folder. When git no longer lists it, the folder is moved aside to one named place, never left
+  # and never called skipped; when it still lists it, nothing changed and the caller says why.
+  [ -d "$1" ] || return 0
+  if ! git worktree list --porcelain | tr '\\' '/' | grep -qxF "worktree $(printf '%s' "$1" | tr '\\' '/')"; then
+    if moved=$(move_aside "$1"); then echo "git let go of $1 but left its folder; moved it aside to $moved"
+    else echo "git let go of $1 but left its folder, and it could not be moved aside; it stays as a leftover folder"; fi
+    return 0
+  fi
+  return 1
 }
 
 # is_clean PATH: nothing uncommitted outside the scratch folder.
@@ -209,6 +219,12 @@ $closed_heads" '
         if [ "$apply" = yes ]; then drop_branch "$b" merged; else echo "would remove local branch $b (merged)"; fi
       done
     fi
+    # Folders earlier runs left behind (git no longer lists them): named, and with --apply moved aside, never deleted.
+    for lf in $(leftover_folders "$all_pairs"); do
+      if [ "$apply" = yes ]; then
+        if moved=$(move_aside "$lf"); then echo "leftover $lf moved aside to $moved"; else echo "leftover $lf could not be moved aside"; fi
+      else echo "leftover $lf is no worktree any more; with --apply it is moved aside, never deleted"; fi
+    done
     if [ "$apply" = yes ]; then git worktree prune; echo "Done."; else echo "Nothing was removed; add --apply to do it."; fi
     ;;
   close)

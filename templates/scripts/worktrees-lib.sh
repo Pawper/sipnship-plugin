@@ -62,6 +62,26 @@ leftover_folders() {
   done
 }
 
+# aside_place PATH
+# The one place a folder git no longer lists is moved to: a sibling of the
+# worktrees folder named for it with "-ended" added, so no scan of the
+# worktrees folder ever reads it as another leftover. Prints the new path,
+# numbered when the name is taken. Nothing is deleted.
+aside_place() {
+  dir=$(dirname "$1"); base=$(basename "$1"); dest="$dir-ended/$base"; n=1
+  while [ -e "$dest" ]; do n=$((n + 1)); dest="$dir-ended/$base-$n"; done
+  printf '%s\n' "$dest"
+}
+
+# move_aside PATH
+# Move a folder to its aside_place; prints where it went, returns non-zero
+# when the move failed. A rename on one disk, so thousands of files cost nothing.
+move_aside() {
+  dest=$(aside_place "$1")
+  mkdir -p "$(dirname "$dest")" 2>/dev/null && mv "$1" "$dest" 2>/dev/null || return 1
+  printf '%s\n' "$dest"
+}
+
 # dirty_non_scratch PORCELAIN [SCRATCH]
 # The same test the plugin'\''s stop hook uses: paths from git status
 # --porcelain that are modified or untracked and not inside the scratch
