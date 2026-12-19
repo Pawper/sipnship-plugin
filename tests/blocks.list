@@ -267,3 +267,5 @@
 . "$root/tests/blocks/a-comment-the-service-posts-is-read-by-the-look-that-posted-it.sh"
 . "$root/tests/blocks/a-change-already-in-main-is-never-put-in-a-new-batch-4845.sh"
 . "$root/tests/blocks/a-batch-that-failed-on-the-line-is-closed-with-the-failing-part-named-4846.sh"
+. "$root/tests/blocks/an-older-look-leaves-a-newer-looks-round-as-it-stands-4217.sh"
+. "$root/tests/blocks/a-start-asked-for-and-answered-not-started-stays-first-4130.sh"

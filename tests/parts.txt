@@ -277,3 +277,5 @@ shell-5 a claim reads its own comment before it says who holds the issue (drive,
 shell-5 a comment the service posts is read by the look that posted it (drive, #4865)
 shell-7 a change another batch has already landed is never put in a new batch (#4845)
 shell-7 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
+shell-5 an older look leaves the round a newer look proposed as it stands (drive, #4217)
+shell-5 a start the builder asked for and was answered not started still leads the next round (drive, #4130)

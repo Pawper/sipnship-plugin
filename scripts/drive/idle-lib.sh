@@ -16,13 +16,21 @@ idle_in_progress() {
     function epoch(iso,   cmd, t) { cmd = "date -u -d \"" iso "\" +%s 2>/dev/null"; cmd | getline t; close(cmd); return t + 0 }
     BEGIN {
       n = split(pulls, pl, "\n"); for (i = 1; i <= n; i++) { split(pl[i], f, "\t"); k = split(f[3], c, ","); for (j = 1; j <= k; j++) if (c[j] != "") pr[c[j]] = 1 }
-      n = split(units, ul, "\n"); for (i = 1; i <= n; i++) { split(ul[i], f, "\t"); k = split(f[2], c, " "); for (j = 1; j <= k; j++) if (c[j] != "") un[c[j]] = 1 }
+      n = split(units, ul, "\n"); for (i = 1; i <= n; i++) { split(ul[i], f, "\t"); k = split(f[2], c, " "); for (j = 1; j <= k; j++) if (c[j] != "") { un[c[j]] = 1; um[c[j]] = f[2] } }
       nb = split(branches, bl, "\n")
+    }
+    # An issue has evidence when a pull request closes it or a branch is named for it.
+    function evidence(n,   i, f) {
+      if (n in pr) return 1
+      for (i = 1; i <= nb; i++) { split(bl[i], f, "\t"); if (f[2] ~ ("(^|[^0-9])" n "([^0-9]|$)") && f[2] !~ /^(origin\/)?fixside\//) return 1 }
+      return 0
     }
     $1 == "issue" && tolower($4) ~ /(^|,)state: ?in[- ]progress(,|$)/ {
       num = $2
-      if (num in pr) next
-      for (i = 1; i <= nb; i++) { split(bl[i], f, "\t"); if (f[2] ~ ("(^|[^0-9])" num "([^0-9]|$)") && f[2] !~ /^(origin\/)?fixside\//) next_issue = 1 }
+      if (evidence(num)) next
+      # A unit is one piece of work: its agent works one branch, named for one issue, and opens one pull request, so the
+      # others have none of their own; evidence on any member is evidence for all (#4904).
+      if (num in un) { k = split(um[num], mem, " "); for (i = 1; i <= k; i++) if (evidence(mem[i])) next_issue = 1 }
       if (next_issue) { next_issue = 0; next }
       if (num in un) {
         if (started == "" || now - started < grace) next  # just started, with no evidence yet: give it the same grace stale_lines does
@@ -31,14 +39,25 @@ idle_in_progress() {
     }'
 }
 
-# idle_stale_lines FACTS IDLE [CLAIMED]: a `stale` line for each issue of IDLE (idle_in_progress' numbers, spaced or one
+# idle_stale_lines FACTS IDLE [CLAIMED [UNITS]]: a `stale` line for each issue of IDLE (idle_in_progress' numbers, spaced or one
 # a line) that nobody holds a claim on, so the plan sets it back to Ready and plays it as ready work in the same run (#2365):
 #   stale<TAB>ISSUE<TAB>ready<TAB><TAB>TITLE<TAB>idle
-# CLAIMED are the numbers (spaced) that hold a live claim, read by the caller; those stay as they are.
+# CLAIMED are the numbers (spaced) that hold a live claim, read by the caller; those stay as they are. UNITS are the
+# started round's units ("PR<TAB>ISSUES"): an issue of a unit some of whose members have already left In progress had
+# part of its work land, so its line says `landed`, never `idle` ("nobody was on it"), and is set back once (#4904).
 idle_stale_lines() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v OFS='\t' -v idle="$2" -v claimed="${3:-}" '
-    BEGIN { n = split(idle, a, /[ \n]+/); for (i = 1; i <= n; i++) if (a[i] != "") d[a[i]] = 1; n = split(claimed, c, /[ \n]+/); for (i = 1; i <= n; i++) if (c[i] != "") cl[c[i]] = 1 }
-    $1 == "issue" && ($2 in d) && !($2 in cl) { print "stale", $2, "ready", "", $3, "idle" }'
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v OFS='\t' -v idle="$2" -v claimed="${3:-}" -v units="${4:-}" '
+    BEGIN { n = split(idle, a, /[ \n]+/); for (i = 1; i <= n; i++) if (a[i] != "") d[a[i]] = 1; n = split(claimed, c, /[ \n]+/); for (i = 1; i <= n; i++) if (c[i] != "") cl[c[i]] = 1
+      n = split(units, ul, "\n"); for (i = 1; i <= n; i++) { split(ul[i], f, "\t"); k = split(f[2], c, " "); for (j = 1; j <= k; j++) if (c[j] != "") um[c[j]] = f[2] } }
+    $1 == "issue" { ip[$2] = (tolower($4) ~ /(^|,)state: ?in[- ]progress(,|$)/); rows[++nr] = $0; num[nr] = $2; ttl[nr] = $3 }
+    END {
+      for (r = 1; r <= nr; r++) {
+        x = num[r]; if (!(x in d) || (x in cl)) continue
+        why = "idle"
+        if (x in um) { k = split(um[x], mem, " "); for (i = 1; i <= k; i++) if (!ip[mem[i]]) why = "landed" }
+        print "stale", x, "ready", "", ttl[r], why
+      }
+    }'
 }
 
 # idle_freed FACTS PULLS BRANCHES UNITS STALE [STARTED]: STALE with a line added for each idle issue holding no
@@ -49,7 +68,7 @@ idle_stale_lines() {
 idle_freed() {
   if_now=$(idle_in_progress "$1" "$2" "$3" "$(date +%s)" "$4" "${IDLE_GRACE:-300}" "${6:-}" | tr "\n" " ")
   [ -n "$if_now" ] || { printf '%s\n' "$5"; return 0; }
-  if_new=$(idle_stale_lines "$1" "$if_now" "$(idle_claimed "$if_now")" | awk -F'\t' -v s="$5" 'BEGIN { n = split(s, a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); seen[f[2]] = 1 } } !($2 in seen)')
+  if_new=$(idle_stale_lines "$1" "$if_now" "$(idle_claimed "$if_now")" "$4" | awk -F'\t' -v s="$5" 'BEGIN { n = split(s, a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); seen[f[2]] = 1 } } !($2 in seen)')
   printf '%s\n%s\n' "$5" "$if_new" | sed '/^$/d'
 }
 

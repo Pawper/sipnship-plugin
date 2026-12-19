@@ -206,6 +206,16 @@ eq "one an agent was sent to this round is not" "" "$(idle_in_progress "$cl_idle
 eq "a unit member started long ago with still no evidence is idle now, not exempt forever" "51" "$(idle_in_progress "$cl_idle" "" "" "$cl_now" "$(printf '\t51\n')" "" "$((cl_now - 1000))")"
 eq "the same unit, started moments ago, still keeps its grace" "" "$(idle_in_progress "$cl_idle" "" "" "$cl_now" "$(printf '\t51\n')" "" "$((cl_now - 100))")"
 eq "a unit member with a branch of its own is never idle, however long the round has run" "" "$(idle_in_progress "$cl_idle" "" "$(printf '1780000000\torigin/issue-51\n')" "$cl_now" "$(printf '\t51\n')" "" "$((cl_now - 1000))")"
+# A bundle's agent works one branch, named for its first issue: the other members are not idle while it is at work (#4904).
+cl_b4=$(printf 'issue\t61\tWater the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\nissue\t62\tTint the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\nissue\t63\tName the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\nissue\t64\tCount the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\n')
+cl_bu=$(printf '\t61 62 63 64\n')
+eq "the other issues of a bundle with a branch for its first are not idle" "" "$(idle_in_progress "$cl_b4" "" "$(printf '1780000000\torigin/issue-61\n')" "$cl_now" "$cl_bu" "" "$((cl_now - 3000))")"
+eq "nor while its one pull request closes only the first" "" "$(idle_in_progress "$cl_b4" "$(printf '7\tno\t61\n')" "" "$cl_now" "$cl_bu" "" "$((cl_now - 3000))")"
+eq "a bundle with no branch and no pull request at all is idle past the grace" "61 62 63 64" "$(idle_in_progress "$cl_b4" "" "" "$cl_now" "$cl_bu" "" "$((cl_now - 3000))" | tr '\n' ' ' | sed 's/ $//')"
+cl_part=$(printf 'issue\t62\tTint the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\nissue\t63\tName the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\n')
+eq "when part of a bundle landed, the rest are set back as landed, never as nobody on it" "stale	62	ready		Tint the beds	landed
+stale	63	ready		Name the beds	landed" "$(idle_stale_lines "$cl_part" "62 63 " "" "$cl_bu")"
+eq "a whole bundle nobody works is still said as idle" "stale	61	ready		Water the beds	idle" "$(idle_stale_lines "$(printf 'issue\t61\tWater the beds\tstate:in-progress\t2026-11-21T08:00:00Z\t\n')" "61 " "" "$(printf '\t61\n')")"
 eq "one touched a minute ago is still starting" "" "$(idle_in_progress "$(printf 'issue\t51\tAdd a rain sensor\tstate:in-progress\t2026-11-21T09:59:00Z\t\n')" "" "" "$cl_now" "")"
 # A leftover filed In progress with nobody on it (no claim, branch or pull request), ten minutes old, is planned as ready (#2365).
 cl_ten=$(printf 'issue\t52\tCheck the rain sensor wiring\tstate:in-progress\t2026-11-21T09:50:00Z\t\n')

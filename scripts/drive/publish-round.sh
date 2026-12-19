@@ -219,7 +219,7 @@ body_file="${TMPDIR:-/tmp}/publish-round.$$.md"
 {
   printf '%s\n\n%s\n\n' "$head" "$list"
   printf '<!-- sipnship-proposal %s -->\n' "$json"
-  printf '<!-- sipnship-started-by %s -->\n' "$(wake_started_by "${CLAUDE_CODE_HOST_SCHEDULED_RUN:-}" "${SIPNSHIP_WAKE_KIND:-}" "${SIPNSHIP_RUNNER_WAKE:-}")"
+  printf '<!-- sipnship-started-by %s -->\n<!-- sipnship-plugin %s -->\n' "$(wake_started_by "${CLAUDE_CODE_HOST_SCHEDULED_RUN:-}" "${SIPNSHIP_WAKE_KIND:-}" "${SIPNSHIP_RUNNER_WAKE:-}")" "$(look_version "$here")"
 } > "$body_file"
 
 if [ "$dry" = yes ]; then
@@ -263,6 +263,7 @@ fi
 # A proposed round whose unit and hold issues are the same two sets as the latest proposed round on the
 # drive issue edits that comment in place, whatever else changed (a why, an area's text, a stall's wording,
 # or the look time); a changed set of issues, or a started round, earns a fresh comment instead (#3110).
+skip_for_newer_look "$rows" "$status" "$body_file" "$issue" "$here" && exit 0
 same=""
 if [ "$status" = proposed ] && [ -n "$rows" ]; then
   same=$(same_proposed_comment "$rows" "$json")

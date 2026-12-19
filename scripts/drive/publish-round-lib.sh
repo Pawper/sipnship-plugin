@@ -58,3 +58,27 @@ round_already_posted() {
 # The "issues":[...] lists of a round comment's units, in order: what tells a started round published again (an update)
 # from one started a second time (#1896).
 round_units_of() { printf '%s' "$1" | sed 's/.*sipnship-proposal //; s/ -->.*//' | sed 's/.*"units":\[//; s/\],"held":.*//; s/\]}$//' | grep -o '"issues":\[[0-9,]*\]' | tr '\n' ' '; }
+
+# look_version_of COMMENT: the plugin version a round comment's look ran as ("<!-- sipnship-plugin 0.43.305 -->"), or nothing
+# for a comment from before looks said it.
+look_version_of() { printf '%s' "$1" | sed -n 's/.*<!-- sipnship-plugin \([0-9][0-9.]*\) -->.*/\1/p' | head -n 1; }
+
+# newer_look_posted ROWS VERSION: succeeds when the latest proposed round on the drive issue (ROWS: id, tab, body on one
+# line) was made by a look of a plugin version newer than VERSION. Looks minutes apart from checkouts at different
+# versions propose different rounds from the same board; the newer one's round stands, and an older look leaves it
+# alone instead of replacing it (#4217).
+newer_look_posted() {
+  nl_last=$(printf '%s\n' "$1" | grep -F 'sipnship-proposal {' | grep -vF 'sipnship-proposal {"status":"started"' | tail -n 1)
+  nl_v=$(look_version_of "$nl_last")
+  [ -n "$nl_v" ] && [ -n "$2" ] && [ "$nl_v" != "$2" ] && [ "$(printf '%s\n%s\n' "$nl_v" "$2" | sort -V | tail -n 1)" = "$nl_v" ]
+}
+
+# look_version DIR: the version of the plugin this look runs as, from the package file two folders above DIR.
+look_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1/../../package.json" 2>/dev/null | head -n 1 | tr -d '\r'; }
+
+# skip_for_newer_look ROWS STATUS BODYFILE ISSUE DIR: for a proposed round, says an older look leaves a newer look's
+# round as it stands, removes BODYFILE and succeeds; otherwise fails and says nothing.
+skip_for_newer_look() {
+  [ "$2" = proposed ] && [ -n "$1" ] && newer_look_posted "$1" "$(look_version "$5")" || return 1
+  rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands."
+}
