@@ -121,6 +121,7 @@ shell-2 a screen beside its mock
 shell-2 runner watch
 shell-1 deploys: keeping the host's build CPU down
 shell-1 drive skill scheduling
+shell-1 the hermes drive skill starts everything ready and asks only on a conflict
 shell-2 drive release goal
 shell-6 drive bundles issues by the files they touch
 shell-1 drive publishes its rounds

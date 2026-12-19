@@ -117,6 +117,7 @@
 . "$root/tests/blocks/deploys-keeping-the-hosts-build-cpu-down.sh"
 . "$root/tests/blocks/owner-console-node.sh"
 . "$root/tests/blocks/drive-skill-scheduling.sh"
+. "$root/tests/blocks/the-hermes-drive-skill-starts-everything-ready-and-asks-only-on-a.sh"
 . "$root/tests/blocks/drive-release-goal.sh"
 . "$root/tests/blocks/hook-counterparts.sh"
 . "$root/tests/blocks/the-rules-apply-only-in-a-project-that-was-set-up.sh"
