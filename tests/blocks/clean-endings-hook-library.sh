@@ -29,6 +29,9 @@ plist=$(printf '1\t0\twininit\n100\t1\tC:\\app\\claude.exe\n101\t100\tnode mcp-s
 eq "scripts this session started, by ancestry, not the hooks, the servers or another session" "102	bash -c \"source /c/Users/me/.claude/shell-snapshots/snap.sh; eval sh scripts/ci/design-check.sh\"
 103	sh scripts/ci/design-check.sh" "$(session_procs "$plist" 104)"
 eq "no claude ancestor, nothing" "" "$(session_procs "$plist" 300)"
+plist2=$(printf '100\t0\tC:\\app\\claude.exe\t1000000000000\n102\t100\tsh scripts/a.sh\t1000000100000\n103\t102\tsh scripts/old.sh\t1000000000000\n104\t100\tsh scripts/b.sh\t1000000200000\n105\t100\tsh C:/plugin/hooks/scripts/x.sh\t1000000300000\n')
+eq "a program that started before its parent is not its child (a reused number)" "102	sh scripts/a.sh
+104	sh scripts/b.sh" "$(session_procs "$plist2" 105)"
 eq "an orphaned script names its relative path" "500	sh scripts/ci/design-check.sh	scripts/ci/design-check.sh
 501	node ./scripts/design/generate.mjs --check	scripts/design/generate.mjs" "$(orphan_scripts "$(printf '1\t0\twininit\n500\t999\tsh scripts/ci/design-check.sh\n501\t998\tnode ./scripts/design/generate.mjs --check\n502\t997\tsleep 90\n503\t1\tsh scripts/live.sh\n')")"
 eq "no process in the folder" "" "$(procs_in_dir "$(printf '77\tnode D:/other/server.js\n')" '/home/me/wt/task')"

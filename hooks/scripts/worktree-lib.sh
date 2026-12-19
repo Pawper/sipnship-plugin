@@ -48,7 +48,8 @@ procs_in_dir() {
 }
 
 # session_procs LIST ME
-# LIST is one process per line as "PID<TAB>PARENT<TAB>COMMAND LINE"; ME is
+# LIST is one process per line as "PID<TAB>PARENT<TAB>COMMAND LINE", with the
+# start time in milliseconds as a fourth column when the system gave it; ME is
 # the hook'\''s own process id. Print "PID<TAB>COMMAND LINE" for every
 # process under the same session (the nearest ancestor of ME whose command
 # names claude) whose command line names a script (.sh, .mjs, .js, .py,
@@ -58,7 +59,11 @@ procs_in_dir() {
 # four of them outlived their agents one afternoon.
 session_procs() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v me="$2" '
-    NF >= 3 { pp[$1] = $2; cmd[$1] = $3 }
+    NF >= 3 { pp[$1] = $2; cmd[$1] = $3; if (NF >= 4 && $NF ~ /^[0-9]{10,}$/) st[$1] = $NF + 0 }
+    # A number is handed out again, so a program that started before the parent
+    # it names (two seconds of slack: ps counts whole seconds) is not its child
+    # (the rule process-identity.js uses for ending a program).
+    function child_of(p, q) { return !(p in st) || !(q in st) || st[p] >= st[q] - 2000 }
     END {
       root = ""
       for (p = me; (p in pp) && p != pp[p] && !(p in mine); p = pp[p]) {
@@ -74,8 +79,9 @@ session_procs() {
         if (c ~ /hooks\/scripts|get-ciminstance|(^|[\/"])claude(\.exe)?(["\x27 ]|$)|mcp|conhost/) continue
         if (c !~ /\.(sh|bash|mjs|cjs|js|py|ts|kts)([ "\x27]|$)|gradlew|[ \/]gradle([ .]|$)/) continue
         n = 0
-        for (q = pp[p]; (q in pp) && q != root && q != pp[q] && n < 200; q = pp[q]) n++
-        if (q == root) print p "\t" cmd[p]
+        k = p; q = pp[p]
+        while ((q in pp) && child_of(k, q) && q != root && q != pp[q] && n < 200) { k = q; q = pp[q]; n++ }
+        if (q == root && child_of(k, q)) print p "\t" cmd[p]
       }
     }' | sort -n
 }

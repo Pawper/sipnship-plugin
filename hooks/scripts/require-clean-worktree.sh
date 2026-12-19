@@ -43,11 +43,11 @@ fi
 
 here_path=$(pwd -W 2>/dev/null || pwd)
 if command -v powershell >/dev/null 2>&1 && [ -n "$WINDIR" ]; then
-  plist=$(powershell -NoProfile -Command 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.CommandLine)" }' 2>/dev/null)
+  plist=$(powershell -NoProfile -Command 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.CommandLine)`t$(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() })" }' 2>/dev/null)
   # the process list holds Windows ids; $$ is the MSYS one
   me=$(ps -p $$ 2>/dev/null | awk 'NR == 2 { print $4 }')
 else
-  plist=$(ps -eo pid=,ppid=,args= 2>/dev/null | awk '{ pid = $1; ppid = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); print pid "\t" ppid "\t" $0 }')
+  plist=$(ps -eo pid=,ppid=,etimes=,args= 2>/dev/null | awk -v now="$(date +%s)" '{ pid = $1; ppid = $2; et = $3; $1 = ""; $2 = ""; $3 = ""; sub(/^ +/, ""); print pid "\t" ppid "\t" $0 "\t" (now - et) * 1000 }')
   me=$$
 fi
 running=$(procs_in_dir "$plist" "$here_path")
