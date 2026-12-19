@@ -190,8 +190,13 @@ fi
 hp_bin="$hp_dir/nobin"; mkdir -p "$hp_bin"
 for hp_t in sh git node tar mktemp dirname readlink uname cat sed tr grep head tail rm mkdir printf date timeout true; do hp_p=$(command -v "$hp_t" 2>/dev/null); case "$hp_p" in /*) ln -sf "$hp_p" "$hp_bin/$hp_t" ;; esac; done
 hp_ran="$hp_dir/ran"
-hp_say=$(PATH="$hp_bin" "$hp_bin/sh" "$hp" run "$hp_dir/none" "$hp_dir/none" "$hp_dir/off.json" 2>&1)
-eq "with no sandbox the answer is not shown here, and nothing was run" "not-shown yes" "$(sed -n 's/.*"verdict":"\([^"]*\)".*/\1/p' "$hp_dir/off.json") $(printf '%s' "$hp_say" | grep -q '^Not shown here: .*, so nothing was run and nothing is claimed\.$' && echo yes)"
+# Where links to programs cannot be made (Windows without link rights) the stripped shell cannot start, so there is nothing to try.
+if PATH="$hp_bin" "$hp_bin/sh" -c true >/dev/null 2>&1; then
+  hp_say=$(PATH="$hp_bin" "$hp_bin/sh" "$hp" run "$hp_dir/none" "$hp_dir/none" "$hp_dir/off.json" 2>&1)
+  eq "with no sandbox the answer is not shown here, and nothing was run" "not-shown yes" "$(sed -n 's/.*"verdict":"\([^"]*\)".*/\1/p' "$hp_dir/off.json") $(printf '%s' "$hp_say" | grep -q '^Not shown here: .*, so nothing was run and nothing is claimed\.$' && echo yes)"
+else
+  printf 'NOT RUN: the no-sandbox case needs links to programs, which cannot be made here.\n'
+fi
 
 # The comment: one, edited by the next run.
 hp_gh="$hp_dir/ghbin"; mkdir -p "$hp_gh"
