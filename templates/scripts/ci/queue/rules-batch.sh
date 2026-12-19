@@ -255,10 +255,10 @@ batch_cancel_step() {
 # the parts that failed on the line; "not finished in time" is said only with LIMIT, the minutes the wait really had.
 batch_closed_say() {
   bc_failed=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v sum="${2:-CI passed}" 'NF >= 2 && $1 != sum && tolower($2) ~ /failure|timed_out|startup_failure/ { printf "%s%s", (n++ ? ", " : ""), $1 }')
-  bc_line=""; ! command -v line_failed_parts >/dev/null 2>&1 || bc_line=$(line_failed_parts "${3:-}") # on the line the parts are statuses, not check runs (#4846)
+  bc_line=""; ! command -v line_failed_parts >/dev/null 2>&1 || bc_line=$(line_failed_parts "${3:-}"); bc_unrun=0; [ -z "$bc_line" ] || ! command -v line_unrun_count >/dev/null 2>&1 || bc_unrun=$(line_unrun_count "${3:-}") # on the line the parts are statuses, not check runs (#4846)
   if [ -n "$bc_failed" ]; then
     printf "The batch's CI failed in: %s. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n" "$bc_failed"
-  elif [ -n "$bc_line" ]; then printf "The batch failed in SipNShip's line: %s. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n" "$bc_line"
+  elif [ -n "$bc_line" ]; then printf "The batch failed in SipNShip's line: %s.%s Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n" "$bc_line" "$([ "${bc_unrun:-0}" -gt 0 ] && printf ' %s more did not run.' "$bc_unrun")"
   elif printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 != "" && tolower($2) ~ /cancel/ { f = 1 } END { exit !f }'; then
     printf "The batch's checks were stopped before they finished, even after one re-run, and no check failed. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n"
   else

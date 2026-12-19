@@ -31,3 +31,13 @@ one4846=$(
   ( batch_red batch-test "$(printf '41\ta\n')" "" ) 2>&1 | tr '\n' '|'
 )
 eq "a member whose batch of one failed on the line is held with the failing part named" "yes" "$(printf '%s' "$one4846" | grep -q 'suspect 41: job shell-7' && echo yes)"
+# a part the line stopped is written as a failure too, but only the summary's failed list is named, and the rest are counted (#4958)
+stop4958="CI part: web${s4846}failure${s4846}Never ran
+CI part: screens${s4846}failure${s4846}Never ran
+CI part: packages${s4846}failure${s4846}Failed: a test
+CI part: checks${s4846}failure${s4846}Failed: b test
+CI passed${s4846}failure${s4846}Failed: checks packages. Never ran: web screens. Passed: app."
+said4958=$(say4846 "classify${s4846}skipped" "CI passed" "$stop4958")
+eq "the note names the failed parts in the summary's order, never one that did not run" "yes" "$(printf '%s' "$said4958" | grep -q 'line: checks (b test), packages (a test)\.' && ! printf '%s' "$said4958" | grep -q 'web' && echo yes)"
+eq "and says how many did not run" "yes" "$(printf '%s' "$said4958" | grep -q '2 more did not run' && echo yes)"
+eq "the recorded reason names the same parts" "job checks, packages" "$(. "$q4846/rules-batch.sh"; . "$q4846/line-batch.sh"; line_failed_why "$stop4958")"

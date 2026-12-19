@@ -56,10 +56,18 @@ line_status_word() {
 line_failed_parts() {
   printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' -v names="${2:-}" '
     NF >= 2 && !($1 in seen) { seen[$1] = 1
-      if ($1 ~ /^CI part: / && $2 ~ /^(failure|error)$/) { out = out (out == "" ? "" : ", ") substr($1, 10)
-        d = $3; sub(/^Failed: */, "", d); if (names == "" && $3 ~ /^Failed/ && d != "") out = out " (" d ")" }
+      if ($1 ~ /^CI part: / && $2 ~ /^(failure|error)$/) { out = out (out == "" ? "" : ", ") substr($1, 10) detail($3) }
+      if ($1 ~ /^CI part: / && $3 ~ /^Failed:/) pd[substr($1, 10)] = $3
       if ($1 == "CI passed" && $2 == "failure" && $3 ~ /^Failed:/) { sum = $3; sub(/^Failed: */, "", sum); sub(/\. .*/, "", sum); sub(/\.$/, "", sum) } }
-    END { print (out != "" ? out : sum) }'
+    function detail(t,  d) { d = t; sub(/^Failed: */, "", d); return (names == "" && t ~ /^Failed/ && d != "") ? " (" d ")" : "" }
+    END { if (sum != "") { n = split(sum, w, " "); r = ""
+            for (i = 1; i <= n; i++) r = r (r == "" ? "" : ", ") w[i] (w[i] in pd ? detail(pd[w[i]]) : "")
+            print r } else print out }'
+}
+# line_unrun_count STATES: how many parts the line stopped before they ran, from the "CI passed" summary's "Never ran: ..." list. Pure.
+line_unrun_count() {
+  printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' '$1 == "CI passed" && !done { done = 1; if ($3 ~ /Never ran: /) { t = $3; sub(/.*Never ran: */, "", t); sub(/\.( .*)?$/, "", t); n = split(t, w, " ") } }
+    END { print n + 0 }'
 }
 # line_failed_why STATES: the reason a red batch is recorded with when its run's own log says none: "job NAME" for the failed parts.
 line_failed_why() { lfw_n=$(line_failed_parts "${1:-}" names); [ -z "$lfw_n" ] || printf 'job %s\n' "$lfw_n"; }
