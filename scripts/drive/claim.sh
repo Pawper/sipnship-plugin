@@ -192,7 +192,12 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     fi
     # An agent that finds it was started on something that should wait says so in one line, so a second start does not repeat the first (#3367).
     if [ -z "$rel_pr" ] && [ -n "$rel_why" ]; then app_post_note_text "$issue" "Nothing was built here: $(printf '%s' "$rel_why" | tr '\r\n' '  ' | cut -c1-300)" "the agent that was started on it"; fi
-    app_post_note_text "$issue" "Claim released: $3
-The agent is done with this issue." "the drive" && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;
+    # The release is the claim's own comment, edited in place: an edit sends the builder no email, a new comment does (#4905).
+    # Only when that comment cannot be edited (not listed, or neither sign-in may) is a new note left, as before.
+    rel_body="Claim released: $3
+The agent is done with this issue."
+    rel_cid=$(claim_comments | tr -d '\r' | awk -F'\t' -v t="Claim: $3" '$3 == t { print $1; exit }')
+    if [ -n "$rel_cid" ] && { app_patch_claim_text "$rel_cid" "$rel_body" service || app_patch_claim_text "$rel_cid" "$rel_body" gh; } >/dev/null 2>&1; then echo "released $3"; exit 0; fi
+    app_post_note_text "$issue" "$rel_body" "the drive" && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;
   *) usage ;;
 esac

@@ -280,3 +280,4 @@ shell-7 a batch that failed on the line is closed with the failing part named, n
 shell-5 an older look leaves the round a newer look proposed as it stands (drive, #4217)
 shell-5 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
 shell-5 a folder every change adds a file to never puts all the work in one line (drive, #4922)
+shell-7 a claim is released by editing its own comment, so the builder gets no email (drive, #4905)

@@ -270,3 +270,4 @@
 . "$root/tests/blocks/an-older-look-leaves-a-newer-looks-round-as-it-stands-4217.sh"
 . "$root/tests/blocks/a-start-asked-for-and-answered-not-started-stays-first-4130.sh"
 . "$root/tests/blocks/a-folder-every-change-adds-a-file-to-never-puts-all-the-work-in-one-line.sh"
+. "$root/tests/blocks/a-claim-is-released-by-editing-its-own-comment-no-email-4905.sh"
