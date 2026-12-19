@@ -88,6 +88,12 @@ bo_reset; printf 'open false\t\ttrue\n' > "$bo_dir/state-40"; bl_said=$(bl_mo_ru
 eq "a hold by a line in its description counts the same" "0 1 1" "$(bo_has went-on-to-merge "$bl_said") $(bo_has '#40 left out: it was paused or held' "$bl_said") $(bo_wc 'state=closed' write.calls)"
 bo_reset; printf 'closed false\t\tfalse\n' > "$bo_dir/state-42"; bl_said=$(bl_mo_run '')
 eq "and a change closed since" "0 1" "$(bo_has went-on-to-merge "$bl_said") $(bo_has '#42 left out: it was closed after the batch was put together' "$bl_said")"
+# #4880: a batch closed because a member landed on its own is followed, in the same run, by a batch of the rest: the rest
+# are named not tried, so the drain's next round gathers them, and the one that landed is not.
+bo_reset; printf 'closed true\t\tfalse\n' > "$bo_dir/state-42"; : > "$bo_dir/q/untried"; bl_said=$(bl_mo_run '')
+eq "a batch closed for a landed member leaves the rest untried, for the same run's next round" "40" "$(tr '\n' ' ' < "$bo_dir/q/untried" | sed 's/ $//')"
+eq "and it says why the batch closed" "1" "$(bo_has '#42 left out: it landed on its own meanwhile' "$bl_said")"
+bl_rows=$(printf '40\tx\n41\ty\n42\tz\n'); eq "the pure rule: all but the one that closed it, one a line" "40 41" "$(bo_run "batch_closed_untried '$bl_rows' 42" | sed '/^rc=/d' | tr '\n' ' ' | sed 's/ $//')"
 bo_reset; printf 'open false\tqueue:paused\tfalse\n' > "$bo_dir/state-42"; bl_said=$(bl_mo_run 'QUEUE_HELD_OK=42;')
 eq "a change let past its hold by hand, with a reason, still lands" "1 0" "$(bo_has went-on-to-merge "$bl_said") $(bo_writes)"
 bo_reset; printf 'pulls/40 --jq\n' > "$bo_dir/fail.txt"; bl_said=$(bl_mo_run '')

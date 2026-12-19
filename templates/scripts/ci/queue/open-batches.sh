@@ -136,3 +136,11 @@ batch_time_up_leave() {
   [ -z "${QUEUE_HALVING:-}" ] || exit 4
   exit 0
 }
+
+# batch_closed_untried MEMBERS OUT: the changes a closed batch carried that the drain picks again in this very run (#4880):
+# every one but OUT, the change that closed it. They were closed out of the batch, not found wanting, so the drain's own
+# next round gathers them into a new batch at once rather than count them as tried and leave them to the next run. One
+# number a line. Pure.
+batch_closed_untried() {
+  printf '%s\n' "$1" | tr -d '\r' | cut -f1 | awk -v out="${2:-}" 'NF && $1 != out'
+}
