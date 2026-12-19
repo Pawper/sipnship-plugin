@@ -282,3 +282,4 @@ shell-5 an older look leaves the round a newer look proposed as it stands (drive
 shell-5 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
 shell-5 a folder every change adds a file to never puts all the work in one line (drive, #4922)
 shell-7 a claim is released by editing its own comment, so the builder gets no email (drive, #4905)
+shell-5 a batch whose checks wait for the line is in its run, so no new batch replaces it (queue, #4962)

@@ -202,7 +202,20 @@ turn_batch_live() {
       case "$tbl_end" in ''|*[!0-9]*) ;; *) [ $(( tbl_now - tbl_end )) -ge "$tbl_set" ] || tbl_s=live ;; esac
     fi
   fi
+  # A batch whose own run only handed its checks to the line (CI_LINE on) has a run that ends in seconds; the real run is the
+  # line's, written as commit statuses, so a batch whose line word is still pending is in its run, within the limit (#4962).
+  case "$tbl_s" in ended|no-run) [ "$tbl_age" -lt "$tbl_lim" ] && [ "$(turn_line_waits "$1")" = yes ] && tbl_s=live ;; esac
   echo "$tbl_s"
+}
+
+# turn_line_waits BATCH: "yes" when BATCH's head left its checks to SipNShip's line and the line has not yet said whether
+# they passed (line_read, queue/line-read.sh); "no" for any other head and when it cannot be read.
+turn_line_waits() {
+  command -v line_read >/dev/null 2>&1 || { echo no; return 0; }
+  tlw_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || { echo no; return 0; }
+  [ -n "$tlw_sha" ] || { echo no; return 0; }
+  tlw_lines=$(gh api "repos/{owner}/{repo}/commits/$tlw_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' 2>/dev/null) || { echo no; return 0; }
+  if [ "$(line_read "$tlw_lines" "$tlw_sha")" = pending ]; then echo yes; else echo no; fi
 }
 
 # turn_over_say BATCH WHY: said once for each batch no longer counted as in its run.
