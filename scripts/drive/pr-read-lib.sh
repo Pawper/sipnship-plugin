@@ -155,6 +155,11 @@ read_open_pull_requests() {
       held_since="${held_since:-}${p_num}${tab}${p_head}
 "
     fi
+    # A hold read only from the description's wording ends with the builder's answer (#4781): the label is off and the question has an approval after it.
+    case "$p_hold" in "Queue: hold (read from its"*)
+      held_by "$p_labels" "" >/dev/null
+      if [ "$hb" != yes ] && [ "$(words_hold_cleared "$p_num" "$p_closes")" = yes ]; then p_hold=""; fi ;;
+    esac
     held_by "$p_labels" "$p_hold" >/dev/null; p_at=""; p_go=""; p_rw=""; p_why=""
     if [ "$hb" = yes ]; then p_why=hold
     elif [ "$p_ci" != red ]; then

@@ -15,3 +15,19 @@ if command -v jq >/dev/null 2>&1; then
   eq "a draft for the owner's read is held" "A draft for the owner's read." "$(hw "$hw_pr_c")"
   eq "a plain fix is not held" "" "$(hw "$hw_pr_d")"
 fi
+
+# An answered question ends a hold read only from wording (#4781). Maya's change 12 closes issue 5.
+. "$root/scripts/drive/answers-lib.sh"; . "$root/templates/scripts/ci/ask-lib.sh"; . "$root/templates/scripts/ci/held-ask-lib.sh"; . "$root/scripts/drive/stale-hold-lib.sh"
+wa_ask='<!-- sipnship-held-ask #12 -->\nShould this change go into your project?'
+wa_yes='Builder answer: #5 choice 1 by maya'
+wa_no='Builder answer: #5 choice 2 by maya'
+wa() { wa_text=$1; stale_comments_now() { printf '%s\n' "$wa_text"; }; words_hold_cleared 12 5; }
+eq "a question with an approval after it ends the wording hold" "yes" "$(wa "$(printf '%s\n%s' "$wa_ask" "$wa_yes")")"
+eq "a question not yet answered keeps the wording hold" "no" "$(wa "$wa_ask")"
+eq "a request for changes keeps the wording hold" "no" "$(wa "$(printf '%s\n%s' "$wa_ask" "$wa_no")")"
+eq "a newer question after the approval holds it again" "no" "$(wa "$(printf '%s\n%s\n%s' "$wa_ask" "$wa_yes" "$wa_ask")")"
+stale_comments_now() { printf '%s\n' "$wa_ask"; printf '%s\n' "$wa_yes"; }
+eq "the approval's lines: a words hold with an answer is no hold" "12	no	5	" "$(pull_lines_settle "$(printf '12\twords\t5\t')")"
+eq "the approval's lines: a words hold with no answer stays held" "13	yes	6	" "$(pull_lines_settle "$(printf '13\twords\t6\t')")"
+eq "the approval's lines: a label hold is left as it is" "14	yes	5	" "$(pull_lines_settle "$(printf '14\tyes\t5\t')")"
+eq "the plan's read clears the wording hold on an answer" "1" "$(grep -c 'words_hold_cleared' "$root/scripts/drive/pr-read-lib.sh")"

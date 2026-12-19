@@ -46,6 +46,31 @@ EOF_STALE_ANSWERED
   echo "$sd_ok"
 }
 
+# words_hold_cleared PULL ISSUES: "yes" when the builder has answered the question about
+# PULL on any of ISSUES (comma separated, what the change closes): its held-ask mark and an
+# approval after it (stale_answered). A hold read only from a description's wording ends
+# with the answer (#4781); one that cannot be read, or an issue never asked, says "no".
+words_hold_cleared() {
+  wc_o=$IFS; IFS=,; set -f
+  for wc_i in $2; do
+    [ -n "$wc_i" ] || continue
+    wc_c=$(stale_comments_now "$wc_i") || continue
+    if [ "$(stale_answered "$wc_c" "$1" "$wc_i")" = yes ]; then IFS=$wc_o; set +f; echo yes; return 0; fi
+  done
+  IFS=$wc_o; set +f; echo no
+}
+
+# pull_lines_settle LINES: the approval's pull lines ("NUMBER<TAB>held<TAB>CLOSES<TAB>REFS"),
+# where a hold read only from wording is marked "words": it is "yes" while the question is
+# unanswered and "no" once answered (words_hold_cleared). Any other line is left as it is.
+pull_lines_settle() {
+  printf '%s\n' "$1" | while IFS="	" read -r pls_n pls_h pls_c pls_r; do
+    [ -n "$pls_n" ] || continue
+    if [ "$pls_h" = words ]; then pls_h=yes; [ "$(words_hold_cleared "$pls_n" "$pls_c")" != yes ] || pls_h=no; fi
+    printf '%s\t%s\t%s\t%s\n' "$pls_n" "$pls_h" "$pls_c" "$pls_r"
+  done
+}
+
 # stale_put_state ISSUE FROM SLUG: set ISSUE's State to SLUG from the issue as it is
 # at this moment: read again (one call), every label on it now kept, only its State
 # swapped, and only when its State is still FROM (the plan's read may be old; an

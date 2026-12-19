@@ -223,6 +223,11 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # A change held for the owner's read holds no runner and no other unit (only its areas stay taken, areas-lib.sh), so it never keeps the round "running".
   # A unit whose pull request has merged or closed has landed, whatever its issues still show (a unit's other issues stay In progress when the pull request did not name them): every open pull request, held ones too, is read once, and running_round drops a unit whose pull request is not among them.
   pull_lines=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$PULL_LINES_JQ" 2>/dev/null | tr -d '\r')
+  # A hold read only from a description's wording ends once the builder answered the question about that change (#4781).
+  case "$pull_lines" in *"	words	"*)
+    . "$here/answers-lib.sh"; . "$here/../../templates/scripts/ci/ask-lib.sh"; . "$here/../../templates/scripts/ci/held-ask-lib.sh"; . "$here/stale-hold-lib.sh"
+    pull_lines=$(pull_lines_settle "$pull_lines") ;;
+  esac
   all_open=$(printf '%s\n' "$pull_lines" | awk -F'\t' 'NF { print $1 "\t" ($2 == "yes" ? "true" : "false") }')
   # A pull request whose issue waits on the owner is held, label or not (#2030): it is the owner's read, not a running unit.
   if [ -f "$here/../../templates/scripts/ci/waiting-hold-lib.sh" ]; then

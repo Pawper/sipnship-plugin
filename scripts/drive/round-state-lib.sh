@@ -65,8 +65,8 @@ HELD_PRS_JQ='.[] | [.number, ((([.labels[].name | ascii_downcase] | (index("queu
 # held is also "yes" for a design/spec/mocks change that says in its own title or body it is held for the
 # owner's (or builder's) read, whatever label or "Queue: hold" line it does or does not carry: the same
 # wording reads_held() (reads-held-lib.sh) reads from an issue, read here from the pull request itself, so
-# a round the drive is approving never disagrees with the round it already proposed (#2598).
-PULL_LINES_JQ="$HOLD_WORDS_JQ_DEF"'.[] | [.number, (if ((([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold"))) != null) or ((.body // "") | test("(^|\n)Queue: hold"; "i")) or ((hold_words) != "")) then "yes" else "no" end), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), ((.body // "") | [scan("(?i)\\b(?:refs?|references|spec for|part of|relates to|related to):? #([0-9]+)") | .[0]] | join(","))] | @tsv'
+# a round the drive is approving never disagrees with the round it already proposed (#2598). A hold read only from that wording is "words", settled by pull_lines_settle (stale-hold-lib.sh): the builder's answer ends it (#4781).
+PULL_LINES_JQ="$HOLD_WORDS_JQ_DEF"'.[] | [.number, (if ((([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold"))) != null) or ((.body // "") | test("(^|\n)Queue: hold"; "i"))) then "yes" elif ((hold_words) != "") then "words" else "no" end), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), ((.body // "") | [scan("(?i)\\b(?:refs?|references|spec for|part of|relates to|related to):? #([0-9]+)") | .[0]] | join(","))] | @tsv'
 
 # started_units COMMENTS
 # The units of the latest started round on the drive issue (its sipnship-
