@@ -27,6 +27,8 @@ batch_leave_for_wake() {
   echo "Batch #${batch_pr:-?}'s full run is asked for. This run ends here and holds no machine; the run's own finish starts the next drain, which lands the batch or, if it is red, halves it."
   # What the woken drain, another process on another machine, cannot know: when the run was asked for (for Cost's run
   # length) and when each member turned ready (for the wait counted from ready to landed).
+  # How long the batch took to put together (queue/gather-time.sh): the woken drain lands it, and says it with the run's length.
+  blw_gather=$(tr -d '\r' < "$flaky_dir/batch-gather.seconds" 2>/dev/null); case "$blw_gather" in ''|*[!0-9]*) blw_gather=0 ;; esac
   blw_ready=$(awk -F'\t' -v m=" $(printf '%s' "${carried:-}" | cut -f1 | tr '\n' ' ') " 'index(m, " " $1 " ") > 0' "$flaky_dir/ready.tsv" 2>/dev/null || true)
   # A half of a red batch also carries what is still to run after it (#4413), so the next queue, another process on
   # another machine, reads it from here: the chain (queue/halve.sh, halving_advance) and the failing test, if known.
@@ -38,6 +40,7 @@ batch_leave_for_wake() {
   fi
   queue_note_post "${batch_pr:-0}" "${blw_half}<!-- merge-queue:wake -->
 <!-- merge-queue:started ${bt_run_begin:-$(date +%s)} -->
+<!-- merge-queue:gathered ${blw_gather:-0} -->
 <!-- merge-queue:ready
 $blw_ready
 -->
@@ -139,6 +142,8 @@ old_batch_land_for() {
   [ "$olf_rc" -eq 0 ] || return "$olf_rc"
   olf_began=$(printf '%s\n' "$olf_note" | sed -n '/^<!-- merge-queue:started /{s/[^0-9]//gp;q;}')
   case "$olf_began" in ''|*[!0-9]*) ;; *) printf '%s\n' "$(( $(date +%s) - olf_began ))" > "$flaky_dir/batch-run.seconds" 2>/dev/null || true ;; esac
+  olf_gathered=$(printf '%s\n' "$olf_note" | sed -n '/^<!-- merge-queue:gathered /{s/[^0-9]//gp;q;}')
+  case "$olf_gathered" in ''|*[!0-9]*) ;; *) printf '%s\n' "$olf_gathered" > "$flaky_dir/batch-gather.seconds" 2>/dev/null || true ;; esac
   printf '%s\n' "$olf_note" | sed -n '/^<!-- merge-queue:ready/,/^-->/{/^<!--/d;/^-->/d;/./p;}' >> "$flaky_dir/ready.tsv" 2>/dev/null || true
   for olf_m in $2; do settle_merged "$olf_m" >&2; done
   printf '%s\n' "$olf_sha"

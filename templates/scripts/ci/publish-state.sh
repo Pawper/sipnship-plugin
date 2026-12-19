@@ -171,7 +171,7 @@ landed_tsv=$(printf '%s\n' "$landed_src" | awk -F'\t' '{ if (match($1, /\(#[0-9]
 # wait only to rows this pass itself marked "batch" above, never to an older
 # batch landing read back from a commit message.
 lock_wait_seconds=$(tr -d '\r' < "$flaky_dir/lock-wait.seconds" 2>/dev/null); case "$lock_wait_seconds" in ''|*[!0-9]*) lock_wait_seconds=0 ;; esac
-batch_run_seconds=$(tr -d '\r' < "$flaky_dir/batch-run.seconds" 2>/dev/null); case "$batch_run_seconds" in ''|*[!0-9]*) batch_run_seconds=0 ;; esac
+batch_run_seconds=$(tr -d '\r' < "$flaky_dir/batch-run.seconds" 2>/dev/null); case "$batch_run_seconds" in ''|*[!0-9]*) batch_run_seconds=0 ;; esac; batch_gather_seconds=$(tr -d '\r' < "$flaky_dir/batch-gather.seconds" 2>/dev/null); case "$batch_gather_seconds" in ''|*[!0-9]*) batch_gather_seconds=0 ;; esac
 landed_tsv=$(printf '%s\n' "$landed_tsv" | sed '/^$/d' | while IFS= read -r l; do
   ls_sha=$(printf '%s' "$l" | cut -f5); ls_ships=""
   ls_how=$(printf '%s' "$l" | cut -f3)
@@ -182,8 +182,8 @@ landed_tsv=$(printf '%s\n' "$landed_tsv" | sed '/^$/d' | while IFS= read -r l; d
       [ -z "$ls_ships" ] || printf '%s\t%s\n' "$ls_sha" "$ls_ships" >> "$flaky_dir/ships.tsv" 2>/dev/null || true
     fi
   fi
-  ls_batch=0; [ "$ls_how" = batch ] && ls_batch=$batch_run_seconds
-  printf '%s\t%s\t%s\t%s\n' "$(printf '%s' "$l" | cut -f1-4)" "$ls_ships" "$lock_wait_seconds" "$ls_batch"
+  ls_batch=0; ls_gather=0; [ "$ls_how" != batch ] || { ls_batch=$batch_run_seconds; ls_gather=$batch_gather_seconds; }
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(printf '%s' "$l" | cut -f1-4)" "$ls_ships" "$lock_wait_seconds" "$ls_batch" "$ls_gather"
 done)
 # The steps agents held until another pull request lands, as the drain's end last read them.
 waits_tsv=$(awk -F'\t' 'NF >= 3' "$flaky_dir/after.tsv" 2>/dev/null)
