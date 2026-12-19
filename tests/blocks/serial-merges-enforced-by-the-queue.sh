@@ -25,3 +25,14 @@ worktree C:/r/app-wt/a
 worktree C:/r/app-wt/b
 worktree C:/r/app/.claude/worktrees/agent-1')"
 
+
+# A closing word in a commit never closes an issue the description does not close (#4118).
+eq "the squash message carries only the description's own closing lines" "Closes #90" "$(serial_message "$(printf 'Spec: specs/bed-map\nCloses #90\nPart of #5\n')")"
+eq "a body with no closing line lands with an empty message" "" "$(serial_message 'Part of #5')"
+cc_bin=$(mktemp -d)
+printf '#!/bin/sh\necho "Water the beds (#90). Closes #5"\necho "Tidy the bed map. Fixes #90"\n' > "$cc_bin/msgs"; chmod +x "$cc_bin/msgs"
+cc_out=$(COMMIT_MESSAGES_CMD="$cc_bin/msgs" PR_BODY='Closes #90' sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "a commit naming a second issue with a closing word fails the check, naming it" "1" "$(printf '%s\n' "$cc_out" | grep -c 'closing word for #5, which the description does not close')"
+eq "the issue the description does close is not named" "0" "$(printf '%s\n' "$cc_out" | grep -c 'closing word for #90')"
+cc_ok=$(COMMIT_MESSAGES_CMD="$cc_bin/msgs" PR_BODY=$(printf 'Closes #90\nCloses #5\n') sh "$root/templates/scripts/ci/closes-check.sh" 2>&1)
+eq "once the description closes both, the check passes" "1" "$(printf '%s\n' "$cc_ok" | grep -c 'Closes check passed')"

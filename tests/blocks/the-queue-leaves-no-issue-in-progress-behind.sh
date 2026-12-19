@@ -86,3 +86,6 @@ eq "with no stated reason, the plain fallback sentence is unchanged" "yes" "$(PA
 eq "the queue settles after a serial merge, a batch merge and a hold" "1 1 1" "$(grep -c 'settle_merged' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'settle_merged' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'settle_held' "$root/templates/scripts/ci/queue/choose.sh")"
 eq "the copies under the templates are the queue's own" "yes" "$(for f in settle choose serial batch; do cmp -s "$root/../scripts/ci/queue/$f.sh" "$root/templates/scripts/ci/queue/$f.sh" || { echo "no $f"; exit; }; done; echo yes)"
 
+# The note a landing leaves on an issue it closes names the change and the line that closed it (#4118).
+: > "$st/log"; st_run settle_close_note 500
+eq "the closed issue gets one note naming the change and the line of its description" "1" "$(grep -c '^POST 226 Closed by the change .*#500.*Closes #226' "$st/log")"

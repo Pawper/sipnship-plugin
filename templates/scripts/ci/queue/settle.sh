@@ -105,9 +105,20 @@ settle_said_open() {
     | grep -iE "#$2([^0-9]|\$)" | grep -qiE 'stays? open|not built|left untouched|unchanged|nothing changed' && echo yes || echo no
 }
 
+# settle_close_note PR: leave one note on each issue the landing closes, naming the change by its title and
+# the line of its description that closed it, so a wrong close is seen at once (#4118). Quiet on any failure.
+settle_close_note() {
+  scn_row=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '[.title, (.body // "")] | join("\n")' 2>/dev/null | tr -d '\r') || return 0
+  scn_title=$(printf '%s\n' "$scn_row" | head -n 1)
+  printf '%s\n' "$scn_row" | sed -n '2,$s/^[[:space:]]*\(\(closes\|fixes\|resolves\)[[:space:]]\+#\([0-9][0-9]*\).*\)$/\3	\1/Ip' | while IFS='	' read -r scn_n scn_line; do
+    queue_note_post "$scn_n" "Closed by the change “$scn_title” (#$1), by this line of its description: $scn_line" >/dev/null 2>&1 || true
+  done
+}
+
 # settle_merged PR: put back any issue the merge left In progress.
 settle_merged() {
   ! command -v timing_landed >/dev/null 2>&1 || timing_landed "$1"
+  ! command -v queue_note_post >/dev/null 2>&1 || settle_close_note "$1"
   sm_named=$(settle_issues "$1")
   for sm_n in $( { printf '%s\n' "$sm_named"; settle_unit_issues "$1" "$sm_named"; } | sed '/^$/d' | sort -un); do
     [ "$(settle_in_progress "$sm_n")" = yes ] || continue

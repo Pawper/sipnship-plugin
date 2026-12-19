@@ -57,6 +57,13 @@ serial_title() {
   printf '%s (#%s) [serial: %s]\n' "$1" "$2" "${3:-alone}"
 }
 
+# serial_message BODY
+# The squash commit's body: only the closing lines of the pull request's own description, so a closing
+# word in one of its commits never closes an issue the description does not (#4118).
+serial_message() {
+  printf '%s\n' "$1" | tr -d '\r' | sed -n 's/^[[:space:]]*\(closes\|fixes\|resolves\)[[:space:]]\+#\([0-9][0-9]*\).*/Closes #\2/Ip' | sort -u
+}
+
 # serial_bursts LINES [WINDOW_SECONDS] [MAX]
 # LINES is main's recent first-parent history, "epoch<TAB>subject", one per
 # line. Print one line when more than MAX (default 2) serial merges landed

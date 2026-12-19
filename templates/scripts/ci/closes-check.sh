@@ -22,6 +22,8 @@
 #   the number it is given.
 #   ISSUE_CLOSED_CMD (tests) names a command that prints, for the number it
 #   is given, "<closed_at> <state_reason> <pr|issue>" of a closed one.
+#   COMMIT_MESSAGES_CMD (tests) names a command that prints the messages of the
+#   pull request's commits, one a line, for the stray closing-word check (#4118).
 #   PR_OPENED_AT (tests) is when this pull request opened; in CI it is read
 #   from the pull request named by GITHUB_REF (refs/pull/N/merge).
 # A leftover that was open when the change opened and has since been built
@@ -86,6 +88,26 @@ closes_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*\(closes\|fixes\|re
 if [ -z "$closes_list" ]; then
   echo "This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If it does only part of what the issue asked, file a new issue for what is left, then add the line Leftover: #M. A body that says Part of or Refs and leaves its issue open is not allowed." >&2
   fail=1
+fi
+
+# The messages of this pull request's commits (COMMIT_MESSAGES_CMD in tests; in CI read from the pull request).
+commit_messages() {
+  if [ -n "${COMMIT_MESSAGES_CMD:-}" ]; then $COMMIT_MESSAGES_CMD; return; fi
+  no_credential && return
+  cm_num=${GITHUB_REF#refs/pull/}; cm_num=${cm_num%%/*}
+  case "$cm_num" in ''|*[!0-9]*) return ;; esac
+  gh api "repos/${GITHUB_REPOSITORY:-{owner\}/{repo\}}/pulls/$cm_num/commits?per_page=100" --jq '.[] | .commit.message | gsub("\n"; " / ")' 2>/dev/null
+}
+# A commit with a closing word for an issue the description does not close would close that issue when the
+# change lands, though the description says the change does not build all of it (#4118).
+if [ -n "$closes_list" ]; then
+  stray=$(commit_messages | tr -d '\r' | grep -oiE '\b(close[sd]?|fix(es|ed)?|resolve[sd]?)[: ]+#[0-9]+' | grep -oE '[0-9]+' | sort -un | while read -r sn; do
+    printf '%s\n' "$closes_list" | grep -qx "$sn" || echo "$sn"
+  done)
+  for sn in $stray; do
+    echo "A commit of this pull request carries a closing word for #$sn, which the description does not close, so landing it would close #$sn. Reword that commit to say Refs #$sn or nothing, or add the line Closes #$sn to the description if this change builds all of it." >&2
+    fail=1
+  done
 fi
 
 for n in $(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Leftover: *#\([0-9][0-9]*\).*/\1/p'); do
