@@ -207,6 +207,19 @@ wake_after() {
 
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
 
+# plugin_published_latest: the newest version (X.Y.Z) among the public plugin repository's tags, or nothing. PLUGIN_PUBLISHED_TAGS, when set (even empty), is the list in place of asking GitHub: the session brief passes what its background read cached so it makes no network call, and the tests pass theirs.
+plugin_published_latest() {
+  if [ -n "${PLUGIN_PUBLISHED_TAGS+x}" ]; then pp_list=$PLUGIN_PUBLISHED_TAGS; else pp_list=$(gh api "repos/Pawper/sipnship-plugin/tags?per_page=30" --jq '.[].name' 2>/dev/null || true); fi
+  printf '%s\n' "$pp_list" | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
+}
+# plugin_version_commit VERSION REF FILE: the newest commit on REF whose FILE names VERSION as its version field, or nothing.
+plugin_version_commit() {
+  gitb log --format=%H -G'"version"' "$2" -- "$3" 2>/dev/null | while read -r pv_h; do
+    pv_v=$(gitb show "$pv_h:$3" 2>/dev/null | sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+    if [ "$pv_v" = "$1" ]; then echo "$pv_h"; break; fi
+  done
+}
+
 # plugin_unreleased_count [REF]
 # How many commits touching plugin/ landed on REF (default main, else HEAD)
 # since the commit that last changed the version field of
@@ -221,6 +234,14 @@ plugin_unreleased_count() {
   git rev-parse --verify -q "$pu_ref" >/dev/null 2>&1 || pu_ref=HEAD
   pu_rel=$(gitb log -1 --format=%H -G'"version"' "$pu_ref" -- "$pu_file" 2>/dev/null)
   [ -n "$pu_rel" ] || return 0
+  # Count from the commit of the newest release the public repository really has, not the last version bump: a release that landed and did not publish, or one cut before a change landed, is not one users have (#4625). Matched by version; when the public tags cannot be read, are empty, or name no version this history holds, today's count stands, with a note.
+  pu_pub=$(plugin_published_latest); pu_from=
+  [ -z "$pu_pub" ] || pu_from=$(plugin_version_commit "$pu_pub" "$pu_ref" "$pu_file")
+  if [ -n "$pu_from" ]; then
+    gitb rev-list --count --invert-grep -E --grep='^Release (the )?plugin as ' "$pu_from..$pu_ref" -- plugin/ 2>/dev/null
+    return 0
+  fi
+  echo "plugin_unreleased_count: the public release could not be matched, so the count starts from the last version change here." >&2
   gitb rev-list --count "$pu_rel..$pu_ref" -- plugin/ 2>/dev/null
 }
 

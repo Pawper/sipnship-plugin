@@ -192,7 +192,9 @@ s_unreleased() {
   if [ -f plugin/.claude-plugin/plugin.json ] && [ -f "$here/../../scripts/drive/drive-lib.sh" ]; then
     [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"
     . "$here/../../scripts/drive/drive-lib.sh"
-    unrel=$(plugin_unreleased_count)
+    # The public release the background read cached, so this makes no network call; with none cached the count says so and falls back (#4625).
+    PLUGIN_PUBLISHED_TAGS=$(cached plugin-versions | sed -n 's/.*released=\([0-9.]*\).*/\1/p'); export PLUGIN_PUBLISHED_TAGS
+    unrel=$(plugin_unreleased_count 2>/dev/null)
     repo_ver=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' plugin/.claude-plugin/plugin.json | head -n 1)
     case "$unrel" in ''|0|*[!0-9]*) ;; *) add "Plugin: $unrel unreleased commit(s) on main since the last version bump." ;; esac
   fi

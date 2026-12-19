@@ -1,4 +1,5 @@
 section 'the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)'
+PLUGIN_PUBLISHED_TAGS=; export PLUGIN_PUBLISHED_TAGS
 . "$root/scripts/drive/release-lib.sh"
 . "$root/scripts/drive/rank-lib.sh"
 nb_t=$(printf '\t')

@@ -16,6 +16,7 @@ stop: proposal ready for approval" "$(add_goal "stop: nothing to propose" "relea
 rel_dir=$(mktemp -d)
 (
   cd "$rel_dir" || exit 1
+  PLUGIN_PUBLISHED_TAGS=; export PLUGIN_PUBLISHED_TAGS
   git init -q . && git config user.email t@t && git config user.name t
   mkdir -p plugin/.claude-plugin
   printf '{\n  "version": "0.1.0"\n}\n' > plugin/.claude-plugin/plugin.json

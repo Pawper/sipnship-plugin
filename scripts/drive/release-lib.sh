@@ -129,7 +129,24 @@ release_red_issue() {
 
 # release_red_say ISSUE NEXT: the plan's note while a failed release is open: no release is proposed, and the one that follows carries everything since.
 release_red_say() {
+  if [ "${3:-}" = cause ]; then
+    printf 'note: the last release did not publish (issue #%s), so no release is proposed; the next one, %s, goes out once the cause is repaired and carries everything since\n' "$1" "$2"
+    return 0
+  fi
   printf 'note: the last release did not publish (issue #%s), so no release is proposed; the next one, %s, goes out when the key works again and carries everything since\n' "$1" "$2"
+}
+
+# release_red_state_of ISSUE: "refused" when the open failed-release issue waits on the owner (only a refused key opens it so, release-red.sh), "cause" for any other failure, then a tab and the issue's opening time; nothing when it cannot be read. RELEASE_RED_DETAIL stands in for the read, for the tests.
+release_red_state_of() {
+  if [ -n "${RELEASE_RED_DETAIL+x}" ]; then printf '%s\n' "$RELEASE_RED_DETAIL"; return 0; fi
+  gh api "repos/{owner}/{repo}/issues/$1" --jq '(if ([.labels[].name | ascii_downcase | select(test("^state: ?waiting-on-owner$"))] | length) > 0 then "refused" else "cause" end) + "\t" + .created_at' 2>/dev/null | tr -d '\r'
+}
+
+# release_red_repaired ISSUE SINCE REF: yes when a commit landed on REF after SINCE (the issue's opening time) that names the issue, the repair it asked for; nothing otherwise.
+release_red_repaired() {
+  [ -n "$2" ] || return 0
+  [ -n "$(gitb log -1 --format=%H --since="$2" -E --grep="#$1([^0-9]|$)" "$3" 2>/dev/null)" ] && echo yes
+  return 0
 }
 
 # release_unpublished_say MAIN PUBLISHED: "the newest release has not been published" when main holds a newer plugin version than the public repository shows, else nothing. The drive's "current" reading compares with what was made, not only what was published (#3231).
@@ -154,6 +171,7 @@ release_wait_reason() {
   rw_old=${RELEASE_OLDEST:-}
   if [ -z "$rw_old" ]; then
     rw_rel=$(gitb log -1 --format=%H -G'"version"' "$rw_ref" -- plugin/.claude-plugin/plugin.json 2>/dev/null)
+    rw_pub=$(plugin_published_latest); [ -z "$rw_pub" ] || rw_pubc=$(plugin_version_commit "$rw_pub" "$rw_ref" plugin/.claude-plugin/plugin.json); [ -z "${rw_pubc:-}" ] || rw_rel=$rw_pubc
     [ -z "$rw_rel" ] || rw_old=$(gitb log --format=%ct "$rw_rel..$rw_ref" -- plugin/ 2>/dev/null | tail -n 1)
   fi
   case "$rw_old" in ''|*[!0-9]*) return 0 ;; esac
@@ -194,7 +212,12 @@ release_proposal() {
   if [ -n "$rp_wait" ]; then printf 'note: the release of %s is %s\n' "$rp_next" "$rp_wait"; return 0; fi
   # A release that failed to publish for a refused key is not followed by another until the key works again; the next one carries everything since (#3231).
   rp_red=$(release_red_issue)
-  if [ -n "$rp_red" ]; then release_red_say "$rp_red" "$rp_next"; return 0; fi
+  if [ -n "$rp_red" ]; then
+    # Only a refused key waits for the owner. Any other failure is repaired in a change that names the issue; once that is on main the next release is proposed as before (#4630).
+    rp_kind=$(release_red_state_of "$rp_red"); rp_since=${rp_kind#*	}; rp_kind=${rp_kind%%	*}
+    if [ "$rp_kind" = cause ] && [ "$(release_red_repaired "$rp_red" "$rp_since" "$rp_ref")" = yes ]; then rp_red=; fi
+    if [ -n "$rp_red" ]; then release_red_say "$rp_red" "$rp_next" "$rp_kind"; return 0; fi
+  fi
   rp_pr=$(open_release_pr "$1" "$2" "$rp_next")
   if [ -n "$rp_pr" ]; then
     # An unnumbered line naming the pull request, so a reader sees why no release is proposed (#1873).
