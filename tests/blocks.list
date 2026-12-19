@@ -273,6 +273,7 @@
 . "$root/tests/blocks/a-start-asked-for-and-answered-not-started-stays-first-4130.sh"
 . "$root/tests/blocks/a-folder-every-change-adds-a-file-to-never-puts-all-the-work-in-one-line.sh"
 . "$root/tests/blocks/a-claim-is-released-by-editing-its-own-comment-no-email-4905.sh"
+. "$root/tests/blocks/a-claim-is-kept-by-the-service-with-no-comment-4930.sh"
 . "$root/tests/blocks/a-batch-waiting-for-the-line-is-in-its-run-and-never-superseded-4962.sh"
 . "$root/tests/blocks/a-batch-the-line-has-not-started-is-rung-for-once-4982.sh"
 . "$root/tests/blocks/a-builder-on-another-agent-names-job-tiers-and-trials-a-model-4927.sh"

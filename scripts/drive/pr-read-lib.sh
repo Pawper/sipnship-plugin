@@ -145,6 +145,7 @@ read_open_pull_requests() {
       p_issue=${p_closes%%,*}
       if [ "$p_busy" = yes ] && [ -n "$p_issue" ] && [ -n "$p_head" ]; then
         p_cl=$(gh api "repos/{owner}/{repo}/issues/$p_issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0])] | @tsv' 2>/dev/null | tr -d '\r')
+        p_cl=$(printf '%s\n%s\n' "$p_cl" "$(claim_held_lines "$p_issue")" | sed '/^$/d')
         [ "$(claim_ended "$p_cl" "$p_head")" = yes ] && p_busy=no
       fi
     fi

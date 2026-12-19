@@ -39,6 +39,7 @@ command -v gh >/dev/null 2>&1 || { echo "taken: gh is not available, so the clai
 # starter has ended apart from one still running, #2328).
 claim_comments() {
   gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
+  claim_held_lines "$issue"  # claims the service keeps without a comment (#4930)
 }
 # Which of COMMENTS' named runs have completed, over REST, one call per distinct run (#2328): a starter's run
 # that has ended means nobody is really on the issue, whatever the four-hour TTL still allows.
@@ -129,6 +130,14 @@ case "$mode" in
     run_line=""
     [ -n "${GITHUB_RUN_ID:-}" ] && run_line="
 Run: $GITHUB_RUN_ID"
+    # Where the service keeps claims, the claim is kept there with no comment (#4930): a comment is mail to the builder, and the service
+    # puts two looks racing for one issue in a line. It answers who holds the issue; with no answer the claim is a comment, as before.
+    if hold_say=$(claim_hold take "$issue" "$token" "${GITHUB_RUN_ID:-}"); then
+      case "$hold_say" in
+        took) echo "claimed $token"; exit 0 ;;
+        held*) echo "taken: another starter claimed it first (${hold_say#held })"; exit 1 ;;
+      esac
+    fi
     mine_out=$(app_post_claim_text "$issue" "Claim: $token
 An agent is about to start on this issue; nothing else should start one.${run_line}") || { echo "taken: the claim could not be posted"; exit 1; }
     mine=$(printf '%s\n' "$mine_out" | tail -n 1 | cut -f1)
@@ -196,6 +205,8 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     # Only when that comment cannot be edited (not listed, or neither sign-in may) is a new note left, as before.
     rel_body="Claim released: $3
 The agent is done with this issue."
+    # A claim the service keeps without a comment is ended there, also without one (#4930).
+    if [ "$(claim_hold release "$issue" "$3")" = released ]; then echo "released $3"; exit 0; fi
     rel_cid=$(claim_comments | tr -d '\r' | awk -F'\t' -v t="Claim: $3" '$3 == t { print $1; exit }')
     if [ -n "$rel_cid" ] && { app_patch_claim_text "$rel_cid" "$rel_body" service || app_patch_claim_text "$rel_cid" "$rel_body" gh; } >/dev/null 2>&1; then echo "released $3"; exit 0; fi
     app_post_note_text "$issue" "$rel_body" "the drive" && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;

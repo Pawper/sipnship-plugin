@@ -45,6 +45,7 @@ somebody_on() {
   for so_c in $1 $(printf '%s' "$2" | tr ',' ' '); do
     [ -n "$so_c" ] || continue
     so_cc=$(gh api "repos/{owner}/{repo}/issues/$so_c/comments?$cq" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+    so_cc=$(printf '%s\n%s\n' "$so_cc" "$(claim_held_lines "$so_c")" | sed '/^$/d')
     [ -n "$so_cc" ] || continue
     if printf '%s\n' "$so_cc" | grep -q "Claim"; then so_seen=yes; fi
     so_ended=""

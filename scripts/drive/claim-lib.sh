@@ -125,3 +125,45 @@ claim_release_hold() {
   [ -n "$1" ] && [ "$2" = yes ] && [ -z "${3:-}" ] || return 0
   printf 'kept: the checks on pull request #%s have not finished, so the claim stays with you; wait for them to end (a red one is yours to fix once), or release with the plain reason you cannot: claim.sh N release TOKEN "WHY"\n' "$1"
 }
+
+# A claim kept without a comment (#4930). Where the project is connected, the service holds the claim in its own state
+# and answers one caller at a time, so two looks racing for one issue are put in a line there and no comment is posted:
+# a claim posted as a comment is mail to the builder who wrote the issue. These two are the only impure functions in
+# this file; both need curl, node and scripts/ci/service-auth.sh, and with any of them missing say nothing, so the claim
+# is a comment as before. CLAIM_HOLD_OFF=1 turns them off.
+
+# claim_hold ACTION ISSUE TOKEN [RUN]: ACTION is take or release. Prints "took", "held TOKEN" (another starter holds the
+# issue) or "released" and returns 0; prints nothing and returns 1 when the service did not answer or does not keep the
+# claim (an issue it does not hold, a claim that is a comment), so the caller goes on with a comment.
+claim_hold() {
+  [ -z "${CLAIM_HOLD_OFF:-}" ] || return 1
+  [ -f scripts/ci/service-auth.sh ] || return 1
+  command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  service_sign_in || return 1
+  ch_run=; [ -z "${4:-}" ] || ch_run=",\"run\":\"$4\""
+  ch_json="{\"action\":\"$1\",\"issue\":$2,\"token\":\"$3\"$ch_run}"
+  ch_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$ch_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-hold" 2>/dev/null) || return 1
+  [ "$(printf '%s' "$ch_out" | tail -n 1 | tr -d '\r')" = 200 ] || return 1
+  ch_body=$(printf '%s' "$ch_out" | sed '$d')
+  case "$ch_body" in
+    *'"took":true'*) echo took ;;
+    *'"took":false'*) echo "held $(printf '%s' "$ch_body" | sed -n 's/.*"holder":"\([^"]*\)".*/\1/p')" ;;
+    *'"released":true'*) echo released ;;
+    *) return 1 ;;
+  esac
+}
+
+# claim_held_lines ISSUE: the claims the service keeps without a comment for ISSUE, as claim_comments' own lines
+# ("0<TAB>EPOCH<TAB>Claim: TOKEN<TAB>RUN"; a service claim is the lowest number, since it was only made while no other
+# claim lived), so every reader of an issue's claims sees them. Nothing when not connected or the service did not answer.
+claim_held_lines() {
+  [ -z "${CLAIM_HOLD_OFF:-}" ] || return 0
+  [ -f scripts/ci/service-auth.sh ] || return 0
+  command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || return 0
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  service_sign_in || return 0
+  chl_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-lines/$1" 2>/dev/null) || return 0
+  [ "$(printf '%s' "$chl_out" | tail -n 1 | tr -d '\r')" = 200 ] || return 0
+  printf '%s\n' "$chl_out" | sed '$d' | tr -d '\r' | sed '/^$/d'
+}
