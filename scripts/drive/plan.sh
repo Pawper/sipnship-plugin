@@ -190,7 +190,7 @@ round=$(drop_settled_set_asides "$round" "$pr_list" "$snapshot")
 # issue touching files a running issue touches is held, naming it.
 plan_stage "round proposed"
 mocks_text=""; [ -f scripts/ci/mocks.txt ] && mocks_text=$(cat scripts/ci/mocks.txt)
-areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(cat .claude/areas.txt)
+areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(cat .claude/areas.txt); PLAN_ADD_ONLY="";[ -f .claude/add-only.txt ] && PLAN_ADD_ONLY=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r' | tr -s ' \t\n' ' '); export PLAN_ADD_ONLY  # the paths this project's changes only add to, named in its own file (bundle-lib.sh, #4922)
 past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/dev/null || gitb log -n 300 --name-only --format='@@ %s' 2>/dev/null)")
 asked=$(asked_cancelled "$drive_comments" "$(asked_issues "$drive_comments")"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_issues "$pull_links" | tr "

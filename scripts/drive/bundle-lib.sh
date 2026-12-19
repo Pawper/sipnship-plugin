@@ -129,19 +129,25 @@ plan_units() {
   { printf '%s\n' "$1" | sed 's/^/G\t/'; printf '%s\n' "$2" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' '
     # A folder many areas share (a package, its source or test folder) says nothing about which work an issue is: two issues naming only it are not one change (#3823).
     function broad(p) { return p ~ /^packages\/[^\/]+(\/(src|test|tests))?\/?$/ }
-    function ov(a, b, strict, notool,   na, nb, fa, fb, i, j, x, y) {
-      na = split(a, fa, ","); nb = split(b, fb, ",")
+    # A path the project says changes only add to (PLAN_ADD_ONLY, space separated, read from its own file by plan.sh): two issues naming it each add a file of their own there, so it is no file they share. A file inside it, edited by both, is still shared (#4922).
+    function addonly(p,   q) { q = p; sub(/^\.\//, "", q); sub(/\/$/, "", q); return q != "" && index(" " ENVIRON["PLAN_ADD_ONLY"] " ", " " q " ") > 0 }
+    function ov(a, b, strict, notool,   na, nb, fa, fb, i, j, x, y, c, best) {
+      best = ""; na = split(a, fa, ","); nb = split(b, fb, ",")
       for (i = 1; i <= na; i++) for (j = 1; j <= nb; j++) {
         x = fa[i]; y = fb[j]
         if (x == "" || y == "") continue
+        if (addonly(x) || addonly(y)) continue
         if (strict && (broad(x) || broad(y))) continue
         if (notool && (x == "@tooling" || y == "@tooling")) continue
         if (strict && (x ~ /^(\.\/)?docs(\/|$)/ || y ~ /^(\.\/)?docs(\/|$)/)) continue  # a shared docs folder joins no two issues (#1891)
-        if (x == y) return x
-        if (x ~ /\/$/ && index(y, x) == 1) return y
-        if (y ~ /\/$/ && index(x, y) == 1) return x
+        c = ""
+        if (x == y) c = x
+        else if (x ~ /\/$/ && index(y, x) == 1) c = y
+        else if (y ~ /\/$/ && index(x, y) == 1) c = x
+        # The path named is the first by name, never the first in the order the two lists happened to be written in, so two looks word one hold alike; the tooling tag only when nothing else is shared (#4922).
+        if (c != "" && (best == "" || (best == "@tooling" && c != "@tooling") || (c != "@tooling" && c < best))) best = c
       }
-      return ""
+      return best
     }
     function find(i) { while (par[i] != i) i = par[i]; return i }
     function listed(n) { return n != "" && index(" " ENVIRON["PLAN_LISTED"] " ", " " n " ") > 0 }
