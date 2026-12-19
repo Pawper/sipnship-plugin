@@ -34,6 +34,15 @@ batch_out() {
   batch_publish
 }
 
+# batch_in_main WT HEAD: succeeds when main, read again just now, already holds HEAD. A change another batch landed a minute ago is
+# still open on GitHub until that batch has settled it, and merging a head main holds does nothing, so it went into the new batch
+# as a member and closed it for having landed (#4845). A main that cannot be read says no: the member goes in and the last look
+# before the batch merges still catches it.
+batch_in_main() {
+  fetch_base >/dev/null 2>&1 || return 1
+  gitb -C "$1" merge-base --is-ancestor "$2" "origin/$base" 2>/dev/null
+}
+
 # gather_joinable PENDING RUNNING KNOWN: of the changes still in their quick checks, how many can join the batch in time:
 # "JOINABLE QUEUED". PENDING is their head commits; RUNNING the head commits whose CI run is in progress on a machine;
 # KNOWN is "yes" when RUNNING was read, "no" when the read failed (then every one is waited for, as before the rule).

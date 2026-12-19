@@ -150,7 +150,7 @@ for pr in $gather_todo; do
   if [ -n "$why" ]; then batch_out "$pr" "refused" "$why"; continue; fi
   # Merge the head the pull request reports: from its pull ref, or from
   # its branch when GitHub's pull ref lags behind.
-  head=$(fetch_pr_head "$pr" "$wt") || { batch_out "$pr" "left for later" "$fph_why"; continue; }; b_lap "#$pr: fetching its head"
+  head=$(fetch_pr_head "$pr" "$wt") || { batch_out "$pr" "left for later" "$fph_why"; continue; }; b_lap "#$pr: fetching its head"; if batch_in_main "$wt" "$head"; then batch_out "$pr" "skipped" "already in main"; continue; fi # landed by another batch since the list was read (#4845)
   title=$(pr_field "$pr" 3); [ -n "$title" ] || title="PR $pr"
   if ! git -C "$wt" merge -q --no-ff --no-edit -m "Merge PR #$pr into $branch: $title" "$head" >/dev/null 2>&1; then
     git -C "$wt" merge --abort >/dev/null 2>&1 || true

@@ -264,3 +264,4 @@
 . "$root/tests/blocks/a-helpers-tests-run-in-a-sandbox-where-the-machine-has-one.sh"
 . "$root/tests/blocks/a-claim-reads-its-own-comment-before-it-says-who-holds-the-issue.sh"
 . "$root/tests/blocks/a-comment-the-service-posts-is-read-by-the-look-that-posted-it.sh"
+. "$root/tests/blocks/a-change-already-in-main-is-never-put-in-a-new-batch-4845.sh"
