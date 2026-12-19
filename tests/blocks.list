@@ -260,3 +260,4 @@
 . "$root/tests/blocks/the-drain-says-where-each-stretch-of-a-round-goes.sh"
 . "$root/tests/blocks/a-helpers-tests-run-in-a-sandbox-where-the-machine-has-one.sh"
 . "$root/tests/blocks/a-claim-reads-its-own-comment-before-it-says-who-holds-the-issue.sh"
+. "$root/tests/blocks/a-comment-the-service-posts-is-read-by-the-look-that-posted-it.sh"

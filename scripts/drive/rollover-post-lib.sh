@@ -27,6 +27,7 @@ rollover_open() {
   ro_code=$(printf '%s' "$ro_out" | tail -n 1 | tr -d '\r')
   if [ "$ro_code" = 201 ]; then
     ro_num=$(printf '%s' "$ro_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).number;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
+    [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE/b-lists" "$SIPNSHIP_LOOK_CACHE/b-issue-$ro_num" 2>/dev/null  # a look's kept lists predate the new issue (#4865)
     [ -n "$ro_num" ] && { echo "$ro_num"; return 0; }
   fi
   ro_why=
@@ -50,5 +51,6 @@ rollover_carry() {
   rc_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8") }))' "$1" "$2" 2>/dev/null)
   [ -n "$rc_json" ] || return 1
   rc_code=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$rc_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/rollover-comment" 2>/dev/null)
+  [ "$rc_code" != 201 ] || [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE/b-issue-$1" "$SIPNSHIP_LOOK_CACHE/b-lists" 2>/dev/null  # (#4865)
   [ "$rc_code" = 201 ]
 }

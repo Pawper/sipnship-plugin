@@ -60,6 +60,8 @@ cp_via_service() {
   cp_code=$(printf '%s' "$cp_out" | tail -n 1 | tr -d '\r')
   if [ "$cp_code" = 201 ]; then
     cp_id=$(printf '%s' "$cp_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).id;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
+    # A look's kept answers for this issue predate the claim: the read that decides who holds it must see it (#4865).
+    [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE/b-issue-$1" "$SIPNSHIP_LOOK_CACHE/b-lists" 2>/dev/null
     [ -n "$cp_id" ] && return 0
   fi
   cp_why=; ! command -v service_why >/dev/null 2>&1 || cp_why=$(service_why "$cp_rc" "$cp_code" "$cp_out")
@@ -79,5 +81,7 @@ cp_via_service_patch() {
   cpp_json=$(node -e 'process.stdout.write(JSON.stringify({ body: require("fs").readFileSync(process.argv[1], "utf8") }))' "$2" 2>/dev/null)
   [ -n "$cpp_json" ] || return 1
   cpp_code=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -o /dev/null -w '%{http_code}' -X PATCH -H @- -H 'content-type: application/json' --data "$cpp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-comment/$1" 2>/dev/null)
+  # An edit by comment id names no issue, so every kept answer goes, as for a write through the look's own gh (#4865).
+  [ "$cpp_code" != 200 ] || [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null
   [ "$cpp_code" = 200 ]
 }

@@ -270,3 +270,4 @@ shell-5 the batch window waits only for changes whose checks are running (queue,
 shell-5 the drain says where each stretch of a round goes (queue, #4811)
 shell-1 a helper's tests run in a sandbox where the machine has one
 shell-5 a claim reads its own comment before it says who holds the issue (drive, #4861)
+shell-5 a comment the service posts is read by the look that posted it (drive, #4865)
