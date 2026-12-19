@@ -44,7 +44,7 @@ gh_write() {
   printf 'gh_write %s\n' "$*" >> ./calls
   case "$*" in
     *variables/CI_KEEP_RUNNER*) # as gh answers: the body on stdout, the status on stderr, failing when not read
-      if [ -f ./varfail ]; then echo '{"message":"Server Error","status":"502"}'; echo 'gh: Server Error (HTTP 502)' >&2; return 1; fi
+      if [ -f ./varfail ]; then case "$(cat ./varfail)" in refused) echo '{"message":"Resource not accessible by integration","status":"403"}'; echo 'gh: Resource not accessible by integration (HTTP 403)' >&2 ;; timeout) echo 'gh: Get "https://api.github.com": context deadline exceeded' >&2 ;; *) echo '{"message":"Server Error","status":"502"}'; echo 'gh: Server Error (HTTP 502)' >&2 ;; esac; return 1; fi
       if [ ! -f ./var ]; then echo '{"message":"Not Found","status":"404"}'; echo 'gh: Not Found (HTTP 404)' >&2; return 1; fi
       cat ./var ;;
     *variables/CI_SIGNOFF_RUNNER*) return 1 ;;
@@ -57,7 +57,7 @@ NKSTUB
   printf '11\tgarden-1\tonline\tself-hosted,windows,kept\tfalse\n12\tgarden-2\tonline\tself-hosted,windows,pr,kept\tfalse\n13\tgarden-3\tonline\tself-hosted,windows,pr\ttrue\n19\tgarden-signoff\tonline\tsignoff\tfalse\n' > "$nk_dir/runners.tsv"
   [ "$1" = - ] || printf '%s\n' "$1" > "$nk_dir/var"
   [ "${2:-}" != unreadable ] || : > "$nk_dir/unreadable"
-  [ "${2:-}" != varfail ] || : > "$nk_dir/varfail"
+  [ -z "${2:-}" ] || [ "${2:-}" = unreadable ] || printf "%s\n" "$2" > "$nk_dir/varfail"
   printf '3 machines kept for landing\n' > "$nk_dir/q/runner-kept"
   printf 'garden-1\t1000\tKept for landing\n' > "$nk_dir/q/kept.machines"
   printf '11\tgarden-1\t1000\n' > "$nk_dir/state/kept-idle"
@@ -99,9 +99,22 @@ eq "unset (the read says Not Found): read once, then turned on as before" "1|1|1
 nk_fresh; nk_out=$(nk_case never varfail)
 eq "a read that fails twice: read twice, nothing written over the value, and the round ends well" "2|0|exit 0" \
   "$(nk_count "$nk_out" 'variables/CI_KEEP_RUNNER')|$(nk_count "$nk_out" '^set CI_KEEP_RUNNER')|$(printf '%s\n' "$nk_out" | tail -n 1)"
-eq "it says once, in plain words, that the setting is left as it is" "1" \
-  "$(nk_count "$nk_out" '^say runners: could not read whether this project keeps machines for landing, so that setting is left as it is\.$')"
-eq "and the labels are kept as today, since the value is not known to be never" "1" "$(nk_count "$nk_out" '/labels/kept')"
+eq "it says once, in plain words, that it could not read the setting, that none is kept for now and that the setting is left as it is" "1" \
+  "$(nk_count "$nk_out" '^say runners: could not read whether this project keeps machines for landing, so none is kept for now and the setting is left as it is: every check and deploy takes any free machine\.$')"
+eq "and no label moves and nothing is published as kept: the value is not known to be keep, so it is never guessed" "0|0|0 0" \
+  "$(nk_count "$nk_out" '/labels')|$(nk_count "$nk_out" 'pulls?state=open')|$(wc -c < "$nk_dir/q/runner-kept" | tr -d ' ') $(wc -c < "$nk_dir/q/kept.machines" | tr -d ' ')"
+# Every way the setting can fail to be a word of the project's: refused for want of a right, timed out, a server error,
+# an empty answer, a word nobody sets. With the setting at on, too: it is the read that is in doubt, never the value.
+for nk_k in "never refused" "on refused" "on timeout" "on varfail" "never timeout"; do
+  nk_fresh; nk_out=$(nk_case ${nk_k% *} "${nk_k#* }")
+  eq "$nk_k: no write, no label, nothing kept, one line, the round ends well" "0|0|1|exit 0" \
+    "$(nk_count "$nk_out" '^set CI_KEEP_RUNNER')|$(nk_count "$nk_out" '/labels')|$(nk_count "$nk_out" '^say runners: could not read')|$(printf '%s\n' "$nk_out" | tail -n 1)"
+done
+for nk_v in '' maybe yes; do
+  nk_fresh; nk_out=$(nk_case "$nk_v")
+  eq "the answer '$nk_v' is no word of the project's: no write, no label, nothing kept" "0|0|1" \
+    "$(nk_count "$nk_out" '^set CI_KEEP_RUNNER')|$(nk_count "$nk_out" '/labels')|$(nk_count "$nk_out" '^say runners: could not read')"
+done
 nk_fresh; nk_out=$(nk_case never varfail twice)
 eq "two rounds of one drain say it once and still write nothing" "1|0" \
   "$(nk_count "$nk_out" '^say runners: could not read')|$(nk_count "$nk_out" '^set CI_KEEP_RUNNER')"
