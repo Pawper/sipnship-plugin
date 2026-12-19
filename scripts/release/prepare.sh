@@ -124,17 +124,32 @@ if [ "$dry" = yes ]; then
   say "would prepare $next ($count plugin changes unreleased)"
 fi
 
+# stale_claim_freed: gives back the claim that holds the release when it is old enough and nothing was pushed for it.
+stale_claim_freed() {
+  [ "$pushed" = no ] || return 1
+  sc_h=$(sh "$claim" "$issue" holder 2>/dev/null | tr -d '\r' | head -n 1)
+  sc_t=$(printf '%s' "$sc_h" | cut -f1); sc_a=$(printf '%s' "$sc_h" | cut -f2)
+  case "$sc_a" in ''|*[!0-9]*) return 1 ;; esac
+  [ -n "$sc_t" ] && [ "$sc_a" -ge $(( ${PREPARE_STALE_MINUTES:-30} * 60 )) ] || return 1
+  sh "$claim" "$issue" release "$sc_t" "a release look took over a claim that had done nothing for $((sc_a / 60)) minutes" >/dev/null 2>&1
+}
 # take_claim: one look at a time finishes a release. A claim another look holds, or a try still running, is left alone.
 take_claim() {
   # Only a claim someone else holds says another look is finishing it. A claim that failed for anything else (the issue or the
   # comment could not be read or posted, the claim gave no answer) says so, with what it said, and the next look tries again.
-  tc_out=$(sh "$claim" "$issue" claim 2>&1) || {
+  # A claim held for PREPARE_STALE_MINUTES (30: a look or two) with no branch pushed and no pull request is no one's work: it
+  # is given back and the claim is taken once more, so a release is never held by a look that is gone (#4861).
+  tc_tries=0
+  while :; do
+    tc_out=$(sh "$claim" "$issue" claim 2>&1) && break
     tc_why=$(printf '%s\n' "$tc_out" | tr -d '\r' | sed -n '1p' | cut -c1-160)
     case "$tc_why" in
       taken:*"could not"*|"") say "$next is open (#$issue), but its claim could not be taken (${tc_why:-no answer from the claim}); the next look tries again" ;;
-      *) say "$next is already open (#$issue, another look is finishing it)" ;;
     esac
-  }
+    tc_tries=$((tc_tries + 1))
+    if [ "$tc_tries" -le 1 ] && stale_claim_freed; then continue; fi
+    say "$next is already open (#$issue, another look is finishing it)"
+  done
   token=$(printf '%s\n' "$tc_out" | sed -n 's/^claimed \([^ ]*\).*/\1/p' | head -n 1)
 }
 

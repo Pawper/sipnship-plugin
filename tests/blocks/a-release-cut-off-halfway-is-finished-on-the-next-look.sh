@@ -236,3 +236,15 @@ eq "a claim that takes seconds to answer is waited for, and the release is finis
 # The stand-in claim needs no right to make links: with `ln` failing, the block's own claim still works.
 cut_new; printf "$HAND" > "$cut/issues.txt"; mkdir -p "$cut/nolink"; printf '#!/bin/sh\nexit 1\n' > "$cut/nolink/ln"; chmod +x "$cut/nolink/ln"
 eq "the stand-in claim works where links cannot be made" "$OPENED" "$(PATH="$cut/nolink:$PATH" cut_run)"
+# #4861: a claim that has held the release for a look or two with nothing pushed and no pull request is no one's work: it is given
+# back and the release goes on; a fresh one, or one with a branch pushed, is left alone, and one whose age is not known too.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\ncase "$2" in\n claim) if [ -f "$CUT/freed" ]; then echo "claimed tok600"; else echo "taken: another starter claimed it (old-1)"; exit 1; fi ;;\n holder) printf "old-1\\t3600\\n" ;;\n release) [ -f "$CUT/freed" ] || echo "$3" > "$CUT/freed"; echo released ;;\nesac\n' > "$cut/claim-stale.sh"
+eq "a claim held an hour with nothing pushed is given back and the release is finished" "$OPENED old-1" "$(cut_run_with "$cut/claim-stale.sh") $(cat "$cut/freed" 2>/dev/null)"
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\ncase "$2" in\n claim) echo "taken: another starter claimed it (new-1)"; exit 1 ;;\n holder) printf "new-1\\t60\\n" ;;\n release) echo "$3" > "$CUT/freed"; echo released ;;\nesac\n' > "$cut/claim-fresh.sh"
+eq "a claim held a minute is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$cut/claim-fresh.sh") $([ -f "$cut/freed" ] && echo yes || echo no)"
+eq "a claim whose age cannot be read is left alone" "release: 0.43.55 is already open (#600, another look is finishing it)" "$(cut_run_with "$cut/claim-held.sh")"
+cut_new; printf "$HAND" > "$cut/issues.txt"
+(cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55" && git -C "$(cut_wt)" push -q -u origin release-0-43-55) >/dev/null 2>&1
+eq "an old claim on a release whose branch is pushed is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$cut/claim-stale.sh") $([ -f "$cut/freed" ] && echo yes || echo no)"

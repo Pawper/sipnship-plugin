@@ -131,14 +131,40 @@ case "$mode" in
 Run: $GITHUB_RUN_ID"
     mine_out=$(app_post_claim_text "$issue" "Claim: $token
 An agent is about to start on this issue; nothing else should start one.${run_line}") || { echo "taken: the claim could not be posted"; exit 1; }
-    mine=$(printf '%s' "$mine_out" | cut -f1)
-    mine_via=$(printf '%s' "$mine_out" | cut -f2)
-    comments=$(claim_comments)
+    mine=$(printf '%s\n' "$mine_out" | tail -n 1 | cut -f1)
+    mine_via=$(printf '%s\n' "$mine_out" | tail -n 1 | cut -f2)
+    # Who holds the issue is read only from a list that holds this claim: a list read right after the post may not show it
+    # yet, and a claim that reads "nobody holds it" stands down to no one (#4861: a release stayed unopened for hours
+    # because every look's claim did). Up to six reads, CLAIM_SEE_SECONDS apart; a claim never seen is given back, saying so.
+    cs_try=0; cs_seen=yes
+    case "$mine" in ''|*[!0-9]*) ;; *) cs_seen=no ;; esac
+    while :; do
+      comments=$(claim_comments)
+      [ "$cs_seen" = yes ] && break
+      printf '%s\n' "$comments" | awk -F'\t' -v id="$mine" '$1 == id { f = 1 } END { exit !f }' && { cs_seen=yes; break; }
+      cs_try=$((cs_try + 1)); [ "$cs_try" -lt 6 ] || break
+      sleep "${CLAIM_SEE_SECONDS:-1}"
+    done
+    if [ "$cs_seen" != yes ]; then
+      app_patch_claim_text "$mine" "Claim released: $token
+This claim was not listed on the issue after $cs_try reads, so it could not be confirmed." "$mine_via" >/dev/null 2>&1
+      echo "taken: the claim could not be confirmed (it was not listed after $cs_try reads)"; exit 1
+    fi
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     if [ "$win" = "$token" ]; then echo "claimed $token"; exit 0; fi
     app_patch_claim_text "$mine" "Claim released: $token
-Another starter claimed this issue first." "$mine_via" >/dev/null 2>&1
+Another starter claimed this issue first.
+Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     echo "taken: another starter claimed it first (${win:-unknown})"; exit 1 ;;
+  holder)
+    # Only a look: who holds the issue and for how long, "TOKEN<TAB>SECONDS", or nothing when no live claim holds it (#4861).
+    comments=$(claim_comments)
+    win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
+    if [ -n "$win" ]; then
+      h_at=$(printf '%s\n' "$comments" | awk -F'\t' -v t="Claim: $win" '$3 == t { print $2; exit }')
+      case "$h_at" in ''|*[!0-9]*) h_at=$(date +%s) ;; esac
+      printf '%s\t%s\n' "$win" "$(( $(date +%s) - h_at ))"
+    fi ;;
   release)
     [ -n "${3:-}" ] || usage
     # An agent that opened a change stays with it until its checks have ended, or says plainly why it cannot (#2445): a claim freed on
