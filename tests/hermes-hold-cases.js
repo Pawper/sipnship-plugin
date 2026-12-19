@@ -193,6 +193,38 @@ const { put, git, say, project, base, fs, path } = require('./hermes-fake-projec
     say(`the-guard-${name}`, r.same === want, [name, r]);
     for (const f of ['info/attributes', 'hooks/post-checkout']) fs.rmSync(path.join(gd.dir, f), { force: true });
   }
+  // 8b. A file the project's settings include is read like the settings: a change to it is a change, in the guard and in the hold.
+  const incFile = path.join(base, 'maya-extra.cfg');
+  const incNested = path.join(base, 'maya-nested.cfg');
+  const INC = (f) => `\n[include]\n\tpath = ${f.replace(/\\/g, '/')}\n`;
+  const resetInc = () => { fs.writeFileSync(incFile, `[user]\n\tname = Maya\n${INC(incNested)}`); fs.writeFileSync(incNested, '[core]\n\tabbrev = 7\n'); };
+  const incRows = [
+    ['an-included-file-changed', INC(incFile), () => fs.appendFileSync(incFile, left), false],
+    ['a-file-included-by-an-included-file-changed', INC(incFile), () => fs.appendFileSync(incNested, left), false],
+    ['a-conditionally-included-file-changed', `\n[includeIf "gitdir:/maya/"]\n\tpath = ${incFile.replace(/\\/g, '/')}\n`, () => fs.appendFileSync(incFile, left), false],
+    ['an-included-file-removed', INC(incFile), () => fs.rmSync(incFile), false],
+    ['an-included-file-left-alone', INC(incFile), () => {}, true],
+  ];
+  for (const [name, start, change, want] of incRows) {
+    resetInc();
+    const r = sg(start, change);
+    say(`the-guard-${name}-${want ? 'is' : 'is-not'}-the-same`, r.same === want, [name, r]);
+  }
+  resetInc();
+  fs.writeFileSync(configFile, original + INC(incFile));
+  const incBefore = hold.settingsOf(home);
+  fs.appendFileSync(incFile, left);
+  const incAfter = hold.settingsOf(home);
+  const incChange = hold.changesOf(incBefore, incAfter);
+  say('the-hold-sees-an-included-file', Object.keys(incBefore).some((k) => k === `include:${incFile}`) && incChange.added.length === 1 && /maya-extra\.cfg was changed/.test(incChange.added[0].words) && !/clean/.test(incChange.added[0].words), [incChange, Object.keys(incBefore)]);
+  const incRec = hold.record(home, incBefore, incAfter);
+  const incHold = hold.check(home);
+  say('an-included-file-the-job-changed-holds-the-next-job', incRec.held === true && incHold.holding === true, [incRec, incHold]);
+  resetInc();
+  say('an-included-file-put-back-lets-go', hold.check(home).holding === false, hold.check(home));
+  fs.writeFileSync(configFile, original);
+  fs.rmSync(incFile, { force: true }); fs.rmSync(incNested, { force: true });
+  clean();
   const workCopy = copyWith();
   fs.writeFileSync(path.join(gitDirs(workCopy).dir, 'config.worktree'), left);
   clean();

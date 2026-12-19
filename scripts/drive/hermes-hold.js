@@ -19,7 +19,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { gitDirs, sha } = require('./hermes-guard.js');
+const { gitDirs, sha, includesOf } = require('./hermes-guard.js');
 const { keysOf, harmlessLine } = require('./hermes-git-lines.js');
 
 /** The rounds' lasting folder (SIPNSHIP_HERMES_ROUNDS_HOME names another, as for the rest of the round's state). */
@@ -41,6 +41,8 @@ function settingsOf(root) {
   read('config', path.join(g.common, 'config'));
   read('config.worktree', path.join(g.dir, 'config.worktree'));
   read('attributes', path.join(g.common, 'info', 'attributes'));
+  const seen = new Set();
+  for (const c of [path.join(g.common, 'config'), path.join(g.dir, 'config.worktree')]) for (const f of includesOf(c, seen)) out[`include:${f}`] = sha(f);
   try { for (const n of fs.readdirSync(path.join(g.common, 'hooks')).sort()) out[`hook:${n}`] = sha(path.join(g.common, 'hooks', n)); } catch { /* none */ }
   return out;
 }
@@ -68,6 +70,10 @@ function changesOf(was, became) {
       const b = linesOf(became[label]);
       for (const l of b) if (!a.has(l)) added.push({ label, id: l, value: '', words: 'a line was added to the project\'s attributes file' });
       for (const l of a) if (!b.has(l)) removed.push('a line was removed from the project\'s attributes file');
+    } else if (label.startsWith('include:')) {
+      const name = path.basename(label.slice(8));
+      if (became[label] === undefined) removed.push(`the included settings file ${name} was removed`);
+      else added.push({ label, id: name, value: became[label], words: `the included settings file ${name} was ${was[label] === undefined ? 'added' : 'changed'}` });
     } else {
       const name = label.slice(5);
       if (became[label] === undefined) removed.push(`the ${name} hook was removed`);

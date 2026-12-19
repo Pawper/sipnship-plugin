@@ -6,7 +6,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { sameConfig } = require('./hermes-git-lines.js');
+const { sameConfig, keysOf } = require('./hermes-git-lines.js');
 
 const sha = (file) => {
   try { return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return 'none'; }
@@ -24,6 +24,30 @@ function gitDirs(folder) {
   } catch { return { dir: null, common: null }; }
 }
 
+/**
+ * The files a git config pulls in (include.path, and every includeIf.*.path: which condition holds is not told, so each is read), by plain
+ * reads, followed through the files they include in turn. A relative path is relative to the file naming it; ~/ is the home folder.
+ * An include that cannot be read stays in the list (its hash then says so, as for an unreadable config).
+ */
+function includesOf(configFile, seen = new Set(), depth = 0) {
+  const out = [];
+  let text;
+  try { text = fs.readFileSync(configFile, 'utf8'); } catch { return out; }
+  const keys = keysOf(text);
+  for (const k of Object.keys(keys)) {
+    if (!(k === 'include.path' || /^includeif\..+\.path$/.test(k))) continue;
+    let v = keys[k].replace(/^"(.*)"$/, '$1');
+    if (!v) continue;
+    if (/^~[\\/]/.test(v)) v = path.join(require('os').homedir(), v.slice(2));
+    const f = path.resolve(path.dirname(configFile), v);
+    if (seen.has(f)) continue;
+    seen.add(f);
+    out.push(f);
+    if (depth < 10) out.push(...includesOf(f, seen, depth + 1));
+  }
+  return out;
+}
+
 const hooksOf = (dir) => {
   try { return fs.readdirSync(dir).sort().map((n) => `${n}:${sha(path.join(dir, n))}`).join(','); } catch { return 'none'; }
 };
@@ -37,6 +61,9 @@ function guard(root, copy) {
     if (!g.dir) continue;
     for (const f of [path.join(g.dir, 'config'), path.join(g.dir, 'config.worktree'), path.join(g.dir, 'info', 'attributes'), path.join(g.dir, 'commondir'), path.join(g.dir, 'gitdir'), path.join(g.common, 'config'), path.join(g.common, 'info', 'attributes')]) files.push(f);
   }
+  // Files the project's settings include are read like the settings themselves.
+  const seen = new Set();
+  for (const f of [...new Set(files)]) if (/^config(\.worktree)?$/.test(path.basename(f))) for (const inc of includesOf(f, seen)) files.push(inc);
   const hooks = [mine.dir, mine.common, theirs.dir, theirs.common].filter(Boolean).map((d) => hooksOf(path.join(d, 'hooks')));
   // The text of each project config is kept beside its hash, so a later reading can tell git's own tracking lines from a change.
   const texts = {};
@@ -59,10 +86,10 @@ function sameGuard(a, b) {
   for (let i = 0; i < x.files.length; i += 1) {
     if (x.files[i] === y.files[i]) continue;
     const f = x.files[i].replace(/:[^:]*$/, '');
-    if (f !== y.files[i].replace(/:[^:]*$/, '') || path.basename(f) !== 'config') return false;
+    if (f !== y.files[i].replace(/:[^:]*$/, '') || path.basename(f) !== 'config' || !(f in x.texts) || !(f in y.texts)) return false;
     if (!sameConfig(x.texts[f], y.texts[f])) return false;
   }
   return true;
 }
 
-module.exports = { guard, sameGuard, gitDirs, sha };
+module.exports = { guard, sameGuard, gitDirs, sha, includesOf };
