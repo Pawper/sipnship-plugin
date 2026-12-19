@@ -247,6 +247,7 @@
 . "$root/tests/blocks/a-release-cut-off-halfway-is-finished-on-the-next-look.sh"
 . "$root/tests/blocks/a-change-is-held-only-by-words-about-itself-drive.sh"
 . "$root/tests/blocks/a-look-short-of-time-proposes-no-landing-drive.sh"
+. "$root/tests/blocks/a-hermes-changes-new-test-is-shown-failing-in-a-sandbox-on-the-runner.sh"
 . "$root/tests/blocks/a-drain-that-only-saw-a-batch-in-its-run-skips-the-unsticking-tail.sh"
 . "$root/tests/blocks/a-note-the-drive-wrote-itself-never-approves-a-round.sh"
 . "$root/tests/blocks/a-release-of-only-its-own-files-lands-on-mains-proof-4805.sh"

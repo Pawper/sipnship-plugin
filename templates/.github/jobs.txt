@@ -42,3 +42,6 @@ live | Reads what is live and compares it to main, so a release that did not go 
 place | Chooses which machine takes a build, so work goes where it is cheapest and free.
 rescue | Moves a build stuck on a machine that went off to another, so it does not wait forever.
 publish | Publishes the plugin's new version when a change to it lands, so every project can take it.
+look | Checks whether the project's Linux machine is online, so a Hermes change's new test is only proved where it can be.
+prove | Runs a Hermes change's new test with and without the change in a sandbox, so what it shows is plain.
+say | Puts the one note on a Hermes change saying whether its new test was shown to fail without it.

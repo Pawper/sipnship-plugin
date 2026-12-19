@@ -1,0 +1,139 @@
+# Shows, on the project's own runner, that the new test of a change a Hermes agent wrote fails without the change, and says so
+# on the change in plain words (spec 039, "Showing the new test fails without the change"; #4672).
+#
+# Only for a change whose text is a Hermes round's own sentence, made by someone who may write to this repository, from a branch
+# of this repository (never a fork): the sentence alone is something anyone who can open a change can type, and nothing here can
+# tell a change the round opened from one a person typed it into, so the rest rests on the sandbox, which gives a person's tests
+# nothing: no sign-in, an empty home, no network, no writing outside its folder, and a time limit on the Linux machine. Every
+# other change skips the first job and spends no runner.
+#
+# Why pull_request_target: the workflow, and every script it runs, come from the project's main and never from the change, so a
+# change cannot turn the proof off or change what it runs. The change is only ever read as files, and run only inside the
+# sandbox scripts/ci/hermes-proof.sh makes. Three jobs, each with only the rights it needs:
+#   look   reads which machines are online (no right on the repository beyond reading it)
+#   prove  runs the change's tests in the sandbox, on the Linux machine; its token can only read, and no checkout keeps it
+#   say    the one job that may write (issues: write, to put one note on the change); no change's code ever runs in it
+# What the sandbox's code prints or writes never reaches the note or a step output: the note is chosen from fixed words by two
+# closed lists (a verdict and a reason) that scripts/ci/hermes-proof.sh sets from exit statuses.
+# Where it runs: where the project's CI runs, and its Linux build machine. RUNS_ON and RUN_SHELL are filled from
+# .github/workflows/ci.yml by the bootstrap and the template sync.
+name: Hermes proof
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+# One proof at a time for a change; a newer head replaces an older one.
+concurrency:
+  group: hermes-proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Nothing but reading is the workflow's own; the one job that writes says so itself.
+permissions:
+  contents: read
+
+jobs:
+  look:
+    # Seconds, on the usual runner: is the Linux machine there to prove it on? Skipped for any change that is not a Hermes one,
+    # from a fork, or from someone who may not write to this repository.
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+      && contains(github.event.pull_request.body, 'A Hermes agent wrote this; its tests have not been run on this computer') }}
+    runs-on: RUNS_ON
+    permissions:
+      contents: read
+    outputs:
+      linux: ${{ steps.machine.outputs.linux }}
+    defaults:
+      run:
+        shell: RUN_SHELL
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: base
+          persist-credentials: false
+      # Listing a repository's runners takes more than the workflow's own token may do, so the queue's own App (or the runner
+      # watch's or queue's token, as the checks' classify job tries them) is asked for a read. It is only used for that read, is
+      # masked, and no change's code runs in this job.
+      - id: app
+        name: Sign in as the queue, to read which machines are online
+        env:
+          QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
+          QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          t=$(sh base/scripts/ci/queue-app-token.sh 2>/dev/null) || t=""
+          if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
+      - id: machine
+        name: Is the Linux machine online and idle
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN || secrets.QUEUE_TOKEN }}
+        run: echo "linux=$(sh base/scripts/ci/linux-machine.sh online)" >> "$GITHUB_OUTPUT"
+
+  prove:
+    needs: look
+    if: needs.look.outputs.linux == 'yes'
+    runs-on: [self-hosted, linux, linux-build]
+    timeout-minutes: 20
+    # Only reads: a token that can write is not in this job, whatever runs in it.
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.result.outputs.verdict }}
+      reason: ${{ steps.result.outputs.reason }}
+    defaults:
+      run:
+        shell: bash --noprofile --norc -eo pipefail {0}
+    steps:
+      # The project's main: this workflow's scripts and the packages its test runner needs, installed from main's own lockfile.
+      # No checkout here keeps the job's token in a .git folder.
+      - uses: actions/checkout@v4
+        with:
+          path: base
+          persist-credentials: false
+      - name: Install the project's packages from main
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+        run: cd base && sh scripts/ci/install-packages.sh
+      # The change, as files to read: its merge with main, and nothing of its own is run on this account.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          path: change
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Run the change's new test with and without the change, in the sandbox
+        run: sh base/scripts/ci/hermes-proof.sh run base change "$RUNNER_TEMP/proof.json"
+      - id: result
+        name: Keep the verdict and the reason, from our own closed lists
+        if: ${{ !cancelled() }}
+        run: sh base/scripts/ci/hermes-proof.sh outputs "$RUNNER_TEMP/proof.json"
+
+  say:
+    # The one note on the change, whatever happened before: no Linux machine, a proof that did not finish, or its answer.
+    needs: [look, prove]
+    if: ${{ !cancelled() && needs.look.result == 'success' }}
+    runs-on: RUNS_ON
+    permissions:
+      contents: read
+      # To put one note on the change (a change's notes are written through the issues rights); nothing else is written.
+      issues: write
+    defaults:
+      run:
+        shell: RUN_SHELL
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: base
+          persist-credentials: false
+      - name: Say it on the change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          LINUX: ${{ needs.look.outputs.linux }}
+          PROVE: ${{ needs.prove.result }}
+          VERDICT: ${{ needs.prove.outputs.verdict }}
+          REASON: ${{ needs.prove.outputs.reason }}
+        run: sh base/scripts/ci/hermes-proof.sh post "$PR" "$LINUX" "$PROVE" "$VERDICT" "$REASON"

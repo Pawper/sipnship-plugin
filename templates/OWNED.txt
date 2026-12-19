@@ -19,6 +19,9 @@ scripts/ci/classify.sh
 scripts/ci/test-parts.sh
 scripts/ci/block-files.mjs
 scripts/ci/linux-machine.sh
+scripts/ci/hermes-proof.sh
+scripts/ci/box.sh
+.github/workflows/hermes-proof.yml
 scripts/ci/part-step.sh
 scripts/ci/loop-tail-check.sh
 scripts/ci/failure-report.sh
