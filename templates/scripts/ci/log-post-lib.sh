@@ -28,6 +28,8 @@ log_post() {
     echo "https://github.com/$(lp_repo)/issues/$lp_via_issue"
     return 0
   fi
+  # A call that timed out may have been taken: look before posting it again (#4795).
+  if lp_found=$(lp_look "$lp_issue" "$lp_file") && [ -n "$lp_found" ]; then echo "$lp_found"; return 0; fi
   [ -z "$lp_service_say" ] || echo "$lp_service_say" >&2
   lp_gh api -X POST "repos/{owner}/{repo}/issues/$lp_issue/comments" -F "body=@$lp_file" --jq .html_url
 }
@@ -36,6 +38,30 @@ log_post() {
 # token meant to start follow-on workflows), else plain gh.
 lp_gh() {
   if command -v gh_write >/dev/null 2>&1; then gh_write "$@"; else gh "$@"; fi
+}
+
+# lp_look ISSUE FILE: after a call that may have been taken (a timeout, curl dying after it sent, or a 502, 503, 504 or
+# 524), reads the issue's recent comments, one REST read, and prints the link of one made in the last ten minutes that
+# holds the same text (#4795). Returns 1 when none does or the read fails: the caller then posts as before. The service
+# may still post it after this look; only a key it honours once would close that.
+lp_look() {
+  case "${lp_code:-}" in 201) return 1 ;; 502|503|504|524) ;; *) [ "${lp_rc:-0}" != 0 ] || return 1 ;; esac
+  command -v node >/dev/null 2>&1 || return 1
+  lp_since=$(node -e 'process.stdout.write(new Date(Date.now() - 600000).toISOString())' 2>/dev/null) || return 1
+  lp_gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100&since=$lp_since" 2>/dev/null | node -e '
+    let raw = "";
+    process.stdin.on("data", (d) => { raw += d; });
+    process.stdin.on("end", () => {
+      try {
+        const want = require("fs").readFileSync(process.argv[1], "utf8").replace(/\r/g, "").trim();
+        const cutoff = Date.now() - 600000;
+        for (const c of JSON.parse(raw).reverse()) {
+          if (!want || Date.parse(c.created_at) < cutoff) continue;
+          if (String(c.body || "").replace(/\r/g, "").includes(want)) { process.stdout.write(c.html_url); return; }
+        }
+      } catch {}
+    });
+  ' "$2" 2>/dev/null | grep .
 }
 
 # lp_repo: this checkout's owner/name, from its origin remote.
@@ -50,7 +76,7 @@ lp_repo() {
 # lp_service_say holding the one line to print when it is connected and the
 # call failed.
 lp_via_service() {
-  lp_service_say=""; lp_via_issue=""
+  lp_service_say=""; lp_via_issue=""; lp_rc=0; lp_code=
   [ -f scripts/ci/service-auth.sh ] || return 1
   command -v curl >/dev/null 2>&1 || return 1
   command -v node >/dev/null 2>&1 || return 1

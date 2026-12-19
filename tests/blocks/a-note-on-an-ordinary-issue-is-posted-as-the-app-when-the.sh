@@ -37,3 +37,21 @@ eq "not connected: the note is posted as before, with the builder's sign-in, and
 eq "the service refuses: the note is not lost, it is posted as the builder, and one line says so" "https://github.com/maya/rooftop/issues/5#issuecomment-9|The service did not take the note, so it is posted with your own sign-in instead." "$(NP_SIGNED_IN=yes NP_REPLY='{"code":"note_refused"}
 502' np_run "$np_d/note.md")|$(cat "$np_d/err")"
 eq "comment.sh posts an ordinary issue's note through the helper" "1" "$(grep -c 'note_post "\$issue" "\$file"' "$root/scripts/drive/comment.sh")"
+# A call that timed out may have been taken: the recent comments are read before the note is posted again (#4795).
+cat > "$np_d/bin/curl" <<'FAKECURL'
+#!/bin/sh
+cat > /dev/null
+printf '%s\n' "$*" >> "$NP_LOG"
+exit 28
+FAKECURL
+cat > "$np_d/bin/gh" <<'FAKEGH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$NP_LOG"
+case "$*" in
+  *-X\ POST*) echo "https://github.com/maya/rooftop/issues/5#issuecomment-9" ;;
+  *) node -e 'process.stdout.write(JSON.stringify([{ created_at: new Date(Date.now() - 60000).toISOString(), body: process.env.NP_SEEN, html_url: "https://github.com/maya/rooftop/issues/5#issuecomment-4" }]))' ;;
+esac
+FAKEGH
+chmod +x "$np_d/bin/curl" "$np_d/bin/gh"
+eq "a timed-out call whose note is already on the issue is counted as posted, and posts nothing again" "https://github.com/maya/rooftop/issues/5#issuecomment-4 0" "$(NP_SEEN='Two beds still need a watering plan.' NP_SIGNED_IN=yes NP_REPLY='' np_run "$np_d/note.md") $(grep -c '^api -X POST' "$np_d/log")"
+eq "a timed-out call whose note is not on the issue is posted as the builder, as before" "https://github.com/maya/rooftop/issues/5#issuecomment-9" "$(NP_SEEN='Something else.' NP_SIGNED_IN=yes NP_REPLY='' np_run "$np_d/note.md" 2>/dev/null)"

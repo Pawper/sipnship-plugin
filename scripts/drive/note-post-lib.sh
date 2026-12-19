@@ -23,10 +23,40 @@ note_post() {
     echo "https://github.com/$(np_repo)/issues/$np_issue"
     return 0
   fi
+  # A call that timed out may have been taken: look before posting it again (#4795).
+  if np_found=$(np_look "$np_issue" "$np_post") && [ -n "$np_found" ]; then
+    ! command -v app_note_done >/dev/null 2>&1 || app_note_done "$np_post" yes
+    echo "$np_found"
+    return 0
+  fi
   [ -z "$np_service_say" ] || echo "$np_service_say" >&2
   gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -F "body=@$np_post" --jq .html_url; np_rc=$?
   if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_file" no; else app_note_done "$np_post" none; fi; fi
   return $np_rc
+}
+
+# np_look ISSUE FILE: after a call that may have been taken (a timeout, curl dying after it sent, or a 502, 503, 504 or
+# 524), reads the issue's recent comments, one REST read, and prints the link of one made in the last ten minutes that
+# holds the same text (#4795). Returns 1 when none does or the read fails: the caller then posts as before. The service
+# may still post the note after this look; only a key it honours once would close that.
+np_look() {
+  case "${np_code:-}" in 201) return 1 ;; 502|503|504|524) ;; *) [ "${np_rc:-0}" != 0 ] || return 1 ;; esac
+  command -v node >/dev/null 2>&1 || return 1
+  np_since=$(node -e 'process.stdout.write(new Date(Date.now() - 600000).toISOString())' 2>/dev/null) || return 1
+  gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100&since=$np_since" 2>/dev/null | node -e '
+    let raw = "";
+    process.stdin.on("data", (d) => { raw += d; });
+    process.stdin.on("end", () => {
+      try {
+        const want = require("fs").readFileSync(process.argv[1], "utf8").replace(/\r/g, "").trim();
+        const cutoff = Date.now() - 600000;
+        for (const c of JSON.parse(raw).reverse()) {
+          if (!want || Date.parse(c.created_at) < cutoff) continue;
+          if (String(c.body || "").replace(/\r/g, "").includes(want)) { process.stdout.write(c.html_url); return; }
+        }
+      } catch {}
+    });
+  ' "$2" 2>/dev/null | grep .
 }
 
 # np_repo: this checkout's owner/name, from its origin remote.
@@ -46,7 +76,7 @@ np_is_ask() {
 # line to print when it is connected and the call failed. The agent's name is
 # SIPNSHIP_AGENT when the session sets it, else "an agent".
 np_via_service() {
-  np_service_say=""
+  np_service_say=""; np_rc=0; np_code=
   [ -f scripts/ci/service-auth.sh ] || return 1
   command -v curl >/dev/null 2>&1 || return 1
   command -v node >/dev/null 2>&1 || return 1
