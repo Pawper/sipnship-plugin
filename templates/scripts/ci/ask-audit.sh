@@ -17,6 +17,22 @@
 here=$(dirname "$0")
 . "$here/ask-lib.sh"
 words=no; voice=no
+# --held N: the ask left on a held pull request, read as a waiting issue's is (#4287). Prints one fix line when the
+# newest comment that asks something is badly shaped (choices with none or several recommended, a put-off, our working
+# words); nothing when it is well shaped, when no comment asks, or when GitHub cannot be asked. The pull request's check
+# runs it (exit 1 with the fix on a fault), so an agent without hooks is told on the pull request what to put right.
+if [ "${1:-}" = --held ]; then
+  [ -n "${2:-}" ] || exit 0
+  held_repo=${GH_REPO:-'{owner}/{repo}'}
+  held_out=$(gh api "repos/$held_repo/issues/$2/comments?per_page=100" \
+    --jq 'reverse | .[] | .body, "'"$ASK_NEXT"'"' 2>/dev/null) || exit 0
+  held_word=$(printf '%s\n' "$held_out" | ask_check)
+  # No ask, a bare question, or an ask about another issue is no shape fault on a hold: only choices badly given are.
+  case "$held_word" in none|one|instructions|question|other|twice) exit 0 ;; esac
+  held_fix=$(ask_fix "$held_word")
+  [ -z "$held_fix" ] || { printf "The ask on this held pull request cannot be read as written: %s.\n" "$held_fix"; exit 1; }
+  exit 0
+fi
 [ "${1:-}" = --verdicts ] && { words=yes; shift; }
 [ "${1:-}" = --voice ] && { voice=yes; shift; }
 repo=${GH_REPO:-}
@@ -28,7 +44,7 @@ if [ "$voice" = yes ]; then
   cand=$(gh api "repos/$repo/issues?state=open&per_page=100" --paginate \
     --jq '.[] | select([.labels[].name | ascii_downcase | test("^state: ?waiting-on-owner$|^queue:hold$")] | any) | .number' 2>/dev/null) || exit 0
   for n in $cand; do
-    who=$(gh api "repos/$repo/issues/$n/comments?per_page=100" --paginate \
+    who=$(gh api "repos/$repo/issues/$n/comments?per_page=100" \
       --jq '[.[] | select(.body | test("Recommended\\.|sipnship-design-held"))] | last // empty | select(.user.type != "Bot") | .user.login' 2>/dev/null) || continue
     [ -z "$who" ] || printf '#%s: its ask or hold note was posted with the sign-in of %s, not as SipNShip.\n' "$n" "$who"
   done

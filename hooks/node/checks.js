@@ -98,6 +98,15 @@ function askFix(issue) {
   return shellValue((r.stdout || '').replace(/\r/g, ''));
 }
 
+// What is wrong with the ask left on a pull request about to be held, in the same shell reader (#4287); nothing when it is fine.
+function heldAskFix(pull) {
+  const hooks = path.join(__dirname, '..', 'scripts');
+  const askLib = path.join(__dirname, '..', '..', 'templates', 'scripts', 'ci', 'ask-lib.sh');
+  const script = '. "$1/lib.sh"; . "$1/bounded-lib.sh"; . "$2"; . "$1/ask-hook-lib.sh"; w=$(held_ask_word "$3"); [ -z "$w" ] || ask_fix "$w"';
+  const r = spawnSync('sh', ['-c', script, 'sh', hooks, askLib, pull], { encoding: 'utf8', windowsHide: true });
+  return shellValue((r.stdout || '').replace(/\r/g, ''));
+}
+
 function stateLabel(ctx) {
   if (!ctx.cmd) return null;
   const asks = fs.existsSync(path.join(__dirname, '..', '..', 'templates', 'scripts', 'ci', 'ask-lib.sh'));
@@ -109,6 +118,14 @@ function stateLabel(ctx) {
     }
   } else if (waiting && askFix(waiting)) {
     ruleOffNote(ctx.name, 'ask-recommends-one', ctx.session);
+  }
+  // A hold put on a pull request carries its ask readable too (#4287): an ask left on it is checked as a waiting issue's is.
+  const holding = asks ? R.holdingPull(ctx.cmd) : '';
+  if (holding && ruleOn('ask-recommends-one')) {
+    const fix = heldAskFix(holding);
+    if (fix) {
+      return 'Blocked holding #' + holding + ', because the ask left on it would not reach the builder as written: ' + fix + '. Then put the hold on again. The project-drive skill\'s "How to write an ask" shows the shape, with a bad ask and its rewrite.';
+    }
   }
   let mode = '';
   try { mode = fs.readFileSync(path.join(ctx.root, '.claude', 'issue-state.txt'), 'utf8').split('\n')[0].replace(/[\r ]/g, ''); } catch (e) { /* label mode */ }

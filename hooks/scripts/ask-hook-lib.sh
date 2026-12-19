@@ -104,3 +104,55 @@ ask_scope() {
   fi
   printf '%s\n' one
 }
+
+# holding_pull COMMAND
+# Print the number of the pull request a command puts a hold on (#4287), or
+# nothing. The same forms as waiting_on_owner_issue, with the label queue:hold:
+# gh pr edit N (or gh issue edit N) --add-label queue:hold, and the REST labels
+# call on issues/N/labels.
+holding_pull() {
+  split_commands "$(printf '%s' "$1" | sed 's/{owner}/OWNER/g; s/{repo}/REPO/g')" | awk '
+    function num(s) { sub(/^#/, "", s); sub(/.*\/(issues|pulls)\//, "", s); return s ~ /^[0-9]+$/ ? s : "" }
+    {
+      line = $0; gsub(/["\x27]/, "", line)
+      if (tolower(line) !~ /queue:hold/) next
+      n = split(line, t, /[ \t]+/)
+      first = t[1]; sub(/.*[\/\\]/, "", first)
+      if (first == "gh" && (t[2] == "pr" || t[2] == "issue") && t[3] == "edit") {
+        rest = line; adds = 0
+        while (match(rest, /(^|[ \t])--add-label(=|[ \t]+)/)) {
+          rest = substr(rest, RSTART + RLENGTH); value = rest
+          if (match(value, /[ \t]-/)) value = substr(value, 1, RSTART - 1)
+          if (tolower(value) ~ /queue:hold/) adds = 1
+        }
+        if (!adds) next
+        for (j = 4; j <= n; j++) if (num(t[j]) != "" && t[j - 1] !~ /^-/) { print num(t[j]); exit }
+        next
+      }
+      if (first == "gh" && t[2] == "api") {
+        skip = 0
+        for (j = 3; j <= n; j++) {
+          if ((t[j] == "-X" || t[j] == "--method") && toupper(t[j + 1]) ~ /^(GET|DELETE)$/) skip = 1
+          if (t[j] ~ /^--method=/ && toupper(substr(t[j], 10)) ~ /^(GET|DELETE)$/) skip = 1
+        }
+        if (skip) next
+        for (j = 3; j <= n; j++) if (match(t[j], /issues\/[0-9]+\/labels/)) {
+          s = substr(t[j], RSTART + 7, RLENGTH - 14); print s; exit
+        }
+      }
+    }'
+}
+
+# held_ask_word NUMBER
+# ask_check's word for the ask left on a pull request about to be held, read as
+# a waiting issue's is, from comments of the last ten minutes. A hold needs no
+# ask, but one that is left must be readable, so only the shape faults come
+# back; "none" for no ask, a good one, a bare question or an ask about another
+# issue. Prints nothing when GitHub cannot be asked.
+held_ask_word() {
+  ha_since=$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-10M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)
+  ha_out=$(hook_bounded "${HOOK_NET_SECONDS:-5}" gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100${ha_since:+&since=$ha_since}" \
+    --jq "[.[] | select((.created_at | fromdateiso8601) >= (now - 600))] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || return 0
+  ha_word=$(printf '%s\n' "$ha_out" | ask_check)
+  case "$ha_word" in none|one|instructions|question|other|twice) printf '%s\n' none ;; *) printf '%s\n' "$ha_word" ;; esac
+}

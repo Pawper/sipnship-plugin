@@ -38,6 +38,18 @@ elif [ -n "$waiting" ]; then
   [ -z "$(ask_fix "$(ask_of_issue "$waiting")")" ] || rule_off_note ask-recommends-one
 fi
 
+# A hold put on a pull request carries its ask readable too (#4287): an ask left on it is checked as a waiting issue's is.
+holding=""
+[ "$asks" = no ] || holding=$(holding_pull "$cmd")
+if [ -n "$holding" ] && rule_on ask-recommends-one; then
+  held_word=$(held_ask_word "$holding")
+  held_fix=$([ -z "$held_word" ] || ask_fix "$held_word")
+  if [ -n "$held_fix" ]; then
+    printf '%s\n' "Blocked holding #$holding, because the ask left on it would not reach the builder as written: $held_fix. Then put the hold on again. The project-drive skill's \"How to write an ask\" shows the shape, with a bad ask and its rewrite." >&2
+    exit 2
+  fi
+fi
+
 # A project that keeps state as a field on its GitHub Project says so in
 # .claude/issue-state.txt ("project"); there the rule is --project instead.
 root=${CLAUDE_PROJECT_DIR:-$(json_field "$input" cwd)}

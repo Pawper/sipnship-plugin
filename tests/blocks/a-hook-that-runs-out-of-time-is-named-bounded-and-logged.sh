@@ -41,6 +41,6 @@ if command -v timeout >/dev/null 2>&1; then
   ht_b=$(CLAUDE_PROJECT_DIR="$ht_dir/proj" sh -c '. "$1/hooks/scripts/lib.sh"; . "$1/hooks/scripts/bounded-lib.sh"; hook_bounded 1 sleep 5; echo $?' sh "$root" 2>/dev/null)
   eq "a network read past its own bound is stopped and says so in the log" "124 yes" "$ht_b $(grep -q '^bound' "$ht_dir/proj/.scratch/hooks/timing.log" && echo yes)"
 fi
-eq "the two hooks that read the network bound their reads and load the bound" "1 1 1 1" "$(grep -c 'hook_bounded' "$root/hooks/scripts/ask-hook-lib.sh") $(grep -c 'hook_bounded "' "$root/hooks/scripts/lib.sh") $(grep -c 'bounded-lib.sh' "$root/hooks/scripts/require-gh-budget.sh") $(grep -c 'bounded-lib.sh' "$root/hooks/scripts/require-state-label.sh")"
+eq "the hooks that read the network bound each read (the ask check reads twice: an issue, and a held pull request) and load the bound" "2 1 1 1" "$(grep -c 'hook_bounded' "$root/hooks/scripts/ask-hook-lib.sh") $(grep -c 'hook_bounded "' "$root/hooks/scripts/lib.sh") $(grep -c 'bounded-lib.sh' "$root/hooks/scripts/require-gh-budget.sh") $(grep -c 'bounded-lib.sh' "$root/hooks/scripts/require-state-label.sh")"
 eq "the brief reads the slow hooks' slot" "1" "$(grep -c 'slot s20 s_hooks' "$root/hooks/scripts/session-brief.sh")"
 

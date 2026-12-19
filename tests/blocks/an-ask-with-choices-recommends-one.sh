@@ -73,6 +73,13 @@ eq "the label with a space, quoted" "207" "$(waiting_on_owner_issue 'gh issue ed
 eq "the label in a list, the number after it" "207" "$(waiting_on_owner_issue 'gh issue edit --add-label bug,state:waiting-on-owner 207')"
 eq "removing the label is not setting it" "" "$(waiting_on_owner_issue 'gh issue edit 207 --remove-label state:waiting-on-owner --add-label state:ready')"
 eq "the REST labels call" "207" "$(waiting_on_owner_issue 'gh api repos/{owner}/{repo}/issues/207/labels -f "labels[]=state:waiting-on-owner"')"
+# A hold put on a pull request is read the same way (#4287), in shell and in the node hook.
+eq "a hold put on with gh pr edit" "312" "$(holding_pull 'gh pr edit 312 --add-label queue:hold')"
+eq "a hold put on with the REST labels call" "312" "$(holding_pull 'gh api repos/{owner}/{repo}/issues/312/labels -f "labels[]=queue:hold"')"
+eq "taking the hold off is not putting it on" "" "$(holding_pull 'gh pr edit 312 --remove-label queue:hold')"
+eq "another label is not a hold" "" "$(holding_pull 'gh pr edit 312 --add-label ci:full')"
+eq "the node hook names the same pull request" "312 312 none" "$(node -e "const R=require(process.argv[1]);console.log(R.holdingPull('gh pr edit 312 --add-label queue:hold')+' '+R.holdingPull('gh api repos/{owner}/{repo}/issues/312/labels -f labels[]=queue:hold')+' '+(R.holdingPull('gh pr edit 312 --remove-label queue:hold')||'none'))" "$root/hooks/node/reasons.js")"
+eq "an ask of two questions with no recommendation on a hold says what to write" "yes" "$(printf 'Two things.\n\n**Should the bed list stay?**\n\n1. Keep it: nothing changes.\n2. Drop it: smaller page.\n' | ask_verdict | grep -q unrecommended && ask_fix unrecommended | grep -q 'End the one you would pick' && echo yes)"
 eq "the REST call deleting it" "" "$(waiting_on_owner_issue 'gh api -X DELETE repos/maya/rooftop-garden/issues/207/labels/state:waiting-on-owner')"
 eq "the project's state script" "207" "$(waiting_on_owner_issue 'sh scripts/state.sh 3 maya 207 "Waiting on owner"')"
 eq "the state script with another state" "" "$(waiting_on_owner_issue 'sh scripts/state.sh 3 maya 207 "In progress"')"

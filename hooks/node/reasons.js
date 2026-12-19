@@ -287,6 +287,46 @@ function waitingOnOwnerIssue(command) {
   return '';
 }
 
+// The pull request a command puts a hold on ('' when none): gh pr (or issue) edit N --add-label queue:hold, or the REST labels call (#4287).
+function holdingPull(command) {
+  const num = (s) => { s = s.replace(/^#/, '').replace(/.*\/(issues|pulls)\//, ''); return /^[0-9]+$/.test(s) ? s : ''; };
+  const holdRe = /queue:hold/;
+  for (const raw of splitCommands(braces(command))) {
+    const line = unquote(raw);
+    if (!holdRe.test(line.toLowerCase())) continue;
+    const [t, n] = words(line);
+    const first = base(t[1]);
+    if (first === 'gh' && (t[2] === 'pr' || t[2] === 'issue') && t[3] === 'edit') {
+      let rest = line, adds = false;
+      for (;;) {
+        const m = /(^|[ \t])--add-label(=|[ \t]+)/.exec(rest);
+        if (!m) break;
+        rest = rest.slice(m.index + m[0].length);
+        let value = rest;
+        const d = /[ \t]-/.exec(value);
+        if (d) value = value.slice(0, d.index);
+        if (holdRe.test(value.toLowerCase())) adds = true;
+      }
+      if (!adds) continue;
+      for (let j = 4; j <= n; j++) if (num(t[j]) !== '' && !/^-/.test(t[j - 1])) return num(t[j]);
+      continue;
+    }
+    if (first === 'gh' && t[2] === 'api') {
+      let skip = false;
+      for (let j = 3; j <= n; j++) {
+        if ((t[j] === '-X' || t[j] === '--method') && /^(GET|DELETE)$/.test((t[j + 1] || '').toUpperCase())) skip = true;
+        if (/^--method=/.test(t[j]) && /^(GET|DELETE)$/.test(t[j].slice(9).toUpperCase())) skip = true;
+      }
+      if (skip) continue;
+      for (let j = 3; j <= n; j++) {
+        const m = /issues\/([0-9]+)\/labels/.exec(t[j]);
+        if (m) return m[1];
+      }
+    }
+  }
+  return '';
+}
+
 function ruleSwitchReason(command) {
   for (const raw of splitCommands(command)) {
     const line = unquote(raw);
@@ -322,5 +362,5 @@ function ruleSwitchPathReason(p) {
 module.exports = {
   deleteReason, forcePushReason, fullSweepReason, longCommandReason, prCloseReason, stdinWaitReason,
   worktreeAddReason, daemonStopReason, directMergeReason, batchMergeReason, ghGraphqlReason,
-  stateLabelReason, projectFlagReason, waitingOnOwnerIssue, ruleSwitchReason, ruleSwitchPathReason,
+  stateLabelReason, projectFlagReason, waitingOnOwnerIssue, holdingPull, ruleSwitchReason, ruleSwitchPathReason,
 };
