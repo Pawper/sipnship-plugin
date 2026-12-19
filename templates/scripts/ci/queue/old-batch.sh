@@ -164,7 +164,7 @@ old_batch_settle() {
     case "$(turn_batch_live "$1")" in
       over) turn_over_say "$1" over; settled="$settled $1" ;; # never an ordinary change of the round (#3997); one time limit for an open batch everywhere (#3952)
       ended) old_batch_ended "$1" ;;
-      *) members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it." ;;
+      *) ! command -v batch_ring_unstarted >/dev/null 2>&1 || batch_ring_unstarted "$1" || true; members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it." ;;
     esac
   fi
 }
@@ -208,7 +208,7 @@ old_batch_ended() {
     close_pr "$1" "Closed by the queue: SipNShip's line had not finished checking it within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes. Its changes are put together again in a new batch." >/dev/null 2>&1 || true
     say "round $round: closed batch #$1, whose checks the line did not finish within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes; its members are put together again."; settled="$settled $1"; return 0
   fi
-  members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it."
+  ! command -v batch_ring_unstarted >/dev/null 2>&1 || batch_ring_unstarted "$1" || true; members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it."
 }
 
 # batch_proves SHA: true when SHA is a merge commit whose second parent (a batch's head) has the very same tree and

@@ -143,3 +143,22 @@ old_batch_land_for() {
   for olf_m in $2; do settle_merged "$olf_m" >&2; done
   printf '%s\n' "$olf_sha"
 }
+
+# batch_ring_unstarted BP: batch BP's head waits for the line and, QUEUE_RING_MINUTES (5) after the batch opened, has no
+# "CI part: " status at all: the line never heard of it (#4982; the service lost the pull request's events). Rings for it
+# once, by an edit of the batch's body that adds a note nobody sees (the service reads any event on the pull request, and an
+# edit shows no label, no comment and changes no setting). The note holds the time, which is also the record: no sooner than
+# ten minutes later does a pass ring again. Nothing for a batch with a part started or a word given; never fatal.
+batch_ring_unstarted() {
+  [ "$(turn_line_waits "$1")" = yes ] || return 0
+  bru_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r')
+  [ -n "$bru_sha" ] && [ "$(gh api "repos/{owner}/{repo}/commits/$bru_sha/statuses?per_page=100" --jq '[.[] | select(.context | startswith("CI part: "))] | length' 2>/dev/null | tr -d '\r')" = 0 ] || return 0
+  bru_now=$(date -u +%s)
+  [ "$(batch_unread_made "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r')" "$bru_now" "${QUEUE_RING_MINUTES:-5}")" = yes ] || return 0
+  bru_body=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null | tr -d '\r') || return 0
+  bru_at=$(printf '%s\n' "$bru_body" | sed -n 's/^<!-- merge-queue:ring \([0-9][0-9]*\) -->$/\1/p' | tail -n 1)
+  [ -z "$bru_at" ] || [ $(( bru_now - bru_at )) -ge "${QUEUE_RING_AGAIN_SECONDS:-600}" ] || return 0
+  bru_new=$(printf '%s\n' "$bru_body" | grep -v '^<!-- merge-queue:ring ' || true; printf '<!-- merge-queue:ring %s -->' "$bru_now")
+  gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f body="$bru_new" >/dev/null 2>&1 || return 0
+  say "round ${round:-?}: batch #$1 has waited for the line with none of its checks started; the line is asked to look at it once, and again after ten minutes if it is still not started."
+}
