@@ -171,6 +171,9 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN || secrets.QUEUE_TOKEN }}
           PARTS: ${{ steps.decide.outputs.parts }}
+          # Main's run is a background check: when every Linux machine is only busy at this second, read again
+          # for up to a minute and a half before giving the parts to Windows, so one busy moment does not fill them.
+          LINUX_IDLE_WAIT: '90'
         run: |
           if [ -f scripts/ci/linux-machine.sh ] && split=$(sh scripts/ci/linux-machine.sh split "$PARTS") && [ -n "$split" ]; then
             echo "$split" >> "$GITHUB_OUTPUT"

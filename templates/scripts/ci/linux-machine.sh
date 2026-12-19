@@ -16,7 +16,7 @@ list=${LINUX_PARTS_FILE:-$here/linux-parts.txt}
 # names: the part names in the list, one a line.
 names() { [ -f "$list" ] && sed 's/#.*//' "$list" | tr -d '\r' | awk 'NF { print $1 }'; }
 
-online() {
+online_once() {
   [ -n "$(names)" ] || { echo "Linux machine: no parts are listed for it." >&2; echo no; return 0; }
   [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || { echo "Linux machine: no token to read the runners with." >&2; echo no; return 0; }
   repo=${GITHUB_REPOSITORY:-}
@@ -31,6 +31,20 @@ online() {
   [ -n "$seen" ] && { echo yes; return 0; }
   echo "Linux machine: none online and idle with the label $label." >&2
   echo no
+}
+
+# online: the one read, repeated while it says no only because every Linux machine is busy, for at most
+# LINUX_IDLE_WAIT seconds (default 0: one read). A busy moment at the second a run starts then no longer sends
+# every part to Windows; a machine that is offline, a missing token or an empty list answers at once.
+online() {
+  waited=0
+  while :; do
+    ans=$(online_once 2>"${TMPDIR:-/tmp}/lm-once.$$"); cat "${TMPDIR:-/tmp}/lm-once.$$" >&2
+    busy=no; grep -q 'none online and idle' "${TMPDIR:-/tmp}/lm-once.$$" && grep -q ', busy true)' "${TMPDIR:-/tmp}/lm-once.$$" && busy=yes
+    rm -f "${TMPDIR:-/tmp}/lm-once.$$"
+    if [ "$ans" = yes ] || [ "$busy" != yes ] || [ "$waited" -ge "${LINUX_IDLE_WAIT:-0}" ]; then echo "$ans"; return 0; fi
+    sleep "${LINUX_IDLE_STEP:-10}"; waited=$((waited + ${LINUX_IDLE_STEP:-10}))
+  done
 }
 
 case "$1" in
