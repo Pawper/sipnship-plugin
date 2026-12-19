@@ -29,7 +29,7 @@ concurrency:
 jobs:
   lease:
     if: vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
-    runs-on: RUNS_ON
+    runs-on: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON))) || fromJSON('RUNS_ON_JSON') }}
     timeout-minutes: 10
     steps:
       # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
@@ -49,6 +49,6 @@ jobs:
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           CI_LINE_SNAPSHOT: ${{ vars.CI_LINE }}
           CI_LINE_UNTIL_SNAPSHOT: ${{ vars.CI_LINE_UNTIL }}
-        shell: RUN_SHELL
+        shell: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && 'bash --noprofile --norc -eo pipefail {0}' || 'RUN_SHELL_QUOTED' }}
         working-directory: sparse
         run: sh scripts/ci/queue/line-lease.sh

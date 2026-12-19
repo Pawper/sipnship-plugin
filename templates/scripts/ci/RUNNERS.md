@@ -101,6 +101,14 @@ A deploy of main never waits behind pull requests' checks. While `CI_KEEP_RUNNER
 
 A run for a branch whose pull request merged or closed gives its place back: each landing's Deploy run, and the ten-minute look (`keep.sh`), run `scripts/ci/cancel-ended-runs.sh`, which cancels queued pull-request runs whose branch has no open pull request. A run that already has a machine is never cancelled.
 
+### The queue's own jobs and a full run of main (#4844)
+
+The queue's run, the wake and the notice, the line's lease and a release's publishing ask for the project's machines and nothing the keep step moves, never `kept` or `pr`: the keep step is the only thing that moves those labels, and it runs in the queue's own run. A queue's run that asked for `kept` could not start on the day the one kept machine went offline, and nothing could then move the label to a machine that is up. So these jobs take any machine, the kept ones included.
+
+What keeps them from waiting behind a full run of main is main's scheduled run: while `CI_KEEP_RUNNER` is `on`, its test parts ask for `pr` like a change's own checks, so a kept machine is free of everything but a batch, a deploy and the queue's own jobs. It cannot wait for good: the keep count leaves at least one online machine with `pr` (never the last machine), and if that machine goes offline the queue's next keep step moves the label, as it does for a change's checks. It can run slower, on the machines that carry `pr`. Main's own check after a landing, a batch and a change are as they were.
+
+With `CI_KEEP_RUNNER` set to `never`, or off or unset, none of this changes anything: every new expression sits behind `== 'on'`. A project in that state has two ways to keep the queue's jobs from waiting behind a full run, both the owner's: set `QUEUE_RUNS_ON` to a Linux label, which sends the queue's run, the wake, the notice and the lease to that machine with its own bash (no minutes added, but a Linux machine busy with test parts is as busy as a Windows one), or register a machine of its own for these jobs, with a label of its own as the sign-off place has (the sure way: it never waits behind anything, and costs a registration and a standing process).
+
 ## A place for the last step
 
 This applies only where a project's own `ci.yml` asks for it in its "CI passed" job; the `ci.yml` the plugin ships does not, and with no such line nothing below changes anything. "CI passed" only reads the other jobs' results and takes about ten seconds, but on any machine it joins the same line as whole test parts, and a change that had passed everything once waited about ten minutes for it. A project that gives it a place of its own writes its `runs-on` as one expression:

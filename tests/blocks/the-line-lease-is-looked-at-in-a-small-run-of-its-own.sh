@@ -54,7 +54,7 @@ for la_pair in "shipped:$root/templates/.github/workflows" "repository:$root/../
 done
 la_mine=$root/../.github/workflows/line-lease.yml
 if [ -f "$la_mine" ]; then
-  eq "the repository's copy is the shipped one with its machines and shell filled in" "same" "$(sed 's/^    runs-on: \[self-hosted, windows\]$/    runs-on: RUNS_ON/; s/^        shell: .C:.PROGRA~1.Git.bin.bash.exe --noprofile --norc -eo pipefail {0}.$/        shell: RUN_SHELL/' "$la_mine" | cmp -s - "$root/templates/.github/workflows/line-lease.yml" && echo same)"
+  eq "the repository's copy is the shipped one with its machines and shell filled in" "same" "$( . "$root/scripts/sync/sync-lib.sh"; filled_text "$(cat "$root/templates/.github/workflows/line-lease.yml")" '[self-hosted, windows]' "'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'" | cmp -s - "$la_mine" && echo same)"
 fi
 eq "the plugin ships the workflow, the audit's words and the job runner" "1 1 1 1" "$(grep -cx '.github/workflows/line-lease.yml' "$root/templates/OWNED.txt") $(grep -cx 'scripts/ci/line-audit.sh' "$root/templates/OWNED.txt") $(grep -cx 'scripts/ci/job-run.mjs' "$root/templates/OWNED.txt") $(grep -cx 'scripts/ci/job-run-read.mjs' "$root/templates/OWNED.txt")"
 eq "the look's job says what it is for, in the words the dashboard shows" "1" "$(grep -c '^lease | ' "$root/templates/.github/jobs.txt")"
