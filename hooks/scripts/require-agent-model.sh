@@ -17,7 +17,7 @@ effort=${CLAUDE_EFFORT:-$(json_field "$input" level)}
 
 case "$tool" in
   Workflow)
-    script=$(json_field "$input" script)
+    script=$(json_field "$(dispatch_input "$input")" script)
     [ -n "$script" ] || exit 0
     missing=$(workflow_model_reason "$script")
     [ -n "$missing" ] || exit 0
@@ -26,10 +26,12 @@ case "$tool" in
     exit 2
     ;;
   Agent)
-    type=$(json_field "$input" subagent_type)
-    description=$(json_field "$input" description)
-    prompt=$(json_field "$input" prompt)
-    model=$(json_field "$input" model)
+    # The dispatch's own fields, never the session's (its model sits beside tool_input in the same event).
+    dispatch=$(dispatch_input "$input")
+    type=$(json_field "$dispatch" subagent_type)
+    description=$(json_field "$dispatch" description)
+    prompt=$(json_field "$dispatch" prompt)
+    model=$(json_field "$dispatch" model)
     hit=$(agent_model_reason "$type" "$description" "$prompt" "$model")
     [ -n "$hit" ] || exit 0
     rule_gate agent-model

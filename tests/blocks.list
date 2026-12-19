@@ -41,6 +41,7 @@
 . "$root/tests/blocks/project-drive.sh"
 . "$root/tests/blocks/a-drive-look-reads-each-github-answer-once-2863.sh"
 . "$root/tests/blocks/task-tier-and-agent-model-reason.sh"
+. "$root/tests/blocks/the-agent-model-check-judges-the-dispatchs-own-fields.sh"
 . "$root/tests/blocks/workflow-model-reason.sh"
 . "$root/tests/blocks/status-page.sh"
 . "$root/tests/blocks/status-check.sh"

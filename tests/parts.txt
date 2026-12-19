@@ -85,6 +85,7 @@ shell-1 worktrees
 shell-6 shared code and ended branches
 shell-2 project drive
 shell-2 task_tier and agent_model_reason
+shell-2 the agent-model check judges the dispatch own fields
 shell-5 workflow_model_reason
 shell-3 status page
 shell-3 status check

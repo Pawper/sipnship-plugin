@@ -59,3 +59,31 @@ agent_model_reason() {
     printf '%s %s\n' "$am_want" "$am_tier"
   fi
 }
+
+# dispatch_input INPUT: the dispatch's own fields. A hook's input is the whole event: the session's own model and
+# settings beside the tool's name and, under "tool_input", what the tool was asked to do. json_field takes the first
+# key of a name wherever it is, so on the whole event "model" is the session's, not the dispatch's. This prints the
+# object under "tool_input" (braces and quotes inside strings never end it early); an input with no such object
+# (the flat shape older callers send) is printed as it is.
+dispatch_input() {
+  di_obj=$(printf '%s' "$1" | awk '
+    BEGIN { RS = "\001" }
+    {
+      i = index($0, "\"tool_input\"")
+      if (i == 0) exit
+      s = substr($0, i + 12)
+      if (!sub(/^[ \t\r\n]*:[ \t\r\n]*/, "", s)) exit
+      if (substr(s, 1, 1) != "{") exit
+      depth = 0; instr = 0; n = length(s)
+      for (j = 1; j <= n; j++) {
+        c = substr(s, j, 1)
+        if (instr) {
+          if (c == "\\") j++
+          else if (c == "\"") instr = 0
+        } else if (c == "\"") instr = 1
+        else if (c == "{") depth++
+        else if (c == "}") { depth--; if (depth == 0) { printf "%s", substr(s, 1, j); exit } }
+      }
+    }')
+  if [ -n "$di_obj" ]; then printf '%s' "$di_obj"; else printf '%s' "$1"; fi
+}
