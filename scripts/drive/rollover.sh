@@ -70,6 +70,12 @@ fi
 case "$new" in '' | *[!0-9]*) echo "error: GitHub refused the new issue ($(head -n 1 "$tmp.err" 2>/dev/null))"; rm -f "$tmp.body" "$tmp.err"; exit 1 ;; esac
 rm -f "$tmp.body" "$tmp.err"
 
+# Every label of the old issue stays on the new one, Auto Drive's `drive:auto` included (#4172): whichever way the new issue was opened, add them again, which changes nothing for one already there.
+if [ -n "$oldlabels" ]; then
+  node -e 'process.stdout.write(JSON.stringify({labels:process.argv[1].split(",").filter(Boolean)}))' "$oldlabels" | gh api -X POST "repos/{owner}/{repo}/issues/$new/labels" --input - >/dev/null 2>"$tmp.err" || echo "rollover: could not copy the labels ($oldlabels) onto #$new" >&2
+  rm -f "$tmp.err"
+fi
+
 # Carry the latest round and any request still waiting on a reply across, as fresh comments on the new issue.
 rows=""
 for page in $(comment_pages "$count"); do

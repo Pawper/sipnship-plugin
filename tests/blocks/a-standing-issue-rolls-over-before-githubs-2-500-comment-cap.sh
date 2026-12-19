@@ -27,9 +27,10 @@ cat > "$ro_dir/bin/gh" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$*" >> "$RO_DIR/log"
 case "$*" in
-  *labels=drive\&state=open*) printf '77\tdrive\t2300\tDrive\n' ;;
+  *labels=drive\&state=open*) printf '77\tdrive,drive:auto\t2300\tDrive\n' ;;
   *"/issues --input"*) echo 501 ;;
   *"/issues/77/comments?per_page"*) printf '1\tsipnship-proposal {"status":"started"} the running round\n2\tQueue request: hold-agent #223 by maya\n' ;;
+  *"-X POST"*"/issues/501/labels"*) cat >> "$RO_DIR/labels" ;;
   *"-X POST"*"/issues/501/comments"*) for a in "$@"; do case "$a" in body=*) printf '%s\n' "${a#body=}" >> "$RO_DIR/carried" ;; esac; done ;;
   *"/issues/77 --jq .body"*) echo "The project's own watering notes." ;;
   *"-F body=@"*) for a in "$@"; do case "$a" in body=@*) cp "${a#body=@}" "$RO_DIR/patched-body" ;; esac; done ;;
@@ -44,6 +45,7 @@ eq "it names the issue it moved from and to" "rolled over: #77 -> #501" "$ro_out
 eq "the running round is carried as a fresh comment on the new issue, the plain request too, in order" "sipnship-proposal {\"status\":\"started\"} the running round
 Queue request: hold-agent #223 by maya" "$(cat "$ro_dir/carried")"
 eq "the old issue's body gains the pointer and keeps its own words" "yes yes" "$(grep -qF 'Moved to #501' "$ro_dir/patched-body" && echo yes) $(grep -qF "watering notes" "$ro_dir/patched-body" && echo yes)"
+eq "every label of the old issue, drive:auto included, is put on the new one" '{"labels":["drive","drive:auto"]}' "$(cat "$ro_dir/labels")"
 eq "the old issue is closed, last of all" "closed" "$(cat "$ro_dir/closed")"
 cat > "$ro_dir/bin/gh" <<'FAKE2'
 #!/bin/sh
