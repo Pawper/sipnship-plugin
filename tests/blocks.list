@@ -230,6 +230,7 @@
 . "$root/tests/blocks/a-batch-never-carries-a-change-held-for-a-read.sh"
 . "$root/tests/blocks/a-release-works-from-a-whole-copy.sh"
 . "$root/tests/blocks/release-notes-start-from-the-last-published-release.sh"
+. "$root/tests/blocks/release-notes-name-each-change-in-a-batch.sh"
 . "$root/tests/blocks/a-failed-release-does-not-hold-back-its-own-repair.sh"
 . "$root/tests/blocks/the-count-of-changes-waiting-starts-from-the-published-release.sh"
 . "$root/tests/blocks/the-drive-picks-one-fit-job-and-says-when-it-leaves-one-for-claude.sh"
