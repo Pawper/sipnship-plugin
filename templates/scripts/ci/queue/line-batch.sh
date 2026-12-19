@@ -49,6 +49,23 @@ line_status_word() {
   esac
 }
 
+# line_failed_parts STATES [names]: the parts that failed on the line, from a head's commit statuses ("CONTEXT<TAB>STATE<TAB>DESCRIPTION",
+# newest first, as line_statuses reads them): each "CI part: NAME" whose newest word is a failure, with its own words after it
+# in brackets when it gives the test (leave them off with "names"); when no part is named, what the line's "CI passed" said
+# failed ("Failed: shell-7. Never ran: ..." gives shell-7). A part still waiting or running is never named. Pure (#4846).
+line_failed_parts() {
+  printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' -v names="${2:-}" '
+    NF >= 2 && !($1 in seen) { seen[$1] = 1
+      if ($1 ~ /^CI part: / && $2 ~ /^(failure|error)$/) { out = out (out == "" ? "" : ", ") substr($1, 10)
+        d = $3; sub(/^Failed: */, "", d); if (names == "" && $3 ~ /^Failed/ && d != "") out = out " (" d ")" }
+      if ($1 == "CI passed" && $2 == "failure" && $3 ~ /^Failed:/) { sum = $3; sub(/^Failed: */, "", sum); sub(/\. .*/, "", sum); sub(/\.$/, "", sum) } }
+    END { print (out != "" ? out : sum) }'
+}
+# line_failed_why STATES: the reason a red batch is recorded with when its run's own log says none: "job NAME" for the failed parts.
+line_failed_why() { lfw_n=$(line_failed_parts "${1:-}" names); [ -z "$lfw_n" ] || printf 'job %s\n' "$lfw_n"; }
+# line_statuses SHA: the commit statuses of a head, newest first, "CONTEXT<TAB>STATE<TAB>DESCRIPTION" a line; nothing when unread.
+line_statuses() { gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | [.context, .state, (.description // "")] | @tsv' 2>/dev/null | tr -d '\r' || true; }
+
 # line_switch_word SWITCH UNTIL: "on" while the switch is on or SipNShip holds
 # the order (a lease that is a time), "off" when neither. Pure.
 line_switch_word() {

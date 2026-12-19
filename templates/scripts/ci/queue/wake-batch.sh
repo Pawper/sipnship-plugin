@@ -89,7 +89,7 @@ A part of this batch's run was stopped with nothing wrong found (try $((obr_trie
       close_pr "$1" "The batch's checks were stopped before they finished, even after $obr_tries re-run(s), and no check ever failed: nothing was wrong with it. Closed so the next batch starts clean; its members are tried again, not halved."
       settled="$settled $1"; return 0 ;;
   esac
-  close_pr "$1" "$(batch_closed_say "$obr_lines" "${QUEUE_SUMMARY_CHECK:-CI passed}")"
+  close_pr "$1" "$(batch_closed_say "$obr_lines" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$3")")"
   settled="$settled $1 $2"
   obr_carried=$(for obr_m in $2; do printf '%s\t%s\n' "$obr_m" "$(gh api "repos/{owner}/{repo}/pulls/$obr_m" --jq .title 2>/dev/null | tr -d '\r\t')"; done)
   say "round $round: batch #$1 went red; finding the change that broke it."

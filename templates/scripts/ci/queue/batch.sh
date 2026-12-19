@@ -323,7 +323,7 @@ if [ "$batch_ok" != yes ]; then
     [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $dropped; do serial_one "$pr"; done
     exit 0
   fi
-  close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")}"
+  close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$batch_sha")" "${bw_up:+${wait_minutes:-30}}")}"
   batch_red "$branch" "$carried" "$dropped"
 fi
 wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried" "${bmo_out:-}" "${bmo_why:-}"; exit 0; }

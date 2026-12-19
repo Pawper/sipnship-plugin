@@ -136,6 +136,7 @@ batch_red() {
   br_test=$(batch_failed_test "$1"); br_why=$br_test; [ -n "$br_why" ] || br_why=$(batch_failed_why "$1")
   [ -z "$br_test" ] || echo "The batch's full run failed at: $br_test"
   [ -n "$br_why" ] || br_why=$(red_failed_checks "$(check_lines "${batch_sha:-}" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}") # a run whose log cannot be read still names the checks that failed
+  [ -n "$br_why" ] || ! command -v line_failed_why >/dev/null 2>&1 || br_why=$(line_failed_why "$(line_statuses "${batch_sha:-}")") # and on the line, the parts (#4846)
   br_main=$(main_red_issue); [ -n "$br_main" ] || [ "$(red_blames "$br_why")" != yes ] || red_streak_note # counted for the stop after three red batches in a row (#4373)
   if [ -n "$br_main" ] && [ "$br_n" -eq 1 ] && [ "$(prove_once_on "$rules")" = yes ]; then br_one=$(echo $br_members)
     # A batch of one on a red main is the fix for it, or a change pressed to land now (#3863): it is recorded and told

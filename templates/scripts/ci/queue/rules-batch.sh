@@ -251,15 +251,18 @@ batch_cancel_step() {
 # it is closed without merging. CHECKS is "name<TAB>outcome" per check run (the
 # outcomes check_lines gives: a cancelled job whose own step failed already
 # reads as failure). A real failure names its jobs; a run that was only
-# stopped says so and never says "not green", since nothing was wrong with it.
+# stopped says so and never says "not green", since nothing was wrong with it. STATES (the head's commit statuses, line_statuses) names
+# the parts that failed on the line; "not finished in time" is said only with LIMIT, the minutes the wait really had.
 batch_closed_say() {
   bc_failed=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v sum="${2:-CI passed}" 'NF >= 2 && $1 != sum && tolower($2) ~ /failure|timed_out|startup_failure/ { printf "%s%s", (n++ ? ", " : ""), $1 }')
+  bc_line=""; ! command -v line_failed_parts >/dev/null 2>&1 || bc_line=$(line_failed_parts "${3:-}") # on the line the parts are statuses, not check runs (#4846)
   if [ -n "$bc_failed" ]; then
     printf "The batch's CI failed in: %s. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n" "$bc_failed"
+  elif [ -n "$bc_line" ]; then printf "The batch failed in SipNShip's line: %s. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n" "$bc_line"
   elif printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 != "" && tolower($2) ~ /cancel/ { f = 1 } END { exit !f }'; then
     printf "The batch's checks were stopped before they finished, even after one re-run, and no check failed. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n"
   else
-    printf "The batch's checks did not finish in time. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n"
+    printf "The batch's checks %s. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.\n" "$([ -n "${4:-}" ] && echo "did not finish within $4 minutes" || echo "did not pass, though no failing part could be read")"
   fi
 }
 

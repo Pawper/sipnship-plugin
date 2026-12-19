@@ -275,3 +275,4 @@ shell-1 a helper's tests run in a sandbox where the machine has one
 shell-5 a claim reads its own comment before it says who holds the issue (drive, #4861)
 shell-5 a comment the service posts is read by the look that posted it (drive, #4865)
 shell-7 a change another batch has already landed is never put in a new batch (#4845)
+shell-7 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
