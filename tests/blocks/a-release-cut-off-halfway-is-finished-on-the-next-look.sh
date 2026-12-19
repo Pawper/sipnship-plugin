@@ -222,6 +222,11 @@ eq "without the bounded git file a look still finishes the release" "$OPENED" "$
 cut_new; printf "$HAND" > "$cut/issues.txt"
 printf '#!/bin/sh\necho "taken: the claim could not be posted"\nexit 1\n' > "$cut/claim-fails.sh"
 eq "a claim that could not be posted says so, not that another look has it" "release: 0.43.55 is open (#600), but its claim could not be taken (taken: the claim could not be posted); the next look tries again" "$(cut_run_with "$cut/claim-fails.sh")"
+printf '#!/bin/sh
+echo "taken: gh is not available, so the claim cannot be checked"
+exit 1
+' > "$cut/claim-nogh.sh"
+eq "a claim that cannot be checked says so, not that another look has it" "release: 0.43.55 is open (#600), but its claim could not be taken (taken: gh is not available, so the claim cannot be checked); the next look tries again" "$(cut_run_with "$cut/claim-nogh.sh")"
 eq "and it made nothing: no issue, no pull request" "0 0" "$(cut_count "$cut/issues-filed.txt") $(cut_count "$cut/pulls-opened.txt")"
 eq "the next look, whose claim works, finishes it under the same issue" "$OPENED" "$(cut_run)"
 cut_new; printf "$HAND" > "$cut/issues.txt"
