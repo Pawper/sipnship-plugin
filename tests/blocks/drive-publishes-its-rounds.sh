@@ -21,7 +21,12 @@ pr_areas="$fx/drive-round/areas.txt"
 pr_run() { PR_DIR="$pr_dir" PATH="$pr_dir/bin:$PATH" sh "$root/scripts/drive/publish-round.sh" --areas "$pr_areas" "$@" 2>&1; }
 pr_started="$fx/drive-round/started.txt"
 eq "a dry run prints the comment with the marker and posts nothing" "0 1" "$(: > "$pr_dir/log"; pr_run --dry-run "$pr_started" > "$pr_dir/dry"; printf '%s ' "$(grep -c -- '-X' "$pr_dir/log")"; grep -c '^<!-- sipnship-proposal {"status":"started","units":\[{"issues":\[214,226\],"whyTogether":"both change the watering schedule","areas":\["watering"\]' "$pr_dir/dry")"
-eq "the comment is plain words above the marker" "Round started: 2 agents at work." "$(sed -n 1p "$pr_dir/dry")"
+eq "the comment is plain words above the marker, and a change whose agent has left is waiting to land, not an agent at work (#4003)" "Round started: 1 agent at work, 1 change waiting to land." "$(sed -n 1p "$pr_dir/dry")"
+printf 'status: started\nunit: 214 | areas: watering | pr: 531\nunit: 223 | areas: seeds | pr: 532\nunit: 226 | areas: frost | pr: 533\nunit: 228 | areas: shade | pr: 534\nunit: 230 | areas: compost\n' > "$pr_dir/line.txt"
+cp "$pr_areas" "$pr_dir/areas5.txt"; printf "shade  src/shade/\ncompost  src/compost/\nmulch  src/mulch/\nirrigation  src/irrigation/\n" >> "$pr_dir/areas5.txt"
+eq "one agent at work and four changes waiting in the line read exactly so" "Round started: 1 agent at work, 4 changes waiting to land." "$(PR_DIR="$pr_dir" PATH="$pr_dir/bin:$PATH" sh "$root/scripts/drive/publish-round.sh" --areas "$pr_dir/areas5.txt" --dry-run "$pr_dir/line.txt" 2>&1 | sed -n 1p)"
+printf 'status: started\nunit: 214 | areas: watering | pr: 531\nunit: 223 | areas: seeds | pr: 532\n' > "$pr_dir/left.txt"
+eq "a round whose agents have all left says no agent is at work" "Round started: no agent at work, 2 changes waiting to land." "$(pr_run --dry-run "$pr_dir/left.txt" | sed -n 1p)"
 eq "a bundle's line names its issues and why" "- #214, #226: both change the watering schedule" "$(sed -n 3p "$pr_dir/dry")"
 eq "a unit with a pull request says so" "- #223 (pull request #531)" "$(sed -n 4p "$pr_dir/dry")"
 eq "a dry run says which issues it would set In progress, never one with a pull request" "(would set In progress: 214,226)" "$(tail -n 1 "$pr_dir/dry")"
@@ -43,7 +48,7 @@ api -X POST repos/{owner}/{repo}/issues/214/labels -f labels[]=state:in-progress
 api -X DELETE repos/{owner}/{repo}/issues/226/labels/state%3Aready
 api -X POST repos/{owner}/{repo}/issues/226/labels -f labels[]=state:in-progress" "$(grep -E 'DELETE|labels -f' "$pr_dir/log")"
 eq "an issue whose unit has a pull request is left alone" "0" "$(grep -c 'issues/223/' "$pr_dir/log")"
-eq "the report names the round" "Published the round on #99: 2 agents, started." "$(printf '%s\n' "$pr_out" | sed -n 1p)"
+eq "the report names the round" "Published the round on #99: 1 agent, started." "$(printf '%s\n' "$pr_out" | sed -n 1p)"
 # Two ticks reading one approval: the second finds every issue of the unit already In progress and starts nothing (#1844).
 sed 's/state:ready/state:in-progress/' "$pr_dir/bin/gh" > "$pr_dir/bin/gh2"; chmod +x "$pr_dir/bin/gh2"; mv "$pr_dir/bin/gh" "$pr_dir/bin/gh.ready"; mv "$pr_dir/bin/gh2" "$pr_dir/bin/gh"
 : > "$pr_dir/log"

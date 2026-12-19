@@ -173,7 +173,7 @@ BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; size
     if (pr != "") line = line " (pull request #" pr ")"
     lines = lines line "\n"
     issues = issues (issues == "" ? "" : ",") nums
-    if (pr == "") open = open (open == "" ? "" : ",") nums
+    if (pr == "") open = open (open == "" ? "" : ",") nums; else npr++
   } else {
     why = substr(why, 1, 200); if (why ~ /^(Waits for |After: )/ && after == "" && pr == "") bad("a hold that says it waits for something names it: add after: with the issue numbers of what it waits on: " $0)
     j = "{\"issues\":[" nums "],\"waitsOn\":[" after "],\"areas\":[" files "]" (why != "" ? ",\"why\":\"" esc(why) "\"" : "") (pr != "" ? ",\"pr\":" pr : "") "}"
@@ -196,7 +196,7 @@ END {
   print "json\t{\"status\":\"" status "\",\"units\":[" units "]" (status == "proposed" ? ",\"looked\":\"" esc(looked) "\"" : "") ",\"held\":[" held "]" (apart != "" ? ",\"apart\":[" apart "]" : "") (waits != "" ? ",\"waits\":\"" esc(waits) "\"" : "") (waits != "" && waitsafter != "" ? ",\"waitsAfter\":[" waitsafter "]" : "") (sized != "" ? ",\"sized\":\"" esc(sized) "\"" : "") (stall != "" ? ",\"stall\":\"" esc(stall) "\"" : "") "}"
   print "open\t" open
   print "status\t" status
-  print "count\t" nu
+  print "count\t" (nu - npr) "\t" (npr + 0)  # agents at work, then changes whose agent has left and which wait in the line (#4003)
   print "held\t" nh
   printf "lines\t%s", lines
 }') || exit 1
@@ -205,13 +205,13 @@ err=$(printf '%s\n' "$out" | sed -n 's/^error\t//p' | head -n 1)
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 json=$(printf '%s\n' "$out" | sed -n 's/^json\t//p')
 status=$(printf '%s\n' "$out" | sed -n 's/^status\t//p')
-count=$(printf '%s\n' "$out" | sed -n 's/^count\t//p')
+count=$(printf '%s\n' "$out" | sed -n 's/^count\t//p'); waiting=$(printf '%s' "$count" | cut -f2); count=$(printf '%s' "$count" | cut -f1)
 open=$(printf '%s\n' "$out" | sed -n 's/^open\t//p')
 list=$(printf '%s\n' "$out" | sed -n '/^lines\t/,$p' | sed '1s/^lines\t//')
 
 nheld=$(printf '%s\n' "$out" | sed -n 's/^held\t//p')
-agents="$count agent"; [ "$count" = 1 ] || agents="${agents}s"
-if [ "$status" = started ]; then head="Round started: $agents at work."
+agents="$count agent"; [ "$count" = 1 ] || agents="${agents}s"; [ "$count" != 0 ] || [ "$status" != started ] || agents="no agent"; wait_say=""; [ "${waiting:-0}" -le 0 ] || wait_say=", $waiting change$([ "$waiting" = 1 ] || echo s) waiting to land"  # a change whose agent has left is waiting in the line, never an agent at work (#4003)
+if [ "$status" = started ]; then head="Round started: $agents at work$wait_say."
 elif [ "$count" = 0 ] && [ "$nheld" = 0 ]; then head="Proposed next round: nothing to start; your drive looked and found no ready work."
 elif [ "$count" = 0 ]; then head="Proposed next round: nothing starts yet, $nheld held back."
 else head="Proposed next round: $agents."; fi
