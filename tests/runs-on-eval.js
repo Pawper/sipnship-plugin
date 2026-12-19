@@ -34,7 +34,7 @@ js = js.replace(/\bvars\.([A-Za-z0-9_]+)/g, (_, n) => `V(${JSON.stringify(n)})`)
   .replace(/\bgithub\.event\.repository\.default_branch\b/g, '"main"');
 const V = (n) => (n in vars ? vars[n] : '');
 const startsWith = (a, b) => String(a).toLowerCase().startsWith(String(b).toLowerCase());
-const contains = (a, b) => String(a).toLowerCase().includes(String(b).toLowerCase());
+const contains = (a, b) => (Array.isArray(a) ? a.some((x) => String(x).toLowerCase() === String(b).toLowerCase()) : String(a).toLowerCase().includes(String(b).toLowerCase()));
 const fromJSON = (s) => JSON.parse(s);
 const format = (f, ...a) => f.replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)]));
 const r = new Function('V', 'EV', 'startsWith', 'contains', 'fromJSON', 'format', `return (${js});`)(V, event, startsWith, contains, fromJSON, format);

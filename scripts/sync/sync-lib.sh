@@ -268,11 +268,11 @@ unfill_text() {
   UF_RO=$2 UF_RS=$3 UF_ROJ=$uf_roj UF_RSQ=$uf_rsq awk '
     function rest(line, key,   i) { i = index(line, key); return substr(line, i + length(key)) }
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
-    function put(line, val, name,   i) {
-      # the value between single quotes, once, back to its name
-      i = index(line, "\047" val "\047")
-      if (val == "" || i == 0) return line
-      return substr(line, 1, i) name substr(line, i + length(val) + 1)
+    function put(line, val, name,   i, out) {
+      # the value between single quotes, each time it stands there, back to its name
+      if (val == "") return line
+      while ((i = index(line, "\047" val "\047")) > 0) { out = out substr(line, 1, i) name; line = substr(line, i + length(val) + 1) }
+      return out line
     }
     {
       line = $0

@@ -8,9 +8,9 @@ qk_ev() { node "$root/tests/runs-on-eval.js" "$@"; }
 PLAIN='["self-hosted","windows"]'; PR='["self-hosted","windows","pr"]'
 GITBASH='C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'; BASH_='bash --noprofile --norc -eo pipefail {0}'
 
-# The queue's run, the wake and the notice, the line's lease and the release's publishing ask for the project's machines, with
+# The queue's run and the release's publishing ask for the project's machines (the wake, the notice and the lease: see #4871), with
 # machines kept, none kept, the variable unset or "never".
-for qk_j in "queue-drain.yml drain-windows" "queue-wake.yml wake" "queue-wake.yml notice" "line-lease.yml lease" "plugin-release.yml publish"; do
+for qk_j in "queue-drain.yml drain-windows" "plugin-release.yml publish"; do
   qk_f=${qk_j% *}; qk_n=${qk_j#* }
   eq "$qk_n ($qk_f): the project's machines whatever CI_KEEP_RUNNER says, never a label the keep step moves" "[self-hosted,windows] [self-hosted,windows] [self-hosted,windows] [self-hosted,windows]" "$(for qk_v in CI_KEEP_RUNNER=on CI_KEEP_RUNNER=off CI_KEEP_RUNNER=never UNRELATED=1; do qk_ev "$qk_w/$qk_f" "$qk_n" runs-on x "$qk_v" | tr -d " \"" | tr "\n" " "; done | sed "s/ $//")"
 done
@@ -22,17 +22,6 @@ qk_online() { printf '%s\n' "$qk_runners" | awk -F'\t' -v want="$1" '$3 == "onli
 qk_plan=$( . "$qk_q/rules-requests.sh"; runner_label_plan "$qk_runners" 1 | tr '\t\n' ' ;')
 eq "with the kept machine offline, a job asking for \"kept\" has no machine online and a plain one has them all" "0 2" "$(qk_online self-hosted,windows,kept) $(qk_online self-hosted,windows)"
 eq "and the role moves only when a drain's keep step runs: it gives the offline one pr and takes it off the oldest online machine" "add 1 sipnship;remove 2 sipnship-2;" "$qk_plan"
-
-# The queue's own way when the owner names where its run goes: a Linux label sends the wake, the notice and the lease there,
-# with that machine's bash. The setting is the owner's, never written here.
-for qk_j in "queue-wake.yml wake" "queue-wake.yml notice" "line-lease.yml lease"; do
-  qk_f=${qk_j% *}; qk_n=${qk_j#* }
-  eq "$qk_n: a queue run set to a Linux label goes to that machine" '["self-hosted","linux"]' "$(qk_ev "$qk_w/$qk_f" "$qk_n" runs-on x QUEUE_RUNS_ON=linux)"
-  eq "$qk_n: and its steps run through the Linux bash, not Git's on Windows" "$BASH_" "$(qk_ev "$qk_w/$qk_f" "$qk_n" shell x QUEUE_RUNS_ON=linux)"
-  eq "$qk_n: with no such setting its steps run through Git's bash on Windows" "$GITBASH" "$(qk_ev "$qk_w/$qk_f" "$qk_n" shell x)"
-done
-eq "a list the owner writes for the queue is read as written" '["self-hosted","linux","fast"]' "$(qk_ev "$qk_w/queue-wake.yml" wake runs-on x 'QUEUE_RUNS_ON=["self-hosted","linux","fast"]')"
-eq "a Windows label the owner names keeps the wake on the project's machines" "$PLAIN" "$(qk_ev "$qk_w/queue-wake.yml" wake runs-on x QUEUE_RUNS_ON=windows)"
 
 # Main's scheduled full run leaves the machines kept for landing alone; main's own check after a landing, a batch, a change and a
 # project with nothing kept are as they were.

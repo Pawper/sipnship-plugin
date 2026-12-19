@@ -29,18 +29,20 @@ concurrency:
 jobs:
   lease:
     if: vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
-    runs-on: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON))) || fromJSON('RUNS_ON_JSON') }}
+    runs-on: ${{ contains(fromJSON('RUNS_ON_JSON'), 'self-hosted') && fromJSON('["self-hosted"]') || fromJSON('RUNS_ON_JSON') }}
     timeout-minutes: 10
     steps:
       # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
       # job that keeps no sign-in the moment git needs a file it lacks (#4621).
       - uses: actions/checkout@v4
+        continue-on-error: ${{ runner.os != 'Windows' }}
         with:
           # Main's rules as they are now, and only the scripts folder: seconds, not a whole checkout.
           ref: ${{ github.event.repository.default_branch || github.ref_name }}
           sparse-checkout: scripts/ci
           path: sparse
       - name: Give the order of the checks back to GitHub when SipNShip's hold on it ran out
+        if: runner.os == 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -49,6 +51,22 @@ jobs:
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           CI_LINE_SNAPSHOT: ${{ vars.CI_LINE }}
           CI_LINE_UNTIL_SNAPSHOT: ${{ vars.CI_LINE_UNTIL }}
-        shell: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && 'bash --noprofile --norc -eo pipefail {0}' || 'RUN_SHELL_QUOTED' }}
+        shell: RUN_SHELL
+        working-directory: sparse
+        run: sh scripts/ci/queue/line-lease.sh
+      # The same step for a machine that is not Windows (plain bash). If it fails there, the run still ends green: a missed look
+      # that the next one covers, never a red run and an email (#4871).
+      - name: Give the order of the checks back to GitHub when SipNShip's hold on it ran out
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUEUE_MERGE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
+          QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
+          CI_LINE_SNAPSHOT: ${{ vars.CI_LINE }}
+          CI_LINE_UNTIL_SNAPSHOT: ${{ vars.CI_LINE_UNTIL }}
+        shell: bash --noprofile --norc -eo pipefail {0}
         working-directory: sparse
         run: sh scripts/ci/queue/line-lease.sh

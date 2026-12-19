@@ -46,14 +46,26 @@ jobs:
   wake:
     if: >-
       ${{ github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, 'Queue request: land-') || startsWith(github.event.comment.body, 'Queue request: deploy-now')) && (github.event.comment.user.type == 'Bot' || contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) }}
-    runs-on: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON))) || fromJSON('RUNS_ON_JSON') }}
+    runs-on: ${{ contains(fromJSON('RUNS_ON_JSON'), 'self-hosted') && fromJSON('["self-hosted"]') || fromJSON('RUNS_ON_JSON') }}
     steps:
       - name: Start a drain
+        if: runner.os == 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF: ${{ github.event.repository.default_branch }}
-        shell: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && 'bash --noprofile --norc -eo pipefail {0}' || 'RUN_SHELL_QUOTED' }}
+        shell: RUN_SHELL
+        run: gh api -X POST "repos/$GH_REPO/actions/workflows/queue-drain.yml/dispatches" -f ref="$REF"
+      # The same step for a machine that is not Windows (plain bash). If it fails there, the run still ends green: a missed look
+      # that the next one covers, never a red run and an email (#4871).
+      - name: Start a drain
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.event.repository.default_branch }}
+        shell: bash --noprofile --norc -eo pipefail {0}
         run: gh api -X POST "repos/$GH_REPO/actions/workflows/queue-drain.yml/dispatches" -f ref="$REF"
 
   # A pause or hold taken off, or an approval: start a drain now if a change is green and
@@ -62,7 +74,7 @@ jobs:
   notice:
     if: >-
       ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') || ((github.event_name == 'pull_request_target' || github.event_name == 'pull_request_review') && github.event.pull_request.state == 'open' && !contains(github.event.pull_request.labels.*.name, 'queue:paused') && !contains(github.event.pull_request.labels.*.name, 'queue:hold')) }}
-    runs-on: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON))) || fromJSON('RUNS_ON_JSON') }}
+    runs-on: ${{ contains(fromJSON('RUNS_ON_JSON'), 'self-hosted') && fromJSON('["self-hosted"]') || fromJSON('RUNS_ON_JSON') }}
     timeout-minutes: 10
     concurrency:
       group: queue-wake-notice
@@ -70,20 +82,34 @@ jobs:
     defaults:
       run:
         working-directory: sparse
-        shell: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && 'bash --noprofile --norc -eo pipefail {0}' || 'RUN_SHELL_QUOTED' }}
+        shell: RUN_SHELL
     steps:
       # Its own folder (path), so the runner's shared copy stays whole: a partial copy there would fail any later
       # job that keeps no sign-in the moment git needs a file it lacks (#4621).
       - uses: actions/checkout@v4
+        continue-on-error: ${{ runner.os != 'Windows' }}
         with:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: scripts/ci
           path: sparse
           fetch-depth: 1
       - name: Start a drain when a change is ready
+        if: runner.os == 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF: ${{ github.event.repository.default_branch }}
           WAKE_MODE: ${{ ((github.event_name == 'pull_request_target' && github.event.action == 'unlabeled' && (github.event.label.name == 'queue:paused' || github.event.label.name == 'queue:hold')) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') || github.event_name == 'workflow_run') && 'now' || 'notice' }}
+        run: sh scripts/ci/queue/wake.sh "$WAKE_MODE"
+      # The same step for a machine that is not Windows (plain bash). If it fails there, the run still ends green: a missed look
+      # that the next one covers, never a red run and an email (#4871).
+      - name: Start a drain when a change is ready
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.event.repository.default_branch }}
+          WAKE_MODE: ${{ ((github.event_name == 'pull_request_target' && github.event.action == 'unlabeled' && (github.event.label.name == 'queue:paused' || github.event.label.name == 'queue:hold')) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') || github.event_name == 'workflow_run') && 'now' || 'notice' }}
+        shell: bash --noprofile --norc -eo pipefail {0}
         run: sh scripts/ci/queue/wake.sh "$WAKE_MODE"
