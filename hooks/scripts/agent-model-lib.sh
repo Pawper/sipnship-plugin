@@ -40,12 +40,38 @@ model_rank() {
   esac
 }
 
+# job_tier_model JOB: the model the project's settings name for a job tier ("coordinator" or "worker"), from the
+# one-line "jobTiers" object in .claude/project-drive.json under the project folder. A builder on another agent
+# fills these with their own models; empty when none is named, and then the hook keeps its own three names.
+job_tier_model() {
+  jt_file=${CLAUDE_PROJECT_DIR:-.}/.claude/project-drive.json
+  [ -f "$jt_file" ] || return 0
+  sed -n 's/.*"jobTiers"[ ]*:[ ]*{[^}]*"'"$1"'"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$jt_file" | head -n 1
+}
+
+# job_tier_reason TIER MODEL: with job tiers named, print "MODEL_TO_USE TIER" when MODEL is not the one the tier's
+# job calls for: a lookup or routine task runs on the worker's model, a hard one on the coordinator's (the worker's,
+# the lighter, always passes). Print nothing when it fits or when no worker model is named.
+job_tier_reason() {
+  jr_worker=$(job_tier_model worker)
+  [ -n "$jr_worker" ] || return 0
+  jr_coord=$(job_tier_model coordinator)
+  [ -n "$jr_coord" ] || jr_coord=$jr_worker
+  case "$1" in
+    hard) jr_want=$jr_coord ;;
+    *) jr_want=$jr_worker ;;
+  esac
+  if [ "$2" = "$jr_want" ] || [ "$2" = "$jr_worker" ]; then return 0; fi
+  printf '%s %s\n' "$jr_want" "$1"
+}
+
 # agent_model_reason SUBAGENT_TYPE DESCRIPTION PROMPT MODEL
 # Print "MODEL_TO_USE TIER" when a dispatch would waste usage: no model was
 # set, or the model is heavier than the task's tier needs. Print nothing when
 # the dispatch is fine. A lighter model than the tier suggests is allowed.
 agent_model_reason() {
   am_tier=$(task_tier "$1" "$2" "$3")
+  if [ -n "$(job_tier_model worker)" ]; then job_tier_reason "$am_tier" "$4"; return 0; fi
   case "$am_tier" in
     lookup) am_want=haiku; am_rank=1 ;;
     routine) am_want=sonnet; am_rank=2 ;;

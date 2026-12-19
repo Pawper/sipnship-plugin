@@ -273,3 +273,4 @@
 . "$root/tests/blocks/a-folder-every-change-adds-a-file-to-never-puts-all-the-work-in-one-line.sh"
 . "$root/tests/blocks/a-claim-is-released-by-editing-its-own-comment-no-email-4905.sh"
 . "$root/tests/blocks/a-batch-waiting-for-the-line-is-in-its-run-and-never-superseded-4962.sh"
+. "$root/tests/blocks/a-builder-on-another-agent-names-job-tiers-and-trials-a-model-4927.sh"
