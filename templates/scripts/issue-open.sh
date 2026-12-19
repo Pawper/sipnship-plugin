@@ -56,10 +56,20 @@ app_here=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$app_here/ci/service-auth.sh" ] && command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && [ -z "${ISSUE_OPEN_OWN:-}" ]; then
   . "$app_here/ci/service-auth.sh"
   if service_sign_in; then
-    app_json=$(node -e 'const a = process.argv.slice(4); process.stdout.write(JSON.stringify({ kind: "issue", title: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3], labels: a.filter((x) => x.startsWith("labels[]=")).map((x) => x.slice(9)) }))' "$title" "$body_file" "${SIPNSHIP_AGENT:-an agent}" x "$@" 2>/dev/null)
-    app_out=; app_rc=0
-    [ -z "$app_json" ] || app_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 20 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$app_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/thing-open" 2>/dev/null) || app_rc=$?
-    if [ "$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" = 201 ]; then
+    # #4794: one key per filing, sent again unchanged on a repeat, so the service opens the issue once and answers a repeat with the number it made.
+    app_key=$(node -p 'require("crypto").randomUUID()' 2>/dev/null | tr -d '\r')
+    app_json=$(node -e 'const a = process.argv.slice(5); process.stdout.write(JSON.stringify({ kind: "issue", key: process.argv[4] || undefined, title: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3], labels: a.filter((x) => x.startsWith("labels[]=")).map((x) => x.slice(9)) }))' "$title" "$body_file" "${SIPNSHIP_AGENT:-an agent}" "$app_key" x "$@" 2>/dev/null)
+    app_out=; app_rc=0; app_tries=0
+    # A slow or in-flight answer is asked again with the same key, which cannot open a second issue; only a service that cannot be reached falls back.
+    while [ -n "$app_json" ] && [ "$app_tries" -lt 3 ]; do
+      app_rc=0
+      app_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 20 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$app_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/thing-open" 2>/dev/null) || app_rc=$?
+      app_tries=$((app_tries + 1))
+      [ -n "$app_key" ] || break
+      case "$app_rc:$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" in 28:*|*:409|*:502|*:503|*:504|*:524) [ "$app_tries" -ge 3 ] || sleep "${SIPNSHIP_SETTLE:-5}" ;; *) break ;; esac
+    done
+    case "$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" in 200|201) app_ok=1 ;; *) app_ok= ;; esac
+    if [ -n "$app_ok" ]; then
       app_num=$(printf '%s' "$app_out" | sed -n 's/.*"number":\([0-9][0-9]*\).*/\1/p' | head -n 1)
       app_url=$(printf '%s' "$app_out" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p' | head -n 1)
       echo "Filed issue #$app_num: $app_url"

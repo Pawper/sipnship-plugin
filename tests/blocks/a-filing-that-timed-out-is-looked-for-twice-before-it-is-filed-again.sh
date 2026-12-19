@@ -60,3 +60,17 @@ printf '#!/bin/sh\ncat > /dev/null 2>&1 || true\nprintf "{\\"number\\":55,\\"url
 tf_clear
 tf_out=$(tf_run)
 eq "an issue the service opened and answered is not looked for" "Filed issue #55: https://github.com/maya/rooftop-garden/issues/55 | not created | no looks" "$tf_out | $(tf_made) | $(cat "$tf_dir/looks" 2>/dev/null || echo no) looks"
+# A slow answer is asked again with the same key (#4794): the first call times out, the repeat is answered with the number the service
+# already made, and nothing is filed with the builder's own sign-in. Both calls carry the same key.
+cat > "$tf_dir/bin/curl" <<'EOS'
+#!/bin/sh
+cat "$@" > /dev/null 2>&1 || true
+n=$(cat "$TF_DIR/calls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$TF_DIR/calls"
+for a in "$@"; do case "$a" in '{'*) printf '%s\n' "$a" | sed -n 's/.*"key":"\([^"]*\)".*/\1/p' >> "$TF_DIR/keys" ;; esac; done
+if [ "$n" = 1 ]; then printf "\n000"; exit 28; fi
+printf '{"number":56,"url":"https://github.com/maya/rooftop-garden/issues/56"}\n200'
+EOS
+chmod +x "$tf_dir/bin/curl"
+tf_clear; rm -f "$tf_dir/calls" "$tf_dir/keys"
+tf_out=$(tf_run)
+eq "a slow answer is asked again with the same key and the issue the service made is taken" "Filed issue #56: https://github.com/maya/rooftop-garden/issues/56 | not created | no looks | 2 calls | 1 key" "$tf_out | $(tf_made) | $(cat "$tf_dir/looks" 2>/dev/null || echo no) looks | $(cat "$tf_dir/calls") calls | $(sort -u "$tf_dir/keys" | grep -c .) key"
