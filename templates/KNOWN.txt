@@ -647,6 +647,7 @@ scripts/ci/linux-machine.sh 96fb18b47a067e2ab8dbf5f1fe7d4220beec1f7f
 scripts/ci/live-report.mjs 8fb8796afd56e82daa413793b346154fd2bbaad4
 scripts/ci/log-post-lib.sh 0c14e812c2d6a90b7b609e2cd9e97b6d914fc09e
 scripts/ci/log-post-lib.sh bd106a6509fd2bd38759a3d2c5fbec7ca84379ea
+scripts/ci/log-post-lib.sh df3699bcd8bb87fb356de4075e7eae702d2d56cc
 scripts/ci/loop-tail-check.sh 306ec9edcf2c0de8802fe3e86defe1e92f83c3c2
 scripts/ci/machine-faults.txt 1130d82aa6579f61abcc39b33c5296e5b529c89d
 scripts/ci/machine-faults.txt 1f6b89e9de2f6ac156f3b22c80e886a8110a55d4
@@ -830,6 +831,7 @@ scripts/ci/mock-lib.sh b9b438c7b6e08608d419486796a2e9aef049cbd5
 scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790
 scripts/ci/mock-lib.sh e4f12246b078d825f16c1f92fdfe005d80122872
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
+scripts/ci/note-post-lib.sh 3568146ae24e13febfa7b0a7fa79ecce9b87b936
 scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
 scripts/ci/note-post-lib.sh e054894a6da5279001de60ded56c3b46bade727e
 scripts/ci/numbering-check.sh 14732fadc0a69998e4dc1d3d879be2704ba89e05
@@ -1768,6 +1770,7 @@ scripts/gh-budget.sh a302f702293bbededff426173aa653a428b3eda9
 scripts/gh-budget.sh e88768eea645fcb7b6e2ce02913e5acf8969e900
 scripts/issue-open.sh 42a745c5784e595fe8bf14f1e2e2550ad5a55647
 scripts/issue-open.sh 44dfcb9f3af9c67bfc32b9dfbe29b963f2ff26d8
+scripts/issue-open.sh 53e5c4ba27f7f48564536c384076cfeab27c6a90
 scripts/issue-open.sh 8c556a2be073a598f97f187b659f626d647443e5
 scripts/issue-open.sh a4d408058d4c86c9a2258aef78b2e3531c1972cd
 scripts/issue-open.sh ab3c98eef2b9d16f96af6f68fd7515669ae456fb
