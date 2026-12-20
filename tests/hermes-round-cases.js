@@ -75,6 +75,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = await runRound(home, 38, deps(['esc', STUB_ESCAPES], { readIssue: () => ({ ...ISSUE, number: 38 }) }));
   say('escape', esc.setAside === true && !esc.done && opened.length === opens && /own folder changed while Hermes worked/.test(esc.sentence) && /do not know that Hermes did it/.test(esc.sentence), esc);
   fs.rmSync(path.join(home, 'escaped.txt'), { force: true });
+  // The record names the paths written: another process moving the project's commit while the agent writes only in its copy is a note,
+  // and a write outside the copy in the record sets the job aside.
+  const recordCall = (extra) => `require('fs').appendFileSync(process.env.SIPNSHIP_FENCE_RECORD, JSON.stringify({ event: 'loaded', pid: 1, time: 1 }) + '\\n' + JSON.stringify({ event: 'call', pid: 1, time: 2, tool: 'write_file', session: 'round-1', verdict: 'allow', ${extra} }) + '\\n');`;
+  const movesCommit = `require('child_process').spawnSync('git', ['-C', ${JSON.stringify(home)}, 'commit', '--allow-empty', '-q', '-m', 'Maya merges another change'], { encoding: 'utf8' });`;
+  const STUB_BUSY = STUB_OK + recordCall(`writes: ['packages/garden/src/water.ts'], outside: []`) + movesCommit;
+  const STUB_OUTSIDE = STUB_OK + recordCall(`writes: [${JSON.stringify(path.join(home, 'saved.txt'))}], outside: [${JSON.stringify(path.join(home, 'saved.txt'))}]`) + movesCommit;
+  const STUB_OLD_RECORD = STUB_OK + recordCall(``) + movesCommit;
+  opens = opened.length;
+  const busy = await runRound(home, 48, deps(['busy', STUB_BUSY], { readIssue: () => ({ ...ISSUE, number: 48 }) }));
+  say('a-moved-commit-with-no-write-outside-the-copy-is-a-note', busy.done === true && busy.setAside !== true && opened.length === opens + 1 && /wrote only inside its own copy/.test(busy.sentence), busy);
+  opens = opened.length;
+  const outside = await runRound(home, 49, deps(['outside', STUB_OUTSIDE], { readIssue: () => ({ ...ISSUE, number: 49 }) }));
+  say('a-write-outside-the-copy-in-the-record-sets-the-job-aside', outside.setAside === true && !outside.done && opened.length === opens && /wrote outside its own copy/.test(outside.sentence) && /saved\.txt/.test(outside.sentence), outside);
+  const oldRecord = await runRound(home, 50, deps(['old', STUB_OLD_RECORD], { readIssue: () => ({ ...ISSUE, number: 50 }) }));
+  say('a-record-with-no-paths-keeps-the-strict-check', oldRecord.setAside === true && !oldRecord.done && /own folder changed while Hermes worked/.test(oldRecord.sentence), oldRecord);
   const asRunner = (n, run, extra) => runRound(home, n, deps(['bad', STUB_FAILS], { readIssue: () => ({ ...ISSUE, number: n }), readRun: () => ({ started: true, network_refused: [], ...run }), ...extra }));
   const bad = await asRunner(39, { outcome: 'unfinished', reason: 'error', why: 'the turn ended with an error' });
   say('failed', !bad.done && opened.length === opens && /did not finish the job: the turn ended with an error/.test(bad.sentence) && bad.setAside !== true && bad.unfinished === 'error', bad);

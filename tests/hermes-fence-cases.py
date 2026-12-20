@@ -143,6 +143,21 @@ fence.check = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("could not deci
 case("cannot-decide-is-refused", refused("read_file", {"path": WATER}))
 fence.check = real
 case("fence-back", not refused("read_file", {"path": WATER}))
+# The round's record names the path of each write, and which of them are outside the copy.
+import json
+kept = os.path.join(base, "record.jsonl")
+os.environ["SIPNSHIP_FENCE_RECORD"] = kept
+call("write_file", {"path": WATER, "content": "y\n"})
+call("write_file", {"path": secret, "content": "x"})
+call("read_file", {"path": WATER})
+with open(kept, encoding="utf-8") as h:
+    lines = [json.loads(x) for x in h.read().splitlines() if x]
+by = [x for x in lines if x.get("event") == "call"]
+same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+case("record-names-the-path-written-inside", len(by) == 3 and len(by[0]["writes"]) == 1 and same(by[0]["writes"][0], WATER) and by[0]["outside"] == [], by)
+case("record-names-a-write-outside-the-copy", len(by) == 3 and by[1]["verdict"] == "refuse" and len(by[1]["outside"]) == 1 and same(by[1]["outside"][0], secret), by)
+case("record-has-no-paths-for-a-read", len(by) == 3 and by[2]["writes"] == [] and by[2]["outside"] == [], by)
+del os.environ["SIPNSHIP_FENCE_RECORD"]
 # With no mark the plugin is as it was.
 del os.environ["SIPNSHIP_FENCE_COPY"]
 case("no-mark-no-fence", not refused("read_file", {"path": secret}), call("read_file", {"path": secret}))

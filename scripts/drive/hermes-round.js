@@ -28,6 +28,7 @@ const { spawn, spawnSync } = require('child_process');
 const noRun = require('../checks/no-run-here.js');
 const { guard, sameGuard } = require('./hermes-guard.js');
 const hold = require('./hermes-hold.js');
+const { writesOf } = require('./hermes-record.js');
 const { hermesChoice, hermesNamed } = require('../../console/workflow-rules.js');
 
 const PROFILE = 'sipnship-rounds';
@@ -365,12 +366,20 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
     const did = whatItDid(copy, run);
     return said2(`Hermes did not finish the job (the runner was ended before it answered: the time limit passed or something outside stopped it), so nothing was sent to GitHub.${did.words}${cost} The work so far stays in ${copy}, and whoever takes the job next can start from it.`, { copy, unfinished: 'ended', changed: did.files, last: did.last, kept: did.files.length ? keptOf(copy, names, { ...run, reason: 'ended' }, did.files) : null });
   }
-  if (snapshot(root) !== before) return said2(`The project's own folder changed while Hermes worked, so the job is set aside and nothing was sent to GitHub. We do not know that Hermes did it. The work stays in ${copy}.`, { copy, setAside: true });
-  const opened = (d.open || realOpen)(root, copy, { issue: issue.number, title: issue.title, body: issue.body });
-  return { done: Boolean(opened.opened), started: true, sentence: `${opened.sentence || ''}${cost}`.trim(), copy, pull: opened.pull, ledger, cost: run.cost === undefined ? null : run.cost };
+  // The record names every path the agent wrote. A write outside the copy sets the job aside; the project's commit and status moving
+  // is only a note when the record is whole and shows no such write. A record that cannot be read, or holds a call with no paths, keeps the strict check.
+  const writes = writesOf(record);
+  if (writes.outside.length) return said2(`Hermes wrote outside its own copy of the project (${writes.outside.slice(0, 3).join(', ')}), so the job is set aside and nothing was sent to GitHub. The work stays in ${copy}.`, { copy, setAside: true });
+  let moved = '';
+  if (snapshot(root) !== before) {
+    if (!writes.whole) return said2(`The project's own folder changed while Hermes worked, so the job is set aside and nothing was sent to GitHub. We do not know that Hermes did it. The work stays in ${copy}.`, { copy, setAside: true });
+    moved = ' The project\'s own folder changed while Hermes worked, but its record shows it wrote only inside its own copy, so that was taken as other work on the project.';
+  }
+  const opened =(d.open || realOpen)(root, copy, { issue: issue.number, title: issue.title, body: issue.body });
+  return { done: Boolean(opened.opened), started: true, sentence: `${opened.sentence || ''}${cost}${moved}`.trim(), copy, pull: opened.pull, ledger, cost: run.cost === undefined ? null : run.cost };
 }
 
-module.exports = { profileHome, hermesPython, brief, jobFor, readRun, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, MONEY_LIMIT_DOLLARS, changedFiles, sayableFiles, keptOf, costWords, BUDGET_SECONDS, LOCAL_BUDGET_SECONDS, HOSTED_BUDGET_SECONDS, budgetFor };
+module.exports = { writesOf, profileHome, hermesPython, brief, jobFor, readRun, snapshot, stop, runRound, roundEnv, realCopy, realIssue, realChoiceLine, killTree, stateFile, KINDS, MAX_TURNS, MONEY_LIMIT_DOLLARS, changedFiles, sayableFiles, keptOf, costWords, BUDGET_SECONDS, LOCAL_BUDGET_SECONDS, HOSTED_BUDGET_SECONDS, budgetFor };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

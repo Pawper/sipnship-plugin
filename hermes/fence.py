@@ -137,6 +137,46 @@ def _paths_of(copy_real, tool_name, args):
     return out
 
 
+def write_fields(tool_name, args):
+    """The record's fields for a write: {} outside a round; in one, every path written and which are outside the copy."""
+    if not os.environ.get(FENCE):
+        return {}
+    try:
+        paths, outside = written(tool_name, args)
+    except Exception:
+        paths, outside = [], [""]  # a write this could not read is counted as outside
+    return {"writes": paths, "outside": outside}
+
+
+def written(tool_name, args, copy=None):
+    """What the record keeps of a write: (every path the call would write, the ones of them outside the copy). Both empty for a tool
+    that writes nothing. A path this cannot read is counted as outside, never as inside."""
+    if tool_name not in ("write_file", "patch") or not isinstance(args, dict):
+        return [], []
+    copy = os.environ.get(FENCE) if copy is None else copy
+    raws = [args["path"]] if args.get("path") is not None else []
+    if tool_name == "patch" and isinstance(args.get("patch"), str):
+        for line in args["patch"].replace("\r\n", "\n").split("\n"):
+            found = _HEADER.match(line)
+            if found:
+                raws.append(found.group(1))
+    paths, outside = [], []
+    for raw in raws:
+        try:
+            if not isinstance(raw, str) or not raw.strip() or "\x00" in raw or raw.startswith("~") or "$" in raw or "%" in raw:
+                raise Refused("unreadable")
+            copy_real = _real(copy)
+            real = _real(raw if os.path.isabs(raw) else os.path.join(copy_real, raw))
+            if os.path.commonpath([os.path.normcase(copy_real), os.path.normcase(real)]) != os.path.normcase(copy_real):
+                raise Refused("outside")
+            paths.append(real)
+        except (Refused, ValueError, TypeError):
+            shown = raw if isinstance(raw, str) else str(raw)
+            paths.append(shown)
+            outside.append(shown)
+    return paths, outside
+
+
 def absolute(tool_name, args, copy=None):
     """The arguments to hand back so Hermes resolves exactly what the fence judged: relative paths made absolute, a search with
     no folder given the copy. {} when nothing needs changing. Call only after check() said yes."""

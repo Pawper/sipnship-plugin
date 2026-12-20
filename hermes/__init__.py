@@ -298,7 +298,8 @@ def _round_not_ready():
 def _before_tool(tool_name=None, args=None, session_id="", **_):
     """The rules' answer for one call, kept in the round's record, so the record and the calls can be counted against each other."""
     answer = _judge(tool_name, args, session_id)
-    written = _record("call", tool=str(tool_name), session=session_id or "", verdict="refuse" if answer and answer.get("action") == "block" else "allow")
+    where = sibling("fence").write_fields(tool_name, args)  # in a round: every path written, and which are outside the copy
+    written = _record("call", tool=str(tool_name), session=session_id or "", verdict="refuse" if answer and answer.get("action") == "block" else "allow", **where)
     if rounds_profile() and not written and not (answer and answer.get("action") == "block"):
         return {"action": "block", "message": "SipNShip could not keep its record of this call, so it was not done."}
     return answer
