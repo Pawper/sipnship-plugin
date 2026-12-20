@@ -327,6 +327,14 @@ jobs:
             [ -z "$closedstate" ] || closedstate=$(printf 'Closed issues that still carry a State label:\n%s' "$closedstate")
           fi
 
+          # An issue still held behind the read of a design that has landed or closed: the queue frees
+          # such a build by itself, so one left holding is a hold whose cause ended (#5072).
+          stalehold=""
+          if [ -f scripts/ci/stale-hold-audit.sh ]; then
+            stalehold=$(sh scripts/ci/stale-hold-audit.sh | sed 's/^/- /')
+            [ -z "$stalehold" ] || stalehold=$(printf 'Issues still held for a design that has landed or closed:\n%s' "$stalehold")
+          fi
+
           # Open issues whose every "What done looks like" line is built: the drive closes them (#2616).
           builtall=""
           if [ -f scripts/ci/built-audit.sh ]; then
@@ -367,6 +375,7 @@ jobs:
           if [ -n "$skipped" ]; then body=$(printf '%s\n\n%s' "$body" "$skipped" | sed '/./,$!d'); fi
           if [ -n "$closedstate" ]; then body=$(printf '%s\n\n%s' "$body" "$closedstate" | sed '/./,$!d'); fi
           if [ -n "$closescheck" ]; then body=$(printf '%s\n\n%s' "$body" "$closescheck" | sed '/./,$!d'); fi
+          if [ -n "$stalehold" ]; then body=$(printf '%s\n\n%s' "$body" "$stalehold" | sed '/./,$!d'); fi
           if [ -n "$builtall" ]; then body=$(printf '%s\n\n%s' "$body" "$builtall" | sed '/./,$!d'); fi
           if [ -n "$unheld" ]; then body=$(printf '%s\n\n%s' "$body" "$unheld" | sed '/./,$!d'); fi
           if [ -n "$heldissue" ]; then body=$(printf '%s\n\n%s' "$body" "$heldissue" | sed '/./,$!d'); fi
