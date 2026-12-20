@@ -298,3 +298,4 @@ shell-1 a red batch costs what is said, and with proving once off every landing 
 shell-7 a paused change sent back with findings is owed an agent, and a send that cannot happen says why (#4087)
 shell-7 freeing a design build costs one call a pass, not one an issue (queue)
 shell-7 the nightly look names an issue still held for a design that has landed or closed (#5072)
+shell-7 every plugin block run by itself, on request, in a job of its own, without ever ending the audit (#3977)
