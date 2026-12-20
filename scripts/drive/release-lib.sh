@@ -242,3 +242,15 @@ add_release() {
     *) add_goal "$1" "$2" ;;
   esac
 }
+
+# release_goal VERSION COUNT
+# The proposal line for a release: "release 0.23.8 (3 plugin commits
+# unreleased)". Prints nothing when COUNT is empty or zero or VERSION is
+# not X.Y.Z.
+release_goal() {
+  case "$2" in ''|0|*[!0-9]*) return 0 ;; esac
+  rg_next=$(next_patch "$1")
+  [ -n "$rg_next" ] || return 0
+  if [ "$2" = 1 ]; then rg_w=commit; else rg_w=commits; fi
+  printf 'release %s (%s plugin %s unreleased)\n' "$rg_next" "$2" "$rg_w"
+}

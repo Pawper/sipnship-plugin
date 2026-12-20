@@ -235,6 +235,7 @@
 . "$root/tests/blocks/release-notes-name-each-change-in-a-batch.sh"
 . "$root/tests/blocks/a-failed-release-does-not-hold-back-its-own-repair.sh"
 . "$root/tests/blocks/the-count-of-changes-waiting-starts-from-the-published-release.sh"
+. "$root/tests/blocks/a-release-still-publishing-is-not-proposed-again-3976.sh"
 . "$root/tests/blocks/the-drive-picks-one-fit-job-and-says-when-it-leaves-one-for-claude.sh"
 . "$root/tests/blocks/the-drive-chooses-who-takes-a-round-and-reads-out-of-usage-from-claudes-words.sh"
 . "$root/tests/blocks/a-helpers-tests-and-a-hermes-round-start-with-no-sign-in-of-any-kind.sh"

@@ -1,5 +1,6 @@
 section 'drive release goal'
 . "$root/scripts/drive/drive-lib.sh"
+. "$root/scripts/drive/release-lib.sh"
 . "$root/scripts/drive/auto-lib.sh"
 eq "next patch bumps the last part" "0.23.8" "$(next_patch 0.23.7)"
 eq "next patch carries no overflow" "1.0.10" "$(next_patch 1.0.9)"

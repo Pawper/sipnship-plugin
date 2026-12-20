@@ -220,6 +220,12 @@ plugin_version_commit() {
   done
 }
 
+# plugin_publishing_version: the version (X.Y.Z) of a plugin release whose publishing is queued or under way right now (the Plugin release workflow, run on the tag plugin-vX.Y.Z), or nothing. PLUGIN_PUBLISHING, when set (even empty), stands in for the read, for the tests (#3976).
+plugin_publishing_version() {
+  if [ -n "${PLUGIN_PUBLISHING+x}" ]; then printf '%s\n' "$PLUGIN_PUBLISHING" | tr -d '\r' | sed 's/^plugin-//; s/^v//' | head -n 1; return 0; fi
+  gh api "repos/{owner}/{repo}/actions/workflows/plugin-release.yml/runs?per_page=5" --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending") | .head_branch' 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/' | head -n 1
+}
+
 # plugin_unreleased_count [REF]
 # How many commits touching plugin/ landed on REF (default main, else HEAD)
 # since the commit that last changed the version field of
@@ -237,6 +243,9 @@ plugin_unreleased_count() {
   # Count from the commit of the newest release the public repository really has, not the last version bump: a release that landed and did not publish, or one cut before a change landed, is not one users have (#4625). Matched by version; when the public tags cannot be read, are empty, or name no version this history holds, today's count stands, with a note.
   pu_pub=$(plugin_published_latest); pu_from=
   [ -z "$pu_pub" ] || pu_from=$(plugin_version_commit "$pu_pub" "$pu_ref" "$pu_file")
+  # A release whose publishing is still under way counts as published for this question, so what it carries is not proposed again (#3976).
+  pu_ing=$(plugin_publishing_version)
+  if [ -n "$pu_ing" ]; then pu_ingc=$(plugin_version_commit "$pu_ing" "$pu_ref" "$pu_file"); [ -z "$pu_ingc" ] || pu_from=$pu_ingc; fi
   if [ -n "$pu_from" ]; then
     gitb rev-list --count --invert-grep -E --grep='^Release (the )?plugin as ' "$pu_from..$pu_ref" -- plugin/ 2>/dev/null
     return 0
@@ -249,18 +258,6 @@ plugin_unreleased_count() {
 # 0.23.7 -> 0.23.8. Prints nothing for anything not X.Y.Z.
 next_patch() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { printf "%s.%s.%d\n", $1, $2, $3 + 1 }'
-}
-
-# release_goal VERSION COUNT
-# The proposal line for a release: "release 0.23.8 (3 plugin commits
-# unreleased)". Prints nothing when COUNT is empty or zero or VERSION is
-# not X.Y.Z.
-release_goal() {
-  case "$2" in ''|0|*[!0-9]*) return 0 ;; esac
-  rg_next=$(next_patch "$1")
-  [ -n "$rg_next" ] || return 0
-  if [ "$2" = 1 ]; then rg_w=commit; else rg_w=commits; fi
-  printf 'release %s (%s plugin %s unreleased)\n' "$rg_next" "$2" "$rg_w"
 }
 
 # open_release_pr FACTS PULLS VERSION

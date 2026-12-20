@@ -246,6 +246,7 @@ shell-6 release notes start from the last published release
 shell-6 release notes name each change in a batch
 shell-6 a failed release does not hold back its own repair (4629)
 shell-6 the count of changes waiting starts from the published release (4625, 4630)
+shell-6 a release is not proposed while the last one is still publishing (3976)
 shell-1 the drive picks one fit job and says when it leaves one for Claude
 shell-1 the drive chooses who takes a round and reads out of usage from Claude's words
 shell-1 a helper's tests and a Hermes round start with no sign-in of any kind
