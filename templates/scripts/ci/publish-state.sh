@@ -58,12 +58,12 @@ fi
 titles=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.title)\t\([.labels[].name] | join(","))\t\((.body // "") | gsub("[\r\n]+"; " | "))\t\(.head.sha)"' 2>/dev/null | tr -d '\r')
 batch_pr=""; batch_members=""
 # A rush (merge-queue.sh's rush_tick): the list, the paused, the machines.
-rush_list=$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')
+rush_list=$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//'); rush_tsv=""
 rush_paused_pr() { awk -F'\t' -v n="$1" -v s="${2:-}" '$1 == n && (s == "" || $4 == "" || $4 == "-" || $4 == s) { f = 1 } END { exit !f }' "$flaky_dir/rush.paused" 2>/dev/null; } # a new push since: not paused
-rush_tsv=""
-if [ -n "$rush_list" ] || [ -s "$flaky_dir/rush.paused" ]; then # a pause for Land next has no Land now list
+if [ -n "$rush_list" ] || [ -s "$flaky_dir/rush.paused" ] || [ -s "$flaky_dir/rush.asked" ]; then # a pause for Land next has no Land now list; a Land next asked has neither
   rush_tsv=$(for rl in $rush_list; do printf 'rush\t%s\n' "$rl"; done
     awk -F'\t' 'NF >= 2 && $6 != "batch" && !seen[$1]++ { printf "paused\t%s\n", $1 }' "$flaky_dir/rush.paused" 2>/dev/null # one waiting for a batch says so on its own row
+    awk -F'\t' 'NF >= 3 && ($2 == "land-next" || $2 == "land-now") && !seen[$2 FS $3]++ { printf "asked\t%s\t%s\n", $2, $3 }' "$flaky_dir/rush.asked" 2>/dev/null # every open landing request, in the order asked (rush_asked_note)
     awk -F'\t' 'NF >= 2 { printf "machine\t%s\t%s\t%s\n", $1, $2, $3 }' "$flaky_dir/rush.machines" 2>/dev/null)
 fi
 open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw roll b; do

@@ -201,11 +201,11 @@ publish_json() {
     printf '{"number":%s,"after":%s,"step":%s,"session":%s,"words":%s},' "$(json_num "$w_n")" "$(json_num "$w_a")" "$(json_str "$w_s")" "$( [ -n "$w_ses" ] && [ "$w_ses" != - ] && json_str "$w_ses" || printf null)" "$(json_str "$w_w")"; done | sed 's/,$//')"
   if [ -n "$pj_runners" ]; then printf '"runners":{"online":%s,"busy":%s,"queued":%s,"longestWaitMinutes":%s},' "$(json_num "$(printf '%s' "$pj_runners" | cut -f1)")" "$(json_num "$(printf '%s' "$pj_runners" | cut -f2)")" "$(json_num "$(printf '%s' "$pj_runners" | cut -f3)")" "$(json_num "$(printf '%s' "$pj_runners" | cut -f4)")"; else printf '"runners":null,'; fi
   printf '"needsAttention":[%s],' "$(printf '%s\n' "$pj_att" | sed '/^$/d' | while IFS="$(printf '\t')" read -r n what why line; do printf '{"number":%s,"what":%s,"why":%s,"line":%s},' "$(json_num "$n")" "$(json_str "$what")" "$(json_str "$why")" "$(json_str "$line")"; done | sed 's/,$//')"
-  # A rush: the list in order, each paused row in the muted role with the
-  # agent's badge (never red), and each machine's row.
+  # A rush: the list in order, what was asked, each paused row (muted, the agent's badge, never red), and each machine's row.
   if [ -n "$pj_rush" ]; then
-    printf '"rush":{"list":[%s],"paused":[%s],"machines":[%s]},' \
+    printf '"rush":{"list":[%s],"asked":[%s],"paused":[%s],"machines":[%s]},' \
       "$(printf '%s\n' "$pj_rush" | awk -F'\t' '$1 == "rush" { printf "%s%s", c, $2; c = "," }')" \
+      "$(printf '%s\n' "$pj_rush" | awk -F'\t' '$1 == "asked" { printf "%s{\"number\":%s,\"kind\":\"%s\"}", c, $3, $2; c = "," }')" \
       "$(printf '%s\n' "$pj_rush" | awk -F'\t' '$1 == "paused" { printf "%s{\"number\":%s,\"say\":\"Paused for a rush change\",\"role\":\"muted\",\"badge\":\"agent\"}", c, $2; c = "," }')" \
       "$(printf '%s\n' "$pj_rush" | awk -F'\t' '$1 == "machine"' | while IFS="$(printf '\t')" read -r _ mn ms msay; do printf '{"name":%s,"state":%s,"say":%s},' "$(json_str "$mn")" "$(json_str "$ms")" "$( [ -n "$msay" ] && json_str "$msay" || printf null)"; done | sed 's/,$//')"
   else printf '"rush":null,'; fi
