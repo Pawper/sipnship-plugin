@@ -39,8 +39,12 @@ def events(tool_name, args, folder):
 
     if tool_name == "terminal":
         return [shell(str(args.get("command", "")))]
-    if tool_name == "process" and args.get("data"):  # text typed into a running shell is a command too
+    if tool_name in ("process", "process_manage") and args.get("data"):  # text typed into a running shell is a command too
         return [shell(str(args["data"]))]
+    if tool_name == "delegate_task":  # a helper started: the agent-model rule judges it as an Agent call
+        tasks = [t for t in args["tasks"] if isinstance(t, dict)] if isinstance(args.get("tasks"), list) else [args]
+        return [("Agent", {"description": str(t.get("goal", ""))[:200], "prompt": f'{t.get("goal", "")}\n{t.get("context", "")}'.strip(),
+                           "model": sibling("model").named(t, args)}) for t in tasks]
     if tool_name == "write_file":
         return [edit("Write", args.get("path", ""), content=str(args.get("content", "")))]
     if tool_name == "patch":
@@ -100,12 +104,16 @@ def no_sign_in():
 
 def refusal(tool_name, args, session_id=""):
     """The hooks' own words when they refuse this call, else None."""
-    if tool_name == "execute_code":
-        return "SipNShip's rules cannot read code run this way. Use the terminal and file tools."
+    kept_out = sibling("tools").refusal(tool_name)  # a tool no hook can read is refused by default, with its reason
+    if kept_out:
+        return kept_out
     folder = _folder(args)
     calls = events(tool_name, args, folder)
     if not calls:
         return None
+    if tool_name == "delegate_task" and any(not call[1]["model"] for call in calls):
+        return ("SipNShip does not hand work to a helper with no model named, because it would run on whatever default this setup has. "
+                "Name one for helpers: set `delegation.model` in this Hermes profile's config.yaml (or give the call a `model`).")
     with open(PLUGIN + "/hooks/hooks.json", encoding="utf-8") as f:
         groups = json.load(f)["hooks"]["PreToolUse"]
     sh = _sh()
@@ -124,6 +132,24 @@ def refusal(tool_name, args, session_id=""):
                                    text=True, encoding="utf-8", errors="replace", timeout=hook.get("timeout", 60))
                 if r.returncode == 2:  # Claude Code's own meaning: refused, with the reason on standard error
                     return r.stderr.strip() or "SipNShip refused this."
+    return None
+
+
+def unclean(copy, session_id=""):
+    """In plain words what a helper left in its work copy, as the SubagentStop hook require-clean-worktree reads it; None when it is
+    clean, or when the rule cannot be run. A work copy is a clone, not a linked worktree, so the hook is told it is one."""
+    sh = _sh()
+    if not sh:
+        return None
+    with open(PLUGIN + "/hooks/hooks.json", encoding="utf-8") as f:
+        groups = json.load(f)["hooks"]["SubagentStop"]
+    event = json.dumps({"hook_event_name": "SubagentStop", "cwd": copy, "session_id": session_id}, ensure_ascii=False)
+    env = {**os.environ, "CLAUDE_PLUGIN_ROOT": PLUGIN, "CLAUDE_PROJECT_DIR": copy, "SIPNSHIP_WORK_COPY": "1"}
+    for hook in [h for g in groups for h in g["hooks"] if "require-clean-worktree" in h["command"]]:
+        r = subprocess.run([sh, "-c", hook["command"]], input=event, cwd=copy, env=env, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=hook.get("timeout", 20) + 30)
+        if r.returncode == 2:
+            return "A helper left its work copy unfinished. " + r.stderr.strip().replace("Not done yet, because a clean folder is part of done: ", "")
     return None
 
 
@@ -365,4 +391,4 @@ def register(ctx):
     ctx.register_hook("transform_tool_result", _relative_result)
     ctx.register_hook("transform_llm_output", links.after_reply, hold_stream=True)
     checks = sibling("checks")  # the pieces that hold a report against what ran; each is its own file
-    checks.register(ctx, handoff, sibling("issue").taken)
+    checks.register(ctx, handoff, sibling("issue").taken, unclean)

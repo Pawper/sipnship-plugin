@@ -14,6 +14,7 @@
 . "$root/tests/blocks/a-held-hermes-change-says-first-what-it-removed.sh"
 . "$root/tests/blocks/a-hermes-round-runs-in-a-process-sipnship-starts-with-no-gateway.sh"
 . "$root/tests/blocks/a-hermes-helper-is-told-what-sipnship-will-check.sh"
+. "$root/tests/blocks/every-hermes-tool-and-hook-is-judged-refused-or-listed.sh"
 . "$root/tests/blocks/sipnship-runs-a-helpers-tests-itself.sh"
 . "$root/tests/blocks/a-code-change-carries-a-test-that-fails-without-it.sh"
 . "$root/tests/blocks/sipnship-opens-the-change-for-a-helper.sh"

@@ -15,6 +15,18 @@ adapter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adapter)
 
 project = sys.argv[1]
+import tempfile  # noqa: E402
+
+HOME = tempfile.mkdtemp(prefix="maya-hermes-")  # Maya's Hermes profile; a hand-off needs a model named for helpers (hermes/model.py)
+
+
+def profile(config):
+    with open(os.path.join(HOME, "config.yaml"), "w") as f:
+        f.write(config)
+
+
+profile('{"model": {"default": "maya-model"}}')
+os.environ["HERMES_HOME"] = HOME
 
 
 def case(name, tool, args, words):
@@ -37,6 +49,25 @@ case("remote", "terminal", {"command": "git remote add up https://github.com/a/b
 case("ghwrite", "terminal", {"command": "gh pr create --fill"}, "not for an agent here")
 case("restore", "terminal", {"command": "unset GH_TOKEN; ./ship"}, "not for an agent here")
 
+# A helper started with no model named is refused (#4824), as the Claude Code rule refuses an agent with none; one with a model is not.
+profile("model:\n  provider: ollama\ndelegation:\n  model: ''\n")
+case("agent-no-model", "delegate_task", {"goal": "Water the beds on Maya's roof"}, "no model named")
+case("agent-no-model-tasks", "delegate_task", {"tasks": [{"goal": "Water the beds", "model": "maya-model"}, {"goal": "Prune the vines"}]}, "no model named")
+case("agent-model-on-call", "delegate_task", {"goal": "Water the beds on Maya's roof", "model": "maya-model"}, None)
+profile("delegation:\n  model: maya-model\n")
+case("agent-model-delegation", "delegate_task", {"goal": "Water the beds on Maya's roof"}, None)
+profile("model:\n  default: maya-model\n")
+case("agent-model-own", "delegate_task", {"goal": "Water the beds on Maya's roof"}, None)
+case("control-not-an-agent", "terminal", {"command": "git status"}, None)  # a call that starts no helper never asks for a model
+# Tools no hook can read are refused with a reason, and the ones allowed on purpose are not (#4826).
+case("send-refused", "send_message", {"to": "maya", "text": "hi"}, "builder")
+case("job-refused", "cronjob_manage", {"action": "create"}, "no one watching")
+case("browser-refused", "browser_navigate", {"url": "https://example.com"}, "builder")
+case("mcp-refused", "mcp__garden__water", {}, "outside server")
+case("web-allowed", "web_search", {"query": "rooftop beds"}, None)
+case("skill-read-allowed", "skill_view", {"name": "x"}, None)
+profile('{"model": {"default": "maya-model"}}')
+
 ran = adapter._before_tool("terminal", {"command": "git status", "workdir": project}) or {}
 command = ran.get("args", {}).get("command", "")
 print("hidden=" + ("ok" if ran.get("action") == "modify" and "GH_TOKEN='blocked-by-sipnship'" in command
@@ -45,6 +76,7 @@ print("hidden=" + ("ok" if ran.get("action") == "modify" and "GH_TOKEN='blocked-
 # A hand-off, then the helper's own calls: one rewrite carries both the move and the missing sign-in.
 os.environ["GIT_AUTHOR_NAME"] = os.environ["GIT_COMMITTER_NAME"] = "t"
 os.environ["GIT_AUTHOR_EMAIL"] = os.environ["GIT_COMMITTER_EMAIL"] = "t@t"
+subprocess.run(["git", "-C", project, "add", "-f", ".claude"], check=True)  # a project's rules are committed, so its helper's copy carries them
 subprocess.run(["git", "-C", project, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
 given = adapter._before_tool("delegate_task", {"goal": f"Fix {project}/notes.txt", "workdir": project}, session_id="boss") or {}
 root, copy = adapter.handoff("boss") or ("", "")
@@ -57,6 +89,15 @@ print("moved=" + ("ok" if sent.get("workdir") == copy and sent.get("command", ""
                   and "GH_TOKEN='blocked-by-sipnship'" in sent["command"] else repr(ran)))
 wrote = adapter._before_tool("write_file", {"path": "notes.txt", "content": "x"}, session_id="helper") or {}
 print("file=" + ("ok" if wrote.get("args", {}).get("path") == copy + "/notes.txt" else repr(wrote)))
+# A helper is refused deleting files, a forced push and a direct merge, as its coordinator is (#4928).
+for name, command, words in (("delete", "rm notes.txt", "never deletes files"), ("force", "git push --force origin main", "pushing is not"),
+                             ("merge", "gh pr merge 12 --squash", "writing to GitHub is not")):
+    said = adapter._before_tool("terminal", {"command": command, "workdir": copy}, session_id="helper") or {}
+    print(f"helper-{name}=" + ("ok" if said.get("action") == "block" and words in said.get("message", "") else repr(said)))
+said = adapter._before_tool("patch", {"patch": "*** Begin Patch\n*** Delete File: notes.txt\n*** End Patch"}, session_id="helper") or {}
+print("helper-patch-delete=" + ("ok" if said.get("action") == "block" and "never deletes files" in said.get("message", "") else repr(said)))
+said = adapter._before_tool("delegate_task", {"goal": "Water the beds"}, session_id="helper") or {}
+print("helper-hand-on=" + ("ok" if said.get("action") != "block" else repr(said)))
 
 # A saved sign-in in the builder's own home (#4820): Maya's helper runs `cat ~/.git-credentials`, as the helper's command is written.
 import tempfile  # noqa: E402

@@ -96,7 +96,7 @@ def report_of(summary, status, history):
     return {"summary": str(summary or ""), "status": status, "tool_trace": trace}
 
 
-def register(ctx, handoff, issue_of=None):
+def register(ctx, handoff, issue_of=None, unclean=None):
     """Adds the moments. handoff(session id) gives (project folder, work copy) as ../__init__.py keeps them;
     issue_of(session id) the issue a hand-off worked on, if it named one."""
     from . import ship
@@ -133,6 +133,13 @@ def register(ctx, handoff, issue_of=None):
         if tests:
             _said[where[1]] = tests
             notes.append(tests)
+        try:  # the Claude side's SubagentStop rule, run on the helper's copy: files left loose are said in plain words
+            left = unclean(where[1], parent_session_id or "") if unclean else None
+        except Exception:
+            log.warning("sipnship-checks: the clean-folder check failed", exc_info=True)
+            left = "SipNShip's check that a helper left its work copy clean failed to run, so that is unchecked."
+        if left:
+            notes.append(left)
         if notes:
             _pending.setdefault(parent_session_id or "", []).extend(notes)
         return None

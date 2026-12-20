@@ -26,8 +26,9 @@ root=${CLAUDE_PROJECT_DIR:-$(json_field "$input" cwd)}
 command -v git >/dev/null 2>&1 || exit 0
 gitdir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
 common=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
-# The main checkout has the same git dir and common dir; a linked worktree does not.
-[ "$(cd "$gitdir" 2>/dev/null && pwd)" != "$(cd "$common" 2>/dev/null && pwd)" ] || exit 0
+# The main checkout has the same git dir and common dir; a linked worktree does not. A Hermes helper's work copy is a clone, which
+# looks like a main checkout, so the Hermes plugin says it is a work copy (SIPNSHIP_WORK_COPY) and it is judged the same.
+[ "$(cd "$gitdir" 2>/dev/null && pwd)" != "$(cd "$common" 2>/dev/null && pwd)" ] || [ -n "$SIPNSHIP_WORK_COPY" ] || exit 0
 
 problems=""
 dirty=$(dirty_non_scratch "$(git status --porcelain --untracked-files=all 2>/dev/null)")

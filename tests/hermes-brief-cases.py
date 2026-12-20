@@ -13,6 +13,13 @@ loaded = importlib.util.spec_from_file_location("sipnship_hermes", here)
 adapter = importlib.util.module_from_spec(loaded)
 loaded.loader.exec_module(adapter)
 project = sys.argv[1]
+# A hand-off needs a model named for helpers (hermes/model.py): Maya's profile names one.
+import tempfile  # noqa: E402
+
+HOME = tempfile.mkdtemp(prefix="maya-hermes-")
+with open(os.path.join(HOME, "config.yaml"), "w") as f:
+    f.write('{"model": {"default": "maya-model"}}')
+os.environ["HERMES_HOME"] = HOME
 os.environ["GIT_AUTHOR_NAME"] = os.environ["GIT_COMMITTER_NAME"] = "t"
 os.environ["GIT_AUTHOR_EMAIL"] = os.environ["GIT_COMMITTER_EMAIL"] = "t@t"
 subprocess.run(["git", "-C", project, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
