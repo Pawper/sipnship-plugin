@@ -36,6 +36,5 @@ queue_lock_claim() {
 # Lets go of the lock on GitHub that was just taken, says who holds it, and ends.
 queue_lock_lost() {
   remote_lock_release
-  echo "Another queue is running: $(queue_lock_reason "$(cat "$lock_file" 2>/dev/null || true)" "$(date +%s)" yes). $(queue_kept_words)"
-  queue_busy_exit
+  queue_busy_say "$(queue_lock_reason "$(cat "$lock_file" 2>/dev/null || true)" "$(date +%s)" yes)"
 }

@@ -194,8 +194,7 @@ EOF_RUN
     st=""; [ -n "${remote_id:-}" ] || st=$(cat "$flaky_dir/drain.state" 2>/dev/null | head -n 1)
     [ -n "$st" ] && last="$st; ${last}"
     follow="tail -f .scratch/queue/log"; [ -z "${remote_id:-}" ] || follow="gh api repos/{owner}/{repo}/actions/runs/$remote_id/jobs, its own log on GitHub"
-    remote_lock_owe; echo "Another queue is running: $why${last:+; its last line: $last}. $(queue_kept_words) Follow it with $follow."
-    queue_busy_exit
+    remote_lock_owe; queue_busy_say "$why" "$last" "Follow it with $follow."
   fi
   # The lock every queue sees, on GitHub (queue/lock.sh), before this checkout's own.
   # How long that took is kept for Cost (spec 005, "Cost shows where a landing's

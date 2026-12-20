@@ -31,6 +31,6 @@ eq "and no guard file is left behind" "no" "$([ -e "$ql_dir/lock.brk" ] && echo 
 printf '%s\t%s\t%s\n' "$$" "$(date +%s)" --batch > "$ql_dir/lock"
 eq "a lock whose holder is alive is never taken" "0" "$(ql_race "$ql_dir/lock" 4)"
 eq "and its record is untouched" "--batch" "$(cut -f3 "$ql_dir/lock")"
-eq "take_lock claims the lock before it writes, and says so on a loss" "1 1" "$(grep -c 'queue_lock_claim || queue_lock_lost' "$root/templates/scripts/ci/queue/state.sh") $(grep -c 'Another queue is running' "$ql_q/file-lock.sh")"
+eq "take_lock claims the lock before it writes, and says so on a loss" "1 1" "$(grep -c 'queue_lock_claim || queue_lock_lost' "$root/templates/scripts/ci/queue/state.sh") $(grep -c 'queue_busy_say' "$ql_q/file-lock.sh")"
 eq "the project's copy of the lock file part is the plugin's shipped one" "same" "$(cmp -s "$ql_q/file-lock.sh" "$root/../scripts/ci/queue/file-lock.sh" 2>/dev/null && echo same || echo "no: or the project has no copy here")"
 rm -rf "$ql_dir"

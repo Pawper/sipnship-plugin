@@ -74,15 +74,28 @@ remote_lock_read() {
   gh api "repos/{owner}/{repo}/git/commits/$rr_sha" --jq .message 2>/dev/null | tr -d '\r' | head -n 1
 }
 
-# queue_busy_exit: the ending when another live queue holds the lock. A drain a
-# person starts by hand needs to know theirs did not run, so it fails; a Queue
-# drain GitHub started because a CI run ended finds the queue that was waiting
-# for that very run, so it ends as passed (no failed run, no email).
-queue_busy_exit() {
-  if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_EVENT_NAME:-}" = workflow_run ]; then
-    echo "Nothing to do here: the queue that is already at work will pick this up."
+# queue_plain_reason WHY: the other queue's words for a builder: no flag, no
+# process number, no run number; what it is (a landing of one change, a drain,
+# a batch) and whether it is a queue run on GitHub.
+queue_plain_reason() {
+  printf '%s' "$1" | sed -e 's/ (pid [0-9]*)//' -e 's/ (run [0-9]*)//' \
+    -e 's/ on [^,]*, Queue drain run [0-9]*$/, a queue run on GitHub/' \
+    -e 's/a --serial/a landing of one change/' -e 's/a --drain/a drain/' -e 's/a --batch/a batch/' -e 's/a --[a-z]*/a queue run/' \
+    -e 's/the Queue drain on GitHub/the queue run on GitHub/'
+}
+
+# queue_busy_say WHY [LAST] [FOLLOW]: the ending when another live queue holds
+# the lock. A run on GitHub of any kind (a drain, one started for a finished
+# check, the drive's) that meets other queue work in progress is not a failure:
+# it says in one plain line what it found and that its request is kept, and
+# ends as passed (no red run, no email). A queue a person starts by hand needs
+# to know theirs did not run, so it fails.
+queue_busy_say() {
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Another queue is already at work ($(queue_plain_reason "$1")); nothing for this run to do. $(queue_kept_words)"
     exit 0
   fi
+  echo "Another queue is running: $1${2:+; its last line: $2}. $(queue_kept_words)${3:+ $3}"
   exit 1
 }
 
@@ -114,8 +127,7 @@ remote_lock_take() {
     if [ -n "$rt_why" ] || [ -z "$rt_cur" ] || [ "$rt_try" -ge 2 ]; then
       [ -n "$rt_why" ] || rt_why="a queue left its lock on GitHub just now"
       remote_lock_owe
-      echo "Another queue is running: $rt_why. $(queue_kept_words)"
-      queue_busy_exit
+      queue_busy_say "$rt_why"
     fi
     # Its holder is gone or it is stale: take it over, once, and say so.
     say "Taking over a queue lock on GitHub whose holder is gone ($rt_cur)."

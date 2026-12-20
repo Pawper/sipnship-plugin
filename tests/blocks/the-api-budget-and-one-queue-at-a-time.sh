@@ -92,7 +92,7 @@ here="$root/templates/scripts/ci"
 for rl_f in "\$here"/queue/rules-*.sh; do . "\$rl_f"; done
 . "\$here/queue/state.sh"; . "\$here/queue/lock.sh"
 tab=\$(printf '\t'); flaky_dir="\$PWD/q"; mkdir -p "\$flaky_dir"; log_file="\$flaky_dir/log"; gh_err="\$flaky_dir/gh.err"; lock_file="\$flaky_dir/lock"
-have_lock=no; base=main; mode=drain; QUEUE_LOCKED=""
+have_lock=no; base=main; mode=\${TAKE_MODE:-drain}; QUEUE_LOCKED=""
 take_lock
 echo "took the lock"
 trap - EXIT
@@ -107,7 +107,19 @@ eq "and never takes the lock, nor its own file lock" "no" "$([ -f "$rl/b/q/lock"
 # A drain GitHub starts because a CI run ended finds the queue that waited for that run: it ends as passed, with one plain line.
 
 rl_gh=$( cd "$rl/b"; PATH="$rl/bin:$PATH" RL_DIR="$rl" GITHUB_ACTIONS=true GITHUB_EVENT_NAME=workflow_run sh "$rl/take.sh" 2>&1; echo "exit $?" )
-eq "a drain GitHub started for a finished run ends passed, naming the queue at work" "yes" "$(case "$rl_gh" in *"Another queue is running: a --drain"*"Nothing to do here: the queue that is already at work"*"exit 0") echo yes ;; *) echo "no: $rl_gh" ;; esac)"
+eq "a drain GitHub started for a finished run ends passed, with one plain line naming the drain" "yes" "$(case "$rl_gh" in "Another queue is already at work (a drain started 0 minute(s) ago is still running"*"); nothing for this run to do. Your request is kept: "*"exit 0") echo yes ;; *) echo "no: $rl_gh" ;; esac)"
+eq "and that line holds no flag and no process number" "no" "$(case "$rl_gh" in *"--"*|*"pid"*) echo yes ;; *) echo no ;; esac)"
+# A queue run that meets a landing of one change ends quietly too, whatever started it (a drain asked for, the drive's run).
+rl2=$(mktemp -d); mkdir -p "$rl2/a" "$rl2/b"
+( cd "$rl2/a" && git init -q . && git -c user.email=maya@example.com -c user.name=Maya commit -q --allow-empty -m "plant the beds" && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+( cd "$rl2/b" && git init -q . && git -c user.email=maya@example.com -c user.name=Maya commit -q --allow-empty -m "plant the beds" && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+( cd "$rl2/a" && PATH="$rl/bin:$PATH" RL_DIR="$rl2" GITHUB_ACTIONS= QUEUE_LOCK_BEAT=0 TAKE_MODE=serial sh "$rl/take.sh" >/dev/null 2>&1 )
+rl_sr=$( cd "$rl2/b"; PATH="$rl/bin:$PATH" RL_DIR="$rl2" GITHUB_ACTIONS=true GITHUB_EVENT_NAME=workflow_dispatch sh "$rl/take.sh" 2>&1; echo "exit $?" )
+eq "a queue run on GitHub that meets a landing of one change ends 0 with one plain line" "yes" "$(case "$rl_sr" in "Another queue is already at work (a landing of one change started 0 minute(s) ago is still running"*"); nothing for this run to do. Your request is kept: "*"exit 0") echo yes ;; *) echo "no: $rl_sr" ;; esac)"
+eq "and the line holds no flag and no process number" "no" "$(case "$rl_sr" in *"--"*|*"pid"*) echo yes ;; *) echo no ;; esac)"
+rl_srh=$( cd "$rl2/b"; PATH="$rl/bin:$PATH" RL_DIR="$rl2" GITHUB_ACTIONS= sh "$rl/take.sh" 2>&1; echo "exit $?" )
+eq "the same landing met by a drain run by hand still ends with exit 1" "exit 1" "$(printf '%s' "$rl_srh" | tail -n 1)"
+rm -rf "$rl2"
 rl_hand=$( cd "$rl/b"; PATH="$rl/bin:$PATH" RL_DIR="$rl" GITHUB_ACTIONS= sh "$rl/take.sh" 2>&1; echo "exit $?" )
 eq "the same refusal in a drain run by hand still ends with exit 1" "exit 1" "$(printf '%s' "$rl_hand" | tail -n 1)"
 # The same checkout's drain that died leaves a lock nobody holds: it is taken over.
@@ -147,7 +159,7 @@ here="$root/templates/scripts/ci"
 for rl_f in "\$here"/queue/rules-*.sh; do . "\$rl_f"; done
 . "\$here/queue/state.sh"; . "\$here/queue/lock.sh"
 tab=\$(printf '\t'); flaky_dir="\$PWD/q"; mkdir -p "\$flaky_dir"; log_file="\$flaky_dir/log"; gh_err="\$flaky_dir/gh.err"; lock_file="\$flaky_dir/lock"
-have_lock=no; base=main; mode=drain; QUEUE_LOCKED=""
+have_lock=no; base=main; mode=\${TAKE_MODE:-drain}; QUEUE_LOCKED=""
 take_lock
 trap - EXIT
 if [ -n "\${RL_GO:-}" ]; then rl_i=0; while [ ! -f "\$RL_GO" ] && [ "\$rl_i" -lt 60 ]; do sleep 1; rl_i=\$((rl_i + 1)); done; else sleep "\${RL_HOLD:-3}"; fi
@@ -177,7 +189,7 @@ eq "and leaves its ask on GitHub" "yes" "$([ -f "$rl/owed" ] && echo yes || echo
 wait "$rl_hp" 2>/dev/null
 eq "the holder, letting go, starts the next drain and clears the ask" "1 no" "$(grep -c '^dispatch .*queue-drain.yml/dispatches' "$rl/said" 2>/dev/null) $([ -f "$rl/owed" ] && echo yes || echo no)"
 eq "a GitHub drain turned away by a queue in a terminal leaves its ask too" "1" "$(grep -c 'remote_lock_owe' "$root/templates/scripts/ci/queue/lock.sh" | awk '{ print ($1 >= 2) ? 1 : 0 }')"
-eq "a local queue turned away by a running drain on GitHub leaves its ask" "1" "$(grep -c 'remote_lock_owe; echo "Another queue is running' "$root/templates/scripts/ci/queue/state.sh")"
+eq "a local queue turned away by a running drain on GitHub leaves its ask" "1" "$(grep -c 'remote_lock_owe; queue_busy_say "$why"' "$root/templates/scripts/ci/queue/state.sh")"
 # A --serial that others are ready to land with lands with them as one batch, said on the Queue tab.
 sb_out=$(. "$root/templates/scripts/ci/queue/serial.sh"; say() { printf 'say %s\n' "$*"; }; queue_notice() { printf 'notice %s\n' "$*"; }; sh() { printf 'run %s\n' "$*"; }; prs=48; base=main; log_file=/dev/null; serial_as_batch "2 other green pull request(s) are ready to land with it (#50 #51); merge them together with --drain (or --batch), or give the reason" "50 51 ")
 eq "a refused --serial lands with the others as one batch" "1" "$(printf '%s\n' "$sb_out" | grep -c '^run .* --batch --base main 48 50 51$')"
