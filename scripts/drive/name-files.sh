@@ -26,4 +26,4 @@ mkdir -p .scratch/drive
 touches_first_line "$body" "$paths" > ".scratch/drive/name-files-$issue.md"
 gh api -X PATCH "repos/{owner}/{repo}/issues/$issue" -F "body=@.scratch/drive/name-files-$issue.md" >/dev/null || { echo "could not write the first line of issue $issue" >&2; exit 1; }
 echo "issue $issue now names its files on its first line: $paths"
-sh "$here/goal-seen.sh" name-files "$issue"
+sh "$here/goal-seen.sh" name-files-wide "$issue"  # placed by the new first line; if the hold stays, the files named were still too wide, and the plan says that, not that an agent is at work

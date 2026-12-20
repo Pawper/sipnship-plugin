@@ -32,7 +32,7 @@ here=$(dirname "$0")
 . "$here/claim-lib.sh"
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
-rows=""; refused=""; conflicts=""
+rows=""; refused=""; conflicts=""; findings=""
 # somebody_on N CLOSES PUSHED [STRICT MINUTES]: "yes" while an agent reads as working the change or an issue it closes. A
 # live claim, or a push under twenty minutes old whatever a claim says, is somebody (#3084). STRICT (the conflict look, #3379)
 # trusts the claims over the push: once any claim was made and none is live, nobody is on it however fresh the push; with
@@ -67,7 +67,19 @@ us=$(printf '\037')  # not whitespace, so an empty hold field keeps its place an
 while IFS="$us" read -r n sha labels hold closes; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
   held_by "$labels" "$hold" >/dev/null; [ "$hb" = yes ] && continue
-  case ",$labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) continue ;; esac  # paused on purpose: never owed an agent, as the service reads it (#3876)
+  # A change paused on purpose: its checks never owe it an agent, as the service reads it (#3876). A reader's findings do (#4087):
+  # a paused change joins no batch, but nobody is barred from mending it, so a "Findings:" note newer than its last push,
+  # with no agent asked since and nobody on it, is owed one, whatever its checks say.
+  case ",$labels," in
+    *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*)
+      fnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+      fpushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+      ff=$(findings_of "$fnotes" "$fpushed"); [ -n "$ff" ] || continue
+      fasked=$(printf '%s\n' "$fnotes" | awk -F'\t' '$2 ~ /^Fix agent asked/ && $1 + 0 > m { m = $1 + 0 } END { if (m) print m }')
+      findings="${findings}$(findings_owed "$n" "$ff" "$fasked" "$(somebody_on "$n" "$closes" "$fpushed")")
+"
+      continue ;;
+  esac
   waiters=0; [ -z "$closes" ] || waiters=$(red_waiters "$round_text" "$closes")
   # Set aside for a conflict with main (#3379): the queue labels it blocked and leaves one note for this head commit. Read only
   # for a blocked change, so the look costs no call for the rest. With nobody on it and no agent asked since, one is owed, with
@@ -121,4 +133,5 @@ EOF_FIX
 wake_fix_owed "$(date +%s)" "$rows"
 printf '%s' "$refused" | sed '/^$/d'
 printf '%s' "$conflicts" | sed '/^$/d'
+printf "%s" "$findings" | sed "/^$/d"
 exit 0

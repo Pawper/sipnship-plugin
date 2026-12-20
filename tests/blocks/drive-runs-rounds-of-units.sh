@@ -247,6 +247,24 @@ eq "approve, then main brought in or code changed: still not held" "0" "$(grep -
 eq "approve, then the design changes: held again, naming what changed" "1 1" "$(grep -c 'issues/71/labels.*queue:hold' "$dh_dir/log") $(grep -c 'Held again for your read: this changed since you approved it: specs/009-queue-requests/spec.md' "$dh_dir/log")"
 : > "$dh_dir/log"; rm -f "$dh_dir/log.marked" "$dh_dir/log.commits"
 eq "the drain reads holds only after holding designs" "1" "$(grep -A1 'reading holds' "$root/templates/scripts/ci/queue/held.sh" | grep -c '^  hold_designs$')"
+# A build held for its design is freed by itself when the design lands (#4060), read from the design itself, never from the older note.
+mkdir -p "$dh_dir/fbin"
+cat > "$dh_dir/fbin/gh" <<'FBEOF'
+#!/bin/sh
+case "$*" in
+  *"issues?state=open"*) printf '302\n' ;;
+  *"issues/302/comments"*) printf 'Held because this build waits on the read of its design (pull request #71). It starts once the design is approved.\n'; [ -f "$FB_LOG.said" ] && printf '<!-- sipnship-design-free-71 -->\n' ;;
+  *"pulls/71"*) printf '%s\n' "${FB_STATE:-open}" ;;
+esac
+FBEOF
+chmod +x "$dh_dir/fbin/gh"
+fb_run() { : > "$dh_dir/flog"; FB_STATE=$1 FB_LOG="$dh_dir/flog" PATH="$dh_dir/fbin:$PATH" sh -c '. "$1"; queue_note_post() { printf "%s|%s\n" "$1" "$2" >> "$FB_LOG"; }; free_design_builds' sh "$root/templates/scripts/ci/queue/held.sh"; }
+fb_run open; eq "a build whose design is still open stays held: no line" "0" "$(grep -c . "$dh_dir/flog")"
+fb_run merged; eq "the design landed: the build's issue gets one plain line that it is free" "1 1" "$(grep -c '^302|No longer held: its design (pull request #71) has landed, so this build can start now' "$dh_dir/flog") $(grep -c "^302|" "$dh_dir/flog")"
+: > "$dh_dir/flog.said"; fb_run merged; eq "said once: a second drain adds nothing" "0" "$(grep -c . "$dh_dir/flog")"
+mv "$dh_dir/flog.said" "$dh_dir/flog.said.aside"
+fb_run closed; eq "the design closed without landing: the line says the build needs a look" "1" "$(grep -c 'was closed without landing, so this build no longer has a design to wait for and needs a look' "$dh_dir/flog")"
+eq "the drain frees design builds right after holding designs" "1" "$(grep -A2 'reading holds' "$root/templates/scripts/ci/queue/held.sh" | grep -c '^  free_design_builds$')"
 eq "green minutes: since the branch's newest finished run" "20" "$(green_minutes "$(printf 'completed\t0\t1000\tci.yml\tpull_request\tbeds\ncompleted\t0\t1300\tci.yml\tpull_request\tbeds\ncompleted\t0\t2000\tci.yml\tpull_request\tother\n')" beds 2500)"
 rd_round=$(printf 'merge-batch 41 42 45\nfix-pr 47\tBroken\nstop: proposal ready for approval\n')
 eq "green work under 15 minutes: the queue lands it" "landing 41 42 45: green; the queue lands them, and a drain is proposed if they sit 15 minutes" "$(landing_goals "$rd_round" "$(printf '41\t3\n42\t9\n')" 15 | grep '^landing')"

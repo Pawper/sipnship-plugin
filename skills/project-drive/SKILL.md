@@ -296,6 +296,17 @@ nobody, leave the ask `refused_ask_body "TITLE" "WORDS"` prints on the issue the
 when it closes none), and set that issue to `state:waiting-on-owner`. A database change to run and a release already
 out are the builder's own steps, so the look prints nothing for them and the change's card already says so.
 
+**A change sent back with findings gets an agent, whatever its checks say (#4087).** A reader who did not write a change
+pauses it and leaves one note beginning `Findings:`, the plain list of what to mend. Paused means it joins no batch, not
+that nobody may work on it. The same look prints `fix-findings N: WORDS` for a paused change whose newest `Findings:` note
+is newer than its last push, with nobody on it and no `Fix agent asked` note since: dispatch one agent to that pull
+request's branch with WORDS and the notes since its last commit as its brief, and leave a `Fix agent asked` comment. When
+the agent pushes, tell whoever paused it (one comment naming them) so it can be read again and released. Never send one
+to a change nobody paused for findings: a paused change with no findings note is paused on purpose. "Send an agent"
+on any open change works the same way; when none can be sent, answer `Queue answer: send-agent #N: not-sent: REASON`
+with `not_sent_reason KIND DETAIL`'s words (`fix-side-lib.sh`: no agent free, the round's limit, a claim another agent
+holds, the branch missing), never bare.
+
 **A change set aside for a conflict gets an agent by itself (#3379).** When the queue cannot take a change because it
 changes the same lines as main, it leaves one note for that head commit and labels the change blocked (a clash a plain
 merge with main settles has no note: the queue's own update step merges main in, and no agent is needed). The same look
@@ -575,6 +586,9 @@ The goal lines and what each means:
   its own request with its own answer: several add up, and none replaces another. When it cannot start this tick,
   answer `Queue answer: start-now #N: not-started: WORDS`, WORDS the reason in plain words for the builder (it shares
   the watering schedule with work in progress, no agent was free, it waits on another change), never an issue number.
+  Check the reason against what is so now before you say it (#4060): a build "held for its design's read" is read
+  from the design's own pull request (open, merged or closed), never from the older note on the build, which only the
+  queue's "No longer held" line retires. A design that has landed is no reason: start the build.
 - **`start-now 0 by LOGIN`.** Dispatch every unit of the proposed round that shares no area with a pull request
   still landing, this tick; the rest wait for what they share. Answer it as below, or say what it waits on.
   The dashboard's round-wide button leaves `Queue request: start-now by LOGIN` with no

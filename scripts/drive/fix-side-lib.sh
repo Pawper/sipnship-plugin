@@ -119,3 +119,40 @@ agent_on_it() {
 send_agent_answer() {
   if [ "$1" = yes ]; then echo "not-sent: ${2:-an agent is already working on it}"; else echo sent; fi
 }
+
+# findings_of COMMENTS PUSHED: a paused change a reader sent back with findings is the agent's turn (#4087), whatever its
+# checks say. COMMENTS one comment a line, "EPOCH<TAB>BODY" with the body's line breaks made spaces. Prints
+# "EPOCH<TAB>WORDS" for the newest note that begins "Findings:" (the plain list of what to mend) and is newer than the
+# change's last push PUSHED (epoch; a push since means it was mended and wants reading again), or nothing.
+findings_of() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v pushed="${2:-0}" '
+    $1 ~ /^[0-9]+$/ && tolower($2) ~ /^[ ]*findings:/ {
+      body = $2; for (i = 3; i <= NF; i++) body = body "\t" $i
+      sub(/^[ ]*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]:[ ]*/, "", body)
+      if ($1 + 0 > pushed + 0 && $1 + 0 >= at + 0) { at = $1; said = body }
+    }
+    END { if (said != "") printf "%s\t%s\n", at, said }'
+}
+
+# findings_owed N FINDING ASKED SOMEBODY: the line "fix-findings N: WORDS" when a paused change has findings (findings_of's
+# line FINDING), no "Fix agent asked" note is newer than them (ASKED, an epoch or nothing), and nobody reads as on it
+# (SOMEBODY is yes or no). The agent is given the change, its branch and the notes since its last commit.
+findings_owed() {
+  [ -n "$1" ] && [ -n "$2" ] || return 0
+  [ "$4" != yes ] || return 0
+  [ -z "$3" ] || [ "$3" -lt "$(printf '%s' "$2" | cut -f1)" ] || return 0
+  echo "fix-findings $1: $(printf '%s' "$2" | cut -f2-)"
+}
+
+# not_sent_reason KIND DETAIL: the plain reason a Send an agent answer gives when none could be sent (#4087), never bare.
+# KIND: busy (no agent is free), limit (the round's limit), claimed (a claim another agent holds), branch (the change's
+# branch is missing). DETAIL is the number or name the words carry, or nothing.
+not_sent_reason() {
+  case "$1" in
+    busy) echo "no agent is free right now, so none could be sent; ask again in a few minutes" ;;
+    limit) echo "the round is at its limit of ${2:-its} agents at once, so none could be sent until one finishes" ;;
+    claimed) echo "another agent holds a claim on it${2:+ ($2)}, so a second one was not sent" ;;
+    branch) echo "its branch is missing, so there is nothing for an agent to work on" ;;
+    *) echo "${2:-it could not be started}" ;;
+  esac
+}

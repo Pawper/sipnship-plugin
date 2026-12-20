@@ -85,6 +85,7 @@ EOF
 drain_drop_waiting() {
   queue_step="drain round $round: reading holds"
   hold_designs
+  free_design_builds
   # Held pull requests (a queue:hold label or a "Queue: hold" line) wait,
   # however green.
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
@@ -269,6 +270,29 @@ hold_designs() {
     for hd_n in $hd_left; do
       queue_note_post "$hd_n" "Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved." >/dev/null 2>&1 || true
     done
+  done
+  return 0
+}
+
+# free_design_builds: a build held for the read of its design (the note hold_designs leaves on it) is freed by
+# itself when that design lands (#4060). Whether it waits is read from the design pull request itself, open,
+# merged or closed, never from the older note, which is for people: the note stays, and one plain line after
+# it, marked so it is said once, says the build is free (merged), or has no design to wait for and needs a look
+# (closed without landing). Only ready issues that already carry a comment are read.
+free_design_builds() {
+  [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
+  for fd_n in $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:ready&per_page=100" --jq '.[] | select((.pull_request | not) and .comments > 0) | .number' 2>/dev/null | tr -d '\r'); do
+    fd_c=$(gh api "repos/{owner}/{repo}/issues/$fd_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | tr -d '\r')
+    fd_pr=$(printf '%s\n' "$fd_c" | grep -oE 'this build waits on the read of its design \(pull request #[0-9]+\)' | tail -n 1 | grep -oE '[0-9]+')
+    [ -n "$fd_pr" ] || continue
+    printf '%s\n' "$fd_c" | grep -q "sipnship-design-free-$fd_pr" && continue
+    fd_state=$(gh api "repos/{owner}/{repo}/pulls/$fd_pr" --jq 'if .merged then "merged" else .state end' 2>/dev/null | tr -d '\r')
+    case "$fd_state" in
+      merged) queue_note_post "$fd_n" "No longer held: its design (pull request #$fd_pr) has landed, so this build can start now.
+<!-- sipnship-design-free-$fd_pr -->" >/dev/null 2>&1 || true ;;
+      closed) queue_note_post "$fd_n" "Its design (pull request #$fd_pr) was closed without landing, so this build no longer has a design to wait for and needs a look.
+<!-- sipnship-design-free-$fd_pr -->" >/dev/null 2>&1 || true ;;
+    esac
   done
   return 0
 }
