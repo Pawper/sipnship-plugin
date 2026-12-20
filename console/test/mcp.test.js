@@ -20,11 +20,11 @@ const READING = {
 };
 const fetchOk = async (url, init) => { fetchOk.last = { url, init }; return { ok: true, json: async () => READING }; };
 
-test('it lists the one tool and answers ping', async () => {
+test('it lists every tool packages/mcp lists and answers ping', async () => {
   const init = await handle({ jsonrpc: '2.0', id: 1, method: 'initialize' });
   assert.equal(init.result.serverInfo.name, 'sipnship');
   const list = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['setup']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['setup', 'places', 'live', 'live_fixed', 'asks', 'answer_ask', 'design_flow', 'queue_request', 'requests', 'work', 'board', 'feedback']);
   assert.deepEqual((await handle({ jsonrpc: '2.0', id: 3, method: 'ping' })).result, {});
   assert.equal(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), undefined);
 });
@@ -34,6 +34,19 @@ test('setup answers in the same words as the CLI, with the repository from the c
   assert.equal(r.result.content[0].text, setupLines(READING).join('\n'));
   assert.match(fetchOk.last.url, /\/v1\/repos\/maya\/rooftop-garden\/setup$/);
   assert.equal(fetchOk.last.init.headers.authorization, undefined);
+});
+
+test('board asks the service with the machine\'s token', async () => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mcp-board-'));
+  const token = `sns_repo_${'a'.repeat(43)}`;
+  fs.writeFileSync(path.join(dir, 'tokens.json'), JSON.stringify({ version: 1, repos: { 1: { fullName: 'maya/rooftop-garden', token } } }));
+  const seen = [];
+  const fetchSeen = async (url, init) => { seen.push({ url, init }); return { ok: false, status: 401, json: async () => ({}), text: async () => '' }; };
+  const r = await handle({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'board', arguments: { repo: 'maya/rooftop-garden' } } }, { fetchFn: fetchSeen, env: { SIPNSHIP_HOME: dir } });
+  assert.ok(r.result.content[0].text.length > 0);
+  assert.ok(seen.length > 0);
+  assert.match(seen[0].url, /maya\/rooftop-garden/);
+  assert.equal(seen[0].init.headers.authorization, `Bearer ${token}`);
 });
 
 test('another tool, an unknown method and a missing repository are refused in plain words', async () => {
