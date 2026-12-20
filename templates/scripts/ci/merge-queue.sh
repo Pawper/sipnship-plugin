@@ -283,7 +283,7 @@ if [ "$mode" = drain ]; then
     queue_step="drain round $round: choosing what to merge"; round_read "$open"; gather_lap "reading each change for the round (round_read)"
     pick=$(drain_candidates "$round_pool_list" "$base" "$tried")
     rush_round_pick # Land now on one: alone; on several: one batch of only them; Land next: at the front (queue/rush-levels.sh)
-    redmain_round; passed_round; waiting=$(( $(drain_waiting "$round_pool_list" "$base" "$retried") + round_out )); line_unstarted_n=$(drain_unstarted "$round_pool_list" "$base")
+    lone_wait_pick; redmain_round; passed_round; waiting=$(( $(drain_waiting "$round_pool_list" "$base" "$retried") + round_out )); line_unstarted_n=$(drain_unstarted "$round_pool_list" "$base")
     n=$(printf '%s\n' "$pick" | sed '/^$/d' | wc -l | tr -d ' ')
     elapsed=$(( $(date +%s) - d_start ))
     # Wait here, or end and free the runner (queue/wait.sh)? On a runner a

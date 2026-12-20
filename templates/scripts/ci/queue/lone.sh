@@ -145,3 +145,61 @@ land_child_silent() {
     printf '#%s not tried: the landing printed nothing and ended with exit status %s after the step "%s"\n' "$lcs_a" "$lcs_rc" "$lcs_step"
   done
 }
+
+# A lone change whose checks run again for its turn holds no batch (#5075).
+# serial_one records a change it brings up to date (update_inflight_record:
+# "number<TAB>old head<TAB>epoch"). While that change is lone and its checks
+# are still running, a pass builds no batch from changes that share its
+# classes: the batch would land first, move main in those classes, and send
+# the lone change through its checks once more. Changes outside its classes
+# still batch. The wait ends when its run goes red or green (it is no longer
+# pending), or after QUEUE_TURN_BATCH_MINUTES (30), the time a batch's run is
+# allowed: then the others batch and its turn comes on the next pass.
+
+# lone_wait_hold ROWS LC FREE: the numbers among ROWS ("number<TAB>lone<TAB>classes")
+# whose classes meet LC, the lone change's, one per line. FREE is the rerun-free
+# classes. Pure.
+lone_wait_hold() {
+  printf '%s\n' "$1" | tr -d '\r' | sed '/^$/d' | while IFS=$(printf '\t') read -r lh_n lh_l lh_c; do
+    [ -n "$lh_n" ] || continue
+    [ "$(needs_rerun "$2" "$lh_c" "$3")" = no ] || printf '%s\n' "$lh_n"
+  done
+}
+
+# lone_wait_active REC NOW LIMIT: "number<TAB>epoch" when REC (the last line of
+# update-inflight.tsv) is younger than LIMIT seconds, else nothing. Pure.
+lone_wait_active() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v now="$2" -v limit="$3" '
+    $1 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && now - $3 < limit { print $1 "\t" $3; exit }'
+}
+
+# lone_wait_say N CLOCK: the pass's one plain line.
+lone_wait_say() {
+  printf '#%s changes which machines a build asks for and its checks are running again for its turn alone (since %s); no batch is built from changes that touch the same parts until they finish.\n' "$1" "$2"
+}
+
+# lone_wait_pick: narrows $pick (and says so in $lone_wait_line) when a lone
+# change's checks run for its turn. Reads the record, the change's checks and
+# its classes; changes nothing when any of them cannot be read.
+lone_wait_pick() {
+  lone_wait_line=""
+  [ -n "$(printf '%s' "$pick" | tr -d ' \n')" ] || return 0
+  [ -z "${QUEUE_RUSH_ONLY:-}" ] || return 0 # a rush landing takes no hold
+  lw_rec=$(tail -n 1 "$flaky_dir/update-inflight.tsv" 2>/dev/null || true)
+  lw_act=$(lone_wait_active "$lw_rec" "$(date +%s)" $(( ${QUEUE_TURN_BATCH_MINUTES:-30} * 60 )))
+  [ -n "$lw_act" ] || return 0
+  lw_pr=$(printf '%s' "$lw_act" | cut -f1); lw_at=$(printf '%s' "$lw_act" | cut -f2); lw_old=$(printf '%s' "$lw_rec" | cut -f2)
+  case " $(printf '%s ' $pick) " in *" $lw_pr "*) return 0 ;; esac # it is green: it goes first itself
+  rm -f "$flaky_dir/pr-$lw_pr.tsv" 2>/dev/null
+  lw_head=$(pr_field "$lw_pr" 2 || true)
+  [ -n "$lw_head" ] || return 0
+  [ "$lw_head" = "$lw_old" ] || [ "$(pr_rollup "$lw_head" || true)" = pending ] || return 0
+  [ -n "$(runs_on_blocks "$lw_pr" 2>/dev/null)" ] || return 0
+  lw_rows=$(lone_rows "$lw_pr $(printf '%s ' $pick)")
+  lw_lc=$(printf '%s\n' "$lw_rows" | tr -d '\r' | awk -F'\t' -v l="$lw_pr" '$1 == l { print $3; exit }')
+  lw_rest=$(printf '%s\n' "$lw_rows" | tr -d '\r' | awk -F'\t' -v l="$lw_pr" '$1 != l')
+  lw_hold=$(lone_wait_hold "$lw_rest" "$lw_lc" "$(rerun_free_classes "$rules")")
+  [ -n "$lw_hold" ] || return 0
+  pick=$(printf '%s\n' $pick | grep -vxF "$lw_hold" || true)
+  lone_wait_line=$(lone_wait_say "$lw_pr" "$(date -d "@$lw_at" '+%-I:%M %p' 2>/dev/null || date -r "$lw_at" '+%-I:%M %p' 2>/dev/null)"); say "round ${round:-1}: $lone_wait_line"
+}

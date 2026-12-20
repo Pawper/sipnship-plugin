@@ -81,3 +81,17 @@ eq "the batch's pairing leaves a refused change out of it" "yes" "$(grep -q 'cas
 eq "the drain lands each round through round_land" "1 1" "$(grep -c 'round_land "\$n" "\$pick"; tried_why_record' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c '\. "\$here/queue/lone.sh"' "$root/templates/scripts/ci/merge-queue.sh")"
 eq "the plugin's and the project's copies of lone.sh agree" "same" "$(cmp -s "$ls_lib" "$root/../scripts/ci/queue/lone.sh" && echo same || echo differ)"
 
+# #5075: while a lone change's checks run again for its turn, no batch is built from changes that share its classes.
+ls_now=$(date +%s)
+ls_wait() { (. "$ls_lib"; base=main; rules=""; flaky_dir=$SUITE_TMP_ROOT/lone-wait; mkdir -p "$flaky_dir"; printf '70\told\t%s\n' "$1" > "$flaky_dir/update-inflight.tsv"; pick="71
+72"; pr_field() { echo new; }; pr_rollup() { echo "$2" >/dev/null; echo "$ls_roll"; }; runs_on_blocks() { echo why; }; say() { :; }; lone_rows() { printf '%s\n' "$ls_rows"; }; lone_wait_pick; printf '%s|%s\n' "$(printf '%s' "$pick" | tr '\n' ' ')" "$lone_wait_line"); }
+ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}ci web
+72${ls_tab}no${ls_tab}core"
+ls_roll=pending
+eq "its checks running: the change sharing its classes is held, the other still batches, and one plain line names it" "72|#70 changes which machines a build asks for and its checks are running again for its turn alone (since $(date -d "@$((ls_now - 60))" '+%-I:%M %p' 2>/dev/null || date -r "$((ls_now - 60))" '+%-I:%M %p')); no batch is built from changes that touch the same parts until they finish." "$(ls_wait $((ls_now - 60)))"
+ls_roll=red
+eq "its run gone red: nothing is held" "71 72|" "$(ls_wait $((ls_now - 60)))"
+ls_roll=pending
+eq "its run past the time a batch's run is allowed: nothing is held" "71 72|" "$(ls_wait $((ls_now - 4000)))"
+eq "the drain narrows its pick through lone_wait_pick" "1" "$(grep -c 'lone_wait_pick' "$root/templates/scripts/ci/merge-queue.sh")"
