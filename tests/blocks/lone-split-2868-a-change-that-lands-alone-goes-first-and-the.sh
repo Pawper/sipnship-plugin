@@ -11,14 +11,19 @@ eq "a lone change whose classes stay clear of the rest's goes first, and the res
 rest 71 72" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}web
 72${ls_tab}no${ls_tab}core" "docs specs status")"
-eq "when the rest touch the CI too, the round stays as it was" "" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+eq "when the rest touch the CI too, it still goes first, and the rest wait for the next pass (#5063)" "alone 70
+rest 71
+after" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}ci web" "docs specs status")"
 eq "a rest of only rerun-free classes never holds it back" "alone 70
 rest 71" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}docs" "docs specs status")"
-eq "a rest with a change of no known class keeps the round as it was" "" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+eq "a rest with a change of no known class waits for the next pass" "alone 70
+rest 71
+after" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}other" "docs specs status")"
-eq "nothing else to land: nothing to split" "" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
+eq "nothing else to land: it goes alone, with no rest" "alone 70
+rest " "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
 71${ls_tab}yes${ls_tab}ci" "docs specs status")"
 eq "a second lone change is left for a later round, never put in the rest" "alone 70
 rest 72" "$(. "$ls_lib"; lone_split "70${ls_tab}yes${ls_tab}ci
@@ -56,9 +61,23 @@ eq "with one other, that one lands serially after it" "--serial --base main --be
 --serial --base main 71" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}web"; ls_land 2 "70
 71" | grep -v '^say' | sed '/^$/d')"
-eq "when their classes meet, the lone change stays in the batch, which refuses it as before" "--batch --base main 70 71" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+# #5063: a lone change goes first on the pass after it was refused, whatever else is green, and no batch is built around it.
+eq "when their classes meet, the lone change still goes first and alone, and no batch is built this pass" "say round 3: #70 changes which machines a build asks for, so it lands alone first; #71 goes in the next pass, since they touch the same parts and must not move main under its checks.
+--serial --base main --because must-land-alone 70" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
 71${ls_tab}no${ls_tab}ci"; ls_land 2 "70
-71")"
+71" | sed '/^$/d')"
+eq "the oldest lone change among three green ones goes first, alone, and the other two wait" "--serial --base main --because must-land-alone 70" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}ci
+72${ls_tab}no${ls_tab}ci web"; ls_land 3 "70
+71
+72" | grep -v '^say' | sed '/^$/d')"
+eq "the same on the next pass with two new green changes" "--serial --base main --because must-land-alone 70" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+73${ls_tab}no${ls_tab}ci
+74${ls_tab}no${ls_tab}ci"; ls_land 3 "70
+73
+74" | grep -v '^say' | sed '/^$/d')"
+eq "its refusal line says when it will go" "1" "$(grep -c 'it lands alone on the next pass' "$root/templates/scripts/ci/queue/choose.sh")"
+eq "the batch's pairing leaves a refused change out of it" "yes" "$(grep -q 'case "$refused_alone " in' "$root/templates/scripts/ci/queue/batch.sh" && echo yes)"
 eq "the drain lands each round through round_land" "1 1" "$(grep -c 'round_land "\$n" "\$pick"; tried_why_record' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c '\. "\$here/queue/lone.sh"' "$root/templates/scripts/ci/merge-queue.sh")"
 eq "the plugin's and the project's copies of lone.sh agree" "same" "$(cmp -s "$ls_lib" "$root/../scripts/ci/queue/lone.sh" && echo same || echo differ)"
 

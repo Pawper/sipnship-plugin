@@ -87,9 +87,9 @@ for pr in $prs; do fetch_pr_head "$pr" "$wt" >/dev/null || true; done
 # The owner console reads this line to show which pull requests are being
 # test-merged; it is cleared when the pairing ends.
 printf 'checking %s\n' "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
-pairs=""
+pairs=""; refused_alone=$(alone_refused "$prs" "$wt") # a change this batch refuses takes no part in the pairing: none is left out for its sake (#5063)
 for a in $prs; do for b in $prs; do
-  [ "$a" -lt "$b" ] || continue
+  [ "$a" -lt "$b" ] || continue; case "$refused_alone " in *" $a "*|*" $b "*) continue ;; esac
   if ! gitb -C "$wt" merge-tree --write-tree "refs/queue/pr-$a" "refs/queue/pr-$b" >/dev/null 2>&1; then
     # a pair that clashes only in generated files is resolved on the batch
     pf=$(gitb -C "$wt" merge-tree --write-tree --name-only "refs/queue/pr-$a" "refs/queue/pr-$b" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d')

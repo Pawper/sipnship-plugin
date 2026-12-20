@@ -18,27 +18,43 @@
 # lone_split ROWS FREE: ROWS one pick a line, "number<TAB>lone<TAB>classes",
 # lone "yes" or "no", classes separated by spaces; FREE the rerun-free
 # classes. Prints "alone N" then "rest N N..." when the first lone change goes
-# ahead of the rest, and nothing when the round stays as it was: no lone
-# change, nothing else to land, or its classes meet the rest's. Another lone
-# change is left for a later round, as the batch would refuse it. Pure.
+# ahead of the rest, with "after" as a third line when its classes meet the
+# rest's (the rest then wait for the next pass), and nothing when no change in
+# the round is lone. A lone change always goes first, alone, before any batch
+# is built (#5063): it used to stay in the batch, which refused it, when the
+# classes met, and never got its turn while anything else was green. "rest"
+# is empty when nothing else is left. Another lone change is left for a later
+# pass, as the batch would refuse it. Pure.
 lone_split() {
   ls_rows=$(printf '%s\n' "$1" | tr -d '\r' | sed '/^$/d')
   ls_lone=$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 == "yes" { print $1; exit }')
   [ -n "$ls_lone" ] || return 0
   ls_rest=$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 != "yes" && $1 != "" { printf "%s ", $1 }' | sed 's/ $//')
-  [ -n "$ls_rest" ] || return 0
   ls_lc=$(printf '%s\n' "$ls_rows" | awk -F'\t' -v l="$ls_lone" '$1 == l { print $3; exit }')
   ls_rc=$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 != "yes" { printf "%s ", $3 }')
-  [ "$(needs_rerun "$ls_lc" "$ls_rc" "$2")" = no ] || return 0
   printf 'alone %s\nrest %s\n' "$ls_lone" "$ls_rest"
+  # When the rest's classes meet the lone change's, they wait for the next pass: its run may still be asked for.
+  if [ -n "$ls_rest" ] && [ "$(needs_rerun "$ls_lc" "$ls_rc" "$2")" != no ]; then printf 'after\n'; fi
 }
 
-# lone_split_said ALONE REST: the drain's line for a round split this way.
+# lone_split_said ALONE REST [AFTER]: the drain's line for a round split this way.
 lone_split_said() {
   lss_n=$(printf '%s\n' $2 | sed '/^$/d' | wc -l | tr -d ' ')
   lss_rest=$(printf '#%s ' $2 | sed 's/ $//')
+  if [ "$lss_n" = 0 ]; then printf '#%s changes which machines a build asks for, so it lands alone.\n' "$1"; return 0; fi
   if [ "$lss_n" = 1 ]; then lss_who="$lss_rest goes"; else lss_who="the other $lss_n ($lss_rest) go"; fi
-  printf '#%s changes which machines a build asks for, so it lands alone first; %s straight after it, without waiting for its checks, since they touch different parts.\n' "$1" "$lss_who"
+  if [ -n "${3:-}" ]; then
+    printf '#%s changes which machines a build asks for, so it lands alone first; %s in the next pass, since they touch the same parts and must not move main under its checks.\n' "$1" "$lss_who"
+  else
+    printf '#%s changes which machines a build asks for, so it lands alone first; %s straight after it, without waiting for its checks, since they touch different parts.\n' "$1" "$lss_who"
+  fi
+}
+
+# alone_refused PRS WT: the changes among PRS (two or more) that a batch refuses
+# because each must land alone, as " N N", for the batch's pairing to leave out (#5063).
+alone_refused() {
+  [ "$(printf '%s\n' $1 | grep -c .)" -gt 1 ] || return 0
+  for ar_pr in $1; do [ -z "$(runs_on_blocks "$ar_pr" "$2")" ] || printf ' %s' "$ar_pr"; done
 }
 
 # lone_rows PICK: lone_split's rows for the round's pick, read from git (the
@@ -81,9 +97,13 @@ round_land_now() {
     return 0
   fi
   rl_alone=$(printf '%s\n' "$rl_split" | sed -n 's/^alone //p'); rl_rest=$(printf '%s\n' "$rl_split" | sed -n 's/^rest //p')
-  say "round ${round:-1}: $(lone_split_said "$rl_alone" "$rl_rest")"
+  rl_after=""; printf '%s\n' "$rl_split" | grep -qx after && rl_after=yes
+  say "round ${round:-1}: $(lone_split_said "$rl_alone" "$rl_rest" "$rl_after")"
   rl_a=$(land_child --serial --base "$base" --because must-land-alone "$rl_alone") || true
-  if [ "$(printf '%s\n' $rl_rest | grep -c .)" -ge 2 ]; then rl_b=$(land_child --batch --base "$base" $rl_rest) || true; else rl_b=$(land_child --serial --base "$base" $rl_rest) || true; fi
+  rl_b=""
+  if [ -n "$rl_after" ] || [ -z "$rl_rest" ]; then :
+  elif [ "$(printf '%s\n' $rl_rest | grep -c .)" -ge 2 ]; then rl_b=$(land_child --batch --base "$base" $rl_rest) || true
+  else rl_b=$(land_child --serial --base "$base" $rl_rest) || true; fi
   round_out=$(printf '%s\n%s\n' "$rl_a" "$rl_b")
 }
 
