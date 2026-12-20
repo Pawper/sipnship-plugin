@@ -98,3 +98,18 @@ partial_look_posted() {
   pl_t=$(date -d "$pl_at" +%s 2>/dev/null) || return 1
   [ "$(( ${2:-0} - pl_t ))" -ge 0 ] && [ "$(( ${2:-0} - pl_t ))" -lt "${PARTIAL_KEEP_SECONDS:-1800}" ]
 }
+
+# started_elsewhere OPEN_ISSUES (comma list): succeeds when every one is already In progress, so another session started the round (#1844).
+started_elsewhere() {
+  se_already=0; se_total=0
+  for se_n in $(printf '%s' "$1" | tr ',' ' '); do
+    se_total=$((se_total + 1))
+    gh api "repos/{owner}/{repo}/issues/$se_n/labels" --jq '.[].name' 2>/dev/null | grep -qxE 'state: ?in-progress' && se_already=$((se_already + 1))
+  done
+  [ "$se_total" -gt 0 ] && [ "$se_already" -eq "$se_total" ]
+}
+
+# open_pr_closes: each open pull request as its number, a tab, then the issues its body closes (#5019).
+open_pr_closes() {
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t" + ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))' 2>/dev/null | tr -d '\r'
+}

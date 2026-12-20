@@ -11,6 +11,7 @@ case "$*" in
   *labels=drive*) echo 99 ;;
   *-X\ POST*comments*) for a in "$@"; do case "$a" in body=@*) cp "${a#body=@}" "$PR_DIR/comment" ;; esac; done ;;
   *comments\?*) cat "$PR_DIR/comments" 2>/dev/null ;;
+  *pulls\?state=open*) cat "$PR_DIR/pulls" 2>/dev/null ;;
   *issues\?state=open*) cat "$PR_DIR/inprog" 2>/dev/null ;;
   *issues/*/labels\ --jq*) printf 'bug\nstate:ready\n' ;;
 esac
@@ -26,6 +27,11 @@ printf 'status: started\nunit: 214 | areas: watering | pr: 531\nunit: 223 | area
 cp "$pr_areas" "$pr_dir/areas5.txt"; printf "shade  src/shade/\ncompost  src/compost/\nmulch  src/mulch/\nirrigation  src/irrigation/\n" >> "$pr_dir/areas5.txt"
 eq "one agent at work and four changes waiting in the line read exactly so" "Round started: 1 agent at work, 4 changes waiting to land." "$(PR_DIR="$pr_dir" PATH="$pr_dir/bin:$PATH" sh "$root/scripts/drive/publish-round.sh" --areas "$pr_dir/areas5.txt" --dry-run "$pr_dir/line.txt" 2>&1 | sed -n 1p)"
 printf 'status: started\nunit: 214 | areas: watering | pr: 531\nunit: 223 | areas: seeds | pr: 532\n' > "$pr_dir/left.txt"
+printf 'status: started\nunit: 214 | areas: watering\nunit: 223 | areas: seeds\nunit: 226 | areas: frost\n' > "$pr_dir/carried.txt"
+printf '540\t223\n541\t\n' > "$pr_dir/pulls"
+pr_run --dry-run "$pr_dir/carried.txt" > "$pr_dir/carried.out"; rm -f "$pr_dir/pulls"
+eq "a carried-over unit whose issue an open pull request closes is waiting to land, not an agent (#5019)" "Round started: 2 agents at work, 1 change waiting to land." "$(sed -n 1p "$pr_dir/carried.out")"
+eq "and its line names that pull request, as a recorded one does (#5019)" "- #223 (pull request #540)" "$(grep -F -- '- #223' "$pr_dir/carried.out")"
 eq "a round whose agents have all left says no agent is at work" "Round started: no agent at work, 2 changes waiting to land." "$(pr_run --dry-run "$pr_dir/left.txt" | sed -n 1p)"
 eq "a bundle's line names its issues and why" "- #214, #226: both change the watering schedule" "$(sed -n 3p "$pr_dir/dry")"
 eq "a unit with a pull request says so" "- #223 (pull request #531)" "$(sed -n 4p "$pr_dir/dry")"

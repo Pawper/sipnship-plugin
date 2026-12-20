@@ -115,8 +115,11 @@ err=$(area_problem "$round" "$running")
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 [ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)
 
+# A carried-over unit may have an open pull request that closes its issue; one read for the whole note (#5019).
+open_prs=""; ! printf '%s\n' "$round" | grep -qE '^[ \t]*unit:' || open_prs=$(open_pr_closes)
+
 # The round as JSON and as a plain comment, or the first thing wrong with it.
-out=$(printf '%s\n' "$round" | awk -v now="$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+out=$(printf '%s\n' "$round" | OPEN_PRS="$open_prs" awk -v now="$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
 function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/>/, "\\u003e", s); gsub(/<!/, "\\u003c!", s); gsub(/[\t\r]/, " ", s); return s }
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function numlist(s,   n, a, b, m, i, j, v, out) {
@@ -130,6 +133,10 @@ function arealist(s,   n, a, i, out) {
   return out
 }
 function bad(msg) { print "error\t" msg; failed = 1; exit }
+BEGIN {
+  np0 = split(ENVIRON["OPEN_PRS"], prrows, "\n")
+  for (r = 1; r <= np0; r++) { nf = split(prrows[r], pf, "\t"); if (nf < 2 || pf[1] !~ /^[0-9]+$/) continue; nc = split(pf[2], pc, ","); for (c = 1; c <= nc; c++) if (!(pc[c] in prof)) prof[pc[c]] = pf[1] }
+}
 BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; sized = ""; stall = ""; looked = ""; nu = 0; nh = 0 }
 /^[ \t]*(#|$)/ { next }
 /^looked:/ {
@@ -166,6 +173,7 @@ BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; size
     line = "- Left apart: "; for (i = 1; i <= ni; i++) line = line (i > 1 ? ", " : "") "#" ns[i]
     lines = lines line ": " why "\n"
   } else if (kind == "unit") {
+    if (pr == "") for (i = 1; i <= ni; i++) if (ns[i] in prof) { pr = prof[ns[i]]; break }  # its own open pull request, found in the list (#5019)
     j = "{\"issues\":[" nums "]" (why != "" ? ",\"whyTogether\":\"" esc(why) "\"" : "") ",\"areas\":[" files "]" (pr != "" ? ",\"pr\":" pr : "") (listed == "yes" ? ",\"listed\":true" : "") "}"
     units = units (units == "" ? "" : ",") j; nu++
     line = "- "; for (i = 1; i <= ni; i++) line = line (i > 1 ? ", " : "") "#" ns[i]
@@ -244,20 +252,11 @@ if [ "$status" = started ] && [ -n "$rows" ]; then
   if [ -n "$lastrun" ] && [ "$(round_units_of "$lastrun")" = "$(round_units_of "<!-- sipnship-proposal $json -->")" ]; then update=yes; fi
 fi
 
-# Another session may have started this unit already (#1844): a started round whose every open issue is
-# In progress, and that this publish did not set, is the other session's. Nothing is published over it.
-if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ] && [ "$update" = no ]; then
-  already=0; total=0
-  for n in $(printf '%s' "$open" | tr ',' ' '); do
-    total=$((total + 1))
-    have=$(gh api "repos/{owner}/{repo}/issues/$n/labels" --jq '.[].name' 2>/dev/null)
-    printf '%s\n' "$have" | grep -qxE 'state: ?in-progress' && already=$((already + 1))
-  done
-  if [ "$total" -gt 0 ] && [ "$already" -eq "$total" ]; then
-    rm -f "$body_file"
-    echo "Another session may have started this round: every issue in it is already In progress, and this run did not set them, and it is not the round already published as started, so it is no update of that one. Nothing was published and no agent should be started; leave the round to the session already on it and say so in your report." >&2
-    exit 3
-  fi
+# Another session may have started this unit already (#1844): nothing is published over it.
+if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ] && [ "$update" = no ] && started_elsewhere "$open"; then
+  rm -f "$body_file"
+  echo "Another session may have started this round: every issue in it is already In progress, and this run did not set them, and it is not the round already published as started, so it is no update of that one. Nothing was published and no agent should be started; leave the round to the session already on it and say so in your report." >&2
+  exit 3
 fi
 
 # A proposed round whose unit and hold issues are the same two sets as the latest proposed round on the
