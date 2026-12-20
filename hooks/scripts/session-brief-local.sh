@@ -54,6 +54,13 @@ s_waits() {
     wl=$(waits_line "$(tail -n 500 "$wl_file" 2>/dev/null)" "$(date +%s)")
     [ -n "$wl" ] && add "Runners: $wl"
   fi
+  # #4915: what the service refused since yesterday, from the fallback log: posted with the builder's own sign-in, and why.
+  fb_dir=$(git rev-parse --git-common-dir 2>/dev/null | tr -d '\r')
+  fb_file=${SIPNSHIP_FALLBACK_LOG:-${fb_dir:+$fb_dir/sipnship-fallbacks.log}}
+  if [ -n "$fb_file" ] && [ -f "$fb_file" ]; then
+    fb=$(awk -F'\t' -v since="$(( $(date +%s) - 172800 ))" '$1 >= since && $3 != "" { n++; r[$3]++ } END { if (n) { s = ""; for (k in r) s = s (s == "" ? "" : ", ") r[k] " " k; print n "\t" s } }' "$fb_file" 2>/dev/null)
+    [ -z "$fb" ] || add "Service refusals: ${fb%%	*} posted with your own sign-in since yesterday (${fb#*	}). A service that keeps refusing shows here."
+  fi
   # Sign-in helpers waiting on a window nobody will answer.
   si=$(run_bounded 5 sh "$here/../../scripts/machine/git-signin-check.sh" line 2>/dev/null)
   [ -n "$si" ] && add "Runner machine: $si"

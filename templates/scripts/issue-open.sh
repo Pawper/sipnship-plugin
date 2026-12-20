@@ -66,7 +66,13 @@ if [ -f "$app_here/ci/service-auth.sh" ] && command -v curl >/dev/null 2>&1 && c
       app_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 20 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$app_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/thing-open" 2>/dev/null) || app_rc=$?
       app_tries=$((app_tries + 1))
       [ -n "$app_key" ] || break
-      case "$app_rc:$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" in 28:*|*:409|*:502|*:503|*:504|*:524) [ "$app_tries" -ge 3 ] || sleep "${SIPNSHIP_SETTLE:-5}" ;; *) break ;; esac
+      # #4915: a rate limit, a sign-in gap and a service briefly down are asked again too (same key), a few seconds apart, and the sign-in is read afresh after a refusal of it.
+      app_code_now=$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')
+      case "$app_code_now" in 200|201) break ;; esac
+      service_retryable "$app_rc" "$app_code_now" || break
+      [ "$app_tries" -lt 3 ] || break
+      sleep "${SIPNSHIP_SETTLE:-5}"
+      case "$app_code_now" in 401|403) service_sign_in || break ;; esac
     done
     case "$(printf '%s' "$app_out" | tail -n 1 | tr -d '\r')" in 200|201) app_ok=1 ;; *) app_ok= ;; esac
     if [ -n "$app_ok" ]; then
@@ -84,6 +90,16 @@ if [ -f "$app_here/ci/service-auth.sh" ] && command -v curl >/dev/null 2>&1 && c
       fi
     fi
     echo "The service could not open this issue${app_why:+ ($app_why)}, so it is filed with your own sign-in instead." >&2
+    # #4915: the builder's name on this issue is not its author. Say so in plain words right under the Touches line (the plan reads that line first), and count the fallback for the session brief.
+    service_note_fallback issue "$(service_reason "$app_rc" "$app_code")"
+    app_plain=${TMPDIR:-/tmp}/issue-open-own.$$.md
+    { app_first=1
+      while IFS= read -r app_l || [ -n "$app_l" ]; do
+        printf '%s\n' "$app_l"
+        if [ -n "$app_first" ]; then app_first=; printf '\n%s\n\n' "An agent wrote this. It was posted with your sign-in because SipNShip could not post it."; fi
+      done < "$body_file"
+    } > "$app_plain"
+    body_file=$app_plain
   fi
 fi
 out=$(gh api -X POST "repos/{owner}/{repo}/issues" -f title="$title" -F body=@"$body_file" "$@" --jq '"\(.number)\t\(.html_url)"' 2>&1) || {
@@ -92,4 +108,5 @@ out=$(gh api -X POST "repos/{owner}/{repo}/issues" -f title="$title" -F body=@"$
     *) printf '%s\n' "$out" >&2; exit 1 ;;
   esac
 }
+[ -z "${app_plain:-}" ] || rm -f "$app_plain"
 echo "Filed issue #${out%%	*}: ${out#*	}"

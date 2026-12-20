@@ -73,3 +73,35 @@ service_made_issue() {  # TITLE CURL_EXIT STATUS
   done
   return 1
 }
+
+# #4915: the reason a call fell back, as one word to group by, from the same facts service_why reads.
+service_reason() {  # CURL_EXIT STATUS
+  case "$1" in 28) echo timeout; return 0 ;; esac
+  case "$2" in
+    ''|000) echo unreachable ;;
+    401|403) echo signed-out ;;
+    429) echo rate-limit ;;
+    413) echo too-long ;;
+    409|502|503|504|524) echo busy ;;
+    *) echo other ;;
+  esac
+}
+
+# A refusal a second try can pass: a timeout, a rate limit, a service busy or briefly down, a sign-in gap.
+service_retryable() {  # CURL_EXIT STATUS
+  case "$(service_reason "$1" "$2")" in timeout|rate-limit|busy|signed-out|unreachable) return 0 ;; *) return 1 ;; esac
+}
+
+# Where fallbacks are counted: inside the checkout's git folder, shared by every worktree; never a file in the working folder.
+service_fallback_log() {
+  sf_dir=$(git rev-parse --git-common-dir 2>/dev/null | tr -d '\r')
+  [ -n "${SIPNSHIP_FALLBACK_LOG:-}" ] && { echo "$SIPNSHIP_FALLBACK_LOG"; return 0; }
+  [ -n "$sf_dir" ] && [ -d "$sf_dir" ] || return 1
+  echo "$sf_dir/sipnship-fallbacks.log"
+}
+
+# One line per thing posted with the builder's own sign-in after the service refused it: time, kind, reason.
+service_note_fallback() {  # KIND REASON
+  sn_file=$(service_fallback_log) || return 0
+  printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "$2" >> "$sn_file" 2>/dev/null || true
+}

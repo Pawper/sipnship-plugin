@@ -55,9 +55,19 @@ cp_via_service() {
   service_sign_in || return 1
   cp_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8") }))' "$1" "$2" 2>/dev/null)
   [ -n "$cp_json" ] || return 1
-  cp_rc=0
-  cp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$cp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-comment" 2>/dev/null) || cp_rc=$?
-  cp_code=$(printf '%s' "$cp_out" | tail -n 1 | tr -d '\r')
+  # #4915: a refusal a second try can pass (a timeout, a rate limit, a service briefly down, a sign-in gap) is tried again, bounded at three calls, before any fallback.
+  cp_tries=0
+  while :; do
+    cp_rc=0
+    cp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$cp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-comment" 2>/dev/null) || cp_rc=$?
+    cp_code=$(printf '%s' "$cp_out" | tail -n 1 | tr -d '\r')
+    cp_tries=$((cp_tries + 1))
+    [ "$cp_code" != 201 ] || break
+    command -v service_retryable >/dev/null 2>&1 && service_retryable "$cp_rc" "$cp_code" || break
+    [ "$cp_tries" -lt 3 ] || break
+    sleep "${SIPNSHIP_SETTLE:-3}"
+    case "$cp_code" in 401|403) service_sign_in || break ;; esac
+  done
   if [ "$cp_code" = 201 ]; then
     cp_id=$(printf '%s' "$cp_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).id;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)
     # A look's kept answers for this issue predate the claim: the read that decides who holds it must see it (#4865).
@@ -65,6 +75,7 @@ cp_via_service() {
     [ -n "$cp_id" ] && return 0
   fi
   cp_why=; ! command -v service_why >/dev/null 2>&1 || cp_why=$(service_why "$cp_rc" "$cp_code" "$cp_out")
+  ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback claim "$(service_reason "$cp_rc" "$cp_code")"
   cp_service_say="The service did not take the claim${cp_why:+ ($cp_why)}, so it is posted with your own sign-in instead."
   return 1
 }

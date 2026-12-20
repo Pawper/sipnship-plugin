@@ -289,3 +289,4 @@ shell-7 a claim is kept by the service with no comment of its own, and two looks
 shell-5 a batch whose checks wait for the line is in its run, so no new batch replaces it (queue, #4962)
 shell-5 a batch the line has not started is rung for once, by a note in its body no person sees (queue, #4982)
 shell-1 job tiers name the models and a trial says if a model fits
+shell-1 an issue the service refused is tried again and a fallback says so
