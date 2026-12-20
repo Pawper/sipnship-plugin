@@ -79,6 +79,22 @@ look_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1/../../package.
 # skip_for_newer_look ROWS STATUS BODYFILE ISSUE DIR: for a proposed round, says an older look leaves a newer look's
 # round as it stands, removes BODYFILE and succeeds; otherwise fails and says nothing.
 skip_for_newer_look() {
-  [ "$2" = proposed ] && [ -n "$1" ] && newer_look_posted "$1" "$(look_version "$5")" || return 1
-  rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands."
+  [ "$2" = proposed ] && [ -n "$1" ] || return 1
+  if newer_look_posted "$1" "$(look_version "$5")"; then rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands."
+  elif partial_look_posted "$1" "$(date +%s)"; then rm -f "$3"; echo "This look ran short of time and planned only part of the board; the whole round proposed minutes ago on #$4 stands as it is."
+  else return 1; fi
+}
+
+# partial_look_posted ROWS NOW: succeeds when this look planned only part of the board (the plan sets PLAN_PARTIAL=yes when it
+# cut ready issues or stopped reading for time) and the latest comment of the drive issue's rounds is a proposed round whose
+# look was under PARTIAL_KEEP_SECONDS (1800) ago. Which issues a short look reaches depends on the clock, so the rounds
+# it makes differ from look to look; a whole look's round stands against it, and two looks reading the same board
+# publish the same round (#4217). A round whose time cannot be read, or one older than that, is replaced as before.
+partial_look_posted() {
+  [ "${PLAN_PARTIAL:-}" = yes ] || return 1
+  pl_last=$(printf '%s\n' "$1" | grep -F 'sipnship-proposal {"status":' | tail -n 1)
+  case "$pl_last" in *'sipnship-proposal {"status":"proposed"'*) ;; *) return 1 ;; esac
+  pl_at=$(printf '%s' "$pl_last" | sed -n 's/.*"looked":"\([^"]*\)".*/\1/p' | head -n 1); [ -n "$pl_at" ] || return 1
+  pl_t=$(date -d "$pl_at" +%s 2>/dev/null) || return 1
+  [ "$(( ${2:-0} - pl_t ))" -ge 0 ] && [ "$(( ${2:-0} - pl_t ))" -lt "${PARTIAL_KEEP_SECONDS:-1800}" ]
 }

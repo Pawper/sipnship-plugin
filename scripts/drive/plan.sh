@@ -289,7 +289,7 @@ model=$(setting "$settings" dispatchModel); effort=$(setting "$settings" dispatc
 if [ "$aside_after" -gt 0 ] 2>/dev/null; then aside_words="a pull request red $aside_after times is set aside"; else aside_words="a red pull request is never set aside"; fi
 round_model=$(setting "$settings" roundModel)
 [ -z "$asked_notes" ] || printf '%s' "$asked_notes"; [ -z "$answer_led_notes" ] || printf '%s' "$answer_led_notes"  # one line each: a kept request, or an answer, leading the round in plain words (asked-lib.sh, left-lib.sh, #2079)
-plan_cut_line "$plan_cut"
+plan_cut_line "$plan_cut"; if [ "$plan_cut" -gt 0 ] || [ "$plan_late" = yes ]; then export PLAN_PARTIAL=yes; fi  # a look that planned part of the board never replaces a whole look's round (publish-round-lib.sh, #4217)
 sized_said=$(sized_words "$(printf '%s\n' "$units" | grep -c '^unit')" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}")$(plan_unread_words "$plan_cut"); [ "$plan_drive_read" = yes ] || sized_said=$(plan_unread_sized); echo "sized: $sized_said"  # what bounded the round, for the Work band
 echo "rounds: at most $units_per_round units a round, one round at a time; each unit's agent on ${model:-the model the agent-model hook allows}${effort:+ at $effort effort}; the round itself on ${round_model:-the app's default model}; $aside_words"
 held_wait_note "${held_since:-}" "$(date +%s)"
