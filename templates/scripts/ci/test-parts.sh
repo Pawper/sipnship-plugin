@@ -72,7 +72,7 @@ touched_blocks() {
   fi
 }
 # switch_on NAME: yes when classes.txt has a line "!NAME" alone.
-switch_on() { if printf '%s\n' "$rules" | tr -d '\r' | grep -q "^[[:space:]]*!$1[[:space:]]*\$"; then echo yes; else echo no; fi; }
+switch_on() { if [ "$1" = touched-blocks ] && [ "${TOUCHED_OWN:-}" = yes ]; then echo yes; return 0; fi; if printf '%s\n' "$rules" | tr -d '\r' | grep -q "^[[:space:]]*!$1[[:space:]]*\$"; then echo yes; else echo no; fi; }
 # deal_jobs LINES: the plugin suite's jobs among the class_parts LINES as "NAME=part,part;NAME=part" (a job that
 # runs tests/run.sh --part P, each P a part); nothing when there is none.
 deal_jobs() {
@@ -109,6 +109,46 @@ parts_with_blocks() {
   done
   return 0
 }
+# own_trim CMD: a change's own run (TOUCHED_OWN=yes, #4989) runs the tests of the packages whose files it touched and
+# no others. A step "sh scripts/ci/part-step.sh PKG-types|PKG-tests ..." of a part's command stays when a touched file
+# is under packages/PKG/, or when a touched file is outside packages/ and outside docs, specs, plugin, scripts, status,
+# design, .github and the markdown files (a root file such as a lockfile may reach every package). Every other command
+# is unchanged. Prints an empty line when no step is left. The files are TEST_TOUCHED_FILES.
+own_trim() {
+  if [ "${TOUCHED_OWN:-}" != yes ] || [ -z "${TEST_TOUCHED_FILES:-}" ] || [ ! -f "$TEST_TOUCHED_FILES" ]; then printf '%s\n' "$1"; return 0; fi
+  case "$1" in *"scripts/ci/part-step.sh "*) ;; *) printf '%s\n' "$1"; return 0 ;; esac
+  printf '%s\n' "$1" | awk -v list="$TEST_TOUCHED_FILES" '
+    BEGIN {
+      while ((getline f < list) > 0) {
+        sub(/\r$/, "", f); if (f == "") continue
+        if (f ~ /^packages\/[^\/]+\//) { split(f, a, "/"); hit[a[2]] = 1 }
+        else if (f !~ /^(docs|specs|plugin|scripts|status|design|\.github)\// && f !~ /\.md$/) all = 1
+      }
+    }
+    {
+      n = split($0, ps, / && /); out = ""; steps = 0
+      for (i = 1; i <= n; i++) {
+        p = ps[i]
+        if (p ~ /^sh scripts\/ci\/part-step\.sh [a-z0-9]+-(types|tests) /) {
+          nm = p; sub(/^sh scripts\/ci\/part-step\.sh /, "", nm); sub(/-.*/, "", nm)
+          if (!all && !(nm in hit)) continue
+          steps++
+        }
+        out = out (out == "" ? "" : " && ") p
+      }
+      print (steps ? out : "")
+    }'
+}
+# own_parts LINES: the class_parts lines with each command trimmed (own_trim); a part left with nothing is dropped.
+own_parts() {
+  if [ "${TOUCHED_OWN:-}" != yes ]; then printf '%s\n' "$1"; return 0; fi
+  printf '%s\n' "$1" | while IFS="	" read -r op_name op_cmd; do
+    [ -n "$op_name" ] || continue
+    op_t=$(own_trim "$op_cmd"); [ -n "$op_t" ] || continue
+    printf '%s\t%s\n' "$op_name" "$op_t"
+  done
+  return 0
+}
 # blocks_miss LOG: main's full check names the failed blocks that the landed changes' lists left out.
 # TEST_TOUCHED_FILES is the list of files those landings changed. The line "Block misses: N of M failed blocks"
 # is the count the Cost tab reads. Never changes the part's own result.
@@ -125,7 +165,7 @@ blocks_miss() {
   fi
 }
 case "$1" in
-  matrix) parts_matrix "$(parts_with_blocks "$(class_parts "$2" "$rules")")" ;;
+  matrix) parts_matrix "$(own_parts "$(parts_with_blocks "$(class_parts "$2" "$rules")")")" ;;
   skipped)
     # The parts a change of CLASSES leaves out, and why, one plain line each:
     # "shell-1-2: skipped, nothing changed in plugin, ci or scripts".
@@ -143,6 +183,8 @@ case "$1" in
   run)
     cmd=$(class_parts all "$rules" | awk -F '\t' -v n="$2" '$1 == n { print $2; exit }')
     [ -n "$cmd" ] || { echo "no test part named $2 in scripts/ci/classes.txt" >&2; exit 2; }
+    cmd=$(own_trim "$cmd")
+    [ -n "$cmd" ] || { echo "Part $2: no package it runs had a file changed; nothing to run on this change."; exit 0; }
     echo "Part $2: $cmd"
     # A fixed small probe, so a slow machine is told from a slow test (time is never gated): 40 starts of sh and of git.
     echo "Machine probe: $(machine_probe)"

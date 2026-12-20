@@ -77,6 +77,16 @@ parts_run_decide() {
   if [ "$1" = yes ] || [ "$(own_run_decide "$2" "$3")" = yes ]; then echo yes; else echo no; fi
 }
 
+# touched_own_decide FULL RULES CARRY: "yes" when a change that is not a full run, and not the queue's list commit
+# (CARRY "carry"), runs the tests of what it touched on its own pull request: the "!touched-own-run" line of RULES is
+# on (#4989). A change offered to a batch has then passed its own blocks and packages, so a failing test is found in
+# under two minutes on the change, not by the batch's full run, which fails for every member and is run again in
+# halves. The full run stays the batch's. Pure.
+touched_own_decide() {
+  if [ "$1" = yes ] || [ "${3:-}" = carry ]; then echo no; return 0; fi
+  if printf '%s\n' "$2" | tr -d '\r' | grep -q '^[[:space:]]*!touched-own-run[[:space:]]*$'; then echo yes; else echo no; fi
+}
+
 # lists_carry_decide PARENTS FILES PARENT_STATE BEHIND: "yes" when a pull request's head commit is only the queue's list commit over
 # a head whose required check passed (#4540): exactly one parent, the files it changed all among the two generated lists
 # (plugin/shipped-manifest.json, plugin/templates/KNOWN.txt) and at least one, the parent's required check "success", and

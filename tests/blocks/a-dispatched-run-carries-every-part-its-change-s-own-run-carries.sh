@@ -176,23 +176,23 @@ if [ -f "$root/../.github/workflows/ci.yml" ] && [ -d "$root/../scripts/ci" ]; t
   eq_setup repository "$root/../.github/workflows/ci.yml" "$root/../scripts/ci"
   EQ_LABELS=""
   eq_shells="queue-console shell-2 shell-1-4 shell-3 shell-5 shell-6 shell-7"
-  eq "this repository, every class, an ordinary change, by hand: it proves each change once, in its batch, so its own run is the quick checks (#3953)" "" "$(eq_table change "plugin-code checks
-plugin checks
-ci checks
-scripts checks
+  eq "this repository, every class, an ordinary change, by hand: its own run is the quick checks and the tests of what it touched (#4989)" "" "$(eq_table change "plugin-code checks $eq_shells
+plugin checks $eq_shells
+ci checks $eq_shells
+scripts checks $eq_shells
 design checks
 status checks
 specs checks
 data checks
 tests checks
-service checks
-core checks
-mcp checks
-cli checks
-deps checks
+service checks packages
+core checks packages
+mcp checks packages
+cli checks packages
+deps checks packages
 app checks
 docs checks
-other checks")"
+other checks $eq_shells packages web")"
   eq "this repository, a full run, by hand" "" "$(eq_table batch-garden "docs checks
 plugin checks $eq_shells
 tests checks app
@@ -201,7 +201,7 @@ other checks app screens $eq_shells packages web")"
   EQ_LABELS="ci:full"
   eq "this repository, a full run asked for, by hand" "" "$(eq_table change "app checks app screens")"
   EQ_LABELS="queue:hold"
-  eq "this repository, a change held for a person, by hand" "" "$(eq_table change "ci checks
+  eq "this repository, a change held for a person, by hand" "" "$(eq_table change "ci checks $eq_shells
 app checks")"
   EQ_LABELS=""
 fi
@@ -214,8 +214,8 @@ if [ -d "$eq_root/repository/repo" ]; then
   eq_pr() { awk -v p="$1" '$3 == p { print $1 }' "$EQ_DIR/prs"; }
   ( cd "$EQ_DIR/seed" && git checkout -q -b web main && mkdir -p packages/web && echo soil > packages/web/garden.ts && git add -A && git commit -q -m web &&
     git push -q origin web:refs/pull/99/head && git rev-parse HEAD > "$EQ_DIR/heads/99" && git checkout -q main ) >/dev/null 2>&1
-  eq "a script alone: the quick checks" "0|success|checks |checks " "$(eq_dispatched "$(eq_pr scripts/garden)")"
-  eq "a core change: the quick checks alone, its tests run in its batch" "0|success|checks |checks " "$(eq_dispatched "$(eq_pr packages/core/garden)")"
+  eq "a script alone: the quick checks and the plugin tests of what it touched" "0|success|checks queue-console shell-1-4 shell-2 shell-3 shell-5 shell-6 shell-7 |checks queue-console shell-1-4 shell-2 shell-3 shell-5 shell-6 shell-7 " "$(eq_dispatched "$(eq_pr scripts/garden)")"
+  eq "a core change: the quick checks and the package tests of what it touched, the rest run in its batch" "0|success|checks packages |checks packages " "$(eq_dispatched "$(eq_pr packages/core/garden)")"
   eq "the web package: the quick checks alone, its app and screens run in its batch" "0|success|checks |checks " "$(eq_dispatched 99)"
   eq "and the web package's own run carries the same" "checks " "$(eq_own 99)"
   EQ_LABELS="queue:hold"

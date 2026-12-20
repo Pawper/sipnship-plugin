@@ -1,0 +1,37 @@
+section 'a change runs the tests of what it touched before it may join a batch'
+# With the "!touched-own-run" line, a change that is not a full run runs the tests of the packages and blocks it touched on its own
+# pull request, so a failing one is found on the change and never by the batch's full run. The sample change is the rooftop-garden
+# app's watering reminder in one package.
+. "$root/templates/scripts/ci/required-parts-lib.sh"
+eval "$(sed -n '/^switch_on()/p;/^own_trim()/,/^}/p;/^own_parts()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
+
+# The decision.
+to_rules=$(printf '!own-run\n!prove-once\n!touched-own-run\n')
+eq "the line on, not a full run: the change runs its own tests" "yes" "$(touched_own_decide no "$to_rules" '')"
+eq "a full run has them all already" "no" "$(touched_own_decide yes "$to_rules" '')"
+eq "the queue's list commit over a green head runs none" "no" "$(touched_own_decide no "$to_rules" carry)"
+eq "without the line nothing changes" "no" "$(touched_own_decide no '!prove-once' '')"
+
+# What each package's steps become.
+to_dir="${TMPDIR:-/tmp}/own-trim.$$"; mkdir -p "$to_dir"
+to_cmd='sh scripts/ci/install-packages.sh && sh scripts/ci/part-step.sh service-types npx tsc --noEmit -p packages/service && sh scripts/ci/part-step.sh service-tests npx vitest run packages/service/test && sh scripts/ci/part-step.sh core-types npx tsc --noEmit -p packages/core && sh scripts/ci/part-step.sh core-tests npx vitest run packages/core/test'
+printf 'packages/core/test/watering-reminder.test.ts\n' > "$to_dir/core.files"
+printf 'packages/core/src/a.ts\npackages/service/src/b.ts\n' > "$to_dir/both.files"
+printf 'plugin/scripts/a.sh\ndocs/a.md\n' > "$to_dir/plugin.files"
+printf 'pnpm-lock.yaml\n' > "$to_dir/lock.files"
+eq "off: the command is whole" "$to_cmd" "$(unset TOUCHED_OWN; TEST_TOUCHED_FILES="$to_dir/core.files" own_trim "$to_cmd")"
+to_core=$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_dir/core.files" own_trim "$to_cmd")
+eq "a change in core keeps core's steps and the install, and none of service's" "yes no" "$(case "$to_core" in *core-tests*install-packages*|*install-packages*core-tests*) echo yes ;; *) echo no ;; esac) $(case "$to_core" in *service-*) echo yes ;; *) echo no ;; esac)"
+eq "two packages keep both" "4" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_dir/both.files" own_trim "$to_cmd" | grep -o 'part-step.sh' | wc -l | tr -d ' ')"
+eq "a change in no package leaves nothing to run" "" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_dir/plugin.files" own_trim "$to_cmd")"
+eq "a root file such as a lockfile may reach every package" "4" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_dir/lock.files" own_trim "$to_cmd" | grep -o 'part-step.sh' | wc -l | tr -d ' ')"
+eq "a command with no package step is unchanged" "cd plugin && sh tests/run.sh --part shell-2" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_dir/core.files" own_trim 'cd plugin && sh tests/run.sh --part shell-2')"
+to_lines=$(printf 'packages\t%s\nshell-2\tcd plugin && sh tests/run.sh --part shell-2\n' "$to_cmd")
+eq "a part with nothing left is dropped from the matrix" "shell-2" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_dir/plugin.files" own_parts "$to_lines" | cut -f1)"
+eq "the touched-blocks reading is on for an own run, off otherwise" "yes no" "$(TOUCHED_OWN=yes switch_on touched-blocks) $(unset TOUCHED_OWN; rules=''; switch_on touched-blocks)"
+rm -rf "$to_dir"
+
+# The wiring: the classify job asks the rule and the part jobs carry the flag; this project has the line on.
+eq "the classify job, the tests job and the Linux tests job read the rule and its flag" "1 2" "$(grep -c 'touched_own_decide "\$full"' "$root/../.github/workflows/ci.yml") $(grep -c 'TOUCHED_OWN: \${{ needs.classify.outputs.touched_own }}' "$root/../.github/workflows/ci.yml")"
+eq "the shipped copies are this project's" "yes yes" "$(cmp -s "$root/templates/scripts/ci/test-parts.sh" "$root/../scripts/ci/test-parts.sh" && echo yes) $(cmp -s "$root/templates/scripts/ci/required-parts-lib.sh" "$root/../scripts/ci/required-parts-lib.sh" && echo yes)"
+eq "this project's rules have the line" "yes" "$(grep -qx '!touched-own-run' "$root/../scripts/ci/classes.txt" && echo yes)"

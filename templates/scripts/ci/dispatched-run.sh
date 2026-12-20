@@ -240,6 +240,9 @@ if [ -f scripts/ci/gen-shipped-manifest.mjs ]; then
   node scripts/ci/gen-shipped-manifest.mjs --current >/dev/null || verdict error "Could not make the generated template lists; run it again." 1
 fi
 
+# A change's own run of the tests of what it touched (the classify job said so, #4989): its parts run on the files it changed.
+own_flag=""; own_files=""
+if [ "$(said touched_own)" = yes ] && git diff --name-only HEAD^1 HEAD > "$state/own-files.txt" 2>/dev/null; then own_flag=yes; own_files="$state/own-files.txt"; fi
 carried=""
 failed=""
 cannot=""
@@ -263,7 +266,7 @@ for part in "$@"; do
       case "$known_jobs" in
         *" $part "*) JOB_SECRETS="$job_secrets" JOB_VARS="$job_vars" node "$here/job-run.mjs" run .github/workflows/ci.yml "$part" || code=$?
           [ "$code" -ne 2 ] || { cannot="$cannot $part"; continue; } ;;
-        *) own_run sh scripts/ci/test-parts.sh run "$part" || code=$? ;;
+        *) own_run env TOUCHED_OWN="$own_flag" TEST_TOUCHED_FILES="$own_files" sh scripts/ci/test-parts.sh run "$part" || code=$? ;;
       esac ;;
   esac
   if [ "$code" -eq 0 ]; then carried="$carried $part"
