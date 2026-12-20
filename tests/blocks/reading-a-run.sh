@@ -107,3 +107,6 @@ rf_cl=$(flaky_log_add "$rf_cl" 2026-10-31 412 'job:checks' passed)
 eq "a cleared pass ends the failures before it without a flake" "" "$(flaky_offenders "$rf_cl" 1)"
 eq "a pass is recorded cleared when retry_is_flake says no" "1" "$(grep -c 'rf_result=cleared' "$root/templates/scripts/ci/queue/runs.sh")"
 
+# #4423: how long the batch took to gather and when its run was asked for, from its own batch.state.
+eq "gathered: the batch says how long it took to put together and when its run started" "95|2026-10-26T07:40:00Z" "$(bm_json "$(batch_from_state "$(cat "$bm_dir/gathered.state")" 5 8 12 runner-2)" | bm_q '[j.batch.gatherSeconds, j.batch.startedAt].join("|")')"
+eq "gathered: a batch that never said says nothing" "|" "$(bm_json "$bm_test" | bm_q '[j.batch.gatherSeconds, j.batch.startedAt].join("|")')"
