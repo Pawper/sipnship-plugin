@@ -147,73 +147,6 @@ drain_drop_waiting() {
   red_streak_check || listed=""
 }
 
-# batch_waiting_load: the issues waiting on the owner, read into bh_wait_list at most once a minute, so a round that
-# asks about every change of every open batch reads them once, not once a change.
-batch_waiting_load() {
-  # Kept in the queue's own folder, since the caller runs in a command substitution and a variable would be lost.
-  bw_t=$(date +%s); bw_f="$flaky_dir/waiting-issues.cache"
-  bw_at=$(sed -n 1p "$bw_f" 2>/dev/null | tr -cd '0-9')
-  if [ -n "$bw_at" ] && [ $((bw_t - bw_at)) -lt 60 ] && [ $((bw_t - bw_at)) -ge 0 ]; then bh_wait_list=$(sed 1d "$bw_f"); return 0; fi
-  bh_wait_list=$(waiting_issue_numbers) || bh_wait_list=""
-  { printf '%s\n' "$bw_t"; printf '%s\n' "$bh_wait_list"; } > "$bw_f" 2>/dev/null || true
-}
-
-# batch_member_hold_why PR
-# Why an open pull request must not be in a batch, from its own hold wherever it is written (the queue:hold label, a
-# "Queue: hold" line, a pause), from the issue it closes waiting on the owner, or from its own files: a design with an
-# open decision, or one that builds nothing, which the owner has not read (#4080). Nothing when it is free, and nothing
-# when a read fails, since a failed read never holds anything. Never takes a hold off: leaving a held change out is
-# right, and letting it go is the owner's alone. REST only.
-batch_member_hold_why() {
-  bh_rs=$(printf '\036')
-  bh_raw=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.state + "\u001e" + ([.labels[].name] | join("\n")) + "\u001e" + (.body // "")' 2>/dev/null | tr -d '\r') || bh_raw=""
-  [ -n "$bh_raw" ] || return 0
-  bh_state=${bh_raw%%"$bh_rs"*}; bh_rest=${bh_raw#*"$bh_rs"}
-  bh_labels=${bh_rest%%"$bh_rs"*}; bh_body=${bh_rest#*"$bh_rs"}
-  [ "$bh_state" = open ] || return 0
-  bh_why=$(held_reason "$bh_labels" "$bh_body")
-  [ -z "$bh_why" ] || { printf '%s\n' "$bh_why"; return 0; }
-  [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
-  # The owner's own press wins: a change on the Land now or Land next list is never left out for a read or a wait (the
-  # labels and the line, above, are still a hold: a land request is refused for those, requests.sh).
-  bh_ask=" $({ cat "$flaky_dir/rush.list" 2>/dev/null || true; cut -f3 "$flaky_dir/rush.asked" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ') "
-  case "$bh_ask" in *" $1 "*) return 0 ;; esac
-  if command -v prs_closing_waiting >/dev/null 2>&1; then
-    batch_waiting_load
-    bh_wait=$(prs_closing_waiting "$(printf '%s\t%s' "$1" "$(printf '%s' "$bh_body" | tr '\n' ' ')")" "$bh_wait_list" | cut -f2) || bh_wait=""
-    if [ -n "$bh_wait" ]; then echo "the issue it closes waits for your answer"; return 0; fi
-  fi
-  [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0 # a project that does not hold its designs leaves none out
-  bh_files=$(gh api "repos/{owner}/{repo}/pulls/$1/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r') || bh_files=""
-  [ -n "$bh_files" ] || return 0
-  bh_why=$(design_change_why "${bh_files%%"$bh_rs"*}" "${bh_files#*"$bh_rs"}")
-  [ -n "$bh_why" ] || return 0
-  # A design the owner has read, and that no commit has changed since, is free (#3543).
-  [ "$(pr_approval_state "$1" | cut -f1)" != kept ] || return 0
-  echo "$bh_why, and it waits for your read"
-  return 0
-}
-
-# batch_close_held BP: an open batch BP that carries a change held for a read, a hold or a pause (batch_member_hold_why)
-# is closed at once with the reason, its checks stopped (close_pr), and put together again without that change by the
-# round that follows. Returns 0 when it closed the batch (adding it to $settled), 1 when it left it. A change let past
-# a hold by hand (QUEUE_HELD_OK) stays. A batch's own pull request is never read here, so it is never held or written
-# on for a read. QUEUE_BATCH_HELD_CHECK=off turns it off.
-batch_close_held() {
-  [ "${QUEUE_BATCH_HELD_CHECK:-on}" != off ] || return 1
-  bch_body=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null | tr -d '\r') || return 1
-  for bch_m in $(batch_members "$bch_body"); do
-    case " ${QUEUE_HELD_OK:-} " in *" $bch_m "*) continue ;; esac
-    bch_why=$(batch_member_hold_why "$bch_m")
-    [ -n "$bch_why" ] || continue
-    close_pr "$1" "A pull request in this batch ($bch_m) is held ($bch_why), and a held change joins no batch. Closed with its checks stopped; the other changes are put together again without it, and it goes in only when you let it go." || true
-    say "round ${round:-0}: closed batch #$1, since #$bch_m in it is held ($bch_why); the others are put together again without it."
-    settled="$settled $1"
-    return 0
-  done
-  return 1
-}
-
 # design_change_why FILES SPECPATCH
 # FILES are a pull request's changed paths, one per line; SPECPATCH the added lines
 # of its spec files. Prints why the change is a design held for the owner's read
@@ -269,6 +202,8 @@ hold_designs() {
     hd_left=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr" --jq '.body // ""' 2>/dev/null | tr -d '\r' | grep -iE '^[[:space:]]*Leftover:' | grep -oE '#[0-9]+' | tr -d '#')
     for hd_n in $hd_left; do
       queue_note_post "$hd_n" "Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved." >/dev/null 2>&1 || true
+      # The label is what free_design_builds finds in one call, instead of reading every ready issue's comments (#5112).
+      gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_n/labels" -f 'labels[]=queue:design-held' >/dev/null 2>&1 || true
     done
   done
   return 0
@@ -278,21 +213,30 @@ hold_designs() {
 # itself when that design lands (#4060). Whether it waits is read from the design pull request itself, open,
 # merged or closed, never from the older note, which is for people: the note stays, and one plain line after
 # it, marked so it is said once, says the build is free (merged), or has no design to wait for and needs a look
-# (closed without landing). Only ready issues that already carry a comment are read.
+# (closed without landing). One call lists the ready issues that carry the queue:design-held label, put on a
+# build when its note is posted (#5112); only those are read, and the label comes off once the build is freed,
+# so a freed build is never read again.
 free_design_builds() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
-  for fd_n in $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:ready&per_page=100" --jq '.[] | select((.pull_request | not) and .comments > 0) | .number' 2>/dev/null | tr -d '\r'); do
+  for fd_n in $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:ready,queue:design-held&per_page=100" --jq '.[] | select((.pull_request | not) and .comments > 0) | .number' 2>/dev/null | tr -d '\r'); do
     fd_c=$(gh api "repos/{owner}/{repo}/issues/$fd_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | tr -d '\r')
     fd_pr=$(printf '%s\n' "$fd_c" | grep -oE 'this build waits on the read of its design \(pull request #[0-9]+\)' | tail -n 1 | grep -oE '[0-9]+' || true)
     [ -n "$fd_pr" ] || continue
-    printf '%s\n' "$fd_c" | grep -q "sipnship-design-free-$fd_pr" && continue
+    if printf '%s\n' "$fd_c" | grep -q "sipnship-design-free-$fd_pr"; then
+      gh_write api -X DELETE "repos/{owner}/{repo}/issues/$fd_n/labels/queue:design-held" >/dev/null 2>&1 || true
+      continue
+    fi
     fd_state=$(gh api "repos/{owner}/{repo}/pulls/$fd_pr" --jq 'if .merged then "merged" else .state end' 2>/dev/null | tr -d '\r')
+    fd_say=""
     case "$fd_state" in
-      merged) queue_note_post "$fd_n" "No longer held: its design (pull request #$fd_pr) has landed, so this build can start now.
-<!-- sipnship-design-free-$fd_pr -->" >/dev/null 2>&1 || true ;;
-      closed) queue_note_post "$fd_n" "Its design (pull request #$fd_pr) was closed without landing, so this build no longer has a design to wait for and needs a look.
-<!-- sipnship-design-free-$fd_pr -->" >/dev/null 2>&1 || true ;;
+      merged) fd_say="No longer held: its design (pull request #$fd_pr) has landed, so this build can start now." ;;
+      closed) fd_say="Its design (pull request #$fd_pr) was closed without landing, so this build no longer has a design to wait for and needs a look." ;;
     esac
+    [ -n "$fd_say" ] || continue
+    if queue_note_post "$fd_n" "$fd_say
+<!-- sipnship-design-free-$fd_pr -->" >/dev/null 2>&1; then
+      gh_write api -X DELETE "repos/{owner}/{repo}/issues/$fd_n/labels/queue:design-held" >/dev/null 2>&1 || true
+    fi
   done
   return 0
 }

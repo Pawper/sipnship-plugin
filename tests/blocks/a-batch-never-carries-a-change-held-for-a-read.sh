@@ -4,7 +4,7 @@ section 'a batch never carries a change held for a read, is never held itself, a
 hb_q="$root/templates/scripts/ci/queue"
 hb_dir=$(mktemp -d)
 hb_gh_src() {
-  . "$root/templates/scripts/ci/batch-lib.sh"; . "$hb_q/rules-serial.sh"; . "$hb_q/held.sh"; . "$hb_q/old-batch.sh"
+  . "$root/templates/scripts/ci/batch-lib.sh"; . "$hb_q/rules-serial.sh"; . "$hb_q/held.sh"; . "$hb_q/batch-held.sh"; . "$hb_q/old-batch.sh"
   . "$root/templates/scripts/ci/waiting-hold-lib.sh"
   tab=$(printf '\t'); flaky_dir=$hb_dir/q; mkdir -p "$flaky_dir"; round=1; here=$root/templates/scripts/ci
   say() { printf '%s\n' "$*" >> "$hb_dir/said"; }
