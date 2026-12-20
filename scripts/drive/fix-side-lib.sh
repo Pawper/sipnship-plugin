@@ -156,3 +156,30 @@ not_sent_reason() {
     *) echo "${2:-it could not be started}" ;;
   esac
 }
+
+# findings_unit LINE TITLE FILES: the plan's unit for a paused change sent back with findings (#5121), from findings_owed's
+# line ("fix-findings N: WORDS"): work that can move, as "unit<TAB>N<TAB>TITLE<TAB><TAB>FILES". Nothing for any other line.
+findings_unit() {
+  case "$1" in "fix-findings "[0-9]*": "*) ;; *) return 0 ;; esac
+  fu_n=${1#fix-findings }; fu_n=${fu_n%%:*}
+  printf 'unit\t%s\t%s\t\t%s\n' "$fu_n" "$2" "$3"
+}
+
+# findings_ahead UNITS FINDINGS: UNITS (unit lines) with the ones carrying an issue of FINDINGS (numbers, space separated)
+# first, ahead of new work in the same area, the rest in their order (#5121). A change sent back is never counted stalled:
+# it is listed here as a unit that moves.
+findings_ahead() {
+  printf '%s\n' "$1" | awk -F'\t' -v f=" $2 " '
+    $1 == "unit" && index(f, " " $2 " ") { a[++na] = $0; next }
+    NF { b[++nb] = $0 }
+    END { for (i = 1; i <= na; i++) print a[i]; for (i = 1; i <= nb; i++) print b[i] }'
+}
+
+# pauser_note LOGIN PR COMMENTS: when the agent has pushed the mended change, one comment tells whoever paused it so it can
+# be read again and released (#5121). COMMENTS are the change's comments, one body a line. Prints the note, or nothing when no
+# one is known or the pauser was already told for this change.
+pauser_note() {
+  [ -n "$1" ] || return 0
+  printf '%s\n' "$3" | grep -qF "mended-read-again: $2" && return 0
+  printf '@%s the findings you sent this change back with are mended and pushed. It can be read again and released.\n<!-- mended-read-again: %s -->\n' "$1" "$2"
+}

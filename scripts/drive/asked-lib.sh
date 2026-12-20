@@ -70,3 +70,24 @@ asked_cancelled() {
     $3 ~ /^Queue answer: start-next #[0-9]+: cancelled$/ { n = $3; sub(/^Queue answer: start-next #/, "", n); sub(/:.*/, "", n); gone[n] = 1 }
     END { k = split(asked, a, " "); for (i = 1; i <= k; i++) if (!gone[a[i]]) out = out (out == "" ? "" : " ") a[i]; if (out != "") print out }'
 }
+
+# freed_note COMMENTS N TITLE AFTER AUTO
+# With Auto Drive off, a landing that frees work the builder asked for says so once (#5121): which piece can start now,
+# and that one press starts it. COMMENTS are the drive issue's comments, "at<TAB>login<TAB>body" a line; N the issue,
+# TITLE its title, AFTER the title of the change that landed, AUTO the word on or off. Prints the note, or nothing when
+# Auto Drive is on (it starts the piece itself) or the note for N was already posted. The last line is the marker that
+# makes it once; the plain words above it carry no number.
+freed_note() {
+  [ "${5:-off}" = off ] || return 0
+  printf '%s\n' "$1" | tr -d '\r' | grep -qF "freed-note: $2" && return 0
+  printf '"%s" can start now, since "%s" has landed. Auto Drive is off, so nothing starts by itself: one press on Start now starts it.\n<!-- freed-note: %s -->\n' "$3" "$4" "$2"
+}
+
+# not_started_why N REASONS
+# The reason a "not started" answer gives for issue N, from the plan's hold lines (hold_reasons' output, "hold<TAB>N<TAB>TITLE<TAB>WHY"):
+# the title of the change the plan really holds N behind, never another (#5121). Prints "it waits for "TITLE"", or nothing
+# when the plan holds N for no change that must land.
+not_started_why() {
+  printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v n="$1" '
+    $1 == "hold" && $2 == n && match($4, /^Waits for "/) { w = substr($4, RSTART + RLENGTH); sub(/" to land.*$/, "", w); print "it waits for \"" w "\""; exit }'
+}

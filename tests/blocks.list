@@ -286,6 +286,7 @@
 . "$root/tests/blocks/a-change-runs-the-tests-of-what-it-touched-before-a-batch-4989.sh"
 . "$root/tests/blocks/a-red-batch-costs-what-is-said-and-the-switch-off-lands-as-before-4320.sh"
 . "$root/tests/blocks/a-paused-change-sent-back-with-findings-is-owed-an-agent-4087.sh"
+. "$root/tests/blocks/the-leftovers-of-a-start-asked-for-and-a-change-sent-back-5121.sh"
 . "$root/tests/blocks/freeing-a-design-build-costs-one-call-a-pass-5112.sh"
 . "$root/tests/blocks/the-nightly-look-names-an-issue-held-for-a-design-that-landed-5072.sh"
 . "$root/tests/blocks/every-block-by-itself-on-request-never-ending-the-audit-3977.sh"

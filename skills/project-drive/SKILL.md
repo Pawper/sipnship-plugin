@@ -301,7 +301,7 @@ pauses it and leaves one note beginning `Findings:`, the plain list of what to m
 that nobody may work on it. The same look prints `fix-findings N: WORDS` for a paused change whose newest `Findings:` note
 is newer than its last push, with nobody on it and no `Fix agent asked` note since: dispatch one agent to that pull
 request's branch with WORDS and the notes since its last commit as its brief, and leave a `Fix agent asked` comment. When
-the agent pushes, tell whoever paused it (one comment naming them) so it can be read again and released. Never send one
+the agent pushes, tell whoever paused it (one comment naming them, `pauser_note LOGIN PR COMMENTS`, #5121) so it can be read again and released. Offer the change in the round as a unit that can move (`findings_unit`, `findings_ahead` in `fix-side-lib.sh`): it leads new work in the same area and is not counted as stalled. Never send one
 to a change nobody paused for findings: a paused change with no findings note is paused on purpose. "Send an agent"
 on any open change works the same way; when none can be sent, answer `Queue answer: send-agent #N: not-sent: REASON`
 with `not_sent_reason KIND DETAIL`'s words (`fix-side-lib.sh`: no agent free, the round's limit, a claim another agent
@@ -589,6 +589,11 @@ The goal lines and what each means:
   Check the reason against what is so now before you say it (#4060): a build "held for its design's read" is read
   from the design's own pull request (open, merged or closed), never from the older note on the build, which only the
   queue's "No longer held" line retires. A design that has landed is no reason: start the build.
+  When the reason is a change the issue waits for, name it by its title with `not_started_why N REASONS`
+  (`asked-lib.sh`, #5121), which reads the plan's own hold line, so the answer names the change the plan really holds
+  it behind and no other. With Auto Drive off, when a landing frees an issue the builder asked for, leave one note on
+  the drive issue with `freed_note COMMENTS N TITLE AFTER off`: which piece can start now, and that one press starts it.
+  It prints nothing once posted.
 - **`start-now 0 by LOGIN`.** Dispatch every unit of the proposed round that shares no area with a pull request
   still landing, this tick; the rest wait for what they share. Answer it as below, or say what it waits on.
   The dashboard's round-wide button leaves `Queue request: start-now by LOGIN` with no
