@@ -273,7 +273,7 @@ if [ "$mode" = drain ]; then
     for r in $(drain_retry "$(rush_unpaused "$open")" "$base" "$retried"); do # a pause for a rush is never retried early
       drain_rerun_one "$r"
       retried="$retried $r"
-    done
+    done; drain_red_behind # a red change main has since moved past is brought up to main and run again, one at a time (queue/rerun.sh, #5052)
     attention=$(printf '%s
 %s
 ' "$attention" "$(drain_attention "$(rush_unpaused "$open")" "$base" "$retried")" | sed '/^$/d' | sort -u -n)

@@ -21,6 +21,16 @@ eq "red again after its retry needs attention" "44	has conflicts with main
 eq "drafts and other bases never need attention here" "" "$(drain_attention "43	true	CONFLICTING	red	main
 45	false	CONFLICTING	red	release" main '43 45')"
 
+# #5052: a change red on its newest commit, its one retry spent, with main ahead by a landing newer than that red run.
+# Rows: pr, behind, main epoch, red run epoch, marked, main sha, held.
+rb_rows=$(printf '61\tyes\t2000\t1000\t-\taaa\tno\n62\tyes\t2000\t1000\t-\taaa\tno\n63\tyes\t900\t1000\t-\taaa\tno\n64\tno\t2000\t1000\t-\taaa\tno\n')
+eq "a red change behind a landing newer than its red run is picked, one at a time, the lowest first" "61" "$(red_behind_pick "$rb_rows")"
+eq "a change already brought up to this landing, or one held or paused, is skipped" "62" "$(red_behind_pick "$(printf '61\tyes\t2000\t1000\taaa\taaa\tno\n62\tyes\t2000\t1000\t-\taaa\tno\n')")"
+eq "a held change is never picked" "" "$(red_behind_pick "$(printf '61\tyes\t2000\t1000\t-\taaa\tyes\n')")"
+eq "a landing older than the red run, or no gap behind main, picks nothing" "" "$(red_behind_pick "$(printf '63\tyes\t900\t1000\t-\taaa\tno\n64\tno\t2000\t1000\t-\taaa\tno\n')")"
+eq "a new landing is brought in again once" "61" "$(red_behind_pick "$(printf '61\tyes\t3000\t1000\taaa\tbbb\tno\n')")"
+eq "the mark a note leaves is read back" "abc123" "$(red_behind_marks "$(red_behind_note abc123)")"
+
 # The hold is off by default: a drain lands what is green at once, and a
 # change still in its checks is the next drain's. The words below are a
 # project's that turned it on (QUEUE_HOLD_MINUTES above 0).

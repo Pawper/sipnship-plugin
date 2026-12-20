@@ -45,3 +45,38 @@ drain_rerun_one() {
     wait) say "round $round: #$dr_pr has a CI run queued or running; not re-running an older one." ;;
   esac
 }
+
+# drain_red_behind: a red change whose branch is behind main by a landing newer than its red run is brought up to
+# main (GitHub's update-branch, a merge, never a rebase) so it runs again, once per landing, one change at a time,
+# never a held or paused one (#5052). Reads $open from the drain and $base. QUEUE_RED_BEHIND=off turns it off.
+drain_red_behind() {
+  [ "${QUEUE_RED_BEHIND:-on}" != off ] || return 0
+  [ -z "${QUEUE_HALVING:-}" ] || return 0
+  rb_reds=$(printf '%s\n' "$(rush_unpaused "$open")" | tr -d '\r' | awk -F'\t' -v base="$base" 'NF >= 5 && $2 == "false" && $5 == base && $4 == "red" { print $1 }' | sort -n)
+  [ -n "$rb_reds" ] || return 0
+  # Another change's update is still running: this one waits for the next round.
+  [ -z "$(update_inflight_block 0 || true)" ] || return 0
+  rb_tab=$(printf '\t')
+  rb_main=$(gh api "repos/{owner}/{repo}/commits/$base" --jq '.sha + "\t" + .commit.committer.date' 2>/dev/null | tr -d '\r')
+  rb_sha=${rb_main%%"$rb_tab"*}; rb_mepoch=$(iso_epoch "${rb_main#*"$rb_tab"}")
+  [ -n "$rb_sha" ] && [ "$rb_mepoch" -gt 0 ] || return 0
+  rb_rows=""
+  for rb_pr in $rb_reds; do
+    rb_head=$(pr_field "$rb_pr" 2); rb_rb=$(pr_field "$rb_pr" 1)
+    rb_cmp=$(gh api "repos/{owner}/{repo}/compare/$base...$rb_head" --jq '.behind_by' 2>/dev/null | tr -d '\r')
+    [ "${rb_cmp:-0}" -gt 0 ] 2>/dev/null || continue
+    rb_ran=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$rb_rb&per_page=20" --jq '[.workflow_runs[] | select(.head_sha == "'"$rb_head"'" and .status == "completed")][0].updated_at // ""' 2>/dev/null | tr -d '\r')
+    rb_marks=$(red_behind_marks "$(gh api "repos/{owner}/{repo}/issues/$rb_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null)")
+    rb_marked=-; if printf '%s\n' "$rb_marks" | grep -qxF "$rb_sha"; then rb_marked=$rb_sha; fi
+    rb_held=no; [ -z "$(pr_held "$rb_pr")" ] || rb_held=yes
+    rb_rows=$(printf '%s\n%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$rb_rows" "$rb_pr" yes "$rb_mepoch" "$(iso_epoch "$rb_ran")" "$rb_marked" "$rb_sha" "$rb_held")
+  done
+  rb_pick=$(red_behind_pick "$rb_rows")
+  [ -n "$rb_pick" ] || return 0
+  rb_old=$(pr_field "$rb_pick" 2)
+  if gh_write api -X PUT "repos/{owner}/{repo}/pulls/$rb_pick/update-branch" >/dev/null 2>&1; then
+    update_inflight_record "$rb_pick" "$rb_old"
+    queue_note_post "$rb_pick" "$(red_behind_note "$rb_sha")" >/dev/null 2>&1 || true
+    say "round $round: #$rb_pick was red before main's newest landing; brought up to main and running again."
+  fi
+}

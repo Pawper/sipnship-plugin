@@ -158,3 +158,24 @@ pr_rerun_note() {
   case "$1" in skip\ *) rn_what="Not re-running this pull request's failed jobs" ;; esac
   printf '%s: %s.\n\n<!-- merge-queue:rerun %s %s -->\n' "$rn_what" "${1#* }" "$2" "$3"
 }
+
+# red_behind_pick ROWS: the one red change to bring up to main this round (#5052). ROWS is one red change a line,
+# "pr<TAB>behind(yes|no)<TAB>main epoch<TAB>red run epoch<TAB>marked<TAB>main sha<TAB>held(yes|no)": MAIN EPOCH is
+# when main's newest landing was made, RED RUN EPOCH when the change's newest red run ended, MARKED the main commit
+# an earlier drain already brought it up to ("-" for none). A change is picked when it is behind main, main landed
+# after its red run (so the red may be one main has since fixed), it was not already brought up to this very
+# landing, and it is not held or paused. Only the first, in number order: one at a time, so the machines are not
+# filled with re-runs. Pure.
+red_behind_pick() {
+  printf '%s\n' "$1" | tr -d '\r' | sort -n | awk -F'\t' 'NF >= 7 && $2 == "yes" && $7 != "yes" && $3 + 0 > $4 + 0 && $5 != $6 { print $1; exit }'
+}
+
+# red_behind_marks COMMENTS: the main commits a pull request's comments say it was already brought up to.
+red_behind_marks() {
+  printf '%s\n' "$1" | tr -d '\r' | sed -n 's/.*<!-- merge-queue:brought-up \([0-9a-fA-F]*\) -->.*/\1/p'
+}
+
+# red_behind_note MAINSHA: the comment left when a red change is brought up to main, with the hidden mark.
+red_behind_note() {
+  printf 'Main has landed a change since this pull request last ran red, so it was brought up to main and its checks start again.\n\n<!-- merge-queue:brought-up %s -->\n' "$1"
+}
