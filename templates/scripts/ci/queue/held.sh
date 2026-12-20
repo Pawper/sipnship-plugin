@@ -283,7 +283,7 @@ free_design_builds() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
   for fd_n in $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:ready&per_page=100" --jq '.[] | select((.pull_request | not) and .comments > 0) | .number' 2>/dev/null | tr -d '\r'); do
     fd_c=$(gh api "repos/{owner}/{repo}/issues/$fd_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | tr -d '\r')
-    fd_pr=$(printf '%s\n' "$fd_c" | grep -oE 'this build waits on the read of its design \(pull request #[0-9]+\)' | tail -n 1 | grep -oE '[0-9]+')
+    fd_pr=$(printf '%s\n' "$fd_c" | grep -oE 'this build waits on the read of its design \(pull request #[0-9]+\)' | tail -n 1 | grep -oE '[0-9]+' || true)
     [ -n "$fd_pr" ] || continue
     printf '%s\n' "$fd_c" | grep -q "sipnship-design-free-$fd_pr" && continue
     fd_state=$(gh api "repos/{owner}/{repo}/pulls/$fd_pr" --jq 'if .merged then "merged" else .state end' 2>/dev/null | tr -d '\r')

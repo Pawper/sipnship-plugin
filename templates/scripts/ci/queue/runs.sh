@@ -188,7 +188,7 @@ record_flaky() {
   rf_result=$3
   if [ "$3" = failed ]; then
     rf_steps=$(gh api "repos/{owner}/{repo}/actions/runs/$2/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .steps[]? | select(.conclusion == "failure") | .name' 2>/dev/null | tr -d '\r' | tr '\n;' '; ' | sed 's/;$//')
-    rf_ctx=$(grep -v "^$1	" "$flaky_dir/flaky-context.tsv" 2>/dev/null)
+    rf_ctx=$(grep -v "^$1	" "$flaky_dir/flaky-context.tsv" 2>/dev/null || true)
     printf '%s\n%s\t%s\t%s\t%s\n' "$rf_ctx" "$1" "$rf_head" "$rf_body" "$rf_steps" | sed '/^$/d' > "$flaky_dir/flaky-context.tsv"
   fi
   if [ "$3" = failed ]; then

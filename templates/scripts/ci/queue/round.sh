@@ -23,7 +23,7 @@ round_marker() {
 # no pull request yet. Nothing when the line has no units.
 round_parse() {
   rp_body=$(printf '%s\n' "$1" | sed 's/.*sipnship-proposal //; s/,"held":.*//')
-  rp_units=$(printf '%s\n' "$rp_body" | grep -oE '\{"issues":\[[0-9, ]*\][^}]*\}')
+  rp_units=$(printf '%s\n' "$rp_body" | grep -oE '\{"issues":\[[0-9, ]*\][^}]*\}' || true)
   [ -n "$rp_units" ] || return 0
   printf '%s\n' "$rp_units" | awk '
     { if (match($0, /"pr":[0-9]+/)) prs = prs (prs == "" ? "" : " ") substr($0, RSTART + 5, RLENGTH - 5); else un++ }
