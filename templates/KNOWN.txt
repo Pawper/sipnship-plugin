@@ -334,6 +334,7 @@ scripts/ci/add-linux-runner.ps1 a1261e085d8871a83d0ee58e9ffb30c9ad8e3c8d
 scripts/ci/add-linux-runner.sh 39f7ca3f5974c025bd5a421c267187158dc44ed0
 scripts/ci/add-linux-runner.sh 46937c6f5ab14795964bc61df51df9560e05740e
 scripts/ci/add-linux-runner.sh 713a6e2f76112fefb69d408154e4b7a1ea32a93f
+scripts/ci/add-linux-runner.sh cef20b5d2d015aeb483522d46de7a8e394c60267
 scripts/ci/add-runner.ps1 049eac842370a86d2d27f10434b07b43cf826696
 scripts/ci/add-runner.ps1 06ca6c99639b12e03efa3a17540400881d827dc7
 scripts/ci/add-runner.ps1 27eb9eda26e1bb4dcae9e83e76c57f412dc9688d
@@ -615,6 +616,7 @@ scripts/ci/job-run.mjs 5c273d240eef4cf8b9ba1686a66e0c76cd21fc61
 scripts/ci/job-run.mjs 8eadcb94c0d2079310ba232f3f8d05391f94f6b0
 scripts/ci/jobs-audit.sh 0ebf0de9acec02ea5c0f28989323d774fde39932
 scripts/ci/labels-lib.sh e442295abc512788aee9daea8374dacf07cef122
+scripts/ci/lib.sh 02fe20d4bf8fda38a80de1b178421676be4c253f
 scripts/ci/lib.sh 03c38a2b06a071db2523f57540a0bfd3a2859c6a
 scripts/ci/lib.sh 09b4a522ca57989528abddfada64ec50213e6ad1
 scripts/ci/lib.sh 168fb19aaf2299d01e2300da8c57e854823c60d0
@@ -656,7 +658,11 @@ scripts/ci/log-post-lib.sh df3699bcd8bb87fb356de4075e7eae702d2d56cc
 scripts/ci/loop-tail-check.sh 306ec9edcf2c0de8802fe3e86defe1e92f83c3c2
 scripts/ci/machine-faults.txt 1130d82aa6579f61abcc39b33c5296e5b529c89d
 scripts/ci/machine-faults.txt 1f6b89e9de2f6ac156f3b22c80e886a8110a55d4
+scripts/ci/machine-faults.txt 8fa2b1c7d86123d941effc2a366a8475d1b93241
 scripts/ci/machine-offline-lib.sh 52db856af8e7c8adc93cfb6271a4ecf148fa095b
+scripts/ci/machine-offline-lib.sh ac69fb0c66b807d53e6f15d31d279e164ab6928d
+scripts/ci/machine-upkeep.sh 5f575a7fe79de1f55845bcd1e9d5e0aaf6cb7e3b
+scripts/ci/machine-upkeep.sh ac6fcc684b358cdcca7c994c9815918ceecc9d09
 scripts/ci/machine-upkeep.sh ce09de3fc5de94d8a9b24b5aec3e36a2928e97e3
 scripts/ci/main-cover-lib.sh 1cf749023f74e231efe58253aa5cf39e81b47d91
 scripts/ci/main-cover-lib.sh 6da0b72baa03aef42b5962380138c84e3ce0aee5
