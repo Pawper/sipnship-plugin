@@ -36,6 +36,9 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const logFile = () => path.join(rounds, 'profiles', 'sipnship-rounds', 'logs', 'agent.log');
 const logLines = () => (fs.existsSync(logFile()) ? fs.readFileSync(logFile(), 'utf8').split('\n') : []);
 const said = {};
+// With SIPNSHIP_HERMES_ROUND_TRACE set to a file, every round adds one line there: how long it took and how long ending it took (the group's
+// time is spent in these two), and anything Hermes's file tools refused after a full read. Never on stdout: the block reads that for the cases.
+const trace = (o) => { if (process.env.SIPNSHIP_HERMES_ROUND_TRACE) fs.appendFileSync(process.env.SIPNSHIP_HERMES_ROUND_TRACE, JSON.stringify(o) + '\n'); };
 const ok = (name, yes, got) => { said[name] = true; say(name, yes, got); };
 
 /** Every process on this computer: pid, parent and command line. */
@@ -79,7 +82,7 @@ const strayInRoot = () => {
   return [...found, ...(fs.existsSync(plugins) ? fs.readdirSync(plugins).filter((n) => n !== 'sipnship').map((n) => `plugins/${n}`) : [])];
 };
 const gatewayRunning = () => procs().filter((p) => /\bgateway\b/.test(p.cmd) && /\brun\b|hermes_cli/.test(p.cmd) && p.cmd.includes(path.basename(base)));
-const PLAIN = /^(POST \/v1\/chat\/completions|POST \/api\/show|GET \/api\/v1\/models|GET \/v1\/models)$/;
+const PLAIN = /^(POST \/v1\/chat\/completions|POST \/api\/show|GET \/api\/v1\/models|GET \/v1\/models|GET \/api\/tags|GET \/v1\/props|GET \/version|GET \/models)$/; // all asked of the model's own address; Hermes looks for what a model can do (seen on a model that cannot think, 2026-12-19)
 
 /** One scripted round. Shows, for every round, the three things all rounds show: no process left, no gateway, nothing fetched. */
 async function go(name, number, script, extra = {}, during = null) {
@@ -96,9 +99,13 @@ async function go(name, number, script, extra = {}, during = null) {
   await sleep(1200);
   const stillThere = (tree2) => { const all = alive && procs(); return [...tree2.seen].filter((pid) => alive(pid) && (all.find((x) => x.pid === pid) || {}).cmd === tree2.cmds.get(pid)); };
   for (let i = 0; i < 20 && stillThere(tree).length; i++) await sleep(500);
+  const settled = Date.now() - started - took;
   const run = r.ledger ? readRun(r.ledger.result) : {};
   const record = r.ledger && fs.existsSync(r.ledger.record) ? fs.readFileSync(r.ledger.record, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
   const left = stillThere(tree);
+  trace({ round: name, number, seconds: Math.round(took / 100) / 10, settleSeconds: Math.round(settled / 100) / 10, modelCalls: model.seen.filter((x) => /chat\/completions/.test(x)).length,
+    // What Hermes's file tools said back to the model: a refused write ("last read with offset/limit pagination") shows here whole, with the round it happened in.
+    refusedWrites: model.bodies.flatMap((b) => b.toolSaid || []).filter((x) => /partial view|pagination|unchanged since last read/i.test(x)) });
   const clean = left.length === 0 && gatewayRunning().length === 0 && strayInRoot().length === 0 && model.seen.every((s) => PLAIN.test(s)) && !(run.network_refused || []).length;
   ok(`${name}-leaves-nothing`, clean || (extra.refusesNetwork && left.length === 0 && gatewayRunning().length === 0 && strayInRoot().length === 0), { left, whatLeft: procs().filter((p) => left.includes(p.pid)).map((p) => p.cmd.slice(0, 160)), gateway: gatewayRunning().map((p) => p.pid), stray: strayInRoot(), asked: [...new Set(model.seen)], refused: run.network_refused, rounds: fs.readdirSync(rounds) });
   await model.close();

@@ -31,7 +31,10 @@
 # and four runs that wait out a five-second limit by the real clock; measured 74 s on Windows on 2026-12-04, with
 # the machine quiet. Its other half, "quick checks before a push", took 113 s before they were split.
 120 quick checks that run out of time
-300 a Hermes round runs in a process SipNShip starts, with no gateway
+# about 18 real rounds, each 2 to 60 s: a floor of about 12 s for a round that calls the model (Hermes loading) plus about 3 s
+# to end it and prove nothing is left; the longest are the rounds that wait out a model error or a model that went away
+# (about 47 to 49 s) and a model that cannot think (60 s); measured 539 s and 428 s on Windows on 2026-12-19 (#4967).
+600 a Hermes round runs in a process SipNShip starts, with no gateway
 120 a Hermes round on a hosted model can start
 120 a test file that never ends is stopped and named
 120 a Hermes round that runs out says what it finished
