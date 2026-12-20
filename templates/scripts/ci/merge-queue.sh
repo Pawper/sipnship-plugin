@@ -271,9 +271,9 @@ if [ "$mode" = drain ]; then
     drain_rescue; gather_lap "putting the rush list, stuck builds and one retry each right" # a build stuck on a machine that went offline starts again elsewhere (queue/rescue.sh)
     # A red pull request gets one retry; a second red, or a conflict, is named when the drain ends.
     for r in $(drain_retry "$(rush_unpaused "$open")" "$base" "$retried"); do # a pause for a rush is never retried early
-      drain_rerun_one "$r"
+      drain_rerun_one "$r" || say "round $round: #$r could not be re-run this round; going on to the rest." # one change never stops the pass (#5051)
       retried="$retried $r"
-    done; drain_red_behind # a red change main has since moved past is brought up to main and run again, one at a time (queue/rerun.sh, #5052)
+    done; gather_lap "re-running each red change once (drain_rerun_one)"; drain_red_behind; gather_lap "bringing a red change up to main (drain_red_behind)" # a red change main has since moved past is brought up to main and run again, one at a time (queue/rerun.sh, #5052)
     attention=$(printf '%s
 %s
 ' "$attention" "$(drain_attention "$(rush_unpaused "$open")" "$base" "$retried")" | sed '/^$/d' | sort -u -n)

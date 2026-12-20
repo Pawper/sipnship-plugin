@@ -64,6 +64,16 @@ eq "an earlier or missing time is not" "no no" "$(time_after 2026-11-02T17:00:00
 eq "the marks are read back from the comments" "aaa111	100" "$(rerun_marks "$(pr_rerun_note 'skip a rule check failed' aaa111 100)")"
 eq "the note says what it did and why" "Not re-running this pull request's failed jobs: a rule check failed." "$(pr_rerun_note 'skip a rule check failed' aaa111 100 | head -n 1)"
 eq "the drain hands its re-run to drain_rerun_one" "1" "$(grep -c 'drain_rerun_one "\$r"' "$mq_all")"
+# A refused re-run ask is one plain line and never stops the pass (#5051).
+rr_try() { ( set -e; say() { echo "$*"; }; pr_field() { echo x; }; rerun_choice() { echo "rerun 99"; }
+  gh() { case "$*" in *rerun-failed-jobs*) printf '%s\n' "$RR_SAY" >&2; return 1 ;; *) return 0 ;; esac; }
+  gh_write() { gh "$@"; }; open=""; round=1; cancel_heads=""; . "$root/templates/scripts/ci/queue/rerun.sh"
+  drain_rerun_one 7; echo "went on" ) 2>&1; }
+eq "a refused ask is named and the pass goes on" "round 1: #7 could not have its failed jobs re-run; GitHub said: Cannot rerun a workflow older than 30 days
+went on" "$(RR_SAY='Cannot rerun a workflow older than 30 days' rr_try)"
+eq "a run already going again counts as retried" "round 1: #7 already has its failed jobs running again; counted as retried.
+went on" "$(RR_SAY='Workflow is already running' rr_try)"
+eq "the drain never stops for one change's re-run" "1" "$(grep -c 'drain_rerun_one "\$r" ||' "$mq_all")"
 # The checks job keeps the failed check's own lines (scripts/ci/check-log.sh).
 . "$root/templates/scripts/ci/failure-lib.sh"
 cl_tmp=$(mktemp -d)

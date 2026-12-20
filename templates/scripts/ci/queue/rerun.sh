@@ -37,8 +37,14 @@ drain_rerun_one() {
           return 0
         fi
       fi
-      if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$dr_rid/rerun-failed-jobs" >/dev/null 2>&1; then
+      # A refused ask never stops the pass: it is one plain line for this change and the round goes on (#5051).
+      # A run already going again counts as retried, which the caller records either way.
+      if dr_out=$(gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$dr_rid/rerun-failed-jobs" 2>&1); then
         say "round $round: #$dr_pr re-running the failed jobs of its newest run ($dr_why)."
+      elif printf '%s' "$dr_out" | grep -qi 'already running\|in progress'; then
+        say "round $round: #$dr_pr already has its failed jobs running again; counted as retried."
+      else
+        say "round $round: #$dr_pr could not have its failed jobs re-run; GitHub said: $(printf '%s' "$dr_out" | tr '\r\n' '  ' | cut -c1-200)"
       fi
       cancel_heads="$cancel_heads $dr_head" ;;
     twice) attention=$(printf '%s\n%s\tcancelled twice; look at it\n' "$attention" "$dr_pr" | sed '/^$/d' | sort -u -n) ;;
