@@ -40,7 +40,7 @@ CURL
 ap_id=$( . "$root/templates/scripts/ci/service-auth.sh"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" SIPNSHIP_HOME="$ap_dir/home" ACTIONS_ID_TOKEN_REQUEST_URL="https://run.example/token?x=1" ACTIONS_ID_TOKEN_REQUEST_TOKEN=req GITHUB_REPOSITORY_ID=77 service_sign_in && echo "$sv_token $sv_id" )
 eq "a workflow with id-token signs in with its identity token and the repository's id" "aaa.bbb.ccc 77" "$ap_id"
 eq "the identity token's audience is the SipNShip address" "1" "$(grep -c 'audience=https://sipnship.dev' "$ap_dir/id-curl.log")"
-ap_no=$( . "$root/templates/scripts/ci/service-auth.sh"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" SIPNSHIP_HOME="$ap_dir/home" service_sign_in && echo signed || echo none )
+ap_no=$( unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN SIPNSHIP_REPO_TOKEN; . "$root/templates/scripts/ci/service-auth.sh"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" SIPNSHIP_HOME="$ap_dir/home" service_sign_in && echo signed || echo none )
 eq "with neither an identity token nor a connected machine it does not sign in" "none" "$ap_no"
 eq "no secret named SIPNSHIP_REPO_TOKEN or a publish switch is asked of the project" "0" "$(grep -c 'SIPNSHIP_REPO_TOKEN\|QUEUE_PUBLISH_STATE' "$root/templates/SETUP.md")"
 # With no queue App: the queue starts CI itself, and says plainly when a workflow change waits.

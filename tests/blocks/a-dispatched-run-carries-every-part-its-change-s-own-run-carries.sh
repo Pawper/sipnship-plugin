@@ -181,6 +181,8 @@ plugin checks $eq_shells
 ci checks $eq_shells
 scripts checks $eq_shells
 design checks
+reads checks
+reads-plugin checks $eq_shells
 status checks
 specs checks
 data checks

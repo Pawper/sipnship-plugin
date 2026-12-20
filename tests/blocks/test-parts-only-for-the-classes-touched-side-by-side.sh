@@ -32,7 +32,7 @@ eq "the tests job has a plain name, the part in its step" "1 0 1" "$(printf '%s\
 pj_repo="$root/../scripts/ci/classes.txt"
 if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   pj_rc=$(cat "$pj_repo")
-  for pj_case in web-only:'[]' plugin:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7"]' ci:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7"]' unclassified:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages","web"]'; do
+  for pj_case in web-only:'[]' plugin:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7"]' ci:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages"]' unclassified:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages","web"]'; do
     pj_name=${pj_case%%:*}
     eq "this repository's suite for a $pj_name change" "${pj_case#*:}" "$(parts_matrix "$(class_parts "$(classify_paths "$(cat "$pj_fx/paths-$pj_name.txt")" "$pj_rc")" "$pj_rc")")"
   done
@@ -42,8 +42,8 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   eq "a core change is the core class and runs core's and the service's parts, since the service imports core" 'core ["packages"]' "$(classify_paths "$(cat "$pj_fx/paths-core.txt")" "$pj_rc") $(pj_repo_matrix core)"
   eq "a change to the lock file runs the service and core parts too" '["packages"]' "$(pj_repo_matrix deps)"
   eq "a web-only change runs neither the service's nor core's parts" '[]' "$(pj_repo_matrix web-only)"
-  eq "a script outside the plugin and CI runs the shell parts and no package part" 'scripts ["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7"]' "$(classify_paths "$(cat "$pj_fx/paths-scripts.txt")" "$pj_rc") $(pj_repo_matrix scripts)"
-  eq "a design-only change (a mock) runs no part at all" 'design []' "$(classify_paths "$(cat "$pj_fx/paths-design.txt")" "$pj_rc") $(pj_repo_matrix design)"
+  eq "a script outside the plugin and CI runs the shell parts and the packages part (#5099: a package test may read it)" 'scripts ["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages"]' "$(classify_paths "$(cat "$pj_fx/paths-scripts.txt")" "$pj_rc") $(pj_repo_matrix scripts)"
+  eq "a design-only change (a mock) runs only the packages part (#5099)" 'design ["packages"]' "$(classify_paths "$(cat "$pj_fx/paths-design.txt")" "$pj_rc") $(pj_repo_matrix design)"
   eq "a plugin-only change runs neither the service's nor core's parts" "0" "$(pj_repo_matrix plugin | grep -c -e packages -e web)"
   eq "an unclassified path runs the packages part with the rest" "1" "$(pj_repo_matrix unclassified | tr ',' '\n' | grep -c packages)"
   eq "the packages part and the web part each install the packages first, then run each check as a named step" "2 2 1" "$(class_parts all "$pj_rc" | grep -c 'install-packages.sh && ') $(class_parts all "$pj_rc" | grep -c 'tsc --noEmit -p packages/') $(class_parts all "$pj_rc" | grep -c 'vitest run packages/')"
