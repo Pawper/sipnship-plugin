@@ -114,16 +114,22 @@ parts_with_blocks() {
 # is under packages/PKG/, or when a touched file is outside packages/ and outside docs, specs, plugin, scripts, status,
 # design, .github and the markdown files (a root file such as a lockfile may reach every package). Every other command
 # is unchanged. Prints an empty line when no step is left. The files are TEST_TOUCHED_FILES.
+# The path reaches awk through the environment, never -v: awk reads backslashes in a -v value as escapes, so a Windows
+# runner's path (C:\...\_work\_temp\touched-files.txt) came out mangled, no file was read, and the packages part was
+# trimmed to nothing (#5083).
 own_trim() {
   if [ "${TOUCHED_OWN:-}" != yes ] || [ -z "${TEST_TOUCHED_FILES:-}" ] || [ ! -f "$TEST_TOUCHED_FILES" ]; then printf '%s\n' "$1"; return 0; fi
   case "$1" in *"scripts/ci/part-step.sh "*) ;; *) printf '%s\n' "$1"; return 0 ;; esac
-  printf '%s\n' "$1" | awk -v list="$TEST_TOUCHED_FILES" '
+  printf '%s\n' "$1" | OWN_LIST="$TEST_TOUCHED_FILES" awk '
     BEGIN {
+      list = ENVIRON["OWN_LIST"]
       while ((getline f < list) > 0) {
         sub(/\r$/, "", f); if (f == "") continue
+        seen = 1
         if (f ~ /^packages\/[^\/]+\//) { split(f, a, "/"); hit[a[2]] = 1 }
         else if (f !~ /^(docs|specs|plugin|scripts|status|design|\.github)\// && f !~ /\.md$/) all = 1
       }
+      if (!seen) all = 1   # a list that cannot be read keeps every step: never fewer tests than the change needs
     }
     {
       n = split($0, ps, / && /); out = ""; steps = 0

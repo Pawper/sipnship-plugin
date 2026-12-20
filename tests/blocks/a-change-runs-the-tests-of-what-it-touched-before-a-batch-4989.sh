@@ -47,3 +47,26 @@ eq "the runner clears the job's own run settings before any block" "yes" "$(awk 
 eq "the classify job, the tests job and the Linux tests job read the rule and its flag" "1 2" "$(grep -c 'touched_own_decide "\$full"' "$root/../.github/workflows/ci.yml") $(grep -c 'TOUCHED_OWN: \${{ needs.classify.outputs.touched_own }}' "$root/../.github/workflows/ci.yml")"
 eq "the shipped copies are this project's" "yes yes" "$(cmp -s "$root/templates/scripts/ci/test-parts.sh" "$root/../scripts/ci/test-parts.sh" && echo yes) $(cmp -s "$root/templates/scripts/ci/required-parts-lib.sh" "$root/../scripts/ci/required-parts-lib.sh" && echo yes)"
 eq "this project's rules have the line" "yes" "$(grep -qx '!touched-own-run' "$root/../scripts/ci/classes.txt" && echo yes)"
+
+# The list's path reaches awk whole whatever the machine writes it with (#5083). A Windows runner's temporary folder is
+# C:\...\_work\_temp, and awk reads backslashes of a -v value as escapes: the path came out mangled, no file was read, every
+# package step was dropped and a change of the plugin and the packages together ran no packages part and joined a batch.
+to_bs_dir="${TMPDIR:-/tmp}/own-bs.$$"; mkdir -p "$to_bs_dir"
+to_bs_name() { # a path written with backslashes: the Windows form here, a file named with them elsewhere
+  if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else cp "$1" "$to_bs_dir/_w\\_s\\touched.txt"; printf '%s' "$to_bs_dir/_w\\_s\\touched.txt"; fi
+}
+to_bs_matrix() { # CLASSES FILE-LINES...: the matrix of an own run whose list path is written with backslashes
+  to_bs_cls=$1; shift; printf '%s\n' "$@" > "$to_bs_dir/list.txt"
+  to_bs_p=$(to_bs_name "$to_bs_dir/list.txt")
+  (cd "$root/../scripts/ci" && TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_bs_p" sh test-parts.sh matrix "$to_bs_cls" 2>/dev/null)
+}
+printf 'packages/core/src/a.ts\n' > "$to_bs_dir/one.txt"
+: > "$to_bs_dir/empty.txt"
+eq "own_trim reads a list named with backslashes: only core's steps stay" "yes no" "$(to_bs_t=$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$(to_bs_name "$to_bs_dir/one.txt")" own_trim "$to_cmd"); case "$to_bs_t" in *core-tests*) printf 'yes ' ;; *) printf 'no ' ;; esac; case "$to_bs_t" in *service-tests*) echo yes ;; *) echo no ;; esac)"
+eq "a change of the plugin and every package together keeps the packages part" "yes" "$(case "$(to_bs_matrix 'app core plugin-code service' plugin/console/test/hermes-sessions.test.js packages/core/test/agents-on-project.test.ts packages/service/src/a.ts packages/web/src/b.ts)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change of the plugin and core keeps the packages part" "yes" "$(case "$(to_bs_matrix 'core plugin-code' plugin/console/a.js packages/core/src/a.ts)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change of service alone keeps the packages part" "yes" "$(case "$(to_bs_matrix service packages/service/src/a.ts)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change of the web alone keeps the web part" "yes" "$(case "$(to_bs_matrix main-web packages/web/src/a.ts)" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change of the plugin alone still has no packages part" "no" "$(case "$(to_bs_matrix plugin-code plugin/console/a.js)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
+eq "a list that holds nothing keeps every step" "4" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_bs_dir/empty.txt" own_trim "$to_cmd" | grep -o 'part-step.sh' | wc -l | tr -d ' ')"
+rm -rf "$to_bs_dir"
