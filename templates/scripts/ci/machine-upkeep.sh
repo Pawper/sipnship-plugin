@@ -9,6 +9,7 @@
 # Usage: sh scripts/ci/machine-upkeep.sh
 here=$(dirname "$0")
 . "$here/lib.sh"
+. "$here/machine-offline-lib.sh"
 
 # The Temp folder the runner's own programs use. Never the suite's scratch
 # area: that one is removed by every run that makes it.
@@ -16,6 +17,10 @@ temp=${TEMP:-${TMP:-${TMPDIR:-/tmp}}}
 if [ -d "$temp" ]; then
   count=$(ls -A "$temp" 2>/dev/null | wc -l | tr -d ' \r')
   temp_entries_warning "$count" 5000 "$temp"
+  # File slots and room, where df says them (a Linux memory disk has a fixed number of slots).
+  slots=$(df -Pi "$temp" 2>/dev/null | awk 'NR == 2 { print $2 "\t" $4 }')
+  room=$(df -Pk "$temp" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  temp_room_warning "$(printf '%s' "$slots" | cut -f2)" "$(printf '%s' "$slots" | cut -f1)" "$room"
 fi
 
 # Kernel memory held for non-paged records, from the performance counter

@@ -57,3 +57,17 @@ machine_offline_line() {
   [ "$2" = yes ] && mol_before=" This has happened at this hour before."
   printf 'This computer lost its connection to GitHub at %s; its machines come back when it reconnects.%s\n' "$(clock_words "$1")" "$mol_before"
 }
+
+# temp_room_warning FREE_SLOTS TOTAL_SLOTS FREE_KB: one line when a machine's temporary folder is nearly out of file
+# slots (under 10 percent free, or under 50000) or room (under 200 MB); nothing otherwise, and nothing for a number
+# that cannot be read. A recommendation, never a gate: the machine is named before a check fails on it for no
+# reason of the change.
+temp_room_warning() {
+  case "$1$2$3" in *[!0-9]*) return 0 ;; esac
+  [ -n "$3" ] || return 0
+  trw_low=
+  if [ -n "$2" ] && [ "$2" -gt 0 ] && { [ "$1" -lt 50000 ] || [ "$(( $1 * 10 ))" -lt "$2" ]; }; then trw_low="$1 of $2 file slots free"; fi
+  if [ "$3" -lt 204800 ]; then trw_low="${trw_low:+$trw_low, }$(( $3 / 1024 )) MB free"; fi
+  [ -n "$trw_low" ] || return 0
+  printf "This machine is nearly out of room for temporary files (%s). Checks that run on it can fail for no reason of the change; clear what tests left in its temporary folder, or restart it.\n" "$trw_low"
+}

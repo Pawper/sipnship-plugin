@@ -46,6 +46,9 @@ start_script() {
   # keyring for a key and draw a prompt on the owner's screen through WSLg.
   printf 'unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY\n'
   printf 'cd "%s" || exit 1\n' "$1"
+  # A job's temporary files go under the job's own work folder, which the runner empties between jobs, never the
+  # machine's shared /tmp (a memory disk with a fixed number of file slots that filled and failed every check, #5050).
+  printf 'TMPDIR="%s/_work/_temp"; export TMPDIR\nmkdir -p "$TMPDIR"\n' "$1"
   cat <<'LAUNCHER'
 log=runner.log
 trim() { [ -f "$log" ] && [ "$(wc -c < "$log")" -gt 200000 ] && { tail -c 200000 "$log" > "$log.new" && cat "$log.new" > "$log"; rm -f "$log.new"; }; return 0; }

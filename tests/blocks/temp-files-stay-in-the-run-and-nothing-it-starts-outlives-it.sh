@@ -1,5 +1,6 @@
 section 'temp files stay in the run, and nothing it starts outlives it'
 eq "every block's temp folder is inside the run's own root" "yes" "$(case "$TMPDIR" in */.scratch/tests-tmp/run-*) echo yes ;; *) echo no ;; esac)"
+. "$root/templates/scripts/ci/machine-offline-lib.sh"
 tt_probe=$(mktemp -d)
 eq "mktemp lands in the run's root" "$TMPDIR" "$(dirname "$tt_probe")"
 tt_system_tmp() { (cd "$1" && grep -rn '/tmp' --include='*.sh' hooks scripts templates 2>/dev/null | grep -v 'TMPDIR:-/tmp' | grep -v '^[^:]*:[0-9]*:[ 	]*#' | grep -v -e '^\(scripts/checks\|templates/scripts/ci\)/box\.sh:[0-9]*:.*--tmpfs /tmp --tmpfs /home/agent' -e '^\(scripts/checks\|templates/scripts/ci\)/box\.sh:[0-9]*:.*--setenv TMPDIR /tmp --setenv' | head -n 5); }
@@ -50,3 +51,8 @@ eq "shells older than a day are counted and the oldest named" "1" "$(old_shells_
 eq "no shell older than a day says nothing" "" "$(old_shells_warning "$(printf '12\t2\tsh.exe\n')" 24)"
 eq "the audit runs the machine check and the CI tests steps set the job's temp folder" "2 2" "$(grep -c 'machine-upkeep.sh' "$root/templates/.github/workflows/audit.yml" | tr '\n' ' ')$(grep -c 'TMPDIR: ${{ runner.temp }}' "$root/templates/.github/workflows/ci.yml")"
 
+eq "a temporary folder nearly out of file slots is named before checks fail on it (#5050)" "1" "$(temp_room_warning 6 1048576 900000 | grep -c "nearly out of room for temporary files (6 of 1048576 file slots free)")"
+eq "a temporary folder nearly out of room is named in megabytes" "1" "$(temp_room_warning 900000 1048576 100000 | grep -c "(97 MB free)")"
+eq "a temporary folder with slots and room says nothing, and an unreadable count says nothing" "" "$(temp_room_warning 900000 1048576 900000)$(temp_room_warning '' '' '')"
+eq "a Linux build machine's launcher puts its temporary folder under the job's work folder, not /tmp" "1" "$(sh "$root/templates/scripts/ci/add-linux-runner.sh" --start-script /r/m1 | grep -c 'TMPDIR="/r/m1/_work/_temp"; export TMPDIR')"
+eq "a check that could not make a temporary file is a machine fault, never the change's (the queue and the line re-run it)" "1 1" "$(printf 'mktemp: No space left on device (os error 28)\n' | grep -ciE "$(awk -F'\t' '$1 == "a machine with no room for temporary files" { print $2 }' "$root/templates/scripts/ci/machine-faults.txt")") $(grep -c '^a machine with no room for temporary files	' "$root/templates/scripts/ci/machine-faults.txt")"

@@ -5,6 +5,7 @@ a crash of the program	segmentation fault|sigsegv|exit(ed)? (with )?(status|code
 a process the machine could not start	createprocessw failed|fork: (resource temporarily unavailable|retry)|cannot fork|unable to fork
 a runner lost mid-run	lost communication|shutdown signal|runner .*(went offline|was lost)|operation was canceled
 a network error	econnreset|etimedout|eai_again|socket hang up|err_pnpm_fetch|enotfound
+a machine with no room for temporary files	no space left on device|os error 28|enospc|could not render
 strip	^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][Tt][0-9:.]*[Zz] ?
 ignore	^ok( |$)
 ignore	^[ ]*(✓|✔|√)
