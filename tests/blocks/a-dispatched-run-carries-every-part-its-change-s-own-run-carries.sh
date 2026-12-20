@@ -12,6 +12,9 @@ section 'a dispatched run carries every part its change s own run carries'
 # their "if" lines, needs and classify are the workflow's own. One run per
 # case, so the block stays short: the planner-against-itself sweep on the
 # shipped workflow, the hand tables on both.
+# The tests job of a change that touches no package carries its own run's flags (TOUCHED_OWN and the real change's
+# files, #4989) in its environment; the fixtures' runs are their own and never read them (#5033).
+unset TOUCHED_OWN TEST_TOUCHED_FILES
 eq_root=$(mktemp -d "$root/../.scratch/eq.XXXXXX")
 mkdir -p "$eq_root/bin"
 cat > "$eq_root/bin/gh" <<'EQGHEOF'
