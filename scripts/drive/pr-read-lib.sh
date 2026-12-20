@@ -168,6 +168,7 @@ read_open_pull_requests() {
       [ -n "$p_why" ] || [ "$p_draft" != draft ] || p_why=draft
     fi
     [ -z "$p_why" ] || hb=yes  # paused by a person, held or a draft: nobody lands it and no agent is sent (#4180)
+    if [ -n "$p_why" ]; then left_closes="${left_closes:-}${p_closes},"; else live_closes="${live_closes:-}${p_closes},"; fi  # what each closes, for the round's slots (#4819)
     case "$p_head" in ''|*[!0-9]*) ;; *) p_at=$(clock_of "$p_head"); p_go=$(clock_of "$(( p_head + p_wait * 60 ))") ;; esac
     [ -z "$p_redsay" ] || p_rw=$(reds_words "$p_redsay" "$p_mainn")
     rest_lines="${rest_lines}${p_num}${tab}${p_state}${tab}${p_reds}${tab}${hb}${tab}${p_busy}${tab}${p_pend}${tab}${p_mainred}${tab}${p_at}${tab}${p_go}${tab}${p_rw}${tab}${p_why}
@@ -176,5 +177,6 @@ read_open_pull_requests() {
 $(pr_rows_joined "$pr_list" "$pr_svc" "$snapshot" "$pr_heads")
 EOF_PRS
   [ "$pr_out_of_time" -eq 0 ] || echo "read ${pr_out_of_time} pull request(s) not at all: reading them ran past ${PLAN_PR_SECONDS:-60} seconds, so they are left out of this round's goals and read on the next look"
+  LEFT_ALONE_ISSUES=$(only_left_alone "${left_closes:-}" "${live_closes:-}" | tr '\n' ' '); export LEFT_ALONE_ISSUES  # in-progress issues of a left-alone change take no slot (#4819)
   [ -n "$rest_lines" ] && snapshot=$(overlay_rest "$snapshot" "$rest_lines")
 }

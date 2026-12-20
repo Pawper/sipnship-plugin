@@ -97,4 +97,13 @@ function emptyHome(dir, from = process.env, platform = process.platform) {
 }
 
 module.exports = { reason, environment, scrub, emptyHome, BLOCKED };
-if (require.main === module) process.stdout.write(JSON.stringify(environment()));
+// `--home DIR` adds the empty home (emptyHome) at DIR, for a helper's terminal: the settings above, and every sign-in lookup moved into
+// it. Paths are written with forward slashes, which both a POSIX shell and Windows read.
+if (require.main === module) {
+  const at = process.argv.indexOf('--home');
+  if (at < 0) process.stdout.write(JSON.stringify(environment()));
+  else {
+    const env = { ...emptyHome(process.argv[at + 1] || undefined), ...environment() };
+    process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v).replace(/\\/g, '/')]))));
+  }
+}

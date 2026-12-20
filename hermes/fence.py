@@ -44,7 +44,7 @@ def _real(path):
     return os.path.realpath(path)
 
 
-def _inside(copy_real, raw):
+def _inside(copy_real, raw, never=NEVER_INSIDE):
     """The path, resolved, when it is inside the copy and not somewhere never allowed; raises Refused otherwise."""
     if not isinstance(raw, str) or not raw.strip() or "\x00" in raw:
         raise Refused("a path that is not text")
@@ -70,7 +70,7 @@ def _inside(copy_real, raw):
     for part in ([] if rel == "." else rel.replace("\\", "/").split("/")):
         if ":" in part:
             raise Refused("a path with a stream in it")
-        if part.rstrip(". ").lower() in NEVER_INSIDE:
+        if part.rstrip(". ").lower() in never:
             raise Refused("git's own files or installed packages")
     return real
 
@@ -193,3 +193,102 @@ def check(tool_name, args, copy=None):
         return _WORDS
     except Exception:  # cannot decide is refused
         return _WORDS
+
+
+# ---- a builder's own Hermes helper: not a round, so it keeps its terminal, but it stays inside its own work copy ----
+
+HELPER_FILES = ("SipNShip keeps a helper inside its own work folder, so this file was not read or changed: its real place is outside "
+                "that folder. Use a path inside your work folder.")
+HELPER_WORDS = ("SipNShip keeps a helper inside its own work folder, so this command was not run: it names a place outside that "
+                "folder (a cd, ~, .., or a path that leaves it). Name only paths inside your work folder. This check reads the "
+                "command's wording, so a script a helper writes and then runs can still reach further; running the terminal in a "
+                "sandbox is what closes that.")
+_TOKEN = re.compile(r"[^\s;&|<>(){}`\"'=]+")
+_SAFE = re.compile(r"^[\w.@+\-/\\: ]+$")
+_DEVICES = {"/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+_HOME_WORD = re.compile(r"(?i)\$\{?(HOME|USERPROFILE|HOMEPATH|HOMEDRIVE|APPDATA|LOCALAPPDATA|OLDPWD|PWD)\b|%(USERPROFILE|HOMEPATH|APPDATA|LOCALAPPDATA|HOME)%")
+
+
+def where(tool_name, args, copy):
+    """The words that refuse a helper's file-tool call whose real place is outside its copy (`.git` inside it too), else None.
+    The same resolver as the round's fence (_inside): links, `..`, `~`, drive letters, case and short names."""
+    try:
+        if tool_name not in ALLOWED or not isinstance(args, dict):
+            return HELPER_FILES
+        copy_real = _real(copy)
+        raws = [args["path"]] if args.get("path") is not None else []
+        if tool_name == "patch" and args.get("patch") is not None:
+            if not isinstance(args["patch"], str):
+                return HELPER_FILES
+            for line in args["patch"].replace("\r\n", "\n").split("\n"):
+                found = _HEADER.match(line)
+                if found:
+                    raws.append(found.group(1))
+        for raw in raws:
+            _inside(copy_real, raw, never={".git"})
+        if tool_name == "search_files" and args.get("target") == "files":
+            _glob(args.get("pattern"))
+        if args.get("file_glob") is not None:
+            _glob(args["file_glob"])
+        return None
+    except Exception:  # cannot decide is refused
+        return HELPER_FILES
+
+
+def _git_bash_drive(token):
+    """/c/Users/x as C:/Users/x, where Git's shell is the one that will read it (Windows only)."""
+    m = re.match(r"^/([A-Za-z])(/.*)?$", token)
+    return f"{m.group(1).upper()}:{m.group(2) or '/'}" if m and os.name == "nt" else token
+
+
+def _leaves(copy_real, token):
+    """Whether a word of a command names a place outside the copy (a path that cannot be told from a pattern is let by)."""
+    if _HOME_WORD.search(token) or token.startswith("~"):
+        return True
+    word = token.replace("\\", "/")
+    parts = word.split("/")
+    if ".." in parts:
+        return not _is_inside(copy_real, token)
+    absolute = word.startswith("/") or bool(re.match(r"^[A-Za-z]:", word))
+    if not absolute or word in _DEVICES:
+        return False
+    word = _git_bash_drive(word)
+    if not _SAFE.match(word):
+        return False  # a pattern such as /^a|b/ is no path
+    if _is_inside(copy_real, word):
+        return False
+    # On a POSIX system `/foo/d` in a sed script is told from a path by its folder not existing; on Windows every such word is a path.
+    return os.name == "nt" or os.path.isdir(os.path.dirname(word.rstrip("/")) or "/")
+
+
+def _is_inside(copy_real, raw):
+    try:
+        _inside(copy_real, raw, never=set())
+        return True
+    except Exception:
+        return False
+
+
+def terminal_words(command, copy, workdir=None):
+    """The words that refuse a helper's terminal command, else None. A command that has no `cd` away from the copy, names no `~`,
+    `..` or absolute path outside it, and starts in it. Wording only: a script the helper writes and runs gets past it, which the
+    refusal says."""
+    try:
+        copy_real = _real(copy)
+        if workdir is not None and not _is_inside(copy_real, str(workdir)):
+            return HELPER_WORDS
+        text = str(command)
+        words = _TOKEN.findall(text)
+        for i, word in enumerate(words):
+            if word in ("cd", "pushd", "chdir", "Set-Location", "sl"):
+                nxt = words[i + 1] if i + 1 < len(words) else ""
+                if not nxt or nxt in ("-", "--") or _leaves(copy_real, nxt) or (nxt.startswith("-") and nxt != "--"):
+                    return HELPER_WORDS
+            if _leaves(copy_real, word):
+                return HELPER_WORDS
+        for m in re.finditer(r"=([^\s;&|<>]+)", text):  # --out=/x and VAR=~/x
+            if _leaves(copy_real, m.group(1).strip("\"'")):
+                return HELPER_WORDS
+        return None
+    except Exception:
+        return HELPER_WORDS

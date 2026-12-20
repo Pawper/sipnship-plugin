@@ -26,7 +26,7 @@ if [ -z "$hr_py" ]; then
   echo "skipped: no Python on this machine (Hermes brings its own; the adapter runs only inside it)"
 else
   eq "delete, forced push, merge, run code, pushing and GitHub writes are refused; a command runs with the sign-in out of reach; a hand-off gets a work copy and its helper is moved there with the sign-in still out of reach; lost rules refuse everything" \
-    "delete=ok force=ok merge=ok patch=ok typed=ok code=ok plain=ok write=ok read=ok push=ok remote=ok ghwrite=ok restore=ok hidden=ok copy=ok moved=ok file=ok pointer=ok lost=ok oldpointer=ok" \
+    "delete=ok force=ok merge=ok patch=ok typed=ok code=ok plain=ok write=ok read=ok push=ok remote=ok ghwrite=ok restore=ok hidden=ok copy=ok moved=ok file=ok home-control=ok home=ok home-process=ok terminal-cd-up=ok terminal-cd-bare=ok terminal-tilde=ok terminal-dots=ok terminal-absolute=ok terminal-home-word=ok terminal-flag-path=ok terminal-chained=ok terminal-plain-allowed=ok terminal-inside-allowed=ok terminal-relative-allowed=ok terminal-root-allowed=ok terminal-root-backslashes-allowed=ok terminal-null-allowed=ok terminal-url-allowed=ok terminal-workdir=ok terminal-typed=ok terminal-words=ok file-read-dotdot=ok file-read-tilde=ok file-read-absolute=ok file-write-absolute=ok file-write-tilde=ok file-write-git=ok file-search-outside=ok file-patch-outside=ok file-patch-dotdot=ok file-symlink-out=ok file-read-allowed=ok file-read-root-spelling-allowed=ok file-write-allowed=ok file-search-allowed=ok pointer=ok lost=ok oldpointer=ok" \
     "$("$hr_py" "$(hr_m "$root/tests/hermes-rules-cases.py")" "$(hr_m "$hr_dir/p")" "$(hr_m "$hr_dir/hermes-rounds/profiles/sipnship-rounds/plugins/sipnship/__init__.py")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 fi
 

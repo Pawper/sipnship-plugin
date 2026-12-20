@@ -281,6 +281,7 @@ shell-7 a change another batch has already landed is never put in a new batch (#
 shell-7 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
 shell-5 an older look leaves the round a newer look proposed as it stands (drive, #4217)
 shell-5 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
+shell-3 a Hermes helper's work copy has its own git folder, so a hook or setting written in it never runs in the project (#4823)
 shell-5 a folder every change adds a file to never puts all the work in one line (drive, #4922)
 shell-7 a claim is released by editing its own comment, so the builder gets no email (drive, #4905)
 shell-7 a claim is kept by the service with no comment of its own, and two looks racing for one issue cannot both start it (#4930)

@@ -31,7 +31,7 @@
 # last line is a "stop" line saying why the round would end. Nothing here
 # is done; a person approves first.
 propose_round() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v runners="${2:-2}" -v max_agents="${3:-4}" -v aside="${4:-2}" -v mf=" ${MAINFIX_ISSUES:-} " '
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v runners="${2:-2}" -v max_agents="${3:-4}" -v aside="${4:-2}" -v mf=" ${MAINFIX_ISSUES:-} " -v la=" ${LEFT_ALONE_ISSUES:-} " '
     $1 == "pr" && $4 == "green" && $5 == "mergeable" && $8 != "yes" { green[++g] = $2; if ($6 != "other") appgreen++ }
     $1 == "pr" && $4 == "red" && $8 == "yes" { next }
     $1 == "pr" && $4 == "red" {
@@ -56,7 +56,7 @@ propose_round() {
     $1 == "pr" && ($4 == "pending" || $5 == "conflicting" || $5 == "unknown") && $4 != "red" { waiting_pr++ }
     $1 == "issue" && $4 == "ready" && $5 == "yes" { ask[++k] = $2 "\t" $3 ($6 != "" ? "\t" $6 : "") }
     $1 == "issue" && $4 == "ready" && $5 != "yes" { if (index(mf, " " $2 " ")) lead[++nl] = $2 "	" $3; else tail[++nt] = $2 "	" $3 }
-    $1 == "issue" && $4 == "in-progress" { inprogress++ }
+    $1 == "issue" && $4 == "in-progress" { if (index(la, " " $2 " ")) idle_ip++; else inprogress++ }  # only a left-alone change closes it: nobody works on it, no slot (#4819)
     $1 == "issue" && $4 == "waiting-on-owner" { onowner++ }
     $1 == "audit" && $2 != "" { audit = $2 }
     $1 == "red" { redmain = $2 }
@@ -84,7 +84,7 @@ propose_round() {
       slots -= inprogress
       dispatched = 0
       for (i = 1; i <= n && dispatched < slots; i++) { print "dispatch " ready[i]; dispatched++; acted++ }
-      if (n > dispatched) print "defer " (n - dispatched) " ready issue(s): the limit on agents is reached this round"
+      if (idle_ip > 0) print "note: " idle_ip " in-progress issue" (idle_ip == 1 ? "" : "s") " sit" (idle_ip == 1 ? "s" : "") " on a change left alone, so nobody is working on " (idle_ip == 1 ? "it" : "them") " and " (idle_ip == 1 ? "it takes" : "they take") " no slot"; if (n > dispatched) print "defer " (n - dispatched) " ready issue(s): the limit on agents is reached this round"
       if (redmain != "") { print "fix-main " redmain; acted++ }
       # Branches left on the remote are a note, never a goal: nothing the drive may do ends one, and the nightly audit keeps reporting them.
       if (audit ~ /^[0-9]+ branch\(es\) are still on the remote after their pull request/) print "note: " audit

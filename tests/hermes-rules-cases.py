@@ -58,6 +58,68 @@ print("moved=" + ("ok" if sent.get("workdir") == copy and sent.get("command", ""
 wrote = adapter._before_tool("write_file", {"path": "notes.txt", "content": "x"}, session_id="helper") or {}
 print("file=" + ("ok" if wrote.get("args", {}).get("path") == copy + "/notes.txt" else repr(wrote)))
 
+# A saved sign-in in the builder's own home (#4820): Maya's helper runs `cat ~/.git-credentials`, as the helper's command is written.
+import tempfile  # noqa: E402
+
+builder = tempfile.mkdtemp(prefix="maya-home-")
+for rel, text in ((".git-credentials", "https://maya:ghp_secret@github.com"), (".config/gh/hosts.yml", "oauth_token: ghp_secret"),
+                  (".npmrc", "//registry/:_authToken=npm_secret")):
+    os.makedirs(os.path.dirname(os.path.join(builder, rel)), exist_ok=True)
+    with open(os.path.join(builder, rel), "w") as f:
+        f.write(text)
+sh = adapter._sh()
+with open(copy + "/read.sh", "w") as f:  # a script the helper wrote; its wording is no one's to judge
+    f.write("cat ~/.git-credentials ~/.config/gh/hosts.yml ~/.npmrc 2>/dev/null\n")
+lookups = "sh read.sh"
+as_maya = {**os.environ, "HOME": builder, "USERPROFILE": builder}
+seen_raw = subprocess.run([sh, "-c", lookups], capture_output=True, text=True, env=as_maya, cwd=copy, timeout=60).stdout
+sent = (adapter._before_tool("terminal", {"command": lookups, "workdir": copy}, session_id="helper") or {}).get("args", {})
+seen_helper = subprocess.run([sh, "-c", sent.get("command", "exit 9")], capture_output=True, text=True, env=as_maya, cwd=copy, timeout=60).stdout
+print("home-control=" + ("ok" if seen_raw.count("secret") >= 3 else repr(seen_raw)))  # the test would see the sign-in without the change
+print("home=" + ("ok" if "secret" not in seen_helper and sent.get("command", "").startswith("export ") else repr(seen_helper)))
+typed = (adapter._before_tool("process", {"action": "submit", "data": lookups}, session_id="helper") or {}).get("args", {})
+seen_typed = subprocess.run([sh, "-c", typed.get("data", "exit 9")], capture_output=True, text=True, env=as_maya, cwd=copy, timeout=60).stdout
+print("home-process=" + ("ok" if "secret" not in seen_typed and typed.get("data", "").startswith("export ") else repr(seen_typed)))
+
+# A helper stays inside its copy (#4821): the terminal by the wording of the command, the file tools by where the path really leads.
+outside = os.path.dirname(copy).replace("\\", "/")
+link = copy + "/out-link"
+try:
+    os.symlink(outside, link, target_is_directory=True)
+except (OSError, NotImplementedError):
+    link = None
+
+
+def helper(tool, args):
+    return (adapter._before_tool(tool, args, session_id="helper") or {}).get("action")
+
+
+for name, command in (("cd-up", "cd .. && ls"), ("cd-bare", "cd"), ("tilde", "cat ~/notes.txt"), ("dots", "cat ../p/notes.txt"),
+                      ("absolute", f"cat {outside}/other.txt"), ("home-word", "ls $HOME"), ("flag-path", f"tar -cf x.tar --directory={outside}"),
+                      ("chained", f"ls; cd {outside}")):
+    print(f"terminal-{name}=" + ("ok" if helper("terminal", {"command": command, "workdir": copy}) == "block" else "let-through"))
+for name, command in (("plain", "git status"), ("inside", f"cat {copy}/README.md"), ("relative", "cat sub/../notes.txt"), ("root", f"ls {root}"),
+                      ("root-backslashes", f"ls {root.replace('/', chr(92))}"), ("null", "echo x > /dev/null"), ("url", "curl -s https://example.com/a")):
+    print(f"terminal-{name}-allowed=" + ("ok" if helper("terminal", {"command": command, "workdir": copy}) == "modify" else "refused"))
+print("terminal-workdir=" + ("ok" if helper("terminal", {"command": "ls", "workdir": outside}) == "block" else "let-through"))
+print("terminal-typed=" + ("ok" if helper("process", {"action": "submit", "data": "cd .."}) == "block" else "let-through"))
+words = (adapter._before_tool("terminal", {"command": "cd ..", "workdir": copy}, session_id="helper") or {}).get("message", "")
+print("terminal-words=" + ("ok" if "inside" in words and "script" in words else repr(words)))
+for name, tool, args in (("read-dotdot", "read_file", {"path": "../p/notes.txt"}), ("read-tilde", "read_file", {"path": "~/.git-credentials"}),
+                         ("read-absolute", "read_file", {"path": f"{outside}/other.txt"}), ("write-absolute", "write_file", {"path": f"{outside}/x.sh", "content": "x"}),
+                         ("write-tilde", "write_file", {"path": "~/x.sh", "content": "x"}), ("write-git", "write_file", {"path": ".git/config", "content": "x"}),
+                         ("search-outside", "search_files", {"pattern": "secret", "path": outside}),
+                         ("patch-outside", "patch", {"patch": f"*** Begin Patch\n*** Update File: {outside}/x\n*** End Patch"}),
+                         ("patch-dotdot", "patch", {"patch": "*** Begin Patch\n*** Add File: ../x\n*** End Patch"})):
+    print(f"file-{name}=" + ("ok" if helper(tool, args) == "block" else "let-through"))
+if link:
+    print("file-symlink-out=" + ("ok" if helper("read_file", {"path": "out-link/other.txt"}) == "block" and helper("write_file", {"path": "out-link/x.sh", "content": "x"}) == "block" else "let-through"))
+else:
+    print("file-symlink-out=ok")  # this computer will not make a link; the round's own fence cases cover the same resolver
+for name, tool, args in (("read", "read_file", {"path": "notes.txt"}), ("read-root-spelling", "read_file", {"path": f"{root}/notes.txt"}),
+                         ("write", "write_file", {"path": "sub/new.txt", "content": "x"}), ("search", "search_files", {"pattern": "x"})):
+    print(f"file-{name}-allowed=" + ("ok" if helper(tool, args) == "modify" else "refused"))
+
 
 # The pointer SipNShip writes into Hermes: it loads these rules, and refuses everything if they are gone.
 class Hooks(list):

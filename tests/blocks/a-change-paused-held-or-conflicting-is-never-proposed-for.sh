@@ -48,3 +48,10 @@ pp_snap=$(for n in 41 42 43 44 45 46 47; do printf 'pr\t%s\tChange %s\tgreen\tme
 eq "plan.sh counts for a drain only the green changes nobody left alone" "1" "$(grep -c '\$1 == "pr" \&\& \$4 == "green" \&\& \$5 == "mergeable" \&\& \$8 != "yes"' "$root/scripts/drive/plan.sh")"
 # Every kind of left-alone change, at the round's own awk: held_by is unchanged, so what was held for the read still is.
 eq "a red change paused on purpose keeps its own wording and is still waiting, never owed a fix" "1 0" "$(propose_round "$(printf 'pr\t83\tFrost\tred\tmergeable\tapp\t1\tno\tno\tpaused\tnone\n')" 2 4 2 | grep -c '^busy 83.*paused on purpose') $(propose_round "$(printf 'pr\t83\tFrost\tred\tmergeable\tapp\t1\tno\tno\tpaused\tnone\n')" 2 4 2 | grep -c '^fix-pr')"
+. "$root/scripts/drive/held-running-lib.sh"
+# The in-progress issue of a change left alone takes no slot (#4819). Maya's app: seven ready issues, issue 91 In progress on change 41.
+ls_snap=$(printf 'issue\t91\tWater the beds\tin-progress\tno\n'; for ls_n in 1 2 3 4 5 6 7; do printf 'issue\t%s\tTask %s\tready\tno\n' "$ls_n" "$ls_n"; done)
+ls_dispatches() { printf '%s\n' "$1" | grep -c '^dispatch '; }
+eq "with a limit of 5 and one in-progress issue on a paused change, five start and the round says why" "5 1" "$(ls_dispatches "$(LEFT_ALONE_ISSUES=' 91 ' propose_round "$ls_snap" 5 5 2)") $(LEFT_ALONE_ISSUES=' 91 ' propose_round "$ls_snap" 5 5 2 | grep -c '^note: 1 in-progress issue sits on a change left alone')"
+eq "the same issue on a change nobody left alone takes its slot: four start, no note" "4 0" "$(ls_dispatches "$(LEFT_ALONE_ISSUES='' propose_round "$ls_snap" 5 5 2)") $(LEFT_ALONE_ISSUES='' propose_round "$ls_snap" 5 5 2 | grep -c '^note: .*left alone')"
+eq "an issue closed by a left-alone change and by a live one still takes its slot" "92" "$(only_left_alone '91,92,93,' '91,93,' | tr '\n' ' ' | sed 's/ $//')"

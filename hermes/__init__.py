@@ -127,6 +127,44 @@ def refusal(tool_name, args, session_id=""):
     return None
 
 
+_home = []  # the one empty home folder of this process, made when a helper first needs it
+
+
+def helper_environment():
+    """The settings for a helper's command: no sign-in, and an empty home with empty config and cache folders, so a saved sign-in
+    file (git's, gh's, ssh's, npm's, another tool's) is not found. The package caches stay, as a round's do (no-sign-in.js emptyHome)."""
+    if not _home:
+        import tempfile
+        _home.append(tempfile.mkdtemp(prefix="sipnship-helper-home-").replace("\\", "/"))
+    r = subprocess.run(["node", PLUGIN + "/hooks/node/no-sign-in.js", "--home", _home[0]], capture_output=True, text=True,
+                       timeout=30, check=True)
+    return json.loads(r.stdout)
+
+
+def _export(env):
+    """`export` of each setting, for a command to run behind."""
+    return "export " + " ".join(f"{key}='{str(value).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'" for key, value in env.items()) + "; "
+
+
+def helper_refusal(tool_name, args, root, copy):
+    """In plain words why a helper's call was not done, when it reaches outside its work copy; else None. The file tools are held by
+    the round's own resolver (fence.py); the terminal by the wording of its command, which a script the helper writes gets past."""
+    fence = sibling("fence")
+    if tool_name in FILE_TOOLS:
+        mine = dict(args)
+        if mine.get("path") is not None:
+            mine["path"] = moved(str(mine["path"]), root, copy)
+        if isinstance(mine.get("patch"), str):
+            mine["patch"] = moved(mine["patch"], root, copy)
+        return fence.where(tool_name, mine, copy)
+    if tool_name == "terminal":
+        return fence.terminal_words(moved(str(args.get("command", "")), root, copy), copy,
+                                    moved(str(args.get("workdir") or copy), root, copy))
+    if tool_name == "process" and args.get("data"):
+        return fence.terminal_words(moved(str(args["data"]), root, copy), copy)
+    return None
+
+
 def handoff(session_id):
     """(project folder, work copy) of this coordinator's latest hand-off, or None."""
     return _copies.get(session_id or "")
@@ -258,14 +296,20 @@ def _judge(tool_name=None, args=None, session_id=""):
         return {"action": "block", "message": "SipNShip's fence could not be checked, so this was not done."}
     args = args if isinstance(args, dict) else {}
     try:
-        changed = redirect(tool_name, args, *_helpers[session_id]) if session_id in _helpers else {}
+        helper = session_id in _helpers
+        if helper:  # a helper stays in its copy: judged on what it wrote, before anything is moved
+            outside = helper_refusal(tool_name, args, *_helpers[session_id])
+            if outside:
+                return {"action": "block", "message": outside}
+        changed = redirect(tool_name, args, *_helpers[session_id]) if helper else {}
         asked = {**args, **changed}
         said = refusal(tool_name, asked, session_id)  # the rules judge the call as it will really run
         if said:
             return {"action": "block", "message": said}
-        if tool_name == "terminal":
-            exports = " ".join(f"{key}='{value}'" for key, value in no_sign_in().items())
-            changed["command"] = f"export {exports}; {asked.get('command', '')}"
+        if tool_name == "terminal":  # a helper's commands run with an empty home too; no sign-in file is there to read
+            changed["command"] = _export(helper_environment() if helper else no_sign_in()) + str(asked.get("command", ""))
+        if tool_name == "process" and helper and args.get("data"):
+            changed["data"] = _export(helper_environment()) + str(asked["data"])
         if tool_name == "delegate_task" and session_id not in _helpers:
             folder = _folder(args)
             _copies.pop(session_id, None)

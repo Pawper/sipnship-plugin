@@ -222,3 +222,10 @@ design_held_hold() {
   dd_why=$(design_issue_hold "${facts:-}" "$pr_list" "${issue_text:-}"); [ -n "$dd_why" ] || return 1
   reasons=$(printf '%s\nhold\t%s\t%s\t%s\n' "$reasons" "$num" "$title" "$dd_why" | sed '/^$/d')
 }
+
+# only_left_alone LEFT LIVE
+# The issues (one a line) that a left-alone change (paused by a person, held for a read, a draft) closes and no other open change does:
+# nobody works on them, so propose_round gives them no slot (#4819). LEFT and LIVE are issue numbers, comma or line separated.
+only_left_alone() {
+  printf '%s\n' "$1" | tr -d '\r' | tr ',' '\n' | awk -v live=" $(printf '%s' "$2" | tr -d '\r' | tr ',\n' '  ') " 'NF && !seen[$1]++ && !index(live, " " $1 " ")'
+}
