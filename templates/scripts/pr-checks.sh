@@ -33,7 +33,9 @@ runs=$(printf '%s\n' "$runs" | sed '/^$/d')
 # While checks have not ended, say how many runs stand ahead and what the machines are doing, so every
 # agent reads the same answer (#2559): waiting in line is not the same as not starting.
 say_line() {
-  l_q=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\")] | length" 2>/dev/null) || l_q=0
+  # Only what is really ahead: a queued run of another change counts when it was asked for before this change's own first run (#5090); one asked for after it never stands ahead.
+  l_own=$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$sha&per_page=100" --jq '[.workflow_runs[].created_at] | min // ""' 2>/dev/null | tr -d '\r') || l_own=
+  l_q=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\" and (\"$l_own\" == \"\" or .created_at < \"$l_own\"))] | length" 2>/dev/null) || l_q=0
   l_r=$(gh api "repos/{owner}/{repo}/actions/runs?status=in_progress&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\")] | length" 2>/dev/null) || l_r=0
   l_m=$(build_runner_counts | cut -f1,2 | tr '\t' ' ') # build machines only: never the sign-off place
   [ -n "$l_m" ] || l_m="? 0"
