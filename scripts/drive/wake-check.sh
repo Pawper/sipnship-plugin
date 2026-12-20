@@ -118,12 +118,15 @@ if grep -q "nearly spent" .scratch/drive/plan.txt 2>/dev/null; then
 fi
 # With no plan and no fix agent owed, the look says plainly that it is waiting for a plan and ends: never
 # "start: N requests" with no plan to read (#3645), and never a silent end (#3619, #3641).
-if [ "$wc_unfinished" = yes ] && [ -z "$fix" ]; then
+#
+# #5105: the look still reads the approval. A round an earlier look already proposed, and nothing has changed for,
+# starts from the saved proposal, rather than being proposed again by every look that runs out of time. Only owed
+# requests wait for a plan, since the plan turns them into units.
+wc_ranout=""
+if [ "$wc_unfinished" = yes ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true
-  wc_why="the plan did not finish${wc_plan_stage:+ (it was in the step \"$wc_plan_stage\")}, so nothing is started this look; the next look plans again"
-  echo "nothing: $wc_why"
-  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=$wc_why" >> "$GITHUB_OUTPUT"; fi
-  exit 0
+  wc_ranout="the plan did not finish${wc_plan_stage:+ (it was in the step \"$wc_plan_stage\")}, so this look starts only what an earlier look already proposed; the next look plans again"
+  echo "ran out of time: $wc_ranout"
 fi
 # A checkout that could not be brought level with main (above) and a plan that printed nothing leave no
 # proposal to act on; say so in one line rather than end with none (#5108).
@@ -194,7 +197,6 @@ $out"
 fi
 wc_closed=$(drive_closed_say "$(cat .scratch/drive/plan.txt 2>/dev/null)")
 [ -z "$wc_closed" ] || out=$wc_closed  # no drive issue is open: no round could be published, so nothing from a stale proposal is approved; a fix agent owed below still goes (#5034)
-[ "$wc_unfinished" != yes ] || out=""  # approved goals are read from the plan too: with no finished plan, only a fix agent owed above can start (#3645)
 req=""; [ "$wc_unfinished" = yes ] || req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)  # owed requests wait for a plan that finished (#3645); a fix agent owed above needs none
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
@@ -208,7 +210,7 @@ d=$(wake_decision "$out" "$req")
 printf '%s\n' "$out" | tr -d '\r' | sed 's/^[0-9]*\. //' | awk -F'\t' '$1 ~ /^dispatch [0-9]/ { print substr($1, 10) }' | tr ' ' '\n' > .scratch/drive/started-goals.txt 2>/dev/null || true
 kind=$(printf '%s' "$d" | cut -f1)
 why=$(printf '%s' "$d" | cut -f2)
-if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why"; fi
+if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
 # A round proposed again and again without starting is named as a stall, carrying the wake's own reason, once
 # three wakes running have found the same round and started nothing (specs/023-drive-on-work, "A round
 # proposed again and again without starting shows as a stall", #2342). The count lives on the drive issue
