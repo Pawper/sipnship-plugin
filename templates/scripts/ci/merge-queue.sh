@@ -313,7 +313,7 @@ if [ "$mode" = drain ]; then
     say_round_pick "$round" "$n" "$pick"; late_lands_say "$round" "$pick"; round_alone_say "$n" "$pick"; gather_lap "choosing what is green and reading the others"
     QUEUE_IN_DRAIN=1; export QUEUE_IN_DRAIN
     : > "$flaky_dir/untried" 2>/dev/null || true
-    : > "$flaky_dir/batch.why" 2>/dev/null || true
+    : > "$flaky_dir/batch.why" 2>/dev/null || true; rm -f "$flaky_dir/batch.left" 2>/dev/null || true
     r_start=$(date +%s); rush_round_land "$n" "$pick"; tried_why_record "$round_out" "$(( $(date +%s) - r_start ))" "$pick"  # the real reason a pull request did not land outlives this round, so the next one can say it (queue/passed.sh, #2398)
     # A pull request the round could not even try (main would not fetch)
     # is not tried: it stays in for the next round.
@@ -326,7 +326,7 @@ if [ "$mode" = drain ]; then
     # pull requests it held are still green, so the drain says why it
     # stopped rather than look quiet.
     b_why=$(head -n 1 "$flaky_dir/batch.why" 2>/dev/null | tr -d '\r')
-    [ -z "$b_why" ] || stop_why=$b_why
+    [ -z "$b_why" ] || stop_why=$b_why; if [ -f "$flaky_dir/batch.left" ]; then rm -f "$flaky_dir/batch.left" 2>/dev/null || true; say "round $round: a batch's full run is asked for and runs on its own; this drain ends here, and the run's finish starts the next."; break; fi
     if [ $(( $(date +%s) - d_start )) -ge $((drain_minutes * 60)) ]; then
       say "Drained for $drain_minutes minutes; stopping. Run --drain again to go on."
       break

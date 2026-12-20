@@ -49,6 +49,7 @@ The queue has asked for this batch's one full run and stepped aside, so every ma
   : > "$flaky_dir/batch.state" 2>/dev/null || true
   : > "$flaky_dir/batch.members" 2>/dev/null || true
   : > "$flaky_dir/now" 2>/dev/null || true
+  : > "$flaky_dir/batch.left" 2>/dev/null || true # the drain that started this ends after its round, never a second round of reading every change (#4812)
   [ -z "${QUEUE_HALVING:-}" ] || : > "$flaky_dir/half.left" 2>/dev/null || true # a half left for a wake: the queue that asked for it reads this and ends (queue/halve.sh)
   exit 0
 }

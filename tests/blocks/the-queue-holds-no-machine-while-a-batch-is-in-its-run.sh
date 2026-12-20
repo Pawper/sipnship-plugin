@@ -50,6 +50,7 @@ hw_reset; hw_said=$(hw_leave 'GITHUB_ACTIONS=true')
 eq "a drain on a runner leaves the batch open and ends: it never goes on to the wait" "0" "$(printf '%s\n' "$hw_said" | grep -c went-on-to-wait)"
 eq "each change is told its batch's checks are running, and the batch carries the note the next drain reads" "1 1 1" "$(printf '%s\n' "$hw_said" | grep -c 'line 40 waiting') $(printf '%s\n' "$hw_said" | grep -c 'line 42 waiting') $(grep -c 'merge-queue:wake' "$hw_dir/notes")"
 eq "and it closed nothing and asked GitHub for nothing more" "0" "$(test -f "$hw_dir/calls" && wc -l < "$hw_dir/calls" || echo 0)"
+eq "and it marks that it left, so the drain that started it ends after its round instead of reading every change again" "yes" "$(test -f "$hw_dir/q/batch.left" && echo yes || echo no)"
 hw_reset; hw_said=$(hw_leave ':')
 eq "a drain in a terminal still waits as before" "1 0" "$(printf '%s\n' "$hw_said" | grep -c went-on-to-wait) $(test -f "$hw_dir/notes" && echo 1 || echo 0)"
 hw_reset; hw_said=$(hw_leave 'GITHUB_ACTIONS=true; QUEUE_HALVING=yes')

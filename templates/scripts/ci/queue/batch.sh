@@ -286,7 +286,7 @@ b_lap "making the lists and the status page, reading older batches"; git -C "$wt
 body=$(batch_pr_body "$carried" "$refs")
 batch_pr=$(gh_write api -X POST "repos/{owner}/{repo}/pulls" -f base="$base" -f head="$branch" -f title="Batch $day: $(printf '%s' "$carried" | wc -l | tr -d ' ') pull requests" -f body="$body" --jq .number 2>"$gh_err") || { rate_stop; echo "Could not open the batch pull request: $(head -n 1 "$gh_err" 2>/dev/null). The branch $branch is pushed; open it by hand or run the batch again."; exit 1; }
 echo "batch PR #$batch_pr opened; waiting for the one full CI run"; ci_dispatch "$branch"; b_lap "opening it and asking for its run"; gather_done
-batch_note pr "$batch_pr"; batch_note started "$(date +%s)" "$(printf '%s\n' "$carried" | grep -c .)"; batch_note gathered "$(tr -d '\r' < "$flaky_dir/batch-gather.seconds" 2>/dev/null | grep -E '^[0-9]+$' | head -n 1)"; batch_moment testing; b_lap "telling SipNShip the batch is testing and keeping the other changes waiting their turn"
+batch_note pr "$batch_pr"; batch_note started "$(date +%s)" "$(printf '%s\n' "$carried" | grep -c .)"; batch_note gathered "$(tr -d '\r' < "$flaky_dir/batch-gather.seconds" 2>/dev/null | grep -E '^[0-9]+$' | head -n 1)"; if [ "$(batch_wake_ends)" = yes ]; then batch_note stage testing; ! command -v turn_now >/dev/null 2>&1 || turn_now; else batch_moment testing; fi; b_lap "telling SipNShip the batch is testing and keeping the other changes waiting their turn"
 echo "$(gather_row "$(printf '%s\n' "$carried" | grep -c .)" "$(date '+%-I:%M %p' 2>/dev/null || date '+%H:%M')")"
 batch_sha=$(git -C "$wt" rev-parse HEAD); batch_ok=no
 bt_run_begin=$(date +%s)  # the batch's run, timed for Cost (spec 005); read by publish-state.sh
