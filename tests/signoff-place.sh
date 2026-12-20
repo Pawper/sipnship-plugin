@@ -235,6 +235,17 @@ eq "the audit's line says how many and the longest, with no file, run number or 
 eq "the audit speaks only where the workflow names a place and it is on, in both copies, and asks for the conclusion" "1 1 1 1" \
   "$(for so_a in "$root/templates/.github/workflows/audit.yml" "$root/../.github/workflows/audit.yml"; do [ -f "$so_a" ] || { printf '1 1 '; continue; }; printf '%s ' "$(grep -c "if \[ \"\$SIGNOFF_RUNNER\" = on \] && grep -q 'vars.CI_SIGNOFF_RUNNER' .github/workflows/ci.yml" "$so_a")"; done | sed 's/ $//') $(grep -c 'SIGNOFF_RUNNER: \${{ vars.CI_SIGNOFF_RUNNER }}' "$root/templates/.github/workflows/audit.yml") $(grep -c '(.conclusion // "")\] | @tsv' "$root/templates/.github/workflows/audit.yml")"
 
+# 6b. The audit says plainly when the setting disagrees with the machines (the app could not write it), with the step
+# that mends it, and nothing when they agree or the workflow names no place.
+so_pl=$(printf '1\tsignoff\tonline\tsignoff\n2\tbuild-a\tonline\tself-hosted,windows')
+so_say=$(signoff_unkept_line "$so_pl" signoff off)
+eq "a place online while the setting is off is said once, in words with no file, variable name or number, and names the step" "1 0 1" \
+  "$(printf '%s' "$so_say" | grep -c 'Variables: read and write') $(printf '%s' "$so_say" | grep -c '[/#_]\|\.sh\|CI_') $(printf '%s' "$so_say" | grep -c "app's own settings")"
+eq "nothing is said when the setting agrees, when no place is named, or when the place is offline and the setting is off" "|||" \
+  "$(signoff_unkept_line "$so_pl" signoff on)|$(signoff_unkept_line "$so_pl" "" off)|$(signoff_unkept_line "$(printf '1\tsignoff\toffline\tsignoff')" signoff off)|"
+eq "the audit says it only with a token that can read the runners, in both copies" "1 1" \
+  "$(for so_a in "$root/templates/.github/workflows/audit.yml" "$root/../.github/workflows/audit.yml"; do [ -f "$so_a" ] || { printf '1 '; continue; }; printf '%s ' "$(grep -c 'signoff_unkept_line "\$so_all"' "$so_a")"; done | sed 's/ $//')"
+
 # 7. The measuring step can never turn the sign-off red, and gives up after twenty seconds.
 if [ -f "$root/../.github/workflows/ci.yml" ]; then
   so_step=$(awk '/- name: Record how long this sign-off waited after the last test/ {f=1} f && /^      # Decided by what happened/ {exit} f' "$root/../.github/workflows/ci.yml")

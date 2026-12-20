@@ -208,6 +208,19 @@ jobs:
               so_line=$(signoff_slow_line "$(signoff_slow_runs "$so_rows" 60)")
               if [ -n "$so_line" ]; then runner=$(printf '%s\n\n- %s' "$runner" "$so_line" | sed '/./,$!d'); fi
             fi
+            # The sign-off place's setting disagrees with the machines: the app could not write it (it lacks the
+            # permission to change repository variables). Said with the step that mends it; nothing when they agree.
+            if [ -n "$ADMIN_TOKEN" ] && [ -f scripts/ci/signoff-lib.sh ]; then
+              so_unkept=$(
+                . scripts/ci/signoff-lib.sh
+                so_marks=$(signoff_marks)
+                [ -n "$so_marks" ] || exit 0
+                so_all=$(GH_TOKEN="$ADMIN_TOKEN" gh api "repos/$GH_REPO/actions/runners" \
+                  --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null) || exit 0
+                signoff_unkept_line "$so_all" "$so_marks" "$SIGNOFF_RUNNER"
+              ) || so_unkept=""
+              if [ -n "$so_unkept" ]; then runner=$(printf '%s\n\n- %s' "$runner" "$so_unkept" | sed '/./,$!d'); fi
+            fi
             failed=$(gh api "repos/$GH_REPO/actions/runs?status=failure&per_page=5" --jq '.workflow_runs[].check_suite_id' 2>/dev/null || true)
             notes=""
             for cs in $failed; do

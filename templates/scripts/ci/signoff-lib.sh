@@ -196,3 +196,13 @@ signoff_slow_line() {
   worst=$(printf '%s\n' "$1" | awk -F'\t' '$2 + 0 > w { w = $2 + 0 } END { print w + 0 }')
   printf 'In %s recent run(s) the final check of a change waited more than a minute for a machine after its tests ended, the longest %s seconds. It has a machine of its own, which may be offline or busy.' "$n" "$worst"
 }
+
+# signoff_unkept_line RUNNERS MARKS SWITCH: the audit's line when the switch CI_SIGNOFF_RUNNER disagrees with the
+# machines (on with no place online, or off with one online) for a project that names a place; the service keeps it
+# within five minutes of any change, so a mismatch seen at night means it could not write the setting. Plain words,
+# nothing when they agree or the workflow names no place. RUNNERS is "id<TAB>name<TAB>status<TAB>labels" a line.
+signoff_unkept_line() {
+  [ -n "$2" ] || return 0
+  [ -n "$(signoff_runner_var "$1" "${3:-off}" "$2")" ] || return 0
+  printf 'The sign-off setting does not match the machines, and the app could not change it: it has no permission to change repository variables. The app'"'"'s owner turns on "Variables: read and write" in the app'"'"'s own settings, and the project accepts it on the installation page.'
+}
