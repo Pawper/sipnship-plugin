@@ -172,7 +172,10 @@ jobs:
           made=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq '.run_started_at // ""' 2>/dev/null || true)
           made_s=""; case "$made" in [0-9][0-9][0-9][0-9]-*) made_s=$(date -u -d "$made" +%s 2>/dev/null || true) ;; esac
           waited="how long it waited to start could not be read"
-          if [ -n "$made_s" ]; then mins=$(( ($(date -u +%s) - made_s) / 60 )); [ "$mins" -ge 0 ] || mins=0; waited="it waited $mins minute(s) to start"; fi
+          if [ -n "$made_s" ]; then
+            secs=$(( $(date -u +%s) - made_s )); [ "$secs" -ge 0 ] || secs=0; mins=$(( secs / 60 )); waited="it waited $mins minute(s) to start"
+            echo "  timing: the pass waited ${secs}s for a machine" # with the step times a drain says (#5024)
+          fi
           moved=""; [ -z "$now_sha" ] || [ "$now_sha" = "$ASKED_AT" ] || moved=" Main moved while it waited (it was asked for at $(printf '%s' "$ASKED_AT" | cut -c1-8)); it uses main as it is now."
           echo "This run uses the queue's rules from main at $(printf '%s' "$now_sha" | cut -c1-8); $waited.$moved"
       # On the frequent schedule only: is a drain owed (queue/due.sh)? Every

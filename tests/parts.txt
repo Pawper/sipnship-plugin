@@ -268,6 +268,7 @@ shell-4 a note the drive wrote itself never approves a round
 shell-5 a release of only its own files lands on the proof main already has, with no second full run (#4805)
 shell-5 the queue jobs ask for the project machines, and the scheduled run of main leaves the kept ones alone (#4844)
 shell-5 the wake, the notice and the lease start on any of the project machines, with one step for Windows and one for the rest (#4871)
+shell-5 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)
 shell-5 one release carries every plugin change landed since the last
 shell-1 a filing that timed out is looked for twice before it is filed again
 shell-4 a workflow file GitHub cannot read never lands

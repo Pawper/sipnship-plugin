@@ -37,5 +37,5 @@ const startsWith = (a, b) => String(a).toLowerCase().startsWith(String(b).toLowe
 const contains = (a, b) => (Array.isArray(a) ? a.some((x) => String(x).toLowerCase() === String(b).toLowerCase()) : String(a).toLowerCase().includes(String(b).toLowerCase()));
 const fromJSON = (s) => JSON.parse(s);
 const format = (f, ...a) => f.replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)]));
-const r = new Function('V', 'EV', 'startsWith', 'contains', 'fromJSON', 'format', `return (${js});`)(V, event, startsWith, contains, fromJSON, format);
+const r = new Function('V', 'EV', 'startsWith', 'contains', 'fromJSON', 'format', 'inputs', `return (${js});`)(V, event, startsWith, contains, fromJSON, format, {});
 console.log(Array.isArray(r) ? JSON.stringify(r) : String(r));

@@ -33,7 +33,7 @@ eq "a part made from the chosen blocks holds fewer than the whole part" "yes" "$
 bf_none=$(suite_text "$root/tests/run.sh" | SUITE_BLOCKS= part_script shell-2 | grep -c "^section '")
 eq "with no block chosen the part holds none" "0" "$bf_none"
 # The step in test-parts.sh: off until classes.txt says so, never in main's full check.
-eval "$(sed -n '/^switch_on()/p;/^block_tool()/,/^}/p;/^block_cmd()/,/^}/p;/^touched_blocks()/,/^}/p;/^deal_jobs()/,/^}/p;/^class_parts()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
+eval "$(sed -n '/^switch_on()/p;/^block_tool()/,/^}/p;/^block_cmd()/,/^}/p;/^deal_jobs()/,/^}/p;/^deal_blocks()/,/^}/p;/^touched_blocks()/,/^}/p;/^class_parts()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
 bf_cmd='cd plugin && sh tests/run.sh --fail-fast --part shell-2'
 bf_off=$(rules=''; unset SUITE_BLOCKS CI_FULL_RUN; TEST_TOUCHED_FILES="$bf_dir/service.files" BLOCK_FILES_TOOL="$bf_tool" touched_blocks "$bf_cmd"; echo "set=${SUITE_BLOCKS+yes}")
 eq "switched off, every block runs and the run says what it would leave out" "yes" "$(yes_no grep -q 'recorded only' <<EOT

@@ -279,4 +279,5 @@
 . "$root/tests/blocks/a-batch-waiting-for-the-line-is-in-its-run-and-never-superseded-4962.sh"
 . "$root/tests/blocks/a-batch-the-line-has-not-started-is-rung-for-once-4982.sh"
 . "$root/tests/blocks/a-builder-on-another-agent-names-job-tiers-and-trials-a-model-4927.sh"
+. "$root/tests/blocks/the-line-sends-leave-the-kept-machines-to-the-queue-run-5024.sh"
 . "$root/tests/blocks/a-change-runs-the-tests-of-what-it-touched-before-a-batch-4989.sh"
