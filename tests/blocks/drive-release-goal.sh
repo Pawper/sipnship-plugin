@@ -121,4 +121,5 @@ printf '{"version": "0.1.0"}\n' > "$behind_dir/plugin/.claude-plugin/plugin.json
 behind_out=$(cd "$behind_dir" && rp_run)
 eq "a checkout that could not be brought level names it and the release step is left for the next tick, not attempted" "checkout: 1 commit behind main and could not be brought level with it
 release: not attempted; the checkout is behind main (see above), so it is left for the next tick" "$(printf '%s\n' "$behind_out" | grep -E '^(checkout|release):')"
+eq "...and such a tick ends with one nothing line saying the checkout is behind, never with no line (#5108)" "1" "$(printf '%s\n' "$behind_out" | grep -c '^nothing: this checkout is behind main')"
 

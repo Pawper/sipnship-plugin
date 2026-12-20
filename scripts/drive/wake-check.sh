@@ -125,6 +125,15 @@ if [ "$wc_unfinished" = yes ] && [ -z "$fix" ]; then
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=$wc_why" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi
+# A checkout that could not be brought level with main (above) and a plan that printed nothing leave no
+# proposal to act on; say so in one line rather than end with none (#5108).
+if [ -n "$wc_sync" ] && [ -z "$fix" ] && [ ! -s .scratch/drive/plan.txt ]; then
+  : > .scratch/drive/started-goals.txt 2>/dev/null || true
+  wc_why="this checkout is behind main and could not be brought level with it (it has local changes or a diverged history), so the plan printed nothing; bring it level, or plan from a clean copy of main, and the next look plans again"
+  echo "nothing: $wc_why"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=$wc_why" >> "$GITHUB_OUTPUT"; fi
+  exit 0
+fi
 # The drive issue and its tracking comment (wake_repeat_read, #2342) are read once, here, before the
 # approval runs rather than after: a round already proposed, with nothing started, for two looks running
 # (one short of the stall line, "proposed 3 times... ") is not made to wait a whole twenty minutes for
