@@ -145,6 +145,17 @@ stale_queued_json_add() {
   printf '%s' "$1" | sed "s/^{/{\"neverStarted\":{\"count\":$2,\"cancelled\":$3,\"since\":\"$(sj_iso "$4")\",\"last\":\"$(sj_iso "$5")\",\"lastStuck\":$sj_stuck},/"
 }
 
+# deploy_gate_json_add JSON ROW: JSON with "deployGate" added from the deploy step's row ("holding<TAB>epoch<TAB>number",
+# written by queue/deploy.sh), so the Queue tab says which change a landed one's deploy is held for (#4901). JSON as it
+# was with no row.
+deploy_gate_json_add() {
+  dg=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' '$1 == "holding" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { print $2 " " $3; exit }')
+  [ -n "$dg" ] || { printf '%s' "$1"; return 0; }
+  set -- "$1" $dg
+  dg_iso=$(date -u -d "@$2" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$2" +%Y-%m-%dT%H:%M:%SZ)
+  printf '%s' "$1" | sed "s/^{/{\"deployGate\":{\"kind\":\"holding\",\"number\":$3,\"at\":\"$dg_iso\"},/"
+}
+
 # never_started RUNS NOW [JUDGED]
 # The runs on the lines that have waited past the threshold and whose jobs
 # no machine has taken up: "id<TAB>event<TAB>workflow<TAB>minutes". A run

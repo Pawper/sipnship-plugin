@@ -154,8 +154,12 @@ deploy_if_due() {
   if [ -n "${QUEUE_DEPLOY_RUSH:-}" ]; then gate="deploy: due now, for the rushed change(s)$(printf ' #%s' $QUEUE_DEPLOY_RUSH); the interval and other green changes do not hold it"
   elif gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
     [ "$d_held" = 0 ] || set_repo_var QUEUE_DEPLOY_HELD 0 || true
+    rm -f "$flaky_dir/deploy-gate.tsv" 2>/dev/null || true
   else
     case "$gate" in *"green PR"*) set_repo_var QUEUE_DEPLOY_HELD "$((d_held + 1))" || true ;; esac
+    # The reading the Queue tab shows (#4901): the first change the gate names, with when it was written; publish-state.sh sends it.
+    dg_n=$(printf '%s' "$gate" | grep -o '#[0-9][0-9]*' | head -n 1 | tr -d '#')
+    if [ -n "$dg_n" ]; then printf 'holding\t%s\t%s\n' "$(date +%s)" "$dg_n" > "$flaky_dir/deploy-gate.tsv" 2>/dev/null || true; else rm -f "$flaky_dir/deploy-gate.tsv" 2>/dev/null || true; fi
     say "${gate:-deploy: held} (the Deploy workflow's own dispatch in Actions forces one)"; return 0
   fi
   # Nothing that ships changed since the last deploy (or since this run
