@@ -39,6 +39,10 @@ eq "a batch that touches no package keeps the packages and web parts" "yes yes" 
 eq "the same change's own run drops them" "no no" "$(to_own=$(cd "$root/../scripts/ci" && TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_plugin_only" sh test-parts.sh matrix other); case "$to_own" in *'"packages"'*) echo yes ;; *) echo no ;; esac) $(case "$to_own" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
 eq "the classify job's full branch builds its matrix without the flags" "1" "$(grep -c 'if \[ "\$full" = yes \] || \[ ! -s "\$RUNNER_TEMP/touched-files.txt" \]; then parts=\$(sh scripts/ci/test-parts.sh matrix' "$root/../.github/workflows/ci.yml")"
 
+# No block inherits the job's own run settings (#5033, #5044): the runner takes the chosen blocks for its own use and clears
+# the four before the first block starts.
+eq "the runner clears the job's own run settings before any block" "yes" "$(awk '/^unset SUITE_BLOCKS SUITE_DEALT_PART TOUCHED_OWN TEST_TOUCHED_FILES$/ { u = NR } /^suite_pick_set=/ { p = NR } /^pass=0$/ { s = NR } END { print (u > p && p > 0 && (s == 0 || u < s)) ? "yes" : "no" }' "$root/tests/run.sh")"
+
 # The wiring: the classify job asks the rule and the part jobs carry the flag; this project has the line on.
 eq "the classify job, the tests job and the Linux tests job read the rule and its flag" "1 2" "$(grep -c 'touched_own_decide "\$full"' "$root/../.github/workflows/ci.yml") $(grep -c 'TOUCHED_OWN: \${{ needs.classify.outputs.touched_own }}' "$root/../.github/workflows/ci.yml")"
 eq "the shipped copies are this project's" "yes yes" "$(cmp -s "$root/templates/scripts/ci/test-parts.sh" "$root/../scripts/ci/test-parts.sh" && echo yes) $(cmp -s "$root/templates/scripts/ci/required-parts-lib.sh" "$root/../scripts/ci/required-parts-lib.sh" && echo yes)"

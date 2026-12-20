@@ -91,6 +91,16 @@ done
 # Main's full run (scripts/ci/test-parts.sh all) runs every block.
 [ "$CI_FULL_RUN" = yes ] && fail_fast=no
 
+# The tests job of a change hands its own run's settings to the suite through the environment: which files the change
+# touched and that this is its own run (TOUCHED_OWN, TEST_TOUCHED_FILES, #4989), and the blocks chosen for this job
+# (SUITE_BLOCKS, SUITE_DEALT_PART). Only this runner reads the chosen blocks, to pick what a part runs; the other two are
+# read by scripts/ci/test-parts.sh before the suite starts, never by a block. A block's fixtures run the suite's own
+# scripts and must answer the same whatever the job that runs them was told, so none of the four is left in the
+# environment of a block (#5033, #5044).
+suite_pick_set=${SUITE_BLOCKS+x}; suite_pick=${SUITE_BLOCKS:-}
+suite_dealt_set=${SUITE_DEALT_PART+x}; suite_dealt=${SUITE_DEALT_PART:-}
+unset SUITE_BLOCKS SUITE_DEALT_PART TOUCHED_OWN TEST_TOUCHED_FILES
+
 # One temp root for the whole run, inside the project's ignored scratch
 # area (which a machine's antivirus exclusions cover), never the system
 # Temp folder: every file a test makes there leaves kernel records for as
@@ -263,9 +273,9 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   trap 'exit 130' INT TERM HUP
   # One door for a whole part. A chosen list (SUITE_BLOCKS: a change runs only some blocks) is made by the usual
   # road, never the Linux door: a few blocks are not worth a copy of the working tree made inside the Linux.
-  if [ -z "${SUITE_BLOCKS+x}" ] && door_place; then
+  if [ -z "$suite_pick_set" ] && door_place; then
     # Block by block: the Linux where a block passes there, the usual way where not.
-    part_names_list=$(parts_data | PICK_BLOCKS=${SUITE_BLOCKS:-} awk -v p="$part" -v only="${SUITE_BLOCKS+x}" '
+    part_names_list=$(parts_data | PICK_BLOCKS=$suite_pick awk -v p="$part" -v only="$suite_pick_set" '
       BEGIN { m = split(ENVIRON["PICK_BLOCKS"], w, "\n"); for (i = 1; i <= m; i++) pick[w[i]] = 1 }
       $1 == p { n = $0; sub(/^[^ ]+ /, "", n); if (only == "" || (n in pick)) print n }')
     if [ -n "$part_names_list" ]; then
@@ -276,7 +286,8 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
     fi
   fi
   part_file=$(mktemp)
-  suite_text "$root/tests/run.sh" | part_script "$part" > "$part_file"
+  # The chosen list is read by the part's own script maker alone (parts-lib.sh), so it gets it here and nothing else does.
+  suite_text "$root/tests/run.sh" | ( [ -z "$suite_pick_set" ] || { SUITE_BLOCKS=$suite_pick; export SUITE_BLOCKS; }; [ -z "$suite_dealt_set" ] || { SUITE_DEALT_PART=$suite_dealt; export SUITE_DEALT_PART; }; part_script "$part" ) > "$part_file"
   ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
   RUN_ROOT=$root RUN_PART=$part sh "$part_file" $ff
   part_rc=$?
