@@ -2,6 +2,8 @@ section 'a change runs only the blocks whose files it touched'
 # Spec 009, "A change runs only the blocks whose files it touched". The lists are derived at each read; none is committed, so none can be stale.
 bf_tool="$root/tests/block-files.mjs"
 bf_dir=$(mktemp -d)
+# A pull request that touches this machinery runs its parts as their own choice (TOUCHED_OWN, SUITE_BLOCKS, SUITE_DEALT_PART); the cases below set what they need.
+unset TOUCHED_OWN SUITE_BLOCKS SUITE_DEALT_PART
 yes_no() { if "$@"; then echo yes; else echo no; fi; }
 node "$bf_tool" check > "$bf_dir/check.out" 2>&1; bf_rc=$?
 eq "every block list covers what its block names, and names no missing file" "0" "$bf_rc"
@@ -77,5 +79,10 @@ bf_g checkout -q main && bf_g merge -q add-one -m m1 && bf_g merge -q add-two -m
 (cd "$bf_two" && node plugin/tests/block-files.mjs check > "$bf_dir/two.out" 2>&1); bf_rc=$?
 eq "two changes that each add a block land one after the other and the check stays green" "0" "$bf_rc"
 eq "and the list names both new blocks" "3 blocks: 3 name their fil" "$(cd "$bf_two" && node plugin/tests/block-files.mjs derive | cut -d, -f1 | cut -c1-26)"
+# A change that adds a block adds a line to the parts file: that is not a change to every block.
+bf_parts=$(cd "$bf_two" && node plugin/tests/block-files.mjs select plugin/tests/parts.txt plugin/tests/blocks/one.sh 2>/dev/null)
+eq "a change to the parts file and one new block runs that block and no other" "one" "$(printf '%s
+' "$bf_parts" | tr '
+' ' ' | sed 's/ $//')"
 eq "no committed list file exists to go stale" "" "$(git -C "$root/.." ls-files plugin/tests/block-files.txt 2>/dev/null)"
 rm -rf "$bf_dir"

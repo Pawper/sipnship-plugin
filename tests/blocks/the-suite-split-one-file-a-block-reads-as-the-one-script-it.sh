@@ -1,4 +1,6 @@
 section 'the suite split one file a block reads as the one script it was'
+# A pull request that touches this machinery runs its parts as their own choice (SUITE_BLOCKS, SUITE_DEALT_PART); the cases below set what they need.
+unset TOUCHED_OWN TEST_TOUCHED_FILES SUITE_BLOCKS SUITE_DEALT_PART
 # A small suite of its own, split by the splitter, read back by the library.
 ss=$(mktemp -d); ss_node=$(command -v node)
 ss_one() {

@@ -1,4 +1,6 @@
 section 'a change drops the parts with no chosen block, a miss is named and the replay reads past red runs'
+# A pull request that touches this machinery runs its parts as their own choice (SUITE_BLOCKS, SUITE_DEALT_PART); the cases below set what they need.
+unset TOUCHED_OWN TEST_TOUCHED_FILES SUITE_BLOCKS SUITE_DEALT_PART
 # Spec 009, "A change runs only the blocks whose files it touched": what is built beside the choice itself. Every
 # part of it stays off until classes.txt has the "!touched-blocks" line.
 dp_tool="$root/tests/block-files.mjs"

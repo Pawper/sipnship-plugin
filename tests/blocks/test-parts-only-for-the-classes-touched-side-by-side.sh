@@ -1,4 +1,6 @@
 section 'test parts: only for the classes touched, side by side, stopping at the first red'
+# A pull request that touches this machinery runs its parts as their own choice (SUITE_BLOCKS, SUITE_DEALT_PART); the cases below set what they need.
+unset TOUCHED_OWN TEST_TOUCHED_FILES SUITE_BLOCKS SUITE_DEALT_PART
 pj_fx="$root/tests/fixtures/parts"
 pj_classes=$(cat "$pj_fx/classes.txt")
 pj_matrix() { parts_matrix "$(class_parts "$(classify_paths "$(cat "$pj_fx/paths-$1.txt")" "$pj_classes")" "$pj_classes")"; }

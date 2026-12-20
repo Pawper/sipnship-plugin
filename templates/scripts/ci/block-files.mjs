@@ -104,7 +104,8 @@ function sourced(file) {
   return namedBy(out)
 }
 function globalFiles(prelude) {
-  const seen = new Set([runnerRel, partsRel, selfRel, ...(conf.size ? [selfRel.replace(/[^/]*$/, 'block-files.conf')] : [])])
+  // The parts file is not here: a change that adds a block adds its file and a line in the parts file, and runs that block, not every one.
+  const seen = new Set([runnerRel, selfRel, ...(conf.size ? [selfRel.replace(/[^/]*$/, 'block-files.conf')] : [])])
   const todo = []
   for (const l of prelude.split('\n')) if (/^\s*(?:\.|source)\s/.test(l)) for (const f of namedBy(new Set(l.match(tokenRe) || []))) todo.push(f)
   while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); for (const g of sourced(f)) todo.push(g) }
