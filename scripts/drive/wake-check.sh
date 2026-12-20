@@ -222,6 +222,9 @@ if [ -n "$wc_issue" ]; then
     fi
   fi
 fi
+# A summary owed is the last word of a look that starts nothing (#4192): the plan's own "summary: due" line is repeated
+# after "nothing:", so a look never ends with the bare "nothing:" while the day's summary is still unwritten.
+if [ "$kind" != start ]; then grep -m1 '^summary: due' .scratch/drive/plan.txt 2>/dev/null | tr -d '\r' | sed 's/$/, then end the tick; nothing is started/'; fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   if [ "$kind" = start ]; then echo "start=yes" >> "$GITHUB_OUTPUT"; else echo "start=no" >> "$GITHUB_OUTPUT"; fi
   echo "why=$why" >> "$GITHUB_OUTPUT"

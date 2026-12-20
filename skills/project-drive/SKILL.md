@@ -138,7 +138,9 @@ report on the drive issue. After them comes the plan's `published:` or `not publ
 time says so there and names the step it was in; the look then prints `nothing: the plan did not finish ...`
 and starts no owed request that tick, because there is no plan to turn it into units (a fix agent owed
 for a red change still starts). When it prints
-`nothing: ...`, end the tick with those lines: no summaries, no plan of your own, no report. When it prints
+`nothing: ...`, end the tick with those lines: no plan of your own, no report. The one thing written first is
+the daily summary: when the look's last line is `summary: due; ...`, write it once (see The daily summary), even
+though nothing is started, and then end the tick. When it prints
 `start: ...`, go on, and read the plan it already ran from `.scratch/drive/plan.txt` instead of running it
 again. The scheduled task itself runs on `roundModel` (Config), so even a tick that goes on is not on a heavy
 model; a decision that needs one is a dispatched agent, which the model check can see.
@@ -993,7 +995,8 @@ Skipped: #46, already merged by hand
 
 With `summaryAt` set (a local time such as `"07:00"`), the plan prints `summary: due` once that time has
 passed and today's summary is not on the drive issue yet. Write it once, as one comment on the drive issue
-starting "Summary for YYYY-MM-DD" (the local day), then carry on with the tick: each round with its units,
+starting "Summary for YYYY-MM-DD" (the local day), then carry on with the tick, or end it when the look printed
+`nothing:` (a summary is owed on its day whether or not anything is approved to start): each round with its units,
 what landed and when, what deployed, what was set aside and why, what waits on the owner, and the last health
 note if one is set. Plain words. Without `summaryAt`, no summary.
 

@@ -175,3 +175,6 @@ printf '#!/bin/sh\nexit 0\n' > "$wk_pdir/bin/gh"
 eq "with no drive issue open, nothing is posted and it says why" "1" "$(PATH="$wk_pdir/bin:$PATH" sh "$root/scripts/drive/wake-passed.sh" runner-wake-busy 2>/dev/null; echo $?)"
 rm -rf "$wk_pdir"
 
+# #4192: a look that starts nothing still ends on the summary owed, so the day's summary is never skipped.
+printf '#!/bin/sh\necho "summary: due; post the summary on issue 7"\n' > "$wf_dir/due.sh"
+eq "a look with a summary owed and nothing approved ends on the summary line" "summary: due; post the summary on issue 7, then end the tick; nothing is started" "$(cd "$wf_dir" && WAKE_FIX_OWED="$wf_dir/none.sh" WAKE_FIX_MAIN_OWED="$wf_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$wf_dir/due.sh" WAKE_APPROVAL="$wf_dir/none.sh" WAKE_REQUESTS="$wf_dir/none.sh" PATH="$wf_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | tail -n 1)"
