@@ -86,3 +86,10 @@ eq "a reply of none is not answered" "" "$(an_answer 'none')"
 eq "a reply of ok none is not answered" "" "$(an_answer 'ok none')"
 eq "a reply that approved goals is not answered" "" "$(an_answer 'yes, 1 and 2')"
 eq "the wake runs the answer after the approval, on the drive issue" "1" "$(grep -c 'reply-answer.sh' "$root/scripts/drive/wake-check.sh")"
+# #5034: a look that finds no open drive issue says so plainly and approves nothing from an older proposal.
+. "$root/scripts/drive/auto-lib.sh"
+dc_plan=$(printf 'sized: 4 units\n%s\nnot published: no open issue is labeled drive\n' "$(auto_line none)")
+eq "a plan with no open drive issue says the drive issue is closed and nothing is started" "nothing: the drive issue is closed (no open issue is labeled drive), so no round could be published and no goal from an older proposal is started; reopen the drive issue, or file one labeled drive, and the next look goes on" "$(drive_closed_say "$dc_plan")"
+eq "a failed lookup is not read as a closed drive issue" "" "$(drive_closed_say "$(auto_line failed)")"
+eq "an open drive issue is not either" "" "$(drive_closed_say "$(auto_line 'on 99')")"
+eq "the wake replaces the approval with that line, so no dispatch from a stale proposal starts" "1" "$(grep -c '\[ -z "\$wc_closed" \] || out=\$wc_closed' "$root/scripts/drive/wake-check.sh")"

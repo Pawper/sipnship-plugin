@@ -33,6 +33,29 @@ left_comments_say() {
     }'
 }
 
+# ask_open_in COMMENTS
+# COMMENTS as left_comments_say reads them (one a line, oldest first, "\n" inside one). Prints "yes" when the newest ask
+# on the issue (a comment with a "Recommended." choice) has no answer after it (a "Builder answer:" line, or a note that
+# the issue went back to Ready or that the answer was read, as ask_answered reads them), else "no": an issue whose agent
+# stopped with a question is the builder's turn, never offered to another agent (#5016).
+ask_open_in() {
+  printf '%s\n' "$1" | tr -d '\r' | awk '
+    NF == 0 { next }
+    { n++
+      if ($0 ~ /Builder answer:[ *_]* #[0-9]+ choice [0-9]/) a = n
+      else if ($0 ~ /Recommended\./) q = n
+      else if ($0 ~ /([Nn]othing (is|was) (being )?asked|[Ww]ithdr[ae]w|[Bb]ack to Ready|[Rr]eturned to Ready|left by mistake|(do|does|did) not stand|Read your answer|I read your answer|Read the answer)/) a = n }
+    END { print (q > 0 && q > a) ? "yes" : "no" }'
+}
+
+# ask_open_hold: for the ready issue the plan loop is on (num, title, prg_comments, prg_read, reasons), adds a hold line
+# and returns 0 when its newest ask has no answer (ask_open_in), so no second agent is started to find nothing to build (#5016).
+ask_open_hold() {
+  [ "${prg_read:-no}" = yes ] || return 1
+  [ "$(ask_open_in "${prg_comments:-}")" = yes ] || return 1
+  reasons=$(printf '%s\nhold\t%s\t%s\tWaits on your answer: its last question has no answer yet\n' "$reasons" "$num" "$title" | sed '/^$/d')
+}
+
 # left_title TITLE SAY
 # The title a proposal line shows. A note says what is left, in its words; any
 # other issue keeps its title.

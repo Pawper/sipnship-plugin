@@ -22,7 +22,11 @@ for n in $landed; do
   row=$(gh api "repos/{owner}/{repo}/issues/$n" --jq 'select(.state == "open") | [.number, ([.labels[].name | ascii_downcase | select(startswith("state:"))] | first // "" | sub("^state: ?"; ""))] | @tsv' 2>/dev/null | tr -d '\r')
   [ -n "$row" ] || continue
   noted=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq "[.[] | select(.created_at >= \"$started_iso\") | .body | select(test(\"(^|\\n)Settled:\"))] | length" 2>/dev/null | tr -d '\r')
-  facts="${facts}${row}	$([ "${noted:-0}" -gt 0 ] && echo yes || echo no)
+  # An issue a person reopened since the round began is theirs: a "Left:" note from before it, or the landed change that once named
+  # it, is no reason to close it again (#4884). One whose events cannot be read is left alone too, never closed on a guess.
+  reopened=$(gh api "repos/{owner}/{repo}/issues/$n/events?per_page=100" --jq "[.[] | select(.event == \"reopened\" and .created_at >= \"$started_iso\")] | length" 2>/dev/null | tr -d '\r') || reopened=1
+  case "$reopened" in ''|*[!0-9]*) reopened=1 ;; esac
+  facts="${facts}${row}	$([ "${noted:-0}" -gt 0 ] || [ "$reopened" -gt 0 ] && echo yes || echo no)
 "
 done
 todo=$(settle_candidates "$comments" "$all_open" "$facts")

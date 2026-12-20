@@ -204,4 +204,54 @@ cl_facts=$(printf 'issue	214	Frost night reminder	state: ready
 eq "a Ready issue an open pull request closes is held, not dispatched" "hold${cl_t}214${cl_t}Frost night reminder${cl_t}Its pull request (#55) is already open and carries it; no agent is started on it" "$(carried_holds "$cl_facts" "$(printf '55	no	214
 ')")"
 eq "the skill claims before every dispatch and the agent checks first" "1 1" "$(grep -c 'claim.sh\" N claim' "$root/skills/project-drive/SKILL.md") $(grep -c 'claim.sh\" N check TOKEN' "$root/skills/project-drive/SKILL.md")"
+# #5016: a release only moves In progress back to Ready, never an issue the builder is being asked about, parked or blocked;
+# an agent that ends with an ask nobody answered leaves the issue waiting on the builder in the same step; and the plan does
+# not offer an issue whose newest ask has no answer.
+eq "a release leaves an issue waiting on the owner as it is" "" "$(claim_release_slug open "" "bug,state:waiting-on-owner")"
+eq "a release leaves a parked issue as it is" "" "$(claim_release_slug open "" "state:parked")"
+eq "a release leaves a blocked issue as it is, spaced form too" "" "$(claim_release_slug open "" "state: blocked")"
+eq "a release still moves In progress back to Ready" "ready" "$(claim_release_slug open "" "bug,state:in-progress")"
+eq "and an issue with no State label at all" "ready" "$(claim_release_slug open "" "bug")"
+: > "$cl_dir/pulls"; : > "$cl_dir/pulls3"; : > "$cl_dir/comments"; rm -f "$cl_dir/put-labels"
+printf 'open\tbug,state:waiting-on-owner\n' > "$cl_dir/issue-info"
+cl_run 500 release tok-5 >/dev/null
+eq "the ending agent's release does not overwrite the waiting state the coordinator set" no "$([ -f "$cl_dir/put-labels" ] && echo yes || echo no)"
+rm -f "$cl_dir/put-labels"; printf 'open\tbug,state:in-progress\n' > "$cl_dir/issue-info"
+printf '905\t%s\tShould it be allowed? 1. Yes: it can. Recommended. Because it helps.\n' "$cl_now" > "$cl_dir/comments"
+cl_run 500 release tok-5 >/dev/null
+eq "an agent that ends with an unanswered ask sets the issue waiting on the owner itself" '{"labels":["bug","state:waiting-on-owner"]}' "$(cat "$cl_dir/put-labels" 2>/dev/null)"
+: > "$cl_dir/comments"; rm -f "$cl_dir/issue-info" "$cl_dir/put-labels"
+. "$root/scripts/drive/left-lib.sh"
+cn_ask='Choose. 1. Yes: it can. Recommended. It helps.'
+cn_ans='Builder answer: #12 choice 1'
+eq "an ask with no answer after it is open" yes "$(ask_open_in "$(printf 'Left: nothing\n%s\n' "$cn_ask")")"
+eq "an ask the builder answered is not open" no "$(ask_open_in "$(printf '%s\n%s\n' "$cn_ask" "$cn_ans")")"
+eq "a new ask after an answer is open again" yes "$(ask_open_in "$(printf '%s\n%s\n%s\n' "$cn_ask" "$cn_ans" "$cn_ask")")"
+eq "an issue with no ask is not waiting" no "$(ask_open_in "$(printf 'Claim: a\nClaim released: a\n')")"
+cn_hold() { reasons=; num=7; title="Water the herbs"; prg_read=$2; prg_comments=$1; ask_open_hold && echo "held: $reasons" || echo "offered"; }
+eq "the plan holds a ready issue whose newest ask is unanswered, and says so" "held: hold${cl_t}7${cl_t}Water the herbs${cl_t}Waits on your answer: its last question has no answer yet" "$(cn_hold "$cn_ask" yes)"
+eq "the plan offers it again once answered" "offered" "$(cn_hold "$(printf '%s\n%s\n' "$cn_ask" "$cn_ans")" yes)"
+eq "an issue whose notes could not be read is not held here" "offered" "$(cn_hold "$cn_ask" no)"
+eq "plan.sh holds such an issue before dispatching it" "1" "$(grep -c 'ask_open_hold && continue' "$root/scripts/drive/plan.sh")"
+# #4817: a branch named for the issue whose every commit is on main and that has no pull request is a leftover, nobody's work.
+cn_g=$(mktemp -d)
+git init -q --bare "$cn_g/origin.git"; git clone -q "$cn_g/origin.git" "$cn_g/main" 2>/dev/null
+git -C "$cn_g/main" -c user.email=maya@example.com -c user.name=Maya commit -q --allow-empty -m "Plant the beds"
+git -C "$cn_g/main" push -q origin HEAD:refs/heads/main 2>/dev/null; git -C "$cn_g/main" fetch -q origin 2>/dev/null
+git -C "$cn_g/main" branch --no-track issue-300-leftover origin/main >/dev/null 2>&1
+cn_run() { (cd "$cn_g/main" && FAKE="$cl_dir" PATH="$cl_dir/bin:$PATH" sh "$root/scripts/drive/claim.sh" "$@" 2>"$cn_g/err"); }
+: > "$cl_dir/comments"; : > "$cl_dir/pulls"; : > "$cl_dir/pr-branches"
+eq "a leftover branch with no commit of its own does not refuse a check" "free" "$(cn_run 300 check)"
+eq "and the note names it" "1" "$(grep -c '^note: the branch issue-300-leftover has no commit of its own' "$cn_g/err")"
+eq "nor a plain claim" "claimed lo-1" "$(cn_run 300 claim lo-1)"
+: > "$cl_dir/comments"; printf '56\t301\n' > "$cl_dir/pulls"
+eq "nor the fix form of the claim" "claimed lo-2" "$(cn_run 300 claim lo-2 fix 56)"
+: > "$cl_dir/comments"; : > "$cl_dir/pulls"
+git -C "$cn_g/main" checkout -q issue-300-leftover; printf 'mulch\n' > "$cn_g/main/mulch.txt"; git -C "$cn_g/main" add mulch.txt
+git -C "$cn_g/main" -c user.email=maya@example.com -c user.name=Maya commit -q -m "Spread the mulch"; git -C "$cn_g/main" checkout -q main 2>/dev/null || git -C "$cn_g/main" checkout -q -
+eq "a branch with a commit main lacks still refuses" "taken: a branch (issue-300-leftover) already works it" "$(cn_run 300 check)"
+git -C "$cn_g/main" branch -q -f issue-300-leftover origin/main
+printf 'issue-300-leftover\topen\t300\n' > "$cl_dir/pr-branches"
+eq "a leftover branch with a pull request still refuses" "taken: a branch (issue-300-leftover) already works it" "$(cn_run 300 check)"
+: > "$cl_dir/pr-branches"
 block_end

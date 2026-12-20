@@ -42,6 +42,15 @@ auto_line() {
   esac
 }
 
+# drive_closed_say PLAN_TEXT
+# The plain sentence for a look whose plan found no open drive issue (its auto line is the "no open issue labeled drive" one,
+# never "not known", which is a failed read): nothing can be published, so nothing is approved and no dispatch starts from
+# an older proposal, and the drive issue must be reopened (or one labeled drive filed). Nothing otherwise (#5034).
+drive_closed_say() {
+  printf '%s\n' "$1" | grep -q '^auto drive: off; there is no open issue labeled drive' || return 0
+  printf 'nothing: the drive issue is closed (no open issue is labeled drive), so no round could be published and no goal from an older proposal is started; reopen the drive issue, or file one labeled drive, and the next look goes on\n'
+}
+
 # The one REST call that reads it: the open issue labeled drive, its number,
 # its labels and its comment count, in the shape auto_drive_state reads
 # (the count, a third field, tells approval.sh which pages are newest).

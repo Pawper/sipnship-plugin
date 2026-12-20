@@ -15,6 +15,7 @@ here=$(dirname "$0")
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-state-lib.sh"
 . "$here/claim-lib.sh"
+. "$here/left-lib.sh"  # ask_open_in: an ask with no answer after it (#5016)
 . "$here/stale-lib.sh"
 . "$here/app-post-lib.sh"  # the notes it leaves, other than the claim itself, are posted by the app (#3320)
 # A token of the drive's own, when the owner has set one up (as the queue
@@ -102,6 +103,22 @@ claim_busy() {
   for cb_b in $(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | sort -u); do
     pr_branches="$pr_branches$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$cb_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
 "
+  done
+  # A branch named for the issue whose every commit is already on main and that has no pull request, open or closed, is a
+  # leftover nobody works on (#4817): it is no reason to refuse, in any form of the claim; a note names it instead. One with a
+  # commit main lacks, or a pull request, still counts.
+  for cb_b in $(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | sort -u); do
+    printf '%s\n' "$pr_branches" | tr -d '\r' | awk -F'\t' -v b="$cb_b" '$1 == b { f = 1 } END { exit !f }' && continue
+    cb_own=
+    for cb_ref in "refs/heads/$cb_b" "refs/remotes/origin/$cb_b"; do
+      gitb rev-parse -q --verify "$cb_ref" >/dev/null 2>&1 || continue
+      cb_n=$(gitb rev-list --count "refs/remotes/origin/main..$cb_ref" 2>/dev/null | tr -d '\r')
+      case "$cb_n" in ''|*[!0-9]*) cb_own=unknown ;; 0) ;; *) cb_own=yes ;; esac
+    done
+    [ -z "$cb_own" ] || continue
+    gitb rev-parse -q --verify refs/heads/$cb_b >/dev/null 2>&1 || gitb rev-parse -q --verify "refs/remotes/origin/$cb_b" >/dev/null 2>&1 || continue
+    echo "note: the branch $cb_b has no commit of its own and no pull request; it is a leftover, not work, so it does not stop this claim" >&2
+    branches=$(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | awk -v h="$cb_b" '$0 != h')
   done
   claim_busy_reason "$issue" "$pulls" "$branches" "$pr_branches"
 }
@@ -195,7 +212,13 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     # it goes back to Ready, whatever note of what is left the agent already left as a comment.
     rel_pr_num=$(printf '%s' "$rel_pr" | cut -f1)
     rel_info=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '[.state, (.labels | map(.name) | join(","))] | @tsv' 2>/dev/null)
-    rel_slug=$(claim_release_slug "$(printf '%s' "$rel_info" | cut -f1)" "$rel_pr_num")
+    rel_slug=$(claim_release_slug "$(printf '%s' "$rel_info" | cut -f1)" "$rel_pr_num" "$(printf '%s' "$rel_info" | cut -f2)")
+    # An agent that ends with an ask nobody has answered leaves the issue waiting on the builder in this same step, so the ask is
+    # posted once and no later round starts it again (#5016).
+    if [ "$rel_slug" = ready ]; then
+      rel_cm=$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null) || rel_cm=
+      [ "$(ask_open_in "$rel_cm")" != yes ] || rel_slug=waiting-on-owner
+    fi
     if [ -n "$rel_slug" ]; then
       stale_labels_json "$(printf '%s' "$rel_info" | cut -f2 | tr ',' '\n')" "$rel_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$issue/labels" --input - >/dev/null 2>&1
     fi

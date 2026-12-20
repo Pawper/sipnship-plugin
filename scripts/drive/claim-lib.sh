@@ -113,8 +113,14 @@ claim_ended() {
 # progress, since the change still carries it; open with none goes back to Ready, printed as "ready", so an agent
 # that freed its claim and left a note of what is left is never the reason an issue sits In progress with nobody
 # on it. Prints nothing when the issue keeps its state as it is.
+# LABELS (third, the issue's labels one per line or comma separated, optional): an issue that carries a State label other than In
+# progress (waiting on the owner, parked, blocked, already Ready) keeps it, so a release that ends after the coordinator or the
+# agent itself set it never overwrites it (#5016); only In progress, or no State label at all, goes back to Ready.
 claim_release_slug() {
-  [ "$1" = open ] && [ -z "${2:-}" ] && echo ready
+  [ "$1" = open ] && [ -z "${2:-}" ] || return 0
+  cs_st=$(printf '%s\n' "${3:-}" | tr ',' '\n' | tr -d '\r' | awk 'tolower($0) ~ /^state: ?/ { print }')
+  if [ -n "$cs_st" ] && ! printf '%s\n' "$cs_st" | grep -qi 'in[- ]progress'; then return 0; fi
+  echo ready
 }
 
 # claim_release_hold PULL PENDING [WHY]

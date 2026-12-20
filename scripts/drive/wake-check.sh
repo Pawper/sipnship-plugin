@@ -17,6 +17,7 @@ here=$(dirname "$0")
 . "$here/wake-lib.sh"
 . "$here/round-lib.sh"
 . "$here/release-lib.sh"
+. "$here/auto-lib.sh"  # drive_closed_say (#5034)
 # The bound this look keeps around its two slow steps, and the words it prints
 # when one runs out of time (plan-bound-lib.sh, #3541).
 . "$here/plan-bound-lib.sh"
@@ -182,6 +183,8 @@ if [ -n "$stale" ]; then
   out="nothing: the approval names goals the plan no longer prints (#$(printf '%s' "$stale" | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')); none of them is started
 $out"
 fi
+wc_closed=$(drive_closed_say "$(cat .scratch/drive/plan.txt 2>/dev/null)")
+[ -z "$wc_closed" ] || out=$wc_closed  # no drive issue is open: no round could be published, so nothing from a stale proposal is approved; a fix agent owed below still goes (#5034)
 [ "$wc_unfinished" != yes ] || out=""  # approved goals are read from the plan too: with no finished plan, only a fix agent owed above can start (#3645)
 req=""; [ "$wc_unfinished" = yes ] || req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)  # owed requests wait for a plan that finished (#3645); a fix agent owed above needs none
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')

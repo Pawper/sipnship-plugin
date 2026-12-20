@@ -652,6 +652,10 @@ The goal lines and what each means:
   issue; treat that test as main's.
   When the plan's last line says `auto drive: not known`, the lookup of the drive issue failed; it does not mean
   there is no drive issue or that Auto Drive is off, so run the plan again.
+  When it says `auto drive: off; there is no open issue labeled drive`, the drive issue is closed: no round can be
+  published, so the wake line becomes `nothing: the drive issue is closed ...` and no goal from an older proposal is
+  approved or started (a fix agent owed to a red change still goes). Say plainly in the session that the drive issue
+  must be reopened, or one labeled `drive` filed, and stop there.
 - **`note: N branch(es) are still on the remote ...`** (unnumbered, never a goal). Branches left on the remote after their pull request ended are the nightly audit's to report; nothing the drive may do ends one, so the plan shows the count as a note and proposes no action for it.
 - **A round never waits on an unrelated ask.** With Auto Drive on, a proposed round starts as soon as its areas and runners are free. A change held for the owner's read, or a red change waiting on a fix agent, holds no runner and does not count as the running round (`approval.sh` leaves a `queue:hold` pull request out of the running ones); only its areas stay taken. A unit waits on another only when it truly depends on it (the same files or area, or it needs the answer to be built), and the band's "Waits on" names that dependency, never "the current round has not finished".
 - **`audit TEXT`.** When the facts are plain (an issue with no State whose title says what it is, an issue

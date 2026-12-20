@@ -310,4 +310,26 @@ eq "the round ends once the second is settled" "" "$(running_round "$st_comments
 eq "the Work tab says what the last step is" "settling 2 issues" "$(settling_say "$(printf '32\n33\n')")"
 eq "and says nothing when none is left" "" "$(settling_say '')"
 eq "approval.sh settles first, in the same run" "1" "$(grep -c 'settle-round.sh' "$root/scripts/drive/approval.sh")"
+# #4884: an issue a person reopened after the round began is not closed again because a landed change once named it, whatever
+# "Left:" note it still carries; one nobody reopened is settled as before. Through settle-round.sh, against a stand-in gh.
+sr_dir=$(mktemp -d); mkdir -p "$sr_dir/bin" "$sr_dir/proj"
+cat > "$sr_dir/bin/gh" <<'SREOF'
+#!/bin/sh
+echo "$*" >> "$SR_LOG"
+case "$*" in
+  *issues/32/events*) echo 1 ;;
+  *issues/34/events*) echo 0 ;;
+  *issues/3[24]/comments*) case "$*" in *Settled:*) echo 0 ;; *) printf 'Left: the mulch rows\\n' ;; esac ;;
+  *issues/32*) printf '32\tready\n' ;;
+  *issues/34*) printf '34\tready\n' ;;
+esac
+exit 0
+SREOF
+chmod +x "$sr_dir/bin/gh"
+printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"started","units":[{"issues":[32,34],"areas":[],"pr":61}],"held":[]} -->\n' > "$sr_dir/comments"
+: > "$sr_dir/open"; SR_LOG="$sr_dir/log"; export SR_LOG
+(cd "$sr_dir/proj" && PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/settle-round.sh" "$sr_dir/comments" "$sr_dir/open" >/dev/null 2>&1)
+eq "an issue reopened since the round began is never read for a note to close it by" "0" "$(grep -c 'issues/32/comments.*gsub' "$sr_dir/log")"
+eq "an issue nobody reopened is settled as before" "1" "$(grep -c 'issues/34/comments.*gsub' "$sr_dir/log")"
+eq "and nothing closes the reopened one" "0" "$(grep -c 'issues/32.*state=closed' "$sr_dir/log")"
 block_end
