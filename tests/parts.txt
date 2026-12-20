@@ -291,3 +291,4 @@ shell-5 a batch whose checks wait for the line is in its run, so no new batch re
 shell-5 a batch the line has not started is rung for once, by a note in its body no person sees (queue, #4982)
 shell-1 job tiers name the models and a trial says if a model fits
 shell-1 an issue the service refused is tried again and a fallback says so
+shell-1 a red batch costs what is said, and with proving once off every landing rule is as before (#4320)
