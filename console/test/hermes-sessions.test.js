@@ -46,6 +46,18 @@ test('a Hermes session names Hermes, its model and branch, and the issue its bra
   assert.deepStrictEqual([s.tokens, s.tokensIn, s.tokensOut], [1500, 1200, 300]);
 });
 
+test('a Hermes session names its provider and passes its estimate on as an estimate, never as spend', { skip }, () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sns-hermes-')), 'state.db');
+  const db = new DatabaseSync(file);
+  db.exec('CREATE TABLE sessions (id TEXT PRIMARY KEY, model TEXT, billing_provider TEXT, started_at REAL, ended_at REAL, cwd TEXT, git_branch TEXT, title TEXT, input_tokens INTEGER, output_tokens INTEGER, estimated_cost_usd REAL, last_activity_at REAL); CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER DEFAULT 1);');
+  db.prepare('INSERT INTO sessions (id, model, billing_provider, started_at, cwd, estimated_cost_usd, last_activity_at) VALUES (?,?,?,?,?,?,?)').run('h-1', 'deepseek/deepseek-v4-pro', 'openrouter', sec('2026-12-10T11:10:00Z'), '/work/rooftop-garden', 0.02, sec('2026-12-10T11:50:00Z'));
+  db.close();
+  const [s] = hermes.readHermesSessions({ worktrees: ['/work/rooftop-garden'], dbFile: file, now: NOW });
+  assert.strictEqual(s.provider, 'openrouter');
+  assert.strictEqual(s.estimatedCost, 0.02);
+  assert.ok(!('spend' in s));
+});
+
 test('what Hermes does not record is left out: no tokens, no branch, and an estimated cost is never spend', { skip }, () => {
   const out = hermes.readHermesSessions({ worktrees: ['/work/rooftop-garden'], dbFile: record(), now: NOW });
   const bare = out.find((x) => x.session === 'h-bare');

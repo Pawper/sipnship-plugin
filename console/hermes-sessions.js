@@ -38,6 +38,10 @@ function toSession(row, lastReply, tree) {
   const s = { session: String(row.id), runtime: RUNTIME, started };
   if (row.title) s.title = String(row.title).slice(0, 120);
   if (row.model) s.model = String(row.model);
+  if (row.billing_provider) s.provider = String(row.billing_provider).slice(0, 60);
+  // Hermes only estimates a cost; it is passed on as an estimate, never as spend.
+  const est = Number(row.estimated_cost_usd);
+  if (Number.isFinite(est) && est > 0) s.estimatedCost = est;
   if (row.git_branch) {
     s.branch = String(row.git_branch);
     const issues = issuesInBranch(s.branch);
