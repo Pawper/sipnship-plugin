@@ -80,6 +80,10 @@ drain_unstarted() {
     du_sha=$(pr_field "$du_pr" 2)
     if [ -n "$du_sha" ] && [ -e "${flaky_dir:-/nonexistent}/unstarted-$du_sha" ]; then
       du_n=$((du_n + 1))
+      if command -v say >/dev/null 2>&1 && [ ! -e "$flaky_dir/unstarted-said-$du_sha" ]; then
+        say "#$du_pr is waiting for SipNShip's line to start its checks; none of them has run yet." >&2
+        : > "$flaky_dir/unstarted-said-$du_sha"
+      fi
     fi
   done
   echo "$du_n"

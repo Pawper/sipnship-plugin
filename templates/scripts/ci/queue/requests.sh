@@ -13,7 +13,7 @@
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
 [ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
-[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/pause-look.sh" ] || . "$here/queue/pause-look.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"; [ ! -f "$here/queue/line-off.sh" ] || . "$here/queue/line-off.sh"
+[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/pause-look.sh" ] || . "$here/queue/pause-look.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"; [ ! -f "$here/queue/answer.sh" ] || . "$here/queue/answer.sh"; [ ! -f "$here/queue/line-off.sh" ] || . "$here/queue/line-off.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$here/service-auth.sh"; QUEUE_SERVICE_AUTH_LOADED=1; }
@@ -53,26 +53,6 @@ requests_open() {
   esac
   return 0
 }
-
-# requests_answer ID KIND PR OUTCOME: record what the queue did, on the
-# road the request came by. "next-after-batch", "after-drain" and
-# "not-green" are steps, not the end.
-requests_answer() {
-  if [ "$4" = next-after-batch ] || [ "$4" = after-drain ] || [ "$4" = not-green ] || [ "$4" = deploying ]; then
-    grep -qx "$1" "$flaky_dir/requests.after" 2>/dev/null && return 0
-    printf '%s\n' "$1" >> "$flaky_dir/requests.after"
-  else
-    printf '%s\n' "$1" >> "$flaky_dir/requests.done"
-  fi
-  say "request: $2 #$3: $4"
-  requests_road_set
-  case "$req_road" in
-    service) printf 'Authorization: Bearer %s\n' "$req_token" | curl -s -o /dev/null --max-time 5 -X POST -H @- -H 'content-type: application/json' --data "{\"outcome\":\"$4\"}" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$req_id/queue/requests/$1/outcome" 2>/dev/null || true ;;
-    issue) [ -z "$req_issue" ] || queue_log_post queue "$req_issue" "$(request_answer_form "$2" "$3" "$4")" ;;
-  esac
-  return 0
-}
-
 
 # requests_deploy_now ID BY: "Deploy now", inside the current drain. The
 # person's word stands in for the interval and the green-others wait, as
@@ -264,7 +244,9 @@ requests_tick_body() {
           # Not green when the queue looked: left out this tick, never silently
           # (#2757). A step, not an end: still open, it is read fresh next tick
           # and lands on its own once its checks pass.
-          wait) requests_answer "$rq_id" "$rq_kind" "$rq_pr" not-green ;;
+          # A change whose checks never ran would wait for good: they are started, and the answer says so (#5190).
+          wait) if requests_never_ran "$rq_pr" "$rq_sha"; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" checks-started
+            else requests_answer "$rq_id" "$rq_kind" "$rq_pr" not-green; fi ;;
           serial-now)
             if [ "$rq_kind" = land-next ]; then
               # Land next goes into the next batch, at its front: the round that follows

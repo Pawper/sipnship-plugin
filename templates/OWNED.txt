@@ -86,6 +86,7 @@ scripts/ci/merge-queue.sh
 scripts/ci/batch-lib.sh
 # scripts/ci/queue/ is an owned folder: one library a step of the queue, and
 # the pure rules batch-lib.sh loads. A file added there is listed here.
+scripts/ci/queue/answer.sh
 scripts/ci/queue/state.sh
 scripts/ci/queue/log-post.sh
 scripts/ci/queue/note-post.sh

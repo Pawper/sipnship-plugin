@@ -129,7 +129,7 @@ eq "only the ordinary change is paused for the deploy, never the other rushed on
 
 # 3. A failed read of the requests is not "nothing rushed": the tick leaves every pause and ref as it was.
 rv_reset; printf '51\t701\t1700\tsha51\t48\n' > "$rv_dir/q/rush.paused"; printf 'refs/queue/paused-51-701-1700-for-48\tsha51\n' > "$rv_dir/refs.txt"; echo 'issues/7/comments' > "$rv_dir/fail.txt"
-rv_req() { . "$rv_q/requests.sh"; requests_road_set() { req_road=issue; req_issue=7; }; rule_issues_file() { :; }; }
+rv_req() { . "$rv_q/requests.sh"; . "$rv_q/answer.sh"; requests_road_set() { req_road=issue; req_issue=7; }; rule_issues_file() { :; }; }
 eq "a tick whose read of the requests fails ends 0" "0" "$(rv_run 'rv_req; requests_tick_body batch')"
 eq "it says so in a flag, and starts, deletes and cancels nothing" "yes 0 1" "$([ -f "$rv_dir/q/requests.unread" ] && echo yes) $(rv_count write.calls) $(grep -c . "$rv_dir/q/rush.paused")"
 rm -f "$rv_dir/fail.txt"

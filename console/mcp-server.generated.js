@@ -845,6 +845,7 @@ var IN_RUNNERS_WORDS = {
 };
 var NOT_IN_RUNNERS_WORDS = "A job waiting for a machine. Its change has no job on your runners yet.";
 var IN_LINE_WORDS = "Work waiting its turn in SipNShip's line. It has not been given a machine yet; the most urgent goes first, and nothing is asked of you.";
+var LONG_IN_LINE_WORDS = "This one has waited more than half an hour and none of its checks have started. It stays in SipNShip's line and gets the next machine that can take it; nothing is asked of you.";
 var HELD_TURN_EXPLAIN = {
   working: "An agent has this change and is working on the fix. Its other checks wait here, and run again as the fix needs.",
   waiting: "The fix is an agent's to make and none has this change yet; you can ask yours to. Its other checks wait here meanwhile."
@@ -867,7 +868,7 @@ function lineView(running, waiting, order, held = {}, kept = []) {
   const unsent = [];
   combined.forEach((c, i) => {
     if ("sent" in c) waitingOut.push({ id: c.sent.j.id, place: i + 1, inRunners: c.sent.inRunners, words: words(c.sent.inRunners) });
-    else unsent.push({ pull: c.chip.k.id, title: c.chip.k.title, part: c.chip.part, place: i + 1, inRunners: c.chip.k.entered, kind: c.chip.k.kind === "batch" ? "batch" : "change", words: c.chip.k.entered ? IN_RUNNERS_WORDS.on : IN_LINE_WORDS, after: c.chip.after, since: c.chip.k.arrived, turn: TURN_WORDS.agent });
+    else unsent.push({ pull: c.chip.k.id, title: c.chip.k.title, part: c.chip.part, place: i + 1, inRunners: c.chip.k.entered, kind: c.chip.k.kind === "batch" ? "batch" : "change", words: c.chip.k.entered ? IN_RUNNERS_WORDS.on : c.chip.k.long ? LONG_IN_LINE_WORDS : IN_LINE_WORDS, after: c.chip.after, since: c.chip.k.arrived, turn: TURN_WORDS.agent });
   });
   return {
     unsent,

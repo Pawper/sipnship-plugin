@@ -35,6 +35,8 @@ gh_write() { gh "\$@"; }
 service_sign_in() { sv_token=t; sv_id=77; return 0; }
 pr_rollup() { echo "\${RN_ROLLUP:-green}"; }
 QUEUE_SERVICE_AUTH_LOADED=1
+iso_epoch() { date -u -d "\$1" +%s; }
+. "\$here/queue/line-read.sh"
 if [ -n "\$RN_BREAK" ]; then rush_order() { return 3; }; fi
 requests_tick drain
 echo carried-on >> "\$RN_LOG"
@@ -91,6 +93,26 @@ RN_ROLLUP=pending rn_run
 eq "not green yet says why instead of silence" "1" "$(grep -c 'requests/r1/outcome' "$rn/log")"
 eq "the outcome recorded is not-green, never a silent nothing" "1" "$(grep -c '{\"outcome\":\"not-green\"}' "$rn/log")"
 eq "nothing lands for it while it is not green" "0 0" "$(grep -c '^serial ' "$rn/log") $(grep -c '^batch ' "$rn/log")"
+# A change whose checks never ran while it waited for the line (#5190): the ask starts them, once, and says so.
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"CI part: "*) echo 0 ;;
+  *"commits/sha48/statuses"*) printf "pending\tWaiting for SipNShip's line to check this change\t2026-01-05T09:00:00Z\n" ;;
+  *"matching-refs/queue/checks-sha48"*) [ ! -e "$RN_DIR/marked" ] || echo refs/queue/checks-sha48 ;;
+  *"git/refs"*) : > "$RN_DIR/marked" ;;
+  *"pulls/48"*) printf 'open\tsha48\tclean\n' ;;
+esac
+exit 0
+GH
+rm -f "$rn/marked" "$rn/q/requests.started"
+RN_ROLLUP=pending rn_run
+eq "a change whose checks never ran has them started by the ask" "1" "$(grep -c 'ci.yml/dispatches.*inputs\[pr\]=48' "$rn/log")"
+eq "and the answer says so, never not-green" "1 0" "$(grep -c '{"outcome":"checks-started"}' "$rn/log") $(grep -c '{"outcome":"not-green"}' "$rn/log")"
+rm -f "$rn/q/requests.started"
+RN_ROLLUP=pending rn_run
+eq "a later ask starts them no second time" "0" "$(grep -c 'ci.yml/dispatches' "$rn/log")"
 RN_BREAK=yes rn_run
 eq "a step that fails inside the tick is named, with its command" "1" "$(grep -c "^Requests could not be read through: reading the rush order (rush_order" "$rn/log")"
 eq "a failed step still lets the drain carry on" "1" "$(grep -c '^carried-on' "$rn/log")"
