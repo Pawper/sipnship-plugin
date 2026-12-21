@@ -774,7 +774,7 @@ var FINISHED_STATE = {
   clashes_with_main: "Clashes with main",
   running: "In its checks",
   waiting: "In its checks",
-  stopped: "Checks stopped, nothing failed",
+  stopped: "Checks stopped",
   in_batch: "In the batch, being tested",
   ready: "Waiting to land",
   refused: REFUSED_HEAD,
