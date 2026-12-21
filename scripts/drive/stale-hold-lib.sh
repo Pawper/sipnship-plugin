@@ -92,7 +92,7 @@ stale_approved_candidates() {
   sc_us=$(printf '\037')
   printf '%s\n' "$1" | tr -d '\r' | tr '\t' "$sc_us" | while IFS="$sc_us" read -r sc_kind sc_num sc_title sc_labels sc_rest; do
     [ "$sc_kind" = issue ] || continue
-    [ "$(state_of_labels "$sc_labels")" = waiting-on-owner ] || continue
+    if command -v labels_facts >/dev/null 2>&1; then labels_facts "$sc_labels"; else lf_state=$(state_of_labels "$sc_labels"); fi; [ "$lf_state" = waiting-on-owner ] || continue  # no process an issue where labels-lib.sh is loaded (#3955)
     pull_closing "$2" "$sc_num"; [ "$pc_found" = yes ] || continue
     [ "$pc_held" != yes ] || continue
     printf 'approved\t%s\t%s\t%s\n' "$sc_num" "$pc_pr" "$sc_title"

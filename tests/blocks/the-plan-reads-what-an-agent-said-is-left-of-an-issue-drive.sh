@@ -19,7 +19,7 @@ ci              scripts/ .github/
 design-system   design/tokens.json'
 eq "a note's areas become the first path of each area" "plugin/,scripts/" "$(left_areas_files "left${lf_tab}x${lf_tab}Plugin, CI" "$lf_areas")"
 eq "a note with no areas places nothing" "" "$(left_areas_files "left${lf_tab}x${lf_tab}" "$lf_areas")"
-eq "the plan reads the note once per ready issue, and the skill tells agents to leave it" "1 1 1" "$(grep -c 'left_say=$(left_comments_say' "$root/scripts/drive/left-lib.sh") $(grep -c 'Left: <what is still to build> | areas: <area names>' "$root/skills/project-drive/SKILL.md") $(grep -c 'plan_stage "board read"' "$root/scripts/drive/plan.sh")"
+eq "the plan reads the note once per ready issue, and the skill tells agents to leave it" "1 1 1" "$(grep -c 'say = left_say(notes)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'Left: <what is still to build> | areas: <area names>' "$root/skills/project-drive/SKILL.md") $(grep -c 'plan_stage "board read"' "$root/scripts/drive/plan.sh")"
 
 # #3290: a note that says what is left can also say that part waits on another issue; an agent started on it
 # would build against a design nobody has approved. Maya's rooftop-garden app: the bed-count page's note says
@@ -31,12 +31,12 @@ eq "'built once #N is answered' names the issue too" "52" "$(left_wait_ref "left
 lw_facts_waiting=$(printf 'issue\t52\tHow often may beds be watered?\tstate:waiting-on-owner\t2026-01-01\t\t\t\n')
 lw_facts_ready=$(printf 'issue\t52\tHow often may beds be watered?\tstate:ready\t2026-01-01\t\t\t\n')
 lw_left=$(printf 'left\tthe bed count page, built once #52 is answered\t')
-lw_hold() { ( num=41; title="Bed counts"; left_say=$1; facts=$2; reasons=""; left_wait_hold && printf '%s\n' "$reasons" ); }
-eq "a part left that waits on an issue itself waiting on the owner is held on it, not dispatched" "hold${lf_tab}41${lf_tab}Bed counts${lf_tab}Waits on your answer on \"How often may beds be watered?\" (after: 52)" "$(lw_hold "$lw_left" "$lw_facts_waiting")"
-eq "a part left that waits on an issue not waiting on the owner is not held by this check" "" "$(lw_hold "$lw_left" "$lw_facts_ready")"
-eq "a note with no dependency holds nothing" "" "$(lw_hold "$(printf 'left\tthe bed count page\t')" "$lw_facts_waiting")"
-eq "an issue whose note names itself is not held on itself" "" "$( ( num=52; title="x"; left_say=$lw_left; facts=$lw_facts_waiting; reasons=""; left_wait_hold && printf '%s\n' "$reasons" ) )"
-eq "the plan checks a part-left issue's own wait right after the design and draft holds" "1" "$(grep -c 'held_draft_hold && continue; left_wait_hold && continue' "$root/scripts/drive/plan.sh")"
+. "$root/tests/plan-ready-case.sh"
+lw_said='Left: the bed count page, built once #52 is answered'
+lw_case() { plan_case "$(printf '%s\n%s\n' "$(prc_row "$1" 'Bed counts' 'Counts.')" "$2")" '' "$lw_said" | grep "^hold${lf_tab}$1${lf_tab}"; }
+eq "a part left that waits on an issue itself waiting on the owner is held on it, not dispatched" "hold${lf_tab}41${lf_tab}Bed counts (left: the bed count page, built once #52 is answered)${lf_tab}Waits on your answer on \"How often may beds be watered?\" (after: 52)" "$(lw_case 41 "$lw_facts_waiting")"
+eq "a part left that waits on an issue not waiting on the owner is not held by this check" "" "$(lw_case 41 "$lw_facts_ready")"
+eq "an issue whose note names itself is not held on itself" "" "$(lw_said='Left: the rows, after #41'; lw_case 41 '')"
 
 # An issue the owner just answered leads the next round by itself, with no second press (#2079).
 eq "an issue with no comments, or none that answered, leads nothing" "no|no" "$(answer_leads '')|$(answer_leads 'Started on the rooftop sensors')"
@@ -47,5 +47,5 @@ maya answered on the dashboard: A year.\\nBuilder answer: #214 choice 1 by maya"
 eq "one of many decisions, the last answered, still leads" "yes" "$(answer_leads "maya answered decision 3 on the dashboard: Yes.\\nBuilder answer: #230 choice 2 by maya ask 123 decision 3")"
 eq "a later comment with no answer of its own closes the lead" "no" "$(answer_leads "maya answered on the dashboard: A year.\\nBuilder answer: #214 choice 1 by maya
 An agent started on this now.")"
-eq "an answered ready issue is wired to lead the next round like an asked one, with no second press" "1 1 1 1 2" "$(grep -c '^answer_leads()' "$root/scripts/drive/left-lib.sh") $(grep -c 'ready_answer_led=$(answer_leads' "$root/scripts/drive/left-lib.sh") $(grep -c '^answer_lead_apply()' "$root/scripts/drive/left-lib.sh") $(grep -c 'answer_lead_apply "$num" "$asked"' "$root/scripts/drive/plan.sh") $(grep -c 'answer_led_notes' "$root/scripts/drive/plan.sh")"
+eq "an answered ready issue is wired to lead the next round like an asked one, with no second press" "1 1 1" "$(grep -c '^answer_leads()' "$root/scripts/drive/left-lib.sh") $(grep -c 'read && answer_leads(notes)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'answer_led_notes' "$root/scripts/drive/plan.sh")"
 

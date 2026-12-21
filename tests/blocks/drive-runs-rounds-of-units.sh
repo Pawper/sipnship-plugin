@@ -608,7 +608,7 @@ eq "pull request rows: checks word, merge state and class, as the rules read the
 rm_cls=$( . "$root/templates/scripts/ci/lib.sh"; for rm_p in 'specs/x/spec.md docs/a.md' 'src/app.ts' 'README.md packages/core/x.ts' 'testx/a.sh' 'packages/web/a.ts'; do classify_paths "$(printf '%s\n' $rm_p)" "$rm_rules"; printf '|'; done)
 eq "and classify_paths itself agrees, path by path" "docs specs|other|docs other|tests|web|" "$rm_cls"
 eq "the snapshot starts one process for the whole board" "1" "$( . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; rm_f=$(mktemp); awk() { echo awk >> "$rm_f"; cat >/dev/null; }; snapshot_rows "$rm_facts$(printf '\n')$rm_prs" "$rm_rules" 'prices' >/dev/null; wc -l < "$rm_f" | tr -d ' ')"
-eq "the plan's loop of ready issues passes over a ci-red one too" "1" "$(grep -c 'lf_red" = yes ] && continue' "$root/scripts/drive/plan.sh")"
+eq "the plan's pass over ready issues passes over a ci-red one too" "1" "$(grep -c 'if (standing || red) continue' "$root/scripts/drive/plan-ready-lib.sh")"
 eq "the red main's goal leads every other, and the stop line stays last" "fix-main 90
 merge 41
 dispatch 91${rm_t}Show the next watering

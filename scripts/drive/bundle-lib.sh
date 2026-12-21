@@ -6,57 +6,59 @@
 # A path is a file, or a folder with a trailing slash that overlaps every path
 # under it. An asked-for issue is bundled like any other and leads the round (#2122).
 
+# BUNDLE_AWK: the path readers below as awk functions, so the plan reads every
+# ready issue inside one program (plan-ready-lib.sh, #3955) and these shell
+# functions read one text the same way. No apostrophe may appear in it.
+# set_add(S, V) adds to a set; set_join(S, SEP) is its members in byte order.
+BUNDLE_AWK='
+  function set_add(set, v) { if (v != "") set[v] = 1 }
+  function set_join(set, sep,   k, a, n, i, j, v, out) {
+    n = 0
+    for (k in set) { v = k ""; for (j = n; j >= 1 && (a[j] "") > v; j--) a[j + 1] = a[j]; a[j + 1] = v; n++ }
+    for (i = 1; i <= n; i++) out = out (i > 1 ? sep : "") a[i]
+    return out
+  }
+  function body_paths(body, P,   s, w, n, i, t, seen, c) {
+    s = body; gsub(/\r/, "", s); gsub(/[`,;()<>"\[\]]/, " ", s)
+    n = split(s, w, /[ \t\n]+/); c = 0
+    for (i = 1; i <= n; i++) {
+      t = w[i]
+      if (t ~ /:\/\// || t ~ /^#/ || t ~ /^\// || t !~ /\//) continue
+      if (t ~ /\/\//) continue
+      sub(/[.:!?]+$/, "", t)
+      if (t ~ /^specs\/[0-9]+-[A-Za-z0-9_-]+$/) t = t "/"
+      if (t ~ /\/$/ || t ~ /\.[A-Za-z0-9]+$/ || t ~ /^(specs|packages|plugin|scripts|docs|design|src|status)\//) {
+        if (t ~ /^[A-Za-z0-9_.*\/-]+$/ && !(t in seen)) { seen[t] = 1; P[++c] = t }
+      }
+    }
+    return c
+  }
+  function changed_paths(P, n, Q,   i, screen, c) {
+    for (i = 1; i <= n; i++) if (P[i] ~ /^(packages|design)\//) screen = 1
+    c = 0
+    for (i = 1; i <= n; i++) if (!(screen && P[i] ~ /^(plugin|scripts\/ci|\.github)\//)) Q[++c] = P[i]
+    return c
+  }
+  function spec_of(p) {
+    if (p !~ /^specs\/[0-9]+-[A-Za-z0-9_-]*(\/.*)?$/) return ""
+    match(p, /^specs\/[0-9]+-[A-Za-z0-9_-]*/)
+    return substr(p, 1, RLENGTH)
+  }
+'
+
 # body_paths BODY
 # The paths a body names, one per line: anything with a slash that ends in
 # a file extension or a slash, or starts with a known top folder. Links,
 # issue references and prose like "and/or" are not paths. A spec folder
 # named without a trailing slash (specs/010-work) becomes the folder.
 body_paths() {
-  printf '%s\n' "$1" | tr -d '\r' | tr ' \t`,;()[]<>"' '\n' | awk '
-    {
-      t = $0
-      if (t ~ /:\/\// || t ~ /^#/ || t ~ /^\// || t !~ /\//) next
-      if (t ~ /\/\//) next
-      sub(/[.:!?]+$/, "", t)
-      if (t ~ /^specs\/[0-9]+-[A-Za-z0-9_-]+$/) t = t "/"
-      if (t ~ /\/$/ || t ~ /\.[A-Za-z0-9]+$/ || t ~ /^(specs|packages|plugin|scripts|docs|design|src|status)\//) {
-        if (t ~ /^[A-Za-z0-9_.*\/-]+$/ && !(t in seen)) { seen[t] = 1; print t }
-      }
-    }'
+  BP_BODY=$1 awk "$BUNDLE_AWK"'BEGIN { n = body_paths(ENVIRON["BP_BODY"], P); for (i = 1; i <= n; i++) print P[i] }'
 }
 
 # spec_areas PATHS
 # The spec folders (specs/NNN-name) among the paths, one per line.
 spec_areas() {
-  printf '%s\n' "$1" | sed -n 's#^\(specs/[0-9][0-9]*-[A-Za-z0-9_-]*\)\(/.*\)\{0,1\}$#\1#p' | sort -u
-}
-
-# mocks_files PATHS MOCKS
-# MOCKS is the text of a project's scripts/ci/mocks.txt: NAME UI_PATH
-# MOCK_PATH... per line. When a named path matches one of a line's paths
-# (globs allowed), every path of that line is a file the issue touches.
-mocks_files() {
-  mf_named=$1
-  printf '%s\n' "$2" | tr -d '\r' | while IFS= read -r mf_line; do
-    case "$mf_line" in ''|'#'*) continue ;; esac
-    # shellcheck disable=SC2086
-    set -- $mf_line
-    shift
-    mf_hit=no
-    for mf_p in "$@"; do
-      case "$mf_p" in @*) continue ;; esac
-      for mf_n in $mf_named; do
-        # A bare top-level folder (packages/web/, plugin/) is a whole package, not one screen: it matches nothing by itself (#2285).
-        case "$mf_n" in packages/*/*/) ;; packages/*/) continue ;; */*/) ;; */) continue ;; esac
-        # shellcheck disable=SC2254
-        case "$mf_n" in $mf_p) mf_hit=yes ;; esac
-        case "$mf_n" in */) case "$mf_p" in "$mf_n"*) mf_hit=yes ;; esac ;; esac
-      done
-    done
-    if [ "$mf_hit" = yes ]; then
-      for mf_p in "$@"; do case "$mf_p" in @*) ;; *) printf '%s\n' "$mf_p" ;; esac; done
-    fi
-  done
+  SA_PATHS=$1 awk "$BUNDLE_AWK"'BEGIN { n = split(ENVIRON["SA_PATHS"], L, "\n"); for (i = 1; i <= n; i++) set_add(S, spec_of(L[i])); s = set_join(S, "\n"); if (s != "") print s }'
 }
 
 # past_spec_files LOG
@@ -107,9 +109,7 @@ past_spec_files() {
 # paths count, so it is not bundled with the plugin's drive scripts. A body
 # that names no screen file keeps every path.
 changed_paths() {
-  printf '%s\n' "$1" | awk '
-    { p[++n] = $0; if ($0 ~ /^(packages|design)\//) screen = 1 }
-    END { for (i = 1; i <= n; i++) if (!(screen && p[i] ~ /^(plugin|scripts\/ci|\.github)\//)) print p[i] }'
+  CP_PATHS=$1 awk "$BUNDLE_AWK"'BEGIN { n = split(ENVIRON["CP_PATHS"], P, "\n"); c = changed_paths(P, n, Q); for (i = 1; i <= c; i++) print Q[i] }'
 }
 
 # plan_units GUESSES RUNNING

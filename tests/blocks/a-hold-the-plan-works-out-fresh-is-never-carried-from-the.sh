@@ -46,4 +46,4 @@ printf '%s\n' "$(round_file "$uc_round" "" "" "$(printf '60\n')" "")" > "$uc_dir
 uc_pub=$(sh "$root/scripts/drive/publish-round.sh" --dry-run --areas "$uc_dir/areas.txt" "$uc_dir/round.txt")
 eq "the comment's plain line keeps the title's accented letter, curly mark and em dash whole" "- Waiting: #60: Waits on your answer on \"${uc_title}\"" "$(printf '%s\n' "$uc_pub" | grep '^- Waiting')"
 eq "the JSON marker posted to the issue keeps them whole too" "1" "$(printf '%s\n' "$uc_pub" | grep -cF "\"why\":\"Waits on your answer on \\\"${uc_title}\\\"\"")"
-eq "plan.sh hands the running unit's issue number to the plan" "1" "$(grep -c 'running="${running}${title}${tab}${g}${tab}${num}' "$root/scripts/drive/plan.sh")"
+eq "the plan hands the running unit's issue number on" "1" "$(grep -cF 'print "U\t" title "\t" g "\t" num' "$root/scripts/drive/plan-ready-lib.sh")"

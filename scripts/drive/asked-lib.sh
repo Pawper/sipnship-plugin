@@ -24,17 +24,21 @@ asked_issues() {
     END { if (out != "") print out }'
 }
 
+# ASKED_AWK: asked_line as an awk function, used below and by the plan (plan-ready-lib.sh, #3955). No apostrophe may appear in it.
+ASKED_AWK='
+  function asked_line(say,   f) {
+    if (say ~ /^left\t/) { split(say, f, "\t"); return "A part of this landed. Left: " f[2] ". It is still first in the next round, so you do not need to ask again." }
+    if (say == "partly") return "A part of this landed. What is left is being confirmed. It is still first in the next round, so you do not need to ask again."
+    return "You asked for this one, so it is first in the next round."
+  }
+'
+
 # asked_line SAY
 # The plain line a kept request carries, from left_comments_say's output for
 # the issue: that a part landed, what is left, and that it is still first.
 # An issue nothing landed on says only that it is first.
 asked_line() {
-  al_tab=$(printf '\t')
-  case "$1" in
-    left"$al_tab"*) al_w=${1#left"$al_tab"}; al_w=${al_w%%"$al_tab"*}; printf 'A part of this landed. Left: %s. It is still first in the next round, so you do not need to ask again.\n' "$al_w" ;;
-    partly) printf 'A part of this landed. What is left is being confirmed. It is still first in the next round, so you do not need to ask again.\n' ;;
-    *) printf 'You asked for this one, so it is first in the next round.\n' ;;
-  esac
+  AL_SAY=$1 awk "$ASKED_AWK"'BEGIN { print asked_line(ENVIRON["AL_SAY"]) }'
 }
 
 # asked_ready ASKED READY

@@ -143,8 +143,8 @@ pp_body="$(printf 'What happened %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
 pp_paths="plugin/scripts/drive/,specs/023-drive-on-work"
 eq "the short text alone names no path" "" "$(guess_files "Fix the plan $(printf '%s' "$pp_body" | cut -c1-300)" '' '')"
 eq "the paths field places it by a path past the 300th character" "plugin/scripts/drive/,specs/023-drive-on-work/" "$(guess_files "Fix the plan $(printf '%s' "$pp_body" | cut -c1-300) $pp_paths" '' '')"
-eq "the board reading carries the paths field from the whole text, and the plan reads it" "1 2 1" "$(grep -c 'PATHS(comma separated)' "$root/hooks/scripts/board-now.sh") $(grep -c 'guess_files "$issue_text"' "$root/scripts/drive/plan.sh" "$root/scripts/drive/left-lib.sh" | awk -F: '{ s += $2 } END { print s }') $(grep -c 'held_pull_of_issues' "$root/scripts/drive/plan.sh")"
-eq "plan.sh places by title and holds the unplaced" "1 1" "$(grep -c 'title_area_files "$title $c"' "$root/scripts/drive/left-lib.sh") $(grep -c 'unplaced_holds "$units"' "$root/scripts/drive/plan.sh")"
+eq "the board reading carries the paths field from the whole text, and the plan reads it" "1 2 1" "$(grep -c 'PATHS(comma separated)' "$root/hooks/scripts/board-now.sh") $(grep -c 'guess_files(text, mocks, past)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'held_pull_of_issues' "$root/scripts/drive/plan.sh")"
+eq "plan.sh places by title and holds the unplaced" "1 1" "$(grep -c 'title_area_files(title " " body, areas)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'unplaced_holds "$units"' "$root/scripts/drive/plan.sh")"
 # A held issue in two areas, and a ready issue in the second: the plan holds the newcomer behind the held one, and the round built from the plan's own lines publishes (#1894).
 hh_c="2026-11-17T10:00:00Z${da_t}maya-drive${da_t}<!-- sipnship-proposal {\"status\":\"started\",\"units\":[{\"issues\":[301],\"areas\":[\"watering\"]}],\"held\":[{\"issues\":[410],\"waitsOn\":[301],\"areas\":[\"beds\",\"tooling\"],\"why\":\"Waits on the watering change\"}]} -->"
 hh_titles=$(printf '301\tWater the beds\n410\tTint the beds by sun\n411\tTune the build\n')

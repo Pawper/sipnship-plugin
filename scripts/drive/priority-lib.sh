@@ -5,7 +5,7 @@
 # "NAME: why", for example "review: it unblocks your reviews"; the words after
 # the colon are what a unit that went first says in its line ("First: ...").
 # Pure: every function takes text and prints text; tests/run.sh covers each.
-# Needs areas-lib.sh (round_areas) and area-plan-lib.sh (unit_areas).
+# Needs area-plan-lib.sh (AREA_AWK).
 
 # drive_priorities CONFIG
 # The entries of the config's "priorities" array, one "NAME<TAB>WHY" a line in
@@ -27,14 +27,11 @@ drive_priorities() {
 # first); the earliest entry it matches wins. Nothing with no priorities.
 priority_issues() {
   [ -n "$1" ] || return 0
-  printf '%s\n' "$2" | while IFS="	" read -r pi_n pi_t pi_f; do
-    [ -n "$pi_n" ] || continue
-    pi_labels=$(printf '%s\n' "$3" | awk -F'\t' -v n="$pi_n" '$1 == "issue" && $2 == n { print tolower($4); exit }')
-    pi_areas=$(unit_areas "$4" "$pi_f")
-    printf '%s\n' "$1" | awk -F'\t' -v a=",$pi_areas," -v l=",$pi_labels," '
-      { name = tolower($1); r++ }
-      index(a, "," name ",") || index(l, "," name ",") { print r "\t" $2; exit }' | while IFS="	" read -r pi_r pi_w; do
-        printf '%s\t%s\t%s\n' "$pi_n" "$pi_r" "$pi_w"
-      done
-  done
+  { printf '%s\n' "$1" | sed 's/^/P\t/'; printf '%s\n' "$3" | sed 's/^/F\t/'; printf '%s\n' "$2" | sed 's/^/G\t/'; } | tr -d '\r' | AREA_LIST=$4 awk -F'\t' "$AREA_AWK"'
+    $1 == "P" && $2 != "" { r++; name[r] = tolower($2); why[r] = $3 }
+    $1 == "F" && $2 == "issue" && !($3 in lab) { lab[$3] = tolower($5) }
+    $1 == "G" && $2 != "" {
+      a = "," unit_areas(ENVIRON["AREA_LIST"], $4) ","; l = "," lab[$2] ","
+      for (i = 1; i <= r; i++) if (index(a, "," name[i] ",") || index(l, "," name[i] ",")) { printf "%s\t%s\t%s\n", $2, i, why[i]; break }
+    }'
 }

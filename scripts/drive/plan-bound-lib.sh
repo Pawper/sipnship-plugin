@@ -188,12 +188,10 @@ plan_bound_stopped() {
 }
 
 # plan_soft_deadline
-# The second of the plan's own clock after which it stops starting new per-issue work and cuts what is
-# left to the next look (#3714): PLAN_SOFT_SECONDS when set, else ten seconds before the late mark (plan_late_at,
-# forty seconds before the bound the look gave it, PLAN_SECONDS), or half that bound when it is short; else none,
-# so a plan run by hand with no bound is never cut. Not half of a long bound (#3876): on a busy machine the
-# reads before the ready issues already took more than half, so no ready issue was ever planned, and what
-# follows the loop took fifteen to twenty-five seconds once the late mark had stopped the reads.
+# The second of the plan's own clock after which it reads no more issues' comments (plan-ready-lib.sh), leaving the
+# rest of the bound to what follows (#3714): PLAN_SOFT_SECONDS when set, else ten seconds before the late mark
+# (plan_late_at, forty seconds before the bound the look gave it, PLAN_SECONDS), or half that bound when it is short;
+# else none, so a plan run by hand with no bound has no deadline. Every ready issue is placed either way (#3955).
 plan_soft_deadline() {
   case "${PLAN_SOFT_SECONDS:-}" in ''|*[!0-9]*) ;; *) echo "$PLAN_SOFT_SECONDS"; return 0 ;; esac
   case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) return 0 ;; esac
@@ -243,13 +241,6 @@ plan_late_at() {
 # plan_late_note: the plain line a late plan adds, saying what it did not read.
 plan_late_note() {
   printf 'note: this look ran short of time, so it stopped reading GitHub partway and did not check whether finished changes are waiting to land, a release is due, or whether landed work has gone live\n'
-}
-
-# plan_cut_line COUNT
-# The plain line saying what a plan that ran short left for the next look; nothing when COUNT is 0.
-plan_cut_line() {
-  case "${1:-0}" in ''|0|*[!0-9]*) return 0 ;; esac
-  printf 'left for the next look: %s ready issues were not planned this look because it ran short of time; the rest of the round is published as it stands.\n' "$1"
 }
 
 # plan_keep_last PLAN_TEXT KEEP_FILE

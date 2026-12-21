@@ -228,11 +228,10 @@ eq "an ask with no answer after it is open" yes "$(ask_open_in "$(printf 'Left: 
 eq "an ask the builder answered is not open" no "$(ask_open_in "$(printf '%s\n%s\n' "$cn_ask" "$cn_ans")")"
 eq "a new ask after an answer is open again" yes "$(ask_open_in "$(printf '%s\n%s\n%s\n' "$cn_ask" "$cn_ans" "$cn_ask")")"
 eq "an issue with no ask is not waiting" no "$(ask_open_in "$(printf 'Claim: a\nClaim released: a\n')")"
-cn_hold() { reasons=; num=7; title="Water the herbs"; prg_read=$2; prg_comments=$1; ask_open_hold && echo "held: $reasons" || echo "offered"; }
-eq "the plan holds a ready issue whose newest ask is unanswered, and says so" "held: hold${cl_t}7${cl_t}Water the herbs${cl_t}Waits on your answer: its last question has no answer yet" "$(cn_hold "$cn_ask" yes)"
-eq "the plan offers it again once answered" "offered" "$(cn_hold "$(printf '%s\n%s\n' "$cn_ask" "$cn_ans")" yes)"
-eq "an issue whose notes could not be read is not held here" "offered" "$(cn_hold "$cn_ask" no)"
-eq "plan.sh holds such an issue before dispatching it" "1" "$(grep -c 'ask_open_hold && continue' "$root/scripts/drive/plan.sh")"
+. "$root/tests/plan-ready-case.sh"
+cn_hold() { plan_case "$(prc_row 7 'Water the herbs' 'Herbs.' src/herbs.ts)" '' "$(printf '%s' "$1" | awk '{ printf "%s%s", (NR > 1 ? "\n" : ""), $0 }')"; }
+eq "the plan holds a ready issue whose newest ask is unanswered, and says so" "hold${cl_t}7${cl_t}Water the herbs${cl_t}Waits on your answer: its last question has no answer yet" "$(cn_hold "$cn_ask")"
+eq "the plan offers it again once answered" "7${cl_t}Water the herbs${cl_t}src/herbs.ts" "$(cn_hold "$(printf '%s\n%s\n' "$cn_ask" "$cn_ans")")"
 # #4817: a branch named for the issue whose every commit is on main and that has no pull request is a leftover, nobody's work.
 cn_g=$(mktemp -d)
 git init -q --bare "$cn_g/origin.git"; git clone -q "$cn_g/origin.git" "$cn_g/main" 2>/dev/null

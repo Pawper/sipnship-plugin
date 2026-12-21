@@ -119,28 +119,30 @@ eq "the published hold says which file the two share" "hold: 2450 | why: Waits f
 eq "an area hold says which area" "hold: 2438 | why: Waits for \"Show the plan on the beds card\" to land first, since both are in the cost area | after: 2446 | areas: none" "$(round_file "$(printf 'hold 2438\tCost\tAfter: Show the plan on the beds card [area: cost] (after: 2446)\n')" '' '' 2438 '' '' | grep '^hold:')"
 eq "a suite hold says it is the shared test suite" "hold: 1 | why: Waits for \"Hook fix\" to land first, since both are plugin or CI work, which shares one test suite | after: 9 | areas: none" "$(round_file "$(printf 'hold 1\tBrief\tAfter: Hook fix [tooling] (after: 9)\n')" '' '' 1 '' '' | grep '^hold:')"
 eq "a stall counts holds behind one unit together, whatever each shares" "stall: every ready issue is held (2), and nothing in it waits on you; 2 of them wait for \"Show the plan\" to land, the reason most share" "$(stall_note "$(printf 'hold 1\tA\tAfter: Show the plan [shares: a.ts] (after: 9)\nhold 2\tB\tAfter: Show the plan [area: cost] (after: 9)\n')" 4)"
-eq "the board carries an issue's Touches line as its own field, and the plan reads it" "1 2 1" "$(grep -c 'TOUCHES(its first line' "$root/hooks/scripts/board-now.sh") $(grep -c 'guess_files "$issue_text"' "$root/scripts/drive/plan.sh" "$root/scripts/drive/left-lib.sh" | awk -F: '{ s += $2 } END { print s }') $(grep -c 'PLAN_LISTED=' "$root/scripts/drive/plan.sh")"
-eq "the plan puts an issue's Touches column first and counts it as listed" "src/beds/card.ts| 7" "$(title=Beds c='Touches: src/beds/card.ts' d=src/sun.ts e=src/beds/card.ts num=7 plan_listed=''; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed")"
-eq "an issue with no Touches column is not listed" "Beds x src/sun.ts|" "$(title=Beds c=x d=src/sun.ts e='' num=7 plan_listed=''; plan_issue_text; printf '%s|%s' "$issue_text" "$plan_listed")"
+# listed_of FACTS: the plan's own guesses for FACTS, and the numbers it counts as listed.
+. "$root/tests/plan-ready-case.sh"; tab_t=$(printf '\t')
+listed_of() ( gh() { :; }; reasons=""; plan_first=""; plan_owner_asks=" "; sent_back=""; asked=""; held_only=""; idle=""; mocks_text=""; areas_text=""; past=""; pr_list=""; plan_soft=""; left_reads=0; plan_ready "$1"; printf '%s|%s' "$(printf '%s' "$guesses")" "$plan_listed" )
+eq "the board carries an issue's Touches line as its own field, and the plan reads it" "1 2 1" "$(grep -c 'TOUCHES(its first line' "$root/hooks/scripts/board-now.sh") $(grep -c 'g = guess_files(text, mocks, past)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'PLAN_LISTED=' "$root/scripts/drive/plan.sh")"
+eq "the plan puts an issue's Touches column first and counts it as listed" "7${tab_t}Beds${tab_t}src/beds/card.ts| 7" "$(listed_of "$(prc_row 7 Beds x src/beds/card.ts)")"
+eq "an issue with no Touches column is not listed" "7${tab_t}Beds${tab_t}src/sun.ts|" "$(listed_of "$(prc_row 7 Beds src/sun.ts)")"
 # A Touches line just added can still read back empty through bodyText, GitHub's
 # separately rendered and cached text of the body, for a time after the edit even
 # though the raw body already carries it; board-now.sh reads the raw body for this
 # field alone so a fresh, well-formed line is never missed (#3283).
 eq "the Touches field is read from the raw body, never the bodyText that can lag behind a fresh edit" "1 0" "$(grep -cF '((.body // "") | split("\n")[0] | if test("^[ ]*Touches:")' "$root/hooks/scripts/board-now.sh") $(grep -cF '((.bodyText // "") | split("\n")[0] | if test("^[ ]*Touches:")' "$root/hooks/scripts/board-now.sh")"
-# The same tab-separated issue row board-now.sh prints, through the same \037 field
-# split and trailing-CR strip plan.sh's own read loop uses (not vars set by hand):
+# The same tab-separated issue row board-now.sh prints, through the plan's own program, with a trailing CR:
 # a well-formed Touches first line still ends up in plan_listed and names its files.
-tb_us=$(printf '\037'); tb_cr=$(printf '\r')
+tb_cr=$(printf '\r')
 tb_row=$(printf 'issue\t7001\tThe watering alert redraws from a mock the owner picks\tstate:ready\t2026-11-29T23:32:24Z\tTouches: src/beds/watering-alert.ts src/beds/alerts.ts test/watering-alert.test.ts Seen Sunday at the dashboard, with two alerts showing at once.\tsrc/beds/watering-alert.ts,src/beds/alerts.ts,test/watering-alert.test.ts\tsrc/beds/watering-alert.ts src/beds/alerts.ts test/watering-alert.test.ts')
-tb_out=$(plan_listed=''; printf '%s\n' "$tb_row" | tr '\t' "$tb_us" | { IFS="$tb_us" read -r kind num title a b c d e; e=${e%"$tb_cr"}; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed"; })
-eq "a well-formed Touches first line, read through board-now.sh's own row shape and plan.sh's field split, is listed" "src/beds/alerts.ts,src/beds/watering-alert.ts,test/watering-alert.test.ts| 7001" "$tb_out"
+tb_out=$(listed_of "$tb_row$tb_cr" | sed "s/.*${tab_t}//")
+eq "a well-formed Touches first line, read through board-now.sh's own row shape and the plan's field split, is listed" "src/beds/alerts.ts,src/beds/watering-alert.ts,test/watering-alert.test.ts| 7001" "$tb_out"
 # A first line naming many paths is read as exactly those paths (#3321). Maya's rooftop-garden app: a change that lists
 # five files in two packages and a mocks folder, read through the board's row shape and the plan's own field split, is
 # placed by that list, a folder counts as that folder only, and the plan neither holds it for unknown files nor reads it
 # as spanning every area.
 mp_line='Touches: packages/web/src/bed-card.ts packages/web/src/bed-row.ts packages/core/src/beds-view.ts packages/core/src/beds-asked.ts packages/core/test/beds-view.test.ts design/mocks/dashboard/Beds/'
 mp_row=$(printf 'issue\t7002\tShow each bed'"'"'s last watering\tstate:ready\t2026-11-30T20:00:00Z\t%s Seen on the beds screen.\tdesign/mocks/dashboard/Beds/,packages/core/src/beds-asked.ts,packages/web/src/bed-card.ts,docs/beds.md,src/a,src/b,src/c,src/d,src/e,src/f,src/g,src/h\t%s\n' "$mp_line" "${mp_line#Touches: }")
-mp_out=$(plan_listed=''; printf '%s\n' "$mp_row" | tr '\t' "$tb_us" | { IFS="$tb_us" read -r kind num title a b c d e; e=${e%"$tb_cr"}; plan_issue_text; printf '%s|%s' "$(listed_files "$issue_text")" "$plan_listed"; })
+mp_out=$(listed_of "$mp_row" | sed "s/.*${tab_t}//")
 eq "a first line naming five files in two packages and a mocks folder is listed as exactly those six paths" "design/mocks/dashboard/Beds/,packages/core/src/beds-asked.ts,packages/core/src/beds-view.ts,packages/core/test/beds-view.test.ts,packages/web/src/bed-card.ts,packages/web/src/bed-row.ts| 7002" "$mp_out"
 eq "a listed folder counts as that folder only: nothing under it is added" "design/mocks/dashboard/Beds/" "$(guess_files "$mp_line" "design/mocks/dashboard/Beds/	design/mocks/dashboard/Beds/extra.html" '' | tr ',' '\n' | grep '^design/')"
 . "$root/scripts/drive/area-plan-lib.sh"

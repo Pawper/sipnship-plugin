@@ -9,7 +9,7 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/name-files.sh" ISSUE --cannot-tell     leave the issue as it is and record that
 # A path has a slash or an extension (a folder ends in a slash). Needs gh signed in.
 here=$(dirname "$0")
-. "$here/guess-lib.sh"; . "$here/name-files-lib.sh"
+. "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/name-files-lib.sh"
 usage() { echo "usage: name-files.sh ISSUE PATH [PATH ...] | name-files.sh ISSUE --cannot-tell" >&2; exit 1; }
 case "${1:-}" in ''|*[!0-9]*) usage ;; esac
 issue=$1; shift

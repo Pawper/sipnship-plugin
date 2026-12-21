@@ -6,6 +6,54 @@
 # prints text; tests/run.sh covers each. Needs areas-lib.sh (round_areas,
 # running_units).
 
+# AREA_AWK: the area readers as awk functions, used by the functions here, the
+# priorities and the plan (plan-ready-lib.sh), so a unit's areas are read inside
+# the one pass that needs them and never with a process a unit (#3955). No
+# apostrophe may appear in it.
+AREA_AWK='
+  function areas_load(list,   L, n, l, s, w, k, i) {
+    if (areas_text == list && areas_loaded) return
+    areas_text = list; areas_loaded = 1; na = 0
+    n = split(list, L, "\n")
+    for (l = 1; l <= n; l++) {
+      s = L[l]; gsub(/\r/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s)
+      if (s == "" || s ~ /^#/) continue
+      k = split(s, w, /[ \t]+/); na++; aname[na] = w[1]; anp[na] = 0
+      for (i = 2; i <= k; i++) { sub(/^\.\//, "", w[i]); apath[na, ++anp[na]] = w[i] }
+    }
+  }
+  function unit_areas(list, files,   F, m, f, v, i, j, p, hit, seen, out) {
+    if (list == "" || files == "") return ""
+    areas_load(list)
+    m = split(files, F, /[,\n]/)
+    for (f = 1; f <= m; f++) {
+      v = F[f]; gsub(/^[ \t]+|[ \t]+$/, "", v); sub(/^\.\//, "", v)
+      if (v == "") continue
+      for (i = 1; i <= na; i++) {
+        hit = (v == aname[i])
+        for (j = 1; j <= anp[i] && !hit; j++) { p = apath[i, j]; if (index(v, p) == 1 || (v ~ /[\/]$/ && index(p, v) == 1) || (index(v, "/") && index(p, v) == 1)) hit = 1 }
+        if (hit && !(aname[i] in seen)) { seen[aname[i]] = 1; out = out (out == "" ? "" : ",") aname[i] }
+      }
+    }
+    return out
+  }
+  function broad_free(files,   F, n, i, out) {
+    n = split(files, F, /[,\n]/)
+    for (i = 1; i <= n; i++) if (F[i] != "" && F[i] !~ /^(\.\/)?docs(\/|$)/ && F[i] !~ /^[ \t]*(\.\/)?packages\/[^\/]+(\/(src|test|tests))?\/?[ \t]*$/) out = out (out == "" ? "" : ",") F[i]
+    return out
+  }
+  function title_area_files(title, areas,   t, L, n, i, w, name, out) {
+    if (areas == "") return ""
+    t = " " tolower(title) " "; gsub(/[^a-z0-9]+/, " ", t)
+    n = split(areas, L, "\n")
+    for (i = 1; i <= n; i++) {
+      gsub(/\r/, "", L[i]); if (L[i] ~ /^#/ || split(L[i], w) < 2) continue
+      name = tolower(w[1]); gsub(/-/, " ", name); if (index(t, " " name " ")) out = out (out == "" ? "" : ",") w[2]
+    }
+    return out
+  }
+'
+
 # unit_areas LIST FILES
 # The area names (comma separated) of the comma-separated FILES, by the
 # project's areas LIST (the areas file's text). Nothing when LIST is empty or
@@ -13,35 +61,13 @@
 # rule, so the two never disagree and a wide one is held as files not known, never a unit the publisher refuses (#3823); bundling ignores a package's (broad_free_files). A bare top name ("src") is no folder.
 unit_areas() {
   [ -n "$1" ] && [ -n "$2" ] || return 0
-  # One process for the whole unit, never one per file: a unit of many files cost hundreds of starts, which on Windows stalled the plan after "round proposed" (#1926).
-  printf '%s\n' "$2" | AREA_LIST=$1 awk -F, '
-    BEGIN {
-      n = split(ENVIRON["AREA_LIST"], ln, "\n")
-      for (l = 1; l <= n; l++) {
-        s = ln[l]; gsub(/\r/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s)
-        if (s == "" || s ~ /^#/) continue
-        k = split(s, w, /[ \t]+/); na++; name[na] = w[1]; np[na] = 0
-        for (i = 2; i <= k; i++) { sub(/^\.\//, "", w[i]); path[na, ++np[na]] = w[i] }
-      }
-    }
-    {
-      for (f = 1; f <= NF; f++) {
-        v = $f; gsub(/^[ \t]+|[ \t]+$/, "", v); sub(/^\.\//, "", v)
-        if (v == "") continue
-        for (i = 1; i <= na; i++) {
-          hit = (v == name[i])
-          for (j = 1; j <= np[i] && !hit; j++) { p = path[i, j]; if (index(v, p) == 1 || (v ~ /[/]$/ && index(p, v) == 1) || (index(v, "/") && index(p, v) == 1)) hit = 1 }
-          if (hit && !(name[i] in seen)) { seen[name[i]] = 1; out = out (out == "" ? "" : ",") name[i] }
-        }
-      }
-    }
-    END { print out }'
+  UA_LIST=$1 UA_FILES=$2 awk "$AREA_AWK"'BEGIN { print unit_areas(ENVIRON["UA_LIST"], ENVIRON["UA_FILES"]) }'
 }
 
 # broad_free_files FILES
 # The comma-separated FILES without a project's shared docs folder (docs/ and what is in it). Many unrelated issues name a file there (a mission, a plan, a decision), so such a file places an issue in an area for holds but never joins two issues into one unit (#1891). A spec folder is not broad; a package folder, or its source or test folder, by itself is, the folders plan_units' broad() ignores (#3823).
 broad_free_files() {
-  printf '%s\n' "$1" | tr ',' '\n' | awk '$0 != "" && $0 !~ /^(\.\/)?docs(\/|$)/ && $0 !~ /^[ \t]*(\.\/)?packages\/[^\/]+(\/(src|test|tests))?\/?[ \t]*$/' | paste -sd, -
+  BF_FILES=$1 awk "$AREA_AWK"'BEGIN { s = broad_free(ENVIRON["BF_FILES"]); if (s != "") print s }'
 }
 
 # areas_meet A B
@@ -70,13 +96,7 @@ areas_meet() {
 # alone (#2452); only a unit with a guessed issue still reads areas for that.
 area_units() {
   if [ -z "$1" ]; then printf '%s\n' "$2"; return 0; fi
-  au_us=$(printf '\037')
-  au_lines=$(printf '%s\n' "$2" | tr '\t' '\037' | while IFS="$au_us" read -r au_k au_n au_t au_w au_f; do
-    [ -n "$au_k" ] || continue
-    if [ "$au_k" = unit ]; then printf 'unit\t%s\t%s\t%s\t%s\t%s\t%s\n' "$au_n" "$au_t" "$au_w" "$au_f" "$(unit_areas "$1" "$au_f")" "$(unit_areas "$1" "$(broad_free_files "$au_f")")"
-    else printf '%s\t%s\t%s\t%s\t\t\n' "$au_k" "$au_n" "$au_t" "$au_w"; fi
-  done)
-  { printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "$au_lines" | sed 's/^/U\t/'; } | tr -d '\r' | awk -F'\t' '
+  { printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "$2" | sed 's/^/U\t/'; } | tr -d '\r' | AREA_LIST=$1 awk -F'\t' "$AREA_AWK"'
     function find(i) { while (par[i] != i) i = par[i]; return i }
     function asked(nums,   t) { split(nums, t, " "); return index(" " ENVIRON["ASKED_ISSUES"] " ", " " t[1] " ") > 0 }
     function listed_all(nums,   t, k, i) { k = split(nums, t, " "); if (k == 0) return 0; for (i = 1; i <= k; i++) if (t[i] == "" || index(" " ENVIRON["PLAN_LISTED"] " ", " " t[i] " ") == 0) return 0; return 1 }
@@ -92,7 +112,7 @@ area_units() {
     }
     $1 == "R" && $2 != "" { r++; ri[r] = $2; ra[r] = $3 }
     $1 == "T" && $2 != "" { tt[$2] = $3 }
-    $1 == "U" && $2 == "unit" { n++; num[n] = $3; ttl[n] = $4; why[n] = $5; fl[n] = $6; ar[n] = $7; mar[n] = $8; sz[n] = split($3, szt, " "); par[n] = n; line[++L] = "u" n }
+    $1 == "U" && $2 == "unit" { n++; num[n] = $3; ttl[n] = $4; why[n] = $5; fl[n] = $6; ar[n] = unit_areas(ENVIRON["AREA_LIST"], $6); mar[n] = unit_areas(ENVIRON["AREA_LIST"], broad_free($6)); sz[n] = split($3, szt, " "); par[n] = n; line[++L] = "u" n }
     $1 == "U" && $2 != "unit" && $2 != "" { line[++L] = "o"; other[L] = $2 "\t" $3 "\t" $4 "\t" $5 }
     END {
       bmax = (ENVIRON["PLAN_BROAD_AREAS"] + 0 > 0) ? ENVIRON["PLAN_BROAD_AREAS"] + 0 : 6; cap = (ENVIRON["PLAN_BUNDLE_MAX"] + 0 > 0) ? ENVIRON["PLAN_BUNDLE_MAX"] + 0 : 4  # a bundle is a few issues; past it the rest stay loose units (#1891)
@@ -158,16 +178,7 @@ area_units() {
 # files as its area, and a unit on no area shares one with nothing.
 dispatch_area_holds() {
   if [ -z "$3" ]; then printf '%s\n' "$1"; return 0; fi
-  da2_pairs=""
-  while IFS= read -r da2_nums; do
-    [ -n "$da2_nums" ] || continue
-    da2_files=$(printf '%s\n' "$2" | awk -F'\t' -v k="$da2_nums" '$1 == "unit" && $2 == k { print $5; exit }')
-    da2_pairs="${da2_pairs}${da2_nums}	$(unit_areas "$3" "$da2_files")	${da2_files}
-"
-  done <<EOF_DA2
-$(printf '%s\n' "$1" | awk -F'\t' '$0 ~ /^dispatch [0-9]/ { n = $1; sub(/^dispatch /, "", n); print n }')
-EOF_DA2
-  { printf '%s\n' "$da2_pairs" | sed 's/^/A\t/'; printf '%s\n' "$1" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' '
+  { printf '%s\n' "$2" | sed 's/^/U\t/'; printf '%s\n' "$1" | sed 's/^/R\t/'; } | tr -d '\r' | AREA_LIST=$3 awk -F'\t' "$AREA_AWK"'
     function meet(a, b,   x, y, i, j, nx, ny) {
       nx = split(a, x, ","); ny = split(b, y, ",")
       for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) if (x[i] != "" && x[i] == y[j]) return x[i]
@@ -182,7 +193,7 @@ EOF_DA2
       }
       return ""
     }
-    $1 == "A" && $2 != "" { na++; anum[na] = $2; aare[na] = $3; afil[na] = $4 }
+    $1 == "U" && $2 == "unit" && !($3 in ufil) { ufil[$3] = $6 }
     $1 != "R" { next }
     {
       line = $0; sub(/^R\t/, "", line)
@@ -190,7 +201,7 @@ EOF_DA2
       split(line, f, "\t")
       nums = f[1]; sub(/^dispatch /, "", nums)
       area = ""; files = ""
-      for (i = 1; i <= na; i++) if (anum[i] == nums) { area = aare[i]; files = afil[i]; break }
+      if (nums in ufil) { files = ufil[nums]; area = unit_areas(ENVIRON["AREA_LIST"], files) }
       lst = listed_all(nums); won = ""; how = ""  # two listed dispatches are held only for a file they share, never by area alone (#2535)
       for (g = 1; g <= ng && won == ""; g++) {
         if (lst && glst[g]) { if ((am = sharefile(files, gfil[g])) != "") { won = g; how = "shares: " am } }
@@ -215,13 +226,7 @@ EOF_DA2
 # an issue the builder asked for by name keeps its place. Other lines pass.
 held_area_holds() {
   if [ -z "$1" ] || [ -z "$3" ] || [ -z "$4" ]; then printf '%s\n' "$2"; return 0; fi
-  hh_us=$(printf '\037')
-  hh_lines=$(printf '%s\n' "$2" | tr '\t' '\037' | while IFS="$hh_us" read -r hh_k hh_n hh_t hh_w hh_f; do
-    [ -n "$hh_k" ] || continue
-    if [ "$hh_k" = unit ]; then printf 'unit\t%s\t%s\t%s\t%s\t%s\n' "$hh_n" "$hh_t" "$hh_w" "$hh_f" "$(unit_areas "$1" "$hh_f")"
-    else printf '%s\t%s\t%s\t%s\t\t\n' "$hh_k" "$hh_n" "$hh_t" "$hh_w"; fi
-  done)
-  { printf '%s\n' "$3" | sed 's/^/H\t/'; printf '%s\n' "$4" | cut -f2 | sed 's/^/P\t/'; printf '%s\n' "$5" | sed 's/^/T\t/'; printf '%s\n' "$hh_lines" | sed 's/^/U\t/'; } | tr -d '\r' | awk -F'\t' '
+  { printf '%s\n' "$3" | sed 's/^/H\t/'; printf '%s\n' "$4" | cut -f2 | sed 's/^/P\t/'; printf '%s\n' "$5" | sed 's/^/T\t/'; printf '%s\n' "$2" | sed 's/^/U\t/'; } | tr -d '\r' | AREA_LIST=$1 awk -F'\t' "$AREA_AWK"'
     function has(list, nums,   x, y, i, j, nx, ny) {
       gsub(/,/, " ", list); gsub(/,/, " ", nums)
       nx = split(list, x, " "); ny = split(nums, y, " ")
@@ -243,7 +248,7 @@ held_area_holds() {
         split(substr(u[i], 3), f, "\t"); nums = f[2]; by = ""
         if (f[1] == "unit") for (k = 1; k <= h; k++) {
           first = hi[k]; sub(/,.*/, "", first)
-          if (listed_all(nums) || !(first in pub) || has(hw[k], nums) || (am = meet(f[6], ha[k])) == "") continue
+          if (listed_all(nums) || !(first in pub) || has(hw[k], nums) || (am = meet(unit_areas(ENVIRON["AREA_LIST"], f[5]), ha[k])) == "") continue
           by = "After: " (first in tt && tt[first] != "" ? tt[first] : "#" first) " [area: " am "] (after: " first ")"; break
         }
         if (by == "") { printf "%s\t%s\t%s\t%s", f[1], f[2], f[3], f[4]; if (f[1] == "unit") printf "\t%s", f[5]; printf "\n"; continue }
@@ -259,11 +264,7 @@ held_area_holds() {
 # word, comma separated. Nothing when AREAS is empty or no name is said.
 title_area_files() {
   [ -n "$2" ] || return 0
-  printf '%s\n' "$2" | tr -d '\r' | awk -v t="$(printf '%s' "$1" | tr 'A-Z' 'a-z')" '
-    BEGIN { t = " " t " "; gsub(/[^a-z0-9]+/, " ", t) }
-    /^#/ || NF < 2 { next }
-    { name = tolower($1); gsub(/-/, " ", name); if (index(t, " " name " ")) out = out (out == "" ? "" : ",") $2 }
-    END { print out }'
+  TA_TITLE=$1 TA_AREAS=$2 awk "$AREA_AWK"'BEGIN { print title_area_files(ENVIRON["TA_TITLE"], ENVIRON["TA_AREAS"]) }'
 }
 
 # unplaced_holds UNITS GUESSES RUNNING TITLES

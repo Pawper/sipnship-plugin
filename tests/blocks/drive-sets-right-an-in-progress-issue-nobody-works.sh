@@ -142,4 +142,4 @@ printf '#!/bin/sh\ncase "$*" in *issues/1106/comments*) echo "Which? Recommended
 sb_facts=$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\nissue\t1107\tFrost alerts\tstate:ready\tx\tbody\n')
 sb_pulls=$(printf '1204\tyes\t1106\n1205\tyes\t1107\n')
 eq "only the issue whose newest comment is the builder's answer is sent back" "1106" "$(PATH="$sb_dir/bin:$PATH"; sent_back_issues "$sb_facts" "$sb_pulls" | tr -d ' ')"
-eq "plan.sh frees a sent-back issue from the design and carried holds" "1 1" "$(grep -c 'carried_holds "\$facts" "\$pull_links" "\$sent_back"' "$root/scripts/drive/plan.sh") $(grep -c 'case " \$sent_back " in' "$root/scripts/drive/plan.sh")"
+eq "plan.sh frees a sent-back issue from the design and carried holds" "1 1" "$(grep -c 'carried_holds "\$facts" "\$pull_links" "\$sent_back"' "$root/scripts/drive/plan.sh") $(grep -cF 'among(ENVIRON["PR_SENT_BACK"], num)' "$root/scripts/drive/plan-ready-lib.sh")"

@@ -11,9 +11,9 @@
 # lf_state (as state_of_labels names it, "none" with no State label),
 # lf_standing (yes for the drive issue's or the audit issue's label) and
 # lf_red (yes for ci-red).
+lf_tab=$(printf '\t'); lf_ws=" $lf_tab"
 labels_facts() {
   lf_state=none; lf_standing=no; lf_red=no
-  lf_tab=$(printf '	'); lf_ws=" $lf_tab"
   lf_old=$IFS; IFS=,; set -f
   for lf_l in $1; do
     IFS=$lf_old

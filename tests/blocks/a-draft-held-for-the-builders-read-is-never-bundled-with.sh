@@ -19,7 +19,7 @@ eq "an issue that says it is a draft for the owner's read, naming no code, will 
 eq "an issue that talks about drafts but touches code is code work" "no" "$(reads_held "A draft held for the owner's read is never bundled with fixes" "plugin/scripts/drive/bundle-lib.sh")"
 eq "a fix to a screen is not held for a read" "no" "$(reads_held "Show the screens when no story is written" "packages/web/src/tabs/design-flow-own.ts,specs/020-design-flow/")"
 eq "an issue with no files and no such words is not held for a read" "no" "$(reads_held "Water the north bed on time" "")"
-eq "the plan tells them apart before it bundles" "1 1" "$(grep -c 'reads_held "$title $c $d" "$g"' "$root/scripts/drive/plan.sh") $(grep -c 'READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units' "$root/scripts/drive/plan.sh")"
+eq "the plan tells them apart before it bundles" "1 1" "$(grep -c 'reads_held(title " " body " " paths, g)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units' "$root/scripts/drive/plan.sh")"
 # #3823: a folder many areas share never bundles unrelated issues, and a design for the read is never in a unit with code work (Maya's rooftop-garden app).
 eq "an issue titled Design: is held for the read, whatever files its words guess" "yes" "$(reads_held "Design: how the bed board reads" "packages/service/src/")"
 . "$root/scripts/drive/area-plan-lib.sh"; . "$root/scripts/drive/join-round-lib.sh"; . "$root/scripts/drive/round-lib.sh"
