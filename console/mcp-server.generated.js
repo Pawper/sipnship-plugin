@@ -195,7 +195,7 @@ var RULE_TABLE = [
     words: "Work always has an ending",
     hook: "block-loose-ends",
     protects: "Commits on a folder with no branch, which are lost with the folder.",
-    catches: "A pull request closed without a reason, and a detached folder.",
+    catches: "A pull request closed without a reason, a detached folder, and a branch moved from outside its own folder.",
     ifOff: "An agent can leave work with no ending, and a commit made on a detached folder is lost.",
     holds: "The block-loose-ends hook and the nightly check for left-over branches.",
     pill: "Ending",

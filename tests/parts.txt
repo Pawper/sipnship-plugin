@@ -180,6 +180,7 @@ shell-5 the drive posts a file by its contents and ignores a bare file name (dri
 queue the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)
 shell-5 the plan reads what an agent said is left of an issue (drive)
 queue hooks in node: the same verdicts and words
+queue a branch is moved only from inside its own worktree
 shell-6 a stalled queue finds its own way back
 shell-6 releases land in order (queue)
 shell-5 an issue never waits behind one whose pull request is held for the owner (drive)

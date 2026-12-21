@@ -359,7 +359,10 @@ function ruleSwitchPathReason(p) {
   return f.replace(/.*\//, '') === 'rules-off.txt' ? f : '';
 }
 
+const { branchMoveReason } = require('./branch-move');
+
 module.exports = {
+  branchMoveReason,
   deleteReason, forcePushReason, fullSweepReason, longCommandReason, prCloseReason, stdinWaitReason,
   worktreeAddReason, daemonStopReason, directMergeReason, batchMergeReason, ghGraphqlReason,
   stateLabelReason, projectFlagReason, waitingOnOwnerIssue, holdingPull, ruleSwitchReason, ruleSwitchPathReason,

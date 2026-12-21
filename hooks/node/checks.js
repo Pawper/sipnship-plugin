@@ -33,6 +33,11 @@ function ruleSwitch(ctx) {
   return "Blocked `" + hit + "` because a rule's switch is the builder's to turn, never an agent's: an agent that switched its own rule off would be marking its own work. If a rule is in your way, say which and why in your report, and the person can switch it on the Rules tab or with `sh scripts/rules.sh off ID \"reason\"` in their own terminal.";
 }
 
+function currentBranch(root) {
+  const r = spawnSync('git', ['-C', root || '.', 'symbolic-ref', '--short', '-q', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+  return shellValue((r.stdout || '').replace(/\r/g, ''));
+}
+
 function looseEnds(ctx) {
   if (!ctx.cmd) return null;
   const desc = shellValue(jsonField(ctx.input, 'description'));
@@ -57,6 +62,11 @@ function looseEnds(ctx) {
   if (hit && !ruleOn('work-has-ending')) { ruleOffNote(ctx.name, 'work-has-ending', ctx.session); hit = ''; }
   if (hit) {
     return 'Blocked a detached worktree because its commits would be reachable only from that folder; add it with a branch instead, for example `git worktree add -b task-name path`.';
+  }
+  hit = R.branchMoveReason(ctx.cmd, ctx.root, () => currentBranch(ctx.root));
+  if (hit && !ruleOn('work-has-ending')) { ruleOffNote(ctx.name, 'work-has-ending', ctx.session); hit = ''; }
+  if (hit) {
+    return 'Blocked `' + hit + '` because a branch is only moved from inside its own worktree: another folder\'s branch may hold someone else\'s work, or main itself. Do it from the worktree that owns the branch (`git -C` is fine for reading, such as status or log), or start a new branch of your own.';
   }
   hit = R.daemonStopReason(ctx.cmd);
   if (hit) {
