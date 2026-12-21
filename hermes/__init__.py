@@ -297,6 +297,11 @@ def _round_not_ready():
 
 def _before_tool(tool_name=None, args=None, session_id="", **_):
     """The rules' answer for one call, kept in the round's record, so the record and the calls can be counted against each other."""
+    if tool_name in FILE_TOOLS and os.name == "nt":
+        try:
+            sibling("stable_read").apply()  # before the first read: Hermes on Windows loses a full read's record without it (hermes/stable_read.py)
+        except Exception:
+            pass
     answer = _judge(tool_name, args, session_id)
     where = sibling("fence").write_fields(tool_name, args)  # in a round: every path written, and which are outside the copy
     written = _record("call", tool=str(tool_name), session=session_id or "", verdict="refuse" if answer and answer.get("action") == "block" else "allow", **where)
