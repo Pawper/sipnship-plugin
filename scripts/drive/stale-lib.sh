@@ -12,23 +12,24 @@
 # Sourced by plan.sh. Functions only; stale_lines, stale_say, stale_facts and
 # stale_snapshot are pure, stale_apply is the one that writes (REST).
 
-# stale_judge HAS_PULL HELD LAST_TOUCH NOW [HOURS]
-# running, ready or waiting. LAST_TOUCH and NOW are epoch seconds; with no
-# LAST_TOUCH the issue is left running (it is never set right on a guess).
-stale_judge() {
-  if [ "$2" = yes ]; then echo waiting; return 0; fi
-  if [ "$1" = yes ]; then echo running; return 0; fi
-  if [ -z "$3" ] || [ $(( $4 - $3 )) -lt $(( ${5:-2} * 3600 )) ]; then echo running; return 0; fi
-  echo ready
-}
+# ISO_EPOCH_AWK: iso_epoch(TEXT) for an awk program, the epoch seconds of a UTC time as GitHub writes it, worked out
+# in the program: a date process for each issue was seconds of a look (#5188). Any other shape is handed to date; ""
+# when neither can read it. No apostrophe may appear in it.
+ISO_EPOCH_AWK='
+  function iso_epoch(s,   y, m, d, era, yoe, mp, days, cmd, t) {
+    if (s ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9](\.[0-9]+)?Z$/) {
+      y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+      if (m <= 2) y--
+      era = int(y / 400); yoe = y - era * 400; mp = (m + 9) % 12
+      days = era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + int((153 * mp + 2) / 5) + d - 1 - 719468
+      return days * 86400 + substr(s, 12, 2) * 3600 + substr(s, 15, 2) * 60 + substr(s, 18, 2)
+    }
+    if (s == "" || s !~ /^[0-9A-Za-z:+. -]+$/) return ""
+    cmd = "date -u -d \"" s "\" +%s 2>/dev/null"; t = ""; cmd | getline t; close(cmd); return t
+  }
+'
 
-# stale_epoch ISO: seconds since the epoch for a UTC timestamp, or nothing.
-stale_epoch() {
-  [ -n "$1" ] || return 0
-  date -u -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || true
-}
-
-# stale_lines FACTS PULLS BRANCHES NOW [HOURS [UNITS]]
+# stale_lines FACTS PULLS BRANCHES NOW [HOURS [UNITS [STARTED]]]
 # FACTS are board-now's lines. PULLS are the open pull requests, one per line:
 # NUMBER<TAB>HELD(yes|no)<TAB>CLOSES (issue numbers, comma separated)[<TAB>REFS
 # (issues it only names, as "Part of #N")]. BRANCHES are "EPOCH<TAB>REF" for
@@ -40,64 +41,78 @@ stale_epoch() {
 # go back together or not at all. Prints one line per In progress issue that
 # is not a running unit:
 #   stale<TAB>ISSUE<TAB>ready|waiting<TAB>PULL<TAB>TITLE
+# An issue is running while a pull request is open for it or it was touched within
+# HOURS (2); with no time known for it, it is never set right on a guess. One
+# program judges the whole board (#5188); the four lists reach it on its input, a
+# line of byte 1 between them, since a board is too long for a starting variable.
 stale_lines() {
-  # Tab is whitespace to read, which collapses an empty field and shifts the
-  # rest left; the unit separator is not, so an empty field stays empty.
-  sl_tab=$(printf '\037')
-  sl_asked=""
-  printf '%s\n' "$1" | tr -d '\r' | tr '\t' '\037' | while IFS="$sl_tab" read -r sl_kind sl_num sl_title sl_labels sl_updated sl_rest; do
-    [ "$sl_kind" = issue ] || continue
-    if command -v labels_facts >/dev/null 2>&1; then labels_facts "$sl_labels"; sl_st=$lf_state; else sl_st=$(state_of_labels "$sl_labels"); fi  # no process started for an issue that is not In progress (#1794)
-    [ "$sl_st" = in-progress ] || continue
-    sl_members=$(printf '%s\n' "${6:-}" | awk -F'\t' -v n="$sl_num" '{ k = split($2, a, " "); for (i = 1; i <= k; i++) if (a[i] == n) { print $2; exit } }')
-    sl_inunit=yes; [ -n "$sl_members" ] || { sl_members=$sl_num; sl_inunit=no; }
-    sl_unitpr=$(printf '%s\n' "${6:-}" | awk -F'\t' -v n="$sl_num" '$1 != "" { k = split($2, a, " "); for (i = 1; i <= k; i++) if (a[i] == n) { print $1; exit } }')
-    sl_has=no; sl_held=no; sl_pr=""; sl_touch=""
-    for sl_m in $sl_members; do
-      sl_pull=$(printf '%s\n' "$2" | awk -F'\t' -v n="$sl_m" '{ k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1 "\t" $2; next } }')
-      if [ -n "$sl_pull" ]; then
-        sl_has=yes
-        [ -n "$sl_pr" ] || sl_pr=$(printf '%s\n' "$sl_pull" | head -n 1 | cut -f1)
-        if printf '%s\n' "$sl_pull" | cut -f2 | grep -qx yes; then sl_held=yes; sl_pr=$(printf '%s\n' "$sl_pull" | awk -F'\t' '$2 == "yes" { print $1; exit }'); fi
-      fi
-      sl_up=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v n="$sl_m" '$1 == "issue" && $2 == n { print $5; exit }')
-      sl_t=$(stale_epoch "$sl_up")
-      if [ -n "$sl_t" ] && { [ -z "$sl_touch" ] || [ "$sl_t" -gt "$sl_touch" ]; }; then sl_touch=$sl_t; fi
-      sl_b=$(printf '%s\n' "$3" | awk -F'\t' -v n="$sl_m" '$1 + 0 > m && $2 ~ ("(^|[^0-9])" n "([^0-9]|$)") { m = $1 + 0 } END { if (m > 0) print m }')
-      if [ -n "$sl_b" ] && { [ -z "$sl_touch" ] || [ "$sl_b" -gt "$sl_touch" ]; }; then sl_touch=$sl_b; fi
-    done
-    # The hold's ask belongs on the issue the held pull request closes, never on another issue of its unit or one it only names.
-    if [ "$sl_held" = yes ] && ! printf '%s\n' "$2" | awk -F'\t' -v p="$sl_pr" -v n="$sl_num" '$1 == p { k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) f = 1 } END { exit !f }'; then sl_held=no; fi
-    # The unit's own open pull request, whatever its body calls the issue.
-    if [ "$sl_has" = no ] && [ -n "$sl_unitpr" ] && printf '%s\n' "$2" | cut -f1 | grep -qx "$sl_unitpr"; then sl_has=yes; sl_pr=$sl_unitpr; fi
-    # An issue of a unit the round was published as started with is touched from that moment: its agent is on it.
-    if [ "$sl_inunit" = yes ] && [ -n "${7:-}" ] && { [ -z "$sl_touch" ] || [ "$7" -gt "$sl_touch" ]; }; then sl_touch=$7; fi
-    if [ "$sl_inunit" = yes ] && [ -n "${7:-}" ] && [ $(( $4 - $7 )) -lt $(( ${5:-2} * 3600 )) ]; then sl_held=no; fi
-    # A unit whose own pull request is no longer open has landed (merged or closed): an issue it did not name is not worked on, however recently a closing note touched it, so it goes back to Ready now.
-    if [ "$sl_inunit" = yes ] && [ "$sl_has" = no ] && [ -n "$sl_unitpr" ]; then
-      printf 'stale\t%s\tready\t\t%s\tlanded\n' "$sl_num" "$sl_title"; continue
-    fi
-    # A unit with no pull request open for any of its issues, some of which have already left In progress (the queue put them back, or they closed), is a unit whose change merged and left this one out: nobody is on it, whatever touched it last. The round's own publish and a closing note are not someone at work, so the wait is only the minutes a start takes.
-    if [ "$sl_inunit" = yes ] && [ "$sl_has" = no ] && [ -n "${7:-}" ] && [ $(( $4 - $7 )) -ge "${STALE_START_GRACE:-900}" ]; then
-      sl_gone=no
-      for sl_m in $sl_members; do
-        sl_ms=$(printf '%s
-' "$1" | tr -d '\r' | awk -F'	' -v n="$sl_m" '$1 == "issue" && $2 == n { print $4; exit }')
-        if [ -z "$sl_ms" ] || [ "$(state_of_labels "$sl_ms")" != in-progress ]; then sl_gone=yes; fi
-      done
-      if [ "$sl_gone" = yes ]; then printf 'stale	%s	ready		%s	landed
-' "$sl_num" "$sl_title"; continue; fi
-    fi
-    case "$(stale_judge "$sl_has" "$sl_held" "$sl_touch" "$4" "${5:-2}")" in
-      ready) printf 'stale\t%s\tready\t\t%s\n' "$sl_num" "$sl_title" ;;
-      waiting)
-        # One held pull request, one ask: the issues after the first one it closes stay as they are.
-        case " $sl_asked " in
-          *" $sl_pr "*) ;;
-          *) sl_asked="$sl_asked $sl_pr"; printf 'stale\t%s\twaiting\t%s\t%s\n' "$sl_num" "$sl_pr" "$sl_title" ;;
-        esac ;;
-    esac
-  done
+  { printf '%s\n\001\n' "$1"; printf '%s\n\001\n' "$2"; printf '%s\n\001\n' "$3"; printf '%s\n' "${6:-}"; } | tr -d '\r' |
+    awk -F'\t' -v now="$4" -v hours="${5:-2}" -v started="${7:-}" -v grace="${STALE_START_GRACE:-900}" "$ISO_EPOCH_AWK"'
+    function state_of(labels,   n, a, i, l) {
+      n = split(labels, a, ",")
+      for (i = 1; i <= n; i++) {
+        l = tolower(a[i]); gsub(/^[ \t]+|[ \t]+$/, "", l)
+        if (l ~ /^state:/) { sub(/^state:[ \t]*/, "", l); gsub(/[ \t]+/, "-", l); return l }
+      }
+      return "none"
+    }
+    function has_num(list, sep, num,   k, a, i) { k = split(list, a, sep); for (i = 1; i <= k; i++) if (a[i] == num) return 1; return 0 }
+    $0 == "\001" { part++; next }
+    part == 0 { if ($1 == "issue") { nr++; row[nr] = $0; if (!($2 in state)) { state[$2] = state_of($4); up[$2] = $5; labelled[$2] = $4 } } next }
+    part == 1 { if ($0 != "") pull[++np] = $0; next }
+    part == 2 { if ($0 != "") branch[++nb] = $0; next }
+    { if ($0 != "") unit[++nu] = $0 }
+    END {
+      for (r = 1; r <= nr; r++) {
+        split(row[r], c, "\t"); num = c[2]; title = c[3]
+        if (state_of(c[4]) != "in-progress") continue
+        members = ""; unitpr = ""
+        for (i = 1; i <= nu; i++) { split(unit[i], u, "\t"); if (has_num(u[2], " ", num)) { members = u[2]; break } }
+        inunit = (members != ""); if (!inunit) members = num
+        for (i = 1; i <= nu; i++) { split(unit[i], u, "\t"); if (u[1] != "" && has_num(u[2], " ", num)) { unitpr = u[1]; break } }
+        has = 0; held = 0; pr = ""; touch = ""
+        nm = split(members, mem, /[ \t]+/)
+        for (x = 1; x <= nm; x++) {
+          m = mem[x]; if (m == "") continue
+          first = ""; firstheld = ""
+          for (i = 1; i <= np; i++) {
+            split(pull[i], p, "\t")
+            if (!has_num(p[3], ",", m)) continue
+            if (first == "") first = p[1]
+            if (p[2] == "yes" && firstheld == "") firstheld = p[1]
+          }
+          if (first != "") {
+            has = 1
+            if (pr == "") pr = first
+            if (firstheld != "") { held = 1; pr = firstheld }
+          }
+          t = (m in up) ? iso_epoch(up[m]) : ""
+          if (t != "" && (touch == "" || t + 0 > touch + 0)) touch = t
+          newest = 0
+          for (i = 1; i <= nb; i++) { split(branch[i], b, "\t"); if (b[1] + 0 > newest && b[2] ~ ("(^|[^0-9])" m "([^0-9]|$)")) newest = b[1] + 0 }
+          if (newest > 0 && (touch == "" || newest > touch + 0)) touch = newest
+        }
+        # The hold ask belongs on the issue the held pull request closes, never on another issue of its unit or one it only names.
+        if (held) { found = 0; for (i = 1; i <= np; i++) { split(pull[i], p, "\t"); if (p[1] == pr && has_num(p[3], ",", num)) found = 1 } if (!found) held = 0 }
+        # The unit own open pull request, whatever its body calls the issue.
+        if (!has && unitpr != "") for (i = 1; i <= np; i++) { split(pull[i], p, "\t"); if (p[1] "" == unitpr "") { has = 1; pr = unitpr; break } }
+        # An issue of a unit the round was published as started with is touched from that moment: its agent is on it.
+        if (inunit && started != "" && (touch == "" || started + 0 > touch + 0)) touch = started
+        if (inunit && started != "" && now - started < hours * 3600) held = 0
+        # A unit whose own pull request is no longer open has landed (merged or closed): an issue it did not name is not worked on, however recently a closing note touched it, so it goes back to Ready now.
+        if (inunit && !has && unitpr != "") { printf "stale\t%s\tready\t\t%s\tlanded\n", num, title; continue }
+        # A unit with no pull request open for any of its issues, some of which have already left In progress (the queue put them back, or they closed), is a unit whose change merged and left this one out: nobody is on it, whatever touched it last. The round own publish and a closing note are not someone at work, so the wait is only the minutes a start takes.
+        if (inunit && !has && started != "" && now - started >= grace + 0) {
+          gone = 0
+          for (x = 1; x <= nm; x++) { m = mem[x]; if (m == "") continue; if (!(m in labelled) || labelled[m] == "" || state[m] != "in-progress") gone = 1 }
+          if (gone) { printf "stale\t%s\tready\t\t%s\tlanded\n", num, title; continue }
+        }
+        if (held) {
+          # One held pull request, one ask: the issues after the first one it closes stay as they are.
+          if (!(pr in asked)) { asked[pr] = 1; printf "stale\t%s\twaiting\t%s\t%s\n", num, pr, title }
+        } else if (!has && touch != "" && now - touch >= hours * 3600) printf "stale\t%s\tready\t\t%s\n", num, title
+      }
+    }'
 }
 
 # stale_say STALE [HOURS]: the plan's `stale` lines, in plain words.
@@ -111,11 +126,9 @@ stale_say() {
     { printf "stale: #%s \"%s\" was In progress with no open pull request and nothing touched in %s hours, so nobody is on it; it is back to Ready.\n", $2, $5, h }'
 }
 
-# stale_ask PULL TITLE URL [CATEGORY]: the comment that goes on the issue a
-# pull request held for the owner closes: held_ask, from the project's
-# ask-lib.sh, which names what is held as a link and offers Approve it or
-# Ask for changes. CATEGORY, passed through to held_ask, is which of the
-# three the hold is, when stale_apply could tell.
+# stale_ask PULL TITLE URL [CATEGORY]: the comment on the issue a held pull request closes: held_ask (the project's
+# ask-lib.sh), which links what is held and offers Approve it or Ask for changes. CATEGORY is which of the three the
+# hold is, when stale_apply could tell.
 stale_ask() { held_ask "$@"; }
 
 # stale_labels_json LABELS NEW_SLUG: the labels of an issue, one per line, with

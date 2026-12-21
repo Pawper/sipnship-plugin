@@ -493,7 +493,9 @@ The goal lines and what each means:
   to fix, and your turn ends there; the drive's own `fix-pr` goal picks it up from the next tick.
   Dispatch every unit of the round at once. **Claim every issue of the unit first, before any agent starts**: run
   `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/claim.sh" N claim` (the scheduled drive, the wake and a Start now press all
-  claim through this one script, so the second starter sees the first, #2238). A session taking an issue by hand may instead
+  claim through this one script, so the second starter sees the first, #2238). A unit of several issues is claimed as a
+  whole, in one call with all of them (`claim.sh N,M claim`), never one issue at a time: one starter gets every issue of
+  it under one token, or gives back what it got and starts nothing (`taken: #M: WHY`, #5311). A session taking an issue by hand may instead
   comment a first line starting "Taken by": it holds the issue for a day, or until a comment starting "No longer taken" (#5202). `taken: WHY` means another starter, a
   branch or an open pull request already has the issue: start no agent for it, say the why in one line and go on. Only
   when it prints `claimed TOKEN`, set the issue to `state:in-progress` with `scripts/state.sh` and start the agent. Put

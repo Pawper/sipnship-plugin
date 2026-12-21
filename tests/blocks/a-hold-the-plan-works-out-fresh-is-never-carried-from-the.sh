@@ -47,3 +47,13 @@ uc_pub=$(sh "$root/scripts/drive/publish-round.sh" --dry-run --areas "$uc_dir/ar
 eq "the comment's plain line keeps the title's accented letter, curly mark and em dash whole" "- Waiting: #60: Waits on your answer on \"${uc_title}\"" "$(printf '%s\n' "$uc_pub" | grep '^- Waiting')"
 eq "the JSON marker posted to the issue keeps them whole too" "1" "$(printf '%s\n' "$uc_pub" | grep -cF "\"why\":\"Waits on your answer on \\\"${uc_title}\\\"\"")"
 eq "the plan hands the running unit's issue number on" "1" "$(grep -cF 'print "U\t" title "\t" g "\t" num' "$root/scripts/drive/plan-ready-lib.sh")"
+# An issue that says it is not to start before a day is held until that day (#5310).
+. "$root/scripts/drive/plan-holds-lib.sh"
+nb_facts=$(printf 'issue\t70\tOrder the frost cloth\tstate:ready\t\t\nissue\t71\tPaint the planters\tstate:ready\t\t\nissue\t72\tPlan the spring beds\tstate:in-progress\t\t\n')
+nb_dates=$(printf '70\t2026-12-28\tMonday 2026-12-28\n72\t2026-12-28\t2026-12-28\n')
+eq "before the day, the Ready issue that names it is held, saying so plainly; others are not" "hold${fh_t}70${fh_t}Order the frost cloth${fh_t}Not to start before Monday 2026-12-28, as the issue says" "$(not_before_holds "$nb_facts" "$nb_dates" 2026-12-27)"
+eq "on the day itself it is planned like any other" "" "$(not_before_holds "$nb_facts" "$nb_dates" 2026-12-28)"
+eq "the plan reads the hold from the issues' own text, on this machine's day" "hold 70" "$(gh() { printf '70\t2999-01-04\tFriday 2999-01-04\n'; }; not_before_ready_holds "$nb_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "a read that fails holds nothing" "" "$(gh() { return 1; }; not_before_ready_holds "$nb_facts")"
+eq "a hold on a date is never carried into a later round" "" "$(published_holds "2026-11-21T12:23:01Z${fh_t}sipnship[bot]${fh_t}"'<!-- sipnship-proposal {"status":"proposed","units":[],"held":[{"issues":[3000],"waitsOn":[],"areas":[],"why":"Not to start before Monday 2026-12-28, as the issue says"}]} -->' "$fh_facts" '' '1' '')"
+eq "the plan asks for it with every other hold" "1" "$(grep -c 'not_before_ready_holds "$facts"' "$root/scripts/drive/plan.sh")"

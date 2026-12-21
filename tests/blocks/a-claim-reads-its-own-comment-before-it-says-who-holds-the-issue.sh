@@ -52,3 +52,39 @@ eq "a live claim is named with how long it has held the issue" "old-1 3600" "$(r
 printf '901\t%s\tClaim: old-1\t\n902\t%s\tClaim released: old-1\t\n' "$(( $(date +%s) - 3600 ))" "$(( $(date +%s) - 60 ))" > "$ro_dir/comments"
 eq "a claim given back holds nothing" "" "$(ro_claim 217 holder)"
 unset -f ro_claim ro_reset
+
+# A unit of several issues is claimed as a whole (#5311): two starters once took two of four each.
+un_dir=$(mktemp -d); mkdir -p "$un_dir/bin"
+cat > "$un_dir/bin/gh" <<'GHEOF'
+#!/bin/sh
+# A stand-in for gh api that keeps each issue's comments apart, in $FAKE/c-N (ID, epoch, first line, run).
+[ "$1" = auth ] && exit 0
+shift; method=GET; body=; url=
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; -F) case "$2" in body=@*) body=$(cat "${2#body=@}") ;; esac; shift ;; --jq) shift ;; repos/*) url=$1 ;; esac; shift; done
+n=${url#*/issues/}; n=${n%%/*}
+case "$method $url" in
+  "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) cat "$FAKE/c-$n" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"[0-9]*) echo open ;;
+  "POST repos/{owner}/{repo}/issues/"[0-9]*"/comments")
+    id=$(( $(cat "$FAKE"/c-* 2>/dev/null | wc -l) + 901 ))
+    printf '%s\t%s\t%s\t\n' "$id" "$(date +%s)" "$(printf '%s' "$body" | head -n 1)" >> "$FAKE/c-$n"; echo "$id" ;;
+  "PATCH repos/{owner}/{repo}/issues/comments/"*) id=${url##*/}; fl=$(printf '%s' "$body" | head -n 1)
+    for f in "$FAKE"/c-*; do awk -F'\t' -v OFS='\t' -v id="$id" -v b="$fl" '$1 == id { $3 = b } { print }' "$f" > "$FAKE/new"; mv "$FAKE/new" "$f"; done ;;
+esac
+GHEOF
+chmod +x "$un_dir/bin/gh"
+un_claim() { (cd "$un_dir" && FAKE="$un_dir" CLAIM_SEE_SECONDS=0 PATH="$un_dir/bin:$PATH" sh "$root/scripts/drive/claim.sh" "$@" 2>/dev/null); }
+eq "a unit free of claims is claimed whole, under one token" "claimed drive-1|Claim: drive-1|Claim: drive-1" "$(un_claim 218,217 claim drive-1)|$(cut -f3 "$un_dir/c-217")|$(cut -f3 "$un_dir/c-218")"
+eq "its lowest number is claimed first, whatever order it is named in" "901" "$(cut -f1 "$un_dir/c-217")"
+eq "the agent's check of the whole unit passes with its own token" "free" "$(un_claim 217,218 check drive-1)"
+eq "a second starter is refused at the first issue and holds nothing" "taken: #217: another starter claimed it (drive-1)|1" "$(un_claim 217,218 claim wake-2)|$(wc -l < "$un_dir/c-218" | tr -d ' ')"
+rm -f "$un_dir"/c-*
+un_claim 218 claim other-9 >/dev/null
+eq "one issue of the unit already taken: nothing of the unit is claimed, and the line names it" "taken: #218: another starter claimed it (other-9)" "$(un_claim 217,218 claim drive-3)"
+eq "the claim it had got is given back" "Claim released: drive-3" "$(cut -f3 "$un_dir/c-217")"
+eq "so the next starter can take that issue" "claimed drive-4" "$(un_claim 217 claim drive-4)"
+un_claim 219,220 claim drive-5 >/dev/null
+eq "a release of the unit ends each claim" "#219: released drive-5
+#220: released drive-5" "$(un_claim 219,220 release drive-5)"
+rm -rf "$un_dir"
+unset -f un_claim

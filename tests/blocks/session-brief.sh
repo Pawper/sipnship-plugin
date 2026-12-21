@@ -51,6 +51,12 @@ eq "every caller is counted, summed by kind" "agent	2
 checks	1" "$(budget_spend_by_kind "$bh_log" 0 | sort)"
 eq "since cuts out what was already sent" "agent	1" "$(budget_spend_by_kind "$bh_log" 1600 | sort)"
 eq "a missing file counts nothing" "" "$(budget_spend_by_kind "$bh_log.none" 0)"
+# The wake check and a model look are the drive's: under names of their own the service counted them as an unnamed caller (#3700).
+bh_log3=$(mktemp)
+printf 'C\t100\twake\nC\t101\tdrive\twake\nN\t102\tdrive-look\t40\nC\t103\tdrive\n' > "$bh_log3"
+eq "every name sent is one the service knows, so none reads as other callers" "drive	1
+drive: look	40
+drive: wake	2" "$(budget_spend_by_kind "$bh_log3" 0 | sort)"
 # issue-open.sh passes each label as one argument, spaces and all.
 io_dir=$(mktemp -d)
 mkdir -p "$io_dir/bin"

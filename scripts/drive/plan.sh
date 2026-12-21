@@ -205,6 +205,8 @@ sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n
 reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$facts" "$snapshot")" | sed '/^$/d')
 # An issue a plain "Taken by" note holds is in no round, and the hold says why (claim-lib.sh, #5202).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(taken_ready_holds "$facts")" | sed '/^$/d')
+# An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
+reasons=$(printf '%s\n%s\n' "$reasons" "$(not_before_ready_holds "$facts")" | sed '/^$/d')
 # A Ready issue whose branch already exists with work and no open pull request is one the claim would refuse: held, never proposed (claim-lib.sh, #5181).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(branch_ready_holds "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)")" | sed '/^$/d')
 # The holds the drive published in its last round, with their reasons still true, take no slot again (held-round-lib.sh): the slots go to the next ready unit.

@@ -36,7 +36,7 @@ test('what the drive spent in the hour counts its own calls and the hour\'s chan
   assert.equal(sh(`. "${drive}/look-gate-lib.sh"; look_gate_drive_spent "${log}" 9500`).stdout.trim(), '435');
   // and Cost's own tally by who counts the model look under its own name
   const by = sh(`. "${hooks}/budget-rest-lib.sh"; budget_spend_by_kind "${log}" 0 | sort`).stdout.trim().split('\n');
-  assert.deepEqual(by, ['agent\t1', 'drive\t2', 'drive-look\t1432']);
+  assert.deepEqual(by, ['agent\t1', 'drive\t2', 'drive: look\t1432']);
 });
 
 // A stand-in gh for the project's own reads: the allowance, then the three fingerprint answers.

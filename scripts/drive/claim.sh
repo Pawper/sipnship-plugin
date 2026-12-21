@@ -7,6 +7,7 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE check [TOKEN]   only look: "free" (exit 0) or "taken: WHY" (exit 1); an agent's first step, with the token it was given (its own claim is no reason to stop)
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim|check [TOKEN] fix PR   a fix agent's form (#3841): the open pull request PR and its branch are the change the agent was sent to fix, so they are no reason to stop; any other pull request, branch or live claim still is, so a second starter is refused, and so is another worktree that has the change's branch out with work not yet pushed, changed within the claim's time limit (an older one only gets a note naming it). Every agent sent to a pull request takes this claim first, one sent only to merge main in too
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE release TOKEN [WHY]   end the claim, when the agent is done; kept ("kept: ...", exit 1) while an open pull request that closes the issue has checks still running, unless WHY (or CLAIM_RELEASE_REASON) says plainly why the agent cannot stay, which is left on the pull request (#2445)
+#   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" N,M claim|check|release [TOKEN] [WHY]   a unit of several issues as one (#5311): claim takes every issue under one token or none, giving back what it got when one is taken ("taken: #M: WHY", exit 1); check and release go through each
 # An issue is taken when it is closed, an open pull request closes it, a branch named for it exists, or
 # another live claim (under four hours old; CLAIM_TTL seconds, unless its starter's run has already
 # completed, #2328) is older than this one, or a plain "Taken by" note stands on it (claim-lib.sh, #5202; the holder of
@@ -26,7 +27,44 @@ here=$(dirname "$0")
 [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
 usage() { echo "usage: claim.sh ISSUE claim [TOKEN] [fix PR] | check [TOKEN] [fix PR] | release TOKEN [WHY]" >&2; exit 2; }
-case "${1:-}" in ''|*[!0-9]*) usage ;; esac
+# A unit of several issues (#5311): each is run through this same script, lowest number first, so the claim is whole or
+# not made at all, and of two starters on one unit the one refused the first issue holds nothing.
+case "${1:-}" in
+  *,*)
+    case "$1" in *[!0-9,]*) usage ;; esac
+    unit=$(printf '%s\n' "$1" | tr ',' '\n' | sed '/^$/d' | sort -n -u)
+    [ -n "$unit" ] || usage
+    case " ${3:-} ${4:-} " in *" fix "*) usage ;; esac  # a fix agent is sent to one change and claims its one issue
+    case "${2:-}" in
+      claim)
+        token=${3:-$$-$(date +%s)}; got=
+        for u in $unit; do
+          u_out=$(sh "$0" "$u" claim "$token"); u_rc=$?
+          u_why=$(printf '%s\n' "$u_out" | tail -n 1)
+          if [ "$u_rc" -ne 0 ] || [ "$u_why" != "claimed $token" ]; then
+            for g in $got; do sh "$0" "$g" drop "$token" >/dev/null || echo "note: the claim on #$g could not be given back; release it with: claim.sh $g release $token" >&2; done
+            echo "taken: #$u: ${u_why#taken: }"; exit 1
+          fi
+          got="$got $u"
+        done
+        echo "claimed $token"; exit 0 ;;
+      check)
+        for u in $unit; do
+          u_out=$(sh "$0" "$u" check "${3:-}") || { u_why=$(printf '%s\n' "$u_out" | tail -n 1); echo "taken: #$u: ${u_why#taken: }"; exit 1; }
+        done
+        echo free; exit 0 ;;
+      release)
+        [ -n "${3:-}" ] || usage
+        u_all=0
+        for u in $unit; do
+          u_out=$(sh "$0" "$u" release "$3" ${4:+"$4"}) || u_all=1
+          printf '#%s: %s\n' "$u" "$u_out"
+        done
+        exit "$u_all" ;;
+      *) usage ;;
+    esac ;;
+  ''|*[!0-9]*) usage ;;
+esac
 issue=$1; mode=${2:-}
 # The fix form (#3841): "claim|check [TOKEN] fix PR". tokarg is the token, whichever place it is in.
 fixpr=; tokarg=${3:-}
@@ -127,6 +165,18 @@ claim_busy() {
     branches=$(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | awk -v h="$cb_b" '$0 != h')
   done
   claim_busy_reason "$issue" "$pulls" "$branches" "$pr_branches"
+}
+
+# claim_end TOKEN SAY: end this issue's claim and nothing else. The release is the claim's own comment, edited in
+# place: an edit sends the builder no email, a new comment does (#4905). Only when that comment cannot be edited (not
+# listed, or neither sign-in may) is a new note left. A claim the service keeps without a comment is ended there (#4930).
+claim_end() {
+  ce_body="Claim released: $1
+$2"
+  if [ "$(claim_hold release "$issue" "$1")" = released ]; then return 0; fi
+  ce_cid=$(claim_comments | tr -d '\r' | awk -F'\t' -v t="Claim: $1" '$3 == t { print $1; exit }')
+  if [ -n "$ce_cid" ] && { app_patch_claim_text "$ce_cid" "$ce_body" service || app_patch_claim_text "$ce_cid" "$ce_body" gh; } >/dev/null 2>&1; then return 0; fi
+  app_post_note_text "$issue" "$ce_body" "the drive"
 }
 
 case "$mode" in
@@ -235,14 +285,10 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     fi
     # An agent that finds it was started on something that should wait says so in one line, so a second start does not repeat the first (#3367).
     if [ -z "$rel_pr" ] && [ -n "$rel_why" ]; then app_post_note_text "$issue" "Nothing was built here: $(printf '%s' "$rel_why" | tr '\r\n' '  ' | cut -c1-300)" "the agent that was started on it"; fi
-    # The release is the claim's own comment, edited in place: an edit sends the builder no email, a new comment does (#4905).
-    # Only when that comment cannot be edited (not listed, or neither sign-in may) is a new note left, as before.
-    rel_body="Claim released: $3
-The agent is done with this issue."
-    # A claim the service keeps without a comment is ended there, also without one (#4930).
-    if [ "$(claim_hold release "$issue" "$3")" = released ]; then echo "released $3"; exit 0; fi
-    rel_cid=$(claim_comments | tr -d '\r' | awk -F'\t' -v t="Claim: $3" '$3 == t { print $1; exit }')
-    if [ -n "$rel_cid" ] && { app_patch_claim_text "$rel_cid" "$rel_body" service || app_patch_claim_text "$rel_cid" "$rel_body" gh; } >/dev/null 2>&1; then echo "released $3"; exit 0; fi
-    app_post_note_text "$issue" "$rel_body" "the drive" && echo "released $3" || { echo "could not release $3" >&2; exit 1; } ;;
+    if claim_end "$3" "The agent is done with this issue."; then echo "released $3"; else echo "could not release $3" >&2; exit 1; fi ;;
+  drop)
+    # A unit's claim that was not won whole gives this one back: no label, no note that nothing was built (#5311).
+    [ -n "${3:-}" ] || usage
+    claim_end "$3" "Another issue of its unit is taken, so this claim is given back." ;;
   *) usage ;;
 esac

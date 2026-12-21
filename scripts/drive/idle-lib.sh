@@ -11,9 +11,9 @@
 # started_at); a unit's issue is given the same grace from STARTED, not forever: a unit is running only while it has
 # evidence, and the grace covers only a unit just started, before its first branch or pull request can show (#2451).
 # With no STARTED given (an older caller) a unit's issue is left alone, as before. Prints the numbers, one a line.
+# stale-lib.sh is sourced first, as plan.sh does: its ISO_EPOCH_AWK reads an issue's time with no process (#5188).
 idle_in_progress() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v pulls="$2" -v branches="$3" -v now="$4" -v units="$5" -v grace="${6:-900}" -v started="${7:-}" '
-    function epoch(iso,   cmd, t) { cmd = "date -u -d \"" iso "\" +%s 2>/dev/null"; cmd | getline t; close(cmd); return t + 0 }
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v pulls="$2" -v branches="$3" -v now="$4" -v units="$5" -v grace="${6:-900}" -v started="${7:-}" "$ISO_EPOCH_AWK"'
     BEGIN {
       n = split(pulls, pl, "\n"); for (i = 1; i <= n; i++) { split(pl[i], f, "\t"); k = split(f[3], c, ","); for (j = 1; j <= k; j++) if (c[j] != "") pr[c[j]] = 1 }
       n = split(units, ul, "\n"); for (i = 1; i <= n; i++) { split(ul[i], f, "\t"); k = split(f[2], c, " "); for (j = 1; j <= k; j++) if (c[j] != "") { un[c[j]] = 1; um[c[j]] = f[2] } }
@@ -34,7 +34,7 @@ idle_in_progress() {
       if (next_issue) { next_issue = 0; next }
       if (num in un) {
         if (started == "" || now - started < grace) next  # just started, with no evidence yet: give it the same grace stale_lines does
-      } else if ($5 ~ /^[0-9][0-9][0-9][0-9]-/ && now - epoch($5) < grace) next
+      } else if ($5 ~ /^[0-9][0-9][0-9][0-9]-/ && now - iso_epoch($5) < grace) next
       print num
     }'
 }

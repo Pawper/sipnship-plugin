@@ -159,9 +159,17 @@ budget_spend_line() {
 # budget_history_add itself does. This is the local half, read by this
 # machine's own scripts; drive/spend-send.sh posts it to the service, so
 # Cost shows it beside the app's own count. Nothing for a missing file.
+# Every name printed is one the service knows (queue, drive, agent, checks,
+# coordinator, "drive: LOOK"): the log's own "wake" (the wake check's calls)
+# and "drive-look" (what a model look measured) are the drive's, and sent as
+# they stand they were counted as an unnamed caller (#3700).
 budget_spend_by_kind() {
   [ -f "$1" ] || return 0
-  awk -F'\t' -v since="${2:-0}" '$1 == "C" && $2 + 0 > since { k = ($3 == "" ? "agent" : $3); if ($3 == "drive" && $4 != "") k = "drive: " $4; n[k]++ } $1 == "N" && $2 + 0 > since && $4 + 0 > 0 { n[$3] += $4 } END { for (k in n) printf "%s\t%s\n", k, n[k] }' "$1"
+  awk -F'\t' -v since="${2:-0}" '
+    function named(k) { return k == "wake" ? "drive: wake" : (k == "drive-look" ? "drive: look" : k) }
+    $1 == "C" && $2 + 0 > since { k = ($3 == "" ? "agent" : $3); if ($3 == "drive" && $4 != "") k = "drive: " $4; n[named(k)]++ }
+    $1 == "N" && $2 + 0 > since && $4 + 0 > 0 { n[named($3)] += $4 }
+    END { for (k in n) printf "%s\t%s\n", k, n[k] }' "$1"
 }
 
 

@@ -1,6 +1,25 @@
 #!/bin/sh
 # Lines of a proposal that contradict a hold already on it. Sourced by plan.sh. Pure.
 
+# not_before_holds FACTS DATES TODAY (#5310): the hold line for each Ready issue of FACTS (board-now.sh's lines) that
+# says it is not to start before a day still ahead. DATES are "NUMBER<TAB>YYYY-MM-DD<TAB>AS WRITTEN" lines; TODAY is
+# the owner's local day, YYYY-MM-DD. On the day itself the issue is planned like any other. Pure.
+not_before_holds() {
+  printf '%s\n' "$1" | tr -d '\r' | NB_DATES=$2 awk -F'\t' -v today="$3" '
+    BEGIN { n = split(ENVIRON["NB_DATES"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); sub(/\r$/, "", f[3]); if (f[2] ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ && f[2] "" > today "") { day[f[1]] = f[2]; said[f[1]] = f[3] } } }
+    $1 == "issue" && ($2 in day) && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "hold\t%s\t%s\tNot to start before %s, as the issue says\n", $2, $3, said[$2] }'
+}
+
+# not_before_ready_holds FACTS: not_before_holds from the open issues' own text, read over REST, since the board's
+# facts keep only its first 300 characters. A line of the text that starts "Not before", then an optional weekday, then
+# the date (2026-12-28) is what counts. A board with no Ready issue reads nothing, and a read that fails holds nothing.
+not_before_ready_holds() {
+  printf '%s\n' "$1" | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { f = 1 } END { exit !f }' || return 0
+  nb_dates=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | .number as $n | ((.body // "") | gsub("\r"; "") | capture("(^|\n)[ \t>*_-]*[Nn]ot before:?[ \t]+(?<w>([A-Za-z]+,?[ \t]+)?)(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})")) | [($n | tostring), .d, (.w + .d)] | @tsv' 2>/dev/null) || return 0
+  [ -n "$nb_dates" ] || return 0
+  not_before_holds "$1" "$nb_dates" "$(date +%Y-%m-%d)"
+}
+
 # drop_asks_for_after_holds ROUND
 # An issue that names what it comes after, where that still waits, is a "hold N ... (after: M)"
 # line and is never also an "ask-owner N": its words that look like a decision belong to the issue
