@@ -64,7 +64,7 @@ if [ -f scripts/ci/batch-lib.sh ]; then
   serial=$(serial_bursts "$(git log --first-parent --since='1 day ago' --format='%ct%x09%s' "origin/$DEFAULT_BRANCH" 2>/dev/null)")
 fi
 
-# A workflow that passed before its last change and fails since.
+# A workflow that fails every time, or that passed before its last change and fails since.
 breaks=""
 if [ -f scripts/ci/workflow-breaks.sh ]; then
   breaks=$(sh scripts/ci/workflow-breaks.sh "$DEFAULT_BRANCH" | sed 's/^/- /')

@@ -67,8 +67,8 @@ if [ -f .claude/deploy.json ] && [ -f scripts/ci/deploy-health.sh ]; then
   (run_bounded "$bound" sh scripts/ci/deploy-health.sh 2>/dev/null | keep deploy-health) &
 fi
 
-# A workflow that passed before its last change on main and has failed
-# every run since, which a template sync can cause.
+# A workflow that fails every time, or that passed before its last change on
+# main and has failed every run since, which a template sync can cause.
 if [ -f scripts/ci/workflow-breaks.sh ] && [ "$have_git" = yes ] && [ "$have_gh" = yes ]; then
   (run_bounded "$bound" sh scripts/ci/workflow-breaks.sh 2>/dev/null | joined 4 | keep workflow-breaks) &
 fi

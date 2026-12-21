@@ -202,6 +202,7 @@ scripts/state.sh
 .github/workflows/queue-wake.yml
 .github/workflows/audit.yml
 scripts/ci/workflow-breaks.sh
+scripts/ci/workflow-failing-lib.sh
 scripts/ci/drain-late.sh
 scripts/ci/line-audit.sh
 scripts/ci/machine-upkeep.sh

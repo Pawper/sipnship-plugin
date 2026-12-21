@@ -230,13 +230,13 @@ s_subscribed() {
 }
 
 s_workflows() {
-  # A workflow that passed before its last change on main and has failed
-  # every run since, which a template sync can cause. Slow (a REST call per
-  # workflow), so read in the background by session-brief-slow.sh and
-  # printed with its age.
+  # A workflow of the project's own that fails every time, or that passed
+  # before its last change on main and has failed every run since, which a
+  # template sync can cause. Slow (REST calls), so read in the background by
+  # session-brief-slow.sh and printed with its age.
   if has leftover && [ -f scripts/ci/workflow-breaks.sh ] && [ "$have_git" = yes ] && [ "$have_gh" = yes ]; then
     wb=$(cached workflow-breaks)
-    [ -z "$wb" ] || add "Workflows ($sb_age): $wb. Open its last run; if the change was a template sync, say so on the plugin's issue."
+    [ -z "$wb" ] || add "Workflows ($sb_age): $wb. Open its last run and mend the workflow; if a template sync broke it, say so on the plugin's issue."
   fi
   # A scheduled gate on main that ended red before its tests started.
   mg=$(cached main-gate)
