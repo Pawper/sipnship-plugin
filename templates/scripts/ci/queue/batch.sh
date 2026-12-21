@@ -175,7 +175,7 @@ for pr in $gather_todo; do
           continue
         fi
       else
-        echo "  #$pr conflicted only in generated files; took either side. No rebuild: line in scripts/ci/generated-paths.txt, so the batch's full run must prove them."
+        echo "  #$pr conflicted only in generated files; took either side. No rebuild: line in scripts/ci/generated-paths.txt, so the batch's full run must prove them (the plugin's copy of the server is built again from the batch's tree)."
       fi
     else
       git -C "$wt" merge --abort >/dev/null 2>&1 || true
@@ -329,7 +329,7 @@ fi
 wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried" "${bmo_out:-}" "${bmo_why:-}"; batch_closed_untried "$carried" "${bmo_out:-}" >> "$flaky_dir/untried" 2>/dev/null || true; exit 0; }
 merged_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$batch_pr/merge" -f merge_method=merge --jq .sha 2>"$gh_err") || { rate_stop; echo "GitHub refused the batch merge: $(head -n 1 "$gh_err" 2>/dev/null). Nothing merged; run the batch again."; exit 1; }
 echo "batch PR #$batch_pr merged into $base with a merge commit"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$merged_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi
-batch_moment landed
+batch_moment landed; ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "$batch_sha" "$batch_pr" # named when "CI passed" came late (#4869)
 # GitHub can show a carried pull request as "closed, not merged", which
 # reads as abandoned. Say on each where it went.
 for pr in $(printf '%s' "$carried" | cut -f1); do

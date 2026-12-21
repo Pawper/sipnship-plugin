@@ -206,3 +206,41 @@ signoff_unkept_line() {
   [ -n "$(signoff_runner_var "$1" "${3:-off}" "$2")" ] || return 0
   printf 'The sign-off setting does not match the machines, and the app could not change it: it has no permission to change repository variables. The app'"'"'s owner turns on "Variables: read and write" in the app'"'"'s own settings, and the project accepts it on the installation page.'
 }
+
+# signoff_stretch ROWS [LIMIT]: the time between a head's last part passing and "CI passed" being written, when it is
+# over LIMIT seconds (120), as "SECONDS<TAB>cause"; nothing otherwise, or when it cannot be told (#4869). ROWS is
+# "status<TAB>context<TAB>state<TAB>epoch<TAB>description" and "run<TAB>name<TAB>conclusion<TAB>ended<TAB>started" a line.
+# A part counts from the first time it passed, so checks run again later never hide the wait. Where the line writes
+# "CI passed" as a status, that is the word; a check run of the same name may only have handed over to it. Pure.
+signoff_stretch() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v lim="${2:-120}" '
+    function part(n, t) { if (n != "signoff" && t > 0 && (!(n in first) || t < first[n])) first[n] = t }
+    $1 == "status" && $2 == "CI passed" { said = 1; if (index($5, "Waiting for SipNShip")) handed = 1
+      if ($3 == "success" && (!s || $4 + 0 < s)) { s = $4 + 0; words = $5 }; next }
+    $1 == "status" && index($2, "CI part: ") == 1 { if ($3 == "success") part(substr($2, 10), $4 + 0); next }
+    $1 == "run" && $3 == "success" && $2 == "CI passed" { if (!r || $4 + 0 < r) { r = $4 + 0; rs = $5 + 0 }; next }
+    $1 == "run" && $3 == "success" && ($2 == "checks" || $2 ~ /^tests[^(]*\(.*\)$/) { n = $2; sub(/^[^(]*\(/, "", n); sub(/\)$/, "", n); part(n, $4 + 0) }
+    END {
+      for (n in first) if (first[n] > last) last = first[n]
+      at = said ? s : r
+      if (!at || !last || at - last <= lim) exit
+      if (said && handed && words == "Every check that ran is green.") why = "SipNShip\047s line never wrote it, and it came only when the checks were run again"
+      else if (said) why = "SipNShip\047s line wrote it late"
+      else if (rs - last > lim) why = "its final step waited for a machine"
+      else why = "its final step ran long"
+      print at - last "\t" why
+    }'
+}
+
+# signoff_stretch_say SHA BATCH: says signoff_stretch for batch BATCH, whose head is SHA, in the queue's log. A read
+# that fails says nothing. Always ends 0.
+signoff_stretch_say() {
+  [ -n "${1:-}" ] || return 0
+  ss_rows=$({ gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | ["status", .context, .state, (.created_at | fromdate), (.description // "")] | @tsv'
+    gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | ["run", .name, (.conclusion // ""), ((.completed_at // "") | if . == "" then "" else fromdate end), ((.started_at // "") | if . == "" then "" else fromdate end)] | @tsv'; } 2>/dev/null) || return 0
+  ss_got=$(signoff_stretch "$ss_rows")
+  [ -n "$ss_got" ] || return 0
+  ss_s=${ss_got%%	*}
+  say "batch #$2: \"CI passed\" was written $((ss_s / 60))m $((ss_s % 60))s after its last part passed: ${ss_got#*	}."
+  return 0
+}

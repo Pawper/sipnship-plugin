@@ -118,6 +118,7 @@ serial_one() {
       serial_unproven="${serial_unproven:-} $pr"; return 0
     fi
   fi
+  ! command -v serial_server_copy >/dev/null 2>&1 || ! serial_server_copy "$pr" "$head" "$hb" "$merge_base" || return 0 # the plugin's copy of the server, right for what main will hold (#5252)
   queue_step="landing #$pr: deciding whether main moved under it"
   nr=$(needs_rerun "$pr_classes" "$main_classes" "$(rerun_free_classes "$rules")")
   ms=""; [ "$nr" = yes ] && ms=$(main_wait_state "$(gitb rev-parse origin/"$base" 2>/dev/null)")
@@ -189,8 +190,7 @@ serial_one() {
     fi
     return 0
   fi
-  head_branch=$hb
-  why=$(migration_blocks "$pr")
+  head_branch=$hb; why=$(migration_blocks "$pr")
   if [ -n "$why" ]; then batch_line "$pr" "refused" "$why"; return 0; fi
   rq=$(required_on "$head")
   # The same for the required check alone: by hand, wait for it once.

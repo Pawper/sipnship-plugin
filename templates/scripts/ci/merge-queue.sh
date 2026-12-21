@@ -248,7 +248,7 @@ if [ "$mode" = drain ]; then
     done
     drain_settle_new_halves # a half this settling left for a wake is a batch in its run: the pass ends under it (queue/wake-batch.sh, #5151)
     turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break; gather_lap "listing the open changes and settling open batches (landing a green one is in it)" # the rest wait their turn behind a batch in its run (queue/turn.sh)
-    queue_step="drain round $round: reading each pull request's state"
+    queue_step="drain round $round: reading each pull request's state"; carried_read # changes a replaced batch left behind (queue/old-batch.sh, #4970)
     listed=$(drop_members "$listed" "$members $settled")
     open=$(printf '%s\n' "$listed" | while IFS="$tab" read -r o_num o_draft o_sha o_base; do
       [ -n "$o_num" ] || continue
@@ -259,7 +259,7 @@ if [ "$mode" = drain ]; then
         sleep 4; rm -f "$flaky_dir/pr-$o_num.tsv" 2>/dev/null
         o_mw=$(mergeable_word "$(pr_field "$o_num" 5)"); o_try=$((o_try + 1))
       done
-      printf '%s\t%s\t%s\t%s\t%s\n' "$o_num" "$o_draft" "$o_mw" "$(pr_rollup_kept "$o_num" "$o_sha")" "$o_base"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$o_num" "$o_draft" "$o_mw" "$(carried_rollup "$o_num" "$o_sha" "$(pr_rollup_kept "$o_num" "$o_sha")")" "$o_base"
     done)
     rate_ok; timing_ready "$open"; gather_lap "reading each open change" # when each change turned ready (queue/timing.sh)
     # While a rush list stands, the others are paused: only the rush ones

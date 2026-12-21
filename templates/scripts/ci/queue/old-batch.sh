@@ -84,7 +84,7 @@ old_batch_land() {
     esac
   fi
   ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge ${ob_pin:+-f "sha=$ob_pin"} --jq .sha 2>"$gh_err") || return 1
-  { fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; } >&2
+  { ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "${3:-$ob_pin}" "$1"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; } >&2
   for ob_m in $2; do
     ! command -v stop_landed_runs >/dev/null 2>&1 || stop_landed_runs "$ob_m" # no machine goes on for a landed change (queue/own-runs.sh, #5215)
     queue_note_post "$ob_m" "$(batch_member_note "$1" "$ob_sha")" >/dev/null 2>&1 || true
@@ -124,8 +124,63 @@ batch_close_superseded() {
   case "$(old_batch_refused)" in
     "the queue closed it:"*) ;;
     "the queue held it: its checks could not be read"*) say "Batch #$1 is held, not replaced: its checks passed, and it lands once its tests can be read." ;;
-    *) close_pr "$1" "Superseded by a new batch from the queue; its members are carried there if still green." ;;
+    *) superseded_record "$1"; close_pr "$1" "Superseded by a new batch from the queue; its members are carried there if still green." ;;
   esac
+}
+
+# superseded_record BP: before batch BP is closed as replaced, what it carried is written into its own body: each
+# change and the commit of it the batch took in. A run stopped between the close and the next batch's opening leaves
+# this for the next run to read (#4970). Never fails.
+superseded_record() {
+  sup_pairs=$(gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --jq '.[] | select(.commit.message | startswith("Merge PR #")) | "\(.commit.message | split("\n")[0] | ltrimstr("Merge PR #") | split(" ")[0]):\(.parents[1].sha)"' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+:[0-9a-f]+$' | tr '\n' ' ') || sup_pairs=""
+  [ -n "$sup_pairs" ] || return 0
+  sup_body=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null | tr -d '\r') || return 0
+  [ -n "$sup_body" ] || return 0
+  gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f body="$sup_body
+<!-- merge-queue:superseded ${sup_pairs% } -->" >/dev/null 2>&1 || true
+}
+
+# carried_rows BATCHES NOW MINUTES: BATCHES is one batch pull request a line, "number<TAB>state<TAB>closed<TAB>body"
+# (state open, closed or merged; closed in epoch seconds; the body on one line). Prints "change commit" for each change
+# of a batch closed as replaced within MINUTES that no later batch has taken. Pure.
+carried_rows() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v now="$2" -v max="$3" '
+    BEGIN { lead = "<!-- merge-queue:superseded " }
+    $1 ~ /^[0-9]+$/ { n++; num[n] = $1 + 0; st[n] = $2; at[n] = $3 + 0; body[n] = $4 }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (st[i] != "closed" || now - at[i] > max * 60) continue
+        from = index(body[i], lead)
+        if (!from) continue
+        rec = substr(body[i], from + length(lead))
+        if (!(to = index(rec, "-->"))) continue
+        k = split(substr(rec, 1, to - 1), pair, " ")
+        for (p = 1; p <= k; p++) {
+          if (split(pair[p], f, ":") != 2) continue
+          later = 0
+          for (j = 1; j <= n; j++) if (num[j] > num[i] && index(body[j], "- #" f[1] " ")) later = 1
+          if (!later) print f[1] " " f[2]
+        }
+      }
+    }'
+}
+
+# carried_read: sets carried_list, this round's changes left behind by a replaced batch, from one look at the newest
+# pull requests. Nothing when it cannot be read.
+carried_read() {
+  carried_list=""
+  ca_batches=$(gh api "repos/{owner}/{repo}/pulls?state=all&sort=created&direction=desc&per_page=50" --jq '.[] | select((.body // "") | contains("<!-- merge-queue:batch -->")) | [.number, (if .merged_at then "merged" else .state end), (if .closed_at then (.closed_at | fromdate) else 0 end), ((.body // "") | gsub("[\r\n\t]+"; " "))] | map(tostring) | join("\t")' 2>/dev/null | tr -d '\r') || return 0
+  carried_list=$(carried_rows "$ca_batches" "$(date -u +%s)" "${QUEUE_CARRY_MINUTES:-180}")
+}
+
+# carried_rollup PR SHA ROLLUP: ROLLUP (pr_rollup_kept), but a change a replaced batch was carrying counts as green while its head is
+# still the commit that batch took in: its own checks were stopped for the batch, not found wanting. A red one stays red.
+carried_rollup() {
+  ca_r=$3
+  case "$ca_r" in
+    cancelled|pending|none) ! printf '%s\n' "${carried_list:-}" | grep -qxF "$1 $2" || ca_r=green ;;
+  esac
+  printf '%s\n' "$ca_r"
 }
 
 # old_batch_refused: GitHub's own reason for the last old_batch_land call

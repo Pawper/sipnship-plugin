@@ -24,7 +24,9 @@ halving_advance() {
     case "$ha_chain" in *"|"*) ha_chain=${ha_chain#*|} ;; *) ha_chain="" ;; esac
     ha_sib=no; case "$ha_head" in sib:*) ha_sib=yes; ha_head=${ha_head#sib:} ;; esac
     ha_members=$(printf '%s' "$ha_head" | tr ',' ' ' | sed 's/^ *//; s/ *$//')
+    ha_was=$ha_members; halving_open "$ha_members" # the mark is read against the changes as they are now (#4964)
     [ -n "$ha_members" ] || continue
+    [ "$ha_members" = "$ha_was" ] || ha_sib=no # a half that lost a change proves nothing by comparison: it runs
     ha_single=yes; case "$ha_members" in *" "*) ha_single=no ;; esac
     if [ "$ha_sib" = yes ] && [ "$ha_prev" = 0 ] && [ "$ha_single" = yes ]; then
       echo "The half before it landed green and #$ha_members is the only change left in its half, so it is the one that broke the batch."
@@ -40,6 +42,24 @@ halving_advance() {
     ha_prev=$ha_rc
   done
   return 0
+}
+
+# halving_open MEMBERS: sets ha_members to those of MEMBERS still open and free, and says each one left out: a mark
+# written hours ago may name a change that has since landed, closed or been paused (#4964). One that cannot be read is
+# kept; its own batch reads it again.
+halving_open() {
+  ho_keep=""
+  for ho_pr in $1; do
+    ho_st=$(gh api "repos/{owner}/{repo}/pulls/$ho_pr" --jq '"\(.state) \(.merged) \([.labels[].name | ascii_downcase] | index("queue:paused") != null)"' 2>/dev/null | tr -d '\r') || ho_st=""
+    case "$ho_st" in
+      "closed true "*) ho_why="it has already landed" ;;
+      "closed "*) ho_why="it has been closed" ;;
+      "open "*" true") ho_why="it is paused" ;;
+      *) ho_keep="$ho_keep $ho_pr"; continue ;;
+    esac
+    echo "#$ho_pr is left out of the halves still to run: $ho_why."
+  done
+  ha_members=${ho_keep# }
 }
 
 # batch_half_run MEMBERS: one half, as a batch of its own inside this queue's
