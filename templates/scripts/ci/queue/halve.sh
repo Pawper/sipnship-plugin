@@ -165,6 +165,8 @@ batch_red() {
     batch_suspect "$br_cul" "${br_why:-its tests failed when tested with the others}" # proven by its files, so held whether or not the failure can be read
     batch_line "$br_cul" "dropped" "its tests failed when tested with the others${br_test:+ ($br_test)}"
     batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
+    # A member set aside here means a green half no longer shows its sibling red (#5173): the mark goes off the chain and into a file.
+    : > "$flaky_dir/half.setaside" 2>/dev/null || true; br_inh=$(printf '%s' "$br_inh" | sed 's/sib://g')
     if [ "$br_wake" = yes ]; then halving_rest_by_wake "$br_rest" "$br_inh" "$br_test"; else batch_half_run "$br_rest" || true; fi
     red_batch_main_cause
     [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $br_dropped; do serial_one "$pr"; done
@@ -174,12 +176,12 @@ batch_red() {
   set -- $br_members; br_h=$(batch_halves "$@")
   br_a=$(printf '%s\n' "$br_h" | sed -n 1p); br_b=$(printf '%s\n' "$br_h" | sed -n 2p)
   echo "The batch run is not green. Finding the member by halving: running #$(printf '%s' "$br_a" | sed 's/ / #/g') first; #$(printf '%s' "$br_b" | sed 's/ / #/g') after it."
-  br_rc=0; br_single=yes; case "$br_b" in *" "*) br_single=no ;; esac
+  br_rc=0; br_single=yes; case "$br_b" in *" "*) br_single=no ;; esac; rm -f "$flaky_dir/half.setaside" 2>/dev/null || true
   if [ "$br_wake" = yes ]; then halving_first_by_wake "$br_a" "$br_b" "$br_inh" "$br_test" # asked for and left for a wake; the rest is kept on its note (queue/halving.sh, #4413)
   else batch_half_run "$br_a" || br_rc=$?; fi
   if [ "$br_wake" = yes ]; then :
-  elif [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ]; then
-    # The first half is green and the other is one pull request: it is the one.
+  elif [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ] && [ ! -f "$flaky_dir/half.setaside" ]; then
+    # The first half is green with every member run and the other is one pull request: it is the one (#5173: not when a member was set aside).
     queue_note_post "$br_b" "$(halving_say "$br_b" "$br_test")" >/dev/null 2>&1 || true
     batch_suspect "$br_b" "${br_why:-the batch went red with it and green without it}" # proven by the comparison, so held whether or not the failure can be read
     batch_line "$br_b" "dropped" "the batch went red with it and green without it${br_test:+ ($br_test)}"

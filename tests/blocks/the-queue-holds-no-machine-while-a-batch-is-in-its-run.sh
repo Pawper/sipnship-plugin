@@ -222,4 +222,15 @@ eq "a red half is halved with the chain read from its note; when the halving end
 rm -rf "$hh_dir"/*; hh_redhalf 'batch_red() { printf "batch_red\n" >> "$hh_dir/calls"; : > "$flaky_dir/half.chain-taken"; }'
 eq "and when the halving took the chain for its own halves, it is not run a second time" "0" "$(grep -c '^advance' "$hh_dir/calls" 2>/dev/null | awk '{ print $1 }')"
 eq "the halving's code never waits in a loop for a half: no sleep, no wait in the new functions" "0" "$(sed -n '/^halving_by_wake()/,$p' "$hw_q/halving.sh" | grep -c 'sleep\|batch_wait\|batch_first_wait')"
+# A change is named as the one that broke a batch only when a run showed it (#5173): in a half where a member was set
+# aside as red, the half landing green says nothing of its sibling, which is run, never blamed for being the last one left.
+rm -rf "$hh_dir"/*
+( . "$hq/rules-batch.sh"; . "$hq/halve.sh"; . "$hq/halving.sh"; . "$hq/wake-batch.sh"; hh_env
+    batch_failed_test() { echo "garden-plan.test: waters the beds"; }; batch_failed_why() { :; }; batch_failed_all() { echo x; }
+    batch_culprit() { echo 41; }
+    check_lines() { :; }; main_red_issue() { :; }; red_blames() { echo yes; }; red_streak_note() { :; }; prove_once_on() { echo no; }
+    red_batch_main_cause() { :; }; red_hold() { :; }; serial_one() { :; }; deploy_if_due() { :; }; red_failed_checks() { :; }
+    QUEUE_IN_DRAIN=1; GITHUB_ACTIONS=true; unset QUEUE_HALVING QUEUE_BATCH_WAKE; QUEUE_HALF_CHAIN="sib:46"
+    batch_red batch-903 "$(printf '40\tWater the beds\n41\tShade the seedlings\n')" "" ) >/dev/null 2>&1
+eq "a member set aside as red in a half takes the sibling mark off what waits behind it, so the last change left is run" "yes" "$(grep -q '^half \[[^]]* --batch --base main 40\] chain=\[46\]' "$hh_dir/calls" && echo yes)"
 rm -rf "$hh_dir"
