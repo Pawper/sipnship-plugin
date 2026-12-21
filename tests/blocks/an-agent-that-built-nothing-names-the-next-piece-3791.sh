@@ -12,3 +12,12 @@ eq "the next plan carries the remainder as its own piece" "yes" "$(plan_case "$(
 eq "an agent that could not run commands is a fault of the start" "yes yes yes no" "$(empty_round_fault 'The agent could not run shell commands in this session, so nothing was built') $(empty_round_fault 'the agent could not run commands in this session') $(empty_round_fault 'no agent could start: this account cannot write to the worktrees folder') $(empty_round_fault "$er_why")"
 eq "a start fault leaves no left note" "1" "$(empty_round_note 'could not run commands; remainder is all of it' | grep -c .)"
 eq "the release says so, and the skill starts it again in the same tick" "1 1" "$(grep -c 'echo "start-again \$issue"' "$root/scripts/drive/claim.sh") $(grep -c 'start-again N' "$root/skills/project-drive/SKILL.md" | awk '{ print ($1 > 0) }')"
+# Two rounds in a row that built nothing and named no next piece: the same round is not proposed a third time.
+er_two='Nothing was built here: the agent could not tell where the soil page lives\nClaim released: 1-2\nSet back to ready at 1:10 PM.
+Nothing was built here: bundle ended; another change opened'
+er_row=$(prc_row 42 'Soil sensors' 'Sensors and pages.')
+eq "two rounds in a row that built nothing hold the issue, in the agent's words" "hold${er_tab}42${er_tab}Soil sensors${er_tab}Two rounds in a row built nothing on it and named no next piece (the last said: Nothing was built here: bundle ended; another change opened); it is proposed again once someone writes on it" "$(plan_case "$er_row" '' "$er_two")"
+eq "one round that built nothing is proposed again" "42" "$(plan_case "$er_row" '' 'Nothing was built here: bundle ended' | cut -f1)"
+eq "a word written after them proposes it again" "42" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' "$er_two" 'The soil page lives in src/soil.')" | cut -f1)"
+eq "a named next piece is planned, not held" "yes" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' 'Nothing was built here: x' "$er_said")" | grep -qF '(left: the soil probe page)' && echo yes || echo no)"
+eq "a fault of the start is no round of the issue's" "42" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' 'Nothing was built here: x' 'Nothing was built here: the agent could not run commands in this session')" | cut -f1)"

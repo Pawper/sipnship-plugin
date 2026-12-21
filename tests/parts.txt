@@ -119,6 +119,7 @@ shell-1 what an agent did after a refusal
 queue one design source for every platform
 shell-6 a screen and its mock change together
 shell-5 the mock check in node says what the shell says
+shell-5 the spec check in node says what the shell says
 shell-2 copy from the mocks
 shell-1 token names a stylesheet defines for itself
 shell-2 a screen beside its mock

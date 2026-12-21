@@ -4,8 +4,8 @@
 # hold_reasons FACTS [HELDONLY]
 # FACTS are board-now.sh's lines. A ready issue whose title or body says it
 # comes after another open issue ("after #N", "behind #N", "depends on #N",
-# "blocked by #N", "waits on #N") is held back, naming what it waits on, in
-# the builder's words. A chain (A after B after C) is followed to its first
+# "blocked by #N", "waits on #N", or "waits on slice 4, #N" with a few words
+# between) is held back, naming what it waits on, in the builder's words. A chain (A after B after C) is followed to its first
 # cause, so the hold names the one thing that frees the whole chain:
 #   hold  NUMBER  TITLE  Waits on your answer on "TITLE" (after: N)
 #                        when the cause waits on the owner
@@ -27,9 +27,14 @@ hold_reasons() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v heldonly=" $(printf '%s' "${2:-}" | tr '\n' ' ') " '
     function refof(k,   s, r) {
       s = tolower(text[k])
-      if (!match(s, /(after|behind|depends on|blocked by|waits on|waiting on) #[0-9]+/)) return ""
-      r = substr(s, RSTART, RLENGTH); sub(/.*#/, "", r)
-      return r
+      if (match(s, /(after|behind|depends on|blocked by|waits on|waiting on) #[0-9]+/)) { r = substr(s, RSTART, RLENGTH); sub(/.*#/, "", r); return r }
+      # A few words may stand between the wait and its number, in the same clause ("waits on slice 4, #12"); "after" and
+      # "behind" keep the number right beside them, since they are common words in any sentence (#5246).
+      while (match(s, /(depends on|blocked by|waits on|waiting on) [^.;:!?#]*#[0-9]+/)) {
+        r = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+        if (RLENGTH <= 60) { sub(/.*#/, "", r); return r }
+      }
+      return ""
     }
     $1 == "issue" { n++; num[n] = $2; title[n] = $3; labels[n] = "," $4 ","; text[n] = $3 " " $6; open[$2] = n }
     END {

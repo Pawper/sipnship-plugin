@@ -209,6 +209,8 @@ reasons=$(printf '%s\n%s\n' "$reasons" "$(taken_ready_holds "$facts")" | sed '/^
 reasons=$(printf '%s\n%s\n' "$reasons" "$(not_before_ready_holds "$facts")" | sed '/^$/d')
 # An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(sighting_ready_holds "$facts")" | sed '/^$/d')
+# A dispatch the approval would drop as already done is held until its issue changes, so it takes no place in the round and holds nothing behind it (plan-holds-lib.sh, #5272).
+reasons=$(printf '%s\n%s\n' "$reasons" "$(done_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
 # A Ready issue whose branch already exists with work and no open pull request is one the claim would refuse: held, never proposed (claim-lib.sh, #5181).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(branch_ready_holds "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)")" | sed '/^$/d')
 # The holds the drive published in its last round, with their reasons still true, take no slot again (held-round-lib.sh): the slots go to the next ready unit.

@@ -64,3 +64,23 @@ eq "a later line that it was seen or failed puts it back" "" "$(sighting_holds "
 eq "a sighting asked for again after it was seen holds again" "hold 80" "$(sighting_holds "$sg_facts" "$(printf '80\twait\tx\n80\tclear\t\n80\twait\ty\n')" | awk -F'\t' '{ print $1, $2 }')"
 eq "a read that fails holds nothing" "" "$(gh() { return 1; }; sighting_ready_holds "$sg_facts")"
 eq "the plan asks for it with every other hold" "1" "$(grep -c 'sighting_ready_holds "$facts"' "$root/scripts/drive/plan.sh")"
+# A dispatch already recorded done is held while its issue is unchanged, and forgotten once it changes (#5272).
+dh_facts=$(printf 'issue\t90\tWater the rooftop beds\tstate:ready\t2026-12-21T09:00:00Z\tTouches: src/water.ts\nissue\t91\tShade the seedlings\tstate:ready\t2026-12-21T09:00:00Z\t\nissue\t92\tOrder the frost cloth\tstate:in-progress\t2026-12-21T09:00:00Z\t\n')
+dh_done=$(printf 'dispatch 90 Water the rooftop beds\ndispatch 91\tShade the seedlings\ndispatch 92\nmerge 400\n')
+dh_why="An agent was already sent for it and found nothing to start; it is proposed again when the issue changes"
+eq "a Ready issue whose dispatch is recorded done is held, in plain words; one at work is left to its own lines" "hold${fh_t}90${fh_t}Water the rooftop beds${fh_t}${dh_why}
+hold${fh_t}91${fh_t}Shade the seedlings${fh_t}${dh_why}" "$(done_holds "$dh_facts" "$dh_done" "$(printf '90\t2026-12-21T10:00:00Z\n91\t2026-12-21T10:00:00Z\n')" '')"
+eq "an issue changed since the record is forgotten, not held" "forget${fh_t}dispatch 90 Water the rooftop beds
+hold 91" "$(done_holds "$dh_facts" "$dh_done" "$(printf '90\t2026-12-21T08:00:00Z\n91\t2026-12-21T10:00:00Z\n')" '' | awk -F'\t' '$1 == "hold" { print $1, $2; next } { print }')"
+eq "a record with no time of its own reads the file's time" "hold 90 hold 91" "$(done_holds "$dh_facts" "$dh_done" '' 2026-12-21T10:00:00Z | awk -F'\t' '{ printf "%s%s %s", (n++ ? " " : ""), $1, $2 }')"
+. "$root/tests/plan-ready-case.sh"
+dh_board=$(printf '%s\n%s\n' "$(prc_row 90 'Water the rooftop beds' 'Change the timer.' 'src/water.ts')" "$(prc_row 93 'Water the planters' 'Same timer.' 'src/water.ts')")
+eq "the held issue takes no place in the round and holds nothing behind it: the one sharing its file is planned" "93" "$(plan_case "$dh_board" '' '' "$(printf 'hold\t90\tWater the rooftop beds\t%s\n' "$dh_why")" | awk -F'\t' '$1 != "hold" { print $1 }')"
+dh_dir=$(mktemp -d); mkdir -p "$dh_dir/.scratch/drive"; printf '%s\n' "$dh_done" > "$dh_dir/.scratch/drive/done.tsv"; printf '90\t2026-12-21T08:00:00Z\n91\t2026-12-21T10:00:00Z\n' > "$dh_dir/.scratch/drive/done-at.tsv"
+eq "a dry run changes no record" "hold 91|1" "$(cd "$dh_dir" && PLAN_PUBLISH=no done_ready_holds "$dh_facts" | cut -f1,2 | tr '\t' ' ')|$(grep -c '^dispatch 90' "$dh_dir/.scratch/drive/done.tsv")"
+eq "the plan forgets a changed record, so the approval does not drop what it proposes" "hold 91|0|1" "$(cd "$dh_dir" && done_ready_holds "$dh_facts" | cut -f1,2 | tr '\t' ' ')|$(grep -c '^dispatch 90' "$dh_dir/.scratch/drive/done.tsv")|$(grep -c '^merge 400' "$dh_dir/.scratch/drive/done.tsv")"
+rm -rf "$dh_dir"
+dh_dir=$(mktemp -d); (cd "$dh_dir" && sh "$root/scripts/drive/goal-done.sh" "$(printf 'dispatch 90 91 Water 3 beds')" >/dev/null)
+eq "goal-done.sh records when, for each issue of a dispatch and no title word" "90 91" "$(cut -f1 "$dh_dir/.scratch/drive/done-at.tsv" | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "$dh_dir"
+eq "the plan asks for it with every other hold" "1" "$(grep -c 'done_ready_holds "$facts"' "$root/scripts/drive/plan.sh")"

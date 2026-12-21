@@ -109,6 +109,12 @@ eq "the same chain with an agent at work names the live unit" "hold${hr_t}51${hr
 hold${hr_t}52${hr_t}Show sensor history${hr_t}Waits for \"Redesign the irrigation plan\" to land (after: 53)" "$(hold_reasons "$hr_facts")"
 hr_ask=$(printf 'issue\t51\tAdd a rain sensor\tstate: ready\t\tafter #52\nissue\t52\tShow sensor history\tstate: ready\t\tafter #53\nissue\t53\tHow often may beds be watered?\tstate: waiting-on-owner\t\t\n')
 eq "a chain ending at a question names the answer" "Waits on your answer on \"How often may beds be watered?\" (after: 52)" "$(hold_reasons "$hr_ask" | sed -n 1p | cut -f4)"
+# Words between the wait and its number still hold the issue, until the named issue closes (#5246).
+hr_slice=$(printf 'issue\t61\tWatering page, slice 5\tstate:ready\t\tWaits on slice 4, #60, which adds the schedule.\nissue\t60\tWatering page, slice 4\tstate:in-progress\t\t\n')
+eq "a wait with words before its number is held" "hold${hr_t}61${hr_t}Watering page, slice 5${hr_t}Waits for \"Watering page, slice 4\" to land (after: 60)" "$(hold_reasons "$hr_slice")"
+eq "and planned once the named issue closes" "" "$(hold_reasons "$(printf '%s\n' "$hr_slice" | sed -n 1p)")"
+eq "a wait whose number is in another sentence holds nothing" "" "$(hold_reasons "$(printf 'issue\t61\tWatering page\tstate:ready\t\tWaits on nothing. See #60 for the history.\nissue\t60\tOld page\tstate:in-progress\t\t\n')")"
+eq "after keeps its number beside it" "" "$(hold_reasons "$(printf 'issue\t61\tWatering page\tstate:ready\t\tAfter the move in #60 the page is slow.\nissue\t60\tOld page\tstate:in-progress\t\t\n')")"
 # Every ready issue held and runners free is a stall, naming the actions that free the most.
 hr_round=$(hold_reasons "$hr_ask" | sed 's/^hold\t\([0-9]*\)\t/hold \1\t/')
 eq "a stall names the answer that frees the most, with the count" "stall: every ready issue is held; answering \"How often may beds be watered?\" frees 2 issues" "$(stall_note "$hr_round")"

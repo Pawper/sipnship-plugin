@@ -75,3 +75,49 @@ hold_for_publish_view() {
     NF && !($0 in seen)')
   if [ -z "$hp_extra" ]; then printf '%s\n' "$2"; else area_units "$1" "$2" "$hp_extra" "$6"; fi
 }
+
+# done_holds FACTS DONE AT FALLBACK (#5272): a dispatch the approval would drop as already done (DONE is
+# .scratch/drive/done.tsv, one exact goal line each, done-lib.sh) is never proposed again while its issue is as it was.
+# AT is "NUMBER<TAB>WHEN" lines, the UTC time goal-done.sh recorded each issue of a dispatch done; FALLBACK is the time
+# for an issue with none (the record's own file time). For each Ready issue a done dispatch line names, one line:
+#   hold<TAB>N<TAB>TITLE<TAB>WHY    the issue has not changed since: held, so it takes no place in the round
+#   forget<TAB>LINE                 an issue it names has changed since (its updated time is later): the record goes
+# An issue that is not Ready (closed, at work) is left to its own lines. Pure.
+done_holds() {
+  { printf '%s\n' "$2" | tr -d '\r' | sed 's/^/D\t/'; printf '%s\n' "$3" | tr -d '\r' | sed 's/^/A\t/'; printf '%s\n' "$1" | tr -d '\r' | sed 's/^/F\t/'; } | awk -F'\t' -v fallback="$4" '
+    $1 == "A" && $2 ~ /^[0-9]+$/ { if ($3 > at[$2]) at[$2] = $3; next }
+    $1 == "F" && $2 == "issue" { if (("," $5 ",") ~ /,(state: ?)?ready,/) { ready[$3] = 1; title[$3] = $4; upd[$3] = $6 }; next }
+    $1 == "D" && $2 ~ /^dispatch [0-9]/ { line[++n] = substr($0, 3) }
+    END {
+      for (i = 1; i <= n; i++) {
+        s = line[i]; sub(/^dispatch /, "", s); sub(/\t.*/, "", s); k = split(s, nums, " ")
+        changed = 0; named = ""
+        for (j = 1; j <= k; j++) {
+          m = nums[j]; if (m !~ /^[0-9]+$/) break  # the numbers lead; a title follows them
+          if (!(m in ready)) continue
+          w = (m in at) ? at[m] : fallback
+          if (w != "" && upd[m] > w) changed = 1
+          named = named " " m
+        }
+        if (named == "") continue
+        if (changed) { print "forget\t" line[i]; continue }
+        k = split(substr(named, 2), held, " ")
+        for (j = 1; j <= k; j++) if (!(held[j] in said)) { said[held[j]] = 1; printf "hold\t%s\t%s\tAn agent was already sent for it and found nothing to start; it is proposed again when the issue changes\n", held[j], title[held[j]] }
+      }
+    }'
+}
+
+# done_ready_holds FACTS: done_holds from .scratch/drive/done.tsv and done-at.tsv, its hold lines printed. A record whose
+# issue has changed since is taken out of done.tsv, so the approval no longer drops the dispatch the plan now proposes;
+# a dry run (PLAN_PUBLISH=no) changes no file.
+done_ready_holds() {
+  [ -s .scratch/drive/done.tsv ] || return 0
+  dr_fallback=$(date -u -r .scratch/drive/done.tsv +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || dr_fallback=""
+  dr_out=$(done_holds "$1" "$(cat .scratch/drive/done.tsv)" "$(cat .scratch/drive/done-at.tsv 2>/dev/null)" "$dr_fallback")
+  printf '%s\n' "$dr_out" | awk -F'\t' '$1 == "hold"'
+  dr_forget=$(printf '%s\n' "$dr_out" | awk -F'\t' '$1 == "forget" { print substr($0, 8) }')
+  if [ -n "$dr_forget" ] && [ "${PLAN_PUBLISH:-yes}" != no ]; then
+    tr -d '\r' < .scratch/drive/done.tsv | DR_GONE=$dr_forget awk 'BEGIN { n = split(ENVIRON["DR_GONE"], a, "\n"); for (i = 1; i <= n; i++) drop[a[i]] = 1 } !($0 in drop)' > .scratch/drive/done.tsv.new && mv .scratch/drive/done.tsv.new .scratch/drive/done.tsv
+  fi
+  return 0
+}

@@ -43,6 +43,8 @@ scripts/ci/flake-lib.sh
 scripts/ci/flaky-audit.sh
 scripts/ci/line-endings.sh
 scripts/ci/spec-check.sh
+scripts/ci/spec-check.mjs
+scripts/ci/spec-check-shell.sh
 scripts/ci/setup-check.sh
 scripts/ci/shared-check.sh
 scripts/ci/hotspots-check.sh

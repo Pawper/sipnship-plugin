@@ -11,4 +11,13 @@
 [ -n "${1:-}" ] || { echo "usage: goal-done.sh \"GOAL LINE\"" >&2; exit 1; }
 mkdir -p .scratch/drive
 printf '%s\n' "$1" >> .scratch/drive/done.tsv
+# A dispatch also records when, for each of its issues, so the plan holds it until the issue changes after this and
+# then forgets the record (done_holds in plan-holds-lib.sh, #5272).
+case "$1" in
+  "dispatch "*)
+    gd_now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    for gd_n in $(printf '%s\n' "$1" | cut -f1 | sed 's/^dispatch //'); do
+      case "$gd_n" in ''|*[!0-9]*) break ;; *) printf '%s\t%s\n' "$gd_n" "$gd_now" >> .scratch/drive/done-at.tsv ;; esac  # the numbers lead; a title follows
+    done ;;
+esac
 echo "dropped from the approved list, not derived again: $1"

@@ -28,6 +28,23 @@ PLAN_READY_MAIN='
   }
   function among(list, num) { return index(" " list " ", " " num " ") > 0 }
   function hold(num, title, why) { print "H\thold\t" num "\t" title "\t" why }
+  # The newest notes of an issue are two or more rounds in a row that built nothing, with no piece named to build next
+  # and no fault of the start (#3791): what the newest said, else "". The drive s own notes of a claim, a release or a
+  # state set right stand between them and are passed over; any other note (a person s word, a question) ends the run.
+  function built_nothing_twice(notes,   L, n, i, t, k, last) {
+    n = split(notes, L, "\n"); k = 0; last = ""
+    for (i = n; i >= 1; i--) {
+      t = L[i]; gsub(/\r/, "", t); if (t ~ /^[ \t]*$/) continue
+      if (t ~ /^[ \t]*(Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) continue
+      if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
+      if (k == 0) {
+        if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder/) return ""
+        last = t; sub(/\\n.*/, "", last); sub(/^[ \t]*/, "", last); gsub(/\t/, " ", last)
+      }
+      k++
+    }
+    return k >= 2 ? last : ""
+  }
   BEGIN {
     listing = (ENVIRON["PR_MODE"] == "list")
     facts = slurp(ENVIRON["PR_FACTS"]); reasons = "\n" slurp(ENVIRON["PR_REASONS"]) "\n"
@@ -84,6 +101,9 @@ PLAN_READY_MAIN='
       if (ref != "" && ref != num && waiting[ref] != "") { hold(num, title, "Waits on your answer on \"" waiting[ref] "\" (after: " ref ")"); continue }
       # Its newest ask has no answer, so no second agent is started to find nothing to build (#5016).
       if (read && ask_open(notes)) { hold(num, title, "Waits on your answer: its last question has no answer yet"); continue }
+      # Two rounds in a row built nothing and named no next piece: the same round is not proposed a third time (#3791).
+      nb = read && !must && say == "" ? built_nothing_twice(notes) : ""
+      if (nb != "") { if (length(nb) > 160) nb = substr(nb, 1, 157) "..."; hold(num, title, "Two rounds in a row built nothing on it and named no next piece (the last said: " nb "); it is proposed again once someone writes on it"); continue }
       if (among(ENVIRON["PR_ASKED"], num)) print "A\tasked: " num " " asked_line(say)
       else if (read && answer_leads(notes)) { print "L\t" num; print "N\tanswered: " num " You answered this one, so it is first in the next round." }
       print "G\t" num "\t" title "\t" g
