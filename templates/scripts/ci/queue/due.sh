@@ -45,6 +45,16 @@ facts=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$lock" "$active" "$
 why=$(drain_due_reason "$facts")
 # Checks paused for a rushed change are started again by a drain: one is owed while a pause is remembered (queue/rush-levels.sh).
 if [ -z "$why" ] && [ "$lock" = no ] && [ "$(gh api "repos/$GH_REPO/git/matching-refs/queue/paused-" --jq 'length' 2>/dev/null | tr -dc '0-9')" -gt 0 ] 2>/dev/null; then why="checks paused for a rushed change wait to be started again"; fi
+# A landing that is not live owes a drain: the retry runs at a drain's end, so on a quiet night a failed or cancelled deploy would otherwise wait for the next one started for another reason.
+if [ -z "$why" ] && [ "$lock" = no ] && [ -f .claude/deploy.json ] && grep -q '"runner"\|"vercel"' .claude/deploy.json 2>/dev/null; then
+  due_head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha 2>/dev/null | tr -d '\r')
+  due_live=$(gh api "repos/$GH_REPO/git/ref/deploy/production" --jq .object.sha 2>/dev/null | tr -d '\r')
+  if [ -n "$due_head" ] && [ -n "$due_live" ] && [ "$due_head" != "$due_live" ] && git cat-file -e "$due_live^{commit}" 2>/dev/null \
+     && [ "$(sh "$here/deploy-gate.sh" --ships "$due_live" "$due_head" 2>/dev/null)" != skip ] \
+     && [ "$(gh api "repos/$GH_REPO/actions/workflows/deploy.yml/runs?head_sha=$due_head&per_page=20" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending")] | length' 2>/dev/null | tr -dc '0-9')" = 0 ]; then
+    why="main's newest landing that ships is not live and no Deploy run is going for it"
+  fi
+fi
 if [ -n "$why" ]; then
   echo "A drain is owed: $why."
 else

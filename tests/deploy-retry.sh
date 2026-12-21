@@ -23,12 +23,12 @@ eq "a failed run and nothing new landed: the next drain's end starts it once mor
 # dr_counts OUT PATTERN...: how many times each pattern is in OUT, on one line.
 dr_counts() { dc_o=$1; shift; dc_l=""; for dc_p in "$@"; do dc_l="$dc_l $(printf '%s\n' "$dc_o" | tr '|' '\n' | grep -c "$dc_p")"; done; printf '%s\n' "${dc_l# }"; }
 eq "a run for it still waiting or running: none is started" "0 1 1" "$(dr_counts "$(dr_run m1 m1 l0 build 1 1)" 'Started the Deploy workflow' 'waiting or running' '^survived$')"
-eq "a commit that ended three runs not live is said, and not started a fourth time by itself" "0 1 1" "$(dr_counts "$(dr_run m1 m1 l0 build 0 3)" 'Started the Deploy workflow' 'not live after 3 Deploy runs' '^survived$')"
+eq "a commit that ended three runs not live is said, and not started a fourth time by itself" "0 1 1" "$(dr_counts "$(dr_run m1 m1 l0 build 0 3)" 'Started the Deploy workflow' 'not live after 3 Deploy runs that tried' '^survived$')"
 eq "main live already: nothing merged, nothing to deploy" "Nothing merged, so nothing to deploy.|survived|" "$(dr_run m1 m1 m1 build 0 0)"
 eq "nothing that ships since what is live: nothing merged, nothing to deploy" "Nothing merged, so nothing to deploy.|survived|" "$(dr_run m1 m1 l0 skip 0 0)"
 eq "nothing live recorded yet: nothing is started again on a guess" "Nothing merged, so nothing to deploy.|survived|" "$(dr_run m1 m1 '' build 0 0)"
 eq "GitHub failing every read and write: the drain's end says so and ends 0" "0 1 1" "$(dr_counts "$(dr_run m1 m1 l0 build 0 0 fail)" 'Started the Deploy workflow' 'could not start Deploy' '^survived$')"
 eq "a new landing deploys as before, with no retry said" "0 1" "$(dr_counts "$(dr_run m0 m1 l0 build 0 5)" 'landed but is not live' 'Started the Deploy workflow')"
-eq "the tries rule: under three starts again, three or unreadable as said" "|deploy: 1234567 is not live after 3 Deploy runs; not started again by itself. Read the last run in Actions, then run Deploy from there, or land a fix.|" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; set -e; printf '%s|' "$(deploy_retry_refusal 1234567890 2)" "$(deploy_retry_refusal 1234567890 3)"; deploy_retry_refusal 1234567890 ''; deploy_retry_refusal 1234567890 x)"
+eq "the tries rule: under three starts again, three or unreadable as said" "|deploy: the last landing is not live after 3 Deploy runs that tried to build it; not started again by itself. Read the last run in Actions, then run Deploy from there, or land a fix.|" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; set -e; printf '%s|' "$(deploy_retry_refusal 1234567890 2)" "$(deploy_retry_refusal 1234567890 3)"; deploy_retry_refusal 1234567890 ''; deploy_retry_refusal 1234567890 x)"
 eq "the queue counts runs waiting or running, never one that ended well" "0" "$(sed -n '/^deploy_runs_for()/,/^}/p' "$root/templates/scripts/ci/queue/deploy.sh" | grep -c 'success')"
 mv "$dr_dir" "$dr_dir.done" 2>/dev/null || true

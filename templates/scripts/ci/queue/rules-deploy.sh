@@ -186,5 +186,5 @@ deploy_rush_refusal() {
 deploy_retry_refusal() {
   case "${2:-}" in ''|*[!0-9]*) return 0 ;; esac
   [ "$2" -ge "${QUEUE_DEPLOY_TRIES:-3}" ] || return 0
-  echo "deploy: $(printf '%s' "$1" | cut -c1-7) is not live after $2 Deploy runs; not started again by itself. Read the last run in Actions, then run Deploy from there, or land a fix."
+  echo "deploy: the last landing is not live after $2 Deploy runs that tried to build it; not started again by itself. Read the last run in Actions, then run Deploy from there, or land a fix."
 }

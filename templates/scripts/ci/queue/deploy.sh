@@ -94,10 +94,10 @@ deploy_runs_for() {
   return 0
 }
 
-# deploy_tries_for COMMIT: how many Deploy runs started for COMMIT (by the queue or by a person) have ended,
-# however they ended; nothing when GitHub could not be read. Ends 0 either way.
+# deploy_tries_for COMMIT: how many Deploy runs started for COMMIT (by the queue or by a person) reached the
+# deploy and failed (a run that was cancelled or stepped aside is not a try); nothing when GitHub could not be read. Ends 0 either way.
 deploy_tries_for() {
-  gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$1&event=workflow_dispatch&per_page=20" --jq '[.workflow_runs[] | select(.status == "completed")] | length' 2>/dev/null | tr -dc '0-9'
+  gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?head_sha=$1&event=workflow_dispatch&per_page=20" --jq '[.workflow_runs[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out"))] | length' 2>/dev/null | tr -dc '0-9'
   return 0
 }
 
