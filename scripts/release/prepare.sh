@@ -141,7 +141,7 @@ take_claim() {
   # is given back and the claim is taken once more, so a release is never held by a look that is gone (#4861).
   tc_tries=0
   while :; do
-    tc_out=$(sh "$claim" "$issue" claim 2>&1) && break
+    tc_out=$(ISSUE_OPEN_KEY="release-$next" sh "$claim" "$issue" claim 2>&1) && break
     tc_why=$(printf '%s\n' "$tc_out" | tr -d '\r' | sed -n '1p' | cut -c1-160)
     case "$tc_why" in
       taken:*"could not"*|taken:*"cannot be"*|"") say "$next is open (#$issue), but its claim could not be taken (${tc_why:-no answer from the claim}); the next look tries again" ;;

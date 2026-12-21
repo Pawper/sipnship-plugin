@@ -116,17 +116,14 @@ rgl_stub=$(mktemp -d); mkdir -p "$rgl_stub/bin"
 cat > "$rgl_stub/bin/gh" <<'RGLGH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$AP_DIR/calls"
-if [ "$1 $2" = "issue create" ]; then
-  shift 2
-  rgl_body=
-  while [ $# -gt 0 ]; do
-    case "$1" in --body) rgl_body=$2; shift 2 ;; *) shift ;; esac
-  done
-  printf '%s' "$rgl_body" > "$AP_DIR/issue_body"
-  printf 'open\n' > "$AP_DIR/issue_state"
-  printf '55\n' > "$AP_DIR/issue_number"
-  exit 0
-fi
+case "$*" in
+  *"-X POST repos/{owner}/{repo}/issues -f title="*)
+    for rgl_a in "$@"; do case "$rgl_a" in body=@*) cat "${rgl_a#body=@}" > "$AP_DIR/issue_body" ;; esac; done
+    printf 'open\n' > "$AP_DIR/issue_state"
+    printf '55\n' > "$AP_DIR/issue_number"
+    echo 55
+    exit 0 ;;
+esac
 case "$*" in
   *"head_sha="*"per_page=10"*) printf 'false' ;;
   *"actions/runs/"*"/jobs"*) : ;;

@@ -1,5 +1,6 @@
 section 'the drain files rule requests (spec 016)'
 . "$root/templates/scripts/ci/queue/rule-issues.sh"
+. "$root/templates/scripts/ci/self-issue-lib.sh"
 eq "an added rule is titled in plain words" "Add the rule: Never change the payment page without a test" "$(rule_issue_title add own-payment-page-test 'Never change the payment page without a test')"
 eq "a switch is titled by the rule it names" "Turn off the rule: generated-pages" "$(rule_issue_title off generated-pages '')"
 ri_b=$(rule_issue_body r1 add own-payment-page-test maya 'Never change the payment page without a test

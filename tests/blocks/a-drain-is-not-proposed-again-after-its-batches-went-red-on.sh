@@ -16,7 +16,7 @@ eq "no red batch recorded: the round passes unchanged" "$rb_round" "$(red_batch_
 eq "the landing line for a blocked change loses it too" "0" "$(red_batch_goals "$(printf 'landing 71: green; the queue lands them, and a drain is proposed if they sit 15 minutes\nstop: x\n')" "$rb_rows" "$rb_shas" main1 | grep -c '^landing ')"
 eq "the plan reads the queue's record and the approval reads the plan" "1" "$(grep -c 'red_batch_goals "$round" "$(cat .scratch/queue/red-batches.tsv' "$root/scripts/drive/plan.sh")"
 # The queue's side: the same cause on two changes on one main is main's.
-. "$root/templates/scripts/ci/queue/halve.sh"
+. "$root/templates/scripts/ci/queue/halve.sh"; . "$root/templates/scripts/ci/self-issue-lib.sh"
 eq "two pull requests red on one test on one main: that test is the cause" "test/palette.test.ts > keeps the rooftop bed colours${rb_t}71 72" "$(red_batch_common "$rb_rows")"
 eq "different tests: no common cause" "" "$(red_batch_common "$(printf '71\taaa\tmain1\ttest A\n72\tbbb\tmain1\ttest B\n')")"
 eq "the same test on different mains: no common cause" "" "$(red_batch_common "$(printf '71\taaa\tmain1\ttest A\n72\tbbb\tmain2\ttest A\n')")"
@@ -25,6 +25,7 @@ rb_dir=$(mktemp -d)
 rb_main_cause() (
   flaky_dir=$rb_dir; main_red_issue() { printf '%s' "$rb_open"; }
   gh_write() { echo "FILED $*" | cut -c1-120 >> "$rb_dir/filed"; echo 4321; }
+  gh() { :; } # no issue open yet
   state_label() { echo state:ready; }; project_label_form() { echo x; }
   red_batch_main_cause
 )

@@ -42,6 +42,19 @@ for l in "$@"; do
   [ "$(state_slug "$l")" = in-progress ] || continue
   [ -n "${ISSUE_OPEN_CLAIM:-}" ] || { echo "A new issue is filed Ready (state:ready), a leftover too: In progress says an agent is on it, and nobody is on a new issue. File it Ready, or pass the claim you hold with ISSUE_OPEN_CLAIM=TOKEN." >&2; exit 2; }
 done
+# A filing the product makes by itself names what it is about (ISSUE_OPEN_KEY=KEY, #3899): while an issue about it
+# is open, nothing more is filed and that one is named instead.
+if [ -n "${ISSUE_OPEN_KEY:-}" ]; then
+  . "$(dirname "$0")/ci/self-issue-lib.sh"
+  have=$(self_issue_find "$ISSUE_OPEN_KEY" "$title") || { echo "The open issues could not be read, so nothing was filed; run it again shortly." >&2; exit 1; }
+  if [ -n "$have" ]; then
+    echo "Filed issue #$have: already open, so no second one was filed."
+    exit 0
+  fi
+  keyed=${TMPDIR:-/tmp}/issue-open-key.$$.md
+  { cat "$body_file"; printf '\n\n'; self_issue_mark "$ISSUE_OPEN_KEY"; printf '\n'; } > "$keyed"
+  body_file=$keyed
+fi
 n=$#
 for l in "$@"; do
   slug=$(state_slug "$l"); [ -z "$slug" ] || l=$(state_label "$slug" "$LABEL_FORM")

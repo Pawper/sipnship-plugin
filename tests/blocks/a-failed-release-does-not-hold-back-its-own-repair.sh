@@ -19,6 +19,7 @@ exit 0
 STUB
 chmod +x "$rr_dir/bin/gh"
 # rr_run OPEN WHY: the release-red script as the release workflow runs it, with the open issue as given (empty: none).
+. "$root/templates/scripts/ci/self-issue-lib.sh"
 rr_run() {
   : > "$rr_dir/log"
   ( PATH="$rr_dir/bin:$PATH" GH_LOG="$rr_dir/log" GH_OPEN="$1" GH_FAIL_STEPS="${3:-}" RUNNER_TEMP="$rr_dir/tmp" RELEASE_RED_SOURCE_ONLY=yes

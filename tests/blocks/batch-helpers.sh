@@ -137,7 +137,7 @@ RR2GH
 chmod +x "$rr2_stub/bin/gh"
 : > "$rr2_stub/calls"
 rr2_out=$(AP_DIR="$rr2_stub" PATH="$rr2_stub/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/../scripts/ci/report-red.sh" result success failure success 9 deadbeef 2>&1)
-eq "a red run is not reported when the same commit already has a passing full check" "yes 0" "$(printf '%s' "$rr2_out" | grep -q 'already has a passing full check' && echo yes || echo no) $(grep -c 'issue create\|issues?labels=ci-red' "$rr2_stub/calls")"
+eq "a red run is not reported when the same commit already has a passing full check" "yes 0" "$(printf '%s' "$rr2_out" | grep -q 'already has a passing full check' && echo yes || echo no) $(grep -c 'issue create\|-f title=\|issues?labels=ci-red' "$rr2_stub/calls")"
 rm -rf "$rr2_stub"
 # #3121: end to end, a test job whose own jobs show its checkout step (and
 # only its checkout step) failed is reported as a checkout problem, not read
@@ -148,6 +148,7 @@ cat > "$rr3_stub/bin/gh" <<'RR3GH'
 printf '%s\n' "$*" >> "$AP_DIR/calls"
 case "$*" in
   *"runs/11/jobs"*) printf 'tests (shell-2)\tfailure\tCheckout\n' ;;
+  *"-f title="*) for rr3_a in "$@"; do case "$rr3_a" in body=@*) cat "${rr3_a#body=@}" >> "$AP_DIR/calls" ;; esac; done ;;
   *) exit 0 ;;
 esac
 RR3GH

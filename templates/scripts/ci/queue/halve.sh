@@ -97,8 +97,7 @@ red_batch_main_cause() {
     echo "#$rbm_prs each went red alone on the same test ($rbm_why), so main is the likely cause; the red-main issue #$rbm_issue is already open."
     return 0
   fi
-  rbm_new=$(gh_write api -X POST "repos/{owner}/{repo}/issues" -f title="main is red" -f 'labels[]=ci-red' -f "labels[]=$(state_label ready "$(project_label_form)")" \
-    -f body="The queue's batch went red, and each of #$rbm_prs went red alone on the same test: $rbm_why. Because every one fails the same way on the same main, main is the likely cause, not those changes. A pull request that fixes it, with Closes on this issue, lands first." --jq .number 2>/dev/null | tr -d '\r')
+  command -v self_issue_say >/dev/null 2>&1 || . "$here/self-issue-lib.sh"; rbm_new=$(self_issue_say main-red "main is red" "The queue's batch went red, and each of #$rbm_prs went red alone on the same test: $rbm_why. Because every one fails the same way on the same main, main is the likely cause, not those changes. A pull request that fixes it, with Closes on this issue, lands first." ci-red "$(state_label ready "$(project_label_form)")" 2>/dev/null | cut -d' ' -f1)
   echo "#$rbm_prs each went red alone on the same test ($rbm_why), so main is the likely cause${rbm_new:+; opened the red-main issue #$rbm_new}."
 }
 

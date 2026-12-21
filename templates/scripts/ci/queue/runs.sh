@@ -209,12 +209,13 @@ record_flaky() {
     rf_log=$(flaky_log_add "$rf_log" "$rf_day" "$1" "$t" "$rf_result")
   done
   printf '%s\n' "$rf_log" > "$flaky_dir/flaky.tsv"
-  # A test that flaked twice gets an issue, once.
+  command -v self_issue_say >/dev/null 2>&1 || . "$here/self-issue-lib.sh" # A test that flaked twice gets an issue, once.
   flaky_offenders "$rf_log" 2 | while IFS="$tab" read -r count test prs; do
     [ -n "$test" ] || continue
     grep -qxF "$test" "$flaky_dir/flaky-filed.txt" 2>/dev/null && continue
-    gh_write api -X POST "repos/{owner}/{repo}/issues" -f title="Flaky test: $test" -f 'labels[]=bug' -f "labels[]=$(state_label ready "$(project_label_form)")" \
-      -f body="This test failed and then passed on retry $count times, on pull requests $prs. The merge queue recorded it. An unreliable test is a bug, not weather: fix it or quarantine it with its own issue, do not re-run it again." >/dev/null 2>&1 \
+    self_issue_say "flaky-$(printf '%s' "$test" | cksum | cut -d' ' -f1)" "Flaky test: $test" \
+      "This test failed and then passed on retry $count times, on pull requests $prs. The merge queue recorded it. An unreliable test is a bug, not weather: fix it or quarantine it with its own issue, do not re-run it again." \
+      bug "$(state_label ready "$(project_label_form)")" >/dev/null 2>&1 \
       && { printf '%s\n' "$test" >> "$flaky_dir/flaky-filed.txt"; echo "Filed an issue for the flaky test $test ($count flakes on $prs)."; }
   done || true # an issue that could not be filed never ends the landing: it ended one silently, and nothing merged (#3153)
 }

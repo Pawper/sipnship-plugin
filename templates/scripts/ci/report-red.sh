@@ -9,7 +9,7 @@
 #       the newest scheduled gate ended red before its tests started (so no
 #       job of its own could say so): report it once, and say when it is the
 #       second in a row. The next hourly gate runs the check once more.
-# Needs GH_TOKEN and GH_REPO; REST for reading, `gh issue create` once.
+# Needs GH_TOKEN and GH_REPO; REST for reading, one issue, filed once (self-issue-lib.sh).
 # Only a run on main's own commit speaks for main: a run started by hand on
 # another branch never opens or comments on the red-main issue.
 case "${GITHUB_REF:-refs/heads/main}" in
@@ -18,6 +18,8 @@ case "${GITHUB_REF:-refs/heads/main}" in
 esac
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
+# A project with this script and not yet the file-once helper still opens the issue.
+if [ -f "$here/self-issue-lib.sh" ]; then . "$here/self-issue-lib.sh"; else self_issue_say() { gh issue create --title "$2" --label "ci-red,state:ready" --body "$3"; }; fi
 # What main is doing is told even where the note helper is missing: the note then goes with the runner's own sign-in.
 if [ -f "$here/ci-note.sh" ]; then . "$here/ci-note.sh"; else ci_note() { gh api "repos/$repo/issues/$1/comments" -f body="$2"; }; fi
 [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh" # a project with the new script and not the new library carries on without the list
@@ -75,7 +77,7 @@ say() {
   [ -z "$lands" ] || note=$(printf '%s\n%s' "$note" "$lands")
   open=$(gh api "repos/$repo/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')
   if [ -z "$open" ]; then
-    gh issue create --title "main is red" --label "ci-red,state:ready" --body "$note"
+    self_issue_say main-red "main is red" "$note" ci-red state:ready >/dev/null
     run_again "$1" "$3" "$(gh api "repos/$repo/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')"
     return
   fi

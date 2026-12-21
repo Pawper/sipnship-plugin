@@ -19,6 +19,8 @@ case "$*" in
   *"actions/runs/$GITHUB_RUN_ID --jq"*) fx own; cat "$d/own" ;;
   *"commits?sha="*) fx commits; pg=$(printf '%s' "$*" | sed -n 's/.*[&?]page=\([0-9]*\).*/\1/p'); pg=${pg:-1}; fx "commits-page$pg"; sed -n "$(( (pg - 1) * 100 + 1 )),$(( pg * 100 ))p" "$d/commits" ;;
   *"/jobs --paginate"*) true ;;
+  *"issues?state=open"*) true ;;
+  *"-f title="*) printf "%s\n" "$*" > "$d/issue"; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$d/issue" ;; esac; done; echo 55 ;;
   *"issue create"*) printf "%s\n" "$*" > "$d/issue" ;;
   *"head_sha="*) fx sha-runs; cat "$d/sha-runs" 2>/dev/null || true ;;
   *"issues?labels="*) true ;;

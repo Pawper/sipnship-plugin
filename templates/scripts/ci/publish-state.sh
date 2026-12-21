@@ -15,7 +15,7 @@
 # when the body changed, and never more often than once a minute. A write
 # that fails is said once and never stops a merge.
 here=$(dirname "$0")
-. "$here/publish-lib.sh"
+. "$here/lib.sh"; . "$here/self-issue-lib.sh"; . "$here/publish-lib.sh"
 . "$here/batch-lib.sh"
 . "$here/gate-lib.sh"; [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh"; . "$here/queue/gate-last.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
 mode=idle; open_file=""; print_only=no
@@ -286,8 +286,8 @@ if [ "$print_only" = yes ]; then printf '%s\n' "$body"; exit 0; fi
 $body"
 printf '%s' "$body" > "$flaky_dir/published.body"
 if [ "$first" = yes ]; then
-  num=$(gh api -X POST "repos/{owner}/{repo}/issues" -f title="Merge queue" -F body=@"$flaky_dir/published.body" -f "labels[]=queue" -f "labels[]=$(state_label parked "$(project_label_form)")" --jq .number 2>"$flaky_dir/publish.err") || { echo "Could not create the Merge queue issue: $(head -n 1 "$flaky_dir/publish.err")" >&2; exit 0; }
-  echo "Created the Merge queue issue #$num; pin it from its page so it stays at the top."
+  num=$(self_issue merge-queue "Merge queue" "$flaky_dir/published.body" queue "$(state_label parked "$(project_label_form)")" 2>"$flaky_dir/publish.err") || { echo "Could not create the Merge queue issue: $(head -n 1 "$flaky_dir/publish.err")" >&2; exit 0; }
+  num=${num%% *}; echo "Created the Merge queue issue #$num; pin it from its page so it stays at the top."
 else
   num=${issue%%	*}; st=${issue#*	}
   if [ "$st" = closed ]; then

@@ -90,8 +90,9 @@ jobs:
           note="The nightly audit failed, so its reports of drift, offline runners and stale issues did not arrive tonight. Read the failed step: $RUN_URL"
           tracking=$(gh issue list --label audit --state open --limit 1 --json number --jq '.[0].number')
           if [ -z "$tracking" ]; then
-            tracking=$(gh issue create --title "Audit" --label "audit,$(state_label parked "$(project_label_form)")" \
-              --body "The nightly audit comments here when something is wrong. It says nothing when all is clean." | sed 's#.*/##')
+            . scripts/ci/self-issue-lib.sh
+            tracking=$(self_issue_say audit "Audit" "The nightly audit comments here when something is wrong. It says nothing when all is clean." audit "$(state_label parked "$(project_label_form)")")
+            tracking=${tracking%% *}
           fi
           # Said once: while the last comment on the tracking issue is already this report, a later failed run adds nothing.
           total=$(gh api "repos/$GH_REPO/issues/$tracking" --jq '.comments' 2>/dev/null || echo 0)

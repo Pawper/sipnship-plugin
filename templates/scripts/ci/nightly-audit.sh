@@ -4,10 +4,15 @@
 # The step gives it: GH_TOKEN, GH_REPO, DEFAULT_BRANCH and the settings named in the step's env.
 
 . scripts/ci/lib.sh
+. scripts/ci/self-issue-lib.sh
 
-issues=$(gh issue list --state open --limit 500 --json number,labels \
-  --jq '.[] | "\(.number) \([.labels[].name] | join(","))"')
+# One list read for both the missing States and the repeated titles (#3899).
+listed=$(gh issue list --state open --limit 500 --json number,labels,title \
+  --jq '.[] | "\(.number)\t\([.labels[].name] | join(","))\t\(.title)"' | tr -d '\r')
+issues=$(printf '%s\n' "$listed" | awk -F'\t' 'NF { print $1 " " $2 }')
 missing=$(issues_without_state "$issues")
+repeats=$(repeated_titles "$(printf '%s\n' "$listed" | awk -F'\t' 'NF >= 3 { print $1 "\t" $3 }')")
+[ -z "$repeats" ] || repeats=$(printf 'Open issues with the same title:\n%s' "$repeats")
 
 since=$(date -u -d '1 day ago' +%Y-%m-%d 2>/dev/null || date -u -v-1d +%Y-%m-%d)
 merged=$(gh pr list --state merged --search "merged:>=$since" --limit 100 --json number,body \
@@ -102,8 +107,7 @@ if [ -f scripts/ci/gate.sh ]; then
   if [ -n "$gate" ] && [ "$(sh scripts/ci/gate.sh early-red-count)" -ge 2 ]; then
     open=$(gh api "repos/$GH_REPO/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""')
     if [ -z "$open" ]; then
-      gh issue create --title "main is red" --label "ci-red,state:ready" \
-        --body "Main's gate ended red before its tests started twice in a row, so nothing has checked main. Read the last scheduled runs of the CI workflow." >/dev/null
+      self_issue_say main-red "main is red" "Main's gate ended red before its tests started twice in a row, so nothing has checked main. Read the last scheduled runs of the CI workflow." ci-red state:ready >/dev/null
     else
       gh api "repos/$GH_REPO/issues/$open/comments" -f body="Main's gate again ended red before its tests started." >/dev/null
     fi
@@ -270,14 +274,15 @@ if [ -n "$hygiene" ]; then body=$(printf '%s\n\n%s' "$body" "$hygiene" | sed '/.
 # How many comments the apps wrote since yesterday, in this run's log, so a fall (or a climb) in email is seen.
 said=$(gh api "repos/{owner}/{repo}/issues/comments?since=${since}T00:00:00Z&per_page=100" --paginate --jq '.[] | select(.user.type == "Bot") | .created_at' 2>/dev/null | awk -v s="$since" '$0 >= s' | grep -c . || true)
 echo "New comments by apps since $since: ${said:-unknown}."
+if [ -n "$repeats" ]; then body=$(printf '%s\n\n%s' "$body" "$repeats" | sed '/./,$!d'); fi
 if [ -z "$body" ]; then
   echo "Clean. Nothing to say."
   exit 0
 fi
 tracking=$(gh issue list --label audit --state open --limit 1 --json number --jq '.[0].number')
 if [ -z "$tracking" ]; then
-  tracking=$(gh issue create --title "Audit" --label "audit,$(state_label parked "$(project_label_form)")" \
-    --body "The nightly audit comments here when something is wrong. It says nothing when all is clean." | sed 's#.*/##')
+  tracking=$(self_issue_say audit "Audit" "The nightly audit comments here when something is wrong. It says nothing when all is clean." audit "$(state_label parked "$(project_label_form)")")
+  tracking=${tracking%% *}
 fi
 # Through the service as the app where this project is connected,
 # so the builder is not the audit's standing issue's own author

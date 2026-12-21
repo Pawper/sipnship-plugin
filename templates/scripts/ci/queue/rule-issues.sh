@@ -82,7 +82,8 @@ rule_issues_file() {
     if [ -z "$ri_num" ]; then
       ri_title=$(rule_issue_title "$ri_kind" "$ri_rule" "$ri_words")
       ri_body=$(rule_issue_body "$ri_id" "$ri_kind" "$ri_rule" "$ri_by" "$ri_words" "$ri_why")
-      ri_num=$(gh_write api -X POST "repos/{owner}/{repo}/issues" -f title="$ri_title" -f body="$ri_body" -f "labels[]=rule" -f "labels[]=$ri_state" --jq .number 2>/dev/null | tr -d '\r')
+      command -v self_issue_say >/dev/null 2>&1 || . "$here/self-issue-lib.sh" # By the mark alone: two requests can rightly be titled alike.
+      ri_num=$(SELF_ISSUE_BY_MARK=1 self_issue_say "rule-request-$ri_id" "$ri_title" "$ri_body" rule "$ri_state" 2>/dev/null | cut -d' ' -f1)
       case "$ri_num" in ''|*[!0-9]*)
         say "Could not file the issue for the rule request '$ri_title'; it stays open and the drain tries again at the next round."
         continue ;;
