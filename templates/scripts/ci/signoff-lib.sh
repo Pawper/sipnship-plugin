@@ -233,14 +233,18 @@ signoff_stretch() {
 }
 
 # signoff_stretch_say SHA BATCH: says signoff_stretch for batch BATCH, whose head is SHA, in the queue's log. A read
-# that fails says nothing. Always ends 0.
+# that fails says nothing. Also kept for Cost as "SECONDS<TAB>cause code" in passed-late.tsv under the queue's folder,
+# emptied first, so a batch with no late one leaves none behind (#5295). Always ends 0.
 signoff_stretch_say() {
+  [ -z "${flaky_dir:-}" ] || : > "$flaky_dir/passed-late.tsv" 2>/dev/null || true
   [ -n "${1:-}" ] || return 0
   ss_rows=$({ gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | ["status", .context, .state, (.created_at | fromdate), (.description // "")] | @tsv'
     gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | ["run", .name, (.conclusion // ""), ((.completed_at // "") | if . == "" then "" else fromdate end), ((.started_at // "") | if . == "" then "" else fromdate end)] | @tsv'; } 2>/dev/null) || return 0
   ss_got=$(signoff_stretch "$ss_rows")
   [ -n "$ss_got" ] || return 0
   ss_s=${ss_got%%	*}
+  case "$ss_got" in *"never wrote"*) ss_code=unwritten ;; *"wrote it late"*) ss_code=late ;; *"a machine"*) ss_code=machine ;; *) ss_code=slow ;; esac
+  [ -z "${flaky_dir:-}" ] || printf '%s\t%s\n' "$ss_s" "$ss_code" > "$flaky_dir/passed-late.tsv" 2>/dev/null || true
   say "batch #$2: \"CI passed\" was written $((ss_s / 60))m $((ss_s % 60))s after its last part passed: ${ss_got#*	}."
   return 0
 }
