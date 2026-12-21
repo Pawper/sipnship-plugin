@@ -73,6 +73,25 @@ cq="per_page=100&sort=created&direction=desc"
 tab=$(printf '\t')
 list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, ([.labels[].name] | join(",")), ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // ""), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | join("\u001f")' 2>/dev/null | tr -d '\r')
 round_text=$(cat .scratch/drive/round.txt 2>/dev/null)
+batch_rows=$(cat .scratch/queue/red-batches.tsv 2>/dev/null)
+main_sha=""; [ -z "$batch_rows" ] || main_sha=$(git rev-parse -q --verify origin/main 2>/dev/null)
+# green_but_red N SHA ROUND BATCHROWS MAIN (#5224): "yes" for a change whose check runs all passed but whom the plan still reads
+# as red, so it is owed a fix agent as a red one is. Two ways, neither costing a read for a green change that is not named:
+# the last batch went red with it on this very commit and this very main, alone on its reason (red-batches.tsv, a local file,
+# the plan's own rule in red-batch-lib.sh), or the last round names it in a fix-pr line and a commit status from outside the
+# checks says failure (one read, only for a change the round names).
+green_but_red() {
+  if [ -n "$4" ] && [ -n "$5" ]; then
+    gb_hit=$(printf '%s\n' "$4" | tr -d '\r' | awk -F'\t' -v n="$1" -v s="$2" -v m="$5" '
+      $3 == m && $1 != "" { why[$1] = $4; if ($1 == n && $2 == s) mine = $1 }
+      END { if (mine == "") exit; c = 0; for (k in why) if (why[k] == why[mine]) c++; if (c < 2) print "yes" }')
+    [ "$gb_hit" != yes ] || { echo yes; return 0; }
+  fi
+  if printf '%s\n' "$3" | tr -d '\r' | grep -Eq "^fix-pr $1([[:space:]]|\$)"; then
+    [ "$(gh api "repos/{owner}/{repo}/commits/$2/status" --jq .state 2>/dev/null | tr -d '\r')" = failure ] && { echo yes; return 0; }
+  fi
+  echo no
+}
 us=$(printf '\037')  # not whitespace, so an empty hold field keeps its place and the Closes numbers are not shifted into it
 while IFS="$us" read -r n sha labels hold closes; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
@@ -115,7 +134,9 @@ while IFS="$us" read -r n sha labels hold closes; do
   esac
   checks=$(head_check_lines "$sha"); case "$checks" in *"	cancelled"*) checks=$(check_lines_steps "$checks") ;; esac  # a cancelled job whose own step failed is red (plan-green-lib.sh)
   # Green, and the queue may have said it will not land it: its own note on this head commit is read, never a log.
-  if [ "$(settled_green "$checks")" = yes ]; then
+  gowed=no  # green by its check runs yet red as the plan reads it (#5224): it goes down the red path below
+  if [ "$(settled_green "$checks")" = yes ]; then gowed=$(green_but_red "$n" "$sha" "$round_text" "$batch_rows" "$main_sha"); fi
+  if [ "$gowed" != yes ] && [ "$(settled_green "$checks")" = yes ]; then
     notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
     ref=$(refused_of "$notes" "$sha"); [ -n "$ref" ] || continue
     kind=$(printf '%s' "$ref" | cut -f1); [ "$(refused_builders "$kind")" = no ] || continue
@@ -129,7 +150,7 @@ while IFS="$us" read -r n sha labels hold closes; do
     continue
   fi
   # Settled red, or, with ready work waiting on it, one check failed while others still run.
-  [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || continue
+  [ "$gowed" = yes ] || [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || continue
   # A fix already waits on a side branch (fix-side-lib.sh): fix-side.sh frees it, and asks again only if that fails (#2260).
   if gh api "repos/{owner}/{repo}/git/matching-refs/heads/$(fix_side_branch "$n")" --jq '.[].ref' 2>/dev/null | grep -q .; then
     [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '.[].body' 2>/dev/null)")" = yes ] || continue

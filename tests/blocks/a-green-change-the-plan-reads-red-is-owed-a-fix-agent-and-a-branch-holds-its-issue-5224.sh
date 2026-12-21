@@ -1,0 +1,65 @@
+section 'a green change the plan reads red is owed a fix agent; an issue whose branch exists is held (drive, #5224, #5181)'
+# Maya's rooftop-garden app. "Frost alerts" passed every check but a commit status from outside them said failure, and
+# the last batch went red with "Watering schedule" while its own checks were green: the plan sent a fix agent for each, the
+# quick look read both as green and sent nobody. And "Shade map" had a branch pushed by hand, so the plan proposed it and
+# the claim refused it, every look.
+gr_dir=$SUITE_TMP_ROOT/green-red; mkdir -p "$gr_dir/bin"
+cat > "$gr_dir/bin/gh" <<'GRGHEOF'
+#!/bin/sh
+# A stand-in for gh api: pulls in $FAKE/pulls, check runs in $FAKE/checks, the combined status's state in $FAKE/state,
+# the pull requests of a branch in $FAKE/branch-prs.
+[ "$1" = auth ] && exit 0
+shift; url=
+while [ $# -gt 0 ]; do case "$1" in repos/*) url=$1 ;; esac; shift; done
+case "$url" in
+  "repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
+  "repos/{owner}/{repo}/pulls?head="*) hb=${url#*head=*:}; hb=${hb%%&*}; grep "^$hb	" "$FAKE/branch-prs" 2>/dev/null ;;
+  "repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
+  "repos/{owner}/{repo}/commits/"*"/status") echo read >> "$FAKE/state-reads"; cat "$FAKE/state" 2>/dev/null ;;
+  "repos/{owner}/{repo}/commits/"*) echo 1000 ;;
+esac
+GRGHEOF
+chmod +x "$gr_dir/bin/gh"
+printf '190\037def456\037\037\03762\n191\037abc123\037\037\03763\n' > "$gr_dir/pulls"
+printf 'completed\tsuccess\tchecks\t71\ncompleted\tsuccess\tCI passed\t71\n' > "$gr_dir/checks"
+mkdir -p "$gr_dir/.scratch/drive" "$gr_dir/.scratch/queue"
+gr_look() { (cd "$gr_dir" && FAKE="$gr_dir" PATH="$gr_dir/bin:$PATH" sh "$root/scripts/drive/fix-owed.sh"); }
+git -C "$gr_dir" init -q . 2>/dev/null
+git -C "$gr_dir" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
+git -C "$gr_dir" update-ref refs/remotes/origin/main HEAD
+gr_main=$(git -C "$gr_dir" rev-parse HEAD)
+gr_tab=$(printf '\t')
+eq "green change nobody names: no agent, and no status read" "|0" "$(gr_look)|$(cat "$gr_dir/state-reads" 2>/dev/null | wc -l | tr -d ' ')"
+printf 'fix-pr 190\tFrost alerts\tthe plan reads it red\n' > "$gr_dir/.scratch/drive/round.txt"
+printf 'failure\n' > "$gr_dir/state"
+eq "a status outside the checks failed on a change the round names: one agent is owed" "fix-agent 190" "$(gr_look)"
+printf 'success\n' > "$gr_dir/state"
+eq "the status passed since: nobody is owed" "" "$(gr_look)"
+rm -f "$gr_dir/.scratch/drive/round.txt" "$gr_dir/state-reads"
+printf '191\tabc123\t%s\tthe test for watering failed\n' "$gr_main" > "$gr_dir/.scratch/queue/red-batches.tsv"
+eq "the last batch went red with it on this commit and main: one agent is owed, no read" "fix-agent 191|0" "$(gr_look)|$(cat "$gr_dir/state-reads" 2>/dev/null | wc -l | tr -d ' ')"
+printf '191\tabc123\t%s\tthe test for watering failed\n190\tdef456\t%s\tthe test for watering failed\n' "$gr_main" "$gr_main" > "$gr_dir/.scratch/queue/red-batches.tsv"
+eq "two failing the same way is main's fault, not theirs: no fix for either" "" "$(gr_look)"
+printf '191\told999\t%s\tthe test for watering failed\n' "$gr_main" > "$gr_dir/.scratch/queue/red-batches.tsv"
+eq "a new push takes it back out" "" "$(gr_look)"
+printf '191\tabc123\telsewhere\tthe test for watering failed\n' > "$gr_dir/.scratch/queue/red-batches.tsv"
+eq "so does a new main" "" "$(gr_look)"
+
+# An issue whose branch exists with work on it and no open pull request is held with a plain reason, not proposed.
+. "$root/scripts/drive/claim-lib.sh"
+command -v gitb >/dev/null 2>&1 || gitb() { git "$@"; }
+git -C "$gr_dir" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "trial commit"
+git -C "$gr_dir" branch issue-218 HEAD
+git -C "$gr_dir" branch issue-219 "$gr_main"
+git -C "$gr_dir" branch issue-220 HEAD
+gr_facts=$(printf 'issue\t217\tWatering schedule\tstate:ready\t\t\nissue\t218\tShade map\tstate:ready\t\t\nissue\t219\tSeed list\tstate:ready\t\t\nissue\t220\tPlant tags\tstate:ready\t\t\n')
+gr_refs=$(git -C "$gr_dir" for-each-ref --format='%(refname:short)' refs/heads)
+gr_holds() { (cd "$gr_dir" && FAKE="$gr_dir" PATH="$gr_dir/bin:$PATH" branch_ready_holds "$gr_facts" "$gr_refs" | cut -f1-3); }
+: > "$gr_dir/branch-prs"
+eq "a branch with work and no pull request holds its issue; one with no work of its own does not" "hold${gr_tab}218${gr_tab}Shade map
+hold${gr_tab}220${gr_tab}Plant tags" "$(gr_holds)"
+printf 'issue-220\tclosed\t220\n' > "$gr_dir/branch-prs"
+eq "a branch whose pull requests all ended is free (Shade map has none, so it stays held)" "hold${gr_tab}218${gr_tab}Shade map" "$(gr_holds)"
+printf 'issue-220\topen\t220\n' > "$gr_dir/branch-prs"
+eq "an open pull request on it is the pull request own hold" "hold${gr_tab}218${gr_tab}Shade map" "$(gr_holds)"
+eq "the plan reads the holds" "1" "$(grep -c 'branch_ready_holds "\$facts"' "$root/scripts/drive/plan.sh")"

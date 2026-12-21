@@ -307,3 +307,4 @@
 . "$root/tests/blocks/a-halving-mark-never-names-a-change-that-has-landed-or-closed-4964.sh"
 . "$root/tests/blocks/a-closed-batchs-green-changes-go-into-the-next-batch-4970.sh"
 . "$root/tests/blocks/a-late-ci-passed-is-named-with-its-cause-4869.sh"
+. "$root/tests/blocks/a-green-change-the-plan-reads-red-is-owed-a-fix-agent-and-a-branch-holds-its-issue-5224.sh"

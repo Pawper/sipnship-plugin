@@ -228,3 +228,38 @@ taken_ready_holds() {
   trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq ".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), (.body | split(\"\\n\")[0] | gsub(\"[\\r\\t]\"; \" \"))] | @tsv" 2>/dev/null) || return 0
   taken_holds "$1" "$(taken_standing "$trh_lines" "$trh_now" "$trh_ttl")"
 }
+
+# branch_ready_holds FACTS REFS: the plan's hold line for each Ready issue of FACTS (board-now.sh's lines) that a branch
+# named for it keeps from being claimed (#5181): claim.sh refuses an issue whose branch (issue-N, issue-N-*, fix-N) has work
+# main lacks and no pull request still open on it, so a plan that proposed it took a slot, started no agent, and proposed it
+# again at the next look. REFS are the branch names of this checkout and its remote-tracking refs, one a line, read once by
+# the caller. A branch is read the way the claim reads it: with no commit of its own it is a leftover, and one whose pull
+# requests have all ended is free; both are left out. One REST read per branch left, none for an issue without one.
+branch_ready_holds() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { print $2 "\t" $3 }' | while IFS='	' read -r brh_n brh_title; do
+    [ -n "$brh_n" ] || continue
+    brh_bs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | awk -v n="$brh_n" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n' | sort -u)
+    [ -n "$brh_bs" ] || continue
+    brh_prs=""; brh_live=""
+    for brh_b in $brh_bs; do
+      brh_own=""
+      for brh_ref in "refs/heads/$brh_b" "refs/remotes/origin/$brh_b"; do
+        gitb rev-parse -q --verify "$brh_ref" >/dev/null 2>&1 || continue
+        brh_c=$(gitb rev-list --count "refs/remotes/origin/main..$brh_ref" 2>/dev/null | tr -d '\r')
+        case "$brh_c" in 0) ;; *) brh_own=yes ;; esac
+      done
+      [ -n "$brh_own" ] || continue
+      brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r') || continue
+      brh_live="$brh_live$brh_b
+"
+      brh_prs="$brh_prs$brh_pr
+"
+    done
+    [ -n "$brh_live" ] || continue
+    printf '%s\n' "$brh_prs" | awk -F'\t' '$2 == "open" { f = 1 } END { exit !f }' && continue  # an open pull request is the pull request's own hold
+    brh_why=$(claim_busy_reason "$brh_n" "" "$brh_live" "$brh_prs")
+    case "$brh_why" in "a branch ("*) ;; *) continue ;; esac
+    brh_nm=${brh_why#a branch (}; brh_nm=${brh_nm%%)*}
+    printf 'hold\t%s\t%s\tThe branch %s already has work on it and no open pull request, so an agent would be turned away at its claim; it starts once a person carries on from that branch or removes it\n' "$brh_n" "$brh_title" "$brh_nm"
+  done
+}

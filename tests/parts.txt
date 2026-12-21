@@ -317,3 +317,4 @@ queue a lone landing and a clash in the copy of the server are settled by rebuil
 queue a halving mark never names a change that has landed or closed (queue, #4964)
 queue a closed batch still-green changes go into the next batch (queue, #4970)
 queue a late CI passed is named with its cause (queue, #4869)
+shell-5 a green change the plan reads red is owed a fix agent; an issue whose branch exists is held (drive, #5224, #5181)
