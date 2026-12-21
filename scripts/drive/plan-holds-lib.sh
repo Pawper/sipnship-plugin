@@ -20,6 +20,31 @@ not_before_ready_holds() {
   not_before_holds "$1" "$nb_dates" "$(date +%Y-%m-%d)"
 }
 
+# sighting_holds FACTS MARKS (#5323): the hold line for each Ready issue of FACTS whose last sighting line says it only waits to be
+# seen happening live. MARKS are "NUMBER<TAB>wait|clear<TAB>TEXT" lines in time order: "wait" for a line "Waiting to be seen live: WHAT",
+# "clear" for a later "Seen live", "Failed live" or "No longer waiting to be seen live". The last mark of an issue decides. Pure.
+sighting_holds() {
+  printf '%s\n' "$1" | tr -d '\r' | SG_MARKS=$2 awk -F'\t' '
+    BEGIN { n = split(ENVIRON["SG_MARKS"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); sub(/\r$/, "", f[3]); if (f[2] == "wait") { on[f[1]] = 1; said[f[1]] = f[3] } else if (f[2] == "clear") delete on[f[1]] } }
+    $1 == "issue" && ($2 in on) && ("," $4 ",") ~ /,(state: ?)?ready,/ { w = said[$2]; printf "hold\t%s\t%s\tBuilt; only waits to be seen live%s, so nothing is started on it\n", $2, $3, (w == "" ? "" : " (" w ")") }'
+}
+
+# sighting_ready_holds FACTS: sighting_holds from the open issues' bodies and their comments of the last 60 days, read over REST.
+# A read that fails, or a board with no Ready issue, holds nothing.
+sighting_ready_holds() {
+  printf '%s\n' "$1" | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { f = 1 } END { exit !f }' || return 0
+  sg_jq='(.body // "") | gsub("\r"; "") | split("\n")[] | gsub("^[ \t>*_-]+"; "") | if test("^[Ww]aiting to be seen live:?") then ["wait", (sub("^[Ww]aiting to be seen live:?[ \t]*"; "") | .[0:80])] elif test("^([Ss]een live|[Ff]ailed live|[Nn]o longer waiting to be seen live)") then ["clear", ""] else empty end'
+  sg_body=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq ".[] | select(.pull_request == null) | .number as \$n | $sg_jq | [(\$n | tostring)] + . | @tsv" 2>/dev/null) || return 0
+  sg_since=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-60d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || sg_since=""
+  sg_comments=""
+  if [ -n "$sg_since" ]; then
+    sg_comments=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$sg_since&per_page=100" --jq ".[] | (.issue_url | sub(\".*/\"; \"\")) as \$n | $sg_jq | [\$n] + . | @tsv" 2>/dev/null) || return 0
+  fi
+  sg_marks=$(printf '%s\n%s\n' "$sg_body" "$sg_comments" | sed '/^$/d')
+  [ -n "$sg_marks" ] || return 0
+  sighting_holds "$1" "$sg_marks"
+}
+
 # drop_asks_for_after_holds ROUND
 # An issue that names what it comes after, where that still waits, is a "hold N ... (after: M)"
 # line and is never also an "ask-owner N": its words that look like a decision belong to the issue
