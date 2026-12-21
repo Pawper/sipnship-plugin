@@ -307,6 +307,7 @@ shell-7 the nightly look names an issue still held for a design that has landed 
 shell-7 every plugin block run by itself, on request, in a job of its own, without ever ending the audit (#3977)
 shell-1 a half left in its run ends the pass, and a red half of one ends its chain (queue)
 shell-7 the queue picture reads the last gate of main once, not every round (#4830)
+shell-6 a change the line failed is owed a fix agent, and one the line still checks is not red (#5178)
 queue a queue run makes up what a cut-off landing owes (5222)
 shell-7 a design wait holds a build, a blocked checkout says why, and the plan uses the leftovers helpers (#5160, #5179, #5185)
 shell-5 a plain "Taken by" note holds an issue until it ends (drive, #5202)

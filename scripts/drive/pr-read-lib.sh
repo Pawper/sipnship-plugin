@@ -105,7 +105,8 @@ read_open_pull_requests() {
     # are still queued, the queue having stopped them for a batch, is waiting, never red; one whose jobs all passed keeps the
     # board's red, which then comes from outside them (a commit status). A change paused on purpose is never owed a fix (#3876).
     case "$p_ci" in pending|red)
-      pr_head_jobs "$p_num" "$p_sha"; [ "$phj_found" = yes ] || phj_lines=$(head_check_lines "$p_sha")
+      pr_head_jobs "$p_num" "$p_sha"  # GraphQL's lines carry no commit status: the line's word is put in (#5178)
+      if [ "$phj_found" != yes ]; then phj_lines=$(head_check_lines "$p_sha"); else case "$phj_lines" in *skipped*) phj_lines=$(line_checks "$phj_lines" "$p_sha") ;; esac; fi
       case "$phj_lines" in *"	cancelled"*) phj_lines=$(check_lines_steps "$phj_lines") ;; esac
       p_say=$(checks_say "$phj_lines") ;;
     esac

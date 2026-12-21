@@ -2,7 +2,8 @@
 # Read the red changes nobody is on, for the wake to ask a fix agent for before it
 # plans (specs/023-drive-on-work, "A stall is named"). Read-only, no model: one line
 # a pull request, "fix-agent N", or nothing. A pull request is owed one when its
-# newest commit's checks ended red, it is not held for the builder, its last push is
+# newest commit's checks ended red (for checks left to SipNShip's line, by the line's
+# commit status: line_checks, #5178), it is not held for the builder, its last push is
 # about five minutes old, no "Fix agent asked" comment is newer than that push, and
 # nobody reads as still on it (#3084): its issue or itself carries no live claim
 # (claim-lib.sh's claim_or_push_live, the same claim the round's own dispatch reads),

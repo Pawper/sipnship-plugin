@@ -61,13 +61,36 @@ cancelled_step_failed() {
   echo no
 }
 
+# line_checks LINES SHA: LINES with the line's word in it, for a commit whose own run left its checks to SipNShip's line
+# ("classify" or "checks" skipped). There the "CI passed" job only hands over, and the verdict is the commit status of
+# the same name (#5178): the job's ended line is left out and the newest status said in its place, as a line named
+# "the line": a failure is a failed check, a pending one still runs, and so does an error (the run ended with no verdict
+# and the line starts it again, so it is never red). Unchanged for any other commit, with no status yet or with one that
+# cannot be read. One more REST read, only for a commit handed over.
+line_checks() {
+  lc_tab=$(printf '\t'); lc_state=""
+  case "$1" in
+    *"completed${lc_tab}skipped${lc_tab}classify"*|*"completed${lc_tab}skipped${lc_tab}checks"*)
+      lc_state=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | .state' 2>/dev/null | tr -d '\r' | head -n 1) ;;
+  esac
+  case "$lc_state" in
+    success) lc_word="completed${lc_tab}success" ;;
+    failure) lc_word="completed${lc_tab}failure" ;;
+    pending|error) lc_word="in_progress${lc_tab}" ;;
+    *) printf '%s\n' "$1"; return 0 ;;
+  esac
+  printf '%s\n' "$1" | awk -F'\t' '!($1 == "completed" && $3 == "CI passed")'
+  printf '%s\tthe line\t\n' "$lc_word"  # not a name ending in "passed": a failed line is a real failure, not a summary (checks_awk)
+}
+
 # head_check_lines SHA: "STATUS<TAB>CONCLUSION<TAB>NAME<TAB>RUN" for the commit's
 # checks (RUN the Actions run a check belongs to, when it is one; the drive reads
-# the name to tell a summary job from a real failure). Check runs first; when
+# the name to tell a summary job from a real failure). Check runs first, with
+# the line's word put in for a commit whose checks were left to it (line_checks); when
 # GitHub refuses them, the workflow runs for the commit and its commit statuses
 # (two REST calls, no Checks permission).
 head_check_lines() {
-  hc_out=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | [.status, (.conclusion // ""), (.name // ""), ([(.details_url // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | @tsv' 2>/dev/null) && { printf '%s\n' "$hc_out" | tr -d '\r'; return 0; }
+  hc_out=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | [.status, (.conclusion // ""), (.name // ""), ([(.details_url // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | @tsv' 2>/dev/null) && { line_checks "$(printf '%s\n' "$hc_out" | tr -d '\r')" "$1"; return 0; }
   gh api "repos/{owner}/{repo}/actions/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[] | [.status, (.conclusion // ""), (.name // ""), (.id | tostring)] | @tsv' 2>/dev/null | tr -d '\r'
   status_lines "$(gh api "repos/{owner}/{repo}/commits/$1/status" --jq '.statuses[].state' 2>/dev/null | tr -d '\r')"
 }
