@@ -312,3 +312,4 @@
 . "$root/tests/blocks/a-land-request-for-a-change-in-a-running-batch-changes-nothing.sh"
 . "$root/tests/blocks/what-the-product-files-by-itself-is-filed-once-3899.sh"
 . "$root/tests/blocks/an-agents-direct-gh-comment-or-issue-is-refused-where-sipnship-posts-it.sh"
+. "$root/tests/blocks/a-batch-goes-first-after-its-review-3913.sh"

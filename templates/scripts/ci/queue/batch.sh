@@ -280,7 +280,7 @@ fi
 
 batch_open_gate open || batch_open_end # read again: one opened since the cut is never superseded
 for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null); do
-  batch_open_known "$old" || batch_open_end; if : > "$gh_err" 2>/dev/null; [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then batch_close_superseded "$old"; fi; done
+  batch_open_known "$old" || batch_open_end; if : > "$gh_err" 2>/dev/null; turn_handing=$old; [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then batch_close_superseded "$old"; fi; done
 
 b_lap "making the lists and the status page, reading older batches"; git -C "$wt" push -q -u origin "$branch"; b_lap "pushing the batch"
 body=$(batch_pr_body "$carried" "$refs")
@@ -323,7 +323,7 @@ if [ "$batch_ok" != yes ]; then
     [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $dropped; do serial_one "$pr"; done
     exit 0
   fi
-  close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$batch_sha")" "${bw_up:+${wait_minutes:-30}}")}"
+  ! command -v turn_red_heir >/dev/null 2>&1 || turn_red_heir "$batch_pr" "$(printf '%s' "$carried" | cut -f1)"; close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$batch_sha")" "${bw_up:+${wait_minutes:-30}}")}"
   batch_red "$branch" "$carried" "$dropped"
 fi
 wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried" "${bmo_out:-}" "${bmo_why:-}"; batch_closed_untried "$carried" "${bmo_out:-}" >> "$flaky_dir/untried" 2>/dev/null || true; exit 0; }

@@ -132,7 +132,7 @@ eq "the queue's own batch in its run: the rest wait, its member does not" "0 1 0
 # The three places it is wired.
 tw_mq=$root/templates/scripts/ci/merge-queue.sh
 eq "the settling keeps the line before it ends for a batch in its run" "1" "$(grep -c '^    turn_settle "\$in_run" "\$members"; batch_in_run_ends "\$members" "\$round" && break' "$tw_mq")"
-eq "a batch still running is named as in its run (the settling's own, queue/old-batch.sh, run in tests/batch-left-open.sh)" "1 2" "$(grep -c 'old_batch_settle "\$bp"' "$tw_mq") $(grep -c 'members="\$members \$bm \$1"; in_run="\$in_run \$1"' "$tw_q/old-batch.sh")"
+eq "a batch still running is named as in its run (the settling's own, queue/old-batch.sh, run in tests/batch-left-open.sh)" "1 3" "$(grep -c 'old_batch_settle "\$bp"' "$tw_mq") $(grep -c 'members="\$members \$bm \$1"; in_run="\$in_run \$1"' "$tw_q/old-batch.sh")"
 eq "the queue's own batch: kept at its run's start and each tick, released when landed or closed" "1 1 1 1 1" "$(grep -c 'testing) ! command -v turn_now' "$tw_q/gather.sh") $(grep -c 'landed) ! command -v turn_release_for' "$tw_q/gather.sh") $(grep -c 'turn_closed "\$1" "\$2"' "$tw_q/old-batch.sh") $(grep -c 'turn_release_for "\$1" >&2' "$tw_q/old-batch.sh") $(grep -cF 'requests_tick batch; fi; [ "$2" != "${branch:-}" ] || [ ! -s "$flaky_dir/batch.members" ] || ! command -v turn_now >/dev/null 2>&1 || turn_now tick' "$tw_q/runs.sh")"
 # The wait loop's tick holds the rest only for the batch's own run: its line, run as wait_for_run runs it, for the
 # batch's branch and then for a dropped change landed serially by the same batch child.

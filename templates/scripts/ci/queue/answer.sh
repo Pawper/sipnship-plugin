@@ -14,6 +14,7 @@ requests_answer() {
   elif [ "$4" = next-after-batch ] || [ "$4" = own-batch ] || [ "$4" = after-drain ] || [ "$4" = not-green ] || [ "$4" = deploying ]; then
     grep -qx "$1" "$flaky_dir/requests.after" 2>/dev/null && return 0
     printf '%s\n' "$1" >> "$flaky_dir/requests.after"
+    [ "$4" != next-after-batch ] || printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$flaky_dir/requests.batched" # taken back if the batch goes
   else
     printf '%s\n' "$1" >> "$flaky_dir/requests.done"
   fi
@@ -51,5 +52,40 @@ requests_never_ran() {
   gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/dispatches" -f ref="$base" -f "inputs[pr]=$1" -f "inputs[parts]=needed" -f "inputs[head]=$2" >/dev/null 2>&1 || return 1
   gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/checks-$2" -f sha="$2" >/dev/null 2>&1 || true
   say "#$1 never had its checks run while it waited for SipNShip's line, so they are started now."
+  return 0
+}
+
+# requests_unbatched: "after the batch" is said only while a batch exists. Each request told so whose change no open
+# batch carries any more (its batch was thrown away) is told it goes when the queue is free, and lands at the next tick
+# like any other pressed change. One list of the open batches, only when someone was told; a failed read says nothing.
+requests_unbatched() {
+  [ -s "$flaky_dir/requests.batched" ] || return 0
+  in_run=""; turn_open_batches # a failed read sets in_run to "unread" (queue/turn.sh)
+  [ "${in_run:-}" != unread ] || return 0
+  ru_in=" $({ cat "$flaky_dir/batch.members" 2>/dev/null || true; } | tr '\n' ' ') "
+  for ru_b in $(printf '%s\n' "${turn_batches:-}" | tr -d '\r'); do
+    ru_body=$(gh api "repos/{owner}/{repo}/pulls/$ru_b" --jq '.body // ""' 2>/dev/null) || return 0
+    ru_in="$ru_in$(batch_members "$ru_body" | tr '\n' ' ') "
+  done
+  [ -n "${req_issue:-}" ] || req_issue=$(cat "$flaky_dir/requests.issue" 2>/dev/null || true)
+  ru_keep=""; ru_tab=$(printf '\t'); ru_rows=$(cat "$flaky_dir/requests.batched")
+  while IFS="$ru_tab" read -r ru_id ru_kind ru_pr; do
+    [ -n "$ru_id" ] || continue
+    ! grep -qx "$ru_id" "$flaky_dir/requests.done" 2>/dev/null || continue
+    ru_state=""
+    case "$ru_in" in *" $ru_pr "*) ;; *) ru_state=$(gh api "repos/{owner}/{repo}/pulls/$ru_pr" --jq .state 2>/dev/null | tr -d '\r') || ru_state="" ;; esac
+    case "$ru_state" in
+      open)
+        { grep -vx "$ru_id" "$flaky_dir/requests.after" 2>/dev/null || true; } > "$flaky_dir/requests.after.new"
+        mv "$flaky_dir/requests.after.new" "$flaky_dir/requests.after"
+        requests_answer "$ru_id" "$ru_kind" "$ru_pr" after-drain ;;
+      closed) ;; # landed or closed: the next tick answers it
+      *) ru_keep="$ru_keep$ru_id$ru_tab$ru_kind$ru_tab$ru_pr
+" ;;
+    esac
+  done <<ROWS
+$ru_rows
+ROWS
+  printf '%s' "$ru_keep" > "$flaky_dir/requests.batched"
   return 0
 }

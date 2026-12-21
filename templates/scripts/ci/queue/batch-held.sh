@@ -68,3 +68,28 @@ batch_close_held() {
   done
   return 1
 }
+
+# batch_left_reopened BP SHA: true when a person opened batch BP again and a check of its head SHA has not ended: it is
+# left alone until that check ends, never closed on the result of the run before. A run list that cannot be read counts
+# as still going; a batch nobody reopened, or whose history cannot be read, is settled as any other.
+batch_left_reopened() {
+  [ -n "${2:-}" ] || return 1
+  blo_n=$(gh api "repos/{owner}/{repo}/issues/$1/events?per_page=100" --jq '[.[] | select(.event == "reopened")] | length' 2>/dev/null | tr -d '\r') || return 1
+  [ "${blo_n:-0}" -gt 0 ] 2>/dev/null || return 1
+  blo_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$2&per_page=20" --jq '.workflow_runs[].status' 2>/dev/null) || return 0
+  printf '%s\n' "$blo_runs" | tr -d '\r' | grep -qxE 'queued|in_progress|waiting|pending|requested'
+}
+
+# batch_red_named BP BM SHA: what made red batch BP red, for its closing note: the parts that failed, and the member its
+# failed test follows when one can be told; nothing when neither can be read.
+batch_red_named() {
+  brn_part=$(red_failed_checks "$(check_lines "$3" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")
+  brn_member=""
+  if command -v batch_culprit >/dev/null 2>&1; then
+    brn_ref=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.ref 2>/dev/null | tr -d '\r') || brn_ref=""
+    [ -z "$brn_ref" ] || brn_member=$(batch_culprit "$2" "$(batch_failed_all "$brn_ref")") || brn_member=""
+  fi
+  [ -z "$brn_part" ] || printf ' The part that failed: %s.' "${brn_part#job }"
+  [ -z "$brn_member" ] || printf ' The failing test follows the files of #%s.' "$brn_member"
+  return 0
+}

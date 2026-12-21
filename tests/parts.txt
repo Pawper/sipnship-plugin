@@ -321,4 +321,5 @@ shell-5 a green change the plan reads red is owed a fix agent; an issue whose br
 queue a land request for a change a running batch carries changes nothing, and one unmet in its hour ends once (queue, #5092)
 shell-3 what the product files by itself is filed once (#3899)
 queue a direct gh comment or issue by an agent is refused where SipNShip posts it
+queue a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
 shell-5 an agent that built nothing names the next piece, and a start fault is started again (drive)

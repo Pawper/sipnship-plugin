@@ -267,7 +267,7 @@ if [ "$mode" = drain ]; then
     mkdir -p "$flaky_dir" 2>/dev/null || true
     rush_now=$(rush_landable "$open" "$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ')" | tr '\n' ' ')
     rush_round_gate # narrows open to the rush, or stops pausing once it is overdue (queue/rush.sh, #3073)
-    queue_step="drain round $round: re-running failed jobs"
+    queue_step="drain round $round: re-running failed jobs"; ! command -v turn_rows_again >/dev/null 2>&1 || turn_rows_again # what another run stopped since
     drain_rescue; gather_lap "putting the rush list, stuck builds and one retry each right" # a build stuck on a machine that went offline starts again elsewhere (queue/rescue.sh)
     # A red pull request gets one retry; a second red, or a conflict, is named when the drain ends.
     for r in $(drain_retry "$(rush_unpaused "$open")" "$base" "$retried"); do # a pause for a rush is never retried early
@@ -337,7 +337,7 @@ if [ "$mode" = drain ]; then
     say "$stop_line"
     printf '%s\n' "$stop_line" > "$flaky_dir/stopped" 2>/dev/null || true
   fi
-  say "drain rounds done"; queue_step="ending the drain: reading main, then deploying"; main_gate_now
+  say "drain rounds done"; ! command -v requests_unbatched >/dev/null 2>&1 || (requests_unbatched) || true; queue_step="ending the drain: reading main, then deploying"; main_gate_now
   deploy_if_due "$d_begin"; queue_step="ending the drain: starting the next drain"; drain_again_if_stuck "$d_begin" "$tried"
   # One stuck pull request a drain's end, never two: merge main into one
   # that fell behind or clashes but merges cleanly, ask a real clash's

@@ -152,6 +152,7 @@ requests_tick_body() {
   rt_lines=$(requests_open)
   # Unread is not "nothing asked": every rush, pause and restart stays as it was until a read succeeds.
   [ ! -f "$flaky_dir/requests.unread" ] || return 0
+  [ "$1" != drain ] || requests_unbatched # "after the batch" only while there is one (queue/answer.sh)
   # A land request on a held or paused change is answered and dropped before anything is stopped for a rush (#3897).
   if [ -n "$rt_lines" ] && command -v requests_drop_held >/dev/null 2>&1; then
     rt_at "setting aside land requests on held or paused changes (requests_drop_held)"

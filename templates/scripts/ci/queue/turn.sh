@@ -135,6 +135,7 @@ turn_release() {
 # do, and no call, when none waits for it. Runs with the switch off too, so turning it off never strands a change.
 turn_release_for() {
   [ -n "${1:-}" ] && [ -s "$flaky_dir/rush.paused" ] || return 0
+  if [ "$1" = "${turn_handing:-}" ] && turn_on; then printf '%s\n' "$1" >> "$flaky_dir/turn.handover"; return 0; fi # another batch takes them
   turn_release "$(awk -F'\t' -v b="$1" 'NF >= 6 && $6 == "batch" && $5 == b && !seen[$1]++ { print $1 }' "$flaky_dir/rush.paused" 2>/dev/null | tr '\n' ' ')"
   return 0
 }
@@ -285,6 +286,7 @@ turn_now() {
   fi
   printf '%s\n' "$tn_now" > "$flaky_dir/turn.tick" 2>/dev/null || true
   if [ -s "$flaky_dir/turn.handover" ] && [ -s "$flaky_dir/rush.paused" ]; then
+    ! command -v turn_hand_refs >/dev/null 2>&1 || turn_hand_refs "$tn_pr"
     awk -F'\t' -v OFS='\t' -v h=" $(tr '\n' ' ' < "$flaky_dir/turn.handover") " -v b="$tn_pr" 'NF >= 6 && $6 == "batch" && index(h, " " $5 " ") { $5 = b } { print }' "$flaky_dir/rush.paused" > "$flaky_dir/rush.paused.new" 2>/dev/null && mv "$flaky_dir/rush.paused.new" "$flaky_dir/rush.paused" || true
   fi
   : > "$flaky_dir/turn.handover" 2>/dev/null || true

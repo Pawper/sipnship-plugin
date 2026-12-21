@@ -178,7 +178,8 @@ rush_resume_one() {
       ro_id=${ro_pick#rerun }
       if [ "$(printf '%s\n' "$ro_runs" | tr -d '\r' | awk -F'\t' -v i="$ro_id" '$1 == i { print $4; exit }')" = success ]; then ro_out=done; return 0; fi
       if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$ro_id/rerun-failed-jobs" >/dev/null 2>&1; then say "$(rush_resumed_say "$1" "$ro_for" "$ro_kind" "$ro_id")"; ro_out=done
-      else say "rush: #$1's paused checks could not be started again just now; the queue tries again at its next tick."; ro_out=keep; fi ;;
+      else ro_out=keep; ! command -v turn_refused >/dev/null 2>&1 || turn_refused "$1" "$ro_kind" # given up after a few refusals (queue/turn-after.sh)
+        [ "$ro_out" = done ] || say "rush: #$1's paused checks could not be started again just now; the queue tries again at its next tick."; fi ;;
     wait) say "rush: #$1 already has a run going on its head; not re-running an older one."; ro_out=done ;;
     *) ro_out=done ;;
   esac

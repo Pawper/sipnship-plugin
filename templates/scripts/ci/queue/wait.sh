@@ -223,6 +223,24 @@ hold_json_add() {
   printf ',"holds":%s}\n' "${2:-[]}"
 }
 
+# turn_gave_up_say PR SAY: the row's words for a change whose restart after a batch was given up in the last hour
+# (queue/turn-after.sh); SAY for any other.
+turn_gave_up_say() {
+  if awk -F'\t' -v p="$1" -v now="$(date +%s)" '$1 == p && now - $2 < 3600 { f = 1 } END { exit !f }' "$flaky_dir/turn.gave-up" 2>/dev/null; then
+    printf 'its checks could not be started again after a batch, so it is retried like any other change'
+  else printf '%s' "$2"; fi
+}
+
+# long_line_json_add JSON OPEN IN_BATCH MAX: the published "longLine", only when more green changes wait (OPEN rows
+# "number, title, state, say", those IN_BATCH left out) than one batch takes (MAX): how many, and how many batches.
+long_line_json_add() {
+  ll_max=${4:-8}; case "$ll_max" in ''|*[!0-9]*|0) ll_max=8 ;; esac
+  ll_n=$(printf '%s\n' "$2" | awk -F'\t' -v m=" $(printf '%s' "$3" | tr '\n' ' ') " '$3 == "green" && index(m, " " $1 " ") == 0 { n++ } END { print n + 0 }')
+  if [ "$ll_n" -le "$ll_max" ]; then printf '%s\n' "$1"; return 0; fi
+  printf '%s' "$1" | sed 's/}[[:space:]]*$//' | tr -d '\n'
+  printf ',"longLine":{"changes":%s,"batches":%s}}\n' "$ll_n" $(( (ll_n + ll_max - 1) / ll_max ))
+}
+
 # unstick_skipped_in_run (#3879): true, with a line said, for a drain that ended only because a batch is in its full run and
 # merged nothing (main is where the drain found it). A batch's run is another pull request's CI running, so the drain's end
 # could start no re-merge or re-run anyway (unstick_busy says so); the one thing it could still do, name a clash in a

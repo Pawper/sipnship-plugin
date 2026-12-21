@@ -190,7 +190,7 @@ rush_tick() {
 # would stop at every round, so it stops here at once, saying which file.
 [ -z "${here:-}" ] || . "$here/queue/rush-levels.sh"
 # While a batch is in its run, the rest wait their turn (queue/turn.sh, spec 009, "A batch goes first").
-[ -z "${here:-}" ] || . "$here/queue/turn.sh"
+[ -z "${here:-}" ] || . "$here/queue/turn.sh"; [ -z "${here:-}" ] || . "$here/queue/turn-after.sh"
 
 # rush_stuck SINCE NOW [MINUTES]: "yes" once a rush change has stood,
 # unlanded, for MINUTES (default 60, "one full check's time") or longer

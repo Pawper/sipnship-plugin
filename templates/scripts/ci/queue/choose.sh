@@ -223,10 +223,10 @@ run_jobs_text() {
 unstick_one() {
   [ "${QUEUE_UNSTICK:-on}" != off ] || return 0
   # A missing list means no rush.
-  { [ ! -f "$flaky_dir/rush.list" ] || [ -z "$(tr -d ' \r\n' < "$flaky_dir/rush.list" 2>/dev/null)" ]; } && [ ! -s "$flaky_dir/rush.paused" ] || return 0 # nor while checks are paused for one
+  { [ ! -f "$flaky_dir/rush.list" ] || [ -z "$(tr -d ' \r\n' < "$flaky_dir/rush.list" 2>/dev/null)" ]; } && [ -z "$(awk -F'\t' '$6 != "batch"' "$flaky_dir/rush.paused" 2>/dev/null)" ] || return 0 # nor while checks are paused for one
   rm -f "$flaky_dir/pr-"*.tsv 2>/dev/null
   us_listed=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .base.ref] | @tsv' 2>"$gh_err") || { say "Unsticking: the open pull requests could not be listed; nothing done."; return 0; }
-  us_listed=$(drop_members "$us_listed" "${held:-} ${members:-}")
+  us_listed=$(drop_members "$us_listed" "${held:-} ${members:-} $(awk -F'\t' '$6 == "batch" { print $1 }' "$flaky_dir/rush.paused" 2>/dev/null | tr '\n' ' ')") # one waiting for a batch is passed by
   us_open=$(printf '%s\n' "$us_listed" | tr -d '\r' | while IFS="$tab" read -r us_n us_d us_sha us_b; do
     [ -n "$us_n" ] && [ "$us_d" = false ] && [ "$us_b" = "$base" ] || continue
     printf '%s\t%s\t%s\t%s\t%s\n' "$us_n" "$us_d" "$(mergeable_word "$(pr_field "$us_n" 5)")" "$(pr_rollup "$us_sha")" "$us_b"

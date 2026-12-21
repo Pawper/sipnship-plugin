@@ -202,7 +202,9 @@ old_batch_settle() {
   landed=""
   for m in $bm; do if [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" = true ]; then landed="$landed #$m"; fi; done
   bp_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r'); bstate=$(required_on "$bp_sha")
-  if [ -n "$landed" ]; then
+  if command -v batch_left_reopened >/dev/null 2>&1 && batch_left_reopened "$1" "$bp_sha"; then
+    members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 was opened again and its check is still going, so it is left alone until that ends."
+  elif [ -n "$landed" ]; then
     queue_note_post "$1" "Closed by the queue: member(s)$landed landed on their own, so this batch no longer matches main. The rest are queued again on their own." >/dev/null 2>&1 || true
     gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, since$landed landed on their own."
     settled="$settled $1 $(printf '%s' "$landed" | tr -d '#')"
@@ -214,7 +216,7 @@ old_batch_settle() {
   elif [ "$bstate" = failed ] && command -v old_batch_woken >/dev/null 2>&1 && old_batch_woken "$1"; then
     old_batch_red "$1" "$bm" "$bp_sha" # left for the finish of its run: halved when red, never only closed (queue/wake-batch.sh)
   elif [ "$bstate" = failed ]; then
-    queue_note_post "$1" "Closed by the queue: left open by an earlier run with its required check failed. Its members are queued again on their own." >/dev/null 2>&1 || true
+    queue_note_post "$1" "Closed by the queue: left open by an earlier run with its required check failed.$(! command -v batch_red_named >/dev/null 2>&1 || batch_red_named "$1" "$bm" "$bp_sha") Its members are queued again on their own." >/dev/null 2>&1 || true
     gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, whose required check failed; its members are queued again."; settled="$settled $1"
   else
     case "$(turn_batch_live "$1")" in
