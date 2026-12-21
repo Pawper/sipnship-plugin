@@ -134,8 +134,8 @@ claim_release_hold() {
 
 # A claim kept without a comment (#4930). Where the project is connected, the service holds the claim in its own state
 # and answers one caller at a time, so two looks racing for one issue are put in a line there and no comment is posted:
-# a claim posted as a comment is mail to the builder who wrote the issue. These two are the only impure functions in
-# this file; both need curl, node and scripts/ci/service-auth.sh, and with any of them missing say nothing, so the claim
+# a claim posted as a comment is mail to the builder who wrote the issue. These two and taken_ready_holds (below) are
+# the only impure functions in this file; the two need curl, node and scripts/ci/service-auth.sh, and with any of them missing say nothing, so the claim
 # is a comment as before. CLAIM_HOLD_OFF=1 turns them off.
 
 # claim_hold ACTION ISSUE TOKEN [RUN]: ACTION is take or release. Prints "took", "held TOKEN" (another starter holds the
@@ -172,4 +172,52 @@ claim_held_lines() {
   chl_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-lines/$1" 2>/dev/null) || return 0
   [ "$(printf '%s' "$chl_out" | tail -n 1 | tr -d '\r')" = 200 ] || return 0
   printf '%s\n' "$chl_out" | sed '$d' | tr -d '\r' | sed '/^$/d'
+}
+
+# A plain "Taken by" note (#5202). A session that takes an issue by hand may only say so: a comment whose first line starts
+# "Taken by " holds the issue for TAKEN_TTL seconds (a day unless set), until a later comment whose first line starts
+# "No longer taken". A newer note starts the time again. Only the repository's own people and the app are read: a comment
+# from anyone else never holds work.
+
+# The jq test on one comment that picks those two lines.
+TAKEN_NOTE_JQ='((.body | test("^(Taken by |No longer taken)")) and ((.author_association // "" | test("^(OWNER|MEMBER|COLLABORATOR)$")) or .user.login == "sipnship[bot]"))'
+
+# taken_standing LINES NOW TTL [ISSUE]: LINES are "ISSUE<TAB>EPOCH<TAB>FIRSTLINE" (other lines are passed over); with
+# ISSUE given, every line is read as that issue's, whatever its first column holds (claim_comments' lines carry a
+# comment number there). One line per issue a note holds now: "ISSUE<TAB>HOURS LEFT<TAB>NOTE".
+taken_standing() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v now="$2" -v ttl="$3" -v one="${4:-}" '
+    $3 !~ /^(Taken by |No longer taken)/ { next }
+    { k = (one != "") ? one : $1; if ((k in at) && $2 + 0 < at[k]) next; if (!(k in at)) ord[++n] = k; at[k] = $2 + 0; line[k] = $3 }
+    END {
+      for (i = 1; i <= n; i++) {
+        k = ord[i]; left = ttl - (now - at[k])
+        if (line[k] ~ /^Taken by / && left > 0) printf "%s\t%d\t%s\n", k, int((left + 3599) / 3600), substr(line[k], 1, 160)
+      }
+    }'
+}
+
+# taken_why HOURS NOTE: why the issue is held, and how the note ends.
+taken_why() {
+  printf 'Marked as taken: "%s" It ends with a comment that starts "No longer taken", or by itself in %s hour%s\n' "$2" "$1" "$([ "$1" = 1 ] || echo s)"
+}
+
+# taken_holds FACTS STANDING: the plan's hold line for each Ready issue of FACTS (board-now.sh's lines) that STANDING
+# (taken_standing's lines) names.
+taken_holds() {
+  printf '%s\n' "$2" | while IFS='	' read -r th_n th_h th_note; do
+    [ -n "$th_n" ] || continue
+    th_title=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v n="$th_n" '$1 == "issue" && $2 == n && ("," $4 ",") ~ /,(state: ?)?ready,/ { print $3; exit }')
+    [ -z "$th_title" ] || printf 'hold\t%s\t%s\t%s\n' "$th_n" "$th_title" "$(taken_why "$th_h" "$th_note")"
+  done
+}
+
+# taken_ready_holds FACTS: taken_holds from the repository's comments of the last TAKEN_TTL seconds, one REST read for
+# the whole board. A read that fails holds nothing here; claim.sh still reads the issue's own notes before any start.
+taken_ready_holds() {
+  trh_ttl=${TAKEN_TTL:-86400}; trh_now=$(date +%s); trh_at=$((trh_now - trh_ttl))
+  trh_since=$(date -u -d "@$trh_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$trh_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+  [ -n "$trh_since" ] || return 0
+  trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq ".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), (.body | split(\"\\n\")[0] | gsub(\"[\\r\\t]\"; \" \"))] | @tsv" 2>/dev/null) || return 0
+  taken_holds "$1" "$(taken_standing "$trh_lines" "$trh_now" "$trh_ttl")"
 }

@@ -9,7 +9,8 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE release TOKEN [WHY]   end the claim, when the agent is done; kept ("kept: ...", exit 1) while an open pull request that closes the issue has checks still running, unless WHY (or CLAIM_RELEASE_REASON) says plainly why the agent cannot stay, which is left on the pull request (#2445)
 # An issue is taken when it is closed, an open pull request closes it, a branch named for it exists, or
 # another live claim (under four hours old; CLAIM_TTL seconds, unless its starter's run has already
-# completed, #2328) is older than this one. REST only.
+# completed, #2328) is older than this one, or a plain "Taken by" note stands on it (claim-lib.sh, #5202; the holder of
+# the live claim passes its own check). REST only.
 here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
@@ -35,11 +36,11 @@ case "$fixpr" in *[!0-9]*) usage ;; esac
 ttl=${CLAIM_TTL:-14400}
 command -v gh >/dev/null 2>&1 || { echo "taken: gh is not available, so the claim cannot be checked"; exit 1; }
 
-# The claim and release comments, oldest first: ID, epoch second, first line, and the run its own second
+# The claim and release comments and the "Taken by" notes, oldest first: ID, epoch second, first line, and the run its own second
 # line names ("Run: ID", left by this script when GITHUB_RUN_ID is set, so a reader can tell a claim whose
 # starter has ended apart from one still running, #2328).
 claim_comments() {
-  gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
+  gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
   claim_held_lines "$issue"  # claims the service keeps without a comment (#4930)
 }
 # Which of COMMENTS' named runs have completed, over REST, one call per distinct run (#2328): a starter's run
@@ -72,6 +73,11 @@ claim_worktrees() {
     cw_kind=clean; [ -z "$cw_st" ] || { cw_kind=left; gitb --no-optional-locks -C "$cw_p" diff --cached --quiet 2>/dev/null || cw_kind=behind; }
     if [ -n "$cw_live" ]; then printf 'live\t%s\n' "$cw_p"; else printf 'old\t%s\t%s\t%s\n' "$cw_p" "$cw_kind" "$cw_new"; fi
   done
+}
+# claim_noted COMMENTS: why a "Taken by" note holds the issue now, or nothing (#5202).
+claim_noted() {
+  cn_line=$(taken_standing "$1" "$(date +%s)" "${TAKEN_TTL:-86400}" "$issue")
+  [ -z "$cn_line" ] || taken_why "$(printf '%s' "$cn_line" | cut -f2)" "$(printf '%s' "$cn_line" | cut -f3)"
 }
 # Why the issue already has work, or nothing.
 claim_busy() {
@@ -134,6 +140,9 @@ case "$mode" in
     case "$why" in "a branch ("*) [ -n "$tokarg" ] && [ "$win" = "$tokarg" ] && why="" ;; esac
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
     [ -z "$win" ] || [ "$win" = "$tokarg" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
+    # The note never stops the agent whose own claim holds the issue: its starter may have written it.
+    [ -n "$win" ] || why=$(claim_noted "$comments")
+    [ -z "$why" ] || { echo "taken: $why"; exit 1; }
     echo free ;;
   claim)
     token=${tokarg:-$$-$(date +%s)}
@@ -142,6 +151,8 @@ case "$mode" in
     comments=$(claim_comments)
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     [ -z "$win" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
+    why=$(claim_noted "$comments")
+    [ -z "$why" ] || { echo "taken: $why"; exit 1; }
     # The run that makes this claim, so a later reader can tell it apart from one whose starter ended (#2328);
     # empty outside GitHub Actions (an interactive session, the desktop app), which the four-hour TTL still governs.
     run_line=""

@@ -72,6 +72,7 @@ idle_freed() {
   printf '%s\n%s\n' "$5" "$if_new" | sed '/^$/d'
 }
 
+# A standing "Taken by" note (claim-lib.sh, #5202) counts as a claim here, so an issue taken by hand is not set back to Ready.
 # idle_claimed NUMBERS: the numbers (spaced) among NUMBERS that hold a live claim comment, one REST call each, only for
 # the few issues already read as idle. A claim is a "Claim: TOKEN" comment under four hours old, never released, and
 # whose run (a "Run:" second line, for a starter in GitHub Actions) GitHub does not report as completed: a claim is
@@ -79,7 +80,7 @@ idle_freed() {
 # plan's own look, not only claim-stale.sh's separate pass).
 idle_claimed() {
   for ic_n in $1; do
-    ic_c=$(gh api "repos/{owner}/{repo}/issues/$ic_n/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || { printf '%s ' "$ic_n"; continue; }  # a claim read that failed is read as claimed: not known is never no claim (#3876)
+    ic_c=$(gh api "repos/{owner}/{repo}/issues/$ic_n/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || { printf '%s ' "$ic_n"; continue; }  # a claim read that failed is read as claimed: not known is never no claim (#3876)
     ic_c=$(printf '%s\n%s\n' "$ic_c" "$(claim_held_lines "$ic_n")" | sed '/^$/d')
     ic_ended=""
     for ic_r in $(claim_run_ids "$ic_c"); do
@@ -88,6 +89,6 @@ $ic_r"; continue; fi
       [ "$(gh api "repos/{owner}/{repo}/actions/runs/$ic_r" --jq .status 2>/dev/null)" != completed ] || ic_ended="$ic_ended
 $ic_r"
     done
-    [ -z "$ic_c" ] || [ -z "$(claim_live "$ic_c" "$(date +%s)" "${CLAIM_TTL:-14400}" "$ic_ended")" ] || printf '%s ' "$ic_n"
+    [ -z "$ic_c" ] || [ -z "$(claim_live "$ic_c" "$(date +%s)" "${CLAIM_TTL:-14400}" "$ic_ended")$(taken_standing "$ic_c" "$(date +%s)" "${TAKEN_TTL:-86400}" "$ic_n")" ] || printf '%s ' "$ic_n"
   done
 }
