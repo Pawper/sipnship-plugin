@@ -166,6 +166,7 @@ shell-3 a dispatched run never reports a false green
 shell-1 the drive reads answers
 shell-1 a timed round runs on a model that fits it
 shell-5 a landing wakes the drive
+shell-5 a change behind a landing is brought up to date ahead of it
 shell-1 a press wakes the drive on the builder machine
 shell-1 wake-report-lib: which word started each round, and how long it ran (#2957)
 shell-3 the look bounds the plan and says when it ran out of time (#3541)

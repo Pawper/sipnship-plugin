@@ -317,6 +317,18 @@ merge main in, fix the files, run their tests, push. Then leave one comment on t
 reads it as sent. Nobody is on it when its claim was released, when the agent said it was leaving before its checks
 ended, or when it has not been heard from for a quarter hour (`agent_on_it`); an issue In progress is not an agent.
 
+**A change behind a landing is brought up to date ahead of it, so its checks run once.** Where SipNShip keeps the
+line for runners, it names on the drive issue the changes a landing on course to pass would leave behind main (`Queue
+ahead: #L SHA before #N #M`), and the same look prints `bring-ahead N: WORDS` for each still worth an agent
+(`scripts/drive/ahead.sh`): not closed, a draft, held, paused or blocked, not from a fork, not already holding that
+commit, and not already asked. Dispatch one agent to each pull request's branch, on a light model, before anything
+else this tick and with no proposal. It claims as any agent sent to a pull request does (below) and stops on `taken`:
+a change an agent is already on is left to that agent. Its whole work: fetch `pull/L/head`, check it is still the
+commit named and #L has not failed since (else stop), merge that commit into the branch, resolve a small conflict, and
+push; nothing else. A conflict it cannot resolve is left: `git merge --abort`, and say so in one comment. Once the
+agent is sent, leave the comment the line gives (`Fix agent asked: ...`), so no look sends a second. The change then
+carries #L's commits, so should #L close without landing, do not let such a change land before they are taken out.
+
 **Answers to what was asked.** A choice pressed on a Needs you card is written on the issue (or on its pull
 request, when the question was asked there) as two lines, the second in a fixed form: `Builder answer: #N
 choice K by LOGIN`, ending `changes <comment id>` when it replaces an earlier answer. A person may write the

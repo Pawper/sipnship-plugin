@@ -1,0 +1,47 @@
+#!/bin/sh
+# The changes a landing would leave behind main (specs/009-queue-requests, "The line for runners", rule 7). The
+# service names them in one line on the drive issue, "Queue ahead: #L SHA before #N #M"; this prints one line for
+# each still worth an agent, "bring-ahead N: WORDS" (the agent's brief), or nothing. Read-only, no model, REST only.
+# A change is left out when it closed, is a draft, is held, paused or blocked, comes from a fork, already holds the
+# commit, or an agent was already sent for that commit ("Fix agent asked" naming it). The whole landing is left out
+# when it closed without merging, moved to a new head, or a check on that head failed since. Only a line from a bot
+# (the service's App) is read, and only for the hour after it was written.
+#
+# Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/ahead.sh"
+here=$(dirname "$0")
+. "$here/drive-lib.sh"
+. "$here/auto-lib.sh"
+. "$here/round-lib.sh"
+. "$here/comment-lib.sh"
+. "$here/ahead-lib.sh"
+
+command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
+drive_line=$(drive_issue_line)
+auto=$(auto_drive_state "$drive_line")
+case "$auto" in none|failed) exit 0 ;; esac
+issue=${auto#* }
+count=$(printf '%s\n' "$drive_line" | head -n 1 | cut -f3)
+rows=""
+for page in $(comment_pages "$count"); do
+  rows="${rows}$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page" --jq '.[] | select(.user.type == "Bot") | [(.created_at | fromdateiso8601), (.body | split("\n")[0] | gsub("[\t\r]"; " "))] | @tsv' 2>/dev/null | tr -d '\r')
+"
+done
+last=""; ok=no
+ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
+  if [ "$pr $sha" != "$last" ]; then
+    last="$pr $sha"
+    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha] | @tsv' 2>/dev/null | tr -d '\r')
+    failed=$(gh api "repos/{owner}/{repo}/commits/$sha/status" --jq '[.statuses[] | select(.state == "failure" or .state == "error")] | length' 2>/dev/null | tr -d '\r')
+    ok=$(ahead_landing_ok "$landing" "$sha" "$failed")
+  fi
+  [ "$ok" = yes ] || continue
+  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+  head=$(ahead_change_head "$change")
+  [ -n "$head" ] || continue
+  held=$(gh api "repos/{owner}/{repo}/compare/$sha...$head?per_page=1" --jq .status 2>/dev/null | tr -d '\r')
+  case "$held" in behind|diverged) ;; *) continue ;; esac
+  notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | split("\n")[0]' 2>/dev/null | tr -d '\r')
+  [ "$(ahead_asked "$notes" "$sha")" = no ] || continue
+  ahead_line "$n" "$pr" "$sha"
+done
+exit 0

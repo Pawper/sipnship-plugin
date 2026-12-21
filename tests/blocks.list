@@ -169,6 +169,7 @@
 . "$root/tests/blocks/the-drive-reads-answers.sh"
 . "$root/tests/blocks/a-timed-round-runs-on-a-model-that-fits-it.sh"
 . "$root/tests/blocks/a-landing-wakes-the-drive.sh"
+. "$root/tests/blocks/a-change-behind-a-landing-is-brought-up-to-date-ahead-of-it.sh"
 . "$root/tests/blocks/a-press-wakes-the-drive-on-the-builder-machine.sh"
 . "$root/tests/blocks/wake-report-lib-which-word-started-each-round-and-how-long.sh"
 . "$root/tests/blocks/the-look-bounds-the-plan-and-says-when-it-ran-out-of-time.sh"
