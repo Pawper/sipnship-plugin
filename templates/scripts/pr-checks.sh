@@ -40,6 +40,8 @@ say_line() {
   l_m=$(build_runner_counts | cut -f1,2 | tr '\t' ' ') # build machines only: never the sign-off place
   [ -n "$l_m" ] || l_m="? 0"
   checks_line_say "${l_q:-0}" "${l_r:-0}" "${l_m% *}" "${l_m#* }"
+  # A batch's checks line also says when SipNShip's line is off, and why (queue/line-off.sh).
+  if [ -f "$here/ci/queue/line-off.sh" ]; then . "$here/ci/queue/line-off.sh"; line_off_batch_say "$here/ci" "$pr"; fi
 }
 if [ -z "$runs" ]; then echo "No check runs on #$pr yet ($sha)."; say_line; echo "none"; exit 2; fi
 why=""; seen=""

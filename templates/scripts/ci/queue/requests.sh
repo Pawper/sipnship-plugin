@@ -13,7 +13,7 @@
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
 [ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
-[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/pause-look.sh" ] || . "$here/queue/pause-look.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"
+[ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/pause-look.sh" ] || . "$here/queue/pause-look.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"; [ ! -f "$here/queue/line-off.sh" ] || . "$here/queue/line-off.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$here/service-auth.sh"; QUEUE_SERVICE_AUTH_LOADED=1; }
@@ -151,7 +151,7 @@ rt_at() { printf '%s' "$1" > "$flaky_dir/requests.step" 2>/dev/null || true; }
 requests_tick() {
   [ -z "${QUEUE_IN_REQUEST:-}" ] || return 0
   rt_e=no; case $- in *e*) rt_e=yes; set +e ;; esac
-  rt_at "starting"
+  ! command -v line_off_say >/dev/null 2>&1 || line_off_say; rt_at "starting" # every pass says an off line and why (queue/line-off.sh)
   (
     set -e
     trap 'rt_rc=$?; if [ "$rt_rc" -ne 0 ]; then say "Requests could not be read through: $(cat "$flaky_dir/requests.step" 2>/dev/null) (exit $rt_rc); the drain goes on to the open pull requests."; : > "$flaky_dir/requests.failed" 2>/dev/null || true; fi' EXIT

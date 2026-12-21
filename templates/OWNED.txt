@@ -102,6 +102,7 @@ scripts/ci/queue/requests.sh
 scripts/ci/queue/rule-issues.sh
 scripts/ci/queue/pause.sh
 scripts/ci/queue/release-note.sh
+scripts/ci/queue/line-off.sh
 scripts/ci/queue/pause-look.sh
 scripts/ci/queue/settle.sh
 scripts/ci/queue/tc-cache.sh

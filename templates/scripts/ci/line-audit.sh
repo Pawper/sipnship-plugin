@@ -4,13 +4,20 @@
 # (CI_LINE_UNTIL) ran out twenty minutes ago or more and the switch is still on; the switch was turned on by hand with
 # no hold, so nothing turns it off by itself; the queue has no sign-in that may change the switch; or the small run that
 # looks at the hold (.github/workflows/line-lease.yml) is missing or has not finished a look in half an hour. Says
-# nothing, and makes no call, while the switch is off.
+# nothing while the switch is off, except when SipNShip says it has been off longer than its rest.
 # Usage: sh scripts/ci/line-audit.sh
 #   CI_LINE and CI_LINE_UNTIL: the variables as the audit's run read them. LINE_SIGNIN: "no" when the queue has no
 #   sign-in that may write them (neither QUEUE_TOKEN nor the queue's own App); anything else is taken as yes.
 #   GH_REPO and GH_TOKEN: to read the looks' runs. LINE_AUDIT_NOW: now in seconds (tests). Never fails; exits 0.
 here=$(cd "$(dirname "$0")" && pwd)
 sw=$(printf '%s' "${CI_LINE:-}" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+# Off, after the line wrote it: the service says when it has been off longer than its rest. No call for a project
+# that never had the line (the variable unset).
+if [ "$sw" = off ] && [ -f "$here/queue/line-off.sh" ]; then
+  . "$here/queue/line-off.sh"
+  off=$(line_off_word overdue "$(line_off_read "$here")")
+  [ -z "$off" ] || printf '%s\n' "$off"
+fi
 [ "$sw" = on ] || exit 0
 # The queue's own rule for when a hold has run out; a project without the queue has no line to speak of.
 [ -f "$here/queue/rules-line.sh" ] || exit 0
