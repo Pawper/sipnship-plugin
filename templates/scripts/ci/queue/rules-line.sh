@@ -108,3 +108,20 @@ line_run_unended() {
     echo no
   fi
 }
+
+# line_fallback_unstarted JOBS (a "NAME<TAB>STATUS<TAB>CONCLUSION" line per
+# job): "yes" when a change's own run carries its checks itself (neither
+# "classify" nor "checks" was skipped, so it was started while the switch was
+# off) and no part of it has started: nothing but the sorting job and the
+# sign-off has taken a machine. With the line back on, the line sends those
+# parts, so such a run would only do the same work beside it (#5216).
+line_fallback_unstarted() {
+  if printf '%s\n' "${1:-}" | tr -d '\r' | awk -F'\t' '
+      $1 == "classify" || $1 == "checks" { own = 1; if ($3 == "skipped") off = 1 }
+      $1 != "classify" && $1 != "CI passed" && $1 != "" && ($2 == "in_progress" || ($2 == "completed" && $3 != "skipped" && $3 != "cancelled")) { started = 1 }
+      END { exit !(own && !off && !started) }'; then
+    echo yes
+  else
+    echo no
+  fi
+}

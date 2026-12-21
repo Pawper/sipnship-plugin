@@ -38,6 +38,11 @@
 # they need no code.
 name: CI
 
+# A run dispatched for one change says which in its title from the moment GitHub creates it ("dispatched (PART) for
+# #N", or "(needed)" for one run of every needed part): the line knows a waiting part is not lost, and the queue can
+# stop a run nothing will read once its change lands. Any other run gets the usual title.
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('dispatched ({0}) for #{1}', inputs.part || 'needed', inputs.pr) || '' }}"
+
 on:
   pull_request:
   # Main's full gate: hourly, on the same runners as everything else, and a second schedule every two hours, the

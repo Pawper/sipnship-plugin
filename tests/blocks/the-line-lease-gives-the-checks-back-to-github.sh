@@ -98,3 +98,22 @@ for ll_pair in "template:$root/templates/.github" "repository:$root/../.github";
 done
 eq "the repository's copies are the template's" "same same" "$(for f in rules-line.sh line-lease.sh; do if [ ! -f "$root/../scripts/ci/queue/$f" ] || cmp -s "$root/templates/scripts/ci/queue/$f" "$root/../scripts/ci/queue/$f"; then printf 'same '; fi; done | sed 's/ $//')"
 mv "$ll_dir" "$ll_dir.done"
+
+# The line back on: a change's own run from the time it was off, with no part
+# started, is stopped and started again so it hands over to the line (#5216).
+ll_setup
+ll_job() { printf '%s\t%s\t%s\n' "$@"; }
+ll_waits=$(ll_job classify completed success; ll_job checks queued ""; ll_job app queued "")
+eq "a run that carries its own checks with only the sorting job done has started no part" "yes" "$(line_fallback_unstarted "$ll_waits")"
+eq "one with a part on a machine or done, one that left its checks to the line, and one with no checks job are each left" "no no no no" "$(line_fallback_unstarted "$(ll_job checks in_progress "")") $(line_fallback_unstarted "$(ll_job classify completed success; ll_job checks completed failure)") $(line_fallback_unstarted "$(ll_job classify completed skipped; ll_job checks queued "")") $(line_fallback_unstarted "$(ll_job build queued "")")"
+printf '41\taaaa41\n' > "$ll_dir/gh/pulls"
+printf '501\taaaa41\n999\tdddd99\n' > "$ll_dir/gh/unended"
+printf '%s\n' "$ll_waits" > "$ll_dir/gh/jobs-501"
+printf "    if: vars.CI_LINE != 'on'\n" > "$ll_dir/gh/ciyml"
+ll_out=$(ll_run on "$ll_future" OWN_RUN_WAIT=0)
+eq "with the line on, that run is stopped and started again, and a run of no open change is left" "cancel 501;rerun 501;|1" "$(printf '%s' "$ll_out" | ll_first | sed "s/$ll_probe//")|$(printf '%s' "$ll_out" | grep -c "^#41: its own run had started no part, so it was stopped and SipNShip's line checks it instead.$")"
+printf 'jobs:\n' > "$ll_dir/gh/ciyml"
+eq "where the project's CI does not read the switch, nothing is stopped" "0" "$(ll_run on "$ll_future" OWN_RUN_WAIT=0 | ll_first | grep -c 'cancel\|rerun')"
+printf "    if: vars.CI_LINE != 'on'\n" > "$ll_dir/gh/ciyml"
+eq "a switch set on by hand with no hold stops nothing" "0" "$(ll_run on "" OWN_RUN_WAIT=0 | ll_first | grep -c cancel)"
+mv "$ll_dir" "$ll_dir.done"

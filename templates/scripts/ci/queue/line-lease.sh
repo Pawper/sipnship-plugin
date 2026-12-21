@@ -27,7 +27,9 @@
 #   - then, only when the switch is still off and the lease is still what
 #     was first read (SipNShip did not renew it meanwhile), the lease is
 #     cleared to "none", never to an empty value.
-# A switch turned on by hand, with no lease, is left alone.
+# A switch turned on by hand, with no lease, is left alone. While the hold is
+# healthy, a change's own run left from the time the line was off that has
+# started no part is stopped and started again, so the line checks it (#5216).
 #
 # Usage: sh scripts/ci/queue/line-lease.sh
 #   GH_REPO, GH_TOKEN (reads and re-runs; the workflow's own token). The
@@ -113,10 +115,59 @@ probe() {
   fi
 }
 
+# stop_fallbacks: with the switch on and the hold healthy, a change's own run
+# from the time the line was off that has started no part is stopped, then
+# started again, so it reads the switch now: it skips its checks and hands
+# over to the line, and its stopped sign-off is replaced. One read when no own
+# run is unfinished. A held or paused change, a change in an open batch and a
+# fork's change are left alone, and so is every run of a project whose CI does
+# not read the switch (stopping one there would only start it over).
+stop_fallbacks() {
+  sf_runs=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?event=pull_request&per_page=50" --jq '.workflow_runs[] | select(.status != "completed") | [.id, .head_sha] | @tsv' 2>/dev/null | tr -d '\r') || return 0
+  [ -n "$sf_runs" ] || return 0
+  sf_listed=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | (select([.labels[].name] | any(. == "queue:hold" or . == "queue:paused") | not) | [.number, .head.sha] | @tsv), (select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .body)' 2>/dev/null | tr -d '\r') || return 0
+  sf_batched=""; ! command -v batch_members >/dev/null 2>&1 || sf_batched=" $(batch_members "$sf_listed" | tr '\n' ' ') "
+  sf_reads=""; sf_done=0
+  while IFS="$(printf '\t')" read -r sf_id sf_sha; do
+    [ -n "$sf_sha" ] || continue
+    sf_n=$(printf '%s\n' "$sf_listed" | awk -F'\t' -v s="$sf_sha" '$2 == s && $1 ~ /^[0-9]+$/ { print $1; exit }')
+    [ -n "$sf_n" ] || continue
+    case "$sf_batched" in *" $sf_n "*) continue ;; esac
+    sf_jobs=$(gh api "repos/$repo/actions/runs/$sf_id/jobs?per_page=100" --jq '.jobs[] | [.name, .status, (.conclusion // "")] | @tsv' 2>/dev/null </dev/null) || continue
+    [ "$(line_fallback_unstarted "$sf_jobs")" = yes ] || continue
+    if [ -z "$sf_reads" ]; then
+      sf_reads=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$repo/contents/.github/workflows/ci.yml" 2>/dev/null </dev/null) || return 0
+      case "$sf_reads" in *"vars.CI_LINE != 'on'"*) ;; *) return 0 ;; esac
+    fi
+    gh api -X POST "repos/$repo/actions/runs/$sf_id/cancel" >/dev/null 2>&1 </dev/null || continue
+    if ! sf_ended "$sf_id"; then
+      gh api -X POST "repos/$repo/actions/runs/$sf_id/force-cancel" >/dev/null 2>&1 </dev/null || true
+      sf_ended "$sf_id" || { echo "#$sf_n: its own run $sf_id was asked to stop and has not yet; start it again from the Actions page if its checks stay stopped."; continue; }
+    fi
+    if gh api -X POST "repos/$repo/actions/runs/$sf_id/rerun" >/dev/null 2>&1 </dev/null; then
+      echo "#$sf_n: its own run had started no part, so it was stopped and SipNShip's line checks it instead."
+    else
+      echo "#$sf_n: its own run $sf_id was stopped and could not be started again; start it again from the Actions page."
+    fi
+    # A few a look, so the look stays well within its time; the next takes the rest.
+    sf_done=$((sf_done + 1)); [ "$sf_done" -lt 5 ] || break
+  done <<SFEOF
+$sf_runs
+SFEOF
+}
+# sf_ended ID: waits a short, bounded while for run ID to have ended.
+sf_ended() {
+  for sf_try in 1 2 3 4 5 6; do
+    [ "$(gh api "repos/$repo/actions/runs/$1" --jq .status 2>/dev/null </dev/null | tr -d '\r')" != completed ] || return 0
+    sleep "${OWN_RUN_WAIT:-5}"
+  done
+  return 1
+}
+
 if [ "$sw" = on ]; then
   case "$lapsed" in
     leave) echo "The switch is on with no hold of SipNShip's on it, so it was set by hand; left as it is."; probe; exit 0 ;;
-    no) echo "SipNShip keeps the order of your checks until $(at_words "$(date -u -d "$until" +%s)"); nothing to do."; probe; exit 0 ;;
+    no) echo "SipNShip keeps the order of your checks until $(at_words "$(date -u -d "$until" +%s)"); nothing to do."; probe; stop_fallbacks; exit 0 ;;
   esac
   if ! why=$(var_write CI_LINE off); then warn_stuck "$why"; exit 0; fi
   if at=$(date -u -d "$until" +%s 2>/dev/null); then

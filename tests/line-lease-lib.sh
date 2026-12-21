@@ -65,6 +65,14 @@ case "$method $args" in
   "GET "*pulls?state=open*)
     [ "${LL_RENEW:-0}" != 1 ] || { printf '%s' "$LL_RENEWED" > "$LL_DIR/vars/CI_LINE_UNTIL"; printf on > "$LL_DIR/vars/CI_LINE"; printf 'renewed by SipNShip\n' >> "$LL_LOG"; }
     cat "$LL_DIR/gh/pulls" 2>/dev/null; exit 0 ;;
+  "GET "*workflows/ci.yml/runs?event=pull_request*)
+    cat "$LL_DIR/gh/unended" 2>/dev/null; exit 0 ;;
+  "GET "*contents/.github/workflows/ci.yml*)
+    cat "$LL_DIR/gh/ciyml" 2>/dev/null; exit 0 ;;
+  "POST "*/force-cancel*|"POST "*/cancel*)
+    id=$(printf '%s' "$args" | sed 's#.*actions/runs/\([0-9]*\)/.*#\1#')
+    printf 'cancel %s\n' "$id" >> "$LL_LOG"; exit 0 ;;
+  "GET api repos/maya/rooftop-garden/actions/runs/"*" --jq .status") echo completed; exit 0 ;;
   "GET "*workflows/ci.yml/runs*)
     sha=$(printf '%s' "$args" | sed 's#.*head_sha=\([0-9a-z]*\).*#\1#')
     [ "${LL_RUNS_FAIL:-}" != "$sha" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
