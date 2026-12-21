@@ -108,7 +108,25 @@ jobs:
           # then intervalMinutes in .claude/deploy.json.
           DEPLOY_INTERVAL_MINUTES: ${{ vars.DEPLOY_INTERVAL_MINUTES }}
         run: |
-          . scripts/ci/deploy-lib.sh
+          # A project with no deploy set up, or an older copy of the scripts
+          # (no deploy-lib.sh, or one missing a helper this plan calls), has
+          # nothing to deploy: a scheduled run ends green and says so; a run
+          # somebody asked for fails, so the lack is never quiet there.
+          lib_ok=yes
+          if [ -f scripts/ci/deploy-lib.sh ]; then
+            . scripts/ci/deploy-lib.sh
+            for fn in json_string json_words deploy_interval deploy_skip deploy_throttle; do
+              type "$fn" > /dev/null 2>&1 || lib_ok=no
+            done
+          else
+            lib_ok=no
+          fi
+          if [ "$lib_ok" = no ]; then
+            echo "This project has no deploy set up (scripts/ci/deploy-lib.sh is missing or older than this workflow); nothing to deploy. The template sync brings the scripts."
+            echo "deploy=no" >> "$GITHUB_OUTPUT"
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then exit 0; fi
+            exit 1
+          fi
           cfg=$(cat .claude/deploy.json 2>/dev/null || true)
           app=$(json_string "$cfg" appRoot); app=${app:-.}
           extra=$(json_words "$cfg" neverShips)

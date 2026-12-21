@@ -12,3 +12,12 @@ eq "the Cloudflare job has both secrets" "2" "$(dt_job deploy-cloudflare "$dt_tp
 eq "rendered for Windows, the plan and the Cloudflare job name Git's bash in every step" "2/2 3/3" "$(for j in plan deploy-cloudflare; do t=$(dt_job $j "$dt_win"); printf '%s/%s ' "$(printf '%s\n' "$t" | grep -c 'shell:.*Git\\bin\\bash.exe')" "$(printf '%s\n' "$t" | grep -c 'shell:')"; done | sed 's/ $//')"
 eq "and never a bare bash there" "0" "$(printf '%s\n%s\n' "$(dt_job plan "$dt_win")" "$(dt_job deploy-cloudflare "$dt_win")" | grep -cE 'shell:[[:space:]]*(bash|RUN_SHELL)')"
 eq "the sync takes a rendered copy as current, CRLF or not" "yes yes" "$(. "$root/scripts/sync/sync-lib.sh"; same_text "$dt_win" "$(filled_text "$dt_tpl" "$(ci_runs_on "$dt_ci")" "$(ci_shell "$dt_ci")")" | tr -d '\n'; printf ' '; same_text "$(printf '%s\n' "$dt_win" | sed 's/$/\r/')" "$dt_win")"
+# A scheduled plan with no deploy set up (no deploy-lib.sh, or an older one) ends green.
+dt_plan=$(dt_job plan "$dt_tpl" | awk '/name: Plan the deploy/ {f=1} f && /^        run: \|/ {r=1; next} r' | sed 's/^          //')
+dt_old=$(mktemp -d); mkdir -p "$dt_old/scripts/ci"; : > "$dt_old/out"
+dt_run() { (cd "$dt_old" && GITHUB_OUTPUT="$dt_old/out" GITHUB_EVENT_NAME=$1 bash -c "$dt_plan" > /dev/null 2>&1; echo $?); }
+eq "a scheduled plan with no deploy scripts ends green and says no deploy" "0 deploy=no" "$(dt_run schedule) $(grep deploy= "$dt_old/out" | head -1)"
+eq "a run somebody asked for fails there, never quiet" "1" "$(dt_run workflow_dispatch)"
+printf 'json_string() { :; }\n' > "$dt_old/scripts/ci/deploy-lib.sh"
+eq "an older lib missing a helper counts the same" "0" "$(dt_run schedule)"
+rm -rf "$dt_old"
