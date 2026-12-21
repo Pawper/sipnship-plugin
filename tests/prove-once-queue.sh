@@ -67,7 +67,7 @@ main_red_issue() { cat "$PO_DIR/red-main" 2>/dev/null || true; }; queue_note_pos
 requests_road_set() { req_road=issue; req_issue=""; }; requests_open() { cat "$PO_DIR/requests" 2>/dev/null || true; }
 rule_issues_file() { :; }; rush_order() { :; }; rush_next_order() { :; }; rush_asked_note() { :; }; rush_tick() { :; }
 rush_chain() { :; }; rush_proof() { :; }; rush_count() { echo 1; }; rush_deploy_after() { :; }; pr_rollup() { echo green; }
-requests_classes() { if [ "$1" = 12 ]; then echo app; else echo docs; fi; }; held_reason() { :; }; rush_step() { :; }; worktree_of() { :; }
+requests_classes() { if [ "$1" = 12 ]; then echo app; else echo docs; fi; }; held_reason() { :; }; rush_step() { :; }; worktree_of() { :; }; requests_live_members() { :; }
 # The open batches' look (queue/open-batches.sh, run for real in the sandbox): a batch is in its run while the file
 # batch-in-run exists.
 batch_open_gate() { [ ! -f "$PO_DIR/batch-in-run" ] || { echo "A batch is in its full run (#40)"; return 1; }; }

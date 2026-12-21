@@ -308,5 +308,6 @@
 . "$root/tests/blocks/a-closed-batchs-green-changes-go-into-the-next-batch-4970.sh"
 . "$root/tests/blocks/a-late-ci-passed-is-named-with-its-cause-4869.sh"
 . "$root/tests/blocks/a-green-change-the-plan-reads-red-is-owed-a-fix-agent-and-a-branch-holds-its-issue-5224.sh"
+. "$root/tests/blocks/a-land-request-for-a-change-in-a-running-batch-changes-nothing.sh"
 . "$root/tests/blocks/what-the-product-files-by-itself-is-filed-once-3899.sh"
 . "$root/tests/blocks/an-agents-direct-gh-comment-or-issue-is-refused-where-sipnship-posts-it.sh"

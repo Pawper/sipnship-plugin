@@ -76,6 +76,47 @@ requests_closed() {
 
 requests_classes() { classify_paths "$(pr_files_of "$1" "$(pr_field "$1" 2)")" "$rules"; }
 
+# requests_live_members: the changes carried by an open batch that is in its full run, one "member<TAB>batch" a line.
+# Nothing when none is, and nothing when the batches could not be read: a failed read is never "carried" (#5092).
+requests_live_members() {
+  turn_open_batches
+  [ "${in_run:-}" != unread ] || return 0
+  for rl_b in $(printf '%s\n' "${turn_batches:-}" | tr -d '\r'); do
+    [ "$(turn_batch_live "$rl_b")" = live ] || continue
+    for rl_m in $(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$rl_b" --jq 'if .state == "open" then (.body // "") else "" end' 2>/dev/null)"); do
+      printf '%s\t%s\n' "$rl_m" "$rl_b"
+    done
+  done
+  return 0
+}
+
+# requests_drop_carried LINES: a land request for a change an open batch in its full run already carries is answered
+# "already-landing" and changes nothing: the batch is never closed, nor a new one cut, for its own member (#5092).
+# The requests that stay are written, one a line, to $flaky_dir/requests.kept.
+requests_drop_carried() {
+  rc_kept="$flaky_dir/requests.kept"; : > "$rc_kept" 2>/dev/null || true
+  rc_have=""; printf '%s\n' "$1" | grep -qE '^[^	]*	land-(next|now)	' && rc_have=$(requests_live_members)
+  printf '%s\n' "$1" | while IFS= read -r rc_line; do
+    [ -n "$rc_line" ] || continue
+    rc_id=$(printf '%s' "$rc_line" | cut -f1); rc_kind=$(printf '%s' "$rc_line" | cut -f2); rc_pr=$(printf '%s' "$rc_line" | cut -f3)
+    case "$rc_kind" in
+      land-next|land-now) # the requests this sets aside
+        if [ -n "$rc_have" ] && ! grep -qx "$rc_id" "$flaky_dir/requests.done" 2>/dev/null; then
+          rc_in=$(printf '%s\n' "$rc_have" | awk -F'\t' -v p="$rc_pr" '$1 == p { print $2; exit }')
+          # A member of the batch this very run is building keeps its own answers (landed, red, left for later).
+          case " $(tr '\n' ' ' < "$flaky_dir/batch.members" 2>/dev/null) " in *" $rc_pr "*) rc_in="" ;; esac
+          if [ -n "$rc_in" ]; then
+            say "request: #$rc_pr is already landing, in batch #$rc_in whose run is going; the request changes nothing."
+            requests_answer "$rc_id" "$rc_kind" "$rc_pr" already-landing
+            continue
+          fi
+        fi ;;
+    esac
+    printf '%s\n' "$rc_line" >> "$rc_kept"
+  done
+  return 0
+}
+
 # rt_at STEP: the step the tick is at, kept in a file so a failure names it
 # even when it happens inside the loop's own shell.
 rt_at() { printf '%s' "$1" > "$flaky_dir/requests.step" 2>/dev/null || true; }
@@ -115,6 +156,12 @@ requests_tick_body() {
   if [ -n "$rt_lines" ] && command -v requests_drop_held >/dev/null 2>&1; then
     rt_at "setting aside land requests on held or paused changes (requests_drop_held)"
     requests_drop_held "$rt_lines"
+    rt_lines=$(cat "$flaky_dir/requests.kept" 2>/dev/null || true)
+  fi
+  # A land request for a change a running batch already carries is answered and set aside first (#5092).
+  if [ -n "$rt_lines" ]; then
+    rt_at "setting aside land requests on changes a running batch carries (requests_drop_carried)"
+    requests_drop_carried "$rt_lines"
     rt_lines=$(cat "$flaky_dir/requests.kept" 2>/dev/null || true)
   fi
   # A rush reserves the machines first, at the very tick it is read.
@@ -174,6 +221,8 @@ requests_tick_body() {
           requests_answer "$rq_id" "$rq_kind" "$rq_pr" "$(held_answer "$rq_held")"
           continue
         fi
+        # Asked for an hour and not landed: the request ends with one answer, never repeated each pass (#5092).
+        if [ "$(rush_overdue "$rq_pr")" = yes ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" timed-out; continue; fi
         # A rush has the machines alone: a Land next, already green, goes straight after it.
         if [ "$rq_kind" = land-next ] && [ -n "$(printf '%s' "$rt_rush" | tr -d ' \n')" ]; then requests_answer "$rq_id" land-next "$rq_pr" after-drain; continue; fi
         # The chain: behind another rush one it waits on its test head; once

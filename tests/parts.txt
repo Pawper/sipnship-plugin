@@ -318,5 +318,6 @@ queue a halving mark never names a change that has landed or closed (queue, #496
 queue a closed batch still-green changes go into the next batch (queue, #4970)
 queue a late CI passed is named with its cause (queue, #4869)
 shell-5 a green change the plan reads red is owed a fix agent; an issue whose branch exists is held (drive, #5224, #5181)
+queue a land request for a change a running batch carries changes nothing, and one unmet in its hour ends once (queue, #5092)
 shell-3 what the product files by itself is filed once (#3899)
 queue a direct gh comment or issue by an agent is refused where SipNShip posts it
