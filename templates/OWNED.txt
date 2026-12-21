@@ -113,6 +113,7 @@ scripts/ci/queue/quiet-main.sh
 scripts/ci/queue/choose.sh
 scripts/ci/queue/held.sh
 scripts/ci/queue/batch-held.sh
+scripts/ci/queue/gate-last.sh
 scripts/ci/queue/serial.sh
 scripts/ci/queue/checkout.sh
 scripts/ci/queue/batch.sh

@@ -17,7 +17,7 @@
 here=$(dirname "$0")
 . "$here/publish-lib.sh"
 . "$here/batch-lib.sh"
-. "$here/gate-lib.sh"; [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
+. "$here/gate-lib.sh"; [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh"; . "$here/queue/gate-last.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
 mode=idle; open_file=""; print_only=no
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -148,7 +148,7 @@ main_sha=$(gh api "repos/{owner}/{repo}/commits/$base" --jq '.sha[0:7]' 2>/dev/n
 [ -n "$main_sha" ] || main_sha=$(git rev-parse "origin/$base" 2>/dev/null | cut -c1-7)
 # Main's state is the last gate's result (gate.sh last), with the time the
 # gate ran: main gets no run per landing, so its push runs are no record.
-main_gate=$(sh "$here/gate.sh" last 2>/dev/null | tr -d '\r')
+main_gate=$(gate_last_cached "$flaky_dir" "$main_sha" "$now_epoch") # kept two minutes (queue/gate-last.sh, #4830)
 main_state=$(gate_main_state "$main_gate")
 main_checked=$(gate_checked_at "$main_gate")
 main_why=""

@@ -291,3 +291,4 @@
 . "$root/tests/blocks/the-nightly-look-names-an-issue-held-for-a-design-that-landed-5072.sh"
 . "$root/tests/blocks/every-block-by-itself-on-request-never-ending-the-audit-3977.sh"
 . "$root/tests/blocks/a-half-left-in-its-run-ends-the-pass-and-a-red-half-of-one-ends-its-chain-5151.sh"
+. "$root/tests/blocks/the-queue-picture-reads-the-last-gate-of-main-once-4830.sh"
