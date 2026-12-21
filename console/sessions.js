@@ -9,7 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const touches = require('./session-touches'), sessionHost = require('./session-host');
+const touches = require('./session-touches'), sessionHost = require('./session-host'), sessionTokens = require('./session-tokens');
 
 const WORDS_MAX = 12;
 const SESSIONS_MAX = 20;
@@ -159,7 +159,7 @@ function issuesInBody(tree) {
  */
 function readSession(logText, name, { localModels = [] } = {}) {
   let started; let model; let effort; let branch; let cwd; let title; let last = ''; let issues = []; let given;
-  let tokens = 0; let counted = false; let tIn = 0; let tCached = 0; let tOut = 0;
+  const used = sessionTokens.tally();
   const seen = touches.tally();
   let pushed;
   for (const raw of String(logText).split('\n')) {
@@ -187,14 +187,7 @@ function readSession(logText, name, { localModels = [] } = {}) {
       // The effort level the runtime ran this turn at, the latest one.
       const level = effortLevel(e.effort) || effortLevel(e.perTurnEffort);
       if (level) effort = level;
-      const u = m.usage;
-      if (u) {
-        counted = true;
-        tIn += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0);
-        tCached += u.cache_read_input_tokens || 0;
-        tOut += u.output_tokens || 0;
-        tokens += (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
-      }
+      used.add(m, e.timestamp);
       const text = Array.isArray(m.content) ? m.content.filter((p) => p && p.type === 'text').map((p) => p.text).join('\n') : '';
       if (text.trim()) last = text;
     }
@@ -222,12 +215,7 @@ function readSession(logText, name, { localModels = [] } = {}) {
   if (line) s.lastLine = line;
   const full = fullLine(last);
   if (full) s.fullLine = full;
-  if (counted && tokens > 0) {
-    s.tokens = tokens;
-    s.tokensIn = tIn;
-    s.tokensCached = tCached;
-    s.tokensOut = tOut;
-  }
+  Object.assign(s, used.fields(started));
   return s;
 }
 

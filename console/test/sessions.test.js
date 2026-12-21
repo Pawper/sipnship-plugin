@@ -217,3 +217,10 @@ test('a first message names its own issue before the others it mentions', () => 
   assert.deepStrictEqual(first('Work #8 and #31 together. Body: "Closes #31", "Refs #8".'), [31, 8]);
   assert.deepStrictEqual(first('Work issues #12 and #14 together.'), [12, 14]);
 });
+
+test('a reply written on several lines is counted once, and each day keeps what was used on it', () => {
+  const reply = (id, timestamp, input) => JSON.stringify({ type: 'assistant', timestamp, message: { id, usage: { input_tokens: input, cache_read_input_tokens: 1000, output_tokens: 10 } } });
+  const s = sessions.readSession([reply('a', '2026-10-05T12:00:00Z', 100), reply('a', '2026-10-05T12:00:01Z', 100), reply('b', '2026-10-06T12:00:00Z', 200)].join('\n'), 'x');
+  assert.deepStrictEqual([s.tokensIn, s.tokensCached, s.tokensOut, s.tokens], [300, 2000, 20, 2320]);
+  assert.deepStrictEqual(s.tokenDays, [{ day: '2026-10-05', tokensIn: 100, tokensCached: 1000, tokensOut: 10 }, { day: '2026-10-06', tokensIn: 200, tokensCached: 1000, tokensOut: 10 }]);
+});
