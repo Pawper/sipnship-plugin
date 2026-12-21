@@ -191,6 +191,7 @@
 . "$root/tests/blocks/every-unattended-git-is-bound-in-time-and-ends-with-its.sh"
 . "$root/tests/blocks/an-issue-never-waits-behind-one-whose-pull-request-is-held.sh"
 . "$root/tests/blocks/one-issue-has-one-agent-a-claim-before-the-start-and-a-check.sh"
+. "$root/tests/blocks/an-agent-that-built-nothing-names-the-next-piece-3791.sh"
 . "$root/tests/blocks/a-round-is-sized-by-its-work-never-by-free-runners-drive.sh"
 . "$root/tests/blocks/the-plan-publishes-its-own-proposal-and-what-starts-is-what.sh"
 . "$root/tests/blocks/a-hold-the-plan-works-out-fresh-is-never-carried-from-the.sh"

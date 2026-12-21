@@ -1,0 +1,14 @@
+section 'an agent that built nothing names the next piece, and a start fault is started again (drive)'
+. "$root/tests/plan-ready-case.sh"
+. "$root/scripts/drive/empty-round-lib.sh"
+er_tab=$(printf '\t')
+er_why='too large for one change, the remainder is the soil probe page.'
+eq "a named remainder is read from the reason" "the soil probe page" "$(empty_round_left "$er_why")"
+eq "a reason naming no remainder names none" "" "$(empty_round_left 'waits for the owner to answer')"
+eq "the note keeps the reason and says what is left" "Nothing was built here: $er_why
+Left: the soil probe page" "$(empty_round_note "$er_why")"
+er_said=$(empty_round_note "$er_why" | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')
+eq "the next plan carries the remainder as its own piece" "yes" "$(plan_case "$(prc_row 41 'Soil sensors' 'Sensors and pages.')" '' "$er_said" | grep -qF '(left: the soil probe page)' && echo yes || echo no)"
+eq "an agent that could not run commands is a fault of the start" "yes yes yes no" "$(empty_round_fault 'The agent could not run shell commands in this session, so nothing was built') $(empty_round_fault 'the agent could not run commands in this session') $(empty_round_fault 'no agent could start: this account cannot write to the worktrees folder') $(empty_round_fault "$er_why")"
+eq "a start fault leaves no left note" "1" "$(empty_round_note 'could not run commands; remainder is all of it' | grep -c .)"
+eq "the release says so, and the skill starts it again in the same tick" "1 1" "$(grep -c 'echo "start-again \$issue"' "$root/scripts/drive/claim.sh") $(grep -c 'start-again N' "$root/skills/project-drive/SKILL.md" | awk '{ print ($1 > 0) }')"

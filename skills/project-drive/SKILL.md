@@ -471,6 +471,15 @@ The goal lines and what each means:
   A session shows on an issue only when it works that issue (it holds the claim, or is in a worktree or on a branch
   for it): the drive's own session, which plans and starts agents, is the drive on the round, never an agent on
   each issue it only read, and two runs at once report under their own identities side by side (#2633).
+  The brief also says: **an issue too large for one change is built a piece at a time** (#3791): build the first step
+  the issue names, or the remainder you found, open that pull request with the rest as a leftover issue, and close
+  the original. "Not built this round" while a next piece can be named is not an ending. An agent that still ends
+  with nothing gives its reason at release (`claim.sh N release TOKEN "WHY"`), naming the piece as
+  "remainder is X": the release writes a `Left:` note, so the next plan carries X as its own piece. It puts every
+  line the release printed in its final report.
+  **A release that prints `start-again N`** means the agent could not run commands: a fault of the start, not of
+  the issue, and no round of it. Claim N again and start an agent in this same tick, in a session that can run
+  commands, once; a second such fault is said in the tick's report and left for the next look.
   The brief also says: once the pull request is open, check that it can merge (its mergeable state, not the
   checks); a push that lands on main while you worked can make yours conflict, and GitHub starts no checks on
   a pull request that conflicts, so waiting for them would wait forever (#2096). When it conflicts, merge

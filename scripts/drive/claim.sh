@@ -17,6 +17,7 @@ here=$(dirname "$0")
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-state-lib.sh"
 . "$here/claim-lib.sh"
+. "$here/empty-round-lib.sh"  # what an agent that built nothing said (#3791)
 . "$here/left-lib.sh"  # ask_open_in: an ask with no answer after it (#5016)
 . "$here/stale-lib.sh"
 . "$here/app-post-lib.sh"  # the notes it leaves, other than the claim itself, are posted by the app (#3320)
@@ -284,7 +285,10 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
       stale_labels_json "$(printf '%s' "$rel_info" | cut -f2 | tr ',' '\n')" "$rel_slug" | gh api -X PUT "repos/{owner}/{repo}/issues/$issue/labels" --input - >/dev/null 2>&1
     fi
     # An agent that finds it was started on something that should wait says so in one line, so a second start does not repeat the first (#3367).
-    if [ -z "$rel_pr" ] && [ -n "$rel_why" ]; then app_post_note_text "$issue" "Nothing was built here: $(printf '%s' "$rel_why" | tr '\r\n' '  ' | cut -c1-300)" "the agent that was started on it"; fi
+    if [ -z "$rel_pr" ] && [ -n "$rel_why" ]; then
+      app_post_note_text "$issue" "$(empty_round_note "$rel_why")" "the agent that was started on it"
+      [ "$(empty_round_fault "$rel_why")" != yes ] || echo "start-again $issue"  # the agent never got to work: start it again now (#3791)
+    fi
     if claim_end "$3" "The agent is done with this issue."; then echo "released $3"; else echo "could not release $3" >&2; exit 1; fi ;;
   drop)
     # A unit's claim that was not won whole gives this one back: no label, no note that nothing was built (#5311).
