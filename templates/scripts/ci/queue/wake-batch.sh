@@ -100,7 +100,30 @@ A part of this batch's run was stopped with nothing wrong found (try $((obr_trie
   # A half of an earlier halving goes on with what its note says is still to run (#4413): batch_red hands the chain to
   # the halves it starts; when it ends without (a single change, a red main), the chain goes on here, the half red.
   obr_rc=0; (branch=$obr_ref; batch_pr=$1; batch_sha=$3; carried=$obr_carried; QUEUE_HALF_CHAIN=$obr_chain; QUEUE_HALF_WHY=$obr_why; batch_red "$obr_ref" "$obr_carried" "") || obr_rc=$?
-  [ -z "$obr_chain" ] || [ -f "$flaky_dir/half.chain-taken" ] || halving_advance "$obr_chain" 1 "$obr_why"
+  # A half of one change that went red alone is the change that broke the batch (batch_red holds it): the halves after it
+  # are not suspects, so the chain stops and they go back into the round with every other green change, which chooses the
+  # next batch as any round does and lands a change that must land alone first (#5151).
+  if [ -n "$obr_chain" ] && [ ! -f "$flaky_dir/half.chain-taken" ] && [ "$(printf '%s\n' $2 | grep -c .)" -eq 1 ]; then
+    obr_rest=$(printf '%s' "$obr_chain" | sed 's/sib://g; s/[|,]/ /g')
+    say "round $round: #$2 went red alone, so it is the change that broke the batch. The other $(printf '%s\n' $obr_rest | grep -c .) ($(printf '%s' "$obr_rest" | sed 's/\([0-9][0-9]*\)/#\1/g')) are not suspected and go into the next batch together, chosen with every other green change; no halves follow."
+  elif [ -n "$obr_chain" ] && [ ! -f "$flaky_dir/half.chain-taken" ]; then
+    halving_advance "$obr_chain" 1 "$obr_why"
+  fi
+  return 0
+}
+
+# drain_settle_new_halves: a red batch's half left for a wake while the drain settled open batches (batch_half_run, the
+# half.left mark) is a batch in its run the drain's own reading of the open batches never saw. It is read and settled now,
+# as any open batch is, so its members and itself are the drain's in-run batches and the pass ends before any round
+# merges or batches anything under it (#5151). Nothing when no half was left.
+drain_settle_new_halves() {
+  [ -f "$flaky_dir/half.left" ] || return 0
+  rm -f "$flaky_dir/half.left" 2>/dev/null || true
+  turn_open_batches
+  for dsn_b in $turn_batches; do
+    case " $settled $members $in_run " in *" $dsn_b "*) continue ;; esac
+    batch_close_held "$dsn_b" || old_batch_settle "$dsn_b"
+  done
   return 0
 }
 

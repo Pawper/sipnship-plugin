@@ -241,12 +241,12 @@ if [ "$mode" = drain ]; then
     done
     drain_drop_waiting
     queue_step="drain round $round: settling open batches"
-    # Open batches: their members are theirs, not the drain's. A batch one of
-    # whose members has landed on its own no longer matches main; close it.
+    # Open batches: their members are theirs, not the drain's. A batch one of whose members has landed on its own no longer matches main; close it.
     members=""; settled=""; in_run=""; turn_open_batches # sets turn_batches; a failed read sets in_run to "unread" (queue/turn.sh)
     for bp in $turn_batches; do
       batch_close_held "$bp" || old_batch_settle "$bp" # landed, closed with its reason, settled out past its time, or in its run (queue/old-batch.sh)
     done
+    drain_settle_new_halves # a half this settling left for a wake is a batch in its run: the pass ends under it (queue/wake-batch.sh, #5151)
     turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break; gather_lap "listing the open changes and settling open batches (landing a green one is in it)" # the rest wait their turn behind a batch in its run (queue/turn.sh)
     queue_step="drain round $round: reading each pull request's state"
     listed=$(drop_members "$listed" "$members $settled")
