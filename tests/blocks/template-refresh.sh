@@ -67,7 +67,7 @@ eq "only the guarded smoke check stays hosted" "smoke.yml" "$(cd "$root/template
 eq "state-label runs once per issue per burst" "1" "$(grep -c 'group: state-label-\${{ github.event.issue.number }}' "$root/templates/.github/workflows/state-label.yml")"
 # A landing starts a deploy: the queue's own start has a backstop, a run when a drain ends, and every step is named so the Queue never shows a script.
 unnamed_steps() { awk '/^      - / { if (inst && !named) n++; inst = 1; named = 0 } /^      - name:/ { named = 1 } /^        name:/ { named = 1 } END { if (inst && !named) n++; print n + 0 }' "$1"; }
-eq "the plugin's Deploy also starts when a drain ends, and its steps all have names" "1 0" "$(grep -c 'workflows: \["Queue drain"\]' "$root/templates/.github/workflows/deploy.yml") $(unnamed_steps "$root/templates/.github/workflows/deploy.yml")"
+eq "the plugin's Deploy starts from the queue alone, with no second start when a drain ends, and its steps all have names" "0 0" "$(grep -c 'workflows: \["Queue drain"\]' "$root/templates/.github/workflows/deploy.yml") $(unnamed_steps "$root/templates/.github/workflows/deploy.yml")"
 eq "a deploy started by a finished drain is not held back by interval 0" "1" "$(grep -c '"$interval" = 0 \] && \[ "$GITHUB_EVENT_NAME" = schedule' "$root/templates/.github/workflows/deploy.yml")"
 dp_yml="$root/templates/.github/workflows/deploy.yml"
 eq "a scheduled Deploy with no key ends quietly, and a run by hand or a landing's start still fails" "3 1" "$(grep -c '^ *lacking$' "$dp_yml") $(grep -c 'if \[ "$GITHUB_EVENT_NAME" = schedule \]; then echo "Deploys wait for their key' "$dp_yml")"

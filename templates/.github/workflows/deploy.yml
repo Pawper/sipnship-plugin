@@ -52,15 +52,12 @@ name: Deploy
 on:
   schedule:
     - cron: "17 * * * *"
-  # A landing starts a deploy, whichever way it was made: the queue starts it
-  # itself, and when a drain ends, this run is the backstop for a landing the
-  # queue's own start missed (a Land now made while another drain ran). It
-  # costs seconds when main is already live, and the concurrency group below
-  # keeps one running and one waiting, so landings close together make one
-  # deploy.
-  workflow_run:
-    workflows: ["Queue drain"]
-    types: [completed]
+  # A landing starts its deploy through the queue alone, at the end of every
+  # drain, serial or batch run, and only when something that ships landed and
+  # the commit has no Deploy run waiting or running. A landing that is still
+  # not live is started again by the queue's next run. There is no second
+  # start when a drain ends: that one only took a machine, often for a deploy
+  # already running or with nothing to ship.
   workflow_dispatch:
 
 permissions:

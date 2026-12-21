@@ -91,7 +91,7 @@ eq "a workflow on such tags wants them" "yes" "$(release_tag_wanted "on:
 eq "a project without such a workflow gets no tag" "no" "$(release_tag_wanted "on:
   push:
     branches: [main]" plugin-v)"
-eq "every landing's deploy step tags first, with the queue's write token" "2" "$(grep -c 'tag_releases "\$1" "\$d_end"\|gh_write api -X POST "repos/{owner}/{repo}/git/refs"' "$root/templates/scripts/ci/queue/deploy.sh")"
+eq "every landing's deploy step tags first, with the queue's write token" "2" "$(grep -c 'tag_releases "\$1" "\$d_end"\|gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/tags/' "$root/templates/scripts/ci/queue/deploy.sh")"
 # A retry is a flake only on the same head and body, with a test step failed.
 eq "a rule check step is not a test" "yes" "$(rule_check_step 'Fail when a screen changes and its mock does not')"
 eq "a test step is a test" "no" "$(rule_check_step 'Run the shell-1 part')"

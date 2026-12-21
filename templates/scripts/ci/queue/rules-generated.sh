@@ -56,6 +56,19 @@ generated_keep() {
   echo "its own copy of$gk_back gave way to the batch's; the queue makes them once, at the batch's end"
 }
 
+# generated_take_removal DIR HEAD: a member merge stopped in DIR only over generated lists that HEAD removes (one
+# retired while the batch so far had changed it) is finished by taking the removal, never by putting the file back.
+# Ends 0 once committed; 1, the merge left as it stopped, when anything else conflicts.
+generated_take_removal() {
+  gt_un=$(gitb -C "$1" diff --name-only --diff-filter=U 2>/dev/null | tr -d '\r')
+  [ -n "$gt_un" ] && [ "$(generated_lists_only "$gt_un")" = yes ] || return 1
+  for gt_p in $gt_un; do
+    ! gitb -C "$1" cat-file -e "$2:$gt_p" 2>/dev/null || return 1
+  done
+  for gt_p in $gt_un; do git -C "$1" rm -q -- "$gt_p" >/dev/null 2>&1 || return 1; done
+  git -C "$1" commit -q --no-edit >/dev/null 2>&1
+}
+
 # merge_tree_plain ARGS...: git merge-tree as GitHub merges, with the repository's merge attributes ignored. The generated
 # lists carry merge=union in .gitattributes, which makes git join two appended lines cleanly while GitHub reports the very
 # same merge as a conflict; the queue must see what GitHub sees. Attributes are read from the empty tree instead (git

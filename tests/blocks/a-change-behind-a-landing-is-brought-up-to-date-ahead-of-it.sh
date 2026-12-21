@@ -40,3 +40,35 @@ eq "the look prints the change behind, with the agent's brief, and leaves the on
 rm -rf "$ah_dir"
 eq "the wake check looks for it before the plan, and the drive skill says what the agent does" "1 1" \
   "$(grep -c 'WAKE_AHEAD' "$root/scripts/drive/wake-check.sh") $(grep -c 'brought up to date ahead of it' "$root/skills/project-drive/SKILL.md")"
+
+# The queue never lands a change's carried work before the change it came from (#5198): #42 took #41's commit.
+ab_dir=$(mktemp -d); ab_o=$ab_dir/origin; ab_w=$ab_dir/work
+git init -q -b main "$ab_w"; git -C "$ab_w" config user.email q@example.com; git -C "$ab_w" config user.name queue
+printf 'beds\n' > "$ab_w/beds.md"; git -C "$ab_w" add -A; git -C "$ab_w" commit -q -m beds
+git -C "$ab_w" checkout -q -b reminders; printf 'water\n' > "$ab_w/water.md"; git -C "$ab_w" add -A; git -C "$ab_w" commit -q -m reminders
+ab_l=$(git -C "$ab_w" rev-parse --short=8 HEAD)
+git -C "$ab_w" checkout -q -b seeds main; printf 'seeds\n' > "$ab_w/seeds.md"; git -C "$ab_w" add -A; git -C "$ab_w" commit -q -m seeds
+ab_own=$(git -C "$ab_w" rev-parse HEAD); git -C "$ab_w" merge -q --no-edit "$ab_l"; ab_both=$(git -C "$ab_w" rev-parse HEAD)
+git -C "$ab_w" checkout -q main; git clone -q --bare "$ab_w" "$ab_o"; git -C "$ab_w" remote add origin "$ab_o"; git -C "$ab_w" fetch -q origin
+# ab_ask HEAD NOTE [DIR]: what the queue says of #42 at HEAD whose comments are NOTE.
+ab_ask() (
+  cd "$ab_w" || exit 1
+  here="$root/templates/scripts/ci"; base=main; ab_head_is=$1; ab_note=$2
+  . "$here/queue/ahead-blocks.sh"
+  gh() { printf '%s\n' "$ab_note"; }
+  gitb() { git "$@"; }
+  fetch_pr_head() { printf '%s\n' "$ab_head_is"; }
+  ahead_blocks 42 ${3:+"$3"}
+)
+ab_note=$(ahead_asked_comment 41 "$ab_l")
+ab_words="it carries work from #41 that has not landed, so it is not landed yet; it lands once #41 does, or once that work is taken out of it"
+eq "a change carrying another's commits that have not landed is not landed, and says why" "$ab_words" "$(ab_ask "$ab_both" "$ab_note")"
+eq "with that work out of its history it lands as usual" "" "$(ab_ask "$ab_own" "$ab_note")"
+eq "a change never brought up ahead is left alone" "" "$(ab_ask "$ab_both" "Looks good to me")"
+git -C "$ab_w" checkout -q -b batch main; git -C "$ab_w" merge -q --no-ff --no-edit reminders
+eq "in the batch that lands the other change first, it goes with it" "" "$(ab_ask "$ab_both" "$ab_note" "$ab_w")"
+git -C "$ab_w" checkout -q main; git -C "$ab_w" merge -q --no-ff --no-edit reminders; git -C "$ab_w" push -q origin main
+eq "once the other change lands, it lands as usual" "" "$(ab_ask "$ab_both" "$ab_note")"
+eq "the queue asks it of a change landing alone and of each batch member, and the plugin ships it" "1 1 1" \
+  "$(grep -c 'why=$(ahead_blocks "$pr")' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'why=$(ahead_blocks "$pr" "$wt")' "$root/templates/scripts/ci/queue/batch.sh") $(grep -cx 'scripts/ci/queue/ahead-blocks.sh' "$root/templates/OWNED.txt")"
+rm -rf "$ab_dir"

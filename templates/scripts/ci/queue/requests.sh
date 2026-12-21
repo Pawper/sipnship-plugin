@@ -54,49 +54,6 @@ requests_open() {
   return 0
 }
 
-# requests_deploy_now ID BY: "Deploy now", inside the current drain. The
-# person's word stands in for the interval and the green-others wait, as
-# the Deploy workflow's own manual dispatch does; the gate's "nothing that
-# ships changed" rule still holds. Started once; later ticks read its run.
-requests_deploy_now() {
-  dn_mark="$flaky_dir/requests.deploy-$1"
-  # Started by another drain, on another machine: its marker is a ref on
-  # GitHub, so this one reads the run's result instead of starting a second.
-  if ! grep -qx "$1" "$flaky_dir/requests.after" 2>/dev/null; then
-    dn_ref=$(gh api "repos/{owner}/{repo}/git/matching-refs/queue/deploy-$1-" --jq '.[0].ref // empty' 2>/dev/null | tr -d '\r')
-    if [ -n "$dn_ref" ]; then printf '%s\n' "${dn_ref##*-}" > "$dn_mark"; printf '%s\n' "$1" >> "$flaky_dir/requests.after"; fi
-  fi
-  if grep -qx "$1" "$flaky_dir/requests.after" 2>/dev/null; then
-    dn_since=$(cat "$dn_mark" 2>/dev/null)
-    dn_run=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?event=workflow_dispatch&per_page=1&created=>=$(iso_utc "${dn_since:-0}")" --jq '.workflow_runs[0] | "\(.status)\t\(.conclusion // "")"' 2>/dev/null | tr -d '\r')
-    dn_out=$(deploy_run_outcome "${dn_run%%	*}" "${dn_run#*	}")
-    [ -z "$dn_out" ] || requests_answer "$1" deploy-now 0 "$dn_out"
-    return 0
-  fi
-  gitb fetch -q origin "$base" 2>/dev/null || true
-  dn_end=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
-  dn_from=$(gitb ls-remote origin refs/deploy/production 2>/dev/null | cut -f1)
-  if [ -n "$dn_from" ] && { [ "$dn_from" = "$dn_end" ] || [ "$(ships_since "$dn_from" "$dn_end")" = skip ]; }; then
-    requests_answer "$1" deploy-now 0 nothing-to-deploy
-    return 0
-  fi
-  if [ ! -f .github/workflows/deploy.yml ]; then
-    say "request: deploy-now: this project has no Deploy workflow; main deploys on its own."
-    requests_answer "$1" deploy-now 0 nothing-to-deploy
-    return 0
-  fi
-  date +%s > "$dn_mark"
-  gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/deploy-$1-$(cat "$dn_mark")" -f sha="$dn_end" >/dev/null 2>&1 || true
-  if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1; then
-    say "Started the Deploy workflow now, as $2 asked."
-    requests_answer "$1" deploy-now 0 deploying
-  else
-    say "$(deploy_refused_message "$base")"
-    requests_answer "$1" deploy-now 0 deploy-failed
-  fi
-  return 0
-}
-
 # requests_waiting MEMBERS: a batch is being built, which reads no requests
 # for as long as its members take. So a land request hears what it waits on
 # rather than look stuck; the drain's next tick lands it.

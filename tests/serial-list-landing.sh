@@ -64,7 +64,7 @@ sl_stubs() {
   diff_names_quiet_filter() { printf '%s\n' "$1"; }; gh_write() { printf 'gh_write %s\n' "$*" >> "$sl_log"; }
   gh() { case "$*" in *"pulls?state=open"*) printf '7\tfalse\t%s\tmain\n' "$(git -C "$sl_o" rev-parse mine)" ;; esac; return 0; }
   batch_line() { printf 'row %s|%s\n' "$2" "$3" >> "$sl_log"; }; notify_conflict() { printf 'notify %s\n' "$*" >> "$sl_log"; }
-  pr_already_merged() { echo no; }; pr_held() { :; }; folder_blocks() { :; }; migration_blocks() { :; }; release_blocks() { :; }
+  pr_already_merged() { echo no; }; pr_held() { :; }; folder_blocks() { :; }; migration_blocks() { :; }; release_blocks() { :; }; ahead_blocks() { :; }
   fetch_base() { git fetch -q origin main; }
   pr_field() {
     case "$2" in

@@ -35,10 +35,19 @@ eq "after that landing main has the new file, and the old one as main's maker la
 # Main's own makers never commit the new file (they compare only the old one), so it lands as the change made it,
 # and the next landing makes it. Whatever they wrote into the batch's checkout is thrown away with it, as here.
 eq "main holds the change's own copy of the new file after that landing" "1" "$(git -C "$fl" show batch:"$fl_new" | tr -dc '0-9')"
-git -C "$fl" checkout -q -- .
+# Those makers leave exactly the new file uncommitted in the batch's checkout; any other file left there fails here.
+eq "only the new file is left uncommitted by main's old makers" " M $fl_new" "$(git -C "$fl" status --porcelain)"
+git -C "$fl" checkout -q -- "$fl_new"
 # Had the change removed the old file, it would conflict with each refresh of it on main (removed against changed,
 # which no retry settles) and, brought up to date, main's keep step would put it back: why the move leaves it alone.
 eq "removed in the change, it would conflict with main's refresh of it" "conflict" "$(git -C "$fl" checkout -q -b rm-stale move && git -C "$fl" rm -q "$fl_old" && git -C "$fl" commit -q -m "remove" && { git -C "$fl" merge-tree --write-tree main rm-stale >/dev/null 2>&1 && echo clean || echo conflict; })"
+# The batch step takes the removal there, by the queue's own helper; a removal beside any other conflict is left to it.
+git -C "$fl" checkout -q -b rm-batch main; fl_out=$( (set -e; fl_new_q; landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt "$fl_new" "$fl_old"; }; git -C "$fl" merge -q --no-ff --no-edit rm-stale >/dev/null 2>&1 || generated_take_removal "$fl" rm-stale; echo survived) 2>&1)
+eq "a batch takes the removal of a generated list, and leaves its folder clean, under set -e" "survived gone 2" "$(printf '%s\n' "$fl_out" | tail -n 1) $(git -C "$fl" cat-file -e rm-batch:"$fl_old" 2>/dev/null && echo present || echo gone)$(git -C "$fl" status --porcelain) $(git -C "$fl" rev-list --parents -n 1 rm-batch | wc -w | awk '{ print $1 - 1 }')"
+git -C "$fl" checkout -q -b rm-other move; printf 'gravel\n' > "$fl/plugin/templates/a/x.sh"; git -C "$fl" rm -q "$fl_old"; git -C "$fl" commit -q -am "removed, and a template too"
+git -C "$fl" checkout -q -b rm-batch2 main; fl_out=$( (fl_new_q; landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt "$fl_new" "$fl_old"; }; git -C "$fl" merge -q --no-ff --no-edit rm-other >/dev/null 2>&1; generated_take_removal "$fl" rm-other; echo "$?") 2>&1)
+eq "any other conflict beside it is not settled" "1" "$(printf '%s\n' "$fl_out" | tail -n 1)"
+git -C "$fl" merge --abort
 git -C "$fl" checkout -q -b rm-early "$fl_good"; git -C "$fl" checkout -q -b rm-move move; git -C "$fl" merge -q --no-edit main; git -C "$fl" rm -q "$fl_old"; git -C "$fl" commit -q -m "remove too early"
 git -C "$fl" checkout -q rm-early; fl_out=$( (set -e; fl_main; git -C "$fl" merge -q --no-ff --no-edit rm-move; generated_keep "$fl" "$fl_good" >/dev/null; echo survived) 2>&1)
 eq "removed in the same change, main's keep step would put the old file back" "survived present" "$(printf '%s\n' "$fl_out" | tail -n 1) $(git -C "$fl" cat-file -e rm-early:"$fl_old" 2>/dev/null && echo present || echo gone)"
@@ -52,4 +61,5 @@ git -C "$fl" checkout -q -b retire batch2; git -C "$fl" rm -q "$fl_old"; git -C 
 fl_b2=$(git -C "$fl" rev-parse batch2); git -C "$fl" checkout -q -b batch3 batch2
 fl_out=$( (set -e; fl_new_q; landing_generated_paths() { printf '%s\n' plugin/templates/KNOWN.txt "$fl_new" "$fl_old"; }; git -C "$fl" merge -q --no-ff --no-edit retire; generated_keep "$fl" "$fl_b2" >/dev/null; echo survived) 2>&1)
 eq "a list a change removes stays removed in its batch, even one the queue still names" "survived gone present" "$(printf '%s\n' "$fl_out" | tail -n 1) $(git -C "$fl" cat-file -e batch3:"$fl_old" 2>/dev/null && echo present || echo gone) $(git -C "$fl" cat-file -e batch3:"$fl_new" 2>/dev/null && echo present || echo gone)"
+eq "the current makers leave a batch's folder clean" "" "$(git -C "$fl" status --porcelain)"
 mv "$fl" "$fl.done" 2>/dev/null || true; mv "$fl_q" "$fl_q.done" 2>/dev/null || true

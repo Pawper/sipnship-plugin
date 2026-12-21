@@ -96,6 +96,24 @@ eq "a deploy that failed" "deploy-failed" "$(deploy_run_outcome completed failur
 eq "deploy now keeps the ships rule, through the drain's one ask" "1" "$(sed -n '/^requests_deploy_now()/,/^}/p' "$mq_all" | grep -c 'ships_since "\$dn_from" "\$dn_end"')"
 eq "the drain's end asks through the same helper" "1" "$(sed -n '/^deploy_if_due()/,/^}/p' "$mq_all" | grep -c 'ships_since "\$d_from" "\$d_end"')"
 eq "deploy now starts the same dispatch the drain's end uses" "1" "$(sed -n '/^requests_deploy_now()/,/^}/p' "$mq_all" | grep -c 'workflows/deploy.yml/dispatches')"
+# dn_ask GOING: "Deploy now" with a fake GitHub where GOING is the start time of a Deploy run already going for main.
+dn_ask() (
+  flaky_dir=$(mktemp -d "$root/../.scratch/dn.XXXXXX"); base=main; dn_going_is=$1
+  eval "$(sed -n '/^requests_deploy_now()/,/^}/p' "$mq_all")"
+  gitb() { case "$*" in *refs/heads/main*) echo "b222222 x" | tr ' ' '\t' ;; *refs/deploy*) echo "a111111 x" | tr ' ' '\t' ;; esac; }
+  ships_since() { echo ships; }
+  gh() { case "$*" in *head_sha=b222222*) printf '%s\n' "$dn_going_is" ;; esac; }
+  gh_write() { case "$*" in *dispatches*) printf 'dispatched ' ;; esac; }
+  deploy_refusal() { printf 'not started again '; }
+  say() { printf 'said:%s ' "$1"; }
+  requests_answer() { printf 'answered:%s' "$4"; }
+  [ -f "$root/../.github/workflows/deploy.yml" ] && cd "$root/.."
+  requests_deploy_now 9 maya
+  printf ' since:%s' "$(cat "$flaky_dir/requests.deploy-9" | tr -dc '0-9' | cut -c1-3)"
+  rm -rf "$flaky_dir"
+)
+eq "deploy now starts no second run while one is going, and reads that one" "said:not started again  answered:deploying since:179" "$(dn_ask 1797000000)"
+eq "with none going it starts one" "1" "$(dn_ask '' | grep -c '^said:Started the Deploy workflow now')"
 eq "classes overlap" "yes" "$(classes_overlap "app other" "docs app")"
 eq "classes apart" "" "$(classes_overlap "docs" "app")"
 eq "land next: never red" "red" "$(land_next_step red "" no no)"

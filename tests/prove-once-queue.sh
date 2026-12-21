@@ -57,7 +57,7 @@ pr_field() {
   esac
 }
 pr_held() { [ ! -f "$PO_DIR/held" ] || echo "held for the builder to read"; }
-folder_blocks() { :; }; migration_blocks() { :; }; release_blocks() { :; }; fetch_base() { return 0; }
+folder_blocks() { :; }; migration_blocks() { :; }; release_blocks() { :; }; ahead_blocks() { :; }; fetch_base() { return 0; }
 diff_names_quiet_filter() { printf '%s\n' "$1"; }; main_wait_state() { echo green; }; required_on() { echo passed; }
 known_heal() { :; }; record_flaky() { :; }; wait_quiet_main() { :; }; ci_dispatch() { :; }; serial_landed_note() { :; }
 settle_merged() { :; }; rate_stop() { :; }; main_gate_now() { :; }; deploy_if_due() { :; }; ready_others() { :; }

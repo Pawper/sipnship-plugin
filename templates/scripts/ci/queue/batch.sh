@@ -146,13 +146,13 @@ for pr in $gather_todo; do
     "closed true") batch_out "$pr" "skipped" "already merged"; continue ;;
     closed*) batch_out "$pr" "skipped" "closed"; continue ;;
   esac
-  why=$(folder_blocks "$pr"); [ -n "$why" ] || why=$(migration_blocks "$pr"); [ -n "$why" ] || why=$(release_blocks "$pr" "$wt"); [ -n "$why" ] || [ "$b_total" -le 1 ] || why=$(runs_on_blocks "$pr" "$wt"); [ -n "$why" ] || why=$(behind_main_blocks "$pr" "$wt") # QUEUE.md, "A change that moves runs-on" (#2937)
+  why=$(folder_blocks "$pr"); [ -n "$why" ] || why=$(migration_blocks "$pr"); [ -n "$why" ] || why=$(release_blocks "$pr" "$wt"); [ -n "$why" ] || why=$(ahead_blocks "$pr" "$wt"); [ -n "$why" ] || [ "$b_total" -le 1 ] || why=$(runs_on_blocks "$pr" "$wt"); [ -n "$why" ] || why=$(behind_main_blocks "$pr" "$wt") # QUEUE.md, "A change that moves runs-on" (#2937)
   if [ -n "$why" ]; then batch_out "$pr" "refused" "$why"; continue; fi
   # Merge the head the pull request reports: from its pull ref, or from
   # its branch when GitHub's pull ref lags behind.
   head=$(fetch_pr_head "$pr" "$wt") || { batch_out "$pr" "left for later" "$fph_why"; continue; }; b_lap "#$pr: fetching its head"; if batch_in_main "$wt" "$head"; then batch_out "$pr" "skipped" "already in main"; continue; fi # landed by another batch since the list was read (#4845)
   title=$(pr_field "$pr" 3); [ -n "$title" ] || title="PR $pr"
-  if ! git -C "$wt" merge -q --no-ff --no-edit -m "Merge PR #$pr into $branch: $title" "$head" >/dev/null 2>&1; then
+  if ! git -C "$wt" merge -q --no-ff --no-edit -m "Merge PR #$pr into $branch: $title" "$head" >/dev/null 2>&1 && ! generated_take_removal "$wt" "$head"; then
     git -C "$wt" merge --abort >/dev/null 2>&1 || true
     git -C "$wt" reset -q --hard "$good"
     cfl=$(gitb -C "$wt" merge-tree --write-tree --name-only "$good" "$head" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d')

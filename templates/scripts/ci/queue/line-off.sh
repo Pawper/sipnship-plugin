@@ -3,6 +3,7 @@
 # and words both (GET /v1/repos/{id}/queue/line). Said in the queue's log on every pass, on a batch's checks line
 # (scripts/pr-checks.sh) and, past its rest, by the nightly audit (scripts/ci/line-audit.sh). Functions only; every
 # one is silent and succeeds without SipNShip, without a sign-in, and when the service cannot be read.
+# Run by itself (sh scripts/ci/queue/line-off.sh) it prints each off of the last week, oldest first, with its reason.
 
 # line_off_read CIDIR: the service's lines, "say<TAB>words" and "overdue<TAB>words"; nothing while the line is not off.
 # CIDIR is the folder that holds service-auth.sh.
@@ -15,6 +16,11 @@ line_off_read() {
 # line_off_word KIND LINES: the words of KIND ("say" or "overdue") in LINES, or nothing. Pure.
 line_off_word() {
   printf '%s\n' "${2:-}" | awk -F'\t' -v k="$1" '$1 == k { print $2; exit }'
+}
+
+# line_off_history LINES: every off the record holds, one a line. Pure.
+line_off_history() {
+  printf '%s\n' "${1:-}" | awk -F'\t' '$1 == "off" { print $2 }'
 }
 
 # line_off_say: the queue's own log, one line a pass while the line is off. Uses merge-queue.sh's $here and say.
@@ -34,3 +40,10 @@ line_off_batch_say() {
   esac
   return 0
 }
+
+# Sourced, $0 is the caller's, so this runs only when the file itself is run.
+case "$0" in
+  */line-off.sh | line-off.sh)
+    loh=$(line_off_history "$(line_off_read "$(dirname "$0")/..")")
+    printf '%s\n' "${loh:-No off is on record, or SipNShip could not be read.}" ;;
+esac
