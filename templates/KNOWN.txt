@@ -1934,9 +1934,12 @@ scripts/ci/skipped-parts-audit.sh 6ac3a4e0b832dcd798d11294a567a6980aafd945
 scripts/ci/skipped-parts-audit.sh 6b1dd4c24b1414a9fd31ab9a40e4d0abf05ac6ed
 scripts/ci/skipped-parts-audit.sh c0a7a5eabfcf173dc6fc59b2b5058dc340505d6c
 scripts/ci/smoke.mjs 28327256992fad116be85f973b4128ab01d52fe9
+scripts/ci/spec-check-shell.sh 72a4ce3f692a6bd0b01b21c8fd79d571e0a60f8c
+scripts/ci/spec-check.mjs 588c22aebc32caea5ec7153ecaa3df16e0d6509a
 scripts/ci/spec-check.sh 300deec722d33bb28ebf874f4ab3c84aadb48725
 scripts/ci/spec-check.sh 5e8e0a1e12ceb28ae855f8c99968b032acf11761
 scripts/ci/spec-check.sh 5f8327eb2a071936b47744818e75afc85f4fff2d
+scripts/ci/spec-check.sh 6306c9290e54ceb3ffadc01104969d57df3ba88b
 scripts/ci/spec-check.sh 7376d4abcec05bdb1542ddf6f33a4a4e0ee59306
 scripts/ci/spec-check.sh d64ec82b033803d21d02ca9577e30e099b7b93d8
 scripts/ci/stale-hold-audit.sh 6f01aa46f170af0b6ef290d56a53fc49cf5f6757
