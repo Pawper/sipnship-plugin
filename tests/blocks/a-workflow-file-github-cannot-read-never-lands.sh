@@ -232,5 +232,5 @@ eq "a step with an expression in it, past the limit, is refused and its line nam
 eq "one under the limit passes, and so does a long one with no expression" "0 |0 " "$(wf_long under.yml 200 'echo ${{ github.ref }}')|$(wf_long plain.yml 220 'echo beds')"
 eq "quotes count twice, as GitHub rewrites them: shorter text full of them is refused" "1 quoted.yml:6" "$(wf_long quoted.yml 190 "echo \${{ github.ref }} $(printf "%01100d" 0 | tr 0 "'")")"
 eq "the nightly audit's step runs a script of its own, shipped and here alike" "1 same" \
-  "$(grep -cx '        run: \. scripts/ci/nightly-audit\.sh' "$root/templates/.github/workflows/audit.yml") $(for f in nightly-audit nightly-audit-runners; do cmp -s "$root/templates/scripts/ci/$f.sh" "$root/../scripts/ci/$f.sh" || exit 1; done; echo same)"
+  "$(grep -cE '^ +\. scripts/ci/nightly-audit\.sh$' "$root/templates/.github/workflows/audit.yml") $(for f in nightly-audit nightly-audit-runners; do cmp -s "$root/templates/scripts/ci/$f.sh" "$root/../scripts/ci/$f.sh" || exit 1; done; echo same)"
 eq "and the plugin owns it and the runners' look it reads" "2" "$(grep -cxE 'scripts/ci/nightly-audit(-runners)?\.sh' "$root/templates/OWNED.txt")"

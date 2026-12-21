@@ -67,7 +67,13 @@ jobs:
           LINE_SIGNIN: ${{ (secrets.QUEUE_TOKEN != '' || (secrets.QUEUE_APP_ID != '' && secrets.QUEUE_APP_KEY != '')) && 'yes' || 'no' }}
         shell: RUN_SHELL
         # The script is a file of its own: GitHub refuses a step this long written here.
-        run: . scripts/ci/nightly-audit.sh
+        run: |
+          # A copy of the scripts older than this workflow has no audit to run: end green and let the template sync catch it up.
+          if [ ! -f scripts/ci/nightly-audit.sh ]; then
+            echo "This project's scripts have no nightly audit yet; nothing to audit until the template sync brings it."
+            exit 0
+          fi
+          . scripts/ci/nightly-audit.sh
 
       # A failed audit must reach someone: the audit is what reports drift,
       # so while it is red those reports are not arriving. This comments on
@@ -86,6 +92,12 @@ jobs:
           if [ -z "$tracking" ]; then
             tracking=$(gh issue create --title "Audit" --label "audit,$(state_label parked "$(project_label_form)")" \
               --body "The nightly audit comments here when something is wrong. It says nothing when all is clean." | sed 's#.*/##')
+          fi
+          # Said once: while the last comment on the tracking issue is already this report, a later failed run adds nothing.
+          total=$(gh api "repos/$GH_REPO/issues/$tracking" --jq '.comments' 2>/dev/null || echo 0)
+          if [ "${total:-0}" -gt 0 ]; then
+            last=$(gh api "repos/$GH_REPO/issues/$tracking/comments?per_page=1&page=$total" --jq '.[0].body // ""' 2>/dev/null || true)
+            case "$last" in *"The nightly audit failed, so its reports"*) echo "The audit's failure is already said on #$tracking; not saying it again."; exit 0 ;; esac
           fi
           note_file=$(mktemp 2>/dev/null || echo "$RUNNER_TEMP/audit-failed.md")
           printf '%s\n' "$note" > "$note_file"
