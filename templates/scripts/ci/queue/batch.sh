@@ -270,7 +270,7 @@ if [ -z "$carried" ]; then
   exit 0
 fi
 
-gr_line=$(generated_refresh "$wt" "origin/$base"); [ -z "$gr_line" ] || echo "$gr_line"  # made once, for what lands (#3608)
+gr_line=$(generated_refresh "$wt" "origin/$base"); [ -z "$gr_line" ] || echo "$gr_line"; ! command -v server_copy_refresh >/dev/null 2>&1 || server_copy_refresh "$wt" "origin/$base" # lists and the built server, made once for what lands (#3608, #5247)
 if [ -f "$wt/status/build.sh" ]; then
   (cd "$wt" && sh status/build.sh) >/dev/null
   if ! gitb -C "$wt" diff --quiet -- STATUS.md; then
