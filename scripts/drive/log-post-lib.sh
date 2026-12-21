@@ -10,6 +10,15 @@
 # with either missing it posts as before, silently, as a project with only the
 # free plugin always does.
 
+# The sign-in helper is the repository's own, found from its root whatever folder the caller is in (#5234).
+sv_auth_load() {
+  sal_top=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+  sal_file=${sal_top:+$sal_top/}scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || sal_file=scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$sal_file"; QUEUE_SERVICE_AUTH_LOADED=1; }
+}
+
 # log_post KIND ISSUE FILE
 # KIND is drive, audit or queue; ISSUE the number of that log's issue; FILE
 # holds the line. Prints the link to the comment (the gh path) or the issue's
@@ -24,12 +33,14 @@ log_post() {
     return 0
   fi
   # A call that timed out may have been taken: look before posting it again (#4795).
-  if lp_found=$(lp_look "$lp_issue" "$lp_post") && [ -n "$lp_found" ]; then
+  [ -n "$lp_found" ] || lp_found=$(lp_look "$lp_issue" "$lp_post") || lp_found=
+  if [ -n "$lp_found" ]; then
     ! command -v app_note_done >/dev/null 2>&1 || app_note_done "$lp_post" yes
     echo "$lp_found"
     return 0
   fi
   [ -z "$lp_service_say" ] || echo "$lp_service_say" >&2
+  [ -z "$lp_service_say" ] || ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback log "$(service_reason "$lp_rc" "$lp_code")"
   gh api -X POST "repos/{owner}/{repo}/issues/$lp_issue/comments" -F "body=@$lp_file" --jq .html_url; lp_rc=$?
   if command -v app_note_done >/dev/null 2>&1; then if [ -n "$lp_service_say" ]; then app_note_done "$lp_post" no; else app_note_done "$lp_post" none; fi; fi
   return $lp_rc
@@ -71,17 +82,28 @@ lp_repo() {
 # lp_service_say holding the one line to print when it is connected and the
 # call failed.
 lp_via_service() {
-  lp_service_say=""; lp_via_issue=""; lp_rc=0; lp_code=
-  [ -f scripts/ci/service-auth.sh ] || return 1
+  lp_service_say=""; lp_found=; lp_via_issue=""; lp_rc=0; lp_code=
   command -v curl >/dev/null 2>&1 || return 1
   command -v node >/dev/null 2>&1 || return 1
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  sv_auth_load || return 1
   service_sign_in || return 1
   lp_json=$(node -e 'process.stdout.write(JSON.stringify({ kind: process.argv[1], body: require("fs").readFileSync(process.argv[2], "utf8") }))' "$1" "$2" 2>/dev/null)
-  [ -n "$lp_json" ] || return 1
-  lp_rc=0
-  lp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 30 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$lp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/log-comment" 2>/dev/null) || lp_rc=$?
-  lp_code=$(printf '%s' "$lp_out" | tail -n 1 | tr -d '\r')
+  [ -n "$lp_json" ] || { lp_code=unwritten; lp_service_say="The log line could not be written for the service, so it is posted with your own sign-in instead."; return 1; }
+  # #5234: a refusal a second try can pass (a timeout, a rate limit, a service busy or briefly down, a sign-in gap) is
+  # tried again, bounded at three calls, as a claim is. A call that may have been taken is looked for first (#4795).
+  lp_tries=0; lp_max=30
+  while :; do
+    lp_rc=0
+    lp_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time "$lp_max" -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$lp_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/log-comment" 2>/dev/null) || lp_rc=$?
+    lp_code=$(printf '%s' "$lp_out" | tail -n 1 | tr -d '\r')
+    [ "$lp_code" != 201 ] || break
+    lp_tries=$((lp_tries + 1))
+    [ "$lp_tries" -lt 3 ] && command -v service_retryable >/dev/null 2>&1 && service_retryable "$lp_rc" "$lp_code" || break
+    lp_found=$(lp_look "$lp_issue" "$2") && [ -n "$lp_found" ] && return 1
+    lp_found=; lp_max=15
+    sleep "${SIPNSHIP_SETTLE:-3}"
+    case "$lp_code" in 401|403) service_sign_in || break ;; esac
+  done
   if [ "$lp_code" = 201 ]; then
     [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null  # a look's kept answers predate the line (look-cache-lib.sh, #2863)
     lp_via_issue=$(printf '%s' "$lp_out" | sed '$d' | node -e 'let r="";process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{try{const n=JSON.parse(r).issue;if(Number.isInteger(n))process.stdout.write(String(n))}catch{}})' 2>/dev/null)

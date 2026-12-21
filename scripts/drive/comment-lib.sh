@@ -5,6 +5,15 @@
 # comment.sh and by the readers of the drive issue. Pure, except ask_plain_verdict,
 # which reaches the deployed service.
 
+# The sign-in helper is the repository's own, found from its root whatever folder the caller is in (#5234).
+sv_auth_load() {
+  sal_top=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+  sal_file=${sal_top:+$sal_top/}scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || sal_file=scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$sal_file"; QUEUE_SERVICE_AUTH_LOADED=1; }
+}
+
 # ask_plain_verdict TEXT: reads TEXT as a builder who is not yet technical
 # would, through the deployed service's model-read check (spec 024,
 # `POST /app/{owner}/{repo}/asks/plain`). Prints "pass" when it reads
@@ -21,12 +30,10 @@
 # A workflow's identity token is not a machine token, so a call from one
 # still gets no verdict and the ask is posted as it always was.
 ask_plain_verdict() {
-  [ -f scripts/ci/service-auth.sh ] || return 0
   command -v curl >/dev/null 2>&1 || return 0
   command -v node >/dev/null 2>&1 || return 0
-  # The same guard requests.sh uses: an identity token lives only minutes, so it is asked for again at each use and
-  # never kept; the guard only avoids re-sourcing the file, and lets a test stand in for service_sign_in itself.
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  # The load guard lets a test stand in for service_sign_in; an identity token lives only minutes, so it is asked for at each use.
+  sv_auth_load || return 0
   service_sign_in || return 0
   apv_full=$(git remote get-url origin 2>/dev/null | tr -d '\r' | sed -n 's#.*github\.com[:/]\([^/]*\)/\([^/]*\)$#\1/\2#p' | sed 's/\.git$//')
   [ -n "$apv_full" ] || return 0

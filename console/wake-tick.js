@@ -228,7 +228,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // count it beside the starts (#3013, #3017). Recording it never holds up or changes the wake's own outcome.
   const passed = async (why) => {
     try {
-      const r = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-passed.sh'), why, machine || ''], { cwd: root, timeoutMs: 30000, env: { ...env, SIPNSHIP_WAKE_KIND: kind } });
+      const r = await run('sh', [path.join(plugin, 'scripts', 'drive', 'wake-passed.sh'), why, machine || ''], { cwd: root, timeoutMs: 150000, env: { ...env, SIPNSHIP_WAKE_KIND: kind } });
       return !!(r && r.status === 0);
     } catch { return false; }
   };

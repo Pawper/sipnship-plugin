@@ -11,6 +11,15 @@
 # missing it posts as before, silently, as a project with only the free plugin
 # always does.
 
+# The sign-in helper is the repository's own, found from its root whatever folder the caller is in (#5234).
+sv_auth_load() {
+  sal_top=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+  sal_file=${sal_top:+$sal_top/}scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || sal_file=scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$sal_file"; QUEUE_SERVICE_AUTH_LOADED=1; }
+}
+
 # note_post ISSUE FILE
 # Prints the link to the comment (the gh path) or the issue's own link (the
 # service path), and returns 1 when neither path took the note.
@@ -24,12 +33,14 @@ note_post() {
     return 0
   fi
   # A call that timed out may have been taken: look before posting it again (#4795).
-  if np_found=$(np_look "$np_issue" "$np_post") && [ -n "$np_found" ]; then
+  [ -n "$np_found" ] || np_found=$(np_look "$np_issue" "$np_post") || np_found=
+  if [ -n "$np_found" ]; then
     ! command -v app_note_done >/dev/null 2>&1 || app_note_done "$np_post" yes
     echo "$np_found"
     return 0
   fi
   [ -z "$np_service_say" ] || echo "$np_service_say" >&2
+  [ -z "$np_service_say" ] || ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback note "$(service_reason "$np_rc" "$np_code")"
   gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -F "body=@$np_file" --jq .html_url; np_rc=$?
   if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_post" no; else app_note_done "$np_post" none; fi; fi
   return $np_rc
@@ -76,18 +87,29 @@ np_is_ask() {
 # line to print when it is connected and the call failed. The agent's name is
 # SIPNSHIP_AGENT when the session sets it, else "an agent".
 np_via_service() {
-  np_service_say=""; np_rc=0; np_code=
-  [ -f scripts/ci/service-auth.sh ] || return 1
+  np_service_say=""; np_found=; np_rc=0; np_code=
   command -v curl >/dev/null 2>&1 || return 1
   command -v node >/dev/null 2>&1 || return 1
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  sv_auth_load || return 1
   service_sign_in || return 1
   np_ask=false; np_is_ask "$2" && np_ask=true
   np_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3], ask: process.argv[4] === "true" }))' "$1" "$2" "${SIPNSHIP_AGENT:-an agent}" "$np_ask" 2>/dev/null)
-  [ -n "$np_json" ] || return 1
-  np_rc=0
-  np_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 30 -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$np_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/issue-note" 2>/dev/null) || np_rc=$?
-  np_code=$(printf '%s' "$np_out" | tail -n 1 | tr -d '\r')
+  [ -n "$np_json" ] || { np_code=unwritten; np_service_say="The note could not be written for the service, so it is posted with your own sign-in instead."; return 1; }
+  # #5234: a refusal a second try can pass (a timeout, a rate limit, a service busy or briefly down, a sign-in gap) is
+  # tried again, bounded at three calls, as a claim is. A call that may have been taken is looked for first (#4795).
+  np_tries=0; np_max=30
+  while :; do
+    np_rc=0
+    np_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time "$np_max" -w '\n%{http_code}' -X POST -H @- -H 'content-type: application/json' --data "$np_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/issue-note" 2>/dev/null) || np_rc=$?
+    np_code=$(printf '%s' "$np_out" | tail -n 1 | tr -d '\r')
+    [ "$np_code" != 201 ] || break
+    np_tries=$((np_tries + 1))
+    [ "$np_tries" -lt 3 ] && command -v service_retryable >/dev/null 2>&1 && service_retryable "$np_rc" "$np_code" || break
+    np_found=$(np_look "$1" "$2") && [ -n "$np_found" ] && return 1
+    np_found=; np_max=15
+    sleep "${SIPNSHIP_SETTLE:-3}"
+    case "$np_code" in 401|403) service_sign_in || break ;; esac
+  done
   [ "$np_code" = 201 ] && { [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] || rm -rf "$SIPNSHIP_LOOK_CACHE"/b-* 2>/dev/null; return 0; }  # a look's kept answers predate the note (look-cache-lib.sh, #2863)
   np_why=; ! command -v service_why >/dev/null 2>&1 || np_why=$(service_why "$np_rc" "$np_code" "$np_out")
   np_service_say="The service did not take the note${np_why:+ ($np_why)}, so it is posted with your own sign-in instead."

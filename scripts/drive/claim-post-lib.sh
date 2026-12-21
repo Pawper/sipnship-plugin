@@ -9,6 +9,15 @@
 # Needs curl and node for the service path; with either missing the claim
 # is posted and edited with the builder's own sign-in instead, silently.
 
+# The sign-in helper is the repository's own, found from its root whatever folder the caller is in (#5234).
+sv_auth_load() {
+  sal_top=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+  sal_file=${sal_top:+$sal_top/}scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || sal_file=scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$sal_file"; QUEUE_SERVICE_AUTH_LOADED=1; }
+}
+
 # claim_post ISSUE FILE
 # Prints "ID<TAB>VIA" (VIA "service" or "gh", so the caller edits it back
 # the same way later) on one line; prints nothing and returns 1 when
@@ -48,13 +57,12 @@ claim_patch() {
 # the call failed.
 cp_via_service() {
   cp_service_say=""; cp_id=""
-  [ -f scripts/ci/service-auth.sh ] || return 1
   command -v curl >/dev/null 2>&1 || return 1
   command -v node >/dev/null 2>&1 || return 1
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  sv_auth_load || return 1
   service_sign_in || return 1
   cp_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8") }))' "$1" "$2" 2>/dev/null)
-  [ -n "$cp_json" ] || return 1
+  [ -n "$cp_json" ] || { ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback claim other; cp_service_say="The claim could not be written for the service, so it is posted with your own sign-in instead."; return 1; }
   # #4915: a refusal a second try can pass (a timeout, a rate limit, a service briefly down, a sign-in gap) is tried again, bounded at three calls, before any fallback.
   cp_tries=0
   while :; do
@@ -84,10 +92,9 @@ cp_via_service() {
 # service. Returns 1 silently on failure (the claim already stands; losing
 # this edit only means its own comment does not yet say it stood down).
 cp_via_service_patch() {
-  [ -f scripts/ci/service-auth.sh ] || return 1
   command -v curl >/dev/null 2>&1 || return 1
   command -v node >/dev/null 2>&1 || return 1
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  sv_auth_load || return 1
   service_sign_in || return 1
   cpp_json=$(node -e 'process.stdout.write(JSON.stringify({ body: require("fs").readFileSync(process.argv[1], "utf8") }))' "$2" 2>/dev/null)
   [ -n "$cpp_json" ] || return 1

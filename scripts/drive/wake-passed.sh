@@ -5,7 +5,8 @@
 # words and marker are wake-lib.sh's wake_passed_comment; this script only
 # finds the open issue labeled drive and posts it, over REST. A post that
 # fails says so on stderr and exits 1: the pass itself is already done, so the
-# wake goes on whatever happens here.
+# wake goes on whatever happens here. The comment goes through log_post
+# (log-post-lib.sh): as SipNShip where connected, else with the builder's gh.
 #
 # Usage, from the project root:
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/wake-passed.sh" WHY [MACHINE]
@@ -13,6 +14,8 @@
 # connected computer's own name. SIPNSHIP_WAKE_KIND says which kind heard it.
 here=$(dirname "$0")
 . "$here/wake-lib.sh"
+. "$here/app-post-lib.sh"
+. "$here/log-post-lib.sh"
 
 why=${1:-}
 [ -n "$why" ] || { echo "wake-passed: say why the start was not taken" >&2; exit 2; }
@@ -20,10 +23,13 @@ issue=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" 
 [ -n "$issue" ] || { echo "wake-passed: no open issue is labeled drive, so the pass was not recorded." >&2; exit 1; }
 body_file="${TMPDIR:-/tmp}/wake-passed.$$.md"
 wake_passed_comment "${SIPNSHIP_WAKE_KIND:-wake}" "$why" "${2:-}" > "$body_file"
-if ! gh api "repos/{owner}/{repo}/issues/$issue/comments" -F "body=@$body_file" >/dev/null 2>&1; then
-  rm -f "$body_file"
+# Posted as SipNShip where the project is connected, as every other line on the drive issue is (#5234).
+if ! log_post drive "$issue" "$body_file" >/dev/null 2>"$body_file.err"; then
+  rm -f "$body_file" "$body_file.err"
   echo "wake-passed: GitHub refused the comment on #$issue, so the pass was not recorded." >&2
   exit 1
 fi
-rm -f "$body_file"
+# The one line a refused call leaves: the pass went out under the builder's own sign-in instead.
+[ ! -s "$body_file.err" ] || head -n 1 "$body_file.err" >&2
+rm -f "$body_file" "$body_file.err"
 echo "Recorded on #$issue: the plugin wake did not take this start ($why)."

@@ -198,6 +198,7 @@ shell-6 a draft held for the builder's read is never bundled with fixes that nee
 shell-2 a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
 shell-2 the runner watch posts its note as the app when connected
 shell-1 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
+shell-1 a note goes out as SipNShip from any folder and every fallback is written down (drive)
 shell-2 a red change that ready work waits on is looked after first, and its waiting cards say so (#2445)
 shell-3 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
 shell-2 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)

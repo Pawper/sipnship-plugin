@@ -138,14 +138,22 @@ claim_release_hold() {
 # the only impure functions in this file; the two need curl, node and scripts/ci/service-auth.sh, and with any of them missing say nothing, so the claim
 # is a comment as before. CLAIM_HOLD_OFF=1 turns them off.
 
+# The sign-in helper is the repository's own, found from its root whatever folder the caller is in (#5234).
+sv_auth_load() {
+  sal_top=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+  sal_file=${sal_top:+$sal_top/}scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || sal_file=scripts/ci/service-auth.sh
+  [ -f "$sal_file" ] || return 1
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . "$sal_file"; QUEUE_SERVICE_AUTH_LOADED=1; }
+}
+
 # claim_hold ACTION ISSUE TOKEN [RUN]: ACTION is take or release. Prints "took", "held TOKEN" (another starter holds the
 # issue) or "released" and returns 0; prints nothing and returns 1 when the service did not answer or does not keep the
 # claim (an issue it does not hold, a claim that is a comment), so the caller goes on with a comment.
 claim_hold() {
   [ -z "${CLAIM_HOLD_OFF:-}" ] || return 1
-  [ -f scripts/ci/service-auth.sh ] || return 1
   command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || return 1
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  sv_auth_load || return 1
   service_sign_in || return 1
   ch_run=; [ -z "${4:-}" ] || ch_run=",\"run\":\"$4\""
   ch_json="{\"action\":\"$1\",\"issue\":$2,\"token\":\"$3\"$ch_run}"
@@ -165,9 +173,8 @@ claim_hold() {
 # claim lived), so every reader of an issue's claims sees them. Nothing when not connected or the service did not answer.
 claim_held_lines() {
   [ -z "${CLAIM_HOLD_OFF:-}" ] || return 0
-  [ -f scripts/ci/service-auth.sh ] || return 0
   command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || return 0
-  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  sv_auth_load || return 0
   service_sign_in || return 0
   chl_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-lines/$1" 2>/dev/null) || return 0
   [ "$(printf '%s' "$chl_out" | tail -n 1 | tr -d '\r')" = 200 ] || return 0
