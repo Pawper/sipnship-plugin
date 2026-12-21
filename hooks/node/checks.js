@@ -9,6 +9,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { jsonField, shellValue, splitCommands, words } = require('./text');
 const R = require('./reasons');
+const DP = require('./direct-post');
 const { budgetRead, budgetLine, budgetLow } = require('./budget');
 const { ruleOn, ruleOffNote } = require('./logs');
 
@@ -72,6 +73,8 @@ function looseEnds(ctx) {
   if (hit) {
     return 'Blocked `' + hit + '` because the build daemon is shared by every build on this machine, including a self-hosted runner\'s job in flight, which fails with "daemon has been stopped". Let it idle out; stopping what you started means your own servers and watchers, not the daemon. If no runner runs on this machine, prefix the command with DAEMON_STOP_OK=1.';
   }
+  hit = DP.reason(ctx.cmd);
+  if (hit && DP.connected(ctx.root)) return DP.said(hit);
   return null;
 }
 

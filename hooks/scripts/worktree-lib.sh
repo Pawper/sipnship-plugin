@@ -159,3 +159,37 @@ orphan_scripts() {
     }' | sort -n
 }
 
+# direct_post_reason COMMAND
+# Print what the command writes to GitHub that the project has a helper for:
+# "gh issue comment", "gh pr comment" or "gh api .../comments" (a comment),
+# "gh issue create" or "gh api .../issues" (an issue). A read, such as
+# gh api --method GET, prints nothing; neither does a script of the project's
+# own, which has a different first word. Print nothing otherwise.
+direct_post_reason() {
+  split_commands "$(printf '%s' "$1" | sed 's/{owner}/OWNER/g; s/{repo}/REPO/g')" | awk '
+    {
+      line = $0; gsub(/["\x27]/, "", line)
+      n = split(line, t, /[ \t]+/)
+      first = t[1]; sub(/.*[\/\\]/, "", first); sub(/\.exe$/, "", first)
+      if (first != "gh") next
+      if (t[2] == "issue" && t[3] == "comment") { print "gh issue comment"; exit }
+      if (t[2] == "pr" && t[3] == "comment") { print "gh pr comment"; exit }
+      if (t[2] == "issue" && t[3] == "create") { print "gh issue create"; exit }
+      if (t[2] != "api") next
+      method = ""; write = 0; kind = ""
+      for (j = 3; j <= n; j++) {
+        a = t[j]
+        if (a == "-X" || a == "--method") { method = toupper(t[j + 1]); j++; continue }
+        if (a ~ /^--method=/) { method = toupper(substr(a, 10)); continue }
+        if (a == "-f" || a == "-F" || a == "--field" || a == "--raw-field" || a == "--input") { write = 1; j++; continue }
+        if (a ~ /^(--field|--raw-field|--input)=/ || a ~ /^-[fF]./) { write = 1; continue }
+        sub(/\?.*$/, "", a)
+        if (a ~ /(^|\/)(issues|pulls)\/[^\/]+\/comments$/ || a ~ /(^|\/)(issues|pulls)\/comments(\/[^\/]+)?$/) kind = "gh api .../comments"
+        else if (a ~ /(^|\/)issues$/) kind = "gh api .../issues"
+      }
+      if (kind == "") next
+      if (method != "" ? method == "GET" : !write) next
+      print kind; exit
+    }'
+}
+

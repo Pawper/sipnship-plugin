@@ -16,7 +16,7 @@ reading if there is one, otherwise it lets the call through.
 | Hook | Limit | If it times out | What catches the rule afterwards |
 |---|---|---|---|
 | block-rule-switch | 10 s | A write to a rule switch goes through | Nothing automatic; the switch file is in git and shows on the pull request |
-| block-loose-ends | 10 s | A pull request closes with no comment, a detached worktree is added, or a shell call with no description runs | The nightly audit reports branches left after their pull request ended; a shell call with no description has no later check |
+| block-loose-ends | 10 s | A pull request closes with no comment, a detached worktree is added, a shell call with no description runs, or a connected project's agent comments or files an issue with gh directly | The nightly audit reports branches left after their pull request ended; a shell call with no description has no later check |
 | block-delete | 10 s | A delete goes through before the fact | The `delete-check` step fails a pull request that deletes a tracked file; an untracked file is not covered |
 | block-force-push | 10 s | A forced push goes through | The branch ruleset on the repository (Block force pushes) |
 | block-full-test-sweep | 10 s | A bare full test command runs | Nothing; it costs time, and the pull request's per-file run is unaffected |

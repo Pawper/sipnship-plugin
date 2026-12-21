@@ -50,4 +50,24 @@ if [ -n "$daemon_hit" ]; then
   printf '%s\n' "Blocked \`$daemon_hit\` because the build daemon is shared by every build on this machine, including a self-hosted runner's job in flight, which fails with \"daemon has been stopped\". Let it idle out; stopping what you started means your own servers and watchers, not the daemon. If no runner runs on this machine, prefix the command with DAEMON_STOP_OK=1." >&2
   exit 2
 fi
+# A comment or an issue written with gh itself, in a project connected to SipNShip, which posts it as SipNShip.
+post_hit=$(direct_post_reason "$cmd")
+if [ -n "$post_hit" ]; then
+  sn_home="${SIPNSHIP_HOME:-$HOME/.sipnship}"
+  sn_root=${CLAUDE_PROJECT_DIR:-$(json_field "$input" cwd)}
+  sn_repo=$(git -C "${sn_root:-.}" remote get-url origin 2>/dev/null | tr -d '\r' | sed -n 's#.*github\.com[:/]\([^/]*\)/\([^/]*\)$#\1/\2#p' | sed 's/\.git$//')
+  sn_tokens=$(tr -d ' \t\r\n' < "$sn_home/tokens.json" 2>/dev/null)
+  case "$sn_tokens" in
+    *"\"fullName\":\"$sn_repo\""*)
+      if [ -n "$sn_repo" ]; then
+        case "$post_hit" in
+          *"issue create"*|*"/issues")
+            printf '%s\n' "Blocked \`$post_hit\` because this project is connected to SipNShip, which files the issue as SipNShip rather than under your name; write the body to .scratch/body.md (first line \"Touches: PATH\") and run \`sh scripts/issue-open.sh \"TITLE\" .scratch/body.md state:ready\`." >&2 ;;
+          *)
+            printf '%s\n' "Blocked \`$post_hit\` because this project is connected to SipNShip, which posts a comment as SipNShip rather than under your name; write it to .scratch/comment.md and run \`sh PLUGIN/scripts/drive/comment.sh NUMBER .scratch/comment.md\` (PLUGIN is the path on the session brief's \"Plugin:\" line; it works for a pull request too)." >&2 ;;
+        esac
+        exit 2
+      fi ;;
+  esac
+fi
 exit 0
