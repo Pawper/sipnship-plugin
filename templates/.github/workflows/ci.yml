@@ -699,13 +699,17 @@ jobs:
           # One comment, found by its first line and edited in place.
           marker='<!-- screens: side by side -->'
           { echo "$marker"; echo "### Each screen beside its mock"; echo; cat "$OUT/table.md"; echo
-            echo "Mock on the left, build on the right, light above dark: ${ART:-see the run's artifacts}."
+            echo "Mock on the left, build on the right, light above dark: ${ART:-see the artifacts of the run}."
             echo "After looking, record it: sh scripts/design/screens.sh compare --mock NAME"; } > "$OUT/comment.md"
           cat "$OUT/comment.md" >> "$GITHUB_STEP_SUMMARY"
           api="repos/${{ github.repository }}/issues"
-          id=$(gh api "$api/${{ github.event.pull_request.number }}/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
-          if [ -n "$id" ]; then gh api -X PATCH "$api/comments/$id" -F "body=@$OUT/comment.md" >/dev/null
-          else gh api "$api/${{ github.event.pull_request.number }}/comments" -F "body=@$OUT/comment.md" >/dev/null; fi
+          post() {
+            id=$(gh api "$api/${{ github.event.pull_request.number }}/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1) || return 1
+            if [ -n "$id" ]; then gh api -X PATCH "$api/comments/$id" -F "body=@$OUT/comment.md" >/dev/null
+            else gh api "$api/${{ github.event.pull_request.number }}/comments" -F "body=@$OUT/comment.md" >/dev/null; fi
+          }
+          # A run the line sends may not comment on the change. The table is in the summary, so that never fails it.
+          post || echo "::warning::The screens table could not be posted on the change. It is in the summary of this run."
       - name: Say what failed
         # A summary and an annotation naming the failed step and its last
         # lines. A failure here never cancels the run: the other jobs
