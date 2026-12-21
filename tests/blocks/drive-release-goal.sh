@@ -65,6 +65,7 @@ eq "a plugin.json of its own: a project that develops the plugin" "yes" "$(cd "$
 eq "release_prepare_script picks the project's own checkout when it develops the plugin" "$op_dir/plugin/scripts/release/prepare.sh" "$(cd "$op_dir" && release_prepare_script /installed/plugin/scripts/release/prepare.sh)"
 op_bare_dir=$(mktemp -d)
 eq "release_prepare_script leaves a consuming project's default alone" "/installed/plugin/scripts/release/prepare.sh" "$(cd "$op_bare_dir" && release_prepare_script /installed/plugin/scripts/release/prepare.sh)"
+. "$root/scripts/drive/checkout-lib.sh"
 # checkout_level_with_main: the drive's own checkout is brought level with main before anything else reads
 # it, and says one line when it cannot (#3315).
 cb_g="$SUITE_TMP_ROOT/checkout-sync-git"; mkdir -p "$cb_g/origin"
@@ -79,10 +80,10 @@ eq "...and the checkout really moved" "$(git -C "$cb_g/origin" rev-parse main)" 
 git -C "$cb_g/origin" commit -q --allow-empty -m three
 git -C "$cb_g/clone" commit -q --allow-empty -m "a local commit of its own"
 cl_before=$(git -C "$cb_g/clone" rev-parse HEAD)
-eq "behind, diverged by a local commit of its own: the fast-forward cannot run, and the one line says how far behind" "checkout: 1 commit behind main and could not be brought level with it" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+eq "behind, diverged by a local commit of its own: the fast-forward cannot run, and the one line says how far behind" "checkout: 1 commit behind main and could not be brought level with it: it has 1 commit(s) of its own that main does not; move them to a branch of their own and the next look catches up" "$(cd "$cb_g/clone" && checkout_level_with_main)"
 eq "...and the checkout did not move" "$cl_before" "$(git -C "$cb_g/clone" rev-parse HEAD)"
 git -C "$cb_g/origin" commit -q --allow-empty -m four
-eq "says commits for more than one" "checkout: 2 commits behind main and could not be brought level with it" "$(cd "$cb_g/clone" && checkout_level_with_main)"
+eq "says commits for more than one" "checkout: 2 commits behind main and could not be brought level with it: it has 1 commit(s) of its own that main does not; move them to a branch of their own and the next look catches up" "$(cd "$cb_g/clone" && checkout_level_with_main)"
 git -C "$cb_g/clone" checkout -q -b side 2>/dev/null
 git -C "$cb_g/origin" commit -q --allow-empty -m five
 eq "off main: never touched, whatever main is behind by" "" "$(cd "$cb_g/clone" && checkout_level_with_main)"
@@ -120,7 +121,7 @@ git -C "$behind_dir" commit -q --allow-empty -m "a local commit of its own"
 mkdir -p "$behind_dir/plugin/.claude-plugin"
 printf '{"version": "0.1.0"}\n' > "$behind_dir/plugin/.claude-plugin/plugin.json"
 behind_out=$(cd "$behind_dir" && rp_run)
-eq "a checkout that could not be brought level names it and the release step is left for the next tick, not attempted" "checkout: 1 commit behind main and could not be brought level with it
+eq "a checkout that could not be brought level names it and the release step is left for the next tick, not attempted" "checkout: 1 commit behind main and could not be brought level with it: it has 1 commit(s) of its own that main does not; move them to a branch of their own and the next look catches up
 release: not attempted; the checkout is behind main (see above), so it is left for the next tick" "$(printf '%s\n' "$behind_out" | grep -E '^(checkout|release):')"
 eq "...and such a tick ends with one nothing line saying the checkout is behind, never with no line (#5108)" "1" "$(printf '%s\n' "$behind_out" | grep -c '^nothing: this checkout is behind main')"
 

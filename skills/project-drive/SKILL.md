@@ -115,7 +115,7 @@ The drive works the ready list in rounds, so many issues land in little time wit
 
 **A scheduled tick starts with no model reply.** Before reading anything, run
 `sh <plugin path>/scripts/drive/wake-check.sh`. Before anything else, by script, it brings the checkout it runs
-from level with main (`checkout_level_with_main`, `scripts/drive/release-lib.sh`): a checkout left behind for
+from level with main (`checkout_level_with_main`, `scripts/drive/checkout-lib.sh`): a checkout left behind for
 hours would read every fact that follows as stale as it was itself (#3315). It prints nothing while already
 level; one line, `checkout: N commit(s) behind main and could not be brought level with it`, when a
 fast-forward is not possible (local changes, or no network) — carry that line into the round's report too. It
@@ -302,6 +302,8 @@ that nobody may work on it. The same look prints `fix-findings N: WORDS` for a p
 is newer than its last push, with nobody on it and no `Fix agent asked` note since: dispatch one agent to that pull
 request's branch with WORDS and the notes since its last commit as its brief, and leave a `Fix agent asked` comment. When
 the agent pushes, tell whoever paused it (one comment naming them, `pauser_note LOGIN PR COMMENTS`, #5121) so it can be read again and released. Offer the change in the round as a unit that can move (`findings_unit`, `findings_ahead` in `fix-side-lib.sh`): it leads new work in the same area and is not counted as stalled. Never send one
+The plan does this by itself (#5160): its round holds that unit under the issue the change closes, so a `fix-findings` line and that
+unit are one piece of work, for one agent. It tells the pauser itself too.
 to a change nobody paused for findings: a paused change with no findings note is paused on purpose. "Send an agent"
 on any open change works the same way; when none can be sent, answer `Queue answer: send-agent #N: not-sent: REASON`
 with `not_sent_reason KIND DETAIL`'s words (`fix-side-lib.sh`: no agent free, the round's limit, a claim another agent
@@ -607,6 +609,9 @@ The goal lines and what each means:
   it behind and no other. With Auto Drive off, when a landing frees an issue the builder asked for, leave one note on
   the drive issue with `freed_note COMMENTS N TITLE AFTER off`: which piece can start now, and that one press starts it.
   It prints nothing once posted.
+  The plan posts that note and a not-started answer for a change waited on by itself (`answered:` and `freed:` lines), so never post
+  either again. An agent that builds nothing because a design is unread releases its claim with `waits on the read of #N`, and
+  the plan holds the issue until that lands (#5179).
 - **`start-now 0 by LOGIN`.** Dispatch every unit of the proposed round that shares no area with a pull request
   still landing, this tick; the rest wait for what they share. Answer it as below, or say what it waits on.
   The dashboard's round-wide button leaves `Queue request: start-now by LOGIN` with no

@@ -17,6 +17,7 @@ here=$(dirname "$0")
 . "$here/wake-lib.sh"
 . "$here/round-lib.sh"
 . "$here/release-lib.sh"
+. "$here/checkout-lib.sh"
 . "$here/auto-lib.sh"  # drive_closed_say (#5034)
 # The bound this look keeps around its two slow steps, and the words it prints
 # when one runs out of time (plan-bound-lib.sh, #3541).
@@ -90,6 +91,7 @@ if [ -z "${PLAN_SECONDS:-}" ]; then
   export PLAN_SECONDS
 fi
 # The plan keeps the step it is in in this file, so a plan stopped at its bound names the step that spent the time (#3641, #3645).
+PLAN_CHECKOUT_SAID=$wc_sync; export PLAN_CHECKOUT_SAID  # a copy that cannot catch up is said on the Work tab too (#5185)
 PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
 plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
@@ -139,6 +141,7 @@ if [ -n "$wc_sync" ] && [ -z "$fix" ] && [ ! -s .scratch/drive/plan.txt ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true
   wc_why="this checkout is behind main and could not be brought level with it (it has local changes or a diverged history), so the plan printed nothing; bring it level, or plan from a clean copy of main, and the next look plans again"
   echo "nothing: $wc_why"
+  if [ -f .scratch/drive/round.txt ]; then checkout_stall "$wc_sync" >> .scratch/drive/round.txt; wc_areas=.claude/areas.txt; [ -f "$wc_areas" ] || wc_areas=.scratch/drive/areas-guessed.txt; sh "$here/publish-round.sh" --areas "$wc_areas" .scratch/drive/round.txt >/dev/null 2>&1; fi  # the last round, saying why nothing moves (#5185)
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=$wc_why" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi

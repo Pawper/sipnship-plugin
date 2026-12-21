@@ -180,6 +180,6 @@ findings_ahead() {
 # one is known or the pauser was already told for this change.
 pauser_note() {
   [ -n "$1" ] || return 0
-  printf '%s\n' "$3" | grep -qF "mended-read-again: $2" && return 0
+  printf '%s\n' "$3" | grep -qF "mended-read-again: $2 -->" && return 0
   printf '@%s the findings you sent this change back with are mended and pushed. It can be read again and released.\n<!-- mended-read-again: %s -->\n' "$1" "$2"
 }

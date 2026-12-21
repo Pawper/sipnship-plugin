@@ -35,6 +35,8 @@ PLAN_READY_MAIN='
     if (!listing) {
       mocks = slurp(ENVIRON["PR_MOCKS"]); past = slurp(ENVIRON["PR_PAST"]); areas = slurp(ENVIRON["PR_AREAS"])
       held_load(slurp(ENVIRON["PR_ROWS"]), slurp(ENVIRON["PR_PRS"]), facts)
+      nw = split(slurp(ENVIRON["PR_WAITS"]), W, "\n")
+      for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) kept[wf[1]] = wf[2]
     }
     nf = split(facts, F, "\n")
     for (x = 1; x <= nf; x++) {
@@ -68,7 +70,14 @@ PLAN_READY_MAIN='
       title = left_title(title, say)
       # An issue asked for whose notes could not be read is held, never proposed from its whole text with a note unseen (#3876).
       if (must && !read) { hold(num, title, "Its notes could not be read this look, so it waits for the next rather than start from its whole text"); continue }
-      if (!among(ENVIRON["PR_SENT_BACK"], num)) { why = design_why(num, text); if (why != "") { hold(num, title, why); continue } }
+      # A held design holds the build, and so does a read the issue, or an agent that built nothing on it, says it waits
+      # for (#5179). What the note said is kept, so a look that does not read the comments holds it just the same.
+      noted = read ? read_waits(nothing_built(notes)) : kept[num]
+      if (read) print "W\t" num "\t" noted
+      if (!among(ENVIRON["PR_SENT_BACK"], num)) {
+        why = design_why(num, text); if (why == "") why = read_wait_why(num, read_waits(text) noted)
+        if (why != "") { hold(num, title, why); continue }
+      }
       why = draft_why(num, say); if (why != "") { hold(num, title, why); continue }
       # What is left waits on another open issue that waits on the owner (#3290).
       ref = left_wait_ref(say)
@@ -105,6 +114,16 @@ plan_ready_read() {
   return 0
 }
 
+# plan_read_waits_keep PLACED FILE: FILE's "issue<TAB>numbers," lines brought up to date from PLACED's W lines: an issue
+# whose notes were read this look has what they say now, another keeps what it had (#5179).
+plan_read_waits_keep() {
+  prw_new=$(awk -F'\t' '$1 == "W"' "$1")
+  [ -n "$prw_new" ] || return 0
+  prw_old=""; [ ! -f "$2" ] || prw_old=$(cat "$2")
+  mkdir -p "$(dirname "$2")" 2>/dev/null
+  printf '%s\n' "$prw_new" "$prw_old" | awk -F'\t' '$1 == "W" { seen[$2] = 1; if ($3 != "") print $2 "\t" $3; next } NF == 2 && !($1 in seen)' > "$2" 2>/dev/null || true
+}
+
 # plan_ready FACTS: places every ready and in-progress issue of FACTS. Reads the plan's own reasons, plan_first,
 # plan_owner_asks, sent_back, asked, held_only, idle, mocks_text, areas_text, past, pr_list, plan_period and
 # plan_soft; adds to reasons the holds it found, and sets guesses, running, plan_listed, read_issues, asked_notes,
@@ -128,7 +147,8 @@ plan_ready() {
   printf '%s' "$hr_rows" > "$pr_dir/rows"; printf '%s\n' "${pr_list:-}" > "$pr_dir/prs"
   PR_FACTS="$pr_dir/facts" PR_REASONS="$pr_dir/reasons" PR_MOCKS="$pr_dir/mocks" PR_PAST="$pr_dir/past" PR_AREAS="$pr_dir/areas" \
   PR_ROWS="$pr_dir/rows" PR_PRS="$pr_dir/prs" PR_NOTES=$pr_dir PR_FIRST=$plan_first PR_OWNER_ASKS=$plan_owner_asks PR_SENT_BACK=$sent_back \
-  PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed"
+  PR_WAITS=.scratch/drive/read-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed"
+  plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv
   pr_holds=""
   while IFS= read -r pr_line; do
     pr_rest=${pr_line#??}

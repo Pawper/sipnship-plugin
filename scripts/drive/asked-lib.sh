@@ -83,7 +83,7 @@ asked_cancelled() {
 # makes it once; the plain words above it carry no number.
 freed_note() {
   [ "${5:-off}" = off ] || return 0
-  printf '%s\n' "$1" | tr -d '\r' | grep -qF "freed-note: $2" && return 0
+  printf '%s\n' "$1" | tr -d '\r' | grep -qF "freed-note: $2 -->" && return 0
   printf '"%s" can start now, since "%s" has landed. Auto Drive is off, so nothing starts by itself: one press on Start now starts it.\n<!-- freed-note: %s -->\n' "$3" "$4" "$2"
 }
 

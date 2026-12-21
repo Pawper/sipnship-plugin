@@ -99,7 +99,7 @@ HELD_AWK='
   }
   # The numbers the own words of a text name as a design, "N," each: what someone else said in it (the section headed "What the
   # builder said" or "What was seen", a quoted line, a span in double quotes) is not a note of the issue own (#3476).
-  function design_named(text,   L, n, i, skip, t, s, len, w, rest, j, d, out) {
+  function own_words(text,   L, n, i, skip, t, s) {
     n = split(text, L, "\n")
     for (i = 1; i <= n; i++) {
       s = L[i]; gsub(/\r/, "", s)
@@ -107,7 +107,10 @@ HELD_AWK='
       if (skip || s ~ /^[ \t]*>/) continue
       gsub(/"[^"]*"/, "", s); t = t s " "
     }
-    s = tolower(t); len = length(s); i = 1
+    return t
+  }
+  function design_named(text,   s, len, i, w, rest, j, d, out) {
+    s = tolower(own_words(text)); len = length(s); i = 1
     while (i <= len) {
       w = 0
       if (substr(s, i, 6) == "design") w = 6; else if (substr(s, i, 4) == "spec") w = 4
@@ -156,6 +159,36 @@ HELD_AWK='
     p = design_held_pr(num, text)
     if (p != "") return "Its design is waiting for your read (#" p "); no agent is started on it"
     return design_issue_why(text)
+  }
+  # The numbers a text says it waits to have read, "N," each: "held until ... #N is read", "waits on the read of #N" (#5179).
+  function read_waits(text,   s, L, n, i, t, out) {
+    s = tolower(own_words(text)); n = split(s, L, /[.;!?]( |$)/)
+    for (i = 1; i <= n; i++) {
+      t = L[i]
+      if (t !~ /(^|[^a-z])(read|decided)($|[^a-z])/) continue
+      while (match(t, /(held (until|for|on)|hold until|waits? (on|for)|waiting (on|for)|blocked (by|on|until)|not (to be )?(built|started) until)/)) {
+        t = substr(t, RSTART + RLENGTH)
+        if (match(t, /#[0-9]+/) && RSTART <= 80) out = out substr(t, RSTART + 1, RLENGTH - 1) ","
+      }
+    }
+    return out
+  }
+  # The note an agent that built nothing left, the newest of the issue notes (one comment a line), or "" (#5179).
+  function nothing_built(notes,   L, n, i, a, last) {
+    n = split(notes, L, "\n")
+    for (i = 1; i <= n; i++) if (L[i] ~ /^[ \t]*Nothing was built here:/) { split(L[i], a, /\\n/); last = a[1] }
+    return last
+  }
+  # Why the build waits on a read it names, "" once what it names has landed: REFS as read_waits gives them.
+  function read_wait_why(num, refs,   a, n, i, d) {
+    n = split(refs, a, ",")
+    for (i = 1; i <= n; i++) {
+      d = a[i]; if (d == "" || d == num) continue
+      if (d in isheld) return "Its design is waiting for your read (#" d "); no agent is started on it"
+      if ((d in closer) && (closer[d] in isheld)) return "Its design is waiting for your read (#" closer[d] "); no agent is started on it"
+      if (d in waiting) return "Its design (#" d ") waits on your answer; no agent is started on it"
+    }
+    return ""
   }
   # An issue with a part left whose earlier draft is held for the read (#3102), or whose pull request that only refers to it is
   # already open (#3208), is not started again.

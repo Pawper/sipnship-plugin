@@ -19,8 +19,11 @@
 # (#3379): one line "fix-conflict N: WORDS", the queue's own words as the brief, when nobody reads as on it (a claim not
 # released, or, with none made, a push under fifteen minutes old) and no agent was asked since that note.
 #
-# Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-owed.sh"
+# Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-owed.sh" [--findings]
+# --findings, the plan's own read (#5160), looks at paused changes alone: it prints their fix-findings lines, and
+# "mended N" for one pushed to since its findings note with nobody left on it.
 here=$(dirname "$0")
+only=${1:-}
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-lib.sh"
@@ -58,6 +61,12 @@ $so_r"
   if [ "$so_strict" = yes ] && [ "$so_seen" = no ]; then claim_or_push_live "" "$so_now" "${CLAIM_TTL:-14400}" "$3" "" "${5:-15}"; return 0; fi
   echo no
 }
+# mended_owed N SINCE: "mended N" when the change has a commit of its own, never a merge, newer than the findings note.
+mended_owed() {
+  mo_at=$(gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --jq '.[] | select((.parents | length) < 2) | .commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r' | sort -n | tail -n 1)
+  case "$mo_at" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$mo_at" -le "$2" ] || echo "mended $1"
+}
 # One query for every read of a change's comments here (the newest 100, newest first), so a look reads them once, not once a question (#3181).
 cq="per_page=100&sort=created&direction=desc"
 tab=$(printf '\t')
@@ -74,12 +83,20 @@ while IFS="$us" read -r n sha labels hold closes; do
     *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*)
       fnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
       fpushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
-      ff=$(findings_of "$fnotes" "$fpushed"); [ -n "$ff" ] || continue
+      ff=$(findings_of "$fnotes" "$fpushed")
+      if [ -z "$ff" ]; then
+        if [ "$only" = --findings ] && [ -n "$(findings_of "$fnotes" 0)" ] && [ "$(somebody_on "$n" "$closes" "$fpushed" yes 15)" = no ]; then
+          findings="${findings}$(mended_owed "$n" "$(findings_of "$fnotes" 0 | cut -f1)")
+"
+        fi
+        continue
+      fi
       fasked=$(printf '%s\n' "$fnotes" | awk -F'\t' '$2 ~ /^Fix agent asked/ && $1 + 0 > m { m = $1 + 0 } END { if (m) print m }')
       findings="${findings}$(findings_owed "$n" "$ff" "$fasked" "$(somebody_on "$n" "$closes" "$fpushed")")
 "
       continue ;;
   esac
+  [ "$only" != --findings ] || continue
   waiters=0; [ -z "$closes" ] || waiters=$(red_waiters "$round_text" "$closes")
   # Set aside for a conflict with main (#3379): the queue labels it blocked and leaves one note for this head commit. Read only
   # for a blocked change, so the look costs no call for the rest. With nobody on it and no agent asked since, one is owed, with
@@ -130,7 +147,7 @@ while IFS="$us" read -r n sha labels hold closes; do
 done <<EOF_FIX
 $list
 EOF_FIX
-wake_fix_owed "$(date +%s)" "$rows"
+[ "$only" = --findings ] || wake_fix_owed "$(date +%s)" "$rows"
 printf '%s' "$refused" | sed '/^$/d'
 printf '%s' "$conflicts" | sed '/^$/d'
 printf "%s" "$findings" | sed "/^$/d"

@@ -297,4 +297,5 @@
 . "$root/tests/blocks/a-half-left-in-its-run-ends-the-pass-and-a-red-half-of-one-ends-its-chain-5151.sh"
 . "$root/tests/blocks/the-queue-picture-reads-the-last-gate-of-main-once-4830.sh"
 . "$root/tests/blocks/a-queue-run-makes-up-what-a-cut-off-landing-owes-5222.sh"
+. "$root/tests/blocks/a-design-wait-holds-a-blocked-checkout-says-why-and-leftovers-are-wired-5160.sh"
 . "$root/tests/blocks/a-plain-taken-by-note-holds-an-issue-until-it-ends-5202.sh"

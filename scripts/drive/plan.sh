@@ -47,11 +47,12 @@ here=$(dirname "$0")
 . "$here/../../templates/scripts/ci/ask-lib.sh"; . "$here/../../templates/scripts/ci/held-ask-lib.sh"  # held_ask for the stale issues' asks, from the plugin's own copy
 . "$here/plan-holds-lib.sh"
 . "$here/answers-lib.sh"; . "$here/stale-lib.sh"; . "$here/stale-hold-lib.sh"; . "$here/held-running-lib.sh"
-. "$here/release-lib.sh"
+. "$here/release-lib.sh"; . "$here/checkout-lib.sh"
 . "$here/deploy-goal-lib.sh"
 . "$here/rank-lib.sh"
 . "$here/red-batch-lib.sh"
 . "$here/claim-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
+. "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"
 . "$here/plan-ready-lib.sh"  # every ready issue placed by one program (#3955)
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
@@ -211,8 +212,14 @@ reasons=$(printf '%s\n%s\n' "$reasons" "$published" | sed '/^$/d')
 published_count=$(printf '%s\n' "$published" | sed '/^$/d' | cut -f2 | sort -u | wc -l | tr -d ' ')
 plan_owner_asks=" $(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $5 == "yes" { printf "%s ", $2 }')"; plan_reasons0=$reasons; plan_first="$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments")"  # read once, not once an issue; the issues asked for first lead a short look and are never cut (#3876)
 plan_ready "$facts"  # one program over the whole board, however many issues are ready (plan-ready-lib.sh, #3955)
-if [ -n "$guesses" ] || [ -n "$reasons" ]; then
-  PLAN_LISTED=$plan_listed; export PLAN_LISTED; units=$(READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units "$guesses" "$running")  # exported, so area_units reads it too: a listed issue is never held or bundled by area alone (#2452)
+# A paused change sent back with findings is work that can move; one mended and pushed is told to whoever paused it (#5160).
+findings_said=""; [ "$plan_late" = yes ] || findings_said=$(plan_findings_read "$here" "$pr_list")
+findings_units=$(plan_findings_units "$findings_said" "$pr_list" "$facts")
+findings_issues=$(printf '%s\n' "$findings_units" | awk -F'\t' '$1 == "unit" { printf "%s ", $2 }')
+reasons=$(plan_without_holds "$reasons" "$findings_issues")
+if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
+  plan_listed="$plan_listed $findings_issues"; PLAN_LISTED=$plan_listed; export PLAN_LISTED; units=$(READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units "$guesses" "$running")  # exported, so area_units reads it too: a listed issue is never held or bundled by area alone (#2452)
+  [ -z "$findings_units" ] || units=$(findings_ahead "$(printf '%s\n%s\n' "$units" "$findings_units")" "$findings_issues")
   # The running round's areas, read as publish-round.sh reads them: an issue in an area a running unit owns is a hold behind it, and units sharing an area are one unit, so the proposal publishes as it stands.
   if [ -n "$areas_text" ]; then
     run_units=$(RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
@@ -225,7 +232,7 @@ if [ -n "$guesses" ] || [ -n "$reasons" ]; then
   # maxAgents), planned against the running round's files. It starts only
   # once the running round lands (approval.sh holds its dispatches).
   slots=$(round_slots "$units_per_round" "$max_agents")  # the builder's limit alone: never free runners (#2084), never the health note (#2129)
-  round=$(apply_units "$round" "$units" "$slots" "$MAINFIX_ISSUES" "$(priority_issues "$priorities" "$guesses" "$facts" "$areas_text")" "$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments")")  # asked-for issues lead after a fix for main, then a project's priority areas (#2122)
+  round=$(apply_units "$round" "$units" "$slots" "$MAINFIX_ISSUES" "$(priority_issues "$priorities" "$guesses" "$facts" "$areas_text")" "$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments") $findings_issues")  # asked-for issues lead after a fix for main, then a project's priority areas (#2122)
   round=$(dispatch_area_holds "$round" "$units" "$areas_text"); round=$(name_files_goals "$round" "$max_agents" "$(name_files_busy "$snapshot" "$held_only $idle" .scratch/drive/declined.tsv "$(date +%s)")" "$facts" .scratch/drive/declined.tsv)  # a held change whose files are not known gets one agent to name them, once until it changes, within the builder's limit (name-files-lib.sh, #3759); two dispatches apply_units kept can still share one area; the later holds behind the earlier so the round always publishes (#2136)
   round=$(defer_note "$round" "$published_count")  # a small round says which holds kept their issues out of it
   round=$(lead_main_fixes "$round")  # the fix for a failure on main opens the proposal and the approval never holds it behind the round it blocks (rank-lib.sh)
@@ -255,11 +262,14 @@ round=$(quiet_declined_goals "$round" "$facts" .scratch/drive/declined.tsv); ext
 round=$(say_every_pr "$round" "$snapshot")  # every open pull request has a line, whatever its checks say
 plan_stage "landing, release and deploy read"
 round=$(lead_red_main "$round")  # a red main's goal is the first numbered line (rank-lib.sh)
-number_proposal "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$round" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
+number_proposal "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
 # Auto Drive, from the drive issue's label drive:auto: one REST call. On is a
 # standing approval; off, the proposal is posted and waits for a reply.
 auto=$(auto_drive_state "$drive_line")
 auto_line "$auto"
+# What a start the builder asked for is owed: a refusal naming the change it waits for, a note once that lands with Auto
+# Drive off, and word to whoever paused a change now mended (#5160). A dry run or a look that read too little says none.
+[ "${PLAN_PUBLISH:-yes}" = no ] || [ "$plan_drive_read" != yes ] || [ "$plan_late" = yes ] || plan_leftovers_post "$auto" "$drive_comments" "$facts" "$reasons" "$findings_said"
 model=$(setting "$settings" dispatchModel); effort=$(setting "$settings" dispatchEffort)
 if [ "$aside_after" -gt 0 ] 2>/dev/null; then aside_words="a pull request red $aside_after times is set aside"; else aside_words="a red pull request is never set aside"; fi
 round_model=$(setting "$settings" roundModel)
@@ -272,4 +282,5 @@ summary_note
 health_note
 wake_note
 # The proposal is published by this run itself, never left to the round's model (propose-lib.sh, #2101): the report carries this line. RUNNING, TITLES feed round_areas_safe's own check inside publish_proposal (#2820).
+[ -z "${PLAN_CHECKOUT_SAID:-}" ] || stall_said=$(checkout_stall "$PLAN_CHECKOUT_SAID")  # a drive copy that cannot catch up with main is what the Work tab says first (#5185)
 publish_proposal "$round" "$units" "$areas_text" "$facts" "$sized_said" "$stall_said" "${run_units:-}" "${issue_titles:-}"
