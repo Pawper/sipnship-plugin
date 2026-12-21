@@ -30,9 +30,16 @@ app_note_head() {
 # whoever posts this one: the earlier note went out under the builder's own
 # sign-in.
 app_fallback_line() {
-  af_head=""
-  af_file=$(app_fallback_file) && [ -f "$af_file" ] && af_head=$(sed -n 2p "$af_file" | tr -d '\r')
-  if [ -n "$af_head" ]; then
+  af_head=""; af_n=1; af_at=""
+  if af_file=$(app_fallback_file) && [ -f "$af_file" ]; then
+    af_head=$(sed -n 2p "$af_file" | tr -d '\r'); af_n=$(sed -n 3p "$af_file" | tr -d '\r'); af_at=$(sed -n 1p "$af_file" | tr -d '\r')
+  fi
+  case "$af_n" in ''|*[!0-9]*) af_n=1 ;; esac
+  # Several notes in a row: say how many, and since when (#3999).
+  if [ "$af_n" -gt 1 ]; then
+    af_when=$(date -d "@$af_at" '+%Y-%m-%d %H:%M' 2>/dev/null || date -r "$af_at" '+%Y-%m-%d %H:%M' 2>/dev/null)
+    echo "$af_n earlier notes were posted with your own sign-in${af_when:+, the first at $af_when}, because the service did not take them."
+  elif [ -n "$af_head" ]; then
     echo "The earlier note that begins \"$af_head\" was posted with your own sign-in, because the service could not be reached."
   else
     echo "An earlier note was posted with your own sign-in, because the service could not be reached."
@@ -70,7 +77,13 @@ app_note_done() {
   else
     # The first words are of the note itself, never of the line it carried.
     [ -n "$ad_head" ] || return 0
-    { date +%s; printf '%s\n' "$ad_head"; } > "$ad_file" 2>/dev/null || true
+    # A second fallback in a row keeps the first one's time and words and counts up (#3999).
+    ad_n=1; ad_at=$(date +%s); ad_first=$ad_head
+    if [ -f "$ad_file" ]; then
+      ad_n=$(sed -n 3p "$ad_file" | tr -d '\r'); case "$ad_n" in ''|*[!0-9]*) ad_n=1 ;; esac; ad_n=$((ad_n + 1))
+      ad_at=$(sed -n 1p "$ad_file" | tr -d '\r'); ad_first=$(sed -n 2p "$ad_file" | tr -d '\r')
+    fi
+    { printf '%s\n' "$ad_at"; printf '%s\n' "$ad_first"; printf '%s\n' "$ad_n"; } > "$ad_file" 2>/dev/null || true
   fi
 }
 

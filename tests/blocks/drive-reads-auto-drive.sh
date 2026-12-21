@@ -182,3 +182,14 @@ eq "with nothing recorded done the same proposal is approved as usual" "dispatch
 dispatch 223 Seed packets
 approved by Auto Drive" "$(cd "$dn_dir" && dn_run)"
 
+# #5162: with Auto Drive on, the dispatches are exactly the units of the latest published proposed round, never an older proposal's.
+sr_old='2026-11-04T01:20:00Z	maya-drive	Proposed next round: 1 agent.\n\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[214,223,226,240],"areas":["seeds"]}],"held":[]} -->
+'
+sr_new='2026-11-04T01:50:00Z	maya-drive	Proposed next round: 2 agents.\n\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[301],"areas":["queue"]},{"issues":[302,303],"areas":["schedule"]}],"held":[{"issues":[214],"why":"Waits for the seed list"}]} -->
+'
+sr_none='2026-11-04T01:50:00Z	maya-drive	Proposed next round: nothing to start.\n\n<!-- sipnship-proposal {"status":"proposed","units":[],"held":[{"issues":[214],"why":"Waits for the seed list"}]} -->
+'
+eq "a newer published round replaces the older one's dispatches whole" "dispatch 301
+dispatch 302 303
+approved by Auto Drive" "$(sr_run "$sr_old$sr_new")"
+eq "a newer published round with every unit held leaves no older dispatch approved" "nothing: Auto Drive replied \"all\" and approved no goal" "$(sr_run "$sr_old$sr_none")"

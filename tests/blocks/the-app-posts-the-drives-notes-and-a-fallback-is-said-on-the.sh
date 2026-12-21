@@ -14,6 +14,7 @@ FAKECURL
 cat > "$ap_d/bin/gh" <<'FAKEGH'
 #!/bin/sh
 printf 'gh %s\n' "$*" >> "$AP_LOG"
+for a in "$@"; do case "$a" in body=@*) { printf 'GHBODY: '; tr '\n' ' ' < "${a#body=@}"; echo; } >> "$AP_LOG" ;; esac; done
 echo "https://github.com/maya/rooftop/issues/5#issuecomment-9"
 FAKEGH
 chmod +x "$ap_d/bin/curl" "$ap_d/bin/gh"
@@ -54,3 +55,15 @@ printf '%s\n' '<!-- sipnship:proposal -->' > "$ap_m/marker.md"
 printf '%s\n' 'Two beds still need a watering plan.' > "$ap_m/visible.md"
 eq "a hidden-marker note is posted as it is, and the line waits for the next visible note" "$ap_m/marker.md yes" "$(cd "$ap_m/repo" && . "$root/scripts/drive/app-post-lib.sh" && date +%s > "$(app_fallback_file)"; printf '%s %s' "$(app_note_file "$ap_m/marker.md")" "$([ -f "$(app_fallback_file)" ] && echo yes || echo no)")"
 eq "the next visible note carries the line, naming the earlier note by its words" "1" "$(cd "$ap_m/repo" && . "$root/scripts/drive/app-post-lib.sh" && { date +%s; echo 'Proposed next round'; } > "$(app_fallback_file)"; grep -c 'The earlier note that begins "Proposed next round" was posted with your own sign-in' "$(app_note_file "$ap_m/visible.md")")"
+# #3999: a note says the one before it fell back only when this note itself went through the app, and counts a run of them.
+rm -f "$ap_d/repo/.git/sipnship-app-fallback"
+: > "$ap_d/log"
+AP_SIGNED_IN=yes AP_REPLY='{"code":"note_refused"}
+502' ap_run >/dev/null
+AP_SIGNED_IN=yes AP_REPLY='{"code":"note_refused"}
+502' ap_run >/dev/null
+eq "two notes in a row that the service refuses carry no line about an earlier note, even though both went out under her own sign-in" "0 2 2" "$(grep '^GHBODY' "$ap_d/log" | grep -c 'earlier note') $(grep -c '^GHBODY: Two beds' "$ap_d/log") $(grep -c '^gh api -X POST' "$ap_d/log")"
+: > "$ap_d/log"
+AP_SIGNED_IN=yes AP_REPLY='{"issue":5}
+201' ap_run >/dev/null
+eq "the third, taken by the service, says how many before it used her own sign-in" "1 no" "$(grep -c '2 earlier notes were posted with your own sign-in' "$ap_d/log") $([ -f "$ap_d/repo/.git/sipnship-app-fallback" ] && echo yes || echo no)"
