@@ -164,7 +164,7 @@ rush_resume_one() {
   # machine time would be wasted. The rush's own record of it ends here (so no drain stays owed for it), and its
   # stopped checks start when it is resumed (pause_restart, queue/pause.sh) (#3897).
   if printf '%s\n' "$ro_labels" | tr ',' '\n' | grep -qix 'queue:paused'; then
-    say "rush: #$1 is paused on purpose, so its checks are not started again after the rush; they start when it is resumed."
+    say "rush: #$1 is paused on purpose, so its checks are not started again after the rush; it will not land until it is resumed, and its checks are started again then if they need to be."
     ro_out=done; return 0
   fi
   ro_head=$(awk -F'\t' -v p="$1" '$1 == p && $4 != "" && $4 != "-" { h = $4 } END { print h }' "$flaky_dir/rush.paused" 2>/dev/null || true)

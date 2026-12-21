@@ -159,6 +159,10 @@ eq "and leaves no branch to push" "no" "$(git -C "$rs_dir/pair" rev-parse -q --v
 # The same version is refused too: a re-run of a release that already published adds nothing and tags nothing.
 rs_same=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-b --branch publish-b2 2>&1 ); echo "rc=$?" )
 eq "the same version is refused as well" "yes rc=1" "$(printf '%s\n' "$rs_same" | grep -q 'already at version 0.3.0, which is the same as or newer than this release (0.3.0)' && echo yes) $(printf '%s\n' "$rs_same" | grep '^rc=')"
+# A version with a suffix cannot be put in order, so it is refused, never let over the final one (#3983).
+( set -e; rs_src=$rs_dir/pair; rs_git checkout -q side-b; rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.4.0-beta)" "Release 0.4.0-beta"; rs_git tag release-c ) >/dev/null 2>&1
+rs_suffix=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-c --branch publish-c 2>&1 ); echo "rc=$?" )
+eq "a version with a suffix is refused in plain words and publishes nothing" "yes rc=1 $rs_head" "$(printf '%s\n' "$rs_suffix" | grep -q 'is not three plain numbers' && echo yes) $(printf '%s\n' "$rs_suffix" | grep '^rc=') $(git -C "$rs_dir/pair.git" rev-parse main)"
 # An older release already built, pushed after the newer one published: the push is refused, the second look
 # finds the newer one, and nothing is published or tagged.
 ( set -e
