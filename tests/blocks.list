@@ -196,6 +196,7 @@
 . "$root/tests/blocks/a-part-red-with-no-failing-test-says-why-and-a-red-the-next.sh"
 . "$root/tests/blocks/a-draft-held-for-the-builders-read-is-never-bundled-with.sh"
 . "$root/tests/blocks/a-log-line-is-posted-as-the-app-when-the-project-is.sh"
+. "$root/tests/blocks/the-runner-watchs-note-is-posted-as-the-app.sh"
 . "$root/tests/blocks/a-note-on-an-ordinary-issue-is-posted-as-the-app-when-the.sh"
 . "$root/tests/blocks/the-app-posts-the-drives-notes-and-a-fallback-is-said-on-the.sh"
 . "$root/tests/blocks/the-claim-comment-itself-and-the-rolled-over-issue-are.sh"

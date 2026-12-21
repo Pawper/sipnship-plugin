@@ -18,6 +18,7 @@ here=$(dirname "$0")
 . "$here/run-lib.sh"
 . "$here/pool-lib.sh"
 . "$here/machine-offline-lib.sh"
+. "$here/log-post-lib.sh"
 print_only=no; [ "$1" = --print ] && print_only=yes
 command -v gh >/dev/null 2>&1 || { echo "gh is not installed; the watch needs it to read the runners." >&2; exit 2; }
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || git remote get-url origin 2>/dev/null | sed 's#.*github.com[:/]##; s#\.git$##')
@@ -266,7 +267,9 @@ $(printf '%s\n' "$changes" | sed 's/^/- /')
 
 On the runner machine: sh scripts/ci/runner-watch.sh --print. See scripts/ci/RUNNERS.md."
     printf '%s' "$body" > "$dir/$key.comment"
-    gh api "repos/$repo/issues/$tracking/comments" -F body=@"$dir/$key.comment" >/dev/null 2>&1 || echo "Could not comment on the audit issue #$tracking." >&2
+    # Posted as SipNShip where the project is connected, with this machine's
+    # own sign-in where it is not or the service does not take it.
+    log_post audit "$tracking" "$dir/$key.comment" >/dev/null || echo "Could not comment on the audit issue #$tracking." >&2
   fi
 fi
 exit 0
