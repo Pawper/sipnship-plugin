@@ -103,6 +103,20 @@ eq "it says once, in plain words, that it could not read the setting, that none 
   "$(nk_count "$nk_out" '^say runners: could not read whether this project keeps machines for landing, so none is kept for now and the setting is left as it is: every check and deploy takes any free machine\.$')"
 eq "and no label moves and nothing is published as kept: the value is not known to be keep, so it is never guessed" "0|0|0 0" \
   "$(nk_count "$nk_out" '/labels')|$(nk_count "$nk_out" 'pulls?state=open')|$(wc -c < "$nk_dir/q/runner-kept" | tr -d ' ') $(wc -c < "$nk_dir/q/kept.machines" | tr -d ' ')"
+# A run a workflow started is handed the setting (KEEP_RUNNER_HANDED); it is used only when the queue's own read fails (#4804).
+nk_fresh; nk_out=$(export KEEP_RUNNER_HANDED=never; nk_case on refused)
+eq "handed never, own read refused: nothing kept, no write, no label, and one line says the handed setting was used" "0|0|0|1|0|exit 0" \
+  "$(nk_count "$nk_out" '^set CI_KEEP_RUNNER')|$(nk_count "$nk_out" '/labels')|$(nk_count "$nk_out" 'pulls?state=open')|$(nk_count "$nk_out" '^say runners: the queue could not read whether this project keeps machines for landing, so it used the setting the workflow handed it\.$')|$(nk_count "$nk_out" '^say runners: could not read')|$(printf '%s\n' "$nk_out" | tail -n 1)"
+nk_fresh; nk_out=$(export KEEP_RUNNER_HANDED=on; nk_case never refused twice)
+eq "handed on, own read refused: the machines are kept as the project asked, the handed line said once, no unread line" "1|0|exit 0" \
+  "$(nk_count "$nk_out" '^say runners: the queue could not read')|$(nk_count "$nk_out" '^say runners: could not read')|$(printf '%s\n' "$nk_out" | tail -n 1)"
+eq "and the kept machines are looked at, as for any project that keeps them" "1" "$([ "$(nk_count "$nk_out" 'pulls?state=open')" -gt 0 ] && echo 1 || echo 0)"
+nk_fresh; nk_out=$(export KEEP_RUNNER_HANDED=never; nk_case on)
+eq "handed never but the own read works and says on: the read wins, the handed value is never used" "0|0" \
+  "$(nk_count "$nk_out" '^say runners: the queue could not read')|$(nk_count "$nk_out" '^say runners: none kept')"
+nk_fresh; nk_out=$(export KEEP_RUNNER_HANDED=maybe; nk_case never refused)
+eq "a handed word that is none of on, off and never is not trusted: as unread" "1|0" \
+  "$(nk_count "$nk_out" '^say runners: could not read')|$(nk_count "$nk_out" '^say runners: the queue could not read')"
 # Every way the setting can fail to be a word of the project's: refused for want of a right, timed out, a server error,
 # an empty answer, a word nobody sets. With the setting at on, too: it is the read that is in doubt, never the value.
 for nk_k in "never refused" "on refused" "on timeout" "on varfail" "never timeout"; do

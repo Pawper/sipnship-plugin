@@ -78,7 +78,7 @@ online_runners() {
 # ("never", keep_none), or whose setting could not be read (keep_var_unread), gets no label, no loan and no write to the variable: only the sign-off place is handled.
 runner_labels_keep() {
   grep -q 'vars.CI_KEEP_RUNNER' .github/workflows/ci.yml 2>/dev/null || return 0
-  rk_var=$(keep_var_read); keep_var_note "$rk_var" # an unread value is never written over (keep_runner_var)
+  rk_var=$(keep_var_read); keep_var_handed_note; keep_var_note "$rk_var" # an unread value is never written over (keep_runner_var)
   rk_ok=yes; : > "$flaky_dir/runner-labels" 2>/dev/null || true
   rk_list=$(gh_write api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.id, .name, .status, ([.labels[].name] | join(",")), (.busy | tostring)] | @tsv' 2>/dev/null) || rk_ok=no
   rk_all=$(printf '%s' "$rk_list" | tr -d '\r'); rk_list=$(signoff_build_runners "$rk_all" "$(signoff_marks)") # the sign-off place is no build machine

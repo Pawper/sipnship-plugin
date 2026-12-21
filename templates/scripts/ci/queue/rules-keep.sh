@@ -224,7 +224,16 @@ keep_var_read() {
     fi
     ! grep -q 'HTTP 404' "$kr_e" 2>/dev/null || { echo; return 0; }
   done
+  # Read refused: a workflow-started run uses the setting it was handed (KEEP_RUNNER_HANDED); a hand-started run keeps none.
+  kr_h=$(printf '%s' "${KEEP_RUNNER_HANDED:-}" | tr -d ' \r\n' | tr '[:upper:]' '[:lower:]')
+  case "$kr_h" in on|off|never) : > "${flaky_dir:-.}/keep-var.handed" 2>/dev/null || true; printf '%s\n' "$kr_h"; return 0 ;; esac
   printf '%s\n' "$KEEP_VAR_UNREAD"
+}
+
+# keep_var_handed_note: says once in a drain that the handed setting was used (keep_var_read leaves keep-var.handed).
+keep_var_handed_note() {
+  [ -f "${flaky_dir:-.}/keep-var.handed" ] && rm -f "${flaky_dir:-.}/keep-var.handed" 2>/dev/null && [ -z "${kv_handed_said:-}" ] || return 0
+  kv_handed_said=yes; say "runners: the queue could not read whether this project keeps machines for landing, so it used the setting the workflow handed it."
 }
 
 # keep_var_unread VALUE: true when VALUE is KEEP_VAR_UNREAD: the setting could not be read. Then no machine is kept,
