@@ -399,7 +399,7 @@ eq "the published state adds the note for the Machines list, from what the drain
 eq "the audit says when none is kept" "1" "$(runner_label_problem "$(printf '11\tgarden-1\tonline\tpr\n12\tgarden-2\tonline\tpr')" | grep -c '^No runner is kept')"
 eq "or none carries the label" "1" "$(runner_label_problem "$(printf '11\tgarden-1\tonline\t\n12\tgarden-2\tonline\tx64')" | grep -c '^No online runner carries the pr label')"
 eq "and nothing when one is kept" "" "$(runner_label_problem "$(cat "$rl_dir/right.tsv")")"
-eq "the audit reads the labels and the variable where ci.yml keeps a runner" "1 1 1" "$(grep -c 'KEEP_RUNNER: \${{ vars.CI_KEEP_RUNNER }}' "$root/templates/.github/workflows/audit.yml") $(grep -c 'kept=\$(runner_label_problem' "$root/templates/.github/workflows/audit.yml") $(grep -c '\[ "\$KEEP_RUNNER" != off \]' "$root/templates/.github/workflows/audit.yml")"
+eq "the audit reads the labels and the variable where ci.yml keeps a runner" "1 1 1" "$(grep -c 'KEEP_RUNNER: \${{ vars.CI_KEEP_RUNNER }}' "$root/templates/.github/workflows/audit.yml") $(grep -c 'kept=\$(runner_label_problem' "$root/templates/scripts/ci/nightly-audit-runners.sh") $(grep -c '\[ "\$KEEP_RUNNER" != off \]' "$root/templates/scripts/ci/nightly-audit-runners.sh")"
 eq "a new runner carries both labels from its first job, so a batch is never confined to one machine while the queue cannot move labels (#3003)" "1" "$(grep -c '\[string\]\$Labels = "self-hosted,windows,x64,pr,kept"' "$root/templates/scripts/ci/add-runner.ps1")"
 # A drain whose token cannot manage machines, one machine labelled kept, a batch waiting (#3003).
 wl_jobs=$(printf 'checks\tqueued\t1000\tself-hosted,windows,kept\napp\tqueued\t1100\tself-hosted,windows,kept')

@@ -621,11 +621,11 @@ eq "only Closes, Fixes and Resolves finish an issue, in any case, with or withou
 12
 9" "$(closed_refs 'Closes #4 and fixes #12; resolved: #9. Part of #20, see #21. Spec: specs/010-work')"
 eq "a pull request that says only Part of finishes nothing" "" "$(closed_refs 'Part of #1390. Not done: the rest of #1390 and #1388.')"
-eq "the audit reads closing lines, in the workflow and its template alike" "1 1" "$(grep -c 'closed_refs "\$line"' "$root/templates/.github/workflows/audit.yml") $(grep -c '^closed_refs()' "$root/templates/scripts/ci/lib.sh")"
+eq "the audit reads closing lines, in the workflow and its template alike" "1 1" "$(grep -c 'closed_refs "\$line"' "$root/templates/scripts/ci/nightly-audit.sh") $(grep -c '^closed_refs()' "$root/templates/scripts/ci/lib.sh")"
 # A held change's question lives as a comment on the issue it closes (spec 024): the audit
 # names one with nowhere for its question to live, and two held changes sharing an issue.
 eq "the project's copy of the held-change audit is the template's" "same" "$(cmp -s "$root/templates/scripts/ci/held-change-audit.sh" "$root/../scripts/ci/held-change-audit.sh" && echo same || echo differ)"
-eq "the audit calls it, in the workflow and its template alike" "2 2" "$(grep -c 'held-change-audit.sh' "$root/../.github/workflows/audit.yml") $(grep -c 'held-change-audit.sh' "$root/templates/.github/workflows/audit.yml")"
+eq "the audit calls it, in the workflow and its template alike" "2 2" "$(grep -c 'held-change-audit.sh' "$root/../scripts/ci/nightly-audit.sh") $(grep -c 'held-change-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh")"
 eq "the plugin owns the script" "1" "$(grep -c '^scripts/ci/held-change-audit.sh$' "$root/templates/OWNED.txt")"
 hc_dir=$(mktemp -d); mkdir -p "$hc_dir/bin"
 cat > "$hc_dir/bin/gh" <<'HCEOF'
@@ -648,7 +648,7 @@ chmod +x "$hc_dir2/bin/gh"
 eq "a held change with its own issue, and a free one, name nothing" "" "$(PATH="$hc_dir2/bin:$PATH" sh "$root/templates/scripts/ci/held-change-audit.sh")"
 # A green, unheld change that has not landed in half an hour is named by the audit (#2398).
 eq "the project's copy of the green-stuck audit is the template's" "same" "$(cmp -s "$root/templates/scripts/ci/green-stuck-audit.sh" "$root/../scripts/ci/green-stuck-audit.sh" && echo same || echo differ)"
-eq "the audit calls it, in the workflow and its template alike" "2 2" "$(grep -c 'green-stuck-audit.sh' "$root/../.github/workflows/audit.yml") $(grep -c 'green-stuck-audit.sh' "$root/templates/.github/workflows/audit.yml")"
+eq "the audit calls it, in the workflow and its template alike" "2 2" "$(grep -c 'green-stuck-audit.sh' "$root/../scripts/ci/nightly-audit.sh") $(grep -c 'green-stuck-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh")"
 eq "the plugin owns the green-stuck script" "1" "$(grep -c '^scripts/ci/green-stuck-audit.sh$' "$root/templates/OWNED.txt")"
 gs_dir=$(mktemp -d); mkdir -p "$gs_dir/bin"
 cat > "$gs_dir/bin/gh" <<'GSEOF'

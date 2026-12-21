@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fail when a workflow file is one GitHub would refuse to read. GitHub refuses a file that is not valid YAML as a
 // whole, or has no `on`, no `jobs`, a job with neither `runs-on` nor `uses`, a step with neither `run` nor `uses`, a
-// `needs` naming no job, or a key at the wrong depth: it then runs nothing, and every push makes a failed run with no
+// `needs` naming no job, a key at the wrong depth, or a value with ${{ }} past 21000 characters: it then runs nothing, and every push makes a failed run with no
 // job in it. A check that reads lines of text cannot see that (a plain value holding a colon and a space once passed
 // every check and stopped the drive's wake for 21 hours). Node only, no package: a small reader for the part of YAML
 // workflow files use (mappings, lists, quoted and plain values, block text, flow lists, anchors and aliases).
@@ -226,9 +226,31 @@ const WORKFLOW = ["name", "run-name", "on", "permissions", "env", "defaults", "c
 const JOB = ["name", "permissions", "needs", "if", "runs-on", "snapshot", "environment", "concurrency", "outputs", "env", "defaults", "steps", "timeout-minutes", "strategy", "continue-on-error", "container", "services", "uses", "with", "secrets"];
 const STEP = ["id", "if", "name", "uses", "run", "working-directory", "shell", "with", "env", "continue-on-error", "timeout-minutes"];
 
+// GitHub reads any value holding ${{ }} as one expression, and refuses the whole file when it passes 21000
+// characters. It counts the value as it rewrites it, format('text {0}', expr), where each quote and brace in
+// the text is doubled, so a long script is refused before it looks 21000 long.
+export const LONGEST = 21000;
+export function expressionLength(s) {
+  const parts = s.split(/\$\{\{([\s\S]*?)\}\}/), twice = (t) => t.replace(/['{}]/g, "$&$&");
+  const text = parts.map((p, i) => (i % 2 ? `{${(i - 1) / 2}}` : twice(p))).join("");
+  return `format('${text}'${parts.filter((_, i) => i % 2).map((e) => `, ${e.trim()}`).join("")})`.length;
+}
+
+/** Every value too long to be an expression, anywhere in the file, as { line, msg }. */
+function tooLong(node, line, out, key) {
+  if (node && typeof node === "object" && "v" in node && "line" in node) return tooLong(node.v, node.line, out, key);
+  if (node instanceof Map) for (const [k, n] of node) tooLong(n, line, out, k);
+  else if (Array.isArray(node)) for (const n of node) tooLong(n, line, out, key);
+  else if (typeof node === "string" && node.includes("${{")) {
+    const length = expressionLength(node);
+    if (length > LONGEST) out.push({ line, msg: `"${key}:" holds \${{ }}, so GitHub reads all of it as one expression, and it is ${length} characters where ${LONGEST} is the most; move the script into a file under scripts/ci/ that the step runs` });
+  }
+  return out;
+}
+
 /** What GitHub refuses in a workflow that is valid YAML: a list of { line, msg }. */
 export function problems(root) {
-  const out = [], bad = (line, msg) => out.push({ line, msg });
+  const out = tooLong(root, root.line, []), bad = (line, msg) => out.push({ line, msg });
   if (!(root.v instanceof Map)) return [{ line: root.line, msg: "a workflow is a set of 'key: value' lines at the top, and this is not" }];
   const top = root.v, keys = (m, ok, what) => { for (const [k, n] of m) if (!ok.includes(k)) bad(n.line, `"${k}:" is not a key a ${what} can have here; is it indented wrongly?`); };
   keys(top, WORKFLOW, "workflow");

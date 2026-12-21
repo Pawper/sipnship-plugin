@@ -49,7 +49,7 @@ eq "kernel memory over the limit is named in gigabytes" "1" "$(kernel_pool_warni
 eq "kernel memory under the limit says nothing" "" "$(kernel_pool_warning 1073741824 4294967296)"
 eq "shells older than a day are counted and the oldest named" "1" "$(old_shells_warning "$(printf '11\t30\tsh.exe\n12\t2\tsh.exe\n13\t52\tbash.exe\n')" 24 | grep -c "has 2 shell processes running for more than 24 hours.*13 (bash.exe, 52 hours), 11 (sh.exe, 30 hours)")"
 eq "no shell older than a day says nothing" "" "$(old_shells_warning "$(printf '12\t2\tsh.exe\n')" 24)"
-eq "the audit runs the machine check and the CI tests steps set the job's temp folder" "2 2" "$(grep -c 'machine-upkeep.sh' "$root/templates/.github/workflows/audit.yml" | tr '\n' ' ')$(grep -c 'TMPDIR: ${{ runner.temp }}' "$root/templates/.github/workflows/ci.yml")"
+eq "the audit runs the machine check and the CI tests steps set the job's temp folder" "2 2" "$(grep -c 'machine-upkeep.sh' "$root/templates/scripts/ci/nightly-audit.sh" | tr '\n' ' ')$(grep -c 'TMPDIR: ${{ runner.temp }}' "$root/templates/.github/workflows/ci.yml")"
 
 eq "a temporary folder nearly out of file slots is named before checks fail on it (#5050)" "1" "$(temp_room_warning 6 1048576 900000 | grep -c "nearly out of room for temporary files (6 of 1048576 file slots free)")"
 eq "a temporary folder nearly out of room is named in megabytes" "1" "$(temp_room_warning 900000 1048576 100000 | grep -c "(97 MB free)")"

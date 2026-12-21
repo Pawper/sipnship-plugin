@@ -124,7 +124,7 @@ eq "a project whose workflow names no place counts every runner, as before: two 
 so_list="$(printf 'garden-1\tonline\ttrue\tself-hosted,windows\ngarden-signoff\tonline\tfalse\tsignoff')"
 eq "the machine helpers and the audit read the same filter, labels fourth: the place is left out" "garden-1" "$(signoff_build_runners "$so_list" signoff | cut -f1)"
 eq "the runner watch, the runner doctor and both copies of the audit count through it" "1 1 2 2" \
-  "$(grep -c 'signoff_build_runners "$listed"' "$so_ci/runner-watch.sh") $(grep -c 'signoff_build_runners "$runners"' "$so_ci/runner-doctor.sh") $(grep -c 'build_only "$(GH_TOKEN' "$root/templates/.github/workflows/audit.yml") $(if [ -f "$root/../.github/workflows/audit.yml" ]; then grep -c 'build_only "$(GH_TOKEN' "$root/../.github/workflows/audit.yml"; else echo 2; fi)"
+  "$(grep -c 'signoff_build_runners "$listed"' "$so_ci/runner-watch.sh") $(grep -c 'signoff_build_runners "$runners"' "$so_ci/runner-doctor.sh") $(grep -c 'build_only "$(GH_TOKEN' "$root/templates/scripts/ci/nightly-audit-runners.sh") $(if [ -f "$root/../scripts/ci/nightly-audit-runners.sh" ]; then grep -c 'build_only "$(GH_TOKEN' "$root/../scripts/ci/nightly-audit-runners.sh"; else echo 2; fi)"
 
 # 3. A sign-off left waiting for a place that has gone is started again on an ordinary machine.
 eq "a queued sign-off asking for the place is stopped; one stopped before any machine took it is started again" "cancel|rerun 702|" \
@@ -233,7 +233,7 @@ so_line=$(signoff_slow_line "$(signoff_slow_runs "$(printf '71\t9\n72\t568\n74\t
 eq "the audit's line says how many and the longest, with no file, run number or variable in it" "1|0|" \
   "$(printf '%s' "$so_line" | grep -c 'In 2 recent run(s) .* the longest 568 seconds')|$(printf '%s' "$so_line" | grep -c '[/#_]\|\.sh\|7[124]')|$(signoff_slow_line "")"
 eq "the audit speaks only where the workflow names a place and it is on, in both copies, and asks for the conclusion" "1 1 1 1" \
-  "$(for so_a in "$root/templates/.github/workflows/audit.yml" "$root/../.github/workflows/audit.yml"; do [ -f "$so_a" ] || { printf '1 1 '; continue; }; printf '%s ' "$(grep -c "if \[ \"\$SIGNOFF_RUNNER\" = on \] && grep -q 'vars.CI_SIGNOFF_RUNNER' .github/workflows/ci.yml" "$so_a")"; done | sed 's/ $//') $(grep -c 'SIGNOFF_RUNNER: \${{ vars.CI_SIGNOFF_RUNNER }}' "$root/templates/.github/workflows/audit.yml") $(grep -c '(.conclusion // "")\] | @tsv' "$root/templates/.github/workflows/audit.yml")"
+  "$(for so_a in "$root/templates/scripts/ci/nightly-audit-runners.sh" "$root/../scripts/ci/nightly-audit-runners.sh"; do [ -f "$so_a" ] || { printf '1 1 '; continue; }; printf '%s ' "$(grep -c "if \[ \"\$SIGNOFF_RUNNER\" = on \] && grep -q 'vars.CI_SIGNOFF_RUNNER' .github/workflows/ci.yml" "$so_a")"; done | sed 's/ $//') $(grep -c 'SIGNOFF_RUNNER: \${{ vars.CI_SIGNOFF_RUNNER }}' "$root/templates/.github/workflows/audit.yml") $(grep -c '(.conclusion // "")\] | @tsv' "$root/templates/scripts/ci/nightly-audit-runners.sh")"
 
 # 6b. The audit says plainly when the setting disagrees with the machines (the app could not write it), with the step
 # that mends it, and nothing when they agree or the workflow names no place.
@@ -244,7 +244,7 @@ eq "a place online while the setting is off is said once, in words with no file,
 eq "nothing is said when the setting agrees, when no place is named, or when the place is offline and the setting is off" "|||" \
   "$(signoff_unkept_line "$so_pl" signoff on)|$(signoff_unkept_line "$so_pl" "" off)|$(signoff_unkept_line "$(printf '1\tsignoff\toffline\tsignoff')" signoff off)|"
 eq "the audit says it only with a token that can read the runners, in both copies" "1 1" \
-  "$(for so_a in "$root/templates/.github/workflows/audit.yml" "$root/../.github/workflows/audit.yml"; do [ -f "$so_a" ] || { printf '1 '; continue; }; printf '%s ' "$(grep -c 'signoff_unkept_line "\$so_all"' "$so_a")"; done | sed 's/ $//')"
+  "$(for so_a in "$root/templates/scripts/ci/nightly-audit-runners.sh" "$root/../scripts/ci/nightly-audit-runners.sh"; do [ -f "$so_a" ] || { printf '1 '; continue; }; printf '%s ' "$(grep -c 'signoff_unkept_line "\$so_all"' "$so_a")"; done | sed 's/ $//')"
 
 # 7. The measuring step can never turn the sign-off red, and gives up after twenty seconds.
 if [ -f "$root/../.github/workflows/ci.yml" ]; then

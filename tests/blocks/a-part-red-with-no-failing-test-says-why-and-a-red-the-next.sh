@@ -30,7 +30,7 @@ eq "an issue already holding a flake note is not noted twice" "no" "$(flake_deci
 eq "a flake whose run kept no test name says so" "1" "$(flake_note "x" https://x/actions/runs/1 | grep -c '^Flaky test: not named')"
 eq "the audit lists a test that flaked more than once in a week, and not one that flaked once" "watering.test.ts > waters the north bed flaked 2 times in the last week" "$(flaky_report "$(printf '%s\n%s\n%s\n' "$fk_note" "$fk_note" "Flaky test: harvest.test.ts > logs a harvest")")"
 eq "report-green records the flake before it closes the issue, through the one script" "1 1 1" "$(grep -c 'report-flake.sh' "$root/templates/.github/workflows/ci.yml") $(awk '/report-flake.sh/ { a = NR } /report-green.sh/ { b = NR } END { print (a > 0 && a < b) ? 1 : 0 }' "$root/templates/.github/workflows/ci.yml") $(grep -c 'sh scripts/ci/report-green.sh' "$root/templates/.github/workflows/ci.yml")"
-eq "the nightly audit runs the flaky-test check" "2" "$(grep -c 'flaky-audit.sh' "$root/templates/.github/workflows/audit.yml")"
+eq "the nightly audit runs the flaky-test check" "2" "$(grep -c 'flaky-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh")"
 eq "the red report reads the failed tests from the run's annotations" "2" "$(grep -c "annotations" "$root/templates/scripts/ci/report-red.sh")"
 # #3117: "for n in $(gh issue list ...); do gh issue close ...; done" once hid
 # a transient network error from the list call inside a step that still

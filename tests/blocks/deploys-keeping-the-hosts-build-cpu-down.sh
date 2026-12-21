@@ -51,7 +51,7 @@ eq "the deploy target is read from the config, Vercel when it names none" "cloud
 eq "a fallback line is not said for a project that deploys elsewhere" "" "$(deploy_health runner abc abc '' 9000 60 fellback cloudflare)"
 eq "and a Vercel project still hears it" "1" "$(deploy_health runner abc abc '' 9000 60 fellback vercel | grep -c 'fell back to a build on Vercel')"
 eq "a failed deploy is still said for another target" "Deploys: the last scheduled deploy failed; main is not reaching production. Open the Deploy workflow's last run." "$(deploy_health runner abc def 1000 9000 60 failure cloudflare)"
-eq "the audit reads Vercel only for a Vercel target" "2" "$(grep -c '"\$target" = vercel' "$root/templates/.github/workflows/audit.yml")"
+eq "the audit reads Vercel only for a Vercel target" "2" "$(grep -c '"\$target" = vercel' "$root/templates/scripts/ci/nightly-audit.sh")"
 eq "and then says so" "Deploys: main has changes waiting 65 minutes that are not in production (the interval is 0); check the Deploy workflow and the runner." "$(deploy_health guard abc def 1000 4900 0 '')"
 eq "hourly" "17 * * * *" "$(interval_cron 60)"
 eq "every three hours" "17 */3 * * *" "$(interval_cron 180)"

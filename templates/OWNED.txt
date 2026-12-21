@@ -219,6 +219,8 @@ scripts/ci/built-audit.sh
 scripts/ci/closes-check-audit.sh
 scripts/ci/rest-zero-audit.sh
 scripts/ci/stale-hold-audit.sh
+scripts/ci/nightly-audit.sh
+scripts/ci/nightly-audit-runners.sh
 scripts/ci/skipped-parts-audit.sh
 feature status
 status/build.sh

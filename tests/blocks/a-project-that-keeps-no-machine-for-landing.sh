@@ -140,7 +140,7 @@ eq "on with a sign-in that cannot read the machines: turned off and the note lef
 
 # The nightly look's own lines, from the shipped workflow: nothing for never, as before for on and off.
 nk_a=$(mktemp -d); mkdir -p "$nk_a/.github/workflows" "$nk_a/scripts/ci"; cp "$nk_dir/.github/workflows/ci.yml" "$nk_a/.github/workflows/"; : > "$nk_a/scripts/ci/batch-lib.sh"
-awk '/if grep -q .vars\.CI_KEEP_RUNNER. \.github\/workflows\/ci\.yml/ { f = 1 } f { print } f && /^            fi$/ { exit }' "$root/templates/.github/workflows/audit.yml" \
+awk '/if grep -q .vars\.CI_KEEP_RUNNER. \.github\/workflows\/ci\.yml/ { f = 1 } f { print } f && /^  fi$/ { exit }' "$root/templates/scripts/ci/nightly-audit-runners.sh" \
   | sed "s#^\( *\)\. scripts/ci/batch-lib\.sh\$#\1. '$nk_ci/batch-lib.sh'#" > "$nk_a/kept-look.sh"
 printf '11\tgarden-1\tonline\tself-hosted,windows,pr\n12\tgarden-2\tonline\tself-hosted,windows,pr\n' > "$nk_a/runners.tsv"
 nk_look() { (cd "$nk_a" && here="$nk_ci" KEEP_RUNNER="$1" ADMIN_TOKEN=x GH_REPO=maya/rooftop-garden sh -ec 'gh() { cat ./runners.tsv; }; build_only() { printf "%s\n" "$1"; }; runner=""; . ./kept-look.sh; printf "%s|ran" "$runner"' 2>/dev/null); }

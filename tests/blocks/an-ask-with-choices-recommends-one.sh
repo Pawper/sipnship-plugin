@@ -152,7 +152,7 @@ eq "a verdict kept longer than half an hour is read again" "" "$(AK_COMMENTS="$a
 printf '# another audit\n207\tx\tnone\n' > "$ak_cache"
 eq "a verdict kept by another version of the audit is read again" "" "$(AK_COMMENTS="$ak_fx/one-recommended.md" PATH="$ak_dir/bin:$PATH" ASK_VERDICTS_FILE="$ak_cache" unasked_goals "$ak_facts" "$root/templates/scripts/ci/ask-audit.sh")"
 eq "plan.sh adds those goals, and the skill says what to do with one" "1 1" "$(grep -c 'unasked_goals "\$facts"' "$root/scripts/drive/plan.sh") $(grep -c '^- \*\*`unasked N`.\*\*' "$root/skills/project-drive/SKILL.md")"
-eq "the audit workflow runs it and adds its lines" "1 1" "$(grep -c 'asks=\$(sh scripts/ci/ask-audit.sh' "$root/templates/.github/workflows/audit.yml") $(grep -c 'if \[ -n "\$asks" \]' "$root/templates/.github/workflows/audit.yml")"
+eq "the audit workflow runs it and adds its lines" "1 1" "$(grep -c 'asks=\$(sh scripts/ci/ask-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh") $(grep -c 'if \[ -n "\$asks" \]' "$root/templates/scripts/ci/nightly-audit.sh")"
 
 # The nightly audit names an issue In progress with nothing on it (Maya's rooftop-garden app).
 ip_dir=$(mktemp -d)
@@ -168,7 +168,7 @@ chmod +x "$ip_dir/bin/gh"
 ip_run() { NOW=$1 PATH="$ip_dir/bin:$PATH" GH_REPO=maya/rooftop-garden sh "$root/templates/scripts/ci/in-progress-audit.sh"; }
 eq "the audit names an issue In progress for hours with no pull request, and not one a pull request names or a recent one" "#41: Frost alerts for the rooftop beds, quiet for 3 hours." "$(ip_run 11800)"
 eq "the audit is quiet before the two hours are up" "" "$(ip_run 5000)"
-eq "the audit workflow runs it and adds its lines" "1 1" "$(grep -c 'idle=\$(sh scripts/ci/in-progress-audit.sh' "$root/templates/.github/workflows/audit.yml") $(grep -c 'if \[ -n "\$idle" \]' "$root/templates/.github/workflows/audit.yml")"
+eq "the audit workflow runs it and adds its lines" "1 1" "$(grep -c 'idle=\$(sh scripts/ci/in-progress-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh") $(grep -c 'if \[ -n "\$idle" \]' "$root/templates/scripts/ci/nightly-audit.sh")"
 eq "the plugin owns the script" "1" "$(grep -c '^scripts/ci/in-progress-audit.sh$' "$root/templates/OWNED.txt")"
 eq "the plugin owns both scripts" "2" "$(grep -cE '^scripts/ci/ask-(lib|audit)\.sh$' "$root/templates/OWNED.txt")"
 

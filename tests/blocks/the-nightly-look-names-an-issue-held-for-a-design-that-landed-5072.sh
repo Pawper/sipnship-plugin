@@ -22,5 +22,5 @@ sh_out=$(PATH="$sh_dir:$PATH" GH_REPO=maya/garden sh "$root/templates/scripts/ci
 eq "a build whose design landed and was never freed is named, and one whose design was closed too" "#91 still waits on the read of its design (pull request #301), which has landed.|#93 still waits on the read of its design (pull request #303), which was closed without landing." "$(printf '%s' "$sh_out" | tr '\n' '|' | sed 's/|$//')"
 eq "a build the queue already freed, and one whose design is still open, are left alone" "0" "$(printf '%s\n' "$sh_out" | grep -c -E '#9[24]')"
 eq "no project named: nothing said, no failure" "0" "$(PATH="$sh_dir:$PATH" GH_REPO= sh "$root/templates/scripts/ci/stale-hold-audit.sh" | wc -c | tr -d ' ')"
-eq "the nightly audit carries it, and the project's own copy is the shipped one" "2 1" "$(grep -c 'stale-hold-audit.sh' "$root/templates/.github/workflows/audit.yml") $(cmp -s "$root/templates/scripts/ci/stale-hold-audit.sh" "$root/../scripts/ci/stale-hold-audit.sh" && echo 1 || echo 0)"
+eq "the nightly audit carries it, and the project's own copy is the shipped one" "2 1" "$(grep -c 'stale-hold-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh") $(cmp -s "$root/templates/scripts/ci/stale-hold-audit.sh" "$root/../scripts/ci/stale-hold-audit.sh" && echo 1 || echo 0)"
 rm -rf "$sh_dir"

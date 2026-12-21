@@ -6,4 +6,4 @@ eq "one that failed before too is not" "" "$(workflow_breaks "$(printf '.github/
 eq "nor one with no run since" "" "$(workflow_breaks "$(printf '.github/workflows/audit.yml\tsuccess\t900\n')" "$wb_changes")"
 eq "nor one with a pass since" "" "$(workflow_breaks "$(printf '.github/workflows/audit.yml\tsuccess\t3000\n.github/workflows/audit.yml\tfailure\t2000\n.github/workflows/audit.yml\tsuccess\t900\n')" "$wb_changes")"
 eq "a cancelled run since is not a failure" "" "$(workflow_breaks "$(printf '.github/workflows/audit.yml\tcancelled\t2000\n.github/workflows/audit.yml\tsuccess\t900\n')" "$wb_changes")"
-eq "the brief and the audit both run workflow-breaks.sh" "1 1" "$(grep -c 'sh scripts/ci/workflow-breaks.sh' "$root/hooks/scripts/session-brief-slow.sh") $(grep -c 'sh scripts/ci/workflow-breaks.sh' "$root/templates/.github/workflows/audit.yml")"
+eq "the brief and the audit both run workflow-breaks.sh" "1 1" "$(grep -c 'sh scripts/ci/workflow-breaks.sh' "$root/hooks/scripts/session-brief-slow.sh") $(grep -c 'sh scripts/ci/workflow-breaks.sh' "$root/templates/scripts/ci/nightly-audit.sh")"
