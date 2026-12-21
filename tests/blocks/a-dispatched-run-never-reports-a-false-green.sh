@@ -13,7 +13,7 @@ cat > "$dr_dir/bin/gh" <<'DRGHEOF'
 case "$*" in
   *pulls/*)
     [ "${DR_PR_FAIL:-0}" = 1 ] && exit 1
-    case "$*" in *pulls/8*) h=$DR_HEAD8 ;; *pulls/9*) h=$DR_HEAD9 ;; *) h=$DR_HEAD ;; esac
+    case "$*" in *pulls/8*) h=$DR_HEAD8 ;; *pulls/9*) h=$DR_HEAD9 ;; *pulls/10*) h=$DR_HEAD10 ;; *) h=$DR_HEAD ;; esac
     printf '%s\n%s\no/r\nmain\nchange\n%s\nRaised beds\nCloses #1\n' "$h" "${DR_HEAD_REPO:-o/r}" "${DR_LABELS:-}"; exit 0 ;;
   *statuses/*)
     [ "${DR_STATUS_FAIL:-0}" = 1 ] && exit 1
@@ -134,6 +134,7 @@ DRCIEOF
   git push -q origin paths:refs/pull/9/head
   git checkout -q main && echo water > water.txt && echo herbs > plan.txt && git add -A && git commit -q -m water
   git push -q origin main
+  git push -q origin main:refs/pull/10/head
   git clone -q "$dr_dir/origin.git" "$dr_dir/repo"
 ) >/dev/null 2>&1
 dr_head=$(git -C "$dr_dir/seed" rev-parse change)
@@ -149,7 +150,7 @@ dr_run() {
     # request's own checks job has a BASE of its own, and a sent run has all of these.
     unset BASE HEAD PR PARTS PART RUN_URL
     cd "$dr_dir/repo"
-    export PATH="$dr_dir/bin:$PATH" DR_LOG="$dr_dir/log" DR_HEAD="$dr_head" DR_HEAD8="$dr_head8" DR_HEAD9="$dr_head9" DR_PARENTS="$dr_dir/parents" DR_JOBS="$dr_dir/jobs"
+    export PATH="$dr_dir/bin:$PATH" DR_LOG="$dr_dir/log" DR_HEAD="$dr_head" DR_HEAD8="$dr_head8" DR_HEAD9="$dr_head9" DR_HEAD10="$dr_main" DR_PARENTS="$dr_dir/parents" DR_JOBS="$dr_dir/jobs"
     : > "$dr_dir/jobs"
     dr_args=""
     while [ "$#" -gt 0 ] && [ "$1" != -- ]; do dr_args="$dr_args$1
@@ -168,9 +169,9 @@ dr_run() {
 eq "every part the change needs passed: success, naming what passed" "0|pending Running: checks beds;success Passed: checks beds;" "$(dr_run 7 'checks beds' -- 'DR_MATRIX=["beds"]')"
 eq "it tested the change merged into main as main is now" "$dr_main $dr_head" "$(tr '\n' ' ' < "$dr_dir/parents" | sed 's/ $//')"
 eq "a parts list of only spaces or tabs posts a failure, never a green" "2|failure No parts were named, so nothing was checked.;" "$(dr_run 7 '  	 ')"
-eq "a test part the change needs and was not asked for fails, and nothing runs" "1|pending Running: checks;failure Not asked to run what this change needs: beds. Nothing was run.;" "$(dr_run 7 checks -- 'DR_MATRIX=["beds"]')"
-eq "the quick checks are always needed" "1|pending Running: beds;failure Not asked to run what this change needs: checks. Nothing was run.;" "$(dr_run 7 beds)"
-eq "a full run's app build and screens are needed, and a run not asked for them fails before anything runs" "1|pending Running: checks;failure Not asked to run what this change needs: app screens. Nothing was run.;|" "$(dr_run 7 checks -- DR_FULL=yes DR_CLASSES=app)|$(cat "$dr_dir/jobs")"
+eq "a test part the change needs and was not asked for fails, and nothing runs" "1|pending Running: checks;failure Nothing was checked: this run left out some of what the change needs: beds.;" "$(dr_run 7 checks -- 'DR_MATRIX=["beds"]')"
+eq "the quick checks are always needed" "1|pending Running: beds;failure Nothing was checked: this run left out some of what the change needs: checks.;" "$(dr_run 7 beds)"
+eq "a full run's app build and screens are needed, and a run not asked for them fails before anything runs" "1|pending Running: checks;failure Nothing was checked: this run left out some of what the change needs: app screens.;|" "$(dr_run 7 checks -- DR_FULL=yes DR_CLASSES=app)|$(cat "$dr_dir/jobs")"
 eq "asked for them, it runs the app's build and the screens as the workflow writes them, on the change" "0|pending Running: checks app screens;success Passed: checks app screens;|app 7;screens;" "$(dr_run 7 'checks app screens' -- DR_FULL=yes DR_CLASSES=app)|$(tr '\n' ';' < "$dr_dir/jobs")"
 eq "an app build that fails fails the status, naming it" "1|pending Running: checks app screens;failure Failed: app screens. Passed: checks.;" "$(dr_run 7 'checks app screens' -- DR_FULL=yes DR_CLASSES=app DR_APP=1)"
 eq "a job named outside a full run still runs when asked" "0|pending Running: checks app;success Passed: checks app;" "$(dr_run 7 'checks app')"
@@ -185,6 +186,8 @@ eq "a status GitHub refused ends the job red" "1|" "$(dr_run 7 checks -- DR_STAT
 eq "a pull request it cannot read ends red, posts nothing, and says so on the run's page" "1|1" "$(dr_run 7 checks -- DR_PR_FAIL=1 | cut -c1-2)$(grep -c 'Could not read pull request 7' "$dr_dir/summary")"
 eq "a head newer than the one fetched is never passed" "1|pending Running: checks;failure A newer commit arrived while this ran; it gets its own run.;" "$(dr_run 7 checks -- DR_HEAD=0123456789abcdef0123456789abcdef01234567)"
 eq "a change that conflicts with main fails, saying so" "1|pending Running: checks;failure This change conflicts with main; bring it up to date first.;" "$(dr_run 8 checks)"
+# A head main already holds (merged another way while its run waited): the run still ends with its word, on main as it is.
+eq "a head main already holds is checked on main as it is and gets its word, never a status left pending" "0|pending Running: checks;success Passed: checks;" "$(dr_run 10 checks)"
 eq "a change from a fork is refused before anything of it runs" "1|failure This change comes from another copy of the project, so only its own push checks it.;" "$(dr_run 7 checks -- DR_HEAD_REPO=someone/r)"
 # "needed": the trusted copy names the parts, so nothing asked for is missing.
 eq "needed runs the quick checks and every test part the change calls for" "0|pending Running the checks this change needs;success Passed: checks beds;" "$(dr_run 7 needed -- 'DR_MATRIX=["beds"]')"

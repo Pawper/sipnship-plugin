@@ -30,16 +30,22 @@ requests_answer() {
 # requests_never_ran PR SHA: for a head that waits for SipNShip's line with
 # none of its parts started half an hour after it said so, starts its checks
 # by dispatch of the CI workflow, once a head (a ref on GitHub marks it, for
-# every later tick and drain). Succeeds when its checks are started, now or
+# every later tick and drain). The same for a head whose "CI passed" has been
+# pending longer than the checks' own time limit (180 minutes): a machine that
+# died leaves it so for good, and it counts as no word at all. Succeeds when its checks are started, now or
 # by an earlier ask; fails for any other head, or when they could not be.
 requests_never_ran() {
   command -v line_unstarted_say >/dev/null 2>&1 || return 1
   nr_said=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '[.[] | select(.context == "CI passed")][0] | select(. != null) | [.state, (.description // ""), .created_at] | @tsv' 2>/dev/null | tr -d '\r')
-  [ "$(line_unstarted_say "$nr_said")" = yes ] || return 1
-  nr_parts=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '[.[] | select(.context | startswith("CI part: "))] | length' 2>/dev/null | tr -d '\r')
-  [ "$nr_parts" = 0 ] || return 1
   nr_at=$(iso_epoch "${nr_said##*"$tab"}")
-  [ "${nr_at:-0}" -gt 0 ] 2>/dev/null && [ $(( $(date +%s) - nr_at )) -ge 1800 ] || return 1
+  [ "${nr_at:-0}" -gt 0 ] 2>/dev/null || return 1
+  nr_age=$(( $(date +%s) - nr_at ))
+  if [ "$(line_unstarted_say "$nr_said")" = yes ]; then
+    nr_parts=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '[.[] | select(.context | startswith("CI part: "))] | length' 2>/dev/null | tr -d '\r')
+    [ "$nr_parts" = 0 ] && [ "$nr_age" -ge 1800 ] || return 1
+  else
+    case "$nr_said" in pending*) [ "$nr_age" -ge 10800 ] || return 1 ;; *) return 1 ;; esac
+  fi
   nr_ref=$(gh api "repos/{owner}/{repo}/git/matching-refs/queue/checks-$2" --jq '.[0].ref // empty' 2>/dev/null | tr -d '\r')
   [ -z "$nr_ref" ] || return 0
   gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/dispatches" -f ref="$base" -f "inputs[pr]=$1" -f "inputs[parts]=needed" -f "inputs[head]=$2" >/dev/null 2>&1 || return 1

@@ -224,7 +224,7 @@ if [ -n "$one" ]; then
   part_plan
   missing=""
 fi
-[ -z "$missing" ] || verdict failure "Not asked to run what this change needs:$missing. Nothing was run." 1
+[ -z "$missing" ] || verdict failure "Nothing was checked: this run left out some of what the change needs:$missing." 1
 
 # The pull request's words for the checks that read them (title, then body),
 # and the generated template lists as the queue makes them when a change

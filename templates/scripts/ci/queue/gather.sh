@@ -116,7 +116,7 @@ GL_EOF
     # cannot be read is waited for, as before.
     if [ "$gl_known" = yes ] && [ "$gl_queued" -gt 0 ]; then
       for gl_x in $(gather_not_running "$gl_pshas" "$gl_run"); do
-        if gl_st=$(gh api "repos/{owner}/{repo}/commits/$gl_x/statuses?per_page=100" --jq '.[] | [.context, .state, (.description // "")] | @tsv' 2>/dev/null); then
+        if gl_st=$(gh api "repos/{owner}/{repo}/commits/$gl_x/statuses?per_page=100" --jq '.[] | select(.state != "pending" or (.created_at // "" | . == "" or fromdateiso8601 > now - 10800)) | [.context, .state, (.description // "")] | @tsv' 2>/dev/null); then
           [ "$(gather_parts_running "$gl_st")" = yes ] || continue
         fi
         gl_pend=$((gl_pend + 1)); gl_queued=$((gl_queued - 1))

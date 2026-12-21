@@ -175,6 +175,16 @@ eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/te
 eq "a dispatched run always runs the gate (the proof the check counts rests on this)" "run" "$(sed -n '/workflow_dispatch/p' "$root/templates/scripts/ci/gate-lib.sh" | grep -q 'echo run' && echo run)"
 eq "the batch and serial merges start CI after a landing (old-batch.sh's own dispatch, queue/old-batch.sh, is shared by the drain's settling and batch.sh's landing an earlier green batch instead of closing it, #3576)" "1 1 1 1" "$(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$branch"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/old-batch.sh")"
 eq "the audit and Deploy sign in as the queue App and fall back to their old tokens" "1 1" "$(grep -c 'steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN' "$root/templates/.github/workflows/audit.yml") $(grep -c 'steps.app.outputs.token || secrets.ADMIN_TOKEN' "$root/templates/.github/workflows/deploy.yml")"
+# The drain's own sign-in step, run as the workflow writes it, with each way stubbed: SipNShip's own app first,
+# then the project's queue App, then QUEUE_TOKEN, then none (the workflow's own token).
+si_dir="$ap_dir/signin"; mkdir -p "$si_dir/scripts/ci" "$si_dir/bin"
+printf '#!/bin/sh\nexit 0\n' > "$si_dir/bin/git"; chmod +x "$si_dir/bin/git"
+printf '[ -z "$SI_MAIN" ] || echo "$SI_MAIN"\n' > "$si_dir/scripts/ci/queue-landing-token.sh"
+printf '[ -z "$SI_APP" ] || echo "$SI_APP"\n' > "$si_dir/scripts/ci/queue-app-token.sh"
+awk '/^      - name: Sign in as the queue$/ { s = 1; next } s && /^        run: \|/ { r = 1; next } r && !/^          / { exit } r' "$root/templates/.github/workflows/queue-drain.yml" | sed 's/^          //' > "$si_dir/step.sh"
+si_run() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GITHUB_OUTPUT=out SI_MAIN="$1" SI_APP="$2" QUEUE_TOKEN="$3" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^token=//p' "$si_dir/out"; }
+eq "a landing signs in as SipNShip's own app first, whatever else the project has" "main" "$(si_run main app pasted)"
+eq "without it, the project's own queue App, then QUEUE_TOKEN, then nothing" "app|pasted|" "$(si_run '' app pasted)|$(si_run '' '' pasted)|$(si_run '' '' '')"
 mv "$ap_dir" "$ap_dir.done" 2>/dev/null || true
 
 

@@ -10,11 +10,17 @@
 // the builder's own gh, and the page for installing the App opens. The key
 // goes from GitHub's answer straight into gh's standard input: it is not
 // written to a file, printed, or logged, and this process forgets it.
+//
+// Where SipNShip's own app can already land the project's changes, there is
+// nothing to make: the command says so and stops.
 
 const http = require('http');
 const crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
 const { remoteRepo } = require('./connect');
+const tokens = require('./tokens');
+const { base: serviceBase } = require('./brief-send');
+const { readSetup } = require('./setup');
 
 const API = 'https://api.github.com';
 
@@ -68,6 +74,17 @@ const defaultSetSecret = (fullName, name, value) => {
   execFileSync('gh', ['secret', 'set', name, '--repo', fullName], { input: value, stdio: ['pipe', 'ignore', 'ignore'] });
 };
 
+/**
+ * Whether SipNShip's own app can already land this project's changes: its setup checklist, read with this machine's
+ * own token, then offers no queue App (spec 009). False whenever that cannot be read, so the command still works.
+ */
+async function mainAppLands(fullName, { env = process.env, fetchFn = (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(15000) }) } = {}) {
+  const entry = tokens.find(fullName, env);
+  if (!entry) return false;
+  const got = await readSetup(fetchFn, serviceBase(env), fullName, entry.token).catch(() => undefined);
+  return !!got && got.ok && got.reading.items.length > 0 && !got.reading.items.some((i) => i.id === 'queue-identity');
+}
+
 async function trade(code, fetchFn) {
   const res = await fetchFn(`${API}/app-manifests/${encodeURIComponent(code)}/conversions`, { method: 'POST', headers: { accept: 'application/vnd.github+json' } });
   if (!res.ok) return undefined;
@@ -75,11 +92,15 @@ async function trade(code, fetchFn) {
   return b && b.id && b.pem && b.slug ? { id: b.id, pem: b.pem, slug: b.slug } : undefined;
 }
 
-async function queueIdentity({ repo, org, out = process.stdout, cwd = process.cwd(), fetchFn = fetch, setSecret = defaultSetSecret, open = defaultOpen, timeoutMs = 10 * 60 * 1000, onListening } = {}) {
+async function queueIdentity({ repo, org, out = process.stdout, cwd = process.cwd(), fetchFn = fetch, setSecret = defaultSetSecret, open = defaultOpen, timeoutMs = 10 * 60 * 1000, onListening, lands = mainAppLands } = {}) {
   const fullName = repo || remoteRepo(cwd);
   if (!fullName || !/^[^/\s]+\/[^/\s]+$/.test(fullName)) {
     out.write('Name the repository: sipnship queue-identity --repo OWNER/NAME\n');
     return 2;
+  }
+  if (await lands(fullName)) {
+    out.write(`SipNShip's own app already lands changes on ${fullName}, so the queue needs no App of its own. Nothing was changed.\n`);
+    return 0;
   }
   const state = crypto.randomBytes(16).toString('hex');
   let finish;
@@ -120,4 +141,4 @@ async function queueIdentity({ repo, org, out = process.stdout, cwd = process.cw
   return result.code;
 }
 
-module.exports = { queueIdentity, manifest };
+module.exports = { queueIdentity, manifest, mainAppLands };

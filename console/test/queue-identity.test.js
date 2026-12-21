@@ -1,7 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { queueIdentity, manifest } = require('../queue-identity');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const tokens = require('../tokens');
+const { queueIdentity, manifest, mainAppLands } = require('../queue-identity');
 
 // Only fake values: a fake key, a fake code, a fake GitHub answer.
 const FAKE_PEM = '-----BEGIN FAKE KEY-----\nnot-a-real-key\n-----END FAKE KEY-----';
@@ -14,6 +18,7 @@ function setup({ convert = { id: 4242, slug: 'rooftop-queue', pem: FAKE_PEM }, c
   const out = sink();
   const run = queueIdentity({
     repo: 'maya/rooftop-garden',
+    lands: async () => false,
     out,
     timeoutMs: 5000,
     onListening: (b) => { base = b; },
@@ -89,3 +94,26 @@ test('an organization owner posts to the organization page', async () => {
   assert.match(html, /github\.com\/organizations\/acme\/settings\/apps\/new/);
   assert.equal(await run, 1);
 });
+
+test('where the main app already lands changes it says so and makes no App', async () => {
+  const out = sink();
+  const opened = [];
+  const code = await queueIdentity({ repo: 'maya/rooftop-garden', out, lands: async () => true, open: (u) => opened.push(u) });
+  assert.equal(code, 0);
+  assert.match(out.lines.join(''), /already lands changes on maya\/rooftop-garden/);
+  assert.deepEqual(opened, []);
+});
+
+test('the checklist says whether the main app lands: no queue App offered, and never on a guess', async () => {
+  const env = { SIPNSHIP_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'qi-')) };
+  const answer = (items, ok = true) => async () => ({ ok, json: async () => ({ items, advice: [], done: 1, total: 1 }) });
+  const row = { id: 'queue-identity', title: 'Queue name', state: 'optional', say: 'Give it a name.', fields: [], handles: [] };
+  const other = { ...row, id: 'runners-online' };
+  assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other]) }), false, 'a machine that is not connected cannot ask');
+  tokens.put({ repoId: 7, fullName: 'maya/rooftop-garden', token: `sns_repo_${'a'.repeat(43)}`, machine: 'desk' }, env);
+  assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other]) }), true);
+  assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other, row]) }), false);
+  assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other], false) }), false);
+  assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: async () => { throw new Error('down'); } }), false);
+});
+

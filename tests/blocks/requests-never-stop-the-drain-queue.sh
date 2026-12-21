@@ -116,6 +116,25 @@ eq "a later ask starts them no second time" "0" "$(grep -c 'ci.yml/dispatches' "
 RN_BREAK=yes rn_run
 eq "a step that fails inside the tick is named, with its command" "1" "$(grep -c "^Requests could not be read through: reading the rush order (rush_order" "$rn/log")"
 eq "a failed step still lets the drain carry on" "1" "$(grep -c '^carried-on' "$rn/log")"
+# A pending word older than the checks' own time limit, left by a machine that died, counts as none (#3960).
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"commits/sha48/statuses"*) printf 'pending\tRunning the checks this change needs\t%s\n' "${RN_SAID_AT:-2026-01-05T09:00:00Z}" ;;
+  *"matching-refs/queue/checks-sha48"*) [ ! -e "$RN_DIR/marked" ] || echo refs/queue/checks-sha48 ;;
+  *"git/refs"*) : > "$RN_DIR/marked" ;;
+  *"pulls/48"*) printf 'open\tsha48\tclean\n' ;;
+esac
+exit 0
+GH
+rm -f "$rn/marked" "$rn/q/requests.started"
+RN_ROLLUP=pending rn_run
+eq "a run pending past the time limit has the checks started again" "1" "$(grep -c 'ci.yml/dispatches.*inputs\[pr\]=48' "$rn/log")"
+rm -f "$rn/marked" "$rn/q/requests.started"
+RN_SAID_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ) RN_ROLLUP=pending rn_run
+eq "a run still within its time limit is left to run" "0" "$(grep -c 'ci.yml/dispatches' "$rn/log")"
+rm -f "$rn/q/requests.started"
 # Pause and resume (spec 009): a pause holds a change for orchestration with one
 # label and asks nobody anything; resume takes that label off, so nothing is left
 # that still holds it. The change's labels live in a file the stub reads and writes.
