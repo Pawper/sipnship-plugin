@@ -143,7 +143,7 @@ batch_red() {
     # once, so it is not tried again until a new push.
     echo "The batch run is not green while main is red (issue #$br_main); nothing merged."
     batch_suspect "$br_one" "${br_why:-its batch of one went red}"; red_hold "$br_one" "${br_why:-its batch of one went red}" # a batch of one has no one else to blame, so it is held even when no reason can be read
-    batch_line "$br_one" "dropped" "its own test run went red while main is red, so it did not repair main; it waits for a new push"
+    batch_line "$br_one" "dropped" "its own test run went red while main is also red, so the failure may be main's; it waits for a new push"
     exit 1
   elif [ -n "$br_main" ]; then
     echo "Main is already red (issue #$br_main), so this batch is red for main's reasons and no member is blamed. Nothing merged; repair main first, and the members are tried again after."

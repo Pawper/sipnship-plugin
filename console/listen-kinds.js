@@ -48,14 +48,23 @@ async function addRunner(ctx, param) {
   // GitHub hands out a runner key only to an admin: say so before asking Windows for anything.
   if (!(await isAdmin(ctx))) return { outcome: 'no-admin', facts: {} };
   const count = /^[0-9]+$/.test(param) ? Number(param) : 0;
-  const listed = () => {
+  // null when GitHub could not be read: an unread list never says a runner is missing.
+  const read = () => {
     const s = gh(ctx, ['api', `repos/${ctx.fullName}/actions/runners`, '--paginate', '--jq', '.runners[] | [.name, .status] | @tsv']);
-    return s.status === 0 ? String(s.stdout).split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')) : [];
+    return s.status === 0 ? String(s.stdout).split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')) : null;
   };
-  const before = new Set(listed().map((r) => r[0]));
+  const listed = () => read() || [];
+  const first = read();
+  const before = new Set((first || []).map((r) => r[0]));
   const args = count ? ['-Count', String(count)] : ['-Name', param];
   const r = await elevatedRun(ctx, path.join(ctx.root, 'scripts', 'ci', 'add-runner.ps1'), args, RUN_WAIT_MS);
-  if (!r.ok) return r;
+  if (!r.ok) {
+    // The run ended with an error: say whether what was asked for is on GitHub all the same.
+    const rows = r.outcome === 'failed' && (!count || first) ? read() : null;
+    if (!rows) return r;
+    const arrived = rows.filter((x) => (count ? !before.has(x[0]) : x[0] === param)).length;
+    return { outcome: 'failed', facts: count ? { arrived: String(arrived) } : { runner: param, arrived: String(arrived) } };
+  }
   const until = ctx.now() + ONLINE_WAIT_MS;
   for (;;) {
     const rows = listed();

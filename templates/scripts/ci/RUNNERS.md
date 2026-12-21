@@ -9,8 +9,10 @@ A runner started by hand in a terminal stops when the terminal closes, the user 
 The script needs an elevated PowerShell, because installing a service does, and it refuses to run without one. An agent can launch the elevated shell and the owner clicks the prompt once:
 
 ```powershell
-Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Name build-2'
+Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Name build-2 -KeepOpen'
 ```
+
+`-KeepOpen` holds that window open when the install ends with an error, so a failed install never looks finished; the last line says what failed and what to do. A folder a failed try left half made is moved into `_aside` under the runner root by the next run, so it takes no name.
 
 Each repository's runners live under their own root, `C:\actions-runner-<repo>`, so a second project's runner never lands inside the first project's runner folder; `-Root` overrides it.
 

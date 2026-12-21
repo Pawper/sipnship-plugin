@@ -3,14 +3,15 @@
 # Sourced by scripts/ci/queue/requests.sh; functions only.
 
 # requests_answer ID KIND PR OUTCOME: record what the queue did, on the
-# road the request came by. "next-after-batch", "after-drain",
-# "not-green" and "checks-started" are steps, not the end.
+# road the request came by. "next-after-batch", "own-batch",
+# "after-drain", "not-green" and "checks-started" are steps, not the end.
+# Each word: QUEUE.md (#4319).
 requests_answer() {
   if [ "$4" = checks-started ]; then
     # Said even after a "not-green" of the same request, once.
     grep -qx "$1" "$flaky_dir/requests.started" 2>/dev/null && return 0
     printf '%s\n' "$1" >> "$flaky_dir/requests.started"
-  elif [ "$4" = next-after-batch ] || [ "$4" = after-drain ] || [ "$4" = not-green ] || [ "$4" = deploying ]; then
+  elif [ "$4" = next-after-batch ] || [ "$4" = own-batch ] || [ "$4" = after-drain ] || [ "$4" = not-green ] || [ "$4" = deploying ]; then
     grep -qx "$1" "$flaky_dir/requests.after" 2>/dev/null && return 0
     printf '%s\n' "$1" >> "$flaky_dir/requests.after"
   else

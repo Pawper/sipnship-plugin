@@ -111,6 +111,7 @@ po_out=$(po_request batch)
 eq "Land now during a batch's run is told it lands after that batch, and opens nothing" "0 after: r1 done:  rc 0" "$(grep -c '^serial ' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^after:') $(printf '%s\n' "$po_out" | tail -n 1)"
 po_case req-red 'src/beds.ts' "$po_quick"; printf 'r1\tland-now\t12\tmaya\t\n' > "$PO_DIR/requests"; printf 'The batch run is not green; nothing merged. Fix it on batch-x or drop a PR and run again.\n' > "$PO_DIR/serial-out"
 po_out=$(po_request drain)
+eq "it is told its batch went red, never that its own checks are red" "request: land-now #12: batch-red" "$(printf '%s\n' "$po_out" | grep '^request: land-now')"
 eq "Land now whose batch of one went red is answered red, once" "1 after: done: r1 " "$(grep -c '^serial ' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^after:')"
 po_out=$(po_request drain)
 eq "and the next look starts nothing again" "1" "$(grep -c '^serial ' "$PO_DIR/calls")"
@@ -119,19 +120,21 @@ po_out=$(po_request drain)
 eq "Land now on a commit a batch already found red is answered red with no new run" "0 after: done: r2 " "$(grep -c '^serial ' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^after:')"
 po_case req-drain-batch 'src/beds.ts' "$po_quick"; printf 'r3\tland-now\t12\tmaya\t\n' > "$PO_DIR/requests"; : > "$PO_DIR/batch-in-run"
 po_out=$(po_request drain)
+eq "one that shares no files with that batch is told it goes in a batch of its own" "request: land-now #12: own-batch" "$(printf '%s\n' "$po_out" | grep '^request: land-now')"
 eq "Land now read at a drain's start while an earlier batch is in its run waits for it, and opens nothing" "0 after: r3 done: " "$(grep -c '^serial ' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^after:')"
-po_case req-redmain 'src/beds.ts' "$po_quick"; printf 'r4\tland-now\t12\tmaya\t\n' > "$PO_DIR/requests"; printf 'The batch run is not green while main is red (issue #77); nothing merged.\n#12 dropped: its own test run went red while main is red, so it did not repair main; it waits for a new push\n' > "$PO_DIR/serial-out"
+po_case req-redmain 'src/beds.ts' "$po_quick"; printf 'r4\tland-now\t12\tmaya\t\n' > "$PO_DIR/requests"; printf 'The batch run is not green while main is red (issue #77); nothing merged.\n#12 dropped: its own test run went red while main is also red, so the failure may be mains own; it waits for a new push\n' > "$PO_DIR/serial-out"
 po_out=$(po_request drain); po_out=$(po_request drain)
 eq "Land now whose batch of one went red while main is red is answered red once, and not started again" "1 after: done: r4 " "$(grep -c '^serial ' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^after:')"
 po_case req-base 'src/beds.ts' "$po_quick"; printf 'r5\tland-now\t12\tmaya\t\n' > "$PO_DIR/requests"; printf 'origin/main is red here before any merge: TS2304\nNothing was dropped for it. Fix the checkout at wt and run the batch again.\n' > "$PO_DIR/serial-out"
 po_out=$(po_request drain)
+eq "it is not told to do a step its card does not have" "request: land-now #12: queue-stopped" "$(printf '%s\n' "$po_out" | grep '^request: land-now')"
 eq "Land now whose batch stopped on the checkout's type-check is answered once, not every tick" "1 after: done: r5 " "$(grep -c '^serial ' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^after:')"
 
 # A batch of one that goes red while main is red is recorded and told once (the fix for a red main that did not fix it).
 po_case red-on-red 'src/beds.ts' "$po_quick"; echo 77 > "$PO_DIR/red-main"
 po_out=$(PO_ROOT=$root PO_DIR=$PO_DIR PO_MODE=1 QUEUE_IN_DRAIN=1 sh "$root/tests/prove-once-queue.sh" --red 2>&1); po_rc=$?
 eq "a red batch of one on a red main is recorded, so it is not tried again until a new push" "12${po_tab}head0" "$(cut -f1,2 "$PO_DIR/q/suspects.tsv" 2>/dev/null)"
-eq "and its change is told, in a line its request reads as red" "#12 dropped: its own test run went red while main is red, so it did not repair main; it waits for a new push|1" "$(printf '%s\n' "$po_out" | grep '^#12 ')|$po_rc"
+eq "and its change is told, in a line its request reads as red" "#12 dropped: its own test run went red while main is also red, so the failure may be main's; it waits for a new push|1" "$(printf '%s\n' "$po_out" | grep '^#12 ')|$po_rc"
 po_case red-on-red-two 'src/beds.ts' "$po_quick"; echo 77 > "$PO_DIR/red-main"
 eq "a red batch of several on a red main still blames nobody, as before" "1 0" "$( (PO_ROOT=$root; export PO_DIR; QUEUE_IN_DRAIN=1; . "$root/tests/prove-once-queue.sh"; batch_failed_test() { :; }; batch_failed_why() { :; }; batch_red b "$(printf '12\ta\n14\tb')" '' ) 2>&1 | grep -c 'no member is blamed') $( [ -s "$PO_DIR/q/suspects.tsv" ] && echo 1 || echo 0)"
 

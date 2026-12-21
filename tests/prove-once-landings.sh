@@ -34,7 +34,7 @@ po_l_red() {
 po_l_ghfail() { printf 'check-runs\n' > "$1/gh/fail.txt"; o=$(QUEUE_IN_DRAIN=1 pos_queue "$1" --serial 12); po_l_said "$1" "$o" > "$1/actual"; }
 po_l_redfix_red() {
   echo 77 > "$1/gh/red-main"; po_l_red_batch "$1"; o=$(QUEUE_IN_DRAIN=1 pos_queue "$1" --serial 12)
-  echo "$(po_l_said "$1" "$o") $(cut -f1 "$1/work/.scratch/queue/suspects.tsv" 2>/dev/null | grep -cx 12) $(printf '%s\n' "$o" | grep -c '^#12 dropped: its own test run went red while main is red')" > "$1/actual"
+  echo "$(po_l_said "$1" "$o") $(cut -f1 "$1/work/.scratch/queue/suspects.tsv" 2>/dev/null | grep -cx 12) $(printf '%s\n' "$o" | grep -c '^#12 dropped: its own test run went red while main is also red')" > "$1/actual"
 }
 po_l_redfix_base() {
   echo 77 > "$1/gh/red-main"; o=$(QUEUE_IN_DRAIN=1 QUEUE_TYPECHECK_COMMAND='grep -q "beds = 4" src/beds.ts' pos_queue "$1" --serial 12)

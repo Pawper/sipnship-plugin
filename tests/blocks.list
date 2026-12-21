@@ -135,6 +135,7 @@
 . "$root/tests/blocks/deploy-targets.sh"
 . "$root/tests/blocks/a-deploy-that-met-a-brief-provider-outage-tries-again.sh"
 . "$root/tests/blocks/waits-for-a-runner-and-the-machine-line.sh"
+. "$root/tests/blocks/a-failed-add-of-a-build-machine-never-looks-finished.sh"
 . "$root/tests/blocks/the-plugin-only-email-notice-while-the-project-is-not.sh"
 . "$root/tests/blocks/a-failing-job-says-what-failed-and-a-failed-check-cancels.sh"
 . "$root/tests/blocks/main-is-gated-by-one-full-run-after-a-quiet-hour.sh"

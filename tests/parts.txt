@@ -48,6 +48,7 @@ shell-2 serial merges, enforced by the queue
 shell-1 the API budget and one queue at a time
 shell-4 the queue lock file has exactly one holder
 shell-1 waits for a runner and the machine line
+shell-1 a failed add of a build machine never looks finished
 shell-5 a green pull request starts the drain
 shell-5 the queue holds no machine while a batch is in its run
 shell-1 a landing a drain starts never ends without a word, and a finished check on main starts a drain

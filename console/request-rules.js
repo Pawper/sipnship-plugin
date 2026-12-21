@@ -101,6 +101,8 @@ function stepFacts(kind, f) {
   if (!f || typeof f !== 'object') return out;
   const t = (k) => (typeof f[k] === 'string' || typeof f[k] === 'number' ? String(f[k]) : '');
   if ((kind === 'add-runner' || kind === 'remove-runner') && RUNNER_NAME.test(t('runner'))) out.runner = t('runner');
+  // After a failed add: how many of the runners asked for GitHub lists.
+  if (kind === 'add-runner' && /^\d{1,2}$/.test(t('arrived'))) out.arrived = t('arrived');
   if (kind === 'grant-permissions' && /^[1-9]\d{0,6}$/.test(t('pr'))) out.pr = t('pr');
   if ((kind === 'run-migration' || kind === 'deploy') && /^\d{1,15}$/.test(t('run'))) out.run = t('run');
   if (kind === 'scan-skip' || kind === 'scan-again') {

@@ -158,7 +158,8 @@ mechanical check: "report what was not done" and "stop every shell." Say so in C
   issue after its second flake instead of re-running it again.
 - A self-hosted runner gets the doctor run on it and the runner check workflow run once before its first real
   run, so the wrong bash, a missing tool on the service's PATH and the execution policy are found first.
-  `add-runner.ps1` needs an elevated PowerShell (the agent launches it with `Start-Process -Verb RunAs -Wait`
+  `add-runner.ps1` needs an elevated PowerShell (the agent launches it with `Start-Process -Verb RunAs -Wait`, the script's
+  `-KeepOpen` switch in its arguments so a failed install stays on screen,
   and the owner clicks the prompt) and installs under `C:\actions-runner-<repo>`. On a Windows runner the
   `RUN_SHELL` placeholder in `ci.yml` and `queue-drain.yml` is Git's bash by its short path, because the
   service account's `bash` and `sh` are the WSL stub; a PowerShell step says `shell: powershell`, not `pwsh`.

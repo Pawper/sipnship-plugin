@@ -10,7 +10,12 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Name build-2
 #   powershell -ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Count 3
 # An agent can launch the elevated shell and the owner clicks the prompt:
-#   Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Count 3'
+#   Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Count 3 -KeepOpen'
+# -KeepOpen holds that window open when the run ends with an error, so a
+# failed install is read there and never looks finished; a good run closes it.
+# The last line of a failed run says what failed and what to do. A folder a
+# failed try left half made is moved aside (into "_aside" under the runner
+# root) by the next run, so it takes no name.
 #
 # With -Count N the runners take the next free names, the repository's own
 # last word and a number ("garden-1", "garden-2"): the same rule the
@@ -53,9 +58,37 @@ param(
   [string]$Root = "",
   [switch]$GrantWorktreesOnly,
   [string]$WorktreesDir = "",
-  [switch]$DryRun
+  [switch]$DryRun,
+  [switch]$KeepOpen
 )
 $ErrorActionPreference = "Stop"
+
+# Every failure ends here: one plain line, last, saying what failed and what
+# to do; with -KeepOpen the window then waits to be read before it closes.
+trap {
+  $why = ("$($_.Exception.Message)" -replace "\s+", " ").Trim().TrimEnd(".")
+  Write-Output "The install did not finish: $why. Fix what that names, then run the same command again."
+  if ($KeepOpen) { try { Read-Host "Press Enter to close this window" | Out-Null } catch { Start-Sleep -Seconds 300 } }
+  exit 1
+}
+
+# A folder under the runner root is half made when a try ended before the
+# runner was configured: no ".runner" file, or the mark a failed set-up left.
+function Test-HalfMade([string]$Dir) {
+  if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+  return (-not (Test-Path -LiteralPath (Join-Path $Dir ".runner"))) -or (Test-Path -LiteralPath (Join-Path $Dir ".half-made"))
+}
+
+# Moved aside, never deleted: the name is free again and what was there is kept.
+function Move-HalfMadeAside([string]$Root, [string]$Name) {
+  $dir = Join-Path $Root $Name
+  if (-not (Test-HalfMade $dir)) { return }
+  $aside = Join-Path $Root "_aside"
+  New-Item -ItemType Directory -Force -Path $aside | Out-Null
+  $to = Join-Path $aside ("{0}-{1}" -f $Name, (Get-Date -Format "yyyyMMdd-HHmmssfff"))
+  Move-Item -LiteralPath $dir -Destination $to
+  Write-Output "An earlier try left $dir half made; it is moved to $to."
+}
 
 # The account every runner service runs as (--runasservice below), by its
 # well-known SID so a translated Windows names it right: Network Service.
@@ -114,7 +147,7 @@ if ($GrantWorktreesOnly) {
   if (-not $DryRun) {
     $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-      throw "Run this from an elevated PowerShell; changing a folder's access needs it. From any shell: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -GrantWorktreesOnly'"
+      throw "Run this from an elevated PowerShell; changing a folder's access needs it. From any shell: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -GrantWorktreesOnly -KeepOpen'"
     }
   }
   Grant-WorktreesAccess $dir $DryRun.IsPresent
@@ -128,7 +161,7 @@ if (-not $Name -and $Count -lt 1) { throw "Give -Name NAME for one runner or -Co
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   $again = if ($Name) { "-Name $Name" } else { "-Count $Count" }
-  throw "Run this from an elevated PowerShell; installing a service needs it. From any shell: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 $again'"
+  throw "Run this from an elevated PowerShell; installing a service needs it. From any shell: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 $again -KeepOpen'"
 }
 
 # The repository name from the git remote, not from the API: a GraphQL
@@ -147,7 +180,8 @@ function Get-FreeRunnerNames([string]$Repo, [string]$Root, [int]$How) {
   $taken = @()
   $listed = gh api "repos/$Repo/actions/runners" --paginate --jq ".runners[].name" 2>$null
   if ($LASTEXITCODE -eq 0 -and $listed) { $taken += @($listed) }
-  if (Test-Path $Root) { $taken += @(Get-ChildItem -Path $Root -Directory | ForEach-Object { $_.Name }) }
+  # A half-made folder takes no name: the run that picks it moves it aside.
+  if (Test-Path $Root) { $taken += @(Get-ChildItem -Path $Root -Directory | Where-Object { -not (Test-HalfMade $_.FullName) } | ForEach-Object { $_.Name }) }
   $names = @()
   for ($n = 1; $names.Count -lt $How; $n++) {
     $candidate = "$word-$n"
@@ -157,7 +191,7 @@ function Get-FreeRunnerNames([string]$Repo, [string]$Root, [int]$How) {
 }
 
 $names = if ($Name) { @($Name) } else { Get-FreeRunnerNames $repo $Root $Count }
-if ($Name -and (Test-Path (Join-Path (Join-Path $Root $Name) ".runner"))) { throw "A runner is already configured in $(Join-Path $Root $Name). Pick another -Name." }
+if ($Name -and (Test-Path (Join-Path (Join-Path $Root $Name) ".runner")) -and -not (Test-HalfMade (Join-Path $Root $Name))) { throw "A runner is already configured in $(Join-Path $Root $Name). Pick another -Name." }
 
 $release = gh api repos/actions/runner/releases/latest | ConvertFrom-Json
 $asset = $release.assets | Where-Object { $_.name -like "actions-runner-win-x64-*.zip" } | Select-Object -First 1
@@ -170,6 +204,7 @@ foreach ($runnerName in $names) {
     # A registration token lasts an hour and each runner takes its own.
     $token = (gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token).Trim()
     $dir = Join-Path $Root $runnerName
+    Move-HalfMadeAside $Root $runnerName
     if (Test-Path (Join-Path $dir ".runner")) { throw "A runner is already configured in $dir. Pick another -Name." }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $zip = Join-Path $dir $asset.name
@@ -199,13 +234,18 @@ foreach ($runnerName in $names) {
       # which is why the doctor checks Git, Node and gh there.
       & .\config.cmd --unattended --url "https://github.com/$repo" --token $token `
         --name $runnerName --labels $Labels --work _work --runasservice --replace
-      if ($LASTEXITCODE -ne 0) { throw "config.cmd failed with exit code $LASTEXITCODE" }
+      if ($LASTEXITCODE -ne 0) {
+        Set-Content -LiteralPath (Join-Path $dir ".half-made") -Value "config.cmd ended with $LASTEXITCODE"
+        throw "config.cmd failed with exit code $LASTEXITCODE"
+      }
     } finally { Pop-Location }
     $installed += $dir
     Write-Output "Runner $runnerName is registered and running as a service."
   } catch {
     # The runners that did install keep their exclusion; the one that failed is named at the end.
     $failure = "Runner $runnerName was not added: $($_.Exception.Message)"
+    $half = Join-Path $Root $runnerName
+    if (Test-HalfMade $half) { $failure += " (the half-made folder $half is moved aside by the next run)" }
     break
   }
 }

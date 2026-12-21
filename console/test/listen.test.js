@@ -172,6 +172,22 @@ test('a count with only some of the runners online in five minutes is not-online
   assert.strictEqual((await perform('add-runner', '2', rec.ctx)).outcome, 'not-online');
 });
 
+test('a failed add says whether GitHub lists what was asked for, and says nothing when the list cannot be read', async () => {
+  const gone = recorder({ code: 1, stdout: (cmd, args) => (String(args[1]).includes('/actions/runners') ? 'old-1\tonline\n' : 'true\n') });
+  assert.deepStrictEqual(await perform('add-runner', 'garden-4', gone.ctx), { outcome: 'failed', facts: { runner: 'garden-4', arrived: '0' } });
+  let ran = false;
+  const some = recorder({ code: 1, stdout: (cmd, args) => (String(args[1]).includes('/actions/runners') ? (ran ? 'old-1\tonline\ngarden-1\tonline\n' : 'old-1\tonline\n') : 'true\n') });
+  const elevated = some.ctx.elevated;
+  some.ctx.elevated = async (...a) => { ran = true; return elevated(...a); };
+  assert.deepStrictEqual(await perform('add-runner', '2', some.ctx), { outcome: 'failed', facts: { arrived: '1' } });
+  const unread = recorder({ code: 1 });
+  const exec = unread.ctx.exec;
+  unread.ctx.exec = (cmd, args, o) => (String(args[1]).includes('/actions/runners') ? { status: 1, stdout: '' } : exec(cmd, args, o));
+  assert.deepStrictEqual(await perform('add-runner', 'garden-4', unread.ctx), { outcome: 'failed', facts: {} });
+  assert.deepStrictEqual(rules.stepFacts('add-runner', { arrived: '1', runner: 'garden-4' }), { runner: 'garden-4', arrived: '1' });
+  assert.deepStrictEqual(rules.stepFacts('add-runner', { arrived: 'all of them' }), {});
+});
+
 test('a count passes the same rules as a name: one to twenty, in digits', () => {
   for (const ok of ['1', '3', '20']) assert.strictEqual(rules.paramRule('add-runner', ok), ok);
   for (const bad of ['0', '21', '-1', '3; x', '007']) assert.strictEqual(rules.paramRule('add-runner', bad), undefined);
