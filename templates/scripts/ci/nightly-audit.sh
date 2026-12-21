@@ -267,6 +267,9 @@ if [ -n "$late" ]; then body=$(printf '%s\n\n%s' "$body" "$late" | sed '/./,$!d'
 if [ -n "$runnerline" ]; then body=$(printf '%s\n\n%s' "$body" "$runnerline" | sed '/./,$!d'); fi
 if [ -n "$gate" ]; then body=$(printf "%s\n\n%s" "$body" "$gate" | sed "/./,\$!d"); fi
 if [ -n "$hygiene" ]; then body=$(printf '%s\n\n%s' "$body" "$hygiene" | sed '/./,$!d'); fi
+# How many comments the apps wrote since yesterday, in this run's log, so a fall (or a climb) in email is seen.
+said=$(gh api "repos/{owner}/{repo}/issues/comments?since=${since}T00:00:00Z&per_page=100" --paginate --jq '.[] | select(.user.type == "Bot") | .created_at' 2>/dev/null | awk -v s="$since" '$0 >= s' | grep -c . || true)
+echo "New comments by apps since $since: ${said:-unknown}."
 if [ -z "$body" ]; then
   echo "Clean. Nothing to say."
   exit 0

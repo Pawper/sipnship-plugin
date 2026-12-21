@@ -62,7 +62,7 @@ np_look() {
         const want = require("fs").readFileSync(process.argv[1], "utf8").replace(/\r/g, "").trim();
         const cutoff = Date.now() - 600000;
         for (const c of JSON.parse(raw).reverse()) {
-          if (!want || Date.parse(c.created_at) < cutoff) continue;
+          if (!want || Date.parse(c.updated_at || c.created_at) < cutoff) continue;
           if (String(c.body || "").replace(/\r/g, "").includes(want)) { process.stdout.write(c.html_url); return; }
         }
       } catch {}

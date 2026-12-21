@@ -63,7 +63,7 @@ old_batch_woken() {
 # old_batch_stopped_tries BP: how many times the queue started this batch's stopped parts again, counted from its notes
 # (a drain runs on another machine each time, so a file would be lost).
 old_batch_stopped_tries() {
-  obt_n=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '[.[] | select(.body | contains("<!-- merge-queue:wake-rerun -->"))] | length' 2>/dev/null | tr -cd '0-9')
+  obt_n=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '[.[].body | split("<!-- merge-queue:wake-rerun -->") | length - 1] | add // 0' 2>/dev/null | tr -cd '0-9')
   echo "${obt_n:-0}"
 }
 

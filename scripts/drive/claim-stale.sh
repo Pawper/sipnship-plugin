@@ -116,7 +116,7 @@ for n in $cands; do
     idle_at=$(printf '%s' "$idle" | cut -f2)
     printf '%s\n' "$pulls" | tr -d '\r' | awk -F'\t' -v n="$n" '{ k = split($2, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) f = 1 } END { exit !f }' && continue
     [ -z "$( { gitb ls-remote --heads origin "issue-$n" "issue-$n-*" "fix-$n" 2>/dev/null; git branch --list "issue-$n" "issue-$n-*" "fix-$n" 2>/dev/null; } )" ] || continue
-    note_at=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100&sort=created&direction=desc&note=1" --jq '[.[] | select(.body | test("^Claim(: | released: )") | not)] | first | (.created_at // "") | if . == "" then 0 else fromdateiso8601 end' 2>/dev/null | tr -d '\r')
+    note_at=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100&sort=created&direction=desc&note=1" --jq '[.[] | select(.body | test("^Claim(: | released: )") | not)] | map((.updated_at // .created_at) | fromdateiso8601) | max // 0' 2>/dev/null | tr -d '\r')
     [ "${note_at:-0}" -lt "$idle_at" ] 2>/dev/null || continue
     idle_run=yes
   fi

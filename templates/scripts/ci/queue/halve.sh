@@ -228,7 +228,7 @@ redmain_diff_fixes() {
 # guarded with "|| true" for the same reason.
 redmain_found() {
   [ -n "$2" ] || return 0
-  rf_run=$({ gh api "repos/{owner}/{repo}/issues/$1" --jq '.body' 2>/dev/null; gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null; } | tr -d '\r' | grep -o '/actions/runs/[0-9]*' | tail -n 1 | grep -o '[0-9]*$') || true
+  rf_run=$({ gh api "repos/{owner}/{repo}/issues/$1" --jq '.body' 2>/dev/null; gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null; } | tr -d '\r' | grep -o '/actions/runs/[0-9]*' | grep -o '[0-9]*$' | sort -n | tail -n 1) || true
   [ -n "$rf_run" ] || return 0
   rf_failed=$(failed_tests_from_log "$(gh run view "$rf_run" --log-failed 2>/dev/null)")
   [ -n "$rf_failed" ] || return 0
