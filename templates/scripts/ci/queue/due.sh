@@ -9,6 +9,8 @@
 # DUE_FREQUENT=yes, GITHUB_RUN_ID, GITHUB_OUTPUT)
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/rules-due.sh"
+. "$here/rules-deploy.sh"
+. "$here/../git-bounded-lib.sh"
 out=${GITHUB_OUTPUT:-/dev/null}
 if [ "${DUE_FREQUENT:-}" != yes ]; then exit 0; fi
 
@@ -44,7 +46,21 @@ done
 facts=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$lock" "$active" "$last_c" "$last_age" "$mode" "$(drain_due_hold "$body")" "$(drain_due_green "$body")" "$since" "$now" "${stuck:-0}" "$bdone")
 why=$(drain_due_reason "$facts")
 # Checks paused for a rushed change are started again by a drain: one is owed while a pause is remembered (queue/rush-levels.sh).
-if [ -z "$why" ] && [ "$lock" = no ] && [ "$(gh api "repos/$GH_REPO/git/matching-refs/queue/paused-" --jq 'length' 2>/dev/null | tr -dc '0-9')" -gt 0 ] 2>/dev/null; then why="checks paused for a rushed change wait to be started again"; fi
+if [ -z "$why" ] && [ "$lock" = no ] && [ "$(gh api "repos/$GH_REPO/git/matching-refs/queue/paused-" --jq 'length' 2>/dev/null | tr -dc '0-9')" -gt 0 ] 2>/dev/null; then why="checks paused for a rushed change or a batch wait to be started again"; fi
+# A queue turned away whose follow-up never came (the one at work was cut off, or let go just before the ask was left).
+if [ -z "$why" ] && [ "$lock" = no ] && gh api "repos/$GH_REPO/git/ref/queue/owed" >/dev/null 2>&1; then why="a queue run was turned away and none has followed it"; fi
+# main's version with no release tag is tagged as a drain starts (queue/owed.sh). Owed only while the commit that
+# last touched the version file is new, so a tag GitHub keeps refusing never takes a machine for ever.
+if [ -z "$why" ] && [ "$lock" = no ]; then
+  due_file=${QUEUE_RELEASE_TAG_FILE:-plugin/package.json}; due_prefix=${QUEUE_RELEASE_TAG_PREFIX:-plugin-v}
+  due_at=$(gitb log -1 --format=%ct -- "$due_file" 2>/dev/null || true)
+  if [ -n "$due_at" ] && [ $(( now - due_at )) -lt $(( ${QUEUE_DUE_WINDOW_MINUTES:-120} * 60 )) ] \
+     && [ "$(release_tag_wanted "$(cat .github/workflows/*.yml 2>/dev/null)" "$due_prefix")" = yes ] \
+     && due_tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$due_prefix" --jq '.[].ref' 2>/dev/null); then
+    due_tag=$(release_tag_owed "$(package_version "$(cat "$due_file" 2>/dev/null)")" "$(printf '%s\n' "$due_tags" | sed 's#^refs/tags/##')" "$due_prefix")
+    [ -z "$due_tag" ] || why="main's version has no release tag yet ($due_tag)"
+  fi
+fi
 # A landing that is not live owes a drain: the retry runs at a drain's end, so on a quiet night a failed or cancelled deploy would otherwise wait for the next one started for another reason.
 if [ -z "$why" ] && [ "$lock" = no ] && [ -f .claude/deploy.json ] && grep -q '"runner"\|"vercel"' .claude/deploy.json 2>/dev/null; then
   due_head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha 2>/dev/null | tr -d '\r')

@@ -184,8 +184,11 @@ queue_kept_words() {
 # caller gave up. Never fatal.
 remote_lock_owe() {
   [ -z "${QUEUE_NO_REMOTE_LOCK:-}" ] || return 0
-  ro_sha=$(gh api "repos/{owner}/{repo}/git/ref/queue/lock" --jq .object.sha 2>/dev/null | tr -d '\r')
-  [ -n "$ro_sha" ] || return 0
+  ro_sha=$(gh api "repos/{owner}/{repo}/git/ref/queue/lock" --jq .object.sha 2>/dev/null) || ro_sha=""
+  ro_sha=$(printf '%s' "$ro_sha" | tr -d '\r')
+  # The other queue may be alive without its lock on GitHub yet (a run still
+  # starting, or one in this checkout): the ask is kept on main's commit.
+  [ -n "$ro_sha" ] || ro_sha=$(git rev-parse -q --verify "origin/${base:-main}" 2>/dev/null) || return 0
   gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/owed" -f sha="$ro_sha" >/dev/null 2>&1 || true
 }
 
@@ -201,6 +204,14 @@ remote_lock_owed() {
   else
     say "A queue was turned away while this one ran, and the next drain could not be started; run --drain."
   fi
+}
+
+# remote_lock_owed_taken: a drain starting with the lock is the run an ask
+# was left for, so the ask is cleared and no second drain is started for it.
+remote_lock_owed_taken() {
+  [ -z "${QUEUE_NO_REMOTE_LOCK:-}" ] || return 0
+  gh api "repos/{owner}/{repo}/git/ref/queue/owed" --jq .object.sha >/dev/null 2>&1 || return 0
+  gh_write api -X DELETE "repos/{owner}/{repo}/git/refs/queue/owed" >/dev/null 2>&1 || true
 }
 
 # remote_lock_release: only a lock that is still ours, so a queue that was

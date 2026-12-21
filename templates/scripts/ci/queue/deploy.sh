@@ -40,14 +40,19 @@ tag_releases() {
     tr_tag=$(release_tag "$(gitb show "$tr_c^1:$tr_file" 2>/dev/null)" "$(gitb show "$tr_c:$tr_file" 2>/dev/null)" "$tr_prefix")
     [ -n "$tr_tag" ] || continue
     if [ -n "$(gitb ls-remote origin "refs/tags/$tr_tag" 2>/dev/null)" ]; then say "release: $tr_tag is already tagged; left as it is."; continue; fi
-    if gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/tags/$tr_tag" -f sha="$tr_c" >/dev/null 2>"$flaky_dir/tag.err"; then
-      say "release: tagged $tr_tag on $(printf '%s' "$tr_c" | cut -c1-7), which starts its release workflow."
-    elif grep -q 'already exists' "$flaky_dir/tag.err" 2>/dev/null; then
-      say "release: $tr_tag is already tagged; left as it is."
-    else
-      say "release: could not push the tag $tr_tag on $(printf '%s' "$tr_c" | cut -c1-7) ($(head -n 1 "$flaky_dir/tag.err" 2>/dev/null)); push it by hand: git tag $tr_tag $tr_c && git push origin $tr_tag"
-    fi
+    tag_push "$tr_tag" "$tr_c"
   done
+}
+
+# tag_push TAG COMMIT: push one release tag over REST with the write token, and say what happened. Ends 0.
+tag_push() {
+  if gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/tags/$1" -f sha="$2" >/dev/null 2>"$flaky_dir/tag.err"; then
+    say "release: tagged $1 on $(printf '%s' "$2" | cut -c1-7), which starts its release workflow."
+  elif grep -q 'already exists' "$flaky_dir/tag.err" 2>/dev/null; then
+    say "release: $1 is already tagged; left as it is."
+  else
+    say "release: could not push the tag $1 on $(printf '%s' "$2" | cut -c1-7) ($(head -n 1 "$flaky_dir/tag.err" 2>/dev/null)); push it by hand: git tag $1 $2 && git push origin $1"
+  fi
 }
 
 # release_not_published_say: "Landed, not published" while a release that failed to publish is still open (an open issue

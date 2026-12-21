@@ -51,6 +51,21 @@ release_tag_wanted() {
   if printf '%s\n' "$1" | grep -F -- "$2*" >/dev/null 2>&1; then echo yes; else echo no; fi
 }
 
+# release_tag_owed VERSION TAGS PREFIX: the tag main's version VERSION is
+# still owed: PREFIX plus VERSION when no name in TAGS (a tag name a line)
+# is that and VERSION is above every PREFIX tag there is. Nothing when it is
+# tagged, when a higher release is out (an old version is never published
+# again), and when there is no PREFIX tag at all: a first release is made by
+# the landing that moves the version, never guessed at by a later run.
+release_tag_owed() {
+  [ -n "$1" ] || return 0
+  rto_have=$(printf '%s\n' "$2" | tr -d '\r' | awk -v p="$3" 'index($0, p) == 1 { print substr($0, length(p) + 1) }')
+  [ -n "$rto_have" ] || return 0
+  ! printf '%s\n' "$rto_have" | grep -qxF "$1" || return 0
+  [ "$(version_max "$1" $rto_have)" = "$1" ] || return 0
+  printf '%s%s\n' "$3" "$1"
+}
+
 # Releases land in order. One evening two release changes were open at once,
 # for 0.43.44 and 0.43.45; the second landed first, then the first, and main's
 # version went back to 0.43.44 while the newest published tag was 0.43.45.

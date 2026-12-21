@@ -72,7 +72,7 @@ fi
 . "$here/queue/rerun.sh"; . "$here/queue/rescue.sh"
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
-. "$here/queue/deploy.sh"
+. "$here/queue/deploy.sh"; . "$here/queue/owed.sh"
 . "$here/queue/halve.sh"; . "$here/queue/halving.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"; . "$here/queue/gather-time.sh"; . "$here/queue/own-runs.sh"
 rules=$(cat "$here/classes.txt")
 
@@ -193,7 +193,7 @@ queue_step="starting"
 # green); a change still in its checks is the next drain's, and the drain ends
 # rather than wait for it where a finished check starts one (queue/wait.sh). It
 # stops when nothing is left, after --rounds (six) or QUEUE_DRAIN_MINUTES.
-take_lock
+take_lock; owed_at_start # what a cut-off run left undone (queue/owed.sh)
 if [ "$mode" = drain ]; then
   rounds=${rounds:-6}
   drain_minutes=${QUEUE_DRAIN_MINUTES:-90}; hold_minutes=${QUEUE_HOLD_MINUTES:-0}
