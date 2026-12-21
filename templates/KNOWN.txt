@@ -469,8 +469,10 @@ scripts/ci/checks-local-lib.sh 25d3aa71d770ac2044db8426db2df943e10bae95
 scripts/ci/checks-local-lib.sh 55ec27be472717b8925dfaf6035fe1d51da20d60
 scripts/ci/checks-local-lib.sh b6610aba725b034c7c8ace9952597d3a3ca1c9c2
 scripts/ci/checks-local-lib.sh c6a7e0acb50d05aeacca29d6f3742f2ff04f35c5
+scripts/ci/checks-local-lib.sh ea62e41b3a94ef7fa589b79696c01c2101a76f45
 scripts/ci/checks-local.sh 0c0ae6819d8b13d98ca87f936b34a39e7809aed4
 scripts/ci/checks-local.sh 0de4e30803de74e2b200396a73d0b338de867fc8
+scripts/ci/checks-local.sh 15c2e0905ddf47bb65dd164971b8acf109cd9dc5
 scripts/ci/checks-local.sh 2a53f95d4de8899d0e731812596a681d42ea6aa0
 scripts/ci/checks-local.sh 43740d9577f954bface4867d864331fe18678ece
 scripts/ci/checks-local.sh 5829d0fc235aa4992cbb13a4a27bc9248b02e9a6
@@ -485,6 +487,7 @@ scripts/ci/checks-local.sh bf0aa531faa29cf806ec2dd706e3fe4f4cbbcc3c
 scripts/ci/checks-local.sh c3a720e44528389c2cfb65079d740cbd75702a29
 scripts/ci/checks-local.sh c457be99f35acc292ea1a1fe4059f201c50464f1
 scripts/ci/checks-local.sh de75c5e91fae8eacffe3e22965e6443712cf04de
+scripts/ci/checks-local.sh f53087b32b1dc63965cf97afa5204bf320933c63
 scripts/ci/checks-local.sh f987bc04330f81f5ca96fac710e237c60d29a174
 scripts/ci/ci-note.sh 3609f283b0f98962a5d9e3226bb3e352eba135da
 scripts/ci/classify.sh f997c48460b962c6d7ecd0e0428901ae46eb7cc3
@@ -1948,8 +1951,10 @@ scripts/ci/spec-check.sh 7376d4abcec05bdb1542ddf6f33a4a4e0ee59306
 scripts/ci/spec-check.sh d64ec82b033803d21d02ca9577e30e099b7b93d8
 scripts/ci/stale-hold-audit.sh 6f01aa46f170af0b6ef290d56a53fc49cf5f6757
 scripts/ci/step-names-check.sh fee05c4bd55db6d18df993b31e3f4799bebb2e43
+scripts/ci/test-parts.sh 0eb0d9456490d6da5a7157ac4bf36ab1cf365ed8
 scripts/ci/test-parts.sh 46b51283528a6768c5998ec347489f606102489b
 scripts/ci/test-parts.sh 5ccd1a2023e5635be9e795c984db6f1d23a5be2b
+scripts/ci/test-parts.sh 5e4daac1a3e5704d46040de16ba916cf1d744ada
 scripts/ci/test-parts.sh 64e2689ba3ff2170faf297d5b985b0f49ee33ca7
 scripts/ci/test-parts.sh 72aa27e79d09e32d7485b4661a1776672c8504bd
 scripts/ci/test-parts.sh 78d61e23105992b5466957ff567c6303bc7178aa
