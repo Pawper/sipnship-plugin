@@ -884,10 +884,12 @@ scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790
 scripts/ci/mock-lib.sh e4f12246b078d825f16c1f92fdfe005d80122872
 scripts/ci/nightly-audit-runners.sh ee4fd0b513db1a17d3c78f6dd7418ba8d8de130b
 scripts/ci/nightly-audit.sh 06d2c162130778502309ac944df17f602214dd95
+scripts/ci/nightly-audit.sh 53f296cfa53bde6321740fb3b081706937c2670c
 scripts/ci/nightly-audit.sh c6d3a4067b30c8c3bad54dceba8fb44c10feff0c
 scripts/ci/nightly-audit.sh d5667bc381ce39b637107813625219643725f037
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
 scripts/ci/note-post-lib.sh 3568146ae24e13febfa7b0a7fa79ecce9b87b936
+scripts/ci/note-post-lib.sh 4696157677319193a0de768786f4e1e2e8e51fc6
 scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
 scripts/ci/note-post-lib.sh e054894a6da5279001de60ded56c3b46bade727e
 scripts/ci/numbering-check.sh 14732fadc0a69998e4dc1d3d879be2704ba89e05
@@ -1182,6 +1184,7 @@ scripts/ci/queue/halve.sh 61042ec6363a0e803178e493ad3407202af50a86
 scripts/ci/queue/halve.sh 64e07c31d4a2c65640375fe48f185253f94dd94b
 scripts/ci/queue/halve.sh 7e328b5e1505b424ee8c7b1f5808feaf7d6d8ade
 scripts/ci/queue/halve.sh 7e83a5d4c54ae65b756aeed9a744ec60183ee34c
+scripts/ci/queue/halve.sh 909367ec5163050d49cb148cede1835d23550ccf
 scripts/ci/queue/halve.sh 9cb7caab50f75fd7b5324807d6e4edab19ee434d
 scripts/ci/queue/halve.sh a2e338e6c6fa3a090f381bea0018753bd6726caa
 scripts/ci/queue/halve.sh b8245cbb3ad21bc9cc773a58be36370534a9417e
@@ -1200,6 +1203,7 @@ scripts/ci/queue/held.sh 2a4a660a9f93c93f4135fe36b3ea0a625a8a4904
 scripts/ci/queue/held.sh 3b5b921c7b0819a6604d50f321212b19a0741cc5
 scripts/ci/queue/held.sh 3bb88a2ec1bb89bb41f86bed4f5220ea016e5312
 scripts/ci/queue/held.sh 3f5e1f1df0f01be58082efecd6e6eb880ae153e8
+scripts/ci/queue/held.sh 3f8378faecf3038d64f4ea4774c416198d2ac07d
 scripts/ci/queue/held.sh 46cc374da0394ef1d57a14eff98394655b541e97
 scripts/ci/queue/held.sh 49123b1f73b30fe194517a6595e1f3f091f55ca4
 scripts/ci/queue/held.sh 4a47ae4363abb99b427ec0b47f19a647136f62a8
@@ -1756,6 +1760,7 @@ scripts/ci/queue/wake-batch.sh 59ea70a657513e363eaeec4915ee33700f2062d8
 scripts/ci/queue/wake-batch.sh 64d39988d4df0090cf6214d31a3a03a029f7ed28
 scripts/ci/queue/wake-batch.sh 6cdca3ffa8c5b6aaf4a426abd52e451dbac4046d
 scripts/ci/queue/wake-batch.sh 85af1675254e802a0eff41f50ae7c7ddef5672a4
+scripts/ci/queue/wake-batch.sh b9e677debb5388a01d7216d30c14c8fa85afede2
 scripts/ci/queue/wake-batch.sh d66f79e134c499e3c8098b71b66e9c9f342f6d36
 scripts/ci/queue/wake-batch.sh e2ae58428e318d2531051d30c7ea5f93f08ef89b
 scripts/ci/queue/wake-batch.sh e8e1c35b8092b2aec37424c05217bffa5bd94520
