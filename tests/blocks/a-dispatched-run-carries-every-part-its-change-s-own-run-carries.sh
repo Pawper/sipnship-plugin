@@ -188,7 +188,7 @@ specs checks
 data checks
 tests checks
 service checks packages
-core checks packages
+core checks packages web
 mcp checks packages
 cli checks packages
 deps checks packages
@@ -210,17 +210,17 @@ fi
 # The answers themselves, by this repository's own rules (when it has them):
 # a script alone runs its quick checks; a core change its own test part; the
 # app's web package a full run of the app, its build and its screens, and
-# held for a person, only its quick checks.
+# held for a person, its quick checks and its web part (a hold stops the full run, never the parts of its own run).
 if [ -d "$eq_root/repository/repo" ]; then
   EQ_DIR="$eq_root/repository"; EQ_HEAD_REF=change; EQ_LABELS=""
   eq_pr() { awk -v p="$1" '$3 == p { print $1 }' "$EQ_DIR/prs"; }
   ( cd "$EQ_DIR/seed" && git checkout -q -b web main && mkdir -p packages/web && echo soil > packages/web/garden.ts && git add -A && git commit -q -m web &&
     git push -q origin web:refs/pull/99/head && git rev-parse HEAD > "$EQ_DIR/heads/99" && git checkout -q main ) >/dev/null 2>&1
   eq "a script alone: the quick checks and the plugin tests of what it touched" "0|success|checks queue-console shell-1-4 shell-2 shell-3 shell-5 shell-6 shell-7 |checks queue-console shell-1-4 shell-2 shell-3 shell-5 shell-6 shell-7 " "$(eq_dispatched "$(eq_pr scripts/garden)")"
-  eq "a core change: the quick checks and the package tests of what it touched, the rest run in its batch" "0|success|checks packages |checks packages " "$(eq_dispatched "$(eq_pr packages/core/garden)")"
-  eq "the web package: the quick checks alone, its app and screens run in its batch" "0|success|checks |checks " "$(eq_dispatched 99)"
-  eq "and the web package's own run carries the same" "checks " "$(eq_own 99)"
+  eq "a core change: the quick checks, the package tests of what it touched and the web part (the web reads core), the rest run in its batch" "0|success|checks packages web |checks packages web " "$(eq_dispatched "$(eq_pr packages/core/garden)")"
+  eq "the web package: the quick checks and its web part, its app and screens run in its batch" "0|success|checks web |checks web " "$(eq_dispatched 99)"
+  eq "and the web package's own run carries the same" "checks web " "$(eq_own 99)"
   EQ_LABELS="queue:hold"
-  eq "the web package held for a person: its quick checks alone, as its own run" "0|success|checks |checks |checks " "$(eq_dispatched 99)|$(eq_own 99)"
+  eq "the web package held for a person: its quick checks and its web part, as its own run" "0|success|checks web |checks web |checks web " "$(eq_dispatched 99)|$(eq_own 99)"
 fi
 mv "$eq_root" "$eq_root.done"

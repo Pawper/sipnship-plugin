@@ -61,12 +61,21 @@ to_bs_matrix() { # CLASSES FILE-LINES...: the matrix of an own run whose list pa
   (cd "$root/../scripts/ci" && TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_bs_p" sh test-parts.sh matrix "$to_bs_cls" 2>/dev/null)
 }
 printf 'packages/core/src/a.ts\n' > "$to_bs_dir/one.txt"
+printf 'packages/web/src/queue-tab.ts\n' > "$to_bs_dir/web.txt"
 : > "$to_bs_dir/empty.txt"
 eq "own_trim reads a list named with backslashes: only core's steps stay" "yes no" "$(to_bs_t=$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$(to_bs_name "$to_bs_dir/one.txt")" own_trim "$to_cmd"); case "$to_bs_t" in *core-tests*) printf 'yes ' ;; *) printf 'no ' ;; esac; case "$to_bs_t" in *service-tests*) echo yes ;; *) echo no ;; esac)"
 eq "a change of the plugin and every package together keeps the packages part" "yes" "$(case "$(to_bs_matrix 'app core plugin-code service' plugin/console/test/hermes-sessions.test.js packages/core/test/agents-on-project.test.ts packages/service/src/a.ts packages/web/src/b.ts)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
 eq "a change of the plugin and core keeps the packages part" "yes" "$(case "$(to_bs_matrix 'core plugin-code' plugin/console/a.js packages/core/src/a.ts)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
 eq "a change of service alone keeps the packages part" "yes" "$(case "$(to_bs_matrix service packages/service/src/a.ts)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
 eq "a change of the web alone keeps the web part" "yes" "$(case "$(to_bs_matrix main-web packages/web/src/a.ts)" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
+# The web package's own part (#5359): a change's own run is not a full run, so nothing else type-checks the web for it.
+eq "a change in the web's source carries the web part" "yes" "$(case "$(to_bs_matrix app packages/web/src/queue-tab.ts)" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change in core carries it too, as the web reads core's types" "yes" "$(case "$(to_bs_matrix core packages/core/src/queue-line-length.ts)" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change in service alone does not" "no" "$(case "$(to_bs_matrix service packages/service/src/picture.ts)" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
+eq "a change of the plugin alone does not" "no" "$(case "$(to_bs_matrix plugin-code plugin/console/a.js)" in *'"web"'*) echo yes ;; *) echo no ;; esac)"
+eq "a web change's part keeps the web steps and none of core's" "yes no" "$(to_w=$(cd "$root/../scripts/ci" && TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_bs_dir/web.txt" sh test-parts.sh matrix app 2>/dev/null); case "$to_w" in *'"web"'*) echo yes ;; *) echo no ;; esac) $(case "$to_w" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
+eq "a full run of the same change has no web part: its app job type-checks the web" "0" "$(cd "$root/../scripts/ci" && unset TOUCHED_OWN; sh test-parts.sh matrix app | grep -o '"web"' | wc -l | tr -d ' ')"
+eq "the shipped copy of the part list reader is this project's" "yes" "$(cmp -s "$root/templates/scripts/ci/test-parts.sh" "$root/../scripts/ci/test-parts.sh" && echo yes)"
 eq "a change of the plugin alone still has no packages part" "no" "$(case "$(to_bs_matrix plugin-code plugin/console/a.js)" in *'"packages"'*) echo yes ;; *) echo no ;; esac)"
 eq "a list that holds nothing keeps every step" "4" "$(TOUCHED_OWN=yes TEST_TOUCHED_FILES="$to_bs_dir/empty.txt" own_trim "$to_cmd" | grep -o 'part-step.sh' | wc -l | tr -d ' ')"
 rm -rf "$to_bs_dir"

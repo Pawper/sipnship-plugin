@@ -130,6 +130,7 @@ own_trim() {
         else if (f !~ /^(docs|specs|plugin|scripts|status|design|\.github)\// && f !~ /\.md$/) all = 1
       }
       if (!seen) all = 1   # a list that cannot be read keeps every step: never fewer tests than the change needs
+      if ("core" in hit) hit["web"] = 1   # the web package reads the types of core (#5359)
     }
     {
       n = split($0, ps, / && /); out = ""; steps = 0
@@ -171,7 +172,13 @@ blocks_miss() {
   fi
 }
 case "$1" in
-  matrix) parts_matrix "$(own_parts "$(parts_with_blocks "$(class_parts "$2" "$rules")")")" ;;
+  matrix)
+    # A change's own run (TOUCHED_OWN) is not a full run, so no "app" job type-checks the web package: it carries the web part
+    # itself, trimmed by own_trim to a change that touched what the web reads (#5359).
+    # Only when a file of the web package or of core was touched: a root file reaches the web only through a package it already runs.
+    mx_classes=$2
+    if [ "${TOUCHED_OWN:-}" = yes ] && [ -f "${TEST_TOUCHED_FILES:-}" ] && tr -d '\r' < "$TEST_TOUCHED_FILES" | grep -q '^packages/\(web\|core\)/'; then mx_classes="$mx_classes own-web"; fi
+    parts_matrix "$(own_parts "$(parts_with_blocks "$(class_parts "$mx_classes" "$rules")")")" ;;
   skipped)
     # The parts a change of CLASSES leaves out, and why, one plain line each:
     # "shell-1-2: skipped, nothing changed in plugin, ci or scripts".
