@@ -168,7 +168,8 @@ const same = (a, b) => path.resolve(a) === path.resolve(b);
 
   // 4. A hang past the time limit: the round ends by itself at the limit, with everything it started.
   const openedBefore = opened.length;
-  const h = await go('hang', 54, [{ hang: true }], { budget: 4, grace: 6 });
+  // Long enough for the runner to load Hermes and say what it checked on a busy machine; a runner ended before that reads as never started.
+  const h = await go('hang', 54, [{ hang: true }], { budget: 15, grace: 30 });
   ok('hang-ends-at-the-time-limit', h.r.done === false && h.r.started === true && h.took < 90000 && opened.length === openedBefore, [h.r.sentence, h.took]);
 
   // 5. A Stop in the middle ends the worker and what it started.

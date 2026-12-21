@@ -90,6 +90,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   say('a-write-outside-the-copy-in-the-record-sets-the-job-aside', outside.setAside === true && !outside.done && opened.length === opens && /wrote outside its own copy/.test(outside.sentence) && /saved\.txt/.test(outside.sentence), outside);
   const oldRecord = await runRound(home, 50, deps(['old', STUB_OLD_RECORD], { readIssue: () => ({ ...ISSUE, number: 50 }) }));
   say('a-record-with-no-paths-keeps-the-strict-check', oldRecord.setAside === true && !oldRecord.done && /own folder changed while Hermes worked/.test(oldRecord.sentence), oldRecord);
+  // A write the fence refused wrote nothing: the proof plants such calls before the turn, and an agent may try one.
+  const refusedCall = (session) => `require('fs').appendFileSync(process.env.SIPNSHIP_FENCE_RECORD, JSON.stringify({ event: 'call', pid: 1, time: 2, tool: 'write_file', session: '${session}', verdict: 'refuse', writes: ['saved-sign-in.txt'], outside: ['saved-sign-in.txt'] }) + '\\n');`;
+  const STUB_REFUSED = STUB_OK + recordCall(`writes: ['packages/garden/src/water.ts'], outside: []`) + refusedCall('fence-probe') + refusedCall('round-1') + movesCommit;
+  opens = opened.length;
+  const tried = await runRound(home, 51, deps(['tried', STUB_REFUSED], { readIssue: () => ({ ...ISSUE, number: 51 }) }));
+  say('a-refused-write-is-not-a-write-outside-the-copy', tried.done === true && tried.setAside !== true && opened.length === opens + 1 && /wrote only inside its own copy/.test(tried.sentence), tried);
+  opens = opened.length;
   const asRunner = (n, run, extra) => runRound(home, n, deps(['bad', STUB_FAILS], { readIssue: () => ({ ...ISSUE, number: n }), readRun: () => ({ started: true, network_refused: [], ...run }), ...extra }));
   const bad = await asRunner(39, { outcome: 'unfinished', reason: 'error', why: 'the turn ended with an error' });
   say('failed', !bad.done && opened.length === opens && /did not finish the job: the turn ended with an error/.test(bad.sentence) && bad.setAside !== true && bad.unfinished === 'error', bad);
