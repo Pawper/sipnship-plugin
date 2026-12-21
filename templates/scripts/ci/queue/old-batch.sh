@@ -86,6 +86,7 @@ old_batch_land() {
   ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge ${ob_pin:+-f "sha=$ob_pin"} --jq .sha 2>"$gh_err") || return 1
   { fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; } >&2
   for ob_m in $2; do
+    ! command -v stop_landed_runs >/dev/null 2>&1 || stop_landed_runs "$ob_m" # no machine goes on for a landed change (queue/own-runs.sh, #5215)
     queue_note_post "$ob_m" "$(batch_member_note "$1" "$ob_sha")" >/dev/null 2>&1 || true
     tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2
   done

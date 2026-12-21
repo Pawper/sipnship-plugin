@@ -99,7 +99,7 @@ Waiting jobs when the keeping changes: a job asks for its machines when it joins
 
 A deploy of main never waits behind pull requests' checks. While `CI_KEEP_RUNNER` is `on`, both jobs of `deploy.yml` (plan and deploy) ask for the `kept` label, which only the kept machines carry, so a landed fix goes to a machine at once instead of joining the line a pull request's `pr` jobs wait in. With the variable off or unset they take any runner, as before. A kept machine held by a batch or the drain is the one wait left; the queue keeps at least two while a batch is in its checks.
 
-A run for a branch whose pull request merged or closed gives its place back: each landing's Deploy run, and the ten-minute look (`keep.sh`), run `scripts/ci/cancel-ended-runs.sh`, which cancels queued pull-request runs whose branch has no open pull request. A run that already has a machine is never cancelled.
+A run for a branch whose pull request merged or closed gives its place back. A landing stops every run of its own that each landed change still has waiting or running, and says in the queue's log how many parts were not finished and about how many machine minutes that left unspent (`queue/own-runs.sh`, #5215). Each round of a drain, each landing's Deploy run and the ten-minute look (`keep.sh`) run `scripts/ci/cancel-ended-runs.sh`, which cancels waiting and running runs whose branch has no open pull request or has a newer commit; the Deploy run's own loop cancels only queued ones.
 
 ### The queue's own jobs and a full run of main (#4844)
 

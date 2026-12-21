@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"
-. "$here/queue/halve.sh"; . "$here/queue/halving.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"; . "$here/queue/gather-time.sh"
+. "$here/queue/halve.sh"; . "$here/queue/halving.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"; . "$here/queue/gather-time.sh"; . "$here/queue/own-runs.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -215,7 +215,7 @@ if [ "$mode" = drain ]; then
     round=$((round + 1)); gather_lap_reset
     renew_window
     queue_step="drain round $round: reading the open pull requests"
-    rate_guard
+    rate_guard; stop_ended_runs # no machine works for a change that has ended (queue/own-runs.sh, #5215)
     # Requests to the queue, at every tick: this round's start, which each
     # two-minute hold also comes back to. A "land this next" left waiting
     # behind a batch lands here first, ahead of any other green one.

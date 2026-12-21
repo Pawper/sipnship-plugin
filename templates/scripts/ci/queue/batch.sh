@@ -334,7 +334,7 @@ batch_moment landed
 # reads as abandoned. Say on each where it went.
 for pr in $(printf '%s' "$carried" | cut -f1); do
   queue_note_post "$pr" "$(batch_member_note "$batch_pr" "${merged_sha:-unknown}")" >/dev/null 2>&1 || true
-  echo "#$pr merged via batch #$batch_pr"; settle_merged "$pr"
+  echo "#$pr merged via batch #$batch_pr"; settle_merged "$pr"; ! command -v stop_landed_runs >/dev/null 2>&1 || stop_landed_runs "$pr"
 done
 for pr in $(printf '%s' "$carried" | cut -f1); do
   tidy_worktree "$(pr_field "$pr" 1)"

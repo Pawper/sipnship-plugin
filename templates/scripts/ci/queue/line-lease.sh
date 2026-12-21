@@ -15,6 +15,7 @@
 #   - while the switch is on and nothing is to be written, one write to a
 #     throwaway variable (CI_LINE_PROBE) shows the queue may turn it off when
 #     it must; when it may not, a warning says so once, naming who acts;
+#   - a change in an open batch is left to the batch's run while it is open;
 #   - each open change from this repository whose own run the switch left
 #     without its checks gets them, once: its first run is started again,
 #     and the lease stays until that run has ended; a run started again that
@@ -38,6 +39,7 @@
 #   with, used only when the live read fails. Never fatal; exits 0.
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/rules-line.sh"
+[ ! -f "$here/rules-serial.sh" ] || . "$here/rules-serial.sh"
 repo=${GH_REPO:-}
 [ -n "$repo" ] || { echo "line-lease: GH_REPO is not set; nothing done."; exit 0; }
 
@@ -136,8 +138,15 @@ fi
 # or not a run started again reads the switch afresh (rules-line.sh, line_give_back): its first run is started again
 # and the lease stays until that run has ended; a run started again that skipped its checks again has them started
 # by dispatch, which runs whatever the switch says.
-pulls=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | [.number, .head.sha] | @tsv' 2>/dev/null) || {
+# One read gives both the open changes, a "NUMBER<TAB>SHA" line each, and the bodies of the open batches among them.
+listed=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | ([.number, .head.sha] | @tsv), (select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .body)' 2>/dev/null) || {
   echo "The open changes could not be read; the next run of the queue gives them their checks back."; exit 0; }
+listed=$(printf '%s\n' "$listed" | tr -d '\r')
+pulls=$(printf '%s\n' "$listed" | awk '/^[0-9]+\t[0-9a-z]+$/')
+# A change in an open batch is proved by the batch's run, so it is not started on its own (#5215); the hold stays,
+# so it gets its checks if the batch closes without landing it.
+batched=""; in_batch=0
+! command -v batch_members >/dev/null 2>&1 || batched=" $(batch_members "$listed" | tr '\n' ' ') "
 given=0; sent=0; missed=0; waiting=0; default=""; mark=""; mark_read=""; sent_heads=""
 while IFS="$(printf '\t')" read -r n sha; do
   sha=$(printf '%s' "$sha" | tr -d '\r')
@@ -165,7 +174,9 @@ while IFS="$(printf '\t')" read -r n sha; do
     if [ -z "$mark_read" ]; then mark=$(var_read CI_LINE_GIVEN) || { missed=$((missed + 1)); continue; }; mark_read=yes; fi
     case " $(line_given_heads "$mark" "$until" | tr '\n' ' ') " in *" $sha "*) how=none ;; esac
   fi
+  case "$how:$batched" in rerun:*" $n "*|dispatch:*" $n "*) how=batched ;; esac
   case "$how" in
+    batched) in_batch=$((in_batch + 1)) ;;
     wait) waiting=$((waiting + 1)) ;;
     rerun)
       if gh api -X POST "repos/$repo/actions/runs/$id/rerun" >/dev/null 2>&1; then given=$((given + 1)); else missed=$((missed + 1)); fi ;;
@@ -182,7 +193,7 @@ if [ -n "$sent_heads" ] && ! why=$(var_write CI_LINE_GIVEN "$(line_given_mark "$
   echo "The changes just started could not be marked as started ($why); a later run of the queue may start them once more."
 fi
 case "$given" in
-  0) [ "$sent" -gt 0 ] || echo "No change was waiting for its checks." ;;
+  0) [ "$sent" -gt 0 ] || [ "$in_batch" -gt 0 ] || echo "No change was waiting for its checks." ;;
   1) echo "1 change had its own checks started again." ;;
   *) echo "$given changes had their own checks started again." ;;
 esac
@@ -191,7 +202,8 @@ case "$sent" in
   1) echo "1 change's run started again still skipped its checks, so they were started another way." ;;
   *) echo "$sent changes' runs started again still skipped their checks, so they were started another way." ;;
 esac
-if [ "$missed" -gt 0 ] || [ "$waiting" -gt 0 ] || [ "$given" -gt 0 ]; then
+if [ "$missed" -gt 0 ] || [ "$waiting" -gt 0 ] || [ "$given" -gt 0 ] || [ "$in_batch" -gt 0 ]; then
+  [ "$in_batch" -eq 0 ] || echo "$in_batch change(s) are in an open batch, whose run proves them; if it closes without them, the next run of the queue starts theirs."
   [ "$missed" -eq 0 ] || echo "$missed change(s) could not be read or started, so SipNShip's hold stays; the next run of the queue tries again."
   [ "$waiting" -eq 0 ] || echo "$waiting change(s) are still running without their checks; the next run of the queue starts them once they end."
   [ "$given" -eq 0 ] || echo "SipNShip's hold stays until those runs end, so the next run of the queue sees each one's checks run, or starts them another way."
