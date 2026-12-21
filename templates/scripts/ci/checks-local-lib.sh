@@ -101,6 +101,64 @@ checks_kept() {
   return 0
 }
 
+# checks_inputs NAME COMMANDS READS NBODY: the line that says a step's files are as they were, "HASH<TAB>NAME", or nothing when
+# the step names no files it reads. The hash covers the step's commands (so a changed ci.yml step runs again), the scripts
+# those commands run, and the files READS names (git pathspecs): what the index has there, what the working tree has changed
+# since the commit, and the untracked ones; and the body when the step reads it (#3969).
+checks_inputs() {
+  ci_reads=$3
+  [ -n "$(printf '%s' "$ci_reads" | tr -d ' ')" ] || return 0
+  ci_scripts=$(printf '%s\n' "$2" | sed -n 's/^\(sh\|node\) \([^ ]*\).*$/\2/p' | tr '\n' ' ')
+  ci_sum=$({
+    printf '%s\n' "$2"
+    git ls-files -s -- $ci_reads $ci_scripts 2>/dev/null
+    git diff "$CHECKS_HEAD" -- $ci_reads $ci_scripts 2>/dev/null
+    git ls-files -o --exclude-standard -z -- $ci_reads $ci_scripts 2>/dev/null | xargs -0 -r git hash-object 2>/dev/null
+    [ "$4" != 1 ] || printf '%s' "$pr_text"
+  } | cksum | cut -d' ' -f1)
+  printf '%s\t%s\n' "$ci_sum" "$1"
+}
+
+# checks_remember: what this run learned, kept for the next: the inputs of every step that passed (the earlier ones of other
+# steps stay), and one line a step of this run's time, in .scratch, then sent to the service where the project is connected.
+checks_remember() {
+  [ "$mode" = local ] || return 0
+  cr_i=1; cr_times=""
+  while [ "$cr_i" -le "$n" ]; do
+    cr_rc=$(cat "$tmp/$cr_i.rc" 2>/dev/null || echo timeout)
+    cr_name=$(cat "$tmp/$cr_i.name")
+    case "$cr_rc" in
+      timeout) cr_s=$(( $(date +%s) - $(cat "$tmp/$cr_i.t0" 2>/dev/null || echo "$start") )); cr_r=timeout ;;
+      0) cr_s=$(cat "$tmp/$cr_i.secs" 2>/dev/null || echo 0); cr_r=passed
+         [ ! -f "$tmp/$cr_i.fp" ] || fp_now="$fp_now$(cat "$tmp/$cr_i.fp")
+" ;;
+      *) cr_s=$(cat "$tmp/$cr_i.secs" 2>/dev/null || echo 0); cr_r=failed ;;
+    esac
+    cr_times="$cr_times$cr_name	$cr_s	$cr_r
+"
+    cr_i=$((cr_i + 1))
+  done
+  printf '%s%s' "$cr_times" "$times_kept" > "$times_file" 2>/dev/null
+  if [ -n "$fp_now" ]; then
+    { printf '%s' "$fp_now"; [ ! -f "$steps_file" ] || cat "$steps_file"; } | tr -d '\r' | awk -F'\t' '$0 != "" && !seen[$2]++' | head -n 200 > "$steps_file.new" 2>/dev/null && mv "$steps_file.new" "$steps_file"
+  fi
+  checks_send_times
+}
+
+# checks_send_times: the lines of checks-local-times.txt to the service, so Cost counts them beside the jobs' time. Only where
+# the project is connected, never offline, never for long: a call that fails is lost, since the push is not held for a count.
+checks_send_times() {
+  [ "${CHECKS_LOCAL_OFFLINE:-0}" != 1 ] || return 0
+  [ -s "$times_file" ] || return 0
+  command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && [ -f scripts/ci/service-auth.sh ] || return 0
+  [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
+  service_sign_in || return 0
+  cs_json=$(node -e 'const l = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean).map((x) => x.split("\t")); process.stdout.write(JSON.stringify({ steps: l.map(([name, seconds, result]) => ({ name, seconds: Number(seconds), result })) }))' "$times_file" 2>/dev/null) || return 0
+  [ -n "$cs_json" ] || return 0
+  ( printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 5 -o /dev/null -X POST -H @- -H 'content-type: application/json' --data "$cs_json" "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/check-steps" ) </dev/null >/dev/null 2>&1 &
+  return 0
+}
+
 # checks_more: the line that says how to allow a push longer, or that it cannot be allowed longer than this.
 checks_more() {
   cm_most=$((hard - start))
@@ -137,6 +195,7 @@ checks_report() {
     checks_more
   fi
   took=$(( $(date +%s) - start ))
+  checks_remember
   # What passed is kept for the next try on this same commit, working tree and body.
   { printf '%s\n' "$cache_key"; printf '%s' "$passed_now"; } > "$passed_file" 2>/dev/null
   [ "$reused" -eq 0 ] || printf '%s steps passed on the earlier try of this same change and were not run again.\n' "$reused"

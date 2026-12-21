@@ -80,11 +80,11 @@ steps=$(awk '
   function flush() {
     if (inst && id == "quick") printf "Q\037%s\n", envk
     else if (inst && !uses && id != "classes") {
-      printf "S\037%s\037%s\037%s\037%s\037%s\037%s\n", name, cond, ord, body, envk, extra
+      printf "S\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", name, cond, ord, body, envk, extra, reads
       for (i = 1; i <= nc; i++) printf "C\037%s\n", cmd[i]
       if (oth) printf "C\037#other\n"
     }
-    inst = 0; name = ""; cond = ""; id = ""; uses = 0; body = 0; nc = 0; inrun = 0; inenv = 0; ord = 0; envk = ""; extra = 0; oth = 0
+    inst = 0; name = ""; cond = ""; id = ""; uses = 0; body = 0; nc = 0; inrun = 0; inenv = 0; ord = 0; envk = ""; extra = 0; oth = 0; reads = ""
   }
   /^  [A-Za-z_-]+:/ { if (injob) { flush(); injob = 0 } ; if ($0 ~ /^  checks:/) { injob = 1; jenv = 0 }; next }
   !injob { next }
@@ -95,6 +95,8 @@ steps=$(awk '
   !inst { next }
   {
     if ($0 ~ /^ +# In order:/) ord = 1
+    # "# Reads: PATH ..." names the files the step reads (git pathspecs), so a new commit that leaves them alone keeps its pass.
+    if ($0 ~ /^ +# Reads:/) { rd = $0; sub(/^ +# Reads:[ ]*/, "", rd); reads = reads " " rd }
     if (match($0, /^        [A-Za-z_-]+:/)) {
       inrun = 0; inenv = 0
       key = $0; sub(/^ +/, "", key); val = key; sub(/:.*/, "", key); sub(/^[^:]*:[ ]*/, "", val)
@@ -166,6 +168,7 @@ if [ "$mode" = ci ]; then export CHECK_LOG_KEEP=1; else unset GH_TOKEN; fi
 [ "$mode" != local ] || export SUITE_NO_ALONE=1
 # A step that passed is kept for this commit, working tree and body, so a second try runs only the rest.
 kept=""; passed_now=""; reused=0; passed_file="$top/.scratch/checks-local-passed.txt"; . scripts/ci/checks-local-lib.sh
+steps_file="$top/.scratch/checks-local-steps.txt"; times_file="$top/.scratch/checks-local-times.txt"; fp_now=""; times_kept=""  # a pass kept by the files a step reads (checks_inputs, #3969)
 hard=$((start + $(checks_limit)))
 if [ "$mode" = local ]; then
   mkdir -p "$top/.scratch" 2>/dev/null; cache_key="$head $(git status --porcelain 2>/dev/null | cksum | cut -d' ' -f1) $(printf '%s' "$pr_text" | cksum | cut -d' ' -f1)"
@@ -181,11 +184,12 @@ run_step() {
     # In CI a check never gets a setting (a token) of this step's that its own step lacks.
     [ "$mode" != ci ] || for q in $quick_env; do case " $envk " in *" ${q%%=*}="*) ;; *) unset "${q%%=*}" ;; esac; done
     [ "$nbody" = 1 ] || unset SPEC_TEXT PR_TEXT PR_BODY
-    rc=0
+    rc=0; rs_t0=$(date +%s)
     printf '%s\n' "$rs_cmds" | while IFS= read -r c; do
       [ -n "$c" ] || continue
       eval "$c" < /dev/null || exit 1
     done || rc=1
+    echo $(( $(date +%s) - rs_t0 )) > "$tmp/$rs_n.secs"
     echo "$rc" > "$tmp/$rs_n.rc"
   ) > "$tmp/$rs_n.out" 2>&1 < /dev/null &
   pids="$pids $!"
@@ -201,20 +205,29 @@ own_step_why() {
   for q in $quick_env; do case " $job_env " in *" ${q%%=*} "*) case " $envk " in *" ${q%%=*}="*) ;; *) echo "this step sets the job's setting ${q%%=*} otherwise"; return ;; esac ;; esac; done
   if [ "$extra" = 1 ]; then echo "its own step does more than run its check (a setting made first, a working-directory or a shell)"; fi
 }
-name=""; cond=""; nbody=0; ord=0; envk=""; nolog=0; cmds=""; extra=0; job_env=""
+name=""; cond=""; nbody=0; ord=0; envk=""; nolog=0; cmds=""; extra=0; job_env=""; reads=""
 launch() {
   [ -n "$name" ] || return 0
   if [ -z "$cmds" ]; then :
   elif ! cond_holds "$cond"; then :
   elif [ "$mode" = local ] && [ -n "$kept" ] && printf '%s\n' "$kept" | grep -qxF -- "$name"; then
     reused=$((reused + 1)); passed_now="$passed_now$name
+"; times_kept="$times_kept$name	0	kept
+"; ! fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") || [ -z "$fp" ] || fp_now="$fp_now$fp
+"
+  elif [ "$mode" = local ] && [ -z "${CHECKS_LOCAL_NOCACHE:-}" ] && fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") && [ -n "$fp" ] && [ -f "$steps_file" ] && grep -qxF -- "$fp" "$steps_file"; then
+    # Its files are as they were when it last passed, whatever commit that was.
+    reused=$((reused + 1)); passed_now="$passed_now$name
+"; times_kept="$times_kept$name	0	kept
+"; fp_now="$fp_now$fp
 "
   elif [ "$mode" = list ]; then
     if [ -n "$(own_step_why)" ]; then printf 'own-step %s\n' "$name"; else printf 'side-by-side %s\n' "$name"; fi
   elif [ "$mode" = ci ] && why=$(own_step_why) && [ -n "$why" ]; then left="$left
   - $name ($why)"
   else
-    n=$((n + 1)); run_step "$n" "$name" "$cmds"
+    n=$((n + 1)); run_step "$n" "$name" "$cmds"; date +%s > "$tmp/$n.t0"
+    if [ "$mode" = local ] && fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") && [ -n "$fp" ]; then printf '%s\n' "$fp" > "$tmp/$n.fp"; fi
     case "$mode$cmds" in local*hotspots-check.sh*)
       # Waited for outside the budget; a failure ends the run in its own words.
       hs=$!; checks_wait "$tmp" "$n" "$n" "$hs" "$hard"; pids=${pids% "$hs"}
@@ -233,11 +246,11 @@ launch() {
   name=""; cmds=""
 }
 us=$(printf '\037')
-while IFS="$us" read -r kind a b c d e f; do
+while IFS="$us" read -r kind a b c d e f g; do
   case "$kind" in
     J) job_env="$job_env $a" ;;
     Q) quick_env=$a ;;
-    S) launch; name=$a; cond=$b; ord=$c; nbody=$d; envk=$e; extra=$f; nolog=0 ;;
+    S) launch; name=$a; cond=$b; ord=$c; nbody=$d; envk=$e; extra=$f; reads=$g; nolog=0 ;;
     C)
       [ -n "$name" ] || continue
       cl=$(printf '%s' "$a" | sed 's/\${{ *github\.sha *}}/$CHECKS_HEAD/g')

@@ -158,6 +158,7 @@
 . "$root/tests/blocks/quick-checks-that-run-out-of-time.sh"
 . "$root/tests/blocks/quick-checks-name-a-long-step.sh"
 . "$root/tests/blocks/quick-checks-side-by-side-in-ci.sh"
+. "$root/tests/blocks/quick-checks-keep-a-pass-by-its-files.sh"
 . "$root/tests/blocks/the-suite-runs-the-parts-a-change-touches-and-says-where-it.sh"
 . "$root/tests/blocks/the-suite-split-one-file-a-block-reads-as-the-one-script-it.sh"
 . "$root/tests/blocks/builds-that-find-a-place-and-the-rescue-of-a-build-stuck-on.sh"
