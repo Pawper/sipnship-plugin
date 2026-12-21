@@ -35,6 +35,7 @@
 .github/workflows/audit.yml 5a6c61afda718116c66cfa3ebd85320e69d9255d
 .github/workflows/audit.yml 618090d028383645c7cd2e6e81ff6fef15160641
 .github/workflows/audit.yml 6735d19e0f0baa83a05f0506bb15626dcfab3830
+.github/workflows/audit.yml 6df074c6aa28f1e7ea8203e4567e3ce8fb419cf7
 .github/workflows/audit.yml 72578326b5d0dd700a80d09b2d68acc0452b00b3
 .github/workflows/audit.yml 746f464f2c7561513ca2144443def9aa357f9698
 .github/workflows/audit.yml 74dacf7dea2391f9d19ccefe2d7423758ef69118
@@ -862,6 +863,9 @@ scripts/ci/mock-check.sh bfc294934f4c0626852742e68d4d71330d10142f
 scripts/ci/mock-lib.sh b9b438c7b6e08608d419486796a2e9aef049cbd5
 scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790
 scripts/ci/mock-lib.sh e4f12246b078d825f16c1f92fdfe005d80122872
+scripts/ci/nightly-audit-runners.sh ee4fd0b513db1a17d3c78f6dd7418ba8d8de130b
+scripts/ci/nightly-audit.sh 06d2c162130778502309ac944df17f602214dd95
+scripts/ci/nightly-audit.sh c6d3a4067b30c8c3bad54dceba8fb44c10feff0c
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
 scripts/ci/note-post-lib.sh 3568146ae24e13febfa7b0a7fa79ecce9b87b936
 scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
@@ -1832,6 +1836,7 @@ scripts/ci/watchdog.mjs 66b3112c526c6c212b01c9e3fcba95ce725eeb68
 scripts/ci/watchdog.mjs e46cba342cad7d0b3bddaafc2603b0b67777cdf8
 scripts/ci/workflow-breaks.sh be6b9ba6b02e27050210f4fe91fb9f8aa6aab4bb
 scripts/ci/workflows-check.mjs 43cd13801a28b993a3d25cabbc56644dc6529aeb
+scripts/ci/workflows-check.mjs d2bf1bc2feccf4f33164aacf049efb73e47432bf
 scripts/decisions-lib.sh 46445d142cd687b303132ec3c6c7f44cba964da4
 scripts/decisions.sh 2690a3d66628ff954af60404dc3c6e8678fda6fd
 scripts/deploy-setup.sh 9df664a4c225638c831442c1cf8a14608770cf1b
