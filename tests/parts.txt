@@ -339,3 +339,4 @@ shell-5 the drive starts only what fits beside open work
 queue a batch takes a change that turned green before its cut (#5459)
 shell-5 the drive leaves done work alone and approves every goal
 shell-5 a press starts the round shown, an issue nothing was built on waits, and the look is bounded (drive, #3564, #5212, #5231, #5378)
+shell-5 a refused call is said as refused, and a paused issue is started by nobody (drive, #5484, #3663, #3794)

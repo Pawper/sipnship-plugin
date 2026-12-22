@@ -36,7 +36,8 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$issue" ]; then
-  issue=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0].number // empty' 2>/dev/null | tr -d '\r')
+  issue=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0].number // empty' 2>/dev/null) || { . "$here/gh-limit-lib.sh"; echo "wake-report: $(drive_lookup_why)." >&2; exit 1; }
+  issue=$(printf '%s' "$issue" | tr -d '\r')
 fi
 [ -n "$issue" ] || { echo "wake-report: no open issue is labeled drive; pass --issue N." >&2; exit 1; }
 

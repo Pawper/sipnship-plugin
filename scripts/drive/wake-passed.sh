@@ -19,7 +19,8 @@ here=$(dirname "$0")
 
 why=${1:-}
 [ -n "$why" ] || { echo "wake-passed: say why the start was not taken" >&2; exit 2; }
-issue=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0].number // empty' 2>/dev/null | tr -d '\r')
+issue=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0].number // empty' 2>/dev/null) || { . "$here/gh-limit-lib.sh"; echo "wake-passed: $(drive_lookup_why), so the pass was not recorded." >&2; exit 1; }
+issue=$(printf '%s' "$issue" | tr -d '\r')
 [ -n "$issue" ] || { echo "wake-passed: no open issue is labeled drive, so the pass was not recorded." >&2; exit 1; }
 body_file="${TMPDIR:-/tmp}/wake-passed.$$.md"
 wake_passed_comment "${SIPNSHIP_WAKE_KIND:-wake}" "$why" "${2:-}" > "$body_file"

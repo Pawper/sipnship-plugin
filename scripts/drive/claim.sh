@@ -16,7 +16,7 @@ here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-state-lib.sh"
-. "$here/claim-lib.sh"
+. "$here/claim-lib.sh"; . "$here/paused-lib.sh"
 . "$here/empty-round-lib.sh"  # what an agent that built nothing said (#3791)
 . "$here/left-lib.sh"  # ask_open_in: an ask with no answer after it (#5016)
 . "$here/stale-lib.sh"
@@ -122,6 +122,7 @@ claim_noted() {
 claim_busy() {
   state=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq .state 2>/dev/null) || { echo "the issue could not be read"; return 0; }
   [ "$state" = open ] || { echo "the issue is not open"; return 0; }
+  why=$(paused_issue_why "$issue"); [ -z "$why" ] || { echo "$why"; return 0; }  # no starter takes a paused issue (#3663, #3794)
   pulls=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
   # A fix agent's own change (#3841): its pull request and its branch are what it was sent to fix, not other work.
   fix_head=

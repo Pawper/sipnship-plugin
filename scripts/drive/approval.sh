@@ -47,15 +47,13 @@ here=$(dirname "$0")
 . "$here/idle-lib.sh"; . "$here/press-lib.sh"
 . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
 
-if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
-  echo "nothing: gh is not available or not signed in"
-  exit 0
-fi
+. "$here/gh-limit-lib.sh"
+gh_out=$(gh_signed_out_why); [ -z "$gh_out" ] || { echo "nothing: $gh_out"; exit 0; }
 
 rm -f .scratch/drive/reply-answer.txt 2>/dev/null
 drive_line=$(drive_issue_line)
 auto=$(auto_drive_state "$drive_line")
-[ "$auto" != failed ] || { echo "nothing: the lookup of the drive issue failed, so no reply could be read; try again"; exit 0; }
+[ "$auto" != failed ] || { gh_why=$(gh_limit_why); echo "nothing: the lookup of the drive issue failed, so no reply could be read; ${gh_why:-try again}"; exit 0; }
 [ "$auto" != none ] || { echo "nothing: no open issue labeled drive"; exit 0; }
 issue=${auto#* }; auto=${auto%% *}
 count=$(printf '%s\n' "$drive_line" | head -n 1 | cut -f3)

@@ -661,6 +661,9 @@ The goal lines and what each means:
   `Queue answer: hold-agent #N: held-agent`. An agent you cannot reach (another session's, or one in a person's
   terminal) is not held: change no State and answer `Queue answer: hold-agent #N: not-held`, so the person hears
   it at once. Never set the State without stopping the agent.
+  An issue no agent has started needs nobody reached: add the label `queue:paused` to it (the plan and `claim.sh`
+  then keep every starter off it until it is resumed), change no State and answer `held-agent`. The service does
+  this itself where the project is connected.
 - **`send-agent N by LOGIN`.** The press on a stalled row's handle (./change-stall): N is a pull request or an
   issue, whichever the row named, and either may already have an agent by the time you read this, so check first.
   - A pull request, red, with nobody on it (no running unit owns it, no recent push): do what `fix-pr N` below

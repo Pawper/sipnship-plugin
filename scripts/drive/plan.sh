@@ -92,16 +92,7 @@ else
   facts=$(sh "$here/../../hooks/scripts/board-now.sh" 2>"${TMPDIR:-/tmp}/board-now.$$.err") || facts=""
 fi
 if [ -z "$facts" ]; then
-  if [ "$(gh_refusal "$(cat "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null)")" = yes ]; then
-    echo "GitHub refused the board read for its rate limit (GraphQL's secondary limit; REST may still be fine); try the round again in a few minutes, and keep one queue and one drive at a time."
-    echo "stop: rate-limited"
-  elif [ "$(token_refusal "$(cat "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null)")" = yes ]; then
-    echo "GitHub refused the board read for this token's permissions ($(tr -d '\r' < "${TMPDIR:-/tmp}/board-now.$$.err" | head -n 1 | cut -c1-160)); gh is signed in, but the token cannot read what the round needs. Give it Actions, Administration (read, to list runners), Commit statuses, Contents, Issues, Pull requests and Workflows."
-    echo "stop: token permissions"
-  else
-    echo "gh is not available or not signed in; the round cannot read the project."
-    echo "stop: unavailable"
-  fi
+  . "$here/gh-limit-lib.sh"; plan_board_unread "$(cat "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null)"; 
   echo "not published: the board could not be read, so the Work tab still shows the last round it was given."; rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
   exit 0
 fi
@@ -204,6 +195,7 @@ reasons=$(hold_reasons "$facts" "$held_only")
 sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n' "$reasons" "$(carried_holds "$facts" "$pull_links" "$sent_back")" | sed '/^$/d')
 # A started unit counts as running while its pull request is open, whatever State its issues show: none of its Ready issues is proposed for dispatch (one hold line each).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$facts" "$snapshot")" | sed '/^$/d')
+. "$here/paused-lib.sh"; reasons=$(printf '%s\n%s\n' "$(paused_ready_holds "$facts")" "$reasons" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a paused issue is in no round, and says why (#3663, #3794)
 # An issue a plain "Taken by" note holds is in no round, and the hold says why (claim-lib.sh, #5202).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read taken_ready_holds "$facts")" | sed '/^$/d')
 # An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).

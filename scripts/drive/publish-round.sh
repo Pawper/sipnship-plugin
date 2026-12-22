@@ -87,7 +87,8 @@ if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 # The drive issue, and the units of the round now running, so new work in their areas goes to them.
 count="" # oldest first (#3128): the same issue the service itself keeps when it ever finds two at once
 if [ -z "$issue" ]; then
-  found=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&sort=created&direction=asc&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.comments | tostring)] | @tsv' 2>/dev/null | tr -d '\r' | head -n 1)
+  found=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&sort=created&direction=asc&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.comments | tostring)] | @tsv' 2>/dev/null) || { found=; [ "$dry" = yes ] || { . "$here/gh-limit-lib.sh"; echo "The round was not published: $(drive_lookup_why)." >&2; exit 1; }; }  # a failed lookup is never a missing drive issue (#5484)
+  found=$(printf '%s' "$found" | tr -d '\r' | head -n 1)
   issue=$(printf '%s' "$found" | cut -f1); count=$(printf '%s' "$found" | cut -f2)
 fi
 # The drive rolls over itself before GitHub's 2,500-comment cap, rather than wait to be caught by it
