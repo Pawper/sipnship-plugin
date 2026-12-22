@@ -1,9 +1,12 @@
 #!/bin/sh
 # After a look ends: which of the goals it said it started are really working (#3404).
 # wake-check.sh leaves the approved dispatch goals' issues in .scratch/drive/started-goals.txt, one a line.
-# An issue counts as started only when a claim is still held on it and a worktree for its branch
-# (issue-N or issue-N-...) exists, so an agent that ended with the look is never reported as started.
-# Reads only: the claim over REST (claim.sh check) and the local worktree list.
+# An issue counts as started only when a claim is still held on it, a worktree for its branch
+# (issue-N or issue-N-...) exists, and its agent has shown a sign in the last quarter hour (#5486): the claim
+# and release notes on the issue, a push of its branch, or a change in its worktree, read by agent_on_it
+# (fix-side-lib.sh). A claim and a worktree stay behind when the agent has ended, so they alone say nothing.
+# An agent started moments ago counts: its claim and its worktree are new. No process id is read.
+# Reads only: the claim and the issue's comments over REST, and the local worktrees.
 #
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/started-check.sh"
 # Prints "live N" or "not live N: why" for each issue, then
@@ -11,7 +14,22 @@
 here=$(dirname "$0")
 file=${STARTED_GOALS:-.scratch/drive/started-goals.txt}
 [ -s "$file" ] || exit 0
-trees=$(git worktree list --porcelain 2>/dev/null | tr -d '\r' | sed -n 's#^branch refs/heads/##p')
+. "$here/fix-side-lib.sh"; . "$here/claim-lib.sh"
+type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
+mins=${STARTED_MINUTES:-15}
+now=${STARTED_NOW:-$(date +%s)}
+# "PATH<TAB>BRANCH" for each worktree with a branch out.
+trees=$(gitb worktree list --porcelain 2>/dev/null | tr -d '\r' | awk 'index($0, "worktree ") == 1 { p = substr($0, 10) } index($0, "branch refs/heads/") == 1 { print p "\t" substr($0, 19) }')
+if stat -c %Y . >/dev/null 2>&1; then st_flag=-c; st_fmt=%Y; else st_flag=-f; st_fmt=%m; fi
+# tree_heard PATH: when work last changed in the worktree, epoch seconds: the newest of its HEAD reflog (made
+# with the worktree, moved by each commit) and the files its status lists. Nothing when it cannot be read.
+tree_heard() {
+  th_gd=$(gitb -C "$1" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
+  [ -n "$th_gd" ] || return 0
+  { printf '%s\n' "$th_gd/logs/HEAD"
+    gitb --no-optional-locks -C "$1" -c core.quotePath=false status --porcelain --untracked-files=all 2>/dev/null | tr -d '\r' | head -n 200 | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//' | TH_DIR=$1 awk '{ print ENVIRON["TH_DIR"] "/" $0 }'
+  } | tr '\n' '\0' | xargs -0 stat "$st_flag" "$st_fmt" 2>/dev/null | grep '^[0-9][0-9]*$' | sort -n | tail -n 1
+}
 live=0; total=0
 for n in $(tr -s ' \r\n' '\n\n\n' < "$file" | grep '^[0-9][0-9]*$'); do
   total=$((total + 1))
@@ -19,10 +37,22 @@ for n in $(tr -s ' \r\n' '\n\n\n' < "$file" | grep '^[0-9][0-9]*$'); do
   case "$claim" in
     free*|'') echo "not live $n: no claim is held on it"; continue ;;
   esac
-  if printf '%s\n' "$trees" | grep -Eq "^(issue-$n|issue-$n-.*|fix-$n)$"; then
+  mine=$(printf '%s\n' "$trees" | awk -F'\t' -v n="$n" '$2 == "issue-" n || index($2, "issue-" n "-") == 1 || $2 == "fix-" n')
+  [ -n "$mine" ] || { echo "not live $n: no worktree for it"; continue; }
+  notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100&sort=created&direction=desc" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+  signs=$(agent_signs "$(printf '%s\n%s\n' "$notes" "$(claim_held_lines "$n" | cut -f2,3)")")
+  left=$(printf '%s' "$signs" | cut -f1)
+  heard=$( { printf '%s\n' "$signs" | cut -f2
+    printf '%s\n' "$mine" | while IFS="$(printf '\t')" read -r path branch; do
+      tree_heard "$path"
+      gitb log -1 --format=%ct "refs/remotes/origin/$branch" --not refs/remotes/origin/main 2>/dev/null  # its last push of its own
+    done; } | grep '^[0-9][0-9]*$' | sort -n | tail -n 1)
+  if [ "$(agent_on_it "$left" "$heard" "$now" "$mins")" = yes ]; then
     live=$((live + 1)); echo "live $n"
+  elif [ -n "$left" ] && [ -n "$heard" ] && [ "$left" -ge "$heard" ]; then
+    echo "not live $n: its agent has left"
   else
-    echo "not live $n: no worktree for it"
+    echo "not live $n: nothing has been heard from its agent for $mins minutes"
   fi
 done
 echo "started-check: $live of $total"

@@ -20,6 +20,9 @@
 # (#3379): one line "fix-conflict N: WORDS", the queue's own words as the brief, when nobody reads as on it (a claim not
 # released, or, with none made, a push under fifteen minutes old) and no agent was asked since that note.
 #
+# One whose issues were all closed by changes that already landed is replaced, not mended (#5503): one line
+# "fix-replaced N: WORDS" and no agent.
+#
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-owed.sh" [--findings]
 # --findings, the plan's own read (#5160), looks at paused changes alone: it prints their fix-findings lines, and
 # "mended N" for one pushed to since its findings note with nobody left on it.
@@ -67,6 +70,17 @@ mended_owed() {
   mo_at=$(gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --jq '.[] | select((.parents | length) < 2) | .commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r' | sort -n | tail -n 1)
   case "$mo_at" in ''|*[!0-9]*) return 0 ;; esac
   [ "$mo_at" -le "$2" ] || echo "mended $1"
+}
+# landed_closers N CLOSES: "ISSUE<TAB>CHANGE" for each issue of CLOSES that is closed and that a merged pull request other
+# than N says it closes (its cross reference on the issue's timeline). Stops at the first issue with none, since all
+# must have one; an issue that cannot be read has none.
+landed_closers() {
+  for lc_i in $(printf '%s' "$2" | tr ',' ' '); do
+    [ "$(gh api "repos/{owner}/{repo}/issues/$lc_i" --jq .state 2>/dev/null | tr -d '\r')" = closed ] || return 0
+    lc_by=$(gh api --paginate "repos/{owner}/{repo}/issues/$lc_i/timeline?per_page=100" --jq '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request.merged_at != null) | select((.body // "") | test("(?i)(closes|fixes|resolves) #'"$lc_i"'\\b")) | .number' 2>/dev/null | tr -d '\r' | grep -vx "$1" | tail -n 1)
+    [ -n "$lc_by" ] || return 0
+    printf '%s\t%s\n' "$lc_i" "$lc_by"
+  done
 }
 # One query for every read of a change's comments here (the newest 100, newest first), so a look reads them once, not once a question (#3181).
 cq="per_page=100&sort=created&direction=desc"
@@ -127,8 +141,15 @@ while IFS="$us" read -r n sha labels hold closes; do
       cn=$(conflict_note_of "$cnotes" "$sha")
       if [ -n "$cn" ]; then
         cpushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
-        conflicts="${conflicts}$(conflict_owed "$n" "$(printf '%s' "$cn" | cut -f2-)" "$(conflict_asked "$cnotes" "$(printf '%s' "$cn" | cut -f1)")" "$(somebody_on "$n" "$closes" "$cpushed" yes 15)")
+        con=$(somebody_on "$n" "$closes" "$cpushed" yes 15)
+        gone=""; [ -z "$closes" ] || gone=$(conflict_replaced "$n" "$closes" "$(landed_closers "$n" "$closes")")
+        if [ -z "$gone" ]; then
+          conflicts="${conflicts}$(conflict_owed "$n" "$(printf '%s' "$cn" | cut -f2-)" "$(conflict_asked "$cnotes" "$(printf '%s' "$cn" | cut -f1)")" "$con")
 "
+        elif [ "$con" != yes ]; then  # never ended under an agent's feet
+          conflicts="${conflicts}${gone}
+"
+        fi
         continue
       fi ;;
   esac

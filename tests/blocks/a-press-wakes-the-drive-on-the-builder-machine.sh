@@ -14,6 +14,20 @@ sc_git="$sc_dir/p"; git init -q "$sc_git" 2>/dev/null; git -C "$sc_git" -c user.
 git -C "$sc_git" worktree add -q "$sc_dir/wt" -b issue-3404-x 2>/dev/null
 sc_out=$(cd "$sc_git" && STARTED_GOALS="$sc_dir/goals.txt" STARTED_CLAIM="$sc_dir/claim.sh" sh "$root/scripts/drive/started-check.sh")
 eq "an issue with a claim and a worktree is live, one with neither is named" "live 3404|not live 3396: no claim is held on it|started-check: 1 of 2" "$(printf '%s' "$sc_out" | tr '\n' '|' | sed 's/|$//')"
+# A claim and a worktree stay behind when the agent has ended, so a start needs a sign of its agent (#5486). The fake
+# gh gives the issue's comments as the --jq filter leaves them; STARTED_NOW stands an hour later.
+mkdir -p "$sc_dir/bin"; printf '#!/bin/sh\ncat "%s" 2>/dev/null\n' "$sc_dir/comments" > "$sc_dir/bin/gh"; chmod +x "$sc_dir/bin/gh"
+printf '3404\n' > "$sc_dir/one.txt"; sc_now=$(date +%s); sc_later=$((sc_now + 3600))
+sc_at() { (cd "$sc_git" && PATH="$sc_dir/bin:$PATH" CLAIM_HOLD_OFF=1 STARTED_NOW="$1" STARTED_GOALS="$sc_dir/one.txt" STARTED_CLAIM="$sc_dir/claim.sh" sh "$root/scripts/drive/started-check.sh" | head -n 1); }
+: > "$sc_dir/comments"
+eq "an agent just started, its worktree new, is live" "live 3404" "$(sc_at "$sc_now")"
+eq "a claim and a worktree with a silent agent is not live" "not live 3404: nothing has been heard from its agent for 15 minutes" "$(sc_at "$sc_later")"
+printf '%s\tClaim: a\n' "$((sc_later - 60))" > "$sc_dir/comments"
+eq "an agent that claimed a minute ago is live" "live 3404" "$(sc_at "$sc_later")"
+printf '%s\tClaim: a\n%s\tClaim released: a\n' "$((sc_later - 120))" "$((sc_later - 60))" > "$sc_dir/comments"
+eq "an agent that left is not live" "not live 3404: its agent has left" "$(sc_at "$sc_later")"
+: > "$sc_dir/comments"; printf 'x\n' > "$sc_dir/wt/bed.txt"; touch -t "$(date -d "@$((sc_later - 60))" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$((sc_later - 60))" +%Y%m%d%H%M.%S)" "$sc_dir/wt/bed.txt"
+eq "work changed in its worktree lately is a sign of it" "live 3404" "$(sc_at "$sc_later")"
 eq "no goals left, nothing is said" "" "$(cd "$sc_git" && STARTED_GOALS="$sc_dir/none.txt" sh "$root/scripts/drive/started-check.sh")"
 qc_dir=$(mktemp -d "${TMPDIR:-/tmp}/qc-XXXXXX"); mkdir -p "$qc_dir/bin"
 printf '#!/bin/sh\necho real "$@"\n' > "$qc_dir/bin/gh"; chmod +x "$qc_dir/bin/gh"

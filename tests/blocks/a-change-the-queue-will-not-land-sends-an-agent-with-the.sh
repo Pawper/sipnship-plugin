@@ -76,6 +76,7 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
   "GET repos/{owner}/{repo}/commits/"*) cat "$FAKE/pushed" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"*"/timeline"*) n=${url#*issues/}; cat "$FAKE/timeline-${n%%/*}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/git/matching-refs/"*) ;;
   "GET repos/{owner}/{repo}/actions/runs/"*"/jobs"*) [ ! -f "$FAKE/jobs-fail" ] || exit 1; cat "$FAKE/jobs" 2>/dev/null ;;
@@ -168,6 +169,23 @@ printf '%s\n' "${cf_note}${rf_t}${cf_words} <!-- merge-queue:unstick clash old00
 eq "a note for an older head commit is not read" "" "$(rf_look)"
 printf '191\037ghi789\037\03763\n' > "$rf_dir/pulls"; printf '%s\n' "$cf_flat" > "$rf_dir/comments-191"
 eq "a change not labeled blocked is not read for a clash note" "" "$(rf_look)"
+# A conflicting change whose work already landed is replaced, not mended (#5503). The fake gh answers an issue's state from
+# labels-N and the merged changes that say they close it from timeline-N.
+printf '191\037ghi789\037state:blocked\037\03763,64\n' > "$rf_dir/pulls"; printf '%s\n' "$cf_flat" > "$rf_dir/comments-191"
+: > "$rf_dir/comments-63"; : > "$rf_dir/comments-64"; printf '%s\n' "$((rf_now - 1000))" > "$rf_dir/pushed"
+printf 'closed\n' > "$rf_dir/labels-63"; printf 'closed\n' > "$rf_dir/labels-64"
+printf '205\n' > "$rf_dir/timeline-63"; printf '207\n' > "$rf_dir/timeline-64"
+cf_gone_out=$(rf_look)
+eq "a conflicting change whose issues were all closed by landed changes is offered no agent" "0" "$(printf '%s\n' "$cf_gone_out" | grep -c '^fix-conflict ')"
+eq "it is said to be replaced, and how to end it" "fix-replaced 191: this change has been replaced: everything it set out to do already landed in #205, #207, so no agent is sent. Close it with a comment naming what landed (sh scripts/worktrees.sh close 191 \"replaced by #205, #207, which landed\")." "$cf_gone_out"
+printf 'open\n' > "$rf_dir/labels-64"
+eq "one issue still open: the agent is owed as before" "1" "$(rf_look | grep -c '^fix-conflict 191: ')"
+printf 'closed\n' > "$rf_dir/labels-64"; : > "$rf_dir/timeline-64"
+eq "an issue closed with no landed change behind it: the agent is owed as before" "1" "$(rf_look | grep -c '^fix-conflict 191: ')"
+printf '207\n' > "$rf_dir/timeline-64"; printf '1\t%s\tClaim: a\t\n' "$((rf_now - 60))" > "$rf_dir/comments-63"
+eq "nothing is ended under an agent still on it" "" "$(rf_look)"
+eq "a change that closes nothing is never replaced" "" "$(conflict_replaced 191 "" "")"
+eq "the wake check prints the replaced line, and the drive skill ends it" "1 1" "$(grep -c 'bring-ahead|fix-replaced' "$root/scripts/drive/wake-check.sh") $(grep -c 'fix-replaced N: WORDS' "$root/skills/project-drive/SKILL.md")"
 eq "the note's text is read once with its mark cut off" "${cf_note}${rf_t}${cf_words}" "$(conflict_note_of "$cf_flat" ghi789)"
 eq "the sent comment starts as the service counts a try" "1" "$(conflict_asked_comment x | grep -c '^Fix agent asked')"
 cf_signs=$(agent_signs "$(printf '1%s\n2%s\n' "${rf_t}Claim: a" "${rf_t}Claim released: a")")

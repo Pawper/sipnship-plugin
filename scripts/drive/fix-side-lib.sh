@@ -87,6 +87,22 @@ conflict_owed() {
   echo "fix-conflict $1: $2"
 }
 
+# conflict_replaced N CLOSES LANDED: a conflicting change whose work already landed gets no agent (#5503). CLOSES the
+# issues the change closes, comma separated; LANDED one "ISSUE<TAB>CHANGE" a line for each of them that is closed and was
+# closed by a change that landed. When every issue has one, prints "fix-replaced N: WORDS", the plain words and how the
+# change is ended; otherwise, or for a change that closes nothing, nothing.
+conflict_replaced() {
+  cr_by=""
+  for cr_i in $(printf '%s' "$2" | tr ',' ' '); do
+    cr_c=$(printf '%s\n' "$3" | tr -d '\r' | awk -F'\t' -v i="$cr_i" '$1 == i && $2 != "" { print $2; exit }')
+    [ -n "$cr_c" ] || return 0
+    case " $cr_by " in *" #$cr_c "*) ;; *) cr_by="${cr_by:+$cr_by }#$cr_c" ;; esac
+  done
+  [ -n "$cr_by" ] || return 0
+  cr_by=$(printf '%s' "$cr_by" | sed 's/ /, /g')
+  echo "fix-replaced $1: this change has been replaced: everything it set out to do already landed in $cr_by, so no agent is sent. Close it with a comment naming what landed (sh scripts/worktrees.sh close $1 \"replaced by $cr_by, which landed\")."
+}
+
 # conflict_asked_comment WORDS: the one comment left when the agent is sent, starting "Fix agent asked" so the service
 # counts it and the next look reads it as sent until the queue notes a newer head.
 conflict_asked_comment() {

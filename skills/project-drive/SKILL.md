@@ -316,7 +316,9 @@ prints `fix-conflict N: WORDS` for one with nobody on it and no agent asked sinc
 with nobody asking. Dispatch one agent to that pull request's branch with WORDS (the queue's own words) as its brief:
 merge main in, fix the files, run their tests, push. Then leave one comment on the pull request with the line
 `conflict_asked_comment "WORDS"` prints (`scripts/drive/fix-side-lib.sh`; it starts `Fix agent asked`), so the next look
-reads it as sent. Nobody is on it when its claim was released, when the agent said it was leaving before its checks
+reads it as sent. A `fix-replaced N: WORDS` line (#5503) means every issue the change closes was already closed by a
+change that landed: send no agent, not even for a "Send an agent" press, and end it as WORDS says, closing the pull
+request with a comment naming what landed. Say in the tick's report that it was replaced. Nobody is on it when its claim was released, when the agent said it was leaving before its checks
 ended, or when it has not been heard from for a quarter hour (`agent_on_it`); an issue In progress is not an agent.
 
 **A change behind a landing is brought up to date ahead of it, so its checks run once.** Where SipNShip keeps the
