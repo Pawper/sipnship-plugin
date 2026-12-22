@@ -924,11 +924,15 @@ scripts/ci/note-post-lib.sh 3568146ae24e13febfa7b0a7fa79ecce9b87b936
 scripts/ci/note-post-lib.sh 4696157677319193a0de768786f4e1e2e8e51fc6
 scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
 scripts/ci/note-post-lib.sh e054894a6da5279001de60ded56c3b46bade727e
+scripts/ci/numbering-check-shell.sh 40b87634b56903b9564a9cd38d904a46baa051c6
+scripts/ci/numbering-check.mjs bc34623886248083666975b8302e88d4296eda98
 scripts/ci/numbering-check.sh 14732fadc0a69998e4dc1d3d879be2704ba89e05
 scripts/ci/numbering-check.sh 2a7a3bbcc838dce19041d594955e0332cf0c8ddd
 scripts/ci/numbering-check.sh 883474f7217e3242e6dc30daff0f4017e7e283d9
 scripts/ci/numbering-check.sh b03fe394124b8f187c39d2464b2fdbd4afaeb597
 scripts/ci/numbering-check.sh d6292e804dca8a40afe679ef5b48fd91b84404d6
+scripts/ci/numbering-check.sh f8be42cc3e694a5123a8b73ebffda539a6c6490f
+scripts/ci/numbering-lib.sh 1ca77715494936ae6ff9bbb539dfcd37b3d05c2e
 scripts/ci/numbering-lib.sh 39f9fff134c99f7f1ef91b20eed10715f31ab324
 scripts/ci/numbering-lib.sh 3b88fdd096764b8e6de9e1d89d79b40bb38e3cff
 scripts/ci/numbering-lib.sh 4253dc2c6825d8d1cb50709d979cdc599b8fe11e
