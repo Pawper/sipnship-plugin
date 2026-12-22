@@ -24,6 +24,7 @@ shell-6 an off line says so and why in the queue log, a batch check line and the
 shell-6 the drain files rule requests (spec 016)
 shell-3 the queue leaves no issue In progress behind
 shell-3 the queue counts the wait from ready to landed
+shell-3 a drain round reads each change once, in few processes (#5432)
 shell-6 a change to shared code joins the batch, and a failed batch names its culprit
 shell-5 the batch checks main once per state of main
 shell-5 a batch is gathered quickly and says what each step took

@@ -621,7 +621,7 @@ eq "--serial by hand waits for checks already running" "1" "$(grep -c 'its check
 eq "and for a pending required check" "1" "$(grep -c 'is still running; waiting for it, then merging' "$mq_all")"
 eq "a drain never waits on one pull request" "2" "$(grep -c '\[ -z "\$QUEUE_IN_DRAIN" \] && \[ -z "\${serial_waited:-}" \]' "$mq_all")"
 eq "--serial waits once for the run its refresh started" "1" "$(grep -c 'serial_refreshed=1' "$mq_all")"
-eq "an unknown mergeable state is read again" "1" "$(grep -c 'while \[ "\$o_mw" = UNKNOWN \]' "$mq_all")"
+eq "an unknown mergeable state is read again, all together after one wait" "1" "$(grep -c 'while \[ "$dro_try" -lt 3 \]' "$root/templates/scripts/ci/queue/reads.sh")"
 eq "CI may read pull requests" "1" "$(grep -c '^  pull-requests: read' "$root/templates/.github/workflows/ci.yml")"
 ci_job() { awk -v j="  $1:" '$0 == j {f=1; next} /^  [a-z-]*:$/ {f=0} f' "$root/templates/.github/workflows/ci.yml"; }
 ci_says() { ci_job "$1" | grep -c -e '^      actions: read$' -e '^        if: failure()$' -e 'run: sh scripts/ci/failure-report.sh job'; }

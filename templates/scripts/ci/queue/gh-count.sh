@@ -34,6 +34,7 @@ case "$qg_until" in ''|*[!0-9]*) ;; *)
     echo "GitHub has refused this hour's calls; your drive is waiting until ${qg_at:-its reset} (in $(( (qg_until - qg_now + 59) / 60 )) min) before it calls again." >&2
     exit 1
   fi ;; esac
+printf 'x\n' >> "__TICKS__" 2>/dev/null
 mkdir -p "$(dirname "$qg_log")" 2>/dev/null && printf 'C\t%s\t__NAME__\n' "$qg_now" >> "$qg_log" 2>/dev/null
 qg_err=$(mktemp 2>/dev/null) || exec "__REAL__" "$@"
 "__REAL__" "$@" 2>"$qg_err"; qg_rc=$?
@@ -48,7 +49,8 @@ fi
 rm -f "$qg_err" 2>/dev/null
 exit "$qg_rc"
 WRAPPER
-  sed "s|__REAL__|$(printf '%s' "$qg_real" | sed 's/[&|\\]/\\&/g')|g; s|__NAME__|$qg_name|g" "$qg_dir/gh" > "$qg_dir/gh.tmp" 2>/dev/null && mv "$qg_dir/gh.tmp" "$qg_dir/gh" 2>/dev/null || return 0
+  sed "s|__REAL__|$(printf '%s' "$qg_real" | sed 's/[&|\\]/\\&/g')|g; s|__NAME__|$qg_name|g; s|__TICKS__|$qg_dir/ticks|g" "$qg_dir/gh" > "$qg_dir/gh.tmp" 2>/dev/null && mv "$qg_dir/gh.tmp" "$qg_dir/gh" 2>/dev/null || return 0
   chmod +x "$qg_dir/gh" 2>/dev/null
+  : > "$qg_dir/ticks" 2>/dev/null && QUEUE_GH_TICKS="$qg_dir/ticks" # this run's calls, for the lap lines (queue/gather-time.sh)
   PATH="$qg_dir:$PATH"; SIPNSHIP_QUEUE_COUNTING=1; export PATH SIPNSHIP_QUEUE_COUNTING
 }

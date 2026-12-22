@@ -41,6 +41,10 @@ timing_seen() {
 # timing_quick SHA: seconds the head commit's quick checks (the job named by
 # QUEUE_QUICK_CHECK, "checks" by default) took by themselves, or 0.
 timing_quick() {
+  if reads_have runs "$1" 2>/dev/null; then
+    tq_row=$(reads_times "$1" "${QUEUE_QUICK_CHECK:-checks}")
+    timing_wait "${tq_row%%"$reads_tab"*}" "${tq_row#*"$reads_tab"}"; return 0
+  fi
   tq_row=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq ".check_runs[] | select(.name == \"${QUEUE_QUICK_CHECK:-checks}\") | [.started_at // \"\", .completed_at // \"\"] | @tsv" 2>/dev/null | tr -d '\r' | head -n 1) || tq_row=""
   tq_a=$(printf '%s' "$tq_row" | cut -f1); tq_b=$(printf '%s' "$tq_row" | cut -f2)
   [ -n "$tq_a" ] && [ -n "$tq_b" ] || { echo 0; return 0; }
@@ -51,6 +55,7 @@ timing_quick() {
 # rollup, base). Every green one not yet recorded for its head commit gets a
 # ready row now.
 timing_ready() {
+  [ -z "${reads_dir:-}" ] || { timing_ready_read "$1"; return 0; }
   tr_file="${flaky_dir:-.scratch/queue}/ready.tsv"
   tr_rows=$(cat "$tr_file" 2>/dev/null || true)
   for tr_n in $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$2 == "false" && $4 == "green" { print $1 }'); do
@@ -62,6 +67,24 @@ timing_ready() {
     printf '%s\t%s\t%s\t%s\n' "$tr_n" "$tr_sha" "$tr_at" "$(timing_quick "$tr_sha")" >> "$tr_file" 2>/dev/null || true
   done
   return 0
+}
+
+# timing_ready_read OPEN: timing_ready from the round's reads (queue/reads.sh), one awk for every change.
+timing_ready_read() {
+  printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' -v dir="$reads_dir" -v flaky="${flaky_dir:-.scratch/queue}" -v now="$(date +%s)" \
+    -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" -v quick="${QUEUE_QUICK_CHECK:-checks}" '
+    BEGIN { file = flaky "/ready.tsv"; while ((getline l < file) > 0) { split(l, a, "\t"); seen[a[1] " " a[2]] = 1 }; close(file) }
+    { sub(/\r$/, "") }
+    $2 == "false" && $4 == "green" {
+      f = flaky "/pr-" $1 ".tsv"; l = ""; if ((getline l < f) < 0) l = ""; close(f); split(l, p, "\t"); sha = p[2]
+      if (sha == "" || (($1 " " sha) in seen)) next
+      at = ""; q = ""; f = dir "/" sha ".runs"
+      while ((getline l < f) > 0) { sub(/\r$/, "", l); split(l, c, "\t")
+        if (c[1] == sum && at == "" && c[7] ~ /^[0-9]+$/) at = c[7]
+        if (c[1] == quick && q == "") q = (c[6] ~ /^[0-9]+$/ && c[7] ~ /^[0-9]+$/ && c[7] + 0 > c[6] + 0) ? c[7] - c[6] : 0 }
+      close(f)
+      print $1, sha, (at + 0 > 0 ? at : now), q + 0 >> file
+    }'
 }
 
 # timing_landed PR: PR landed now. Record how long it waited from ready.

@@ -24,6 +24,7 @@ rush_machine_free() {
 # (rush_waiting_count); 0 when none or when it cannot be read.
 rush_queued_on() {
   [ -n "${1:-}" ] || { echo 0; return 0; }
+  if reads_have runs "$1" 2>/dev/null; then rqo=$(reads_queued "$1"); rush_waiting_count "$rqo" "$(date +%s)"; return 0; fi
   rqo=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | select(.status == "queued") | "\(.status)\t\(if (.started_at // "") == "" then "" else (.started_at | fromdateiso8601) end)"' 2>/dev/null) || { echo 0; return 0; }
   rush_waiting_count "$rqo" "$(date +%s)"
 }

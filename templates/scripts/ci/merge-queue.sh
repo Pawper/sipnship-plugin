@@ -73,7 +73,7 @@ fi
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
 . "$here/queue/deploy.sh"; . "$here/queue/owed.sh"
-. "$here/queue/halve.sh"; . "$here/queue/halving.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"; . "$here/queue/gather-time.sh"; . "$here/queue/server-copy.sh"; . "$here/queue/own-runs.sh"
+. "$here/queue/halve.sh"; . "$here/queue/halving.sh"; . "$here/queue/timing.sh"; . "$here/queue/shared-batch.sh"; . "$here/queue/round.sh"; . "$here/queue/lone.sh"; . "$here/queue/attention.sh"; . "$here/queue/wait.sh"; . "$here/queue/rules-said.sh"; . "$here/queue/settle.sh"; . "$here/queue/tc-cache.sh"; . "$here/queue/passed.sh"; . "$here/queue/note-post.sh"; . "$here/queue/old-batch.sh"; . "$here/queue/wake-batch.sh"; . "$here/queue/gather-time.sh"; . "$here/queue/server-copy.sh"; . "$here/queue/own-runs.sh"; . "$here/queue/reads.sh"
 rules=$(cat "$here/classes.txt")
 
 mode=""
@@ -212,7 +212,7 @@ if [ "$mode" = drain ]; then
   d_start=$(date +%s); QUEUE_DRAIN_DEADLINE=$((d_start + drain_minutes * 60)); export QUEUE_DRAIN_DEADLINE; round=0; tried=""; retried=""; attention=""; last_look=""; cancel_heads=""
   d_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
   while [ "$round" -lt "$rounds" ]; do
-    round=$((round + 1)); gather_lap_reset
+    round=$((round + 1)); reads_end; gather_lap_reset
     renew_window
     queue_step="drain round $round: reading the open pull requests"
     rate_guard; stop_ended_runs # no machine works for a change that has ended (queue/own-runs.sh, #5215)
@@ -250,17 +250,7 @@ if [ "$mode" = drain ]; then
     turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break; gather_lap "listing the open changes and settling open batches (landing a green one is in it)" # the rest wait their turn behind a batch in its run (queue/turn.sh)
     queue_step="drain round $round: reading each pull request's state"; carried_read # changes a replaced batch left behind (queue/old-batch.sh, #4970)
     listed=$(drop_members "$listed" "$members $settled")
-    open=$(printf '%s\n' "$listed" | while IFS="$tab" read -r o_num o_draft o_sha o_base; do
-      [ -n "$o_num" ] || continue
-      # After main moves GitHub says "unknown" for a few seconds while it
-      # recomputes; read again before treating the pull request as not ready.
-      o_mw=$(mergeable_word "$(pr_field "$o_num" 5)"); o_try=0
-      while [ "$o_mw" = UNKNOWN ] && [ "$o_try" -lt 3 ]; do
-        sleep 4; rm -f "$flaky_dir/pr-$o_num.tsv" 2>/dev/null
-        o_mw=$(mergeable_word "$(pr_field "$o_num" 5)"); o_try=$((o_try + 1))
-      done
-      printf '%s\t%s\t%s\t%s\t%s\n' "$o_num" "$o_draft" "$o_mw" "$(carried_rollup "$o_num" "$o_sha" "$(pr_rollup_kept "$o_num" "$o_sha")")" "$o_base"
-    done)
+    drain_read_open "$listed" # each head read once for the round, the unknown ones again together (queue/reads.sh)
     rate_ok; timing_ready "$open"; gather_lap "reading each open change" # when each change turned ready (queue/timing.sh)
     # While a rush list stands, the others are paused: only the rush ones
     # are read, and only the first of them is merged by the round; one that cannot land yet pauses nothing.
@@ -309,7 +299,7 @@ if [ "$mode" = drain ]; then
       done) say "round $round: nothing left to merge."; break ;;
     esac
     last_look=""
-    queue_step="drain round $round: merging"
+    queue_step="drain round $round: merging"; reads_end # a landing waits on results, so it asks GitHub each time
     say_round_pick "$round" "$n" "$pick"; late_lands_say "$round" "$pick"; round_alone_say "$n" "$pick"; gather_lap "choosing what is green and reading the others"
     QUEUE_IN_DRAIN=1; export QUEUE_IN_DRAIN
     : > "$flaky_dir/untried" 2>/dev/null || true
@@ -337,7 +327,7 @@ if [ "$mode" = drain ]; then
     say "$stop_line"
     printf '%s\n' "$stop_line" > "$flaky_dir/stopped" 2>/dev/null || true
   fi
-  say "drain rounds done"; ! command -v requests_unbatched >/dev/null 2>&1 || (requests_unbatched) || true; queue_step="ending the drain: reading main, then deploying"; main_gate_now
+  reads_end; say "drain rounds done"; ! command -v requests_unbatched >/dev/null 2>&1 || (requests_unbatched) || true; queue_step="ending the drain: reading main, then deploying"; main_gate_now
   deploy_if_due "$d_begin"; queue_step="ending the drain: starting the next drain"; drain_again_if_stuck "$d_begin" "$tried"
   # One stuck pull request a drain's end, never two: merge main into one
   # that fell behind or clashes but merges cleanly, ask a real clash's

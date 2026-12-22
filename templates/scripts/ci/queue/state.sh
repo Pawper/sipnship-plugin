@@ -59,6 +59,7 @@ job_real_outcome() {
 }
 # check_lines SHA: "name<TAB>outcome" per check run, with job_real_outcome.
 check_lines() {
+  ! reads_have runs "$1" 2>/dev/null || { reads_lines "$1"; return 0; } # this round read it (queue/reads.sh)
   gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.conclusion // .status)\t\(.id)"' 2>"$gh_err" \
   | tr -d '\r' | while IFS="$(printf '\t')" read -r cl_name cl_out cl_id; do
     printf '%s\t%s\n' "$cl_name" "$(job_real_outcome "$cl_id" "$cl_out")"

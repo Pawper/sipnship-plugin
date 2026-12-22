@@ -30,5 +30,5 @@ cc_body="<!-- merge-queue:batch --> - #38 a. <!-- merge-queue:superseded 38:aaa1
 cc_rows() { ( . "$cc_q/old-batch.sh"; carried_rows "$(printf '57\t%s\t%s\t%s' "$1" "$2" "$cc_body")" 10000 60 ); }
 eq "a closed batch within the hours is read" "38 aaa111" "$(cc_rows closed 9000)"
 eq "an open one, a merged one and an old one are not" "" "$(cc_rows open 9000)$(cc_rows merged 9000)$(cc_rows closed 100)"
-eq "the drain reads the record before it reads each change's checks" "1" "$(awk '/carried_read/ { a = NR } /carried_rollup "\$o_num" "\$o_sha" / { b = NR } END { print (a > 0 && a < b) ? 1 : 0 }' "$root/templates/scripts/ci/merge-queue.sh")"
+eq "the drain reads the record before it reads each change's checks" "1" "$(awk '/carried_read/ { a = NR } /drain_read_open "\$listed"/ { b = NR } END { print (a > 0 && a < b) ? 1 : 0 }' "$root/templates/scripts/ci/merge-queue.sh")"
 rm -rf "$cc_dir"

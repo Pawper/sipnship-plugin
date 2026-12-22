@@ -117,6 +117,7 @@ drain_end_line() {
 green_since() {
   gs_sha=$(printf '%s\n' "$listed" | awk -F'\t' -v n="$1" '$1 == n { print $3; exit }')
   [ -n "$gs_sha" ] || return 0
+  if reads_have runs "$gs_sha" 2>/dev/null; then gs_at=$(reads_times "$gs_sha" "${QUEUE_SUMMARY_CHECK:-CI passed}"); gs_at=${gs_at#*"$reads_tab"}; [ -z "$gs_at" ] || echo "$gs_at"; return 0; fi
   gs_at=$(gh api "repos/{owner}/{repo}/commits/$gs_sha/check-runs?per_page=100" --jq ".check_runs[] | select(.name == \"${QUEUE_SUMMARY_CHECK:-CI passed}\") | .completed_at // empty" 2>/dev/null | tr -d '\r' | head -n 1)
   [ -z "$gs_at" ] || iso_epoch "$gs_at"
 }
@@ -129,7 +130,7 @@ drain_stall() {
   [ "$waiting" -gt 0 ] || return 0
   ds_statuses=$(printf '%s\n' "$open" | awk -F'\t' -v b="$base" '$2 == "false" && $5 == b && $4 == "pending" { print $1 }' | while read -r w_num; do
     w_sha=$(printf '%s\n' "$listed" | awk -F'\t' -v n="$w_num" '$1 == n { print $3; exit }')
-    if [ -n "$w_sha" ]; then gh api "repos/{owner}/{repo}/commits/$w_sha/check-runs?per_page=100" --jq '.check_runs[].status' 2>/dev/null; fi
+    if reads_have runs "$w_sha" 2>/dev/null; then reads_statuses_of_runs "$w_sha"; elif [ -n "$w_sha" ]; then gh api "repos/{owner}/{repo}/commits/$w_sha/check-runs?per_page=100" --jq '.check_runs[].status' 2>/dev/null; fi
   done)
   queued_only=$(checks_queued_only "$ds_statuses")
   ds_stall=$(runner_stall "$queued_only" "$(online_runners)")

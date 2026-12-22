@@ -21,11 +21,26 @@ gather_done() {
   echo "  timing: the batch was gathered in ${gd_s}s, from taking main to asking for its run"
 }
 
-gather_lap_reset() { gl_t=$(date +%s); }
+gather_lap_reset() { gl_t=$(date +%s); gather_lap_counts; }
+
+# gather_lap_counts: the queue's gh calls so far (queue/gh-count.sh marks one line a call) and the machine's next
+# process number (queue/overlaps.sh), each empty when it cannot be read.
+gather_lap_counts() {
+  gl_c=""; gl_p=""
+  if [ -n "${QUEUE_GH_TICKS:-}" ]; then
+    gl_c=0; [ ! -f "$QUEUE_GH_TICKS" ] || while IFS= read -r gl_x; do gl_c=$((gl_c + 1)); done < "$QUEUE_GH_TICKS"
+  fi
+  ! command -v reading_mark >/dev/null 2>&1 || gl_p=$(reading_mark)
+}
 
 gather_lap() {
-  gl_now=$(date +%s)
-  say "  timing: $1 took $((gl_now - ${gl_t:-$gl_now}))s"
+  gl_now=$(date +%s); gl_c0=${gl_c:-}; gl_p0=${gl_p:-}
+  gather_lap_counts
+  gl_more=""
+  [ -z "$gl_c0" ] || [ -z "${gl_c:-}" ] || gl_more="$((gl_c - gl_c0)) gh calls"
+  # The machine's count, not the step's alone: other work on the machine starts processes too.
+  [ -z "$gl_p0" ] || [ -z "${gl_p:-}" ] || [ "$gl_p" -le "$gl_p0" ] || gl_more="${gl_more:+$gl_more, }$((gl_p - gl_p0)) processes started on the machine"
+  say "  timing: $1 took $((gl_now - ${gl_t:-$gl_now}))s${gl_more:+ ($gl_more)}"
   gl_t=$gl_now
 }
 

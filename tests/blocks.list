@@ -67,6 +67,7 @@
 . "$root/tests/blocks/quoted-text-is-text-and-nothing-waits-on-input.sh"
 . "$root/tests/blocks/the-queue-leaves-no-issue-in-progress-behind.sh"
 . "$root/tests/blocks/the-queue-counts-the-wait-from-ready-to-landed.sh"
+. "$root/tests/blocks/a-drain-round-reads-each-change-once-in-few-processes-5432.sh"
 . "$root/tests/blocks/a-change-to-shared-code-joins-the-batch-and-a-failed-batch.sh"
 . "$root/tests/blocks/the-batch-checks-main-once-per-state-of-main.sh"
 . "$root/tests/blocks/a-batch-is-gathered-quickly-and-says-what-each-step-took.sh"

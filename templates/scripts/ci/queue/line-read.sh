@@ -36,6 +36,13 @@ line_ran_lines() {
     END { print ran ? "yes" : "no" }'
 }
 
+# line_said SHA: the "CI passed" statuses of a commit, "STATE<TAB>DESCRIPTION" a line, newest first: as the round
+# read them (queue/reads.sh), else one call.
+line_said() {
+  ! reads_have status "$1" 2>/dev/null || { reads_said "$1"; return 0; }
+  gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | [.state, (.description // "")] | @tsv' 2>/dev/null
+}
+
 # line_decides LINES SHA: "yes" when the line's word decides this head, the one
 # reading every gate shares: its checks were left to the line (line_left_lines),
 # and either no check of a run of its own ran, or the line has said something on
@@ -46,7 +53,7 @@ line_ran_lines() {
 line_decides() {
   [ "$(line_left_lines "$1")" = yes ] || { echo no; return 0; }
   if [ "$(line_ran_lines "$1")" = yes ]; then
-    ld_states=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | [.state, (.description // "")] | @tsv' 2>/dev/null) || ld_states=""
+    ld_states=$(line_said "$2") || ld_states=""
     [ -n "$ld_states" ] || { echo no; return 0; }
   fi
   echo yes
@@ -129,7 +136,7 @@ line_parts_say() {
 # unreadable is not a verdict. The newest word of a name decides. With "jobs", "app" and "screens" are asked too where CLASSES call
 # for them (line_jobs_wanted), in the form proof_missing says them.
 line_parts_proof() {
-  lpp_words=$(gh api "repos/{owner}/{repo}/commits/$3/statuses?per_page=100" --jq '.[] | [.context, .state] | @tsv' 2>/dev/null) || return 2
+  if reads_have status "$3" 2>/dev/null; then lpp_words=$(reads_contexts "$3"); else lpp_words=$(gh api "repos/{owner}/{repo}/commits/$3/statuses?per_page=100" --jq '.[] | [.context, .state] | @tsv' 2>/dev/null) || return 2; fi
   printf '%s\n' "$(class_parts "$1" "$2")" | while IFS="$(printf '\t')" read -r lpp_name lpp_cmd; do
     [ -n "$lpp_name" ] || continue
     lpp_why=$(printf '%s\n' "$2" | tr -d '\r' | awk -v n="$lpp_name" '
@@ -162,7 +169,7 @@ line_parts_proof() {
 # One more read, made only for a head the line left out.
 line_read() {
   [ "$(line_decides "$1" "$2")" = yes ] || return 0
-  lr_states=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | [.state, (.description // "")] | @tsv' 2>/dev/null) || lr_states=""
+  lr_states=$(line_said "$2") || lr_states=""
   case "$(line_status_word "$lr_states")" in
     green) echo green ;;
     red) echo red ;;

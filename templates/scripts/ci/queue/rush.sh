@@ -51,7 +51,8 @@ rush_machines() {
   done | tr -d '\r')
   rm_wait=""
   for rm_p in $1; do
-    rm_q=$(gh api "repos/{owner}/{repo}/commits/$(pr_field "$rm_p" 2)/check-runs?per_page=100" --jq '[.check_runs[] | select(.status == "queued")] | length' 2>/dev/null | tr -d '\r')
+    rm_sha=$(pr_field "$rm_p" 2 || true)
+    if reads_have runs "$rm_sha" 2>/dev/null; then reads_count_queued "$rm_sha"; rm_q=$re_n; else rm_q=$(gh api "repos/{owner}/{repo}/commits/$rm_sha/check-runs?per_page=100" --jq '[.check_runs[] | select(.status == "queued")] | length' 2>/dev/null | tr -d '\r'); fi
     if [ "${rm_q:-0}" -gt 0 ] 2>/dev/null; then rm_wait=$rm_p; break; fi
   done
   runner_rows "$rm_runners" "$rm_jobs" "$(cat "$flaky_dir/rush.cancelled" 2>/dev/null)" "$rm_wait" > "$flaky_dir/rush.machines"
