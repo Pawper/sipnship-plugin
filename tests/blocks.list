@@ -330,3 +330,5 @@
 . "$root/tests/blocks/a-batch-takes-a-change-that-turned-green-before-its-cut-5459.sh"
 . "$root/tests/blocks/a-press-starts-the-round-shown-an-empty-one-waits-and-the-look-is-bounded.sh"
 . "$root/tests/blocks/a-refused-call-and-a-paused-issue-5484.sh"
+. "$root/tests/blocks/one-held-issue-leaves-the-rest-of-its-unit-to-start-5522.sh"
+. "$root/tests/blocks/a-second-change-closing-the-same-issues-says-so-on-itself-5516.sh"

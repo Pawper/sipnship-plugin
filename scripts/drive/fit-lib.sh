@@ -234,7 +234,60 @@ join_published() {
   approved=$(join_dispatch "$approved" "$ap_round" "$ap_running" "$ap_proposed" "$ap_loose")
 }
 
+# drop_claimed GOALS HELD WHOLE (#5522): GOALS without the issues another starter holds a live claim on (HELD, spaced numbers).
+# A dispatch goal keeps its free issues as its own goal (a "First:" field stays) and one "held:" line says which was left out; a
+# goal with no free issue left, or one whose first free issue is named in WHOLE (its free issues share files with the held
+# work), is held whole. Other lines pass. Pure.
+drop_claimed() {
+  dc_held=" $2 "; dc_whole=" ${3:-} "
+  while IFS= read -r dc_line; do
+    case "$dc_line" in "dispatch "*) ;; *) [ -z "$dc_line" ] || printf '%s\n' "$dc_line"; continue ;; esac
+    dc_free=""; dc_out=""
+    for dc_n in $(goal_nums "$dc_line"); do
+      case "$dc_held" in *" $dc_n "*) dc_out="${dc_out:+$dc_out, }#$dc_n" ;; *) dc_free="${dc_free:+$dc_free }$dc_n" ;; esac
+    done
+    if [ -z "$dc_out" ]; then printf '%s\n' "$dc_line"; continue; fi
+    dc_all="#$(goal_nums "$dc_line" | sed 's/ /, #/g')"
+    if [ -z "$dc_free" ]; then
+      printf 'held: dispatch %s is held by another starter that is working on it now\n' "$dc_out"; continue
+    fi
+    case "$dc_whole" in
+      *" ${dc_free%% *} "*) printf 'held: dispatch %s waits: %s is held by another starter, and the rest shares files with that work\n' "$dc_all" "$dc_out" ;;
+      *)
+        dc_first=$(printf '%s\n' "$dc_line" | tr '\t' '\n' | grep '^First: ' | head -n 1)
+        printf 'dispatch %s%s\n' "$dc_free" "${dc_first:+	$dc_first}"
+        printf 'held: %s is left out of dispatch %s because another starter is working on it now\n' "$dc_out" "$dc_all" ;;
+    esac
+  done <<DCEOF
+$1
+DCEOF
+}
+
+# claimed_dispatches: the approval's goals without the issues another starter holds, read through claim.sh's holder form, one
+# look at each issue of a dispatch goal. A goal whose free issues list files the held ones list too is held whole (#5522).
+claimed_dispatches() {
+  cd_held=""; cd_whole=""
+  while IFS= read -r cd_line; do
+    case "$cd_line" in "dispatch "*) ;; *) continue ;; esac
+    cd_h=""; cd_f=""
+    for cd_n in $(goal_nums "$cd_line"); do
+      if [ -n "$(sh "$here/claim.sh" "$cd_n" holder 2>/dev/null | head -n 1)" ]; then cd_h="$cd_h $cd_n"; else cd_f="$cd_f $cd_n"; fi
+    done
+    [ -n "$cd_h" ] || continue
+    cd_held="$cd_held$cd_h"
+    [ -n "$cd_f" ] || continue
+    cd_hf=$(unit_files "$cd_h"); cd_ff=$(unit_files "$cd_f")
+    [ -n "$cd_hf" ] && [ -n "$cd_ff" ] || continue
+    if [ -n "$(change_clash "$ap_list" "" "held$(printf '\t')${cd_h# }$(printf '\t\t')$cd_hf" "$(printf '%s\t\t%s' "${cd_f# }" "$cd_ff")")" ]; then cd_f=${cd_f# }; cd_whole="$cd_whole ${cd_f%% *}"; fi
+  done <<CDEOF
+$approved
+CDEOF
+  [ -z "$cd_held" ] || approved=$(drop_claimed "$approved" "$cd_held" "$cd_whole")
+}
+
 fit_dispatches() {
+  printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
+  claimed_dispatches  # an issue another starter holds is left out of its unit alone (#5522)
   printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
   ap_changes=$(change_files "$(round_changes "$comments" "$open_prs" "$pull_lines")")
   ap_add=""; [ ! -f .claude/add-only.txt ] || ap_add=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r')

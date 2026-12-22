@@ -52,8 +52,8 @@ here=$(dirname "$0")
 . "$here/deploy-goal-lib.sh"
 . "$here/rank-lib.sh"
 . "$here/red-batch-lib.sh"
-. "$here/claim-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
-. "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"
+. "$here/claim-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
+. "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"
 . "$here/plan-ready-lib.sh"  # every ready issue placed by one program (#3955)
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
@@ -198,6 +198,8 @@ reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" 
 . "$here/paused-lib.sh"; reasons=$(printf '%s\n%s\n' "$(paused_ready_holds "$facts")" "$reasons" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a paused issue is in no round, and says why (#3663, #3794)
 # An issue a plain "Taken by" note holds is in no round, and the hold says why (claim-lib.sh, #5202).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read taken_ready_holds "$facts")" | sed '/^$/d')
+# A Ready issue another starter holds a live claim on is left out alone, so the rest of its group still starts (claimed-lib.sh, #5522).
+reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read claimed_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
 # An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d')
 # An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).
@@ -275,6 +277,7 @@ auto_line "$auto"
 # What a start the builder asked for is owed: a refusal naming the change it waits for, a note once that lands with Auto
 # Drive off, and word to whoever paused a change now mended (#5160). A dry run or a look that read too little says none.
 [ "${PLAN_PUBLISH:-yes}" = no ] || [ "$plan_drive_read" != yes ] || [ "$plan_late" = yes ] || plan_leftovers_post "$auto" "$drive_comments" "$facts" "$reasons" "$findings_said"
+[ "${PLAN_PUBLISH:-yes}" = no ] || [ "$plan_drive_read" != yes ] || [ "$plan_late" = yes ] || twin_changes_post "$pull_links"  # a second open change closing the same issues says so on itself, once (twin-changes-lib.sh, #5516)
 model=$(setting "$settings" dispatchModel); effort=$(setting "$settings" dispatchEffort)
 if [ "$aside_after" -gt 0 ] 2>/dev/null; then aside_words="a pull request red $aside_after times is set aside"; else aside_words="a red pull request is never set aside"; fi
 round_model=$(setting "$settings" roundModel)
