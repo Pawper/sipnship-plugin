@@ -473,6 +473,7 @@ scripts/ci/checks-local-lib.sh 25d3aa71d770ac2044db8426db2df943e10bae95
 scripts/ci/checks-local-lib.sh 55ec27be472717b8925dfaf6035fe1d51da20d60
 scripts/ci/checks-local-lib.sh b6610aba725b034c7c8ace9952597d3a3ca1c9c2
 scripts/ci/checks-local-lib.sh c6a7e0acb50d05aeacca29d6f3742f2ff04f35c5
+scripts/ci/checks-local-lib.sh cca7b5a4b171ec79f4f86a0c716169a90c18e930
 scripts/ci/checks-local-lib.sh ea62e41b3a94ef7fa589b79696c01c2101a76f45
 scripts/ci/checks-local.sh 0c0ae6819d8b13d98ca87f936b34a39e7809aed4
 scripts/ci/checks-local.sh 0de4e30803de74e2b200396a73d0b338de867fc8
@@ -481,6 +482,7 @@ scripts/ci/checks-local.sh 2a53f95d4de8899d0e731812596a681d42ea6aa0
 scripts/ci/checks-local.sh 43740d9577f954bface4867d864331fe18678ece
 scripts/ci/checks-local.sh 5829d0fc235aa4992cbb13a4a27bc9248b02e9a6
 scripts/ci/checks-local.sh 59f4797b2f714c283c7aa329741e204a2d39d459
+scripts/ci/checks-local.sh 6246b9736304f562bb14a12831807d7e934086fd
 scripts/ci/checks-local.sh 688ee8f6b024ecf143408faaad7cddd7b646bf6a
 scripts/ci/checks-local.sh 853432bce94f776f8e07237686dd47da9e04f22a
 scripts/ci/checks-local.sh 8abaa5c57585a6855d780f90ab9484fd2ffaf340
@@ -500,12 +502,15 @@ scripts/ci/client-env-check.sh 0c054b2adbe91f3418b4e3027bfa5edc6ac6684e
 scripts/ci/client-env-check.sh cd03fc4c7be5190255753e229f35272b7e05d0c6
 scripts/ci/closed-state-audit.sh b6329c61c018a3a25dfc100c156b55d7e187f34d
 scripts/ci/closes-check-audit.sh 830f22e6d2d7b38f561aaab29293bcd336016a2b
+scripts/ci/closes-check-shell.sh 090cb7baad63750b25791293693df69ca954c536
+scripts/ci/closes-check.mjs 8dc699be4dfe6db05dc2efe4dc4f99e38e0d1dad
 scripts/ci/closes-check.sh 015db8af1ba20172c01b56415fda9f53aab33ff5
 scripts/ci/closes-check.sh 090cb7baad63750b25791293693df69ca954c536
 scripts/ci/closes-check.sh 0fc20a3039647c840599f989caedde234c1d3694
 scripts/ci/closes-check.sh 59d236bd454a912824ee2df67fa80e3652669d8f
 scripts/ci/closes-check.sh 72967c7bc5614f603307f6987fce70e89ce6c5a4
 scripts/ci/closes-check.sh a779503411e34e106cd42434b7c095c3d641926d
+scripts/ci/closes-check.sh bcf17e9141bf7a2e3abddd457702ae2dfe2740f1
 scripts/ci/closes-check.sh c4810d5369ef3c708b8e4f6d3d45ece9df22da98
 scripts/ci/delete-check.sh 1c178aca4caf68a99969bc7da7c9a84ddf7e0cad
 scripts/ci/delete-check.sh de832e14b50d2c16ca2639ba95b67d54fec6ad7c
@@ -1058,6 +1063,7 @@ scripts/ci/queue/batch.sh 116ab70fcce520b9b8891ee9da57a0aad7b12810
 scripts/ci/queue/batch.sh 118b57959d66764579b4f02374f2d07a5ebc671a
 scripts/ci/queue/batch.sh 13e4c9c66ff7c8328607ad64b1e1800e4c504e0d
 scripts/ci/queue/batch.sh 158ca14f713913969b0139cd076fb72e772944c6
+scripts/ci/queue/batch.sh 15ce3fe6a84715c92874dd821fb0944468e29887
 scripts/ci/queue/batch.sh 1754c1f65cf4c9c31a038d2d9dce3424fb70d513
 scripts/ci/queue/batch.sh 1e13586c1c2bd8cadfd91e4d44926e14c89ad5a0
 scripts/ci/queue/batch.sh 1f4ecf03e6c56d9012201e62a70fbbe7edbf17b7
@@ -1218,6 +1224,7 @@ scripts/ci/queue/gather.sh 346cb978008703314e5ee3ef2a6956d7c37cc3e8
 scripts/ci/queue/gather.sh 3901ad951f0b41cfc3676018c28aa546face7b4a
 scripts/ci/queue/gather.sh 462f62a82a605a50bb23c77d4a4f63b13d13471f
 scripts/ci/queue/gather.sh 633b652f683d0a137d0f1f9305609af920b1a98a
+scripts/ci/queue/gather.sh 65fef74102326bbc0af1bfecd75f2df4c6e2c845
 scripts/ci/queue/gather.sh 87c7cd0d9c5260989aadd609fd4afb68654f93c0
 scripts/ci/queue/gather.sh 9c78cefcedc224178aa07060389737185e7cd574
 scripts/ci/queue/gather.sh b6804b3cc33236d19bb25a1bdcef83ba301ae26b
