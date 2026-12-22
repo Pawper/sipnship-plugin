@@ -93,6 +93,7 @@ fi
 # The plan keeps the step it is in in this file, so a plan stopped at its bound names the step that spent the time (#3641, #3645).
 PLAN_CHECKOUT_SAID=$wc_sync; export PLAN_CHECKOUT_SAID  # a copy that cannot catch up is said on the Work tab too (#5185)
 PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
+echo "planning the round (allowed $wc_plan_secs seconds); its own step is in plan-stage.txt" > .scratch/drive/wake-step.txt 2>/dev/null  # a look cut off from outside leaves the step it was in on disk (#5369)
 plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
@@ -181,6 +182,7 @@ fi
 # Bounded the same way as the plan (#3541), so the other step that reads the drive issue can never be what
 # leaves a tick with no line either. WAKE_APPROVAL_SECONDS sets the share it may take.
 wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
+echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
 plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?
 out=$(cat .scratch/drive/approval.txt 2>/dev/null)
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
@@ -196,6 +198,12 @@ stale=""; [ "$wc_unfinished" = yes ] || stale=$(approved_not_planned "$(cat .scr
 # starts, and the look says why (#3789). Only a plan that finished may take a goal back.
 if [ -n "$stale" ] && { [ "$(plan_bound_stopped "$wc_plan_rc")" = yes ] || [ "$wc_heal" = yes ]; }; then
   echo "put right: the plan ran out of time or has held this round back for two looks with nothing in progress, so its older words no longer hold the round back (#$(printf '%s' "$stale" | tr '\n' ' ' | sed 's/ $//; s/ /, #/g')); the round the builder approved starts as it stands"
+  stale=""
+fi
+# A look that ran short of time planned only part of the board and kept the whole round proposed earlier, so the approval is
+# read against that round, which it already is; a goal its partial plan does not print is not a goal taken back (#5344).
+if [ -n "$stale" ] && [ "$(plan_is_partial "$(cat .scratch/drive/plan.txt 2>/dev/null)")" = yes ]; then
+  echo "kept: this look ran short of time and planned only part of the board, so the whole round proposed earlier stands; its approved units start as they are (#$(printf '%s' "$stale" | tr '\n' ' ' | sed 's/ $//; s/ /, #/g'))"
   stale=""
 fi
 if [ -n "$stale" ]; then

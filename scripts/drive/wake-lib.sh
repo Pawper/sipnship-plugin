@@ -25,6 +25,14 @@ wake_decision() {
     }'
 }
 
+# plan_is_partial PLAN
+# yes when the plan says it ran short of time and planned only part of the board (plan_late_note, which the plan
+# prints when it stopped reading). A partial plan keeps the whole round proposed earlier on the drive issue, so a
+# goal it does not print is not one it dropped (#5344).
+plan_is_partial() {
+  if printf '%s\n' "$1" | tr -d '\r' | grep -q 'this look ran short of time, so it stopped reading GitHub partway'; then echo yes; else echo no; fi
+}
+
 # approved_not_planned PLAN APPROVAL
 # PLAN is what plan.sh printed this tick, APPROVAL what approval.sh printed. The
 # issues (one unit a line, as "12 14") of the approved dispatch goals the plan no

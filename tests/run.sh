@@ -59,7 +59,7 @@ touching=
 touched=
 suite_start=$(date +%s)
 # The drive's worktree check writes a probe folder; the suite never does beside the checkout.
-export WORKTREE_ACCESS_CHECK=off
+export WORKTREE_ACCESS_CHECK=off COMMANDS_ACCESS_CHECK=off
 # design-check.sh's own watchdog (90s by default) is a production safety net
 # against a real hang; these fixtures are tiny and the check normally finishes
 # in well under a second, but on a busy build machine sharing this one with

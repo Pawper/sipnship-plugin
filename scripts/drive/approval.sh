@@ -40,7 +40,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/wake-lib.sh"
 . "$here/dead-round-lib.sh"
-. "$here/worktree-access-lib.sh"
+. "$here/worktree-access-lib.sh"; . "$here/commands-access-lib.sh"
 . "$here/done-lib.sh"
 . "$here/held-running-lib.sh"
 . "$here/closed-lib.sh"
@@ -291,6 +291,7 @@ fi
 if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
   approved=$(hold_no_worktree "$approved" "$(sh "$here/worktree-access.sh")")
 fi
+approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)
 if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then
   printf '%s\n' "$approved" | sed 's/^held: /nothing: /'
   exit 0

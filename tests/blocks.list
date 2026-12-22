@@ -315,3 +315,5 @@
 . "$root/tests/blocks/what-the-product-files-by-itself-is-filed-once-3899.sh"
 . "$root/tests/blocks/an-agents-direct-gh-comment-or-issue-is-refused-where-sipnship-posts-it.sh"
 . "$root/tests/blocks/a-batch-goes-first-after-its-review-3913.sh"
+. "$root/tests/blocks/a-session-that-cannot-run-commands-starts-no-build-drive-5347.sh"
+. "$root/tests/blocks/a-look-short-of-time-still-starts-the-standing-round-5344.sh"

@@ -447,6 +447,12 @@ The goal lines and what each means:
   words) and the `detail:` line in a secondary line of the proposal comment; landing, proposing and tidying go on.
   The folder is `worktreesDir` in the config when set, else where the project's worktrees already live. Never
   work around it by making a worktree somewhere else.
+- **Check that a build's commands can run before any unit is claimed.** `approval.sh` also runs
+  `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/commands-access.sh"` (node, npx and git, bounded) and, when it prints
+  `held:` instead of `ok`, drops `dispatch`, `start-next` and `start-now` goals with one `held:` line: claim
+  nothing, set nothing In progress, start no agent, and say the `waits:` line on the Work tab. Fix agents whose
+  whole step is git plumbing (`merge-main`, `fix`) still go. The next session that can run commands starts the
+  same units, with no Start press (#5347).
 - **`dispatch N`.** (A `First: why` field on the line says the project's priorities put it first; keep it in
   the posted proposal: "First: it unblocks your reviews".) Start an agent for the issue with isolation (a worktree), the model `dispatchModel`
   names (or, when it is empty, the model the plugin's agent-model hook allows for its tier; and the effort `dispatchEffort`
