@@ -661,6 +661,20 @@ async function callLiveFixed(args, c = {}) {
 // packages/core/src/start-round.ts
 var CLAIM_WAIT_MS = 60 * 60 * 1e3;
 
+// packages/core/src/date-format.ts
+var kept = /* @__PURE__ */ new Map();
+function dateFormat(locale, options) {
+  const key = `${locale}
+${JSON.stringify(options)}`;
+  let made = kept.get(key);
+  if (!made) {
+    if (kept.size >= 200) kept.clear();
+    made = new Intl.DateTimeFormat(locale, options);
+    kept.set(key, made);
+  }
+  return made;
+}
+
 // packages/core/src/hold-reason.ts
 var HOLD_KINDS = ["read", "wait"];
 
@@ -719,14 +733,14 @@ var BATCH_WORDS = {
 };
 
 // packages/core/src/work-words.ts
-var clock2 = (iso, tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
-var dayKey = (iso, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+var clock2 = (iso, tz) => dateFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+var dayKey = (iso, tz) => dateFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 function whenWords(iso, now, tz) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const today = dayKey(now, tz);
   const yesterday = dayKey(new Date(Date.parse(now) - 24 * 3600 * 1e3).toISOString(), tz);
   const day = dayKey(iso, tz);
-  const label = day === today ? "today" : day === yesterday ? "yesterday" : new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "long", day: "numeric" }).format(new Date(iso));
+  const label = day === today ? "today" : day === yesterday ? "yesterday" : dateFormat("en-US", { timeZone: tz, month: "long", day: "numeric" }).format(new Date(iso));
   return `${label}, ${clock2(iso, tz)}`;
 }
 
@@ -851,14 +865,14 @@ var HELD_TURN_EXPLAIN = {
   waiting: "The fix is an agent's to make and none has this change yet; you can ask yours to. Its other checks wait here meanwhile."
 };
 var keyOf = (j) => typeof j.batchOf === "number" && j.batchOf > 0 ? "batch" : typeof j.pull === "number" ? `pull-${j.pull}` : "";
-function lineView(running, waiting, order, held = {}, kept = []) {
+function lineView(running, waiting, order, held = {}, kept2 = []) {
   const on = new Set(running.map(keyOf).filter(Boolean));
   const read = waiting.map((j) => ({ j, inRunners: !!keyOf(j) && on.has(keyOf(j)) }));
   const shown = order === "on" ? [...read.filter((r) => r.inRunners), ...read.filter((r) => !r.inRunners)] : read;
   const words = (inRunners) => !inRunners ? NOT_IN_RUNNERS_WORDS : order === "on" ? IN_RUNNERS_WORDS.on : IN_RUNNERS_WORDS.own;
   const known = [...running, ...waiting];
   const carried = (k, part) => known.some((j) => keyOf(j) === (k.kind === "batch" ? "batch" : `pull-${k.id}`) && (!k.entered || j.name === part));
-  const chips = (order === "on" ? kept : []).flatMap(
+  const chips = (order === "on" ? kept2 : []).flatMap(
     (k, n, all) => k.parts.filter((part) => !carried(k, part)).map((part) => ({ k, part, after: n ? all[n - 1].title : "" }))
   );
   const sentIn = shown.filter((r) => r.inRunners).map((r) => ({ sent: r }));
@@ -1116,8 +1130,8 @@ function askLines(a, now, timeZone) {
   for (const d of a.draft?.decisions ?? []) {
     lines.push(w.decisionOf(d.number, d.question));
     for (const c of d.choices) lines.push(`  ${c.number}. ${c.name}${c.recommended ? ` (${w.recommended})` : ""}`);
-    const kept = d.kept && d.choices.find((c) => c.number === d.kept.choice);
-    if (kept) lines.push(`  ${w.yourAnswer}: ${kept.name}`);
+    const kept2 = d.kept && d.choices.find((c) => c.number === d.kept.choice);
+    if (kept2) lines.push(`  ${w.yourAnswer}: ${kept2.name}`);
     else lines.push(w.answerDecision(a.pull ?? a.draft.pull, (d.choices.find((c) => c.recommended) ?? d.choices[0]).number, d.number));
   }
   if (a.choices.length && a.issue !== void 0) {
@@ -1176,8 +1190,8 @@ async function keepDecision(fetchFn, base, repo, token, on, choice, decision, o)
   const c = d?.choices.find((x) => x.number === choice);
   if (!d || !c) return { ok: false, text: OPEN_DECISIONS_WORDS[d ? "noChoice" : "noDecision"] };
   const note = typeof o.note === "string" ? o.note.trim() : "";
-  const kept = await call2(fetchFn, base, repo, token, "PUT", `holds/${ask.draft.pull}/decisions/${decision}`, { choice, ...note ? { note } : {} });
-  if (!kept.ok) return kept;
+  const kept2 = await call2(fetchFn, base, repo, token, "PUT", `holds/${ask.draft.pull}/decisions/${decision}`, { choice, ...note ? { note } : {} });
+  if (!kept2.ok) return kept2;
   const left = ask.draft.decisions.filter((x) => x.number !== decision && !x.kept).length;
   const said = ASK_SAY_WORDS.kept(decision, c.name, left);
   if (o.send !== true) return { ok: true, text: said };
