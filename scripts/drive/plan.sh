@@ -37,6 +37,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/areas-lib.sh"; . "$here/join-round-lib.sh"
 . "$here/area-plan-lib.sh"
+. "$here/fit-lib.sh"
 . "$here/name-files-lib.sh"
 . "$here/look-cache-lib.sh"; . "$here/plan-read-lib.sh"; . "$here/owner-lib.sh"; . "$here/snapshot-rows-lib.sh"; . "$here/plan-order-lib.sh"  # the snapshot in one pass, the ready issues in priority order (#3876)
 . "$here/plan-green-lib.sh"
@@ -233,6 +234,10 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
     run_units=$(RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
     issue_titles=$(issue_titles_from_facts "$facts"); units=$(area_units "$areas_text" "$units" "$run_units" "$issue_titles"); units=$(hold_for_publish_view "$areas_text" "$units" "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$snapshot" "$run_units" "$issue_titles"); units=$(held_area_holds "$areas_text" "$units" "$(published_held_areas "$(printf '%s\n' "$drive_comments" | cut -f3-)")" "$published" "$issue_titles"); units=$(unplaced_holds "$units" "$guesses" "$run_units" "$issue_titles" "$(held_pull_of_issues "$pull_links")")
   fi
+  # A unit that shares a file or an area with a change of the running round that has not landed waits for it, as the approval holds it (fit-lib.sh, #5393).
+  round_open=$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")
+  round_open=$(change_files "$(round_changes "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$round_open" "$pull_links")")
+  units=$(plan_change_holds "$areas_text" "${PLAN_ADD_ONLY:-}" "$round_open" "$units")
   # Issues a builder rushed (RUSH_ISSUES, space separated, read from work-requests.sh): their bundle leads.
   units=$(rush_first "$units" "${RUSH_ISSUES:-} $(asked_now "$drive_comments") $(printf '%s' "$asked_notes" | awk '$1 == "asked:" { printf "%s ", $2 }')${answer_led}")  # asked issues, a Start now still owed and ones the owner just answered lead, as a rush does (#2079, #2101)
   [ -n "$reasons" ] && units=$(printf '%s\n%s\n' "$units" "$reasons" | sed '/^$/d')

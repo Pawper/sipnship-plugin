@@ -1,0 +1,86 @@
+section 'the drive starts only what fits beside open work'
+. "$root/scripts/drive/wake-lib.sh"
+. "$root/scripts/drive/areas-lib.sh"
+. "$root/scripts/drive/area-plan-lib.sh"
+. "$root/scripts/drive/bundle-lib.sh"
+. "$root/scripts/drive/guess-lib.sh"
+. "$root/scripts/drive/fit-lib.sh"
+. "$root/scripts/drive/done-lib.sh"
+ft=$(printf '\t')
+# An approval note is never a goal.
+eq "a note beside one goal says one goal" "start${ft}1 goal" "$(wake_decision "$(printf "note: the running round's units left nothing in twenty minutes (#3); it no longer holds the next round\ndispatch 4\napproved by Auto Drive\n")")"
+eq "a note beside nothing starts nothing" "nothing${ft}no reply yet" "$(wake_decision "$(printf 'note: the running round waited on work nobody is on (#3); it no longer holds the next round\nnothing: no reply yet\n')")"
+eq "the approval marks both its notes" "2" "$(grep -c 'echo "note: the running round' "$root/scripts/drive/approval.sh")"
+# A change of the running round that is open and has not landed.
+ft_list='water src/water/
+beds src/beds/
+map src/map/'
+ft_started='x	maya	<!-- sipnship-proposal {"status":"started","units":[{"issues":[3],"areas":["water"]},{"issues":[5],"areas":["map"],"pr":41}],"held":[]} -->'
+eq "the open changes of the round are the named one and the one that closes a unit's issue" "40${ft}3${ft}water
+41${ft}5${ft}map" "$(round_changes "$ft_started" "$(printf '40\n41\n')" "40${ft}no${ft}3")"
+ft_changes="40${ft}3${ft}water${ft}src/water/timer.ts,src/water/log.test.ts,src/notes/"
+eq "a unit sharing a file, a folder or an area is named with the change; a free one and the change's own unit are not" "7${ft}40${ft}3${ft}shares src/water/timer.ts
+8${ft}40${ft}3${ft}area water" "$(change_clash "$ft_list" "" "$ft_changes" "7${ft}${ft}src/water/
+8${ft}water${ft}
+9${ft}${ft}src/beds/a.ts
+3${ft}water${ft}")"
+eq "a path changes only add to is no shared file" "" "$(change_clash "" "src/notes/" "$ft_changes" "9${ft}${ft}src/notes/")"
+eq "the plan holds the unit behind the change, naming it" "unit${ft}9${ft}Beds${ft}${ft}src/beds/a.ts
+hold${ft}7${ft}Timer${ft}After: a change that has not landed yet [pull request #40, shares src/water/timer.ts] (after: 3)" "$(plan_change_holds "$ft_list" "" "$ft_changes" "unit${ft}9${ft}Beds${ft}${ft}src/beds/a.ts
+unit${ft}7${ft}Timer${ft}${ft}src/water/timer.ts")"
+eq "the plan asks the same question the approval does" "1" "$(grep -c 'units=$(plan_change_holds ' "$root/scripts/drive/plan.sh")"
+# The whole approval, with a green change not landed yet.
+ft_dir=$(mktemp -d); mkdir -p "$ft_dir/bin" "$ft_dir/work/.claude"
+printf '%s\n' "$ft_list" > "$ft_dir/work/.claude/areas.txt"
+cat > "$ft_dir/bin/gh" <<'FAKE'
+#!/bin/sh
+case "$*" in
+  "auth status") exit 0 ;;
+  *labels=drive*) printf '99\tdrive,drive:auto\t2\n' ;;
+  "api user --jq .login") echo maya-drive ;;
+  *labels=state:in-progress*) echo 3 ;;
+  *pulls/40/files*) cat "$FT_DIR/files" ;;
+  *pulls?state=open*) cat "$FT_DIR/pulls" ;;
+  *issues/99/comments*) cat "$FT_DIR/comments" ;;
+  *issues/7/comments*) ;;
+  *"issues/7 "*) cat "$FT_DIR/body" ;;
+esac
+exit 0
+FAKE
+chmod +x "$ft_dir/bin/gh"
+ft_now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+ft_round() { # AREAS_OF_7
+  printf '%s\tmaya-drive\t<!-- sipnship-proposal {"status":"started","units":[{"issues":[3],"areas":["water"]}],"held":[]} -->\n' "$ft_now"
+  printf '%s\tmaya-drive\t<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[7],"areas":[%s]}],"looked":"%s","held":[]} -->\n' "$ft_now" "$1" "$ft_now"
+}
+ft_run() { (cd "$ft_dir/work" && FT_DIR="$ft_dir" WORKTREE_ACCESS_CHECK=off COMMANDS_ACCESS_CHECK=off PATH="$ft_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>/dev/null); }
+ft_round '"beds"' > "$ft_dir/comments"
+printf '40\tno\t3\t\n' > "$ft_dir/pulls"; echo src/water/timer.ts > "$ft_dir/files"; echo 'Touches: src/water/timer.ts' > "$ft_dir/body"
+eq "the approval holds a unit that shares a file with a change not landed yet, naming it" "nothing: dispatch #7 waits for a change that has not landed yet (open pull request #40, shares src/water/timer.ts)" "$(ft_run)"
+echo 'Touches: src/beds/a.ts' > "$ft_dir/body"
+eq "a unit clear of it starts" "dispatch 7
+approved by Auto Drive" "$(ft_run)"
+# A unit published with no areas has them worked out, or is held saying why.
+: > "$ft_dir/pulls"; ft_round '' > "$ft_dir/comments"
+echo 'Touches: src/water/log.ts' > "$ft_dir/body"
+eq "a unit with no areas in the running unit's area is held" "1" "$(ft_run | grep -c '^nothing: .*wait for the running round')"
+echo 'Touches: src/beds/a.ts' > "$ft_dir/body"
+eq "one worked out to a free area starts" "dispatch 7
+approved by Auto Drive" "$(ft_run)"
+ft_fit=$(approve_fit "dispatch 7" "$ft_list" "" "7${ft}${ft}" "" "" "")
+eq "with nothing to work them out from it is held, and the reason said" "1" "$(printf '%s\n' "$ft_fit" | grep -c '^held: .*#7 was published with no areas')"
+ft_run_units="3${ft}water"
+eq "what publishing would refuse is not handed out" "1" "$(approve_fit "dispatch 7" "$ft_list" "" "7${ft}water${ft}" "" "$ft_run_units" "" 2>/dev/null | grep -c '^held: .*would be refused when the round is published')"
+eq "an apart line published with the round keeps the pair apart" "dispatch 7" "$(approve_fit "dispatch 7" "$ft_list" "" "7${ft}water${ft}" "" "$ft_run_units" "$(apart_lines '<!-- sipnship-proposal {"status":"proposed","units":[],"held":[],"apart":[{"issues":[3,7],"why":"one renames a title","areas":["water"]}]} -->')")"
+# A goal naming a change is recorded against its head and comes back once nobody is on it.
+eq "needed, nobody on it, head moved: derived again" "yes" "$(done_change_forgotten aaa 100 bbb yes "" 200)"
+eq "needed, nobody on it, the agent long gone: derived again" "yes" "$(done_change_forgotten aaa 100 aaa yes "" 9000)"
+eq "just sent, claimed, or no longer needed: the record stays" "no no no" "$(done_change_forgotten aaa 100 aaa yes "" 200) $(done_change_forgotten aaa 100 bbb yes 41 9000) $(done_change_forgotten aaa 100 bbb no "" 9000)"
+ft_done="$ft_dir/done"; mkdir -p "$ft_done/.scratch/drive" "$ft_done/bin"
+printf '#!/bin/sh\ncase "$*" in\n  *pulls/41*) echo "open|bbb|false|" ;;\n  *pulls/42*) echo "open|ccc|true|" ;;\n  *check-runs*) echo green ;;\nesac\nexit 0\n' > "$ft_done/bin/gh"; chmod +x "$ft_done/bin/gh"
+ft_goals=$(printf 'merge-main 41\tBeds\nmerge-main 42\tMap')
+printf '%s\n' "$ft_goals" > "$ft_done/.scratch/drive/done.tsv"
+(cd "$ft_done" && idle_claimed() { :; } && PATH="$ft_done/bin:$PATH" forget_done_changes "$ft_goals")
+eq "a change conflicting again is forgotten as done; a clean one stays" "$(printf 'merge-main 42\tMap')" "$(cat "$ft_done/.scratch/drive/done.tsv")"
+(cd "$ft_done" && PATH="$ft_done/bin:$PATH" sh "$root/scripts/drive/goal-done.sh" "$(printf 'merge-main 41\tBeds')" >/dev/null)
+eq "goal-done records a change goal with a head and a time" "1" "$(grep -c "merge-main 41" "$ft_done/.scratch/drive/done-head.tsv")"

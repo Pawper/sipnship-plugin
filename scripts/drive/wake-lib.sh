@@ -10,13 +10,15 @@
 # approval names at least one approved goal, "start<TAB>N requests" when only
 # requests are owed, and "nothing<TAB>REASON" otherwise (approval.sh's own
 # "nothing:" line, or "held:" lines only), so a wake with nothing to do ends
-# at once and spends no model.
+# at once and spends no model. A "note:" line is the approval saying
+# something, never a goal (#5384).
 wake_decision() {
   _wk_req=$(printf '%s\n' "${2:-}" | tr -d '\r' | awk 'NF > 0 && !/^nothing/ { n++ } END { print n + 0 }')
   printf '%s\n' "$1" | tr -d '\r' | awk -v req="$_wk_req" '
     /^nothing: / { why = substr($0, 10); next }
     /^held: / { if (why == "") why = substr($0, 7); next }
     /^approved by / { next }
+    /^note: / { next }
     NF > 0 { goals++ }
     END {
       if (goals > 0) printf "start\t%d goal%s\n", goals, (goals == 1 ? "" : "s")
