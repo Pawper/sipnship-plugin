@@ -11,15 +11,14 @@ ahead_pairs() {
 }
 
 # ahead_landing_ok "STATE<TAB>MERGED<TAB>HEAD<TAB>MERGEABLE" SHA FAILED: "yes" while the landing is still what was
-# named: merged, or open with no failed check and no conflict with main, on that head. FAILED is how many failed;
+# named: open, not merged, with no failed check and no conflict with main, on that head. FAILED is how many failed;
 # MERGEABLE is GitHub's "true", "false" (conflicts) or "null" (not worked out yet, so the next look reads again).
 # Unread is "no".
 ahead_landing_ok() {
   alo_state=$(printf '%s' "$1" | cut -f1); alo_merged=$(printf '%s' "$1" | cut -f2)
   alo_mergeable=$(printf '%s' "$1" | cut -f4)
   [ "$(printf '%s' "$1" | cut -f3)" = "$2" ] || { echo no; return 0; }
-  [ "$alo_merged" != true ] || { echo yes; return 0; }
-  if [ "$alo_state" = open ] && [ "$3" = 0 ] && [ "$alo_mergeable" = true ]; then echo yes; else echo no; fi
+  if [ "$alo_state" = open ] && [ "$alo_merged" = false ] && [ "$3" = 0 ] && [ "$alo_mergeable" = true ]; then echo yes; else echo no; fi
 }
 
 # ahead_change_head "STATE<TAB>DRAFT<TAB>SAME_REPO<TAB>HEAD<TAB>LABELS": the head of a change an agent may merge
@@ -28,6 +27,13 @@ ahead_change_head() {
   [ "$(printf '%s' "$1" | cut -f1-3)" = "$(printf 'open\tfalse\ttrue')" ] || return 0
   case ",$(printf '%s' "$1" | cut -f5 | tr 'A-Z' 'a-z')," in *,queue:hold,*|*,hold,*|*,queue:paused,*|*,state:blocked,*) return 0 ;; esac
   printf '%s' "$1" | cut -f4
+}
+
+# ahead_claim_issues "STATE<TAB>DRAFT<TAB>SAME_REPO<TAB>HEAD<TAB>LABELS<TAB>CLOSES" N: what an agent sent to change N
+# claims, one a line: the issues it closes, or N itself when it closes none.
+ahead_claim_issues() {
+  aci=$(printf '%s' "$1" | cut -f6 | tr ',' ' ')
+  printf '%s\n' ${aci:-$2}
 }
 
 # ahead_short SHA: the first eight characters, how a commit is named in the line and the note.

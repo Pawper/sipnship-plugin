@@ -3,8 +3,9 @@
 # service names them in one line on the drive issue, "Queue ahead: #L SHA before #N #M"; this prints one line for
 # each still worth an agent, "bring-ahead N: WORDS" (the agent's brief), or nothing. Read-only, no model, REST only.
 # A change is left out when it closed, is a draft, is held, paused or blocked, comes from a fork, already holds the
-# commit, or an agent was already sent for that commit ("Fix agent asked" naming it). The whole landing is left out
-# when it closed without merging, moved to a new head, a check on that head failed since, or it conflicts with main
+# commit, an agent was already sent for that commit ("Fix agent asked" naming it), or the claim an agent sent to it
+# would make is refused (claim.sh, on each issue it closes, else on the change itself). The whole landing is left out
+# when it closed or merged (the queue's own update step brings the changes level with main then), moved to a new head, a check on that head failed since, or it conflicts with main
 # (or GitHub has not yet said it does not). Only a line from a bot
 # (the service's App) is read, and only for the hour after it was written.
 #
@@ -36,13 +37,19 @@ ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
     ok=$(ahead_landing_ok "$landing" "$sha" "$failed")
   fi
   [ "$ok" = yes ] || continue
-  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
   head=$(ahead_change_head "$change")
   [ -n "$head" ] || continue
   held=$(gh api "repos/{owner}/{repo}/compare/$sha...$head?per_page=1" --jq .status 2>/dev/null | tr -d '\r')
   case "$held" in behind|diverged) ;; *) continue ;; esac
   notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | split("\n")[0]' 2>/dev/null | tr -d '\r')
   [ "$(ahead_asked "$notes" "$sha")" = no ] || continue
+  # Only a change the agent could claim is named, so none is sent to be turned away and no note says one was.
+  taken=no
+  for i in $(ahead_claim_issues "$change" "$n"); do
+    sh "$here/claim.sh" "$i" check "" fix "$n" </dev/null >/dev/null 2>&1 || { taken=yes; break; }
+  done
+  [ "$taken" = no ] || continue
   ahead_line "$n" "$pr" "$sha"
 done
 exit 0

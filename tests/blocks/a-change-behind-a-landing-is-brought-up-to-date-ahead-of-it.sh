@@ -11,7 +11,7 @@ ah_rows="1000${ah_tab}Queue ahead: #41 $ah_sha before #42 #43
 eq "each change named for a landing is read once, from the line the service writes" "41 $ah_sha 42
 41 $ah_sha 43" "$(ahead_pairs "$ah_rows" 1300)"
 eq "a line over an hour old is not acted on" "" "$(ahead_pairs "$ah_rows" 9000)"
-eq "a landing is anticipated only while open with no failed check, or merged, on the commit named" "yes no yes no no" \
+eq "a landing is anticipated only while open with no failed check, on the commit named, never once merged" "yes no no no no" \
   "$(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}true" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}true" "$ah_sha" 1) $(ahead_landing_ok "closed${ah_tab}true${ah_tab}$ah_sha" "$ah_sha" '') $(ahead_landing_ok "closed${ah_tab}false${ah_tab}$ah_sha" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}newer${ah_tab}true" "$ah_sha" 0)"
 eq "an open landing that conflicts with main, or is not yet known not to, is not anticipated" "no no" \
   "$(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}false" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}null" "$ah_sha" 0)"
@@ -29,18 +29,27 @@ url=; for a in "$@"; do case "$a" in repos/*) url=$a ;; esac; done
 case "$url" in
   *"labels=drive"*) printf '7\tdrive,drive:auto\t1\n' ;;
   *"/issues/7/comments"*) printf '%s\tQueue ahead: #41 a41a41a41a41a41a41a41a41a41a41a41a41a41a before #42 #43\n' "$(date -u +%s)" ;;
-  *"/pulls/41") printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}" ;;
+  *"/pulls/41") if [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
   *"/commits/"*"/status") echo 0 ;;
-  *"/pulls/4"[23]) printf 'open\tfalse\ttrue\tb%s\t\n' "${url##*/}" ;;
+  *"/pulls?state=open"*) : ;;
+  *"/pulls/4"[23]) case "$*" in *head.ref*) echo "issue-${url##*/}-change" ;; *) printf 'open\tfalse\ttrue\tb%s\t\t%s\n' "${url##*/}" "${AH_CLOSES-12}" ;; esac ;;
+  *"/issues/"*"/comments"*) case "$*" in *Claim*) case "$url" in *"/issues/${AH_HELD:-none}/"*) printf '1\t%s\tClaim: builder-1\t\n' "$(date +%s)" ;; esac ;; esac ;;
+  *"/issues/12"|*"/issues/42") echo open ;;
   *"/compare/"*"...b42"*) echo diverged ;;
   *"/compare/"*) echo ahead ;;
 esac
 AHGHEOF
 chmod +x "$ah_dir/bin/gh"
 eq "the look prints the change behind, with the agent's brief, and leaves the one already current" "bring-ahead 42: #41 is about to land; merge its head a41a41a41a41a41a41a41a41a41a41a41a41a41a into this change and push, so its checks run once. Note for the change: Fix agent asked: bringing this up to date ahead of #41 (a41a41a4), so its checks run once." \
-  "$(cd "$ah_dir" && PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+  "$(cd "$ah_dir" && CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "the look names nothing behind a landing that conflicts with main" "" \
   "$(cd "$ah_dir" && AH_MERGEABLE=false PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "the look names nothing behind a landing that already merged" "" \
+  "$(cd "$ah_dir" && AH_MERGED=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "a change whose issue another agent has claimed is not named" "" \
+  "$(cd "$ah_dir" && AH_HELD=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "a change closing no issue is not named while it is claimed itself" "" \
+  "$(cd "$ah_dir" && AH_CLOSES= AH_HELD=42 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 rm -rf "$ah_dir"
 eq "the wake check looks for it before the plan, and the drive skill says what the agent does" "1 1" \
   "$(grep -c 'WAKE_AHEAD' "$root/scripts/drive/wake-check.sh") $(grep -c 'brought up to date ahead of it' "$root/skills/project-drive/SKILL.md")"
