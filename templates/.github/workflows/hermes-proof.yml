@@ -40,14 +40,15 @@ jobs:
       ${{ github.event.pull_request.head.repo.full_name == github.repository
       && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
       && contains(github.event.pull_request.body, 'A Hermes agent wrote this; its tests have not been run on this computer') }}
-    runs-on: RUNS_ON
+    runs-on: [self-hosted, windows]
     permissions:
       contents: read
+      id-token: write
     outputs:
       linux: ${{ steps.machine.outputs.linux }}
     defaults:
       run:
-        shell: RUN_SHELL
+        shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +64,9 @@ jobs:
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           GH_REPO: ${{ github.repository }}
         run: |
-          t=$(sh base/scripts/ci/queue-app-token.sh 2>/dev/null) || t=""
+          t=""
+          if [ -f base/scripts/ci/queue-landing-token.sh ]; then t=$(sh base/scripts/ci/queue-landing-token.sh machines 2>/dev/null) || t=""; fi
+          if [ -z "$t" ]; then t=$(sh base/scripts/ci/queue-app-token.sh 2>/dev/null) || t=""; fi
           if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
       - id: machine
         name: Is the Linux machine online and idle
@@ -114,14 +117,14 @@ jobs:
     # The one note on the change, whatever happened before: no Linux machine, a proof that did not finish, or its answer.
     needs: [look, prove]
     if: ${{ !cancelled() && needs.look.result == 'success' }}
-    runs-on: RUNS_ON
+    runs-on: [self-hosted, windows]
     permissions:
       contents: read
       # To put one note on the change (a change's notes are written through the issues rights); nothing else is written.
       issues: write
     defaults:
       run:
-        shell: RUN_SHELL
+        shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
     steps:
       - uses: actions/checkout@v4
         with:

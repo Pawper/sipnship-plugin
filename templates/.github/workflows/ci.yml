@@ -130,6 +130,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
     outputs:
       parts: ${{ steps.decide.outputs.parts }}
       win_parts: ${{ steps.linux.outputs.win }}
@@ -157,15 +158,17 @@ jobs:
           echo "Test parts: $parts"
       - id: app
         name: Sign in as the queue, to read which machines are online
-        # The queue's own App may list the runners (npx sipnship queue-identity); without it the
-        # runner-watch token, then the queue token, are tried, and a refusal only means no Linux machine is used.
+        # SipNShip's own app is asked first, for a read of the machines alone (#5402); only without it may the queue's
+        # own App, then the runner-watch token and the queue token, be tried, and a refusal only means no Linux machine is used.
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if [ -f scripts/ci/queue-app-token.sh ] && [ -f scripts/ci/linux-machine.sh ]; then
-            t=$(sh scripts/ci/queue-app-token.sh 2>/dev/null) || t=""
+          if [ -f scripts/ci/linux-machine.sh ]; then
+            t=""
+            if [ -f scripts/ci/queue-landing-token.sh ]; then t=$(sh scripts/ci/queue-landing-token.sh machines 2>/dev/null) || t=""; fi
+            if [ -z "$t" ] && [ -f scripts/ci/queue-app-token.sh ]; then t=$(sh scripts/ci/queue-app-token.sh 2>/dev/null) || t=""; fi
             if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
           fi
       - id: linux
@@ -386,6 +389,7 @@ jobs:
     runs-on: RUNS_ON
     permissions:
       contents: read
+      id-token: write
     outputs:
       classes: ${{ steps.classes.outputs.classes }}
       parts: ${{ steps.classes.outputs.parts }}
@@ -442,15 +446,17 @@ jobs:
           echo "Test parts: $parts"
       - id: app
         name: Sign in as the queue, to read which machines are online
-        # The queue's own App may list the runners (npx sipnship queue-identity); without it the
-        # runner-watch token, then the queue token, are tried, and a refusal only means no Linux machine is used.
+        # SipNShip's own app is asked first, for a read of the machines alone (#5402); only without it may the queue's
+        # own App, then the runner-watch token and the queue token, be tried, and a refusal only means no Linux machine is used.
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if [ -f scripts/ci/queue-app-token.sh ] && [ -f scripts/ci/linux-machine.sh ]; then
-            t=$(sh scripts/ci/queue-app-token.sh 2>/dev/null) || t=""
+          if [ -f scripts/ci/linux-machine.sh ]; then
+            t=""
+            if [ -f scripts/ci/queue-landing-token.sh ]; then t=$(sh scripts/ci/queue-landing-token.sh machines 2>/dev/null) || t=""; fi
+            if [ -z "$t" ] && [ -f scripts/ci/queue-app-token.sh ]; then t=$(sh scripts/ci/queue-app-token.sh 2>/dev/null) || t=""; fi
             if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
           fi
       - id: linux
