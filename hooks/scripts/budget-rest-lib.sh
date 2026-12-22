@@ -125,6 +125,7 @@ budget_read_logged() {
   brl_after=$(head -n 1 "$1/.scratch/gh-budget.txt" 2>/dev/null | cut -f1)
   if [ -n "$brl_after" ] && [ "$brl_after" != "$brl_before" ]; then
     budget_history_add R "$brl_after" "$(printf '%s' "$brl_rec" | cut -f4)" "$(printf '%s' "$brl_rec" | cut -f5)" "$(printf '%s' "$brl_rec" | cut -f6)"
+    budget_history_add G "$brl_after" "$(printf '%s' "$brl_rec" | cut -f1)" "$(printf '%s' "$brl_rec" | cut -f2)" "$(printf '%s' "$brl_rec" | cut -f3)"
   fi
   printf '%s\n' "$brl_rec"
 }
@@ -150,6 +151,18 @@ budget_spend_line() {
       rest = uncounted > 0 ? "about " commas(uncounted) : "nothing else"
       printf "REST spent this hour: about %s of %s; this machine'"'"'s agents made %d of those reads%s, so %s is the app and whatever is not counted here.\n", commas(used), commas(lim), calls, (by == "" ? "" : " (" by ")"), rest
     }' "$1"
+}
+
+# budget_readings_json FILE SINCE NOW
+# The readings of the hour's budget ("R" is REST, "G" is GraphQL: when, left, limit, reset) taken after SINCE and
+# within the last half hour of NOW, newest 16, as one JSON body for the service. Nothing when there are none.
+budget_readings_json() {
+  [ -f "$1" ] || return 0
+  awk -F'\t' -v since="${2:-0}" -v now="$3" '
+    function num(v) { return v ~ /^[0-9]+$/ }
+    ($1 == "R" || $1 == "G") && $2 + 0 > since && now - $2 <= 1800 && num($2) && num($3) && num($4) && num($5) {
+      print "{\"of\":\"" ($1 == "R" ? "rest" : "graphql") "\",\"at\":" $2 ",\"left\":" $3 ",\"limit\":" $4 ",\"reset\":" $5 "}" }' "$1" \
+    | tail -n 16 | awk '{ all = all (NR > 1 ? "," : "") $0 } END { if (NR) printf "{\"readings\":[%s]}\n", all }'
 }
 
 # budget_spend_by_kind FILE [SINCE]

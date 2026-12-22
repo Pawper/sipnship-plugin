@@ -117,6 +117,10 @@ eq "it posts one send per kind this machine saw" "3" "$(wc -l < "$ss_dir/curl.lo
 eq "each send names the repository and the kind it counted" "yes" "$(grep -q '{"caller":"drive","calls":2}' "$ss_dir/curl.log" && grep -q "/v1/repos/4242/spend/github" "$ss_dir/curl.log" && echo yes)"
 : > "$ss_dir/curl.log"; ss_run
 eq "a second run with nothing new since the last send sends nothing" "0" "$(wc -l < "$ss_dir/curl.log" | tr -d ' ')"
+: > "$ss_dir/curl.log"; rm -f "$ss_log.sent"; ss_at=$(date +%s)
+printf 'R\t%s\t4000\t5000\t%s\nG\t%s\t700\t5000\t%s\nG\t1000\t9\t5000\t1100\n' "$ss_at" "$((ss_at + 1800))" "$ss_at" "$((ss_at + 1800))" > "$ss_log"
+ss_run
+eq "the hour's budget readings go in one send, the old ones left behind" "1 yes yes no" "$(wc -l < "$ss_dir/curl.log" | tr -d ' ') $(grep -q "\"of\":\"rest\",\"at\":$ss_at,\"left\":4000" "$ss_dir/curl.log" && echo yes || echo no) $(grep -q '"of":"graphql"' "$ss_dir/curl.log" && echo yes || echo no) $(grep -q '"left":9,' "$ss_dir/curl.log" && echo yes || echo no)"
 ss_dir2=$(mktemp -d); mkdir -p "$ss_dir2/bin"
 printf '#!/bin/sh\necho called >> "%s/curl.log"\n' "$ss_dir2" > "$ss_dir2/bin/curl"; chmod +x "$ss_dir2/bin/curl"
 # Unset here too (ACTIONS_ID_TOKEN_REQUEST_URL is set when this suite itself runs inside a workflow job):

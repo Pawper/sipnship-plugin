@@ -19,6 +19,13 @@ mark="$log.sent"
 since=$(cat "$mark" 2>/dev/null | tr -d '\r'); case "$since" in ''|*[!0-9]*) since=0 ;; esac
 now=$(date +%s)
 counts=$(budget_spend_by_kind "$log" "$since")
+# The hour's budget as this machine read it goes too, so a fast fall is noticed while nobody is looking.
+readings=$(budget_readings_json "$log" "$since" "$now")
+if [ -n "$readings" ]; then
+  printf 'Authorization: Bearer %s\n' "$sv_token" \
+    | curl -s -o /dev/null --max-time 5 -X POST -H @- -H 'content-type: application/json' --data-binary "$readings" \
+      "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/spend/github" >/dev/null 2>&1 || true
+fi
 tab=$(printf '\t')
 if [ -n "$counts" ]; then
   printf '%s\n' "$counts" | while IFS="$tab" read -r ss_kind ss_calls; do
