@@ -4,12 +4,16 @@
 #
 # Every drain reads the same record, on GitHub, never a file in its own checkout (a drain runs on whichever machine
 # is free, and the checkout's clean removes .scratch/): actions/checkout cleans ignored files, so the older
-# suspects.tsv held nothing from one drain to the next. Two kinds of ref, under refs/queue/ like the lock:
+# suspects.tsv held nothing from one drain to the next. Its refs are under refs/queue/ like the lock:
 #   refs/queue/redhold/PR            points at the head commit the change was proven red at; it is held while its
 #                                    head is that commit, so a push frees it with no bookkeeping.
 #   refs/queue/redrun/MAIN/FP-STAMP  one per red batch, pointing at main's commit; the count is the refs under main's
 #                                    commit with the open changes' code FP, so a landing (main moves) or a push
 #                                    (FP changes) starts it over. A release deletes them.
+# And so a failure that does not happen twice holds nobody (#5470, red_again):
+#   refs/queue/redat/PR/HEAD         points at the commit of the newest red batch that carried PR at HEAD.
+#   refs/queue/redasked/RUN          the failed jobs of run RUN, of that batch, were asked to run again, once.
+#   refs/queue/redfree/PR/HEAD       what failed passed then, so PR is no longer held at HEAD.
 # The local files stay only as a cache (suspects.tsv, said once).
 
 # red_refs KIND: "ref<TAB>sha" for every ref under refs/queue/KIND/.
@@ -27,6 +31,8 @@ red_heads() {
 
 # red_remote_hold PR SHA: PR is held while its head is SHA, for every drain.
 red_remote_hold() {
+  # A change freed at this commit and blamed again, by a later batch, is held again.
+  ! red_refs redfree | cut -f1 | grep -qxF "refs/queue/redfree/$1/$2" || red_ref_drop "refs/queue/redfree/$1/$2"
   rrh_cur=$(red_refs redhold | awk -F'\t' -v r="refs/queue/redhold/$1" '$1 == r { print $2 }')
   [ "$rrh_cur" != "$2" ] || return 0
   [ -z "$rrh_cur" ] || red_ref_drop "refs/queue/redhold/$1"
@@ -61,9 +67,110 @@ red_unheld() {
   done
 }
 
-# red_suspects: "number<TAB>head" of every held change, from GitHub and from this checkout's cache.
+# red_suspects: "number<TAB>head" of every held change, from GitHub and from this checkout's cache, without
+# those whose failed part has since passed when run again (red_again).
 red_suspects() {
-  { cat "$flaky_dir/suspects.tsv" 2>/dev/null || true; red_refs redhold | sed 's|^refs/queue/redhold/||'; } | awk -F'\t' 'NF >= 2 && !s[$0]++'
+  rs_held=$({ cat "$flaky_dir/suspects.tsv" 2>/dev/null || true; red_refs redhold | sed 's|^refs/queue/redhold/||'; } | awk -F'\t' 'NF >= 2 && !s[$0]++')
+  [ -n "$rs_held" ] || return 0
+  red_again "$rs_held" >&2 || true
+  rs_free=$(red_refs redfree | awk -F'\t' '{ n = split($1, p, "/"); print p[n-1] "\t" p[n] }')
+  printf '%s\n' "$rs_held" | grep -vxF -e "$rs_free" || true
+}
+
+# red_batch_mark MEMBERS: the batch at batch_sha went red; say on GitHub that it is the newest red batch of each
+# member, so a member that is held can have what failed there run again. Also clears what is left of changes no
+# longer open.
+red_batch_mark() {
+  [ -n "${batch_sha:-}" ] || return 0
+  rmk_heads=$(red_heads)
+  [ -n "$rmk_heads" ] || return 0
+  for rmk_ref in $({ red_refs redat; red_refs redfree; } | cut -f1); do
+    rmk_pr=${rmk_ref#refs/queue/red*/}; rmk_pr=${rmk_pr%%/*}
+    if ! printf '%s\n' "$rmk_heads" | cut -f1 | grep -qx "$rmk_pr"; then red_ref_drop "$rmk_ref"; continue; fi
+    case "$rmk_ref" in refs/queue/redat/*) case " $1 " in *" $rmk_pr "*) red_ref_drop "$rmk_ref" ;; esac ;; esac
+  done
+  for rmk_pr in $1; do
+    rmk_head=$(printf '%s\n' "$rmk_heads" | awk -F'\t' -v n="$rmk_pr" '$1 == n { print $2 }')
+    [ -z "$rmk_head" ] || gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redat/$rmk_pr/$rmk_head" -f sha="$batch_sha" >/dev/null 2>&1 || true
+  done
+  rmk_live=$(red_refs redat | cut -f2)
+  red_refs redasked | while IFS="$(printf '\t')" read -r rmk_ref rmk_sha; do
+    printf '%s\n' "$rmk_live" | grep -qx "$rmk_sha" || red_ref_drop "$rmk_ref"
+  done
+  return 0
+}
+
+# red_again HELD: for each held change ("number<TAB>head") still at that head, ask once for what failed on its red
+# batch to run again, and free the change when it has passed. Never waits: a later look reads the result. One look
+# a round.
+red_again() {
+  ra_mark="$$ ${round:-0}"
+  [ "$(cat "$flaky_dir/red-again.looked" 2>/dev/null)" != "$ra_mark" ] || return 0
+  printf '%s' "$ra_mark" > "$flaky_dir/red-again.looked" 2>/dev/null || true
+  ra_at=$(red_refs redat)
+  [ -n "$ra_at" ] || return 0
+  ra_now=$(printf '%s\n' "$1" | grep -xF -e "$(red_heads)" || true)
+  for ra_row in $(printf '%s\n' "$ra_now" | tr '\t' '/'); do
+    ra_sha=$(printf '%s\n' "$ra_at" | awk -F'\t' -v r="refs/queue/redat/$ra_row" '$1 == r { print $2 }')
+    [ -n "$ra_sha" ] || continue
+    [ "$(red_again_batch "$ra_sha")" != passed ] || red_free "${ra_row%/*}" "${ra_row#*/}"
+  done
+  return 0
+}
+
+# red_again_parts < statuses, newest first, as "NAME<TAB>STATE<TAB>ADDRESS": "STATE<TAB>RUN", from its newest word,
+# of each part of the line's checks that ever failed there. Pure.
+red_again_parts() {
+  tr -d '\r' | awk -F'\t' '
+    $1 ~ /^CI part: / {
+      if (!($1 in st)) { st[$1] = $2; u = $3; sub(/#.*/, "", u); sub(/^.*\/actions\/runs\//, "", u); run[$1] = u; o[++n] = $1 }
+      if ($2 == "failure") f[$1] = 1 }
+    END { for (i = 1; i <= n; i++) if (o[i] in f) print st[o[i]] "\t" run[o[i]] }'
+}
+
+# red_again_batch SHA: "passed" when what failed on the red batch at SHA has since passed; else nothing, having
+# asked once for it to run again. On the line that is each failed part's own run; without it, the batch's own run.
+red_again_batch() {
+  rab_parts=$(gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | [.context, .state, (.target_url // "")] | @tsv' 2>/dev/null | red_again_parts) || return 0
+  if [ -n "$rab_parts" ]; then
+    if ! printf '%s\n' "$rab_parts" | cut -f1 | grep -qvx success; then echo passed; return 0; fi
+    for rab_id in $(printf '%s\n' "$rab_parts" | awk -F'\t' '$1 == "failure" && $2 ~ /^[0-9]+$/ { print $2 }' | sort -u); do red_again_ask "$rab_id" "$1"; done
+    return 0
+  fi
+  rab_run=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$1&event=pull_request&per_page=1" --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion)"' 2>/dev/null | tr -d '\r') || return 0
+  rab_id=${rab_run%% *}
+  case "$rab_run" in *" completed "*) ;; *) return 0 ;; esac
+  if red_refs redasked | cut -f1 | grep -qxF "refs/queue/redasked/$rab_id"; then
+    case "$rab_run" in *" success") echo passed ;; esac
+    return 0
+  fi
+  case "$rab_run" in *" success") return 0 ;; esac
+  # Only a failed job of its own is worth running again; the summary failing alone says nothing.
+  gh api "repos/{owner}/{repo}/actions/runs/$rab_id/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' 2>/dev/null | tr -d '\r' | grep -qvxF "${QUEUE_SUMMARY_CHECK:-CI passed}" || return 0
+  red_again_ask "$rab_id" "$1"
+}
+
+# red_again_ask RUN SHA: run RUN's failed jobs again, once ever: the mark is written first, and GitHub refuses a
+# second one, so two queues never both ask. A refused ask takes the mark back, to be tried at a later look.
+red_again_ask() {
+  gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redasked/$1" -f sha="$2" >/dev/null 2>&1 || return 0
+  if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$1/rerun-failed-jobs" >/dev/null 2>&1; then
+    echo "Running what failed on a red batch once more (run $1), in case it does not fail twice." >&2
+  else red_ref_drop "refs/queue/redasked/$1"; fi
+  return 0
+}
+
+# red_free PR HEAD: what failed passed when run again: PR is no longer held, here or anywhere, and is told.
+red_free() {
+  gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redfree/$1/$2" -f sha="$2" >/dev/null 2>&1 || return 0
+  red_ref_drop "refs/queue/redhold/$1"
+  for rf_file in "$flaky_dir/suspects.tsv" "$flaky_dir/red-batches.tsv"; do
+    [ -f "$rf_file" ] || continue
+    awk -F'\t' -v p="$1" -v h="$2" '!($1 == p && $2 == h)' "$rf_file" > "$rf_file.new" 2>/dev/null && mv "$rf_file.new" "$rf_file"
+  done
+  echo "#$1 is no longer held: what failed passed when it was run again." >&2
+  queue_note_post "$1" "What failed passed when it was run again, so this change is no longer set aside. It goes into a later batch with no new push.
+<!-- merge-queue:red-freed $2 -->" >/dev/null 2>&1 || true
 }
 
 # red_streak_note: a top-level batch went red for its members' reasons; count it. A half of a halving is one
@@ -100,7 +207,7 @@ red_told() { gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq 
 # red_hold PR WHY: a change proven red: its card says so, once per head commit (the note carries the commit).
 red_hold() {
   rh_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || true
-  rh_mark="<!-- merge-queue:red $rh_sha -->"
+  rh_mark="<!-- merge-queue:red $rh_sha${batch_sha:+ batch $batch_sha} -->"
   red_told "$1" "$rh_mark" && return 0
   queue_note_post "$1" "$(red_held_say "$2")
 $rh_mark" >/dev/null 2>&1 || true

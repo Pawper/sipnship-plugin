@@ -240,6 +240,7 @@ queue a change to the rules gets a full run and every caller agrees
 queue a change on a branch named like a batch is no batch, and a real batch on any branch is
 shell-1 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)
 shell-1 a change proven red is not batched again until it is pushed (queue)
+shell-1 a held change is freed when what failed passes on a second run (queue)
 shell-1 a batch never carries a change held for a read, is never held itself, and closes at the first failed check (queue)
 shell-1 a read that finds nothing never ends the queue pass: a ready issue with no design comment, under set -e (queue)
 shell-2 a change runs only the blocks whose files it touched

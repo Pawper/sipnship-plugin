@@ -237,6 +237,7 @@
 . "$root/tests/blocks/a-change-on-a-branch-named-like-a-batch-is-no-batch.sh"
 . "$root/tests/blocks/a-change-proven-red-alone-is-held-back-with-what-is-stacked-on.sh"
 . "$root/tests/blocks/a-change-proven-red-is-not-batched-again-until-it-is-pushed.sh"
+. "$root/tests/blocks/a-held-change-is-freed-when-what-failed-passes-again.sh"
 . "$root/tests/blocks/two-changes-that-each-add-a-line-to-a-joined-list-never-clash.sh"
 . "$root/tests/blocks/a-pause-is-seen-before-anything-lands.sh"
 . "$root/tests/blocks/a-change-whose-sign-off-handed-over-lands-on-the-line-result.sh"
