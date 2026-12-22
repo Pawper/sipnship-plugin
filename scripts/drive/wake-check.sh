@@ -239,8 +239,8 @@ if [ -n "$wc_issue" ]; then
   newcount=$(wake_repeat_count "$pk" "$pc" "$rk" "$started")
   if [ "$newcount" != "$pc" ] || [ "$rk" != "$pk" ]; then
     # The app posts it, not the builder's sign-in (app-post-lib.sh, #3320): this hidden count was most of what went out under the owner's name.
-    . "$here/app-post-lib.sh"
-    app_post_log_text "$wc_issue" "$(wake_repeat_comment "$rk" "$newcount" "$( [ "$rk" = "$pk" ] && [ "$started" = no ] && [ -n "$psince" ] && echo "$psince" || echo "$now_s")")"
+    . "$here/app-post-lib.sh"; . "$here/wake-repeat-lib.sh"
+    wake_repeat_post "$wc_issue" "$(wake_repeat_comment "$rk" "$newcount" "$( [ "$rk" = "$pk" ] && [ "$started" = no ] && [ -n "$psince" ] && echo "$psince" || echo "$now_s")")" "$wc_rows"
   fi
   note=$(wake_repeat_note "$newcount" "$why")
   if [ -n "$note" ]; then

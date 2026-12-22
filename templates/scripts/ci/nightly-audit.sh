@@ -141,6 +141,9 @@ if [ -f scripts/ci/in-progress-audit.sh ]; then
   [ -z "$idle" ] || idle=$(printf 'Issues In progress with nothing working on them:\n%s' "$idle")
 fi
 
+# A Ready issue two rounds in a row built nothing on, with what the last agent said (#5364).
+emptyrounds=$([ ! -f scripts/ci/empty-rounds-audit.sh ] || sh scripts/ci/empty-rounds-audit.sh)
+
 # The drive's plan publishes its proposed round every time it looks: one over an hour
 # old while ready work waits is a missed publish, said here.
 looks=""
@@ -274,6 +277,7 @@ if [ -n "$hygiene" ]; then body=$(printf '%s\n\n%s' "$body" "$hygiene" | sed '/.
 # How many comments the apps wrote since yesterday, in this run's log, so a fall (or a climb) in email is seen.
 said=$(gh api "repos/{owner}/{repo}/issues/comments?since=${since}T00:00:00Z&per_page=100" --paginate --jq '.[] | select(.user.type == "Bot") | .created_at' 2>/dev/null | awk -v s="$since" '$0 >= s' | grep -c . || true)
 echo "New comments by apps since $since: ${said:-unknown}."
+if [ -n "$emptyrounds" ]; then body=$(printf '%s\n\n%s' "$body" "$emptyrounds" | sed '/./,$!d'); fi
 if [ -n "$repeats" ]; then body=$(printf '%s\n\n%s' "$body" "$repeats" | sed '/./,$!d'); fi
 if [ -z "$body" ]; then
   echo "Clean. Nothing to say."

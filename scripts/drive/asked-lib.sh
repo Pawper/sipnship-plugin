@@ -64,6 +64,21 @@ asked_now() {
     END { for (i = 1; i <= c; i++) if (order[i] in owed) { out = out (out == "" ? "" : " ") order[i]; delete owed[order[i]] } if (out != "") print out }'
 }
 
+# asked_kept COMMENTS FILE
+# asked_issues and asked_cancelled over what this look read, joined with what earlier looks read (#5366). A look reads
+# only the newest comments of the drive issue, and a full drive issue is replaced by an empty one, so a request left
+# there alone is forgotten hours later although it was answered "stays first in line". FILE keeps the numbers, in the
+# order asked, until the builder cancels one (a cancelled answer this look read); an issue that closed stays listed and
+# is never placed, since only Ready issues are. At most the last fifty. Prints them space separated, and writes FILE.
+asked_kept() {
+  ak_old=""; [ ! -f "$2" ] || ak_old=$(tr -d '\r' < "$2" | tr '\n' ' ')
+  ak_all=$(printf '%s %s\n' "$ak_old" "$(asked_issues "$1")" | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/ && !($i in s)) { s[$i] = 1; a[++n] = $i } } END { for (i = (n > 50 ? n - 49 : 1); i <= n; i++) out = out (out == "" ? "" : " ") a[i]; print out }')
+  ak_all=$(asked_cancelled "$1" "$ak_all")
+  mkdir -p "$(dirname "$2")" 2>/dev/null
+  printf '%s\n' "$ak_all" | tr ' ' '\n' | sed '/^$/d' > "$2" 2>/dev/null || true
+  [ -z "$ak_all" ] || printf '%s\n' "$ak_all"
+}
+
 # asked_cancelled COMMENTS ASKED
 # ASKED without the issues whose request the builder cancelled: a "Queue
 # answer: start-next #N: cancelled" (the service leaves it when Cancel is

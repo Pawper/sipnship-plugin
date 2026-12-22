@@ -194,7 +194,7 @@ plan_stage "round proposed"
 mocks_text=""; [ -f scripts/ci/mocks.txt ] && mocks_text=$(cat scripts/ci/mocks.txt)
 areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(cat .claude/areas.txt); PLAN_ADD_ONLY="";[ -f .claude/add-only.txt ] && PLAN_ADD_ONLY=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r' | tr -s ' \t\n' ' '); export PLAN_ADD_ONLY  # the paths this project's changes only add to, named in its own file (bundle-lib.sh, #4922)
 past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/dev/null || gitb log -n 300 --name-only --format='@@ %s' 2>/dev/null)")
-asked=$(asked_cancelled "$drive_comments" "$(asked_issues "$drive_comments")"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
+asked=$(asked_cancelled "$drive_comments" "$(asked_kept "$drive_comments" .scratch/drive/asked.tsv)"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_issues "$pull_links" | tr "
 " " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); plan_soft=$(plan_soft_deadline); left_reads=0; plan_left_until=$(( $(plan_elapsed) + ${PLAN_LEFT_SECONDS:-90} ))
 # A ready issue that says it comes after another open one is held, naming what it waits on, read afresh each run.

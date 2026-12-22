@@ -21,3 +21,25 @@ empty_round_note() {
   printf 'Nothing was built here: %s\n' "$ern_say"
   [ -z "$ern_left" ] || [ "$(empty_round_fault "$1")" = yes ] || printf 'Left: %s\n' "$ern_left"
 }
+
+# empty_round_log_line TITLE WHY: the one line the drive issue gets for a round that opened no change (#5364).
+empty_round_log_line() {
+  erl_why=$(printf '%s' "$2" | tr '\r\n' '  ' | cut -c1-200)
+  printf 'A round built nothing on "%s", which stays ready. The agent said: %s\n' "$1" "$erl_why"
+}
+
+# empty_round_log ISSUE WHY: posts that line on the drive issue, once for the same reason within ten minutes, so a unit
+# of several issues released one after another is one line. Says nothing when there is no drive issue or no title.
+empty_round_log() {
+  erl_file=.scratch/drive/empty-logged.txt
+  erl_key=$(printf '%s' "$2" | tr '\r\n\t' '   ' | cut -c1-200)
+  erl_now=$(date +%s)
+  if [ -f "$erl_file" ] && awk -F'\t' -v k="$erl_key" -v now="$erl_now" '$2 == k && now - $1 < 600 { f = 1 } END { exit !f }' "$erl_file"; then return 0; fi
+  erl_drive=$(gh api "repos/{owner}/{repo}/issues?labels=drive&state=open&per_page=1" --jq '.[0].number // empty' 2>/dev/null | tr -d '\r')
+  case "$erl_drive" in ''|*[!0-9]*) return 0 ;; esac
+  erl_title=$(gh api "repos/{owner}/{repo}/issues/$1" --jq '.title' 2>/dev/null | tr -d '\r' | head -n 1)
+  [ -n "$erl_title" ] || return 0
+  app_post_log_text "$erl_drive" "$(empty_round_log_line "$erl_title" "$2")" || return 0
+  mkdir -p .scratch/drive 2>/dev/null
+  printf '%s\t%s\n' "$erl_now" "$erl_key" >> "$erl_file" 2>/dev/null || true
+}

@@ -607,6 +607,9 @@ The goal lines and what each means:
   `asked: N WORDS` line for each, the plain words of its request (a part landed, what is left, still first); say
   those words on the drive issue as the request's line. Never close or drop the request yourself; it ends when the issue
   closes or the builder cancels it on its card, which leaves `Queue answer: start-next #N: cancelled` on the drive issue.
+  The plan remembers each request (`.scratch/drive/asked.tsv`), so it holds after the comment is older than what a
+  look reads or the drive issue is replaced, and the round's note says the builder asked for it. A run that cannot
+  start builds leaves the request unanswered; it says "first in line" only for a request the plan reads this way.
 - **`start-now N by LOGIN`, N above 0.** Read the issue's state now, not what it was when the press was made (a
   press waits behind this tick's own board read, and another session, or this round's own dispatch, may have
   started it meanwhile, #2096; claim it with `claim.sh N claim` before starting, as for any dispatch, #2238): if it already carries `state:in-progress`, has an open pull request, or is one of

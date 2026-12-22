@@ -50,6 +50,7 @@ round_file() {
     }
     function fresh(nums,   n, x, i, out) { n = split(nums, x, /[ ,#]+/); out = ""; for (i = 1; i <= n; i++) if (x[i] ~ /^[0-9]+$/ && !(x[i] in used)) { used[x[i]] = 1; out = out (out == "" ? "" : " ") x[i] }; return out }
     # A unit whose every issue lists its own files (PLAN_LISTED, as plan_units and area_units read it) carries that forward as "listed: yes", so publish-round.sh and the approval step trust its own files over the coarse area too (#2452).
+    function asked(nums,   t, k, i) { k = split(nums, t, " "); for (i = 1; i <= k; i++) if (index(" " ENVIRON["ASKED_ISSUES"] " ", " " t[i] " ")) return 1; return 0 }
     function listed1(x) { return x != "" && index(" " ENVIRON["PLAN_LISTED"] " ", " " x " ") > 0 }
     function listed_all(nums,   t, k, i) { k = split(nums, t, " "); if (k == 0) return 0; for (i = 1; i <= k; i++) if (!listed1(t[i])) return 0; return 1 }
     BEGIN {
@@ -72,6 +73,7 @@ round_file() {
         for (i = 2; i in f; i++) if (f[i] ~ /^Why together: /) why = substr(f[i], 15)
         nums = fresh(nums); if (nums == "") next
         ar = areas_of(files[substr(f[1], 10)])
+        if (asked(nums)) why = "You asked for this with Start this next" (why != "" ? "; " why : "")  # the round note says so (#5366)
         if (unplaced != "") why = (why != "" ? why "; " : "") "No area holds " unplaced ": add it to .claude/areas.txt"
         out = "unit: " nums (why != "" ? " | why: " clean(why) : "") " | areas: " ar (listed_all(nums) ? " | listed: yes" : "")
         units[++nu] = out
@@ -92,6 +94,7 @@ round_file() {
           why = "Waits for \"" trim(wt) "\" to land first, since " since
         }
         why = clean(why); if (why == "") why = "Held this round"
+        if (asked(num)) why = substr(why, 1, 140) "; you asked for it, so it goes first once that changes"
         held[num] = "hold: " num " | why: " cap1(substr(why, 1, 200)) (after != "" ? " | after: " after : "") " | areas: none"
         horder[++nh] = num
         next
