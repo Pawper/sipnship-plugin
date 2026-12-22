@@ -76,7 +76,7 @@ po_l_woken_red() {
 }
 po_l_woken_live() {
   po_l_leave "$1"; rm -f "$1/gh/runs-done"; echo in_progress > "$1/gh/runs-41"; po_l_trace="$1/trace.txt"; o=$(po_l_drain "$1"); po_l_trace=
-  echo "$(po_l_said "$1" "$o") second=$(po_l_calls "$1" 'X POST repos/{owner}/{repo}/pulls ') closed=$(po_l_calls "$1" 'state=closed') cancelled=$(po_l_calls "$1" 'cancel\|rerun') said=$(printf '%s\n' "$o" | grep -c 'a batch is in its full run')" > "$1/actual"
+  echo "$(po_l_said "$1" "$o") second=$(po_l_calls "$1" 'X POST repos/{owner}/{repo}/pulls ') closed=$(po_l_calls "$1" 'state=closed') cancelled=$(po_l_calls "$1" 'X POST.*cancel\|X POST.*rerun') said=$(printf '%s\n' "$o" | grep -c 'a batch is in its full run')" > "$1/actual"
 }
 
 # Side by side, a bounded number at a time; each waited for by its own process number, never "wait" for all.

@@ -124,6 +124,15 @@ stale_queued_tally() {
     }'
 }
 
+# ended_runs_json_add JSON: JSON with "endedRuns" naming the runs GitHub lists as stopped, each "id:attempt", so the
+# service drops their waiting jobs at once rather than at its next reread (#5345). One read; JSON as it was when
+# there are none or the list cannot be read. A later attempt of a run is another run and is never named for it.
+ended_runs_json_add() {
+  er=$(gh api "repos/{owner}/{repo}/actions/runs?status=cancelled&per_page=30" --jq '.workflow_runs[] | "\(.id):\(.run_attempt)"' 2>/dev/null | tr -d '\r' | awk '/^[0-9]+:[0-9]+$/ { printf "%s\"%s\"", c, $0; c = "," }')
+  [ -n "$er" ] || { printf '%s' "$1"; return 0; }
+  printf '%s' "$1" | sed "s/^{/{\"endedRuns\":[$er],/"
+}
+
 # stale_queued_json_add JSON ROWS: JSON with "neverStarted" added from
 # stale_queued_append's rows, so the count rides the queue's own published
 # state to the Queue tab's band and the notifications (publish-state.sh,

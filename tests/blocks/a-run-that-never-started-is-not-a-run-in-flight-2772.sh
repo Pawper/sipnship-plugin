@@ -71,3 +71,5 @@ eq "the published state reads the queue's own record" "1 1" "$(grep -c 'queue/qu
 eq "the project's own copy is the one that ships" "" "$(diff "$nq_sh" "$root/../scripts/ci/queue/quiet-main.sh" 2>/dev/null || echo differs)$(diff "$nq_runs_sh" "$root/../scripts/ci/queue/runs.sh" 2>/dev/null || echo differs)"
 eq "the plugin owns the file and the queue sources it" "1 1" "$(grep -cx 'scripts/ci/queue/quiet-main.sh' "$root/templates/OWNED.txt") $(grep -c 'queue/quiet-main.sh"' "$root/templates/scripts/ci/merge-queue.sh")"
 block_end
+eq "the published state names the runs GitHub lists as stopped, each with its attempt (#5345)" '{"endedRuns":["700:1","701:2"],"version":1}' "$(. "$nq_sh"; gh() { printf '700:1\n701:2\n'; }; ended_runs_json_add '{"version":1}')"
+eq "none stopped, or a list that cannot be read, adds no field" '{"version":1} {"version":1}' "$(. "$nq_sh"; gh() { :; }; ended_runs_json_add '{"version":1}') $(. "$nq_sh"; gh() { return 1; }; ended_runs_json_add '{"version":1}')"
