@@ -6,9 +6,11 @@
 # times as long as a quiet one. A value that is not a whole positive number is the default. The run always ends by
 # itself, with a refusal, inside the push guard's own limit: the allowance is cut to what fits (checks_limit), and
 # the time is counted on the clock, not in turns. Every 30 s a line on stderr says which steps still run. A step that
-# passed is kept in .scratch/checks-local-passed.txt for the commit, working tree and body it ran on, so a second
-# try runs only the rest (CHECKS_LOCAL_NOCACHE=1 runs them all). A step that runs out of time is ended with
-# everything it started, so a second try never doubles the load.
+# passed is kept in .scratch/checks-local-passed.txt for the commit, working tree, body and main it ran on, so a
+# second try runs only the rest (CHECKS_LOCAL_NOCACHE=1 runs them all); it is kept only CHECKS_KEEP_SECONDS, so a
+# pass from hours ago is never taken for a pass now. The steps still running when time is up are ended together,
+# each with everything it started, so ending takes one second and a second try never doubles the load.
+CHECKS_KEEP_SECONDS=600
 
 # checks_limit: the seconds the whole run may take, from its start. A hook is started with CLAUDE_PLUGIN_ROOT set, and
 # the plugin's hooks.json says how long it lets the push guard run; the run keeps a minute inside that. The script and
@@ -58,15 +60,27 @@ checks_source() {
   echo "the default"
 }
 
-# checks_kill PID: PID and everything under it, found through the process table, which is read once.
+# checks_kill PID...: each PID and everything under it, found through the process table, which is read once; all are
+# signalled together, the PIDs given first, so ending them takes one second however many there are.
 checks_kill() {
-  ck_all=$(ps -ef 2>/dev/null | awk -v root="$1" '
+  ck_all=$(ps -ef 2>/dev/null | awk -v roots="$*" '
     $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { par[$2] = $3; pid[++c] = $2 }
-    END { out[root] = 1
+    END { n = split(roots, r, " "); for (i = 1; i <= n; i++) out[r[i]] = 1
       do { ch = 0; for (i = 1; i <= c; i++) if (!(pid[i] in out) && (par[pid[i]] in out)) { out[pid[i]] = 1; ch = 1 } } while (ch)
       for (k in out) print k }')
-  [ -n "$ck_all" ] || ck_all=$1
-  kill $ck_all 2>/dev/null || :; sleep 1; kill -9 $ck_all 2>/dev/null || :
+  kill "$@" $ck_all 2>/dev/null || :; sleep 1; kill -9 "$@" $ck_all 2>/dev/null || :
+  return 0
+}
+
+# checks_end TMP FIRST LAST: ends the steps from FIRST to LAST that have no result yet, and only those: the process
+# number of a step that finished may by now be some other program's.
+checks_end() {
+  ce_pids=""; ce_i=$2
+  while [ "$ce_i" -le "$3" ]; do
+    [ -f "$1/$ce_i.rc" ] || ! [ -f "$1/$ce_i.pid" ] || ce_pids="$ce_pids $(cat "$1/$ce_i.pid")"
+    ce_i=$((ce_i + 1))
+  done
+  [ -z "$ce_pids" ] || checks_kill $ce_pids
   return 0
 }
 
@@ -84,7 +98,7 @@ checks_wait() {
     done
     [ -n "$cw_run" ] || break
     cw_now=$(date +%s)
-    if [ "$cw_now" -ge "$5" ]; then for cw_p in $4; do checks_kill "$cw_p"; done; break; fi
+    if [ "$cw_now" -ge "$5" ]; then checks_end "$1" "$2" "$3"; break; fi
     if [ "$cw_now" -ge "$cw_next" ]; then
       printf 'Still running after %s s (the allowance is %s s):%s\n' "$((cw_now - cw_t0))" "${6:-$(($5 - cw_t0))}" "${cw_run#,}" >&2
       cw_next=$((cw_now + 30))
@@ -95,22 +109,50 @@ checks_wait() {
   return 0
 }
 
-# checks_kept FILE KEY: the steps kept for KEY, one a line (nothing when the file is for another try).
-checks_kept() {
-  [ -z "${CHECKS_LOCAL_NOCACHE:-}" ] && [ -f "$1" ] && [ "$(sed -n 1p "$1" | tr -d '\r')" = "$2" ] && sed 1d "$1" | tr -d '\r'
+# checks_main: the commit main stands at here (no fetch); nothing when there is no main.
+checks_main() {
+  for cm_ref in origin/main origin/master main master; do
+    ! git rev-parse -q --verify "$cm_ref^{commit}" 2>/dev/null || return 0
+  done
   return 0
+}
+
+# checks_kept FILE KEY: the passes kept for KEY that are still fresh, "WHEN<TAB>NAME" a line (nothing when the file is
+# for another try).
+checks_kept() {
+  [ -z "${CHECKS_LOCAL_NOCACHE:-}" ] && [ -f "$1" ] && [ "$(sed -n 1p "$1" | tr -d '\r')" = "$2" ] &&
+    sed 1d "$1" | tr -d '\r' | awk -F'\t' -v now="$(date +%s)" -v keep="$CHECKS_KEEP_SECONDS" 'NF == 2 && $1 ~ /^[0-9]+$/ && now - $1 <= keep'
+  return 0
+}
+
+# checks_kept_at KEPT NAME: when NAME passed, from checks_kept's lines; nothing when it is not among them.
+checks_kept_at() { printf '%s\n' "$1" | CK_NAME=$2 awk -F'\t' '$2 == ENVIRON["CK_NAME"] { print $1; exit }'; }
+
+# checks_step_at FILE LINE: when the step whose checks_inputs line is LINE last passed, if that is still fresh.
+checks_step_at() {
+  [ -f "$1" ] || return 0
+  tr -d '\r' < "$1" | CK_LINE=$2 awk -F'\t' -v now="$(date +%s)" -v keep="$CHECKS_KEEP_SECONDS" '($1 "\t" $2) == ENVIRON["CK_LINE"] && $3 ~ /^[0-9]+$/ && now - $3 <= keep { print $3; exit }'
+}
+
+# checks_keep WHEN LINE: counts $name as passed without running it; it keeps the time it really passed, so being
+# kept again never makes it younger. Writes checks-local.sh's own variables.
+checks_keep() {
+  reused=$((reused + 1)); passed_now="$passed_now$1	$name
+"; times_kept="$times_kept$name	0	kept
+"; [ -z "$2" ] || fp_now="$fp_now$2	$1
+"
 }
 
 # checks_inputs NAME COMMANDS READS NBODY: the line that says a step's files are as they were, "HASH<TAB>NAME", or nothing when
 # the step names no files it reads. The hash covers the step's commands (so a changed ci.yml step runs again), the scripts
 # those commands run, and the files READS names (git pathspecs): what the index has there, what the working tree has changed
-# since the commit, and the untracked ones; and the body when the step reads it (#3969).
+# since the commit, and the untracked ones; the body when the step reads it (#3969); and where main stands.
 checks_inputs() {
   ci_reads=$3
   [ -n "$(printf '%s' "$ci_reads" | tr -d ' ')" ] || return 0
   ci_scripts=$(printf '%s\n' "$2" | sed -n 's/^\(sh\|node\) \([^ ]*\).*$/\2/p' | tr '\n' ' ')
   ci_sum=$({
-    printf '%s\n' "$2"
+    printf '%s\n' "$2" "${main_at:-}"
     git ls-files -s -- $ci_reads $ci_scripts 2>/dev/null
     git diff "$CHECKS_HEAD" -- $ci_reads $ci_scripts 2>/dev/null
     git ls-files -o --exclude-standard -z -- $ci_reads $ci_scripts 2>/dev/null | xargs -0 -r git hash-object 2>/dev/null
@@ -119,8 +161,8 @@ checks_inputs() {
   printf '%s\t%s\n' "$ci_sum" "$1"
 }
 
-# checks_remember: what this run learned, kept for the next: the inputs of every step that passed (the earlier ones of other
-# steps stay), and one line a step of this run's time, in .scratch, then sent to the service where the project is connected.
+# checks_remember: what this run learned, kept for the next: the inputs of every step that passed and when (the earlier
+# ones of other steps stay), and one line a step of this run's time, in .scratch, then sent to the service where the project is connected.
 checks_remember() {
   [ "$mode" = local ] || return 0
   cr_i=1; cr_times=""
@@ -130,7 +172,7 @@ checks_remember() {
     case "$cr_rc" in
       timeout) cr_s=$(( $(date +%s) - $(cat "$tmp/$cr_i.t0" 2>/dev/null || echo "$start") )); cr_r=timeout ;;
       0) cr_s=$(cat "$tmp/$cr_i.secs" 2>/dev/null || echo 0); cr_r=passed
-         [ ! -f "$tmp/$cr_i.fp" ] || fp_now="$fp_now$(cat "$tmp/$cr_i.fp")
+         [ ! -f "$tmp/$cr_i.fp" ] || fp_now="$fp_now$(cat "$tmp/$cr_i.fp")	$(date +%s)
 " ;;
       *) cr_s=$(cat "$tmp/$cr_i.secs" 2>/dev/null || echo 0); cr_r=failed ;;
     esac
@@ -164,6 +206,8 @@ checks_more() {
   cm_most=$((hard - start))
   if [ "$capped" = 1 ] || [ "$budget" -ge "$((cm_most - 5))" ]; then
     printf 'This is the longest a push can wait here: %s s, because the push guard itself stops a little after that%s. Push again: the steps that passed are kept, so only these run, and CI runs these steps too.\n' "$cm_most" "$([ "$capped" != 1 ] || printf ' (the allowance asked for was cut to fit)')"
+    # An older plugin's push guard stops early, and a step that needs longer can never pass under it.
+    [ "$cm_most" -ge 600 ] || printf 'The push guard in this session stops early, so a step that needs longer never passes under it. Run "CHECKS_LOCAL_SECONDS=3000 sh scripts/ci/checks-local.sh" yourself (no push guard is waiting then), then push within %s minutes: what passed is kept. Updating the SipNShip plugin gives a push longer.\n' "$((CHECKS_KEEP_SECONDS / 60))"
   else
     printf 'To give them longer, set "CHECKS_LOCAL_SECONDS": "%s" (at most %s) under "env" in %s (read at the next push, no restart), then push again: the steps that passed are kept, so only these run. CI runs these steps too.\n' "$cm_most" "$cm_most" "$settings_place"
   fi
@@ -178,7 +222,7 @@ checks_report() {
     if [ "$rc" = timeout ]; then
       timed_out=$((timed_out + 1))
     elif [ "$rc" = 0 ]; then
-      passed_now="$passed_now$(cat "$tmp/$i.name")
+      passed_now="$passed_now$(date +%s)	$(cat "$tmp/$i.name")
 "
     else
       failed=$((failed + 1))

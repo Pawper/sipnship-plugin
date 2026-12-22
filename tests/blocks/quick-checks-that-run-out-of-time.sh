@@ -107,6 +107,31 @@ touch "$qc/.scratch/go"
 qc_two=$(cd "$qc" && CHECKS_LOCAL_SECONDS=30 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
 eq "a second try runs only the step that did not finish, and passes" "0 1 1" "$(printf '%s\n' "$qc_two" | sed -n 's/^rc=//p') $(wc -l < "$qc/.scratch/quick-runs" | tr -d ' ') $(printf '%s\n' "$qc_two" | grep -c '1 steps passed on the earlier try')"
 eq "and counts both steps as passed" "1" "$(printf '%s\n' "$qc_two" | grep -c 'Quick checks passed: 2 steps')"
+# A pass is kept for a few minutes, and only while main stands.
+qc_age() { awk -F'\t' -v OFS='\t' 'NF == 2 { $1 = $1 - 3600 } { print }' "$qc/.scratch/checks-local-passed.txt" > "$qc/.scratch/aged" && mv "$qc/.scratch/aged" "$qc/.scratch/checks-local-passed.txt"; }
+qc_again() { (cd "$qc" && CHECKS_LOCAL_SECONDS=30 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1); }
+qc_again >/dev/null; rm -f "$qc/.scratch/quick-runs"; qc_again >/dev/null
+eq "a pass of a few moments ago is kept" "no" "$([ -f "$qc/.scratch/quick-runs" ] && echo yes || echo no)"
+qc_age; qc_again >/dev/null
+eq "a pass from an hour ago is run again" "1" "$(wc -l < "$qc/.scratch/quick-runs" | tr -d ' ')"
+rm -f "$qc/.scratch/quick-runs"
+(cd "$qc" && git update-ref refs/remotes/origin/main "$(git commit-tree 'main^{tree}' -p main -m 'main moved')") >/dev/null 2>&1
+qc_again >/dev/null
+eq "and once main has moved it is run again" "1" "$(wc -l < "$qc/.scratch/quick-runs" | tr -d ' ')"
+(cd "$qc" && git update-ref -d refs/remotes/origin/main) >/dev/null 2>&1
+# Ending a run that ran out of time: one call ends all the steps still running together, and no finished one.
+qc_end_dir=$(mktemp -d); for qc_i in 1 2 3; do echo "99999990$qc_i" > "$qc_end_dir/$qc_i.pid"; done; echo 0 > "$qc_end_dir/2.rc"
+eq "the steps still running are ended in one go, and only those" "999999901 999999903" "$(sh -c '. "$1"; checks_kill() { echo "$*"; }; checks_end "$2" 1 3' x "$qc_lib" "$qc_end_dir")"
+rm -rf "$qc_end_dir"
+# Under an older push guard, the refusal says the way through.
+eq "a guard that stops early says to run the checks by hand, then push" "1" "$(printf '%s\n' "$qc_end" | grep -c 'Run "CHECKS_LOCAL_SECONDS=3000 sh scripts/ci/checks-local.sh" yourself')"
+# The guard's own bound: a script that never ends by itself is refused, never let through, by both hooks alike.
+cp "$qc/scripts/ci/checks-local.sh" "$qc/.scratch/checks-local.keep"; printf '#!/bin/sh\nsleep 600\n' > "$qc/scripts/ci/checks-local.sh"
+qc_bound=$(SIPNSHIP_PUSH_BOUND=3 qc_push fine)
+eq "the hook ends a script that does not end, and refuses the push as not checked" "rc=2 1" "$(printf '%s\n' "$qc_bound" | head -n 1) $(printf '%s\n' "$qc_bound" | grep -c 'did not end by themselves inside the time the push guard has (3 s)')"
+qc_node=$(printf '{"command":"git push origin fine","cwd":"%s"}' "$qc" | SIPNSHIP_PUSH_BOUND=3 HOOK_LOG=0 node "$root/hooks/node/run.js" pre-bash --only require-local-checks 2>&1; echo "rc=$?")
+eq "and the Node program refuses it in the same words" "rc=2 $(printf '%s\n' "$qc_bound" | sed 1d)" "$(printf '%s\n' "$qc_node" | sed -n '$p') $(printf '%s\n' "$qc_node" | sed '$d')"
+cp "$qc/.scratch/checks-local.keep" "$qc/scripts/ci/checks-local.sh"
 # The thirty-second line for a long step, and a new commit starting afresh, are in the block "quick checks name a long step",
 # which waits that long by the real clock and so has a part of its own.
 [ "$qc_env_root" = __unset ] || export CLAUDE_PLUGIN_ROOT=$qc_env_root

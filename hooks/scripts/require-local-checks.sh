@@ -51,10 +51,21 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 branch=$(git symbolic-ref -q --short HEAD 2>/dev/null)
 case "$branch" in ''|main|master) exit 0 ;; esac
 
-out=$(cd "$top" && sh scripts/ci/checks-local.sh 2>&1)
+# The guard's own bound, inside the 700 s hooks.json gives it, so a script that never ends never lets a push through
+# unchecked. SIPNSHIP_PUSH_BOUND can only shorten it.
+bound=670
+case "${SIPNSHIP_PUSH_BOUND:-}" in ''|0*|*[!0-9]*) ;; *) [ "$SIPNSHIP_PUSH_BOUND" -ge "$bound" ] || bound=$SIPNSHIP_PUSH_BOUND ;; esac
+tmo=; ! command -v timeout >/dev/null 2>&1 || tmo="timeout -k 5 $bound"
+out=$(cd "$top" && $tmo sh scripts/ci/checks-local.sh 2>&1)
 rc=$?
 [ "$rc" -eq 0 ] && exit 0
 rule_gate quick-checks
+
+if [ -n "$tmo" ] && { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; }; then
+  printf '%s\n' "Blocked the push because its quick checks did not end by themselves inside the time the push guard has ($bound s), so this change was not checked. Run sh scripts/ci/checks-local.sh by hand to see which step does not end, then push again." >&2
+  [ -z "$out" ] || printf '%s\n' "$out" >&2
+  exit 2
+fi
 
 # Exit 3: none failed, but the run ran out of time. A push is never let
 # through unchecked, so it is refused in words that say it was not checked.

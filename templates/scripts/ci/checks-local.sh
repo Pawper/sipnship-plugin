@@ -166,12 +166,12 @@ export SPEC_TEXT PR_TEXT PR_BODY
 if [ "$mode" = ci ]; then export CHECK_LOG_KEEP=1; else unset GH_TOKEN; fi
 # Before a push the suite-parts check leaves a new block's run-alone proof to CI's own run of it (#3905).
 [ "$mode" != local ] || export SUITE_NO_ALONE=1
-# A step that passed is kept for this commit, working tree and body, so a second try runs only the rest.
-kept=""; passed_now=""; reused=0; passed_file="$top/.scratch/checks-local-passed.txt"; . scripts/ci/checks-local-lib.sh
+# A step that passed is kept for this commit, working tree, body and main, for a few minutes: a second try runs the rest.
+. scripts/ci/checks-local-lib.sh; main_at=$(checks_main); kept=""; passed_now=""; reused=0; passed_file="$top/.scratch/checks-local-passed.txt"
 steps_file="$top/.scratch/checks-local-steps.txt"; times_file="$top/.scratch/checks-local-times.txt"; fp_now=""; times_kept=""  # a pass kept by the files a step reads (checks_inputs, #3969)
 hard=$((start + $(checks_limit)))
 if [ "$mode" = local ]; then
-  mkdir -p "$top/.scratch" 2>/dev/null; cache_key="$head $(git status --porcelain 2>/dev/null | cksum | cut -d' ' -f1) $(printf '%s' "$pr_text" | cksum | cut -d' ' -f1)"
+  mkdir -p "$top/.scratch" 2>/dev/null; cache_key="$head $(git status --porcelain 2>/dev/null | cksum | cut -d' ' -f1) $(printf '%s' "$pr_text" | cksum | cut -d' ' -f1) $main_at"
   kept=$(checks_kept "$passed_file" "$cache_key")
 fi
 
@@ -192,7 +192,7 @@ run_step() {
     echo $(( $(date +%s) - rs_t0 )) > "$tmp/$rs_n.secs"
     echo "$rc" > "$tmp/$rs_n.rc"
   ) > "$tmp/$rs_n.out" 2>&1 < /dev/null &
-  pids="$pids $!"
+  pids="$pids $!"; echo "$!" > "$tmp/$rs_n.pid"
 }
 # own_step_why: why CI leaves this step to run in its own step; empty when it runs side by side.
 own_step_why() {
@@ -210,17 +210,10 @@ launch() {
   [ -n "$name" ] || return 0
   if [ -z "$cmds" ]; then :
   elif ! cond_holds "$cond"; then :
-  elif [ "$mode" = local ] && [ -n "$kept" ] && printf '%s\n' "$kept" | grep -qxF -- "$name"; then
-    reused=$((reused + 1)); passed_now="$passed_now$name
-"; times_kept="$times_kept$name	0	kept
-"; ! fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") || [ -z "$fp" ] || fp_now="$fp_now$fp
-"
-  elif [ "$mode" = local ] && [ -z "${CHECKS_LOCAL_NOCACHE:-}" ] && fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") && [ -n "$fp" ] && [ -f "$steps_file" ] && grep -qxF -- "$fp" "$steps_file"; then
-    # Its files are as they were when it last passed, whatever commit that was.
-    reused=$((reused + 1)); passed_now="$passed_now$name
-"; times_kept="$times_kept$name	0	kept
-"; fp_now="$fp_now$fp
-"
+  elif [ "$mode" = local ] && [ -n "$kept" ] && at=$(checks_kept_at "$kept" "$name") && [ -n "$at" ]; then
+    fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") || fp=""; checks_keep "$at" "$fp"
+  elif [ "$mode" = local ] && [ -z "${CHECKS_LOCAL_NOCACHE:-}" ] && fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") && [ -n "$fp" ] && at=$(checks_step_at "$steps_file" "$fp") && [ -n "$at" ]; then
+    checks_keep "$at" "$fp"  # its files and main are as they were when it passed a few minutes ago, whatever commit that was
   elif [ "$mode" = list ]; then
     if [ -n "$(own_step_why)" ]; then printf 'own-step %s\n' "$name"; else printf 'side-by-side %s\n' "$name"; fi
   elif [ "$mode" = ci ] && why=$(own_step_why) && [ -n "$why" ]; then left="$left
@@ -238,7 +231,7 @@ launch() {
         printf '1 of %s quick checks failed (%ss). CI runs the same steps and would fail them too.\n' "$n" "$(( $(date +%s) - start ))"
         exit 1
       fi
-      [ ! -f "$tmp/$n.rc" ] || passed_now="$passed_now$name
+      [ ! -f "$tmp/$n.rc" ] || passed_now="$passed_now$(date +%s)	$name
 " ;;
     esac
     [ "$nbody" != 1 ] || : > "$tmp/$n.body"

@@ -209,6 +209,13 @@ function git(args, cwd) {
   return r.status === 0 ? shellValue((r.stdout || '').replace(/\r/g, '')) : null;
 }
 
+// The guard's own bound, inside the 700 s hooks.json gives it, so a script that never ends never lets a push
+// through unchecked. SIPNSHIP_PUSH_BOUND can only shorten it.
+function pushBound() {
+  const asked = process.env.SIPNSHIP_PUSH_BOUND || '';
+  return /^[1-9][0-9]*$/.test(asked) ? Math.min(Number(asked), 670) : 670;
+}
+
 function localChecks(ctx) {
   if (!ctx.cmd || !ctx.cmd.includes('push')) return null;
   const dir = pushDir(ctx.cmd);
@@ -221,10 +228,16 @@ function localChecks(ctx) {
   if (!top || !fs.existsSync(path.join(top, 'scripts', 'ci', 'checks-local.sh'))) return null;
   const branch = git(['symbolic-ref', '-q', '--short', 'HEAD'], where) || '';
   if (branch === '' || branch === 'main' || branch === 'master') return null;
-  const r = spawnSync('sh', ['-c', 'sh scripts/ci/checks-local.sh 2>&1'], { cwd: top, encoding: 'utf8', windowsHide: true });
+  const bound = pushBound();
+  // timeout ends the script with everything it started; spawnSync's own limit stands behind it.
+  const run = 't=; ! command -v timeout >/dev/null 2>&1 || t="timeout -k 5 ' + bound + '"; $t sh scripts/ci/checks-local.sh 2>&1';
+  const r = spawnSync('sh', ['-c', run], { cwd: top, encoding: 'utf8', windowsHide: true, timeout: (bound + 10) * 1000 });
   if (r.status === 0) return null;
   if (!gate(ctx, 'quick-checks')) return null;
   const out = shellValue((r.stdout || '').replace(/\r/g, ''));
+  if (r.status === 124 || r.status === 137 || (r.error && r.error.code === 'ETIMEDOUT')) {
+    return 'Blocked the push because its quick checks did not end by themselves inside the time the push guard has (' + bound + ' s), so this change was not checked. Run sh scripts/ci/checks-local.sh by hand to see which step does not end, then push again.' + (out ? '\n' + out : '');
+  }
   if (r.status === 3) {
     return 'Blocked the push because its quick checks could not finish in time, so this change was not checked (nothing failed). Push again: the steps that passed are kept, so only the unfinished ones run. The lines below say how long a push can be given here:\n' + out;
   }

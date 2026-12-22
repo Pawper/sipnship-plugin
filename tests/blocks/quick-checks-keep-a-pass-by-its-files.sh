@@ -23,7 +23,8 @@ qf_count() { grep -c "^$1$" "$qf/.scratch/runs" 2>/dev/null || :; }
 qf_first=$(qf_run)
 eq "a first try runs every step" "1 1 1" "$(qf_count source) $(qf_count notes) $(qf_count always)"
 eq "and writes one line a step with its seconds and that it passed" "3 3" "$(grep -c "	passed$" "$qf/.scratch/checks-local-times.txt") $(awk -F'\t' 'NF == 3 && $2 ~ /^[0-9]+$/' "$qf/.scratch/checks-local-times.txt" | wc -l | tr -d ' ')"
-# A new commit that touches only a spec: the steps that read only source are kept.
+# A new commit that touches only a spec: the steps that read only source are kept. The commits go on a branch, as before a push; main stays.
+(cd "$qf" && git checkout -q -b herbs) >/dev/null 2>&1
 (cd "$qf" && printf 'Garden beds, and the herb box\n' > specs/001-beds/spec.md && git commit -qam 'spec only') >/dev/null 2>&1
 rm -f "$qf/.scratch/runs"
 qf_second=$(qf_run)
