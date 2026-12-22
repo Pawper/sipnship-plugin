@@ -155,7 +155,7 @@ eq "an ask past the claim's limit no longer does, so a fix agent is owed again" 
 eq "no ask is no ask" "" "$(fix_ask_current "" 20000)"
 eq "the look reads the ask that way" "1" "$(grep -c 'asked=\$(fix_ask_current "\$asked" "\$(date +%s)" "\${CLAIM_TTL:-14400}")' "$root/scripts/drive/fix-owed.sh")"
 eq "and so a change red for longer than the limit, with that old ask, is owed a fix agent again" "fix-agent 56" "$(wake_fix_owed 30000 "$(printf '56\tyes\tno\t1000\t%s\t0\n' "$(fix_ask_current 2000 30000 14400)")")"
-eq "the claim reads a worktree without taking its index lock" "1" "$(grep -c 'gitb --no-optional-locks -C "\$cw_p" status --porcelain' "$root/scripts/drive/claim.sh")"
+eq "the claim reads a worktree without taking its index lock" "1" "$(grep -c 'gitb --no-optional-locks -C "\$cw_p" status --porcelain' "$root/scripts/drive/claim-worktrees-lib.sh")"
 : > "$cl_dir/pulls"; : > "$cl_dir/comments"; : > "$cl_dir/pr-branches"; : > "$cl_dir/pulls3"
 eq "a bad issue number is refused" "2" "$(cl_run abc claim >/dev/null; echo $?)"
 # #2328: a claim names the run that made it (when started on a runner, GITHUB_RUN_ID set), and a reader frees

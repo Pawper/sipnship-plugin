@@ -11,12 +11,14 @@
 # An issue is taken when it is closed, an open pull request closes it, a branch named for it exists, or
 # another live claim (under four hours old; CLAIM_TTL seconds, unless its starter's run has already
 # completed, #2328) is older than this one, or a plain "Taken by" note stands on it (claim-lib.sh, #5202; the holder of
-# the live claim passes its own check). REST only.
+# the live claim passes its own check). Where the service keeps claims and cannot be read, nobody claims and a check
+# with no token says taken (#5496). REST only.
 here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-state-lib.sh"
 . "$here/claim-lib.sh"; . "$here/paused-lib.sh"
+. "$here/claim-worktrees-lib.sh"
 . "$here/empty-round-lib.sh"  # what an agent that built nothing said (#3791)
 . "$here/left-lib.sh"  # ask_open_in: an ask with no answer after it (#5016)
 . "$here/stale-lib.sh"
@@ -75,9 +77,13 @@ case "$fixpr" in *[!0-9]*) usage ;; esac
 ttl=${CLAIM_TTL:-14400}
 command -v gh >/dev/null 2>&1 || { echo "taken: gh is not available, so the claim cannot be checked"; exit 1; }
 
+# Said when the claims the service keeps cannot be read: who holds the issue is unknown, so nobody starts on it (#5496).
+claims_unread="the service that keeps claims did not answer, so who holds this issue cannot be known; try again at the next look"
+CLAIM_HELD_TRIES=${CLAIM_HELD_TRIES:-3}
+
 # The claim and release comments and the "Taken by" notes, oldest first: ID, epoch second, first line, and the run its own second
 # line names ("Run: ID", left by this script when GITHUB_RUN_ID is set, so a reader can tell a claim whose
-# starter has ended apart from one still running, #2328).
+# starter has ended apart from one still running, #2328). Exit 1 when the service's own claims could not be read.
 claim_comments() {
   gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
   claim_held_lines "$issue"  # claims the service keeps without a comment (#4930)
@@ -88,29 +94,6 @@ claim_ended_runs() {
   for cr_r in $(claim_run_ids "$1"); do
     cr_st=$(gh api "repos/{owner}/{repo}/actions/runs/$cr_r" --jq .status 2>/dev/null)
     if [ "$cr_st" = completed ]; then echo "$cr_r"; fi
-  done
-}
-# claim_worktrees BRANCH MINUTES: each other worktree of this checkout with BRANCH out and work not pushed (files its
-# status lists, or commits its remote-tracking branch lacks), one line each: "live<TAB>PATH" while its HEAD reflog or a file
-# its status lists changed within MINUTES (an agent is at work there), else "old<TAB>PATH<TAB>KIND<TAB>SHORT HASHES": KIND
-# "behind" when its index differs from the branch's commit (the branch moved on under it: what it lists is no one's work,
-# only an old checkout), "left" when only uncommitted files nobody has touched lately remain, "clean" with none; HASHES the branch's own
-# commits its remote lacks. A worktree whose git read fails, or whose top level is not itself (a folder that lost its .git
-# link inside another checkout reads as that checkout), holds nothing. Status is read without optional locks.
-claim_worktrees() {
-  [ -n "$1" ] || return 0
-  cw_here=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
-  gitb worktree list --porcelain 2>/dev/null | tr -d '\r' | awk -v b="refs/heads/$1" 'index($0, "worktree ") == 1 { p = substr($0, 10) } $0 == "branch " b { print p }' | while IFS= read -r cw_p; do
-    [ -n "$cw_p" ] && [ -d "$cw_p" ] && [ "$cw_p" != "$cw_here" ] || continue
-    [ "$(gitb -C "$cw_p" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')" = "$cw_p" ] || continue
-    cw_st=$(gitb --no-optional-locks -C "$cw_p" status --porcelain 2>/dev/null | tr -d '\r')
-    cw_new=$(gitb -C "$cw_p" rev-list --abbrev-commit "refs/remotes/origin/$1..HEAD" 2>/dev/null | tr -d '\r' | tr '\n' ' ' | sed 's/ *$//')
-    [ -n "$cw_st" ] || [ -n "$cw_new" ] || continue
-    cw_gd=$(gitb -C "$cw_p" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
-    cw_live=
-    [ -z "$cw_gd" ] || cw_live=$( { printf '%s\n' "$cw_gd/logs/HEAD"; printf '%s\n' "$cw_st" | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//' | head -n 200 | while IFS= read -r cw_f; do [ -z "$cw_f" ] || printf '%s/%s\n' "$cw_p" "$cw_f"; done; } | while IFS= read -r cw_f; do [ -e "$cw_f" ] && find "$cw_f" -prune -mmin "-$2" 2>/dev/null | head -n 1; done | head -n 1)
-    cw_kind=clean; [ -z "$cw_st" ] || { cw_kind=left; gitb --no-optional-locks -C "$cw_p" diff --cached --quiet 2>/dev/null || cw_kind=behind; }
-    if [ -n "$cw_live" ]; then printf 'live\t%s\n' "$cw_p"; else printf 'old\t%s\t%s\t%s\n' "$cw_p" "$cw_kind" "$cw_new"; fi
   done
 }
 # claim_noted COMMENTS: why a "Taken by" note holds the issue now, or nothing (#5202).
@@ -184,7 +167,7 @@ $2"
 case "$mode" in
   check)
     why=$(claim_busy)
-    comments=$(claim_comments)
+    cm_read=yes; comments=$(claim_comments) || cm_read=no
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     # A branch named for the issue is the normal result of the starter's own claim (claim, then worktree, then
     # the agent's check), so when the live claim carries the token given, the branch is explained and no reason to
@@ -192,6 +175,9 @@ case "$mode" in
     case "$why" in "a branch ("*) [ -n "$tokarg" ] && [ "$win" = "$tokarg" ] && why="" ;; esac
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
     [ -z "$win" ] || [ "$win" = "$tokarg" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
+    # With a token, its starter was told it holds the issue by a claim that read the service, so a later silence does not
+    # stop it; a rival's comment still does, above.
+    [ "$cm_read" = yes ] || [ -n "$tokarg" ] || { echo "taken: $claims_unread"; exit 1; }
     # The note never stops the agent whose own claim holds the issue: its starter may have written it.
     [ -n "$win" ] || why=$(claim_noted "$comments")
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
@@ -200,7 +186,7 @@ case "$mode" in
     token=${tokarg:-$$-$(date +%s)}
     why=$(claim_busy)
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
-    comments=$(claim_comments)
+    comments=$(claim_comments) || { echo "taken: $claims_unread"; exit 1; }
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     [ -z "$win" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
     why=$(claim_noted "$comments")
@@ -228,7 +214,7 @@ An agent is about to start on this issue; nothing else should start one.${run_li
     cs_try=0; cs_seen=yes
     case "$mine" in ''|*[!0-9]*) ;; *) cs_seen=no ;; esac
     while :; do
-      comments=$(claim_comments)
+      cm_read=yes; comments=$(claim_comments) || cm_read=no
       [ "$cs_seen" = yes ] && break
       printf '%s\n' "$comments" | awk -F'\t' -v id="$mine" '$1 == id { f = 1 } END { exit !f }' && { cs_seen=yes; break; }
       cs_try=$((cs_try + 1)); [ "$cs_try" -lt 6 ] || break
@@ -238,6 +224,11 @@ An agent is about to start on this issue; nothing else should start one.${run_li
       app_patch_claim_text "$mine" "Claim released: $token
 This claim was not listed on the issue after $cs_try reads, so it could not be confirmed." "$mine_via" >/dev/null 2>&1
       echo "taken: the claim could not be confirmed (it was not listed after $cs_try reads)"; exit 1
+    fi
+    if [ "$cm_read" != yes ]; then
+      app_patch_claim_text "$mine" "Claim released: $token
+The claims on this issue could not all be read, so this one could not be confirmed." "$mine_via" >/dev/null 2>&1
+      echo "taken: $claims_unread"; exit 1
     fi
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     if [ "$win" = "$token" ]; then echo "claimed $token"; exit 0; fi

@@ -20,6 +20,8 @@ cat > "$kh_dir/bin/curl" <<'CURLEOF'
 data=; url=; method=GET
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; --data) data=$2; shift ;; http*) url=$1 ;; esac; shift; done
 echo "$method $url" >> "$FAKE/calls"
+# "down" holds the status the service answers with while it cannot say who holds anything.
+if [ -f "$FAKE/down" ]; then printf '\n%s' "$(cat "$FAKE/down")"; exit 0; fi
 case "$method $url" in
   "POST "*"/claim-hold")
     act=$(printf '%s' "$data" | sed 's/.*"action":"\([a-z]*\)".*/\1/'); tok=$(printf '%s' "$data" | sed 's/.*"token":"\([^"]*\)".*/\1/')
@@ -44,7 +46,23 @@ eq "another starter's check reads it taken" "taken: another starter claimed it (
 eq "the claim the service keeps is read back as the plugin reads a claim comment" "drive-1	" "$(cd "$kh_dir/repo" && FAKE="$kh_dir" PATH="$kh_dir/bin:$PATH" sh -c ". '$root/scripts/drive/claim-lib.sh'; claim_held_lines 217" | cut -f3 | sed 's/^Claim: //' | tr '\n' '	')"
 eq "the release ends it with no comment, and the issue is free for the next look" "released drive-1|claimed wake-2" "$(kh_run 217 release drive-1)|$(kh_run 217 claim wake-2)"
 eq "no claim was posted as a comment through the service" "0" "$(grep -c 'claim-comment' "$kh_dir/calls" | tr -d ' ')"
-# Where the service does not answer, the claim is a comment, as before.
+# A second look that cannot read the service does not know the issue is held, so it must not claim it (#5496).
+kh_run 217 release wake-2 >/dev/null; kh_run 217 claim drive-1 >/dev/null
+kh_unread="the service that keeps claims did not answer, so who holds this issue cannot be known; try again at the next look"
+SIPNSHIP_SETTLE=0; export SIPNSHIP_SETTLE
+for kh_code in 000 503; do
+  echo "$kh_code" > "$kh_dir/down"; : > "$kh_dir/calls"
+  eq "a service answering $kh_code: a second look claims nothing" "taken: $kh_unread" "$(kh_run 217 claim wake-2)"
+  eq "a service answering $kh_code: a look with no claim of its own reads taken" "taken: $kh_unread" "$(kh_run 217 check)"
+  eq "a service answering $kh_code: a unit of two issues claims neither" "taken: #217: $kh_unread" "$(kh_run 217,218 claim wake-2)"
+  eq "a service answering $kh_code: no claim comment is posted" "0" "$(grep -c 'claim-comment' "$kh_dir/calls" | tr -d ' ')"
+done
+eq "the holder's agent, given its token, is not stopped by the silence" "free" "$(kh_run 217 check drive-1)"
+echo 401 > "$kh_dir/down"
+eq "a service that keeps nothing for this caller hides no claim" "0" "$(cd "$kh_dir/repo" && FAKE="$kh_dir" PATH="$kh_dir/bin:$PATH" sh -c ". '$root/scripts/drive/claim-lib.sh'; claim_held_lines 217 >/dev/null; echo \$?")"
+rm -f "$kh_dir/down"; unset SIPNSHIP_SETTLE
+eq "once it answers again the second look is told who holds the issue" "taken: another starter claimed it (drive-1)" "$(kh_run 217 claim wake-2)"
+# Where the service is turned off there is nothing to take, and the claim is a comment as before.
 eq "with no service to answer, claim_hold says nothing and the caller goes on with a comment" "" "$(cd "$kh_dir/repo" && PATH="$kh_dir/bin:$PATH" FAKE="$kh_dir" CLAIM_HOLD_OFF=1 sh -c ". '$root/scripts/drive/claim-lib.sh'; claim_hold take 217 x" || true)"
 rm -rf "$kh_dir"
 unset -f kh_run

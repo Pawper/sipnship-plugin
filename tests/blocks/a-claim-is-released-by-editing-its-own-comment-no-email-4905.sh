@@ -40,6 +40,8 @@ case "$method $url" in
     printf '%s\t%s\t%s\t\n' "$n" "$(date +%s)" "$fl" >> "$FAKE/comments"; printf '{"id":%s}\n201' "$n" ;;
   *"PATCH "*"/claim-comment/"*) id=${url##*/}; fl=$(printf '%s' "$data" | sed 's/.*"body":"//; s/\\n.*//; s/".*//')
     awk -F'\t' -v OFS='\t' -v id="$id" -v b="$fl" '$1 == id { $3 = b } { print }' "$FAKE/comments" > "$FAKE/c.new"; mv "$FAKE/c.new" "$FAKE/comments"; printf '200' ;;
+  # Like the real service, it keeps no claim of its own here and says so (#5496).
+  *"GET "*"/claim-lines/"*) printf '\n404' ;;
 esac
 CURLEOF
 chmod +x "$lc_dir/real/gh" "$lc_dir/bin/curl"

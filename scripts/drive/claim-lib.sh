@@ -170,15 +170,31 @@ claim_hold() {
 
 # claim_held_lines ISSUE: the claims the service keeps without a comment for ISSUE, as claim_comments' own lines
 # ("0<TAB>EPOCH<TAB>Claim: TOKEN<TAB>RUN"; a service claim is the lowest number, since it was only made while no other
-# claim lived), so every reader of an issue's claims sees them. Nothing when not connected or the service did not answer.
+# claim lived), so every reader of an issue's claims sees them. Nothing, exit 0, when there are none to see: not
+# connected, or the service says it keeps none for this caller (400, 401, 403, 404). Nothing, exit 1, when that cannot be
+# known: the service did not answer, or answered that it could not. An unread claim is never "nobody holds it" (#5496).
+# CLAIM_HELD_TRIES calls (one unless set), SIPNSHIP_SETTLE seconds apart, before giving up.
 claim_held_lines() {
   [ -z "${CLAIM_HOLD_OFF:-}" ] || return 0
   command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || return 0
   sv_auth_load || return 0
-  service_sign_in || return 0
-  chl_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-lines/$1" 2>/dev/null) || return 0
-  [ "$(printf '%s' "$chl_out" | tail -n 1 | tr -d '\r')" = 200 ] || return 0
-  printf '%s\n' "$chl_out" | sed '$d' | tr -d '\r' | sed '/^$/d'
+  command -v service_sign_in >/dev/null 2>&1 || return 0
+  chl_try=0
+  while :; do
+    if service_sign_in; then
+      chl_out=$(printf 'Authorization: Bearer %s\n' "$sv_token" | curl -s --max-time 15 -w '\n%{http_code}' -H @- "${SIPNSHIP_URL:-https://sipnship.dev}/v1/repos/$sv_id/claim-lines/$1" 2>/dev/null) || chl_out=
+      case "$(printf '%s' "$chl_out" | tail -n 1 | tr -d '\r')" in
+        200) printf '%s\n' "$chl_out" | sed '$d' | tr -d '\r' | sed '/^$/d'; return 0 ;;
+        400|401|403|404) return 0 ;;
+      esac
+    else
+      # A run that can ask for an identity token and got none is a failed sign-in, not an unconnected project.
+      [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || return 0
+    fi
+    chl_try=$((chl_try + 1))
+    [ "$chl_try" -lt "${CLAIM_HELD_TRIES:-1}" ] || return 1
+    sleep "${SIPNSHIP_SETTLE:-3}"
+  done
 }
 
 # A plain "Taken by" note (#5202). A session that takes an issue by hand may only say so: a comment whose first line starts
