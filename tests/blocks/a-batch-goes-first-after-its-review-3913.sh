@@ -115,4 +115,11 @@ ar_reset; echo in_progress > "$ar_dir/headruns"
 eq "a batch nobody reopened is closed as before" "0 1" "$(ar_run "$ar_settle") $(ar_has 'state=closed' write.calls)"
 ar_reset; echo '/events' > "$ar_dir/fail.txt"
 eq "a history that cannot be read is no reopening" "no" "$( (set -e; ar_src; batch_left_reopened 900 sha900 && echo yes || echo no) )"
+
+# Its closing comment also names the change the failed test follows (#5349).
+ar_named='. "$root/templates/scripts/ci/run-lib.sh"; . "$ar_q/runs.sh"; . "$ar_q/halve.sh"; gh() { printf "%s\n" "$*" >> "$ar_dir/gh.calls"; if [ -s "$ar_dir/fail.txt" ]; then case "$*" in *"$(cat "$ar_dir/fail.txt")"*) return 1 ;; esac; fi; case "$*" in "run list"*) printf "7900\tcompleted\tfailure\n" ;; "run view"*) echo " FAIL  test/beds.test.ts > waters every bed" ;; *"/pulls/40/files"*) echo test/beds.test.ts ;; *"/pulls/41/files"*) echo test/shade.test.ts ;; *"/pulls/900 --jq .head.ref"*) echo batch-900 ;; *"/pulls/900 --jq .head.sha"*) echo sha900 ;; *"/pulls/900 --jq .body"*) printf -- "- #40 Water the beds\n- #41 Shade the seedlings\n" ;; esac; return 0; }; '
+ar_reset
+eq "a red batch's closing comment names the change its failed test follows" "0 1 1" "$(ar_run "$ar_named$ar_settle") $(ar_has 'state=closed' write.calls) $(ar_has 'The part that failed: tests (packages). The failing test follows the files of #40.' notes)"
+ar_reset; echo 'run view' > "$ar_dir/fail.txt"
+eq "a log that cannot be read still closes it, naming the part alone" "0 1 1 0" "$(ar_run "$ar_named$ar_settle") $(ar_has 'state=closed' write.calls) $(ar_has 'The part that failed: tests (packages).' notes) $(ar_has 'failing test follows' notes)"
 rm -rf "$ar_dir"
