@@ -322,6 +322,7 @@
 . "$root/tests/blocks/a-batch-goes-first-after-its-review-3913.sh"
 . "$root/tests/blocks/a-session-that-cannot-run-commands-starts-no-build-drive-5347.sh"
 . "$root/tests/blocks/the-drive-starts-only-what-fits-beside-open-work.sh"
+. "$root/tests/blocks/the-drive-leaves-done-work-alone-and-approves-every-goal.sh"
 . "$root/tests/blocks/a-look-short-of-time-still-starts-the-standing-round-5344.sh"
 . "$root/tests/blocks/an-issue-asked-for-is-remembered-and-the-round-says-so-5366.sh"
 . "$root/tests/blocks/a-round-that-built-nothing-is-named-by-the-audit-and-the-drive-log-5364.sh"

@@ -22,10 +22,13 @@ not_before_ready_holds() {
 
 # sighting_holds FACTS MARKS (#5323): the hold line for each Ready issue of FACTS whose last sighting line says it only waits to be
 # seen happening live. MARKS are "NUMBER<TAB>wait|clear<TAB>TEXT" lines in time order: "wait" for a line "Waiting to be seen live: WHAT",
-# "clear" for a later "Seen live", "Failed live" or "No longer waiting to be seen live". The last mark of an issue decides. Pure.
+# "clear" for a later "Seen live", "Failed live" or "No longer waiting to be seen live". The last mark of an issue decides.
+# "done" (a "Left: nothing" note) and "more" (any other "Left:" note) are a second pair, so an issue whose newest note says
+# nothing is left is held too, however many issues are ready (#5332). Pure.
 sighting_holds() {
   printf '%s\n' "$1" | tr -d '\r' | SG_MARKS=$2 awk -F'\t' '
-    BEGIN { n = split(ENVIRON["SG_MARKS"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); sub(/\r$/, "", f[3]); if (f[2] == "wait") { on[f[1]] = 1; said[f[1]] = f[3] } else if (f[2] == "clear") delete on[f[1]] } }
+    BEGIN { n = split(ENVIRON["SG_MARKS"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); sub(/\r$/, "", f[3]); if (f[2] == "wait") { on[f[1]] = 1; said[f[1]] = f[3] } else if (f[2] == "clear") delete on[f[1]]; else if (f[2] == "done") over[f[1]] = 1; else if (f[2] == "more") delete over[f[1]] } }
+    $1 == "issue" && ($2 in over) && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "hold\t%s\t%s\tIts last note says nothing is left to build, so nothing is started; close it, or write a note saying what is left\n", $2, $3; next }
     $1 == "issue" && ($2 in on) && ("," $4 ",") ~ /,(state: ?)?ready,/ { w = said[$2]; printf "hold\t%s\t%s\tBuilt; only waits to be seen live%s, so nothing is started on it\n", $2, $3, (w == "" ? "" : " (" w ")") }'
 }
 
@@ -33,7 +36,7 @@ sighting_holds() {
 # A read that fails, or a board with no Ready issue, holds nothing.
 sighting_ready_holds() {
   printf '%s\n' "$1" | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { f = 1 } END { exit !f }' || return 0
-  sg_jq='(.body // "") | gsub("\r"; "") | split("\n")[] | gsub("^[ \t>*_-]+"; "") | if test("^[Ww]aiting to be seen live:?") then ["wait", (sub("^[Ww]aiting to be seen live:?[ \t]*"; "") | .[0:80])] elif test("^([Ss]een live|[Ff]ailed live|[Nn]o longer waiting to be seen live)") then ["clear", ""] else empty end'
+  sg_jq='(.body // "") | gsub("\r"; "") | split("\n")[] | gsub("^[ \t>*_-]+"; "") | if test("^[Ww]aiting to be seen live:?") then ["wait", (sub("^[Ww]aiting to be seen live:?[ \t]*"; "") | .[0:80])] elif test("^([Ss]een live|[Ff]ailed live|[Nn]o longer waiting to be seen live)") then ["clear", ""] elif test("^Left:[ \t]*nothing( left( to build)?| to build)?[. ]*([|]|$)"; "i") then ["done", ""] elif test("^Left:[ \t]*[^| \t]") then ["more", ""] else empty end'
   sg_body=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq ".[] | select(.pull_request == null) | .number as \$n | $sg_jq | [(\$n | tostring)] + . | @tsv" 2>/dev/null) || return 0
   sg_since=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-60d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || sg_since=""
   sg_comments=""

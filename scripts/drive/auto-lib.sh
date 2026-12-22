@@ -71,3 +71,25 @@ AUTO_DRIVE_JQ='.[0] // empty | [(.number | tostring), ([.labels[].name] | join("
 standing_issue() {
   printf '%s\n' "$1" | tr ',' '\n' | awk '{ l = tolower($0); gsub(/^[ \t]+|[ \t]+$/, "", l); if (l == "drive" || l == "audit") f = 1 } END { print f ? "yes" : "no" }'
 }
+
+# plan_goals_keep ROUND: the plan's goals that are not starts (bringing main in, a fix, a drain, a deploy, a release),
+# kept for the approval, since a published round carries starts alone (#5469). The lines number_proposal numbers.
+plan_goals_keep() {
+  mkdir -p .scratch/drive 2>/dev/null
+  printf '%s\n' "$1" | awk 'NF && !/^(dispatch |defer |hold |held |landing |busy |note: |stop:)/' > .scratch/drive/plan-goals.txt 2>/dev/null || true
+}
+
+# plan_goals_fresh: the kept goals, when a plan wrote them in the last half hour (PLAN_GOALS_MINUTES).
+plan_goals_fresh() {
+  [ -n "$(find .scratch/drive/plan-goals.txt -mmin "-${PLAN_GOALS_MINUTES:-30}" 2>/dev/null)" ] || return 0
+  tr -d '\r' < .scratch/drive/plan-goals.txt
+}
+
+# with_plan_goals APPROVED: APPROVED with the plan's fresh goals it does not already name, ahead of its starts.
+with_plan_goals() {
+  { printf '%s\n' "$1" | sed 's/^/A/'; plan_goals_fresh | sed 's/^/P/'; } | awk '
+    { line = substr($0, 2); if (line == "") next; split(line, f, "\t") }
+    /^A/ { have[f[1]] = 1; if (line ~ /^dispatch /) d[++nd] = line; else print line; next }
+    !(f[1] in have) { have[f[1]] = 1; print line }
+    END { for (i = 1; i <= nd; i++) print d[i] }'
+}

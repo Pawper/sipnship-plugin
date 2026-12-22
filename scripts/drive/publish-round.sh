@@ -111,7 +111,7 @@ $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:%20in-progress&per
     running_pr=$(RUNNING_WITH_PR=yes running_units "$bodies" "$inprog")
   fi
 fi
-err=$(area_problem "$round" "$running")
+err=$(publish_problem "$round" "$running")
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 [ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)
 

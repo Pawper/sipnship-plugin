@@ -157,13 +157,14 @@ apart_lines() {
 # GOALS without the dispatch goals that clash with an open change, or that
 # publishing the round as started would refuse (the same area_problem
 # publish-round.sh runs, on the areas the round was published with, against the
-# same running units); one "held:" line says why for each. A goal that went
-# First, the fix for a failure on main, goes ahead.
+# same running units, publish_problem); one "held:" line says why for each. A
+# goal that went First is not held for a file it shares with an open change, but
+# is held, before anything is claimed, when publishing would refuse it (#5443).
 approve_fit() {
   af_list=$2; af_round=""; af_held=""
   while IFS= read -r af_line; do
+    af_first=no; case "$af_line" in *"	First: "*) af_first=yes ;; esac
     case "$af_line" in
-      *"	First: "*) printf '%s\n' "$af_line"; continue ;;
       "dispatch "*) ;;
       '') continue ;;
       *) printf '%s\n' "$af_line"; continue ;;
@@ -174,7 +175,7 @@ approve_fit() {
     af_ar=$(printf '%s' "$af_entry" | cut -f2)
     af_files=""; [ -z "$5" ] && [ -n "$af_ar" ] || af_files=$(unit_files "$af_nums")
     af_who="#$(printf '%s' "$af_nums" | sed 's/ /, #/g')"
-    af_c=$(change_clash "$af_list" "$3" "$5" "$(printf '%s\t%s\t%s' "$af_nums" "$af_ar" "$af_files")")
+    af_c=""; [ "$af_first" = yes ] || af_c=$(change_clash "$af_list" "$3" "$5" "$(printf '%s\t%s\t%s' "$af_nums" "$af_ar" "$af_files")")
     if [ -n "$af_c" ]; then
       af_held="${af_held}held: dispatch $af_who waits for a change that has not landed yet (open pull request #$(printf '%s' "$af_c" | cut -f2), $(printf '%s' "$af_c" | cut -f4))
 "; continue
@@ -190,7 +191,7 @@ approve_fit() {
       af_try=$(round_areas "$af_list" "$af_round$af_unit
 $7")
       af_err=$(printf '%s\n' "$af_try" | sed -n 's/^error	//p' | head -n 1)
-      [ -n "$af_err" ] || af_err=$(area_problem "$af_try" "$6")
+      [ -n "$af_err" ] || af_err=$(publish_problem "$af_try" "$6")
       if [ -n "$af_err" ]; then
         af_held="${af_held}held: dispatch $af_who would be refused when the round is published: $af_err
 "; continue
@@ -205,15 +206,29 @@ EOF_AF
   printf '%s' "$af_held"
 }
 
-# join_published and fit_dispatches are approval.sh's two steps, on its own
+# join_published, fit_dispatches and fit_pressed are approval.sh's steps, on its own
 # variables: comments, inprog, open_prs, all_nums, pull_lines, ap_round,
 # ap_loose and approved, which each rewrites.
 
 # The areas are read from the same place publish-round.sh reads them: the
 # project's list (or the guessed one), and the units the round published.
-join_published() {
+fit_list() {
   ap_list=""; ap_areas=.claude/areas.txt; [ -f "$ap_areas" ] || ap_areas=.scratch/drive/areas-guessed.txt
   [ ! -f "$ap_areas" ] || ap_list=$(cat "$ap_areas")
+}
+
+# A start the builder pressed does not wait for the round, but one publishing would refuse is held, before anything is
+# claimed (#5443). The running units are read as publish-round.sh reads them: from the In progress labels alone.
+fit_pressed() {
+  printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
+  fit_list
+  ap_inprog=$(for ap_l in state:in-progress state:%20in-progress; do gh api "repos/{owner}/{repo}/issues?state=open&labels=$ap_l&per_page=100" --jq '.[].number' 2>/dev/null; done)
+  ap_proposed=$(fill_proposed_areas "$ap_list" "$(proposed_units "$comments")" "$approved")
+  approved=$(approve_fit "$approved" "$ap_list" "" "$ap_proposed" "" "$(running_units "$comments" "$ap_inprog")" "$(apart_lines "$comments")")
+}
+
+join_published() {
+  fit_list
   ap_running=$(running_units "$comments" "$inprog" "$open_prs" "$all_nums")
   ap_proposed=$(fill_proposed_areas "$ap_list" "$(proposed_units "$comments")" "$approved")
   approved=$(join_dispatch "$approved" "$ap_round" "$ap_running" "$ap_proposed" "$ap_loose")

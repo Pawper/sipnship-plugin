@@ -573,7 +573,9 @@ The goal lines and what each means:
   proposal that differs from it: what starts is the published round.
   **What starts is what was proposed.** `approval.sh` takes the dispatches from the latest published proposed
   round, unit for unit, whatever a numbered proposal comment says, so dispatch exactly the `dispatch` goals
-  it prints, each with the issues its unit names, and no other unit. When you start them, publish the round
+  it prints, each with the issues its unit names, and no other unit. With Auto Drive on it also prints the
+  plan's other goals (bringing main in, a fix, a drain, a deploy, a release), so pursue them on the same
+  tick. When you start the dispatches, publish the round
   as started: copy those `unit:` lines from `.scratch/drive/round.txt` into a file with `status: started`
   and run `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" FILE`. With `status: started` it also
   sets each unit's issues to In progress, so dispatching a unit is what moves its issues; publish again with

@@ -35,6 +35,7 @@ release_prepare_script() {
 # release as a fresh one. Falls back to the local main (or HEAD) when there is
 # no remote or the fetch fails; the plan never stops for it.
 release_ref() {
+  [ -z "${RELEASE_REF:-}" ] || { echo "$RELEASE_REF"; return 0; }  # main is fetched once for the release and the deploy reads (#5378)
   if git remote get-url origin >/dev/null 2>&1; then
     if command -v timeout >/dev/null 2>&1; then timeout -k 5 30 git fetch -q origin main >/dev/null 2>&1 || true
     else git fetch -q origin main >/dev/null 2>&1 || true; fi

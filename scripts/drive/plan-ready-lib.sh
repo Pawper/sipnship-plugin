@@ -78,6 +78,7 @@ PLAN_READY_MAIN='
       read = ((getline line < (file ".ok")) >= 0); close(file ".ok")
       notes = read ? slurp(file) : ""
       say = left_say(notes)
+      if (left_nothing(left_words(say))) { hold(num, title, "Its last note says nothing is left to build, so nothing is started; close it, or write a note saying what is left"); continue }
       # An issue a part of which landed is planned from what is left (left-lib.sh); any other from its whole text.
       if (say != "") {
         g = left_areas_files(say, areas); if (g == "") g = guess_files(left_title(title, say), mocks, past)

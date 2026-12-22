@@ -170,7 +170,7 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
   }')
 
 case "$state" in
-  noproposal) echo "nothing: no proposal on issue $issue yet"; exit 0 ;;
+  noproposal) [ "$auto" = on ] && [ -n "$(plan_goals_fresh)" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }; state=noreply ;;
 esac
 head1=$(printf '%s\n' "$state" | head -n 1)
 proposal=$(printf '%s\n' "$state" | tail -n +2)
@@ -192,10 +192,10 @@ else
 fi
 
 approved=$(approved_goals "$proposal" "$(reply_canon "$reply")")
+[ "$auto" != on ] || approved=$(with_plan_goals "$approved")  # Auto Drive approves the plan's other goals on the same tick, not only the round's starts (#5469)
 approved_named=$approved
-# A goal already recorded as done (goal-done.sh, after a round found it no
-# longer true) is never derived again from this same static proposal and
-# reply (#2052).
+# A goal already recorded as done (goal-done.sh, after a round found it no longer
+# true) is never derived again from this same static proposal and reply (#2052).
 forget_done_changes "$approved"  # a goal naming a change comes back once the change needs it again and nobody is on it (#5257)
 approved=$(drop_done_goals "$approved" "$(cat .scratch/drive/done.tsv 2>/dev/null)")
 if [ -z "$approved" ]; then
@@ -285,7 +285,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   ap_prs=$(round_pull_names "$ap_round" "$pull_lines")
   [ -z "$ap_prs" ] || approved=$(printf '%s\n' "$approved" | sed "s/^\(held: [0-9]* dispatch goal(s) \(wait for\|name no known area\).*\)$/\1 (open pull request $ap_prs)/")
   fit_dispatches  # held: a unit meeting a change not landed yet (#5393), or one publishing would refuse (#5205)
-fi
+elif [ -n "$started_by" ]; then fit_pressed; fi  # a pressed start waits for no round, but not past publishing's own check (#5443)
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
 if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then

@@ -37,8 +37,13 @@ scratch=.scratch/drive; mkdir -p "$scratch" 2>/dev/null
 for n in $todo; do
   title=$(gh api "repos/{owner}/{repo}/issues/$n" --jq .title 2>/dev/null | tr -d '\r')
   said=$(left_comments_say "$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null)")
-  case "$said" in
-    left*)
+  case "$(left_is_nothing "$said"):$said" in
+    yes:*)  # its own note says nothing is left: closed, never filed again as what is left (#5332)
+      printf 'Settled: its last note says nothing is left to build, so it is closed.\n' > "$scratch/settle-$n-note.md"
+      sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed -f state_reason=completed >/dev/null 2>&1 \
+        && echo "settle: #$n closed, nothing is left to build" >&2 || { echo "settle: could not close #$n" >&2; echo "$n"; }
+      ;;
+    no:left*)
       left=${said#left	}; left=${left%%	*}
       printf '%s\n\nLeft from #%s, whose change landed and did not build this.\n' "$left" "$n" > "$scratch/settle-$n.md"
       # This note rarely carries the parent's files in a shape the gate reads as Touches (left_comments_say's

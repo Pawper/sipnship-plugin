@@ -337,3 +337,4 @@ queue a batch goes first after its review, and nothing is told after a batch tha
 shell-5 an agent that built nothing names the next piece, and a start fault is started again (drive)
 shell-5 the drive starts only what fits beside open work
 queue a batch takes a change that turned green before its cut (#5459)
+shell-5 the drive leaves done work alone and approves every goal

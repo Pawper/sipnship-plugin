@@ -142,6 +142,33 @@ area_problem() {
     }'
 }
 
+# publish_problem ROUND RUNNING: area_problem as publishing and the approval ask it (#5443). A unit that fixes a failure
+# on main runs beside the work under way rather than be held behind it, since that work cannot land while main is red.
+publish_problem() {
+  pb_err=$(area_problem "$1" "$2")
+  if [ -n "$pb_err" ] && [ -n "$2" ]; then
+    pb_apart=$(main_fix_apart "$1" "$2")
+    [ -z "$pb_apart" ] || pb_err=$(area_problem "$1
+$pb_apart" "$2")
+  fi
+  printf '%s' "$pb_err"
+}
+
+# main_fix_apart ROUND RUNNING: an "apart:" line for each unit of ROUND holding an issue that fixes a failure on main
+# (fixes_main on its title and the start of its text, rank-lib.sh), naming it and the running issues. One REST read an issue.
+main_fix_apart() {
+  command -v fixes_main >/dev/null 2>&1 || . "$here/rank-lib.sh"
+  mf_running=$(printf '%s\n' "$2" | cut -f1 | tr ',\n' '  ')
+  printf '%s\n' "$1" | sed -n 's/^[ \t]*unit:\([^|]*\).*/\1/p' | tr ',#' '  ' | while IFS= read -r mf_nums; do
+    for mf_n in $mf_nums; do
+      mf_text=$(gh api "repos/{owner}/{repo}/issues/$mf_n" --jq '.title + " " + ((.body // "") | .[0:300] | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+      [ "$(fixes_main "$mf_text")" = yes ] || continue
+      echo "apart: $mf_nums $mf_running | why: a fix for a failure on main goes ahead of the work under way"
+      break
+    done
+  done
+}
+
 # running_units COMMENTS IN_PROGRESS [OPEN_PRS [ALL_OPEN]]
 # COMMENTS are the drive issue's comment bodies, one per line. IN_PROGRESS is
 # the open issues labeled In progress, one number per line. Prints each unit

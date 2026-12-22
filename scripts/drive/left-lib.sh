@@ -10,6 +10,7 @@
 # shell functions below and by the plan over every ready issue at once
 # (plan-ready-lib.sh, #3955). No apostrophe may appear in it.
 LEFT_AWK='
+  function left_nothing(w) { return tolower(w) ~ /^nothing( left( to build)?| to build)?[.]*$/ }
   function left_trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   function left_say(c,   L, n, i, ln, m, j, l, w, a, p, words, areas, state) {
     n = split(c, L, "\n")
@@ -84,6 +85,11 @@ left_comments_say() {
 # stopped with a question is the builder's turn, never offered to another agent (#5016).
 ask_open_in() {
   LC_SAID=$1 awk "$LEFT_AWK"'BEGIN { print ask_open(ENVIRON["LC_SAID"]) ? "yes" : "no" }'
+}
+
+# left_is_nothing SAY: "yes" when a note says nothing is left to build (#5332), else "no".
+left_is_nothing() {
+  LN_SAY=$1 awk "$LEFT_AWK"'BEGIN { print left_nothing(left_words(ENVIRON["LN_SAY"])) ? "yes" : "no" }'
 }
 
 # left_title TITLE SAY

@@ -266,7 +266,7 @@ elif [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ]; then
 fi
 round=$(held_green_line "$round" "$snapshot")  # green pull requests held for the builder's read: one line of their own, never landing and never toward a drain
 # Unreleased plugin work, read from the remote's main (release-lib.sh): one release goal, or a hold naming the pull request or issue already making it.
-if [ "$plan_late" = no ]; then round=$(add_release "$round" "$(release_proposal "$facts" "$pull_links")"); else round=$(add_release "$round" "$(plan_late_note)"); fi
+if [ "$plan_late" = no ]; then RELEASE_REF=$(release_ref); export RELEASE_REF; round=$(add_release "$round" "$(release_proposal "$facts" "$pull_links")"); else round=$(add_release "$round" "$(plan_late_note)"); fi
 # Landed changes that are not live (deploy-goal-lib.sh): one deploy goal when production is behind main for ten minutes and none is running.
 [ "$plan_late" = yes ] || round=$(add_deploy "$round" "$(deploy_proposal)")
 # A goal declined after a reader looked at the issue is not proposed again until the issue changes (goal-seen.sh).
@@ -275,7 +275,7 @@ round=$(quiet_declined_goals "$round" "$facts" .scratch/drive/declined.tsv); ext
 round=$(say_every_pr "$round" "$snapshot")  # every open pull request has a line, whatever its checks say
 plan_stage "landing, release and deploy read"
 round=$(lead_red_main "$round")  # a red main's goal is the first numbered line (rank-lib.sh)
-number_proposal "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
+number_proposal "$round"; [ "${PLAN_PUBLISH:-yes}" = no ] || plan_goals_keep "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
 # Auto Drive, from the drive issue's label drive:auto: one REST call. On is a
 # standing approval; off, the proposal is posted and waits for a reply.
 auto=$(auto_drive_state "$drive_line")
