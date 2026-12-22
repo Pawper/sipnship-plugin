@@ -96,16 +96,15 @@ fetch_base() {
   done
 }
 
-# publish_now MODE: write the queue's state to the Merge queue issue
-# (scripts/ci/publish-state.sh, spec 001), when the project has switched
-# it on. Bounded, never fatal: publishing never stops a merge.
-# publish_cap: "timeout N" when QUEUE_PUBLISH_SECONDS is set, so the exit
-# trap's last picture never holds the run (it once read a dozen pull
-# requests call by call after the drain's own work was done).
+# publish_now MODE [OPEN]: write the queue's state to the Merge queue issue (scripts/ci/publish-state.sh, spec 001), when the project
+# has switched it on. Bounded, never fatal. publish_cap: "timeout N" when QUEUE_PUBLISH_SECONDS is set, so the exit trap's last picture
+# never holds the run. publish_open: the open changes' file the picture reads instead of the board: OPEN, else for a batch's picture
+# in a drain the round's own list when under ten minutes old, since reading every change again was 41 of a pass's 96 calls (#5431).
 publish_cap() { [ -z "${QUEUE_PUBLISH_SECONDS:-}" ] || ! command -v timeout >/dev/null 2>&1 || printf 'timeout %s' "$QUEUE_PUBLISH_SECONDS"; }
+publish_open() { if [ -n "${2:-}" ]; then echo "$2"; elif [ "$1" = batch ] && [ "${QUEUE_IN_DRAIN:-}" = 1 ] && [ -n "$(find "$flaky_dir/open.tsv" -mmin -10 2>/dev/null)" ]; then echo "$flaky_dir/open.tsv"; fi; }
 publish_now() {
   [ -f "$here/publish-state.sh" ] || return 0
-  QUEUE_BASE="$base" QUEUE_DIR="$flaky_dir" $(publish_cap) sh "$here/publish-state.sh" --mode "$1" ${2:+--open "$2"} 2>>"$flaky_dir/publish.err" | while IFS= read -r pn_l; do say "$pn_l"; done
+  po=$(publish_open "$1" "${2:-}"); QUEUE_BASE="$base" QUEUE_DIR="$flaky_dir" $(publish_cap) sh "$here/publish-state.sh" --mode "$1" ${po:+--open "$po"} 2>>"$flaky_dir/publish.err" | while IFS= read -r pn_l; do say "$pn_l"; done
   return 0
 }
 

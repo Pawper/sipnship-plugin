@@ -201,7 +201,7 @@ if [ -n "$main_runs" ] && [ -n "$rr" ]; then
   main_idle=no; [ "${rr%%	*}" -gt 0 ] 2>/dev/null && [ "${rr#*	}" = 0 ] && main_idle=yes
   main_waiting=$(main_waiting_said "$(main_unassigned "$main_runs" "$now_epoch" "$main_idle")")
 fi
-main_waiting=$(printf '%s %s' "$main_waiting" "$(command -v main_covers_for >/dev/null && main_covers_for "$main_runs" "$here/gate.sh" "$flaky_dir" "$now_epoch")" | sed 's/^ *//; s/ *$//') # the landings a waiting landing's run covers (#4002)
+main_waiting=$(printf '%s %s' "$main_waiting" "$(command -v main_covers_for >/dev/null && main_covers_for "$main_runs" "$here/gate.sh" "$flaky_dir" "$now_epoch" "$main_sha")" | sed 's/^ *//; s/ *$//') # the landings a waiting landing's run covers (#4002)
 deploy_line=""; [ -f .claude/deploy.json ] && [ -f "$here/deploy-gate.sh" ] && deploy_line=$(sh "$here/deploy-gate.sh" --last "$base" 2>/dev/null | head -n 1)
 
 # 4. Compose.

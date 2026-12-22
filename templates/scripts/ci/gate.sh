@@ -104,6 +104,9 @@ case "$1" in
         case "$lg_ran" in ''|*[!0-9]*) lg_ran=0 ;; esac
         if [ "$lg_ran" -gt 0 ]; then lg_from=${lg_row#*:}; break; fi
       done
+      # The runs read are the ten the first page named, and a later page can name no other: once every one has had its jobs read, the
+      # rest of the thousand commits cannot hold a proven one, and reading them found nothing every time on a line that runs main's checks (#5431).
+      [ -n "$lg_from" ] || [ -z "$(printf '%s\n' "$lg_runs" | awk -F '\t' -v seen="$lg_seen " 'NF && !index(seen, " " $1 " ")' | head -n 1)" ] && break
       lg_page=$((lg_page + 1))
     done
     [ -n "$lg_from" ] || exit 0

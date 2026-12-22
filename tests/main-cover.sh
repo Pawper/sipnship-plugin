@@ -314,5 +314,34 @@ main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1061 > /dev/null
 eq "a minute on, the landings are read again" "2" "$(wc -l < "$gc_dir/g.count" | tr -d ' ')"
 main_covers_for "$(printf '705\tmain\tqueued\tschedule\t100\n')" "$gc_dir/g.sh" "$gc_dir/q" 1100 > /dev/null
 eq "a waiting hourly run reads nothing" "2" "$(wc -l < "$gc_dir/g.count" | tr -d ' ')"
+# A read that names nothing is not made again while main's head is the same (#5431): the line runs main's checks, no run of main has a passed
+# tests job, and each publish paged a thousand commits and read ten runs' jobs to find that out.
+printf '#!/bin/sh\necho x >> "%s/g.count"\n' "$gc_dir" > "$gc_dir/g.sh"; : > "$gc_dir/g.count"; rm -rf "$gc_dir/q"; mkdir -p "$gc_dir/q"
+main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1000 abc1234 > /dev/null; main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1100 abc1234 > /dev/null; main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1500 abc1234 > /dev/null
+eq "an empty landings read is made once for the same head of main, however often it publishes inside ten minutes" "1" "$(wc -l < "$gc_dir/g.count" | tr -d ' ')"
+gc_e=$(main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1200 abc1234)
+eq "and says the plain line that stays true" "The next full check of main is waiting and covers every landing since the last green check." "$gc_e"
+main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1700 abc1234 > /dev/null
+eq "ten minutes on it is read again" "2" "$(wc -l < "$gc_dir/g.count" | tr -d ' ')"
+main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1710 def5678 > /dev/null
+eq "and at once when main has moved" "3" "$(wc -l < "$gc_dir/g.count" | tr -d ' ')"
+printf '#!/bin/sh\necho x >> "%s/g.count"\necho "Show the rooftop rain gauge"\n' "$gc_dir" > "$gc_dir/g.sh"; : > "$gc_dir/g.count"; rm -rf "$gc_dir/q"; mkdir -p "$gc_dir/q"
+main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1000 abc1234 > /dev/null; main_covers_for "$gc_cover_row" "$gc_dir/g.sh" "$gc_dir/q" 1100 abc1234 > /dev/null
+eq "an answer that names a landing is kept a minute only, as before" "2" "$(wc -l < "$gc_dir/g.count" | tr -d ' ')"
+# Ten runs whose jobs all stood aside, on a long stretch: the commits are read one page, not ten, and the runs' jobs once each.
+gc_reset; : > "$gc_dir/calls"
+awk 'BEGIN { for (i = 1; i <= 10; i++) printf "%d\tshaR%d\n", 960 + i, i }' > "$gc_dir/runs-success"; for gc_i in 961 962 963 964 965 966 967 968 969 970; do printf '0\n' > "$gc_dir/jobs-$gc_i"; done
+awk 'BEGIN { for (i = 1; i <= 10; i++) printf "shaR%d\tMerge origin/main into herbs\t\n", i; for (i = 1; i <= 990; i++) printf "shao%d\tAn older commit %d\t\n", i, i }' > "$gc_dir/commits"
+eq "no run of main with a passed tests job names no landing" "" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof)"
+eq "and a thousand commits cost one page, the runs once and ten jobs reads, not ten pages" "1 1 10" "$(grep -c 'commits?sha=' "$gc_dir/calls") $(grep -c 'status=success' "$gc_dir/calls") $(grep -c '/jobs' "$gc_dir/calls")"
+# The batch's picture reads the round's own list of open changes while a drain runs, and the board otherwise.
+gc_pd=$(mktemp -d); eval "$(sed -n '/^publish_open()/p' "$root/templates/scripts/ci/queue/state.sh")"
+flaky_dir=$gc_pd; : > "$gc_pd/open.tsv"
+eq "a batch's picture in a drain reads the round's list, and one named wins" "$gc_pd/open.tsv|x.tsv" "$(QUEUE_IN_DRAIN=1 publish_open batch)|$(QUEUE_IN_DRAIN=1 publish_open batch x.tsv)"
+eq "the other pictures, and a batch outside a drain, read the board" "|||" "$(QUEUE_IN_DRAIN=1 publish_open idle)|$(QUEUE_IN_DRAIN=1 publish_open serial)|$(publish_open batch)|$(QUEUE_IN_DRAIN=1 publish_open draining)"
+touch -d '30 minutes ago' "$gc_pd/open.tsv" 2>/dev/null || touch -t "$(date -d '30 minutes ago' +%Y%m%d%H%M 2>/dev/null)" "$gc_pd/open.tsv"
+eq "a list over ten minutes old is not used" "" "$(QUEUE_IN_DRAIN=1 publish_open batch)"
+rm -rf "$gc_pd"; unset flaky_dir
+eq "publish_now hands the batch's picture that file" "1" "$(grep -c 'po=$(publish_open "$1" "${2:-}")' "$root/templates/scripts/ci/queue/state.sh")"
 eq "publish-state.sh says the line through the cached helper, and carries on without the library" "1 1" "$(grep -c 'main_covers_for "\$main_runs" "\$here/gate.sh" "\$flaky_dir" "\$now_epoch"' "$root/templates/scripts/ci/publish-state.sh") $(grep -c '\[ ! -f "\$here/main-cover-lib.sh" \] ||' "$root/templates/scripts/ci/publish-state.sh")"
 rm -rf "$gc_dir"

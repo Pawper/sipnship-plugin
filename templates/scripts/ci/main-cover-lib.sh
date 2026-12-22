@@ -82,7 +82,7 @@ red_landings_note() {
   printf '%s\n' "$rl" | sed 's/^/- /'
 }
 
-# main_covers_for MAIN_RUNS GATE_SH [DIR NOW]: the Queue tab's line for main's
+# main_covers_for MAIN_RUNS GATE_SH [DIR NOW MAIN_SHA]: the Queue tab's line for main's
 # check when a landing's own run (workflow_dispatch) of main is waiting in
 # MAIN_RUNS (rows of "id main status event epoch"); the hourly run covers none.
 # Nothing otherwise. With DIR and NOW (epoch seconds) the landings read is kept
@@ -90,14 +90,20 @@ red_landings_note() {
 main_covers_for() {
   printf '%s\n' "$1" | awk -F '\t' '$4 == "workflow_dispatch" { f = 1 } END { exit !f }' || return 0
   mcf_f="${3:-}/main-landings.cache"
-  if [ -n "${3:-}" ] && [ -n "${4:-}" ] && [ -f "$mcf_f" ]; then
+  if [ -n "${3:-}" ] && [ -n "${4:-}" ] && [ -f "$mcf_f" ] && { [ -z "${5:-}" ] || [ "$(cat "$3/main-landings.sha" 2>/dev/null)" = "$5" ]; }; then
     mcf_at=$(sed -n 1p "$mcf_f" 2>/dev/null)
     case "$mcf_at" in ''|*[!0-9]*) ;; *)
       if [ "$(( $4 - mcf_at ))" -ge 0 ] && [ "$(( $4 - mcf_at ))" -lt 60 ]; then main_covers_or_all "$(sed 1d "$mcf_f")"; return 0; fi ;;
     esac
   fi
+  # A read that named nothing is not made again while main's head is the same, for ten minutes (#5431): its answer was the same each time.
+  mcf_k="${3:-}/main-landings.empty"
+  if [ -n "${3:-}" ] && [ -n "${4:-}" ] && [ -n "${5:-}" ] && [ -f "$mcf_k" ] && [ "$(sed -n 1p "$mcf_k" 2>/dev/null)" = "$5" ]; then
+    mcf_at=$(sed -n 2p "$mcf_k" 2>/dev/null); case "$mcf_at" in ''|*[!0-9]*) ;; *) if [ "$(( $4 - mcf_at ))" -ge 0 ] && [ "$(( $4 - mcf_at ))" -lt 600 ]; then main_covers_or_all ""; return 0; fi ;; esac
+  fi
   mcf_l=$(sh "$2" landings 2>/dev/null)
-  if [ -n "${3:-}" ] && [ -n "${4:-}" ]; then { mkdir -p "$3" && printf '%s\n%s\n' "$4" "$mcf_l" > "$mcf_f"; } 2>/dev/null || true; fi
+  if [ -n "${3:-}" ] && [ -n "${4:-}" ] && [ -n "${5:-}" ]; then if [ -z "$mcf_l" ]; then printf '%s\n%s\n' "$5" "$4" > "$mcf_k" 2>/dev/null || true; else rm -f "$mcf_k" 2>/dev/null || true; fi; fi
+  if [ -n "${3:-}" ] && [ -n "${4:-}" ]; then { mkdir -p "$3" && printf '%s\n%s\n' "$4" "$mcf_l" > "$mcf_f" && printf '%s\n' "${5:-}" > "$3/main-landings.sha"; } 2>/dev/null || true; fi
   main_covers_or_all "$mcf_l"
 }
 
