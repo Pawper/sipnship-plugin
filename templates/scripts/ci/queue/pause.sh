@@ -29,6 +29,12 @@ held_answer() {
   if [ "$1" = "${PAUSED_WHY:-}" ]; then echo land-paused; else echo held; fi
 }
 
+# held_answer_words WHY: held_answer's answer in plain words for the queue's log, so the log never names the
+# outcome's inner word ("land-paused", "held"): that word belongs to the service, not to a reader.
+held_answer_words() {
+  if [ "$1" = "${PAUSED_WHY:-}" ]; then echo "not landed, because it is paused"; else echo "not landed, because it is held"; fi
+}
+
 # held_phrase WHY: how a log line names what set a change aside: plain words for a
 # pause, the hold's own reason for every other hold.
 held_phrase() {
@@ -104,7 +110,7 @@ requests_drop_held() {
           if [ -n "$rd_raw" ]; then
             rd_why=$(held_reason "${rd_raw%%$(printf '\001')*}" "${rd_raw#*$(printf '\001')}") || rd_why=""
             if [ -n "$rd_why" ]; then
-              say "request: not landing #$rd_pr, it is $(held_phrase "$rd_why"); ${rd_by:-someone}'s ${rd_kind#land-} request is answered $(held_answer "$rd_why") and takes no machine from anyone."
+              say "request: not landing #$rd_pr, it is $(held_phrase "$rd_why"); ${rd_by:-someone}'s ${rd_kind#land-} request is answered \"$(held_answer_words "$rd_why")\" and takes no machine from anyone."
               requests_answer "$rd_id" "$rd_kind" "$rd_pr" "$(held_answer "$rd_why")"
               continue
             fi

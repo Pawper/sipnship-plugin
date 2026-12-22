@@ -98,4 +98,5 @@ eq "a batch with no Pause waiting goes on to merge" "landing" "$(grep -E '^(land
 printf 'r1\tland-now\t48\tmaya\t\nr4\tland-next\t51\tmaya\t\n' > "$pl/lines"
 pl_run drop
 eq "a Land now for a paused change is answered land-paused and dropped from the rush" "1 1" "$(grep -c 'request: land-now #48: land-paused' "$pl/log") $(grep -c 'kept=1' "$pl/log")"
+eq "the log says it in plain words, never the outcome word"  "1 0" "$(grep -c 'answered "not landed, because it is paused"' "$pl/log") $(grep -c 'is answered land-paused' "$pl/log")"
 rm -rf "$pl"

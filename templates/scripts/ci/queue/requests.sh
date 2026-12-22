@@ -218,7 +218,7 @@ requests_tick_body() {
         # (the hold goes), never by a land request, whoever asked. A second guard beside the service's own refusal.
         rq_hold=$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq '([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null || true)
         if rq_held=$(held_reason "${rq_hold%%$(printf '\001')*}" "${rq_hold#*$(printf '\001')}") && [ -n "$rq_held" ]; then
-          say "request: not landing #$rq_pr, it is $(held_phrase "$rq_held"); $rq_by's ${rq_kind#land-} request is answered $(held_answer "$rq_held")"
+          say "request: not landing #$rq_pr, it is $(held_phrase "$rq_held"); $rq_by's ${rq_kind#land-} request is answered \"$(held_answer_words "$rq_held")\""
           requests_answer "$rq_id" "$rq_kind" "$rq_pr" "$(held_answer "$rq_held")"
           continue
         fi
