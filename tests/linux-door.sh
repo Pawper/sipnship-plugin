@@ -18,6 +18,13 @@
 # bounded (SIPNSHIP_DOOR_PROBE_SECONDS, 15 by default: a Linux that has been idle starts again in a few seconds) and made once a run;
 # the deciding is kept in SIPNSHIP_DOOR_DISTRO for the runs this one starts.
 
+# A Node that a version manager installed is on the path of a person's own shell there, never of a command started
+# from Windows, so the newest one it holds is put on the path. Sent as text, to the look and to the run alike.
+DOOR_PATH_LINES='command -v node >/dev/null 2>&1 || {
+  door_node=$(ls -d "$HOME"/.nvm/versions/node/v*/bin/node 2>/dev/null | sort -V | tail -n 1)
+  [ -z "$door_node" ] || { PATH=${door_node%/node}:$PATH; export PATH; }
+}'
+
 # door_place: succeeds, with the distribution's name in SIPNSHIP_DOOR_DISTRO,
 # when the machine has a Linux the door can use. Says one line when it is a
 # Windows machine with none.
@@ -44,7 +51,8 @@ door_place() {
     return 1
   fi
   # One start of that Linux, with the three tools the copy needs.
-  dp_got=$(MSYS_NO_PATHCONV=1 timeout -k 1 "$dp_b" wsl.exe -d "$dp_d" -- which git tar mktemp node </dev/null 2>/dev/null | tr -d '\r')
+  # The look is read by that Linux from its input: wsl.exe would expand a dollar written on its command line.
+  dp_got=$(printf '%s\nfor t in git tar mktemp node; do command -v "$t"; done\n' "$DOOR_PATH_LINES" | MSYS_NO_PATHCONV=1 timeout -k 1 "$dp_b" wsl.exe -d "$dp_d" -- sh -s 2>/dev/null | tr -d '\r')
   if [ "$(printf '%s\n' "$dp_got" | grep -c '/\(git\|tar\|mktemp\)$')" -ne 3 ]; then
     printf 'tests: the Linux here (%s) did not answer in %ss or lacks git; every block runs the usual way\n' "$dp_d" "$dp_b"
     return 1
@@ -75,6 +83,7 @@ door_try() {
   comm -z -23 "$dt_dir/all.z" "$dt_dir/gone.z" > "$dt_dir/list.z"
   ( cd "$dt_top" && tar --force-local --null -c -T "$dt_dir/list.z" -f "$dt_dir/copy.tar" ) 2>/dev/null || return 1
   cp "$dt_root/tests/linux-door-inner.sh" "$dt_dir/inner.sh" || return 1
+  printf '%s\n' "$DOOR_PATH_LINES" > "$dt_dir/path.sh" || return 1
   dt_secs=$(( 120 + 120 * dt_count )); [ "$dt_secs" -gt 1800 ] && dt_secs=1800
   ( cd "$dt_dir" && MSYS_NO_PATHCONV=1 timeout -k 5 "$dt_secs" wsl.exe -d "$SIPNSHIP_DOOR_DISTRO" -- \
       sh ./inner.sh ./copy.tar ./names "$dt_rel" ) </dev/null > "$dt_dir/out" 2>/dev/null

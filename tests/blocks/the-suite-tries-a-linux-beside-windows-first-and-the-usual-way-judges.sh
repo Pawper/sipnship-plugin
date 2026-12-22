@@ -17,7 +17,7 @@ if [ "$1" = -l ]; then
   printf 'U\000b\000u\000n\000t\000u\000\n\000'; exit 0
 fi
 shift 2; [ "$1" = -- ] && shift
-[ "$1" = which ] && { printf '/usr/bin/git\n/usr/bin/tar\n/usr/bin/mktemp\n'; [ "$LD_NODE" = no ] || printf '/usr/bin/node\n'; exit 0; }
+[ "$1 $2" = "sh -s" ] && { cat >/dev/null; printf '/usr/bin/git\n/usr/bin/tar\n/usr/bin/mktemp\n'; [ "$LD_NODE" = no ] || printf '/usr/bin/node\n'; exit 0; }
 exec "$@"
 LDEOF
 cat > "$ld/repo/plugin/tests/run.sh" <<'LDEOF'
@@ -71,6 +71,11 @@ ld_o=$(ld_run ok block fails-everywhere)
 eq "a block red the usual way too is red" "yes yes" "$(printf '%s\n' "$ld_o" | grep -q '^rc=1$' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '0 passed, 1 failed' && echo yes)"
 ld_o=$(ld_run ok block needs-node)
 eq "a block that cannot run there says why, and runs the usual way" "yes yes" "$(printf '%s\n' "$ld_o" | grep -q 'runs the usual way (that Linux has no Node)' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes)"
+# A Node a version manager installed is found: the newest one, unless the path already has a node.
+for ld_v in v9.1.0 v24.2.0; do mkdir -p "$ld/home/.nvm/versions/node/$ld_v/bin"; printf '#!/bin/sh\n' > "$ld/home/.nvm/versions/node/$ld_v/bin/node"; chmod +x "$ld/home/.nvm/versions/node/$ld_v/bin/node"; done
+ld_want=$(PATH=/usr/bin:/bin; command -v node || echo "$ld/home/.nvm/versions/node/v24.2.0/bin/node")
+eq "a Node only a version manager's shell would have is put on the path, the newest one" "$ld_want" "$( . "$root/tests/linux-door.sh"; HOME=$ld/home PATH=/usr/bin:/bin sh -c "$DOOR_PATH_LINES
+command -v node" )"
 ld_o=$(ld_run ok block sees-the-tree)
 eq "the copy is the tree as it stands: an edit and a new file are there, a deleted file is not" "yes" "$(printf '%s\n' "$ld_o" | grep -q 'ran in Linux' && echo yes)"
 ld_o=$(ld_run ok part ok-everywhere differs-in-linux needs-node sees-the-tree)

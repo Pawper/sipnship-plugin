@@ -156,9 +156,14 @@ rs_old=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --r
 eq "an older release over a newer one is refused, and the published head does not move" "rc=1 $rs_head" "$(printf '%s\n' "$rs_old" | grep '^rc=') $(git -C "$rs_dir/pair.git" rev-parse main)"
 eq "and it says in one plain line that the published plugin is already newer" "yes" "$(printf '%s\n' "$rs_old" | grep -q '^Not published: the published plugin is already at version 0.3.0, which is the same as or newer than this release (0.2.0), so nothing was published\.$' && echo yes)"
 eq "and leaves no branch to push" "no" "$(git -C "$rs_dir/pair" rev-parse -q --verify publish-a2 >/dev/null && echo yes || echo no)"
-# The same version is refused too: a re-run of a release that already published adds nothing and tags nothing.
-rs_same=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-b --branch publish-b2 2>&1 ); echo "rc=$?" )
-eq "the same version is refused as well" "yes rc=1" "$(printf '%s\n' "$rs_same" | grep -q 'already at version 0.3.0, which is the same as or newer than this release (0.3.0)' && echo yes) $(printf '%s\n' "$rs_same" | grep '^rc=')"
+# The same version with the same files is a release that published and did not finish: run again, it adds no commit and
+# makes the tag it lacks.
+rs_same=$( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-b --branch publish-b2 2>&1 && sh "$rs_push" --push-url "$rs_dir/pair.git" --fetch-url "$rs_dir/pair.git" --release release-b --branch publish-b2 --tag v0.3.0 2>&1; echo "rc=$?" )
+eq "a second run of a published release goes on to its tag and adds no commit" "yes rc=0 $rs_head $rs_head" "$(printf '%s\n' "$rs_same" | grep -q '^Version 0.3.0 is already published with these files' && echo yes) $(printf '%s\n' "$rs_same" | grep '^rc=') $(git -C "$rs_dir/pair.git" rev-parse main) $(git -C "$rs_dir/pair.git" rev-parse v0.3.0 2>&1)"
+# The same version with other files is still refused.
+( set -e; rs_src=$rs_dir/pair; rs_git checkout -q side-b; rs_change plugin/shade.txt "more cloth" "More shade cloth"; rs_git tag release-d ) >/dev/null 2>&1
+rs_other=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-d --branch publish-d 2>&1 ); echo "rc=$?" )
+eq "the same version with other files is refused" "yes rc=1" "$(printf '%s\n' "$rs_other" | grep -q 'already at version 0.3.0, which is the same as or newer than this release (0.3.0)' && echo yes) $(printf '%s\n' "$rs_other" | grep '^rc=')"
 # A version with a suffix cannot be put in order, so it is refused, never let over the final one (#3983).
 ( set -e; rs_src=$rs_dir/pair; rs_git checkout -q side-b; rs_change plugin/.claude-plugin/plugin.json "$(rs_ver 0.4.0-beta)" "Release 0.4.0-beta"; rs_git tag release-c ) >/dev/null 2>&1
 rs_suffix=$( ( cd "$rs_dir/pair" && sh "$rs_script" --remote "$rs_dir/pair.git" --release release-c --branch publish-c 2>&1 ); echo "rc=$?" )

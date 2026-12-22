@@ -19,6 +19,7 @@ here=$(pwd)
 tar_file=$here/$1
 names_file=$here/$2
 plugin_dir=$3
+[ ! -f "$here/path.sh" ] || . "$here/path.sh" # the same Node the look found
 runner=sh
 command -v bash >/dev/null 2>&1 && runner=bash
 
