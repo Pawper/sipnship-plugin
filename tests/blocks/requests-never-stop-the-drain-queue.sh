@@ -261,6 +261,24 @@ pause_restart 48
 RNS
 ( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; export RN_LOG RN_DIR; sh "$rn/pr.sh" ) >/dev/null 2>&1
 eq "resumed, the checks stopped while it was paused are started again" "1 1" "$(grep -c 'runs/101/rerun-failed-jobs' "$rn/log") $(grep -c 'resume: #48.s checks, stopped while it was paused, are started again' "$rn/log")"
+# A change just paused has its running checks stopped (#5518); a change with no run going is left alone.
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"pulls/48"*) printf 'open\tfrost-alert\tsha48\n' ;;
+  *"workflows/ci.yml/runs"*) printf '%s\n' "$RN_RUNS" ;;
+esac
+exit 0
+GH
+chmod +x "$rn/bin/gh"
+sed 's/^pause_restart 48$/pause_stop 48/' "$rn/pr.sh" > "$rn/ps.sh"
+: > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUNS="101"; export RN_LOG RN_DIR RN_RUNS; sh "$rn/ps.sh" ) >/dev/null 2>&1
+eq "paused, the checks going on it are stopped and said" "1 1" "$(grep -c 'runs/101/cancel' "$rn/log") $(grep -c "pause: #48's running checks are stopped" "$rn/log")"
+: > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUNS=""; export RN_LOG RN_DIR RN_RUNS; sh "$rn/ps.sh" ) >/dev/null 2>&1
+eq "paused with no checks going, nothing is stopped" "0" "$(grep -c '/cancel' "$rn/log")"
 
 eq "a run queued past ten minutes no longer blocks a local landing" "" "$(remote_drain_reason "79	queued	1000" 1720)"
 eq "a run in progress past ten minutes still blocks" "the Queue drain on GitHub started 12 minute(s) ago is still running (run 77)" "$(remote_drain_reason "77	in_progress	1000" 1720)"

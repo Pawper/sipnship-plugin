@@ -55,6 +55,24 @@ requests_pause() {
   # Its checks, stopped for a rush while it was paused (and not started again after the rush, rush_resume_one),
   # start now that it is resumed.
   if [ "$rp_out" = resumed ]; then pause_restart "$3" || true; fi
+  # A paused change's checks use no machines: a run going on its current head is stopped, and pause_restart starts it
+  # again when the change is resumed (#5518, with the paused change using no machines, #3794).
+  if [ "$rp_out" = paused ]; then pause_stop "$3" || true; fi
+  return 0
+}
+
+# pause_stop PR: stop the runs of a change just paused that are still queued or going on its current head. Says so in
+# the log; never fatal, a read or write that fails leaves the run as it was. A run already finished is left alone.
+pause_stop() {
+  ps_info=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.state)\t\(.head.ref)\t\(.head.sha)"' 2>/dev/null | tr -d '\r') || return 0
+  [ "${ps_info%%	*}" = open ] || return 0
+  ps_rest=${ps_info#*	}; ps_ref=${ps_rest%%	*}; ps_sha=${ps_rest#*	}
+  ps_ids=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$ps_ref&per_page=20" --jq ".workflow_runs[] | select(.head_sha == \"$ps_sha\" and .status != \"completed\") | .id" 2>/dev/null | tr -d '\r') || return 0
+  for ps_id in $ps_ids; do
+    if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$ps_id/cancel" >/dev/null 2>&1; then
+      say "pause: #$1's running checks are stopped; they start again when it is resumed."
+    fi
+  done
   return 0
 }
 
