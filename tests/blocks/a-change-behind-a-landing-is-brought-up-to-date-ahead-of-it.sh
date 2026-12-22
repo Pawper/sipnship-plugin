@@ -55,13 +55,35 @@ ab_ask() (
   cd "$ab_w" || exit 1
   here="$root/templates/scripts/ci"; base=main; ab_head_is=$1; ab_note=$2
   . "$here/queue/ahead-blocks.sh"
-  gh() { printf '%s\n' "$ab_note"; }
+  gh() { case "$*" in *"/pulls/"*) printf '%s\n' "${ab_merged:-false}" ;; *) printf '%s\n' "$ab_note" ;; esac; }
   gitb() { git "$@"; }
   fetch_pr_head() { printf '%s\n' "$ab_head_is"; }
   ahead_blocks 42 ${3:+"$3"}
 )
 ab_note=$(ahead_asked_comment 41 "$ab_l")
 ab_words="it carries work from #41 that has not landed, so it is not landed yet; it lands once #41 does, or once that work is taken out of it"
+# A change brought up ahead of one that landed as a squash (#5400): the squash puts a new commit in main with the same tree, so
+# the commit the note names is never in main's history, and the change was refused for good. Its pull request being merged ends it.
+git -C "$ab_w" checkout -q -b frost main; printf 'frost\n' > "$ab_w/frost.md"; git -C "$ab_w" add -A; git -C "$ab_w" commit -q -m frost
+ab_f=$(git -C "$ab_w" rev-parse --short=8 HEAD)
+git -C "$ab_w" checkout -q -b frost-behind main; git -C "$ab_w" merge -q --no-edit "$ab_f"; ab_carry=$(git -C "$ab_w" rev-parse HEAD)
+git -C "$ab_w" checkout -q main; git -C "$ab_w" merge -q --squash frost; git -C "$ab_w" commit -q -m "Frost warnings (#41) [serial: drain]"; git -C "$ab_w" push -q origin main
+ab_note_f=$(ahead_asked_comment 41 "$ab_f")
+eq "the squash is not an ancestor of main, and has the same files" "no" "$(git -C "$ab_w" merge-base --is-ancestor "$ab_f" origin/main 2>/dev/null && echo yes || echo no)"
+ab_merged=false
+eq "a change carrying the commits of one that landed as a squash is still refused while its pull request is not merged" "$ab_words" "$(ab_ask "$ab_carry" "$ab_note_f")"
+ab_merged=true
+eq "once that pull request is merged, however it landed, the carried commits block nothing" "" "$(ab_ask "$ab_carry" "$ab_note_f")"
+ab_merged=false
+# ab_say PICK: the round's lines for the green changes PICK, #42 being the one carrying work.
+ab_say() ( cd "$ab_w" || exit 1; here="$root/templates/scripts/ci"; base=main; . "$here/queue/ahead-blocks.sh"
+  gh() { case "$*" in *"/pulls/"*) printf '%s\n' "${ab_merged:-false}" ;; *) printf '%s\n' "$ab_note_f" ;; esac; }
+  gitb() { git "$@"; }; fetch_pr_head() { printf '%s\n' "$ab_carry"; }; say() { printf '%s\n' "$*"; }
+  ahead_held_say 3 "$1" )
+eq "the round's held line names a green change refused for carried work, with the reason, every round" "round 3: held, not merged: #42 ($ab_words)" "$(ab_say 42)"
+ab_merged=true
+eq "and says nothing once it may land" "" "$(ab_say 42)"
+ab_merged=false
 eq "a change carrying another's commits that have not landed is not landed, and says why" "$ab_words" "$(ab_ask "$ab_both" "$ab_note")"
 eq "with that work out of its history it lands as usual" "" "$(ab_ask "$ab_own" "$ab_note")"
 eq "a change never brought up ahead is left alone" "" "$(ab_ask "$ab_both" "Looks good to me")"

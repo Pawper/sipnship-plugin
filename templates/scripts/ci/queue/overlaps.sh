@@ -122,6 +122,7 @@ queue_busy_lines() {
 # what reading the board cost.
 say_round_pick() {
   say "round $1: $2 green pull request(s): $(printf '%s' "$3" | tr '\n' ' ')"
+  ! command -v ahead_held_say >/dev/null 2>&1 || ahead_held_say "$1" "$3"
   sr_mark=$(reading_mark); sr_at=$(date +%s)
   queue_overlap_lines "$3" | while IFS= read -r sr_line; do say "$sr_line"; done
   sr_cost=$(reading_cost "$sr_mark" "$sr_at")
