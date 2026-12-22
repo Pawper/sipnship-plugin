@@ -1,6 +1,6 @@
 #!/bin/sh
-# Pure helpers for two lines of the session brief, sourced by the brief's
-# slots and by tests/run.sh. Nothing here runs git or gh.
+# Helpers for two lines of the session brief, sourced by the brief's slots
+# and by tests/run.sh. Nothing here runs git; only red_facts_checked calls gh.
 
 # iso_epoch STAMP
 # STAMP is a UTC time as gh prints it, 2026-11-04T23:10:00Z. Print epoch
@@ -17,6 +17,35 @@ iso_epoch() {
       days = era * 146097 + doe - 719468
       printf "%d\n", days * 86400 + substr($0, 12, 2) * 3600 + substr($0, 15, 2) * 60 + substr($0, 18, 2)
     }'
+}
+
+# red_facts_checked FACTS
+# FACTS is board-now.sh's output. GitHub's one combined word for a change
+# counts a cancelled job as a failure, so a change it calls red is read job by
+# job, with the drive plan's own rule (checks_say, plan-green-lib.sh; the
+# caller sources it and board-checks-lib.sh): where a job was cancelled and
+# none failed, the word becomes PENDING. Everything else is printed as it was,
+# a change that cannot be read included. Calls gh only for a red change.
+red_facts_checked() {
+  rf_tab=$(printf '\t')
+  printf '%s\n' "$1" | tr -d '\r' | while IFS= read -r rf_l; do
+    case "$rf_l" in
+      "pr$rf_tab"*)
+        rf_r=$(printf '%s\n' "$rf_l" | cut -f4)
+        if [ "$rf_r" = FAILURE ] || [ "$rf_r" = ERROR ]; then
+          rf_sha=$(gh api "repos/{owner}/{repo}/pulls/$(printf '%s\n' "$rf_l" | cut -f2)" --jq .head.sha </dev/null 2>/dev/null | tr -d '\r')
+          rf_jobs=""; [ -z "$rf_sha" ] || rf_jobs=$(head_check_lines "$rf_sha" </dev/null)
+          case "$rf_jobs" in
+            *"${rf_tab}cancelled"*)
+              rf_say=$(checks_say "$(check_lines_steps "$rf_jobs" </dev/null)")
+              case "${rf_say##* }" in
+                waiting|unknown) rf_l=$(printf '%s\n' "$rf_l" | awk -F'\t' -v OFS='\t' '{ $4 = "PENDING"; print }') ;;
+              esac ;;
+          esac
+        fi ;;
+    esac
+    printf '%s\n' "$rf_l"
+  done
 }
 
 # unattended_red_lines FACTS NOW MINUTES

@@ -79,6 +79,7 @@ shell-3 full_sweep_reason
 shell-3 generated_page_reason
 shell-2 state_label_reason
 queue session brief
+queue the brief does not call a change red for a cancelled job alone
 shell-5 the machine probe line in the brief
 queue the session brief inside its start limit
 shell-6 runner doctor

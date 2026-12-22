@@ -24,6 +24,11 @@ s_board() {
   if has prs || has inprogress || has owner || has proposal; then
     facts=$(run_bounded 10 sh "$here/board-now.sh" 2>/dev/null) || facts=""
   fi
+  # A red word may be only a cancelled job: each red change is read job by job. Past its bound, the words stay.
+  case "$facts" in
+    *"	FAILURE	"*|*"	ERROR	"*)
+      checked=$(printf '%s\n' "$facts" | run_bounded 5 sh -c '. "$1/board-checks-lib.sh"; . "$1/../../scripts/drive/plan-green-lib.sh"; . "$1/session-brief-handoff.sh"; red_facts_checked "$(cat)"' sh "$here" 2>/dev/null) && facts=$checked ;;
+  esac
   printf '%s\n' "$facts" > "$pf/facts"
 
   if has prs; then
