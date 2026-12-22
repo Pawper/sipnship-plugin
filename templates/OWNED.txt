@@ -62,6 +62,8 @@ scripts/ci/closes-check.sh
 scripts/ci/step-names-check.sh
 scripts/ci/workflows-check.mjs
 scripts/ci/numbering-check.sh
+scripts/ci/numbering-check.mjs
+scripts/ci/numbering-check-shell.sh
 scripts/ci/numbering-lib.sh
 scripts/ci/client-env-check.sh
 scripts/next-number.sh

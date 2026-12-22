@@ -158,7 +158,7 @@ id_definitions() {
 # duplicate_ids TEXT PREFIX
 # The IDs TEXT defines more than once, one per line: "D55".
 duplicate_ids() {
-  id_definitions "$1" "$2" | awk -v pre="$2" '{ n[$0]++ } END { for (k in n) if (n[k] > 1) print pre k }' | sort -t"$2" -k2 -n
+  id_definitions "$1" "$2" | sort -n | uniq -d | awk -v pre="$2" '{ print pre $0 }'
 }
 
 # next_free_id NUMBERS PREFIX

@@ -98,6 +98,7 @@
 3 full_sweep_reason
 3 long_command_reason
 3 rule switches in the checks
+3 the numbering check in node says what the shell says
 3 serial merges, enforced by the queue
 3 setup_check_reason and has_crlf
 3 shared code and ended branches
