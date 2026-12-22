@@ -26,6 +26,18 @@ start_releases() {
   done
 }
 
+# deploy_start: starts the Deploy workflow on the base. SipNShip's own app first, with a token that may only start
+# workflows (queue-landing-token.sh dispatch); else the queue's write token, as before. Fails when neither was taken.
+deploy_start() {
+  ds_t=""
+  [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ ! -f "$here/queue-landing-token.sh" ] || ds_t=$(sh "$here/queue-landing-token.sh" dispatch 2>/dev/null) || ds_t=""
+  if [ -n "$ds_t" ]; then
+    echo "::add-mask::$ds_t"
+    ( QUEUE_MERGE_TOKEN=$ds_t; gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 ) && return 0
+  fi
+  gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1
+}
+
 # tag_releases BEGIN_SHA END_SHA: after a landing, each merge commit on
 # main between the two that moved the version in QUEUE_RELEASE_TAG_FILE
 # (default plugin/package.json) gets the tag QUEUE_RELEASE_TAG_PREFIX plus
@@ -197,7 +209,7 @@ deploy_if_due() {
     # A project that shows a build id (scripts/ci/build-id.sh) gets it named
     # here, so the line matches what Settings will show.
     d_build=""; if [ -f scripts/ci/build-id.sh ]; then d_build=$(sh scripts/ci/build-id.sh "$d_end" 2>/dev/null | head -n 1); fi
-    gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 && { deploy_started=$(date +%s); say "Started the Deploy workflow for what was merged${d_build:+, build $d_build}."; } || say "$(deploy_refused_message "$base")"
+    deploy_start && { deploy_started=$(date +%s); say "Started the Deploy workflow for what was merged${d_build:+, build $d_build}."; } || say "$(deploy_refused_message "$base")"
     return 0
   fi
   say "This project deploys from Git (the guard path) or has no Deploy workflow; main deploys on its own."
@@ -243,7 +255,7 @@ requests_deploy_now() {
   if [ -n "$dn_going" ]; then
     say "$(deploy_refusal "$dn_end" 1)"
     requests_answer "$1" deploy-now 0 deploying
-  elif gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1; then
+  elif deploy_start; then
     say "Started the Deploy workflow now, as $2 asked."
     requests_answer "$1" deploy-now 0 deploying
   else

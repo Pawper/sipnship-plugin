@@ -110,7 +110,7 @@ eq "the words name no setting, file or number a person would not know" "0" "$(la
 for la_pair in "shipped:$root/templates/.github/workflows/audit.yml" "repository:$root/../.github/workflows/audit.yml"; do
   la_label=${la_pair%%:*}; la_wf=${la_pair#*:}; la_sh=${la_wf%/.github/workflows/audit.yml}/scripts/ci/nightly-audit.sh
   [ -f "$la_wf" ] || continue
-  eq "the nightly audit says the line's words, reading the switch, the hold and the queue's sign-ins ($la_label)" "1 1 1 1 1" "$(grep -c 'sh scripts/ci/line-audit.sh)$' "$la_sh") $(grep -c 'if \[ -n "\$runnerline" \]; then body=' "$la_sh") $(grep -cF 'CI_LINE: ${{ vars.CI_LINE }}' "$la_wf") $(grep -cF 'CI_LINE_UNTIL: ${{ vars.CI_LINE_UNTIL }}' "$la_wf") $(grep -cF "LINE_SIGNIN: \${{ (secrets.QUEUE_TOKEN != '' || (secrets.QUEUE_APP_ID != '' && secrets.QUEUE_APP_KEY != '')) && 'yes' || 'no' }}" "$la_wf")"
+  eq "the nightly audit says the line's words, reading the switch, the hold and the queue's sign-ins ($la_label)" "1 1 1 1 1" "$(grep -c 'sh scripts/ci/line-audit.sh)$' "$la_sh") $(grep -c 'if \[ -n "\$runnerline" \]; then body=' "$la_sh") $(grep -cF 'CI_LINE: ${{ vars.CI_LINE }}' "$la_wf") $(grep -cF 'CI_LINE_UNTIL: ${{ vars.CI_LINE_UNTIL }}' "$la_wf") $(grep -cF "LINE_SIGNIN: \${{ (secrets.QUEUE_TOKEN != '' || (secrets.QUEUE_APP_ID != '' && secrets.QUEUE_APP_KEY != '')) && 'yes' || steps.app.outputs.line || 'no' }}" "$la_wf")"
 done
 eq "the repository's copy of the audit's words is the shipped one" "same" "$([ -f "$root/../scripts/ci/line-audit.sh" ] || { echo same; exit 0; }; cmp -s "$root/templates/scripts/ci/line-audit.sh" "$root/../scripts/ci/line-audit.sh" && echo same)"
 mv "$la_dir" "$la_dir.done"

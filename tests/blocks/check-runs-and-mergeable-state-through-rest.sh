@@ -95,7 +95,7 @@ eq "a deploy that went through" "deployed" "$(deploy_run_outcome completed succe
 eq "a deploy that failed" "deploy-failed" "$(deploy_run_outcome completed failure)"
 eq "deploy now keeps the ships rule, through the drain's one ask" "1" "$(sed -n '/^requests_deploy_now()/,/^}/p' "$mq_all" | grep -c 'ships_since "\$dn_from" "\$dn_end"')"
 eq "the drain's end asks through the same helper" "1" "$(sed -n '/^deploy_if_due()/,/^}/p' "$mq_all" | grep -c 'ships_since "\$d_from" "\$d_end"')"
-eq "deploy now starts the same dispatch the drain's end uses" "1" "$(sed -n '/^requests_deploy_now()/,/^}/p' "$mq_all" | grep -c 'workflows/deploy.yml/dispatches')"
+eq "deploy now starts the same dispatch the drain's end uses" "1 1" "$(sed -n '/^requests_deploy_now()/,/^}/p' "$mq_all" | grep -c 'elif deploy_start; then') $(sed -n '/^deploy_if_due()/,/^}/p' "$mq_all" | grep -c 'deploy_start && ')"
 # dn_ask GOING: "Deploy now" with a fake GitHub where GOING is the start time of a Deploy run already going for main.
 dn_ask() (
   flaky_dir=$(mktemp -d "$root/../.scratch/dn.XXXXXX"); base=main; dn_going_is=$1

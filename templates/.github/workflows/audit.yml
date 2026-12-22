@@ -35,8 +35,10 @@ jobs:
           # Main as it is when the run starts, never the commit the run was asked for at (#3952).
           ref: ${{ github.event.repository.default_branch || github.ref_name }}
           fetch-depth: 0
-      # The queue's own App (npx sipnship queue-identity) reads the runners;
-      # without it the audit uses RUNNER_WATCH_TOKEN, as before.
+      # SipNShip's own app reads the runners, with a token that may do only that
+      # (spec 009); else the queue's own App, and without it the audit uses
+      # RUNNER_WATCH_TOKEN, as before. While the line is on it also asks
+      # whether SipNShip would hand out a token for the line's switch.
       - name: Sign in as the queue
         id: app
         shell: RUN_SHELL
@@ -44,10 +46,15 @@ jobs:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           GH_REPO: ${{ github.repository }}
+          LINE_ON: ${{ vars.CI_LINE }}
         run: |
-          if [ -f scripts/ci/queue-app-token.sh ]; then
-            t=$(sh scripts/ci/queue-app-token.sh) || t=""
-            if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
+          t=""
+          if [ -f scripts/ci/queue-landing-token.sh ]; then t=$(sh scripts/ci/queue-landing-token.sh machines) || t=""; fi
+          if [ -z "$t" ] && [ -f scripts/ci/queue-app-token.sh ]; then t=$(sh scripts/ci/queue-app-token.sh) || t=""; fi
+          if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
+          if [ "$LINE_ON" = on ] && [ -f scripts/ci/queue-landing-token.sh ]; then
+            l=$(sh scripts/ci/queue-landing-token.sh variables) || l=""
+            if [ -n "$l" ]; then echo "::add-mask::$l"; echo "line=yes" >> "$GITHUB_OUTPUT"; fi
           fi
       - name: Find issues without a State and issues left stale by a merge
         env:
@@ -64,7 +71,7 @@ jobs:
           # The runner line's switch and SipNShip's hold on it, and whether the queue may change them (spec 009).
           CI_LINE: ${{ vars.CI_LINE }}
           CI_LINE_UNTIL: ${{ vars.CI_LINE_UNTIL }}
-          LINE_SIGNIN: ${{ (secrets.QUEUE_TOKEN != '' || (secrets.QUEUE_APP_ID != '' && secrets.QUEUE_APP_KEY != '')) && 'yes' || 'no' }}
+          LINE_SIGNIN: ${{ (secrets.QUEUE_TOKEN != '' || (secrets.QUEUE_APP_ID != '' && secrets.QUEUE_APP_KEY != '')) && 'yes' || steps.app.outputs.line || 'no' }}
         shell: RUN_SHELL
         # The script is a file of its own: GitHub refuses a step this long written here.
         run: |

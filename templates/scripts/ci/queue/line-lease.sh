@@ -36,7 +36,9 @@
 #   variables are read and written with the first sign-in GitHub takes:
 #   QUEUE_MERGE_TOKEN (the secret QUEUE_TOKEN), QUEUE_SIGNIN_TOKEN (the one
 #   the drain signed in with), then the queue's own App (QUEUE_APP_ID and
-#   QUEUE_APP_KEY, its token minted here); reads try GH_TOKEN last.
+#   QUEUE_APP_KEY, its token minted here); reads try GH_TOKEN last. Before all
+#   of them, SipNShip's own app, for the variables alone
+#   (queue-landing-token.sh), when the run has an identity token.
 #   CI_LINE_SNAPSHOT and CI_LINE_UNTIL_SNAPSHOT: the values the run started
 #   with, used only when the live read fails. Never fatal; exits 0.
 here=$(cd "$(dirname "$0")" && pwd)
@@ -51,6 +53,12 @@ if [ -n "${QUEUE_APP_ID:-}" ] && [ -f "$here/../queue-app-token.sh" ]; then
   app_token=$(sh "$here/../queue-app-token.sh" 2>/dev/null) || app_token=""
   [ -z "$app_token" ] || echo "::add-mask::$app_token"
 fi
+# SipNShip's own app first, for the variables alone; nothing to make or keep.
+sip_token=""
+if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -f "$here/../queue-landing-token.sh" ]; then
+  sip_token=$(sh "$here/../queue-landing-token.sh" variables 2>/dev/null) || sip_token=""
+  [ -z "$sip_token" ] || echo "::add-mask::$sip_token"
+fi
 # var_gh reads|writes ARGS...: gh with each sign-in in turn until GitHub takes
 # one; its output, or the last refusal and a failure. A 404 from a sign-in that sees the project ends the turn;
 # from one that cannot see it, the next is tried, and when none can the answer is a failure, never a 404.
@@ -58,7 +66,7 @@ var_gh() {
   vg_kind=$1; shift
   vg_err="the queue has no sign-in here that may change the repository's variables"
   vg_last=""; [ "$vg_kind" != reads ] || vg_last=${GH_TOKEN:-}
-  for vg_t in "${QUEUE_MERGE_TOKEN:-}" "${QUEUE_SIGNIN_TOKEN:-}" "$app_token" "$vg_last"; do
+  for vg_t in "$sip_token" "${QUEUE_MERGE_TOKEN:-}" "${QUEUE_SIGNIN_TOKEN:-}" "$app_token" "$vg_last"; do
     [ -n "$vg_t" ] || continue
     vg_out=$(GH_TOKEN="$vg_t" gh "$@" 2>&1) && { printf '%s' "$vg_out"; return 0; }
     vg_err=${vg_out:-GitHub refused it}

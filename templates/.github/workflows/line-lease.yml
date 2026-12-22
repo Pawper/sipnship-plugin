@@ -20,6 +20,8 @@ permissions:
   # The open changes are listed and each head's statuses read, so the look can tell which were left unchecked.
   pull-requests: read
   statuses: read
+  # The run's identity token, with which SipNShip hands out a token for the line's switch alone.
+  id-token: write
 
 # One look at a time; a look never cuts another short.
 concurrency:
