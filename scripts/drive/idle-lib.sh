@@ -92,3 +92,18 @@ $ic_r"
     [ -z "$ic_c" ] || [ -z "$(claim_live "$ic_c" "$(date +%s)" "${CLAIM_TTL:-14400}" "$ic_ended")$(taken_standing "$ic_c" "$(date +%s)" "${TAKEN_TTL:-86400}" "$ic_n")" ] || printf '%s ' "$ic_n"
   done
 }
+
+# branched_facts FACTS REFS: the issue lines of FACTS that a branch is named for (issue-N, issue-N-*, fix-N) among REFS,
+# the branch names one a line, local or from origin. The plan hands only these to branch_ready_holds (claim-lib.sh),
+# which starts several programs for each Ready issue it is given: here one program reads the whole board (#5541).
+branched_facts() {
+  { printf '%s\n\001\n' "$2"; printf '%s\n' "$1"; } | tr -d '\r' | awk -F'\t' '
+    $0 == "\001" { facts = 1; next }
+    !facts {
+      b = $0; sub(/^refs\/heads\//, "", b); sub(/^refs\/remotes\/origin\//, "", b); sub(/^origin\//, "", b)
+      if (b ~ /^issue-[0-9]+(-|$)/) { sub(/^issue-/, "", b); sub(/-.*/, "", b); has[b] = 1 }
+      else if (b ~ /^fix-[0-9]+$/) { sub(/^fix-/, "", b); has[b] = 1 }
+      next
+    }
+    $1 == "issue" && ($2 in has)'
+}
