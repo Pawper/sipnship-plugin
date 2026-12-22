@@ -35,7 +35,7 @@ PLAN_READY_MAIN='
     n = split(notes, L, "\n"); k = 0; last = ""
     for (i = n; i >= 1; i--) {
       t = L[i]; gsub(/\r/, "", t); if (t ~ /^[ \t]*$/) continue
-      if (t ~ /^[ \t]*(Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) continue
+      if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) continue
       if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
       if (k == 0) {
         if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder/) return ""

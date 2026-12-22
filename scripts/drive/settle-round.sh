@@ -5,6 +5,9 @@
 # with no note gets a "Settled:" comment saying it was not built this round and is Ready for the next. Prints, one a
 # line on stdout, the issues it could not settle (each also said plainly on stderr); the round is not over while any is.
 #
+# A "Settled:" note names its round in a hidden mark, so it is found inside the issue's one status note, which the
+# service edits in place and whose own time is older than the round (#5285). A note with no mark is read by its time.
+#
 # Usage, from the project root: sh settle-round.sh COMMENTS_FILE OPEN_PULLS_FILE
 # COMMENTS_FILE is the drive issue's comments (started_units' shape), OPEN_PULLS_FILE every open pull request's number.
 here=$(dirname "$0")
@@ -21,7 +24,7 @@ facts=""
 for n in $landed; do
   row=$(gh api "repos/{owner}/{repo}/issues/$n" --jq 'select(.state == "open") | [.number, ([.labels[].name | ascii_downcase | select(startswith("state:"))] | first // "" | sub("^state: ?"; ""))] | @tsv' 2>/dev/null | tr -d '\r')
   [ -n "$row" ] || continue
-  noted=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq "[.[] | select(.created_at >= \"$started_iso\") | .body | select(test(\"(^|\\n)Settled:\"))] | length" 2>/dev/null | tr -d '\r')
+  noted=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq "[.[] | select((.body | contains(\"<!-- sipnship-settled $started_iso -->\")) or (.created_at >= \"$started_iso\" and (.body | test(\"(^|\\n)Settled:\"))))] | length" 2>/dev/null | tr -d '\r')
   # An issue a person reopened since the round began is theirs: a "Left:" note from before it, or the landed change that once named
   # it, is no reason to close it again (#4884). One whose events cannot be read is left alone too, never closed on a guess.
   reopened=$(gh api "repos/{owner}/{repo}/issues/$n/events?per_page=100" --jq "[.[] | select(.event == \"reopened\" and .created_at >= \"$started_iso\")] | length" 2>/dev/null | tr -d '\r') || reopened=1
@@ -42,12 +45,12 @@ for n in $todo; do
       # "areas" are names, not paths); filing it without one still leaves the plan able to hold it and say why
       # (#3196), the same as before this gate existed, rather than failing the settle step outright.
       filed=$(ISSUE_OPEN_KEY="left-from-$n" ISSUE_OPEN_TOUCHES_LATER=1 sh scripts/issue-open.sh "$title (left: $left)" "$scratch/settle-$n.md" state:ready 2>&1) || { echo "settle: could not file what is left of #$n: $filed" >&2; echo "$n"; continue; }
-      printf 'Settled: what is left is filed as its own issue (%s), and this one is closed.\n' "$filed" > "$scratch/settle-$n-note.md"
+      printf 'Settled: what is left is filed as its own issue (%s), and this one is closed.\n<!-- sipnship-settled %s -->\n' "$filed" "$started_iso" > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed >/dev/null 2>&1 \
         && echo "settle: #$n closed, what is left is $filed" >&2 || { echo "settle: could not close #$n after filing $filed" >&2; echo "$n"; }
       ;;
     *)
-      printf 'Settled: this round did not build it, and it is Ready for the next one. Nothing more is needed from this round.\n' > "$scratch/settle-$n-note.md"
+      printf 'Settled: this round did not build it, and it is Ready for the next one. Nothing more is needed from this round.\n<!-- sipnship-settled %s -->\n' "$started_iso" > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && echo "settle: #$n was not built this round; it stays Ready" >&2 || { echo "settle: could not settle #$n" >&2; echo "$n"; }
       ;;
   esac

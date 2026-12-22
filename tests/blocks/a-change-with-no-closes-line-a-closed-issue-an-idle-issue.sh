@@ -330,6 +330,9 @@ printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"star
 : > "$sr_dir/open"; SR_LOG="$sr_dir/log"; export SR_LOG
 (cd "$sr_dir/proj" && PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/settle-round.sh" "$sr_dir/comments" "$sr_dir/open" >/dev/null 2>&1)
 eq "an issue reopened since the round began is never read for a note to close it by" "0" "$(grep -c 'issues/32/comments.*gsub' "$sr_dir/log")"
+sr_iso=$(grep -o 'sipnship-settled [^ ]* -->' "$sr_dir/log" | head -n 1)
+eq "the step that reads a Settled note back looks for the round's hidden mark, inside any comment" "yes" "$([ -n "$sr_iso" ] && grep -q 'issues/34/comments.*contains.*sipnship-settled' "$sr_dir/log" && echo yes || echo no)"
+eq "the plan passes over the status note when it reads for rounds that built nothing" "1" "$(grep -c '(<!-- sipnship-status|Claim:' "$root/scripts/drive/plan-ready-lib.sh")"
 eq "an issue nobody reopened is settled as before" "1" "$(grep -c 'issues/34/comments.*gsub' "$sr_dir/log")"
 eq "and nothing closes the reopened one" "0" "$(grep -c 'issues/32.*state=closed' "$sr_dir/log")"
 block_end
