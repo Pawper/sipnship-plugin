@@ -338,3 +338,4 @@ shell-5 an agent that built nothing names the next piece, and a start fault is s
 shell-5 the drive starts only what fits beside open work
 queue a batch takes a change that turned green before its cut (#5459)
 shell-5 the drive leaves done work alone and approves every goal
+shell-5 a press starts the round shown, an issue nothing was built on waits, and the look is bounded (drive, #3564, #5212, #5231, #5378)

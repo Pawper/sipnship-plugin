@@ -127,7 +127,7 @@ printf '#!/bin/sh\necho called >> "%s/curl.log"\n' "$ss_dir2" > "$ss_dir2/bin/cu
 # this case is for no identity at all, which service_sign_in's own OIDC branch would otherwise try first.
 ss_rc=$(cd "$ss_dir2" && unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN; SIPNSHIP_HOME="$ss_dir2/no-such-home" SIPNSHIP_BUDGET_LOG="$ss_log" PATH="$ss_dir2/bin:$PATH" sh "$root/scripts/drive/spend-send.sh" >/dev/null 2>&1; echo $?)
 eq "with no identity to sign in under, it exits quietly and sends nothing: never a gate on the tick" "0 no" "$ss_rc $([ -f "$ss_dir2/curl.log" ] && echo yes || echo no)"
-eq "the wake check posts this machine's own count, and never blocks on it" "1" "$(grep -c 'sh "\${WAKE_SPEND:-\$here/spend-send.sh}" >/dev/null 2>&1 || true' "$root/scripts/drive/wake-check.sh")"
+eq "the wake check posts this machine's own count, and never blocks on it" "1" "$(grep -c 'look_step "sending the call counts" 15 "\${WAKE_SPEND:-\$here/spend-send.sh}" >/dev/null 2>&1 || true' "$root/scripts/drive/wake-check.sh")"
 eq "report trimmed per section" "Merged:
 #1
 #2

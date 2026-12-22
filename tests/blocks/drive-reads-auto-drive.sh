@@ -29,7 +29,7 @@ esac
 exit 0
 FAKE
 chmod +x "$ad_dir/bin/gh"
-ad_run() { : > "$ad_dir/log"; AD_DIR="$ad_dir" AD_LABELS="$1" AD_REPLY="$2" PATH="$ad_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
+ad_run() { : > "$ad_dir/log"; AD_DIR="$ad_dir" AD_LABELS="$1" AD_REPLY="$2" PRESS_MINUTES=999999999 PATH="$ad_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
 eq "label on: the proposal is approved whole with no reply, by Auto Drive" "dispatch 214 Watering schedule skips the first bed
 dispatch 223 Seed packets
 approved by Auto Drive" "$(ad_run 'drive,drive:auto' '')"
@@ -58,7 +58,8 @@ esac
 exit 0
 FAKE
 chmod +x "$sr_dir/bin/gh"
-sr_run() { printf '%s' "$1" > "$sr_dir/comments"; SR_DIR="$sr_dir" PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
+# The presses below are dated; how long a press stays good is its own block's case, so they never age here.
+sr_run() { printf '%s' "$1" > "$sr_dir/comments"; SR_DIR="$sr_dir" PRESS_MINUTES=999999999 PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
 sr_started='2026-11-04T01:30:00Z	maya-drive	Round started: 1 agent at work.\n\n- #214\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":["schedule"]}],"held":[]} -->
 '
 sr_proposed='2026-11-04T01:50:00Z	maya-drive	Proposed next round: 2 agents.\n\n- #226\n- #223, #240: both change the seed list\n\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[226],"areas":["queue"]},{"issues":[223,240],"whyTogether":"both change the seed list","areas":["seeds"]}],"held":[]} -->
@@ -99,7 +100,8 @@ eq "the look a press wakes proposes the same work again and starts it in that lo
 dispatch 223 240: Seed list
 approved by maya, with Start this round" "$(sr_run "$sr_proposed$sr_ask$sr_again_num$sr_again
 ")"
-eq "a newer proposal holding none of the pressed work ends the press" "nothing: the latest proposal on issue 99 has no reply yet" "$(sr_run "$sr_proposed$sr_ask$(printf '%s' "$sr_again" | sed 's/\[{"issues":\[226\],"areas":\["queue"\]},{"issues":\[223,240\],"whyTogether":"both change the seed list","areas":\["seeds"\]}\]/[{"issues":[251],"areas":["compost"]}]/')
+eq "a newer proposal holding none of the pressed work starts none of it, and says what was left out" "nothing: not started, because they were not in the round you pressed Start on (#251); press Start again to start them
+nothing: left out of the round you pressed Start on (#226, #223, #240), which closed, were taken, are done or are no longer ready" "$(sr_run "$sr_proposed$sr_ask$(printf '%s' "$sr_again" | sed 's/\[{"issues":\[226\],"areas":\["queue"\]},{"issues":\[223,240\],"whyTogether":"both change the seed list","areas":\["seeds"\]}\]/[{"issues":[251],"areas":["compost"]}]/')
 ")"
 eq "a plain reply does not carry over to a newer proposal" "nothing: the latest proposal on issue 99 has no reply yet" "$(sr_run "$sr_proposed$(printf '2026-11-04T02:05:00Z\tmaya\tall')
 $sr_again_num")"

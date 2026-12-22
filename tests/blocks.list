@@ -328,3 +328,4 @@
 . "$root/tests/blocks/a-round-that-built-nothing-is-named-by-the-audit-and-the-drive-log-5364.sh"
 . "$root/tests/blocks/the-wakes-repeat-count-is-one-comment-edited-in-place-5285.sh"
 . "$root/tests/blocks/a-batch-takes-a-change-that-turned-green-before-its-cut-5459.sh"
+. "$root/tests/blocks/a-press-starts-the-round-shown-an-empty-one-waits-and-the-look-is-bounded.sh"

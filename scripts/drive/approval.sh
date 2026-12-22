@@ -41,12 +41,10 @@ here=$(dirname "$0")
 . "$here/wake-lib.sh"
 . "$here/dead-round-lib.sh"
 . "$here/worktree-access-lib.sh"; . "$here/commands-access-lib.sh"
-. "$here/done-lib.sh"
-. "$here/held-running-lib.sh"
-. "$here/closed-lib.sh"
+. "$here/done-lib.sh"; . "$here/held-running-lib.sh"; . "$here/closed-lib.sh"
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"
-. "$here/idle-lib.sh"
+. "$here/idle-lib.sh"; . "$here/press-lib.sh"
 . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
 
 if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
@@ -122,8 +120,8 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
   }
   function shares(a, b,   n, x, i) { n = split(a, x, " "); for (i = 1; i <= n; i++) if (index(b, " " x[i] " ")) return 1; return 0 }
   function within(a, b,   n, x, i) { n = split(a, x, " "); if (n == 0) return 0; for (i = 1; i <= n; i++) if (!index(b, " " x[i] " ")) return 0; return 1 }
-  # A newer proposal ends the reply, except a Start press while the newer one still holds some of the work pressed for: the same round, looked at again (#2928).
-  function drop(n) { if (!(pressed != "" && by != "" && shares(n, pressed))) { reply = ""; by = ""; pressed = "" } }
+  # A newer proposal ends a reply, never a Start press: the press keeps the round the builder was shown, and press_filter starts only that (#2928, #3564).
+  function drop() { if (pressed == "") { reply = ""; by = "" } }
   {
     body = $3
     gsub(/\\n/, "\n", body)
@@ -132,29 +130,29 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
       if (index(body, "\"status\":\"started\"")) {
         # The same round published as started again (a pull request number filled in) is a refresh, not a newer start: it spends no later proposal.
         refresh = (named in seenstart); seenstart[named] = 1
-        if (!refresh && proposal != "" && shares(named, pissues)) { proposal = ""; pissues = " "; reply = ""; by = ""; pressed = "" }
+        if (!refresh && proposal != "" && shares(named, pissues " " pressed)) { proposal = ""; pissues = " "; reply = ""; by = ""; pressed = "" }
         if (!refresh && mk && shares(named, mknamed)) { mk = 0; mkgoals = ""; mknamed = " " }
         next
       }
       # The latest proposed round on the Work tab: whatever is approved, its units are the dispatches, no other (#2101).
       mk = 1; mkgoals = goals; mknamed = named
       if (goals != "" && proposal != "" && !frommarker && !within(named, pissues)) {
-        proposal = merge_round(proposal, goals); pissues = named; at = $1; drop(named)
+        proposal = merge_round(proposal, goals); pissues = named; at = $1; drop()
         next
       }
       if (goals != "" && !(proposal != "" && within(named, pissues))) {
         frommarker = 1
         proposal = "Proposal: the round published on the drive issue"; c = 0
         n = split(goals, g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") proposal = proposal "\n" (++c) ". " g[i]
-        pissues = named; at = $1; drop(named)
+        pissues = named; at = $1; drop()
       }
       next
     }
-    if (body ~ /^Proposal/) { frommarker = 0; proposal = body; pissues = dispatched(body); at = $1; drop(pissues); next }
+    if (body ~ /^Proposal/) { frommarker = 0; proposal = body; pissues = dispatched(body); at = $1; drop(); next }
     # The plugin wake record that it heard a press and did not take it (#3017) is no reply, so it never ends the press it records.
     if (index(body, "sipnship-wake-passed {")) next
     # The round-wide Start now (no issue number, with or without words) starts the round as Start this round does; the work it was pressed for is kept.
-    if (proposal != "" && $2 != me && (body ~ /^Queue request: start-now( #0)? by / || body ~ /^Queue request: start-round( #0)? by /)) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = pissues; next }
+    if (proposal != "" && $2 != me && (body ~ /^Queue request: start-now( #0)? by / || body ~ /^Queue request: start-round( #0)? by /)) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = mk ? mknamed : pissues; rat = $1; next }
     # The other requests and answers left here are not a reply to the proposal (work-requests.sh reads them).
     if (body ~ /^Queue ahead: #/) next
     if (body ~ /^Queue (request: (start-next|start-now|hold-agent|send-agent|land-next|land-now|deploy-now) ?|answer: )/) next
@@ -165,7 +163,7 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
     # Only when the numbered proposal names other dispatches than the tab shows, so the numbers of a reply keep their meaning otherwise.
     if (mk) { pd = dispatched(proposal); if (!(within(pd, mknamed) && within(mknamed, pd)) && !(pd == " " && mknamed == " ")) proposal = merge_round(proposal, mkgoals) }
     if (reply == "") print "noreply"
-    else print "reply\t" by "\t" reply "\t" rat
+    else print "reply\t" by "\t" reply "\t" rat "\t" pressed
     print proposal
   }')
 
@@ -176,6 +174,7 @@ head1=$(printf '%s\n' "$state" | head -n 1)
 proposal=$(printf '%s\n' "$state" | tail -n +2)
 started_by=""
 [ "$head1" != noreply ] && started_by=$(start_request "$(printf '%s' "$head1" | cut -f3)")
+[ -z "$started_by" ] || [ "$(press_old "$(printf '%s' "$head1" | cut -f4)")" = no ] || { started_by=; [ "$auto" = on ] || { echo "nothing: the press on Start is more than ${PRESS_MINUTES:-30} minutes old, so it starts nothing; press Start again"; exit 0; }; }
 if [ -n "$started_by" ]; then
   # "Start this round" from the dashboard: the whole proposal, now.
   reply=all; reply_by="$started_by, with Start this round"
@@ -198,6 +197,7 @@ approved_named=$approved
 # true) is never derived again from this same static proposal and reply (#2052).
 forget_done_changes "$approved"  # a goal naming a change comes back once the change needs it again and nobody is on it (#5257)
 approved=$(drop_done_goals "$approved" "$(cat .scratch/drive/done.tsv 2>/dev/null)")
+[ -z "$started_by" ] || [ "$auto" = on ] || approved=$(press_filter "$approved" "$(printf '%s' "$head1" | cut -f5)")  # only what the press was for (#3564)
 if [ -z "$approved" ]; then
   if [ -n "$approved_named" ]; then
     # Every goal the reply named was already recorded done, in an earlier look: say that plainly, so the

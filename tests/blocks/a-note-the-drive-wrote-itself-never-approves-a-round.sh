@@ -16,7 +16,7 @@ chmod +x "$an_dir/bin/gh"
 # Comment AT BY BODY, the body with its line breaks written as \n the way the reader gets them.
 an_c() { printf '%s\t%s\t%s\n' "$1" "$2" "$3"; }
 an_prop() { an_c 2026-12-06T23:00:00Z 'sipnship[bot]' 'Proposal for Sunday\n1. dispatch 214 Watering schedule skips the first bed\n2. dispatch 223 Seed packets\nstop: proposal ready for approval'; }
-an_run() { { an_prop; cat; } > "$an_dir/comments"; ( cd "$an_dir" && AN_DIR="$an_dir" PATH="$an_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1 ); }
+an_run() { { an_prop; cat; } > "$an_dir/comments"; ( cd "$an_dir" && AN_DIR="$an_dir" PRESS_MINUTES=999999999 PATH="$an_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1 ); }
 an_none="nothing: the latest proposal on issue 99 has no reply yet"
 an_both="dispatch 214 Watering schedule skips the first bed
 dispatch 223 Seed packets"

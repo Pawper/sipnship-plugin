@@ -22,6 +22,7 @@ here=$(dirname "$0")
 # The bound this look keeps around its two slow steps, and the words it prints
 # when one runs out of time (plan-bound-lib.sh, #3541).
 . "$here/plan-bound-lib.sh"
+. "$here/look-steps-lib.sh"  # every other step bounded and timed (#5378)
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
@@ -30,6 +31,7 @@ here=$(dirname "$0")
 # this look runs, answers from the look's own folder; a write empties what it changed; the folder goes when the look ends.
 . "$here/look-cache-lib.sh"; look_cache_begin "$(cd "$here" && pwd)"; trap look_cache_end EXIT
 mkdir -p .scratch/drive 2>/dev/null
+look_begin
 # The wake check's own calls are counted by name, "wake", beside the queue's (#3407); never a gate: with no shipped counter found, nothing is wrapped.
 [ ! -f "$here/../../templates/scripts/ci/queue/gh-count.sh" ] || { . "$here/../../templates/scripts/ci/queue/gh-count.sh"; queue_count_gh_begin "$(mktemp -d "${TMPDIR:-/tmp}/wc-XXXXXX")" wake; }
 # Before anything else is read: the checkout this tick runs from is brought level with main, so every
@@ -40,9 +42,9 @@ wc_sync=$(checkout_level_with_main)
 # Every caller counted (#2863): this machine's own tally of GitHub calls is posted to the service, so Cost
 # shows the drive, the agents and check polling beside the app's own reads. Never a gate: a repository that
 # cannot sign in, or a send that fails, is skipped quietly, with no call of its own to GitHub either way.
-sh "${WAKE_SPEND:-$here/spend-send.sh}" >/dev/null 2>&1 || true
+look_step "sending the call counts" 15 "${WAKE_SPEND:-$here/spend-send.sh}" >/dev/null 2>&1 || true
 # First thing, by script: a copy behind the published version is brought up, whoever started this run.
-sh "${WAKE_UPDATE:-$here/../release/update-if-behind.sh}" 2>/dev/null | tail -n 1
+look_step "the plugin update" 60 "${WAKE_UPDATE:-$here/../release/update-if-behind.sh}" 2>/dev/null | tail -n 1
 # And a release is prepared by script when plugin changes sit on main with no release open; nothing is printed when there is none.
 # A project that holds the plugin's own source runs the step from its own checkout, never an installed
 # copy that may be older and cannot mend itself through the very release it would need to prepare
@@ -52,25 +54,25 @@ sh "${WAKE_UPDATE:-$here/../release/update-if-behind.sh}" 2>/dev/null | tail -n 
 if [ -n "$wc_sync" ] && [ "$(own_plugin_checkout)" = yes ]; then
   echo "release: not attempted; the checkout is behind main (see above), so it is left for the next tick"
 else
-  sh "${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}" | tail -n 1 | grep -v '^release: nothing to release' || true
+  look_step "preparing a release" 60 "${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}" | tail -n 1 | grep -v '^release: nothing to release' || true
 fi
 # A red change with nobody on it is looked for first, by script, before the slow plan: its fix agent is owed within minutes (#1897).
-sh "${WAKE_FIX_SIDE:-$here/fix-side.sh}" --apply 2>/dev/null | tail -n 3  # fixes a fix agent could not push are merged when what they wait on lands, with no model (#2260)
+look_step "the fixes waiting to be merged" 60 "${WAKE_FIX_SIDE:-$here/fix-side.sh}" --apply 2>/dev/null | tail -n 3  # fixes a fix agent could not push are merged when what they wait on lands, with no model (#2260)
 # An issue In progress whose claim's starter run has already ended, with no open pull request on it, is freed
 # here too, by script, so a tick never reports "nothing to do" for one simply stuck behind its four-hour claim
 # (#2328): this was a prior wake's agent, killed with its job, that pushed nothing. Only the lines that say
 # something happened are carried into the report; "nothing to free" is not a line worth repeating every tick.
-sh "${WAKE_CLAIM_STALE:-$here/claim-stale.sh}" --apply 2>/dev/null | grep '^claim-stale: freed\|^claim-stale: released the claim' || true
-fix=$(sh "${WAKE_FIX_OWED:-$here/fix-owed.sh}" 2>/dev/null)
+look_step "freeing ended claims" 45 "${WAKE_CLAIM_STALE:-$here/claim-stale.sh}" --apply 2>/dev/null | grep '^claim-stale: freed\|^claim-stale: released the claim' || true
+fix=$(look_step "looking for red changes" 30 "${WAKE_FIX_OWED:-$here/fix-owed.sh}" 2>/dev/null)
 # A red main with nobody on it is owed a fix agent the same way (#3122): a
 # genuinely unattended red-main issue is seen by the very next look, timed or
 # woken, rather than waiting for a person to run the plan by hand.
-mainfix=$(sh "${WAKE_FIX_MAIN_OWED:-$here/fix-main-owed.sh}" 2>/dev/null)
+mainfix=$(look_step "looking for a red main" 30 "${WAKE_FIX_MAIN_OWED:-$here/fix-main-owed.sh}" 2>/dev/null)
 [ -z "$mainfix" ] || fix="$mainfix
 $fix"
 # The changes a landing on course to pass would leave behind main are brought up to date ahead of it, so each is
 # checked once (ahead.sh): a landing takes minutes, so this goes with the fix agents, before the plan.
-ahead=$(sh "${WAKE_AHEAD:-$here/ahead.sh}" 2>/dev/null)
+ahead=$(look_step "bringing changes up to date" 45 "${WAKE_AHEAD:-$here/ahead.sh}" 2>/dev/null)
 [ -z "$ahead" ] || fix="$ahead
 $fix"
 # The ten-minute look (WAKE_QUICK=yes) is only this: with no fix agent owed it ends here, with no plan and no model.
@@ -94,7 +96,7 @@ fi
 PLAN_CHECKOUT_SAID=$wc_sync; export PLAN_CHECKOUT_SAID  # a copy that cannot catch up is said on the Work tab too (#5185)
 PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
 echo "planning the round (allowed $wc_plan_secs seconds); its own step is in plan-stage.txt" > .scratch/drive/wake-step.txt 2>/dev/null  # a look cut off from outside leaves the step it was in on disk (#5369)
-plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?
+wc_at=$(date +%s); plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?; look_mark "the plan" "$wc_at"
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
 wc_plan_stage=$(plan_bound_stage_of "$PLAN_STAGE_FILE")
@@ -183,7 +185,7 @@ fi
 # leaves a tick with no line either. WAKE_APPROVAL_SECONDS sets the share it may take.
 wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
 echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
-plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?
+wc_at=$(date +%s); plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?; look_mark "the approval" "$wc_at"
 out=$(cat .scratch/drive/approval.txt 2>/dev/null)
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true  # nothing started this look, so nothing is asked about after it
@@ -213,7 +215,7 @@ $out"
 fi
 wc_closed=$(drive_closed_say "$(cat .scratch/drive/plan.txt 2>/dev/null)")
 [ -z "$wc_closed" ] || out=$wc_closed  # no drive issue is open: no round could be published, so nothing from a stale proposal is approved; a fix agent owed below still goes (#5034)
-req=""; [ "$wc_unfinished" = yes ] || req=$(sh "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)  # owed requests wait for a plan that finished (#3645); a fix agent owed above needs none
+req=""; [ "$wc_unfinished" = yes ] || req=$(WAKE_PRE_SECONDS=100000 look_step "reading the requests" 45 "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)  # owed requests wait for a plan that finished (#3645); a fix agent owed above needs none
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
 fix_main=$(printf '%s\n' "$fix" | grep '^fix-main ')
@@ -224,6 +226,7 @@ $req"
 d=$(wake_decision "$out" "$req")
 # The issues of the goals this look may start, left for started-check.sh to ask about once the look ends (#3404): a look says "started" only for what is still working.
 printf '%s\n' "$out" | tr -d '\r' | sed 's/^[0-9]*\. //' | awk -F'\t' '$1 ~ /^dispatch [0-9]/ { print substr($1, 10) }' | tr ' ' '\n' > .scratch/drive/started-goals.txt 2>/dev/null || true
+look_slow_line "$(cat "$LOOK_TIMES" 2>/dev/null)" "$(( $(date +%s) - LOOK_T0 ))"  # where a slow look spent its time (#5378)
 kind=$(printf '%s' "$d" | cut -f1)
 why=$(printf '%s' "$d" | cut -f2)
 if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi

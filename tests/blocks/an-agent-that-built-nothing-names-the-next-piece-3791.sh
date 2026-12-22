@@ -17,7 +17,7 @@ er_two='Nothing was built here: the agent could not tell where the soil page liv
 Nothing was built here: bundle ended; another change opened'
 er_row=$(prc_row 42 'Soil sensors' 'Sensors and pages.')
 eq "two rounds in a row that built nothing hold the issue, in the agent's words" "hold${er_tab}42${er_tab}Soil sensors${er_tab}Two rounds in a row built nothing on it and named no next piece (the last said: Nothing was built here: bundle ended; another change opened); it is proposed again once someone writes on it" "$(plan_case "$er_row" '' "$er_two")"
-eq "one round that built nothing is proposed again" "42" "$(plan_case "$er_row" '' 'Nothing was built here: bundle ended' | cut -f1)"
+eq "one round that built nothing holds the issue too, until it changes (#5212)" "hold" "$(plan_case "$er_row" '' 'Nothing was built here: bundle ended' | cut -f1)"
 eq "a word written after them proposes it again" "42" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' "$er_two" 'The soil page lives in src/soil.')" | cut -f1)"
 eq "a named next piece is planned, not held" "yes" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' 'Nothing was built here: x' "$er_said")" | grep -qF '(left: the soil probe page)' && echo yes || echo no)"
 eq "a fault of the start is no round of the issue's" "42" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' 'Nothing was built here: x' 'Nothing was built here: the agent could not run commands in this session')" | cut -f1)"

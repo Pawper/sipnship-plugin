@@ -28,22 +28,44 @@ PLAN_READY_MAIN='
   }
   function among(list, num) { return index(" " list " ", " " num " ") > 0 }
   function hold(num, title, why) { print "H\thold\t" num "\t" title "\t" why }
-  # The newest notes of an issue are two or more rounds in a row that built nothing, with no piece named to build next
-  # and no fault of the start (#3791): what the newest said, else "". The drive s own notes of a claim, a release or a
-  # state set right stand between them and are passed over; any other note (a person s word, a question) ends the run.
-  function built_nothing_twice(notes,   L, n, i, t, k, last) {
-    n = split(notes, L, "\n"); k = 0; last = ""
+  # The newest notes of an issue say an agent built nothing, with no piece named to build next and no fault of the start
+  # (#3791, #5212): what the newest said, else "", with nbk the rounds in a row and nbat the newest note s time when the
+  # read gave one. The drive s own notes of a claim, a release or a state set right stand between them and are passed
+  # over; any other note (a person s word, a question) ends the run.
+  function built_nothing(notes,   L, n, i, t, k, last) {
+    n = split(notes, L, "\n"); k = 0; last = ""; nbat = ""
     for (i = n; i >= 1; i--) {
       t = L[i]; gsub(/\r/, "", t); if (t ~ /^[ \t]*$/) continue
       if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) continue
       if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
       if (k == 0) {
-        if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder/) return ""
+        if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|rate limit/) return ""
+        if (match(t, /<built-at [0-9T:-]+Z>/)) nbat = substr(t, RSTART + 10, RLENGTH - 11)
         last = t; sub(/\\n.*/, "", last); sub(/^[ \t]*/, "", last); gsub(/\t/, " ", last)
       }
       k++
     }
-    return k >= 2 ? last : ""
+    nbk = k
+    return last
+  }
+  # Seconds since 1970 of a UTC time as GitHub writes it (2026-12-22T09:00:00Z), or 0.
+  function utc_seconds(s,   y, m, d, era, yoe, doy) {
+    if (s !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]/) return 0
+    y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0; if (m <= 2) y--
+    era = int(y / 400); yoe = y - era * 400; doy = int((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d - 1
+    return (era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy - 719468) * 86400 + substr(s, 12, 2) * 3600 + substr(s, 15, 2) * 60 + substr(s, 18, 2)
+  }
+  # 1 when the issue (its updated time, UPD) or one of its FILES on main has changed since the note at AT. Five minutes
+  # are allowed for the writes that end the agent s own turn.
+  function changed_since(at, upd, files,   t, a, i, j, n, f) {
+    t = utc_seconds(at); if (!t) return 0
+    if (utc_seconds(upd) > t + 300) return 1
+    n = split(files, a, ",")
+    for (i = 1; i <= n; i++) {
+      f = a[i]; gsub(/^[ \t]+|[ \t]+$/, "", f); sub(/[*].*$/, "", f); if (f == "") continue
+      for (j in moved) if (moved[j] + 0 > t && (j == f || (f ~ /\/$/ && index(j, f) == 1))) return 1
+    }
+    return 0
   }
   BEGIN {
     listing = (ENVIRON["PR_MODE"] == "list")
@@ -52,13 +74,16 @@ PLAN_READY_MAIN='
     if (!listing) {
       mocks = slurp(ENVIRON["PR_MOCKS"]); past = slurp(ENVIRON["PR_PAST"]); areas = slurp(ENVIRON["PR_AREAS"])
       held_load(slurp(ENVIRON["PR_ROWS"]), slurp(ENVIRON["PR_PRS"]), facts)
+      # Each file main changed lately and when it last did: "@@ SECONDS" then the files of that commit.
+      nm = split(slurp(ENVIRON["PR_MOVED"]), M, "\n"); when = 0
+      for (i = 1; i <= nm; i++) { if (M[i] ~ /^@@ /) when = substr(M[i], 4) + 0; else if (M[i] != "" && when > moved[M[i]] + 0) moved[M[i]] = when }
       nw = split(slurp(ENVIRON["PR_WAITS"]), W, "\n")
       for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) kept[wf[1]] = wf[2]
     }
     nf = split(facts, F, "\n")
     for (x = 1; x <= nf; x++) {
       n = split(F[x], c, "\t"); if (c[1] != "issue") continue
-      num = c[2]; title = c[3]; labels = c[4]; body = c[6]; paths = c[7]; touches = c[8]
+      num = c[2]; title = c[3]; labels = c[4]; upd = c[5]; body = c[6]; paths = c[7]; touches = c[8]
       for (i = 9; i <= n; i++) touches = touches "\t" c[i]
       label_facts(labels)
       text = title " " body " " paths
@@ -102,9 +127,14 @@ PLAN_READY_MAIN='
       if (ref != "" && ref != num && waiting[ref] != "") { hold(num, title, "Waits on your answer on \"" waiting[ref] "\" (after: " ref ")"); continue }
       # Its newest ask has no answer, so no second agent is started to find nothing to build (#5016).
       if (read && ask_open(notes)) { hold(num, title, "Waits on your answer: its last question has no answer yet"); continue }
-      # Two rounds in a row built nothing and named no next piece: the same round is not proposed a third time (#3791).
-      nb = read && !must && say == "" ? built_nothing_twice(notes) : ""
-      if (nb != "") { if (length(nb) > 160) nb = substr(nb, 1, 157) "..."; hold(num, title, "Two rounds in a row built nothing on it and named no next piece (the last said: " nb "); it is proposed again once someone writes on it"); continue }
+      # An agent built nothing and named no next piece: no other is sent until the issue or its files change (#3791,
+      # #5212). A note that names a read it waits for is the read hold s, and ends when that lands.
+      nb = read && !must && say == "" && noted == "" ? built_nothing(notes) : ""
+      if (nb != "" && !changed_since(nbat, upd, g)) {
+        if (nbk < 2) sub(/^Nothing was built here:[ \t]*/, "", nb)
+        if (length(nb) > 160) nb = substr(nb, 1, 157) "..."
+        hold(num, title, nbk >= 2 ? "Two rounds in a row built nothing on it and named no next piece (the last said: " nb "); it is proposed again once someone writes on it" : "An agent found nothing to build on it (it said: " nb "); it is proposed again once the issue or its files change"); continue
+      }
       if (among(ENVIRON["PR_ASKED"], num)) print "A\tasked: " num " " asked_line(say)
       else if (read && answer_leads(notes)) { print "L\t" num; print "N\tanswered: " num " You answered this one, so it is first in the next round." }
       print "G\t" num "\t" title "\t" g
@@ -131,7 +161,7 @@ plan_ready_read() {
     [ -z "${plan_soft:-}" ] || [ "$plan_el" -lt "$plan_soft" ] || return 0
   fi
   left_reads=$((left_reads + 1))
-  gh api "repos/{owner}/{repo}/issues/$2/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' > "$1/$2" 2>/dev/null && : > "$1/$2.ok"
+  gh api "repos/{owner}/{repo}/issues/$2/comments?per_page=100" --jq '.[] | (.body | gsub("\r"; "") | gsub("\n"; "\\n")) + (if (.body | startswith("Nothing was built here:")) then "\\n<built-at " + .created_at + ">" else "" end)' > "$1/$2" 2>/dev/null && : > "$1/$2.ok"
   return 0
 }
 
@@ -164,10 +194,12 @@ plan_ready() {
   while IFS="$pr_tab" read -r pr_num pr_must <&3; do
     plan_ready_read "$pr_dir" "$pr_num" "$pr_must"
   done 3< "$pr_dir/list"
+  : > "$pr_dir/moved"  # what main changed lately, read only when a note says an agent built nothing
+  ! grep -qs '<built-at ' "$pr_dir"/[0-9]* || gitb log -n 500 --name-only --format='@@ %ct' origin/main > "$pr_dir/moved" 2>/dev/null || :
   printf '%s\n' "$mocks_text" > "$pr_dir/mocks"; printf '%s\n' "$past" > "$pr_dir/past"; printf '%s\n' "$areas_text" > "$pr_dir/areas"
   printf '%s' "$hr_rows" > "$pr_dir/rows"; printf '%s\n' "${pr_list:-}" > "$pr_dir/prs"
   PR_FACTS="$pr_dir/facts" PR_REASONS="$pr_dir/reasons" PR_MOCKS="$pr_dir/mocks" PR_PAST="$pr_dir/past" PR_AREAS="$pr_dir/areas" \
-  PR_ROWS="$pr_dir/rows" PR_PRS="$pr_dir/prs" PR_NOTES=$pr_dir PR_FIRST=$plan_first PR_OWNER_ASKS=$plan_owner_asks PR_SENT_BACK=$sent_back \
+  PR_ROWS="$pr_dir/rows" PR_MOVED="$pr_dir/moved" PR_PRS="$pr_dir/prs" PR_NOTES=$pr_dir PR_FIRST=$plan_first PR_OWNER_ASKS=$plan_owner_asks PR_SENT_BACK=$sent_back \
   PR_WAITS=.scratch/drive/read-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed"
   plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv
   pr_holds=""

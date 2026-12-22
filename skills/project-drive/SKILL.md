@@ -552,6 +552,11 @@ The goal lines and what each means:
   never sits In progress with nobody on it (#2267): an In progress issue with no agent, no open pull request and no commit
   on its branch is free to pick up again, and the plan never reads it as running. A closed issue is never a running unit
   and never something another issue waits on (#2198): the plan asks whether an issue is open before it reads its label.
+  An agent that finds nothing it can build for another reason does not only say so and leave. **A decision that is the
+  builder's** is put to them as an ask (the shape in "How to write an ask"), posted before the release, which then sets
+  the issue waiting on them; **a step only they can take** is an `Instructions:` comment. **A result to be read from a
+  run** is read by that agent: it closes the issue with what it found, or says what is missing. An issue released with
+  nothing built and no `Left:` piece is not proposed again until the issue or its files change (#5212).
   The plan groups ready issues by the files they are guessed to touch (the paths and specs the body names,
   the project's mocks map, and the files past work on the same spec changed). `dispatch 12 14` with a
   third column "Why together: both change ..." is a bundle: one agent, one worktree, one pull request that
