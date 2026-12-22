@@ -9,7 +9,8 @@
 #                         that exact tree already passed here and the installed
 #                         packages are not stale, otherwise by typecheck_ok,
 #                         remembering a pass in .scratch/queue/base-checked.
-#                         A main commit whose own checks read green is a pass too (#4334).
+#                         A main commit whose own checks read green is a pass too (#4334), and so is a
+#                         landed batch whose head passed with the very same tree (#5433).
 #                         A red base is never remembered, and nothing is
 #                         skipped by time.
 #   typecheck_ok PATHS [DIR]   the type-check, run once in each package the
@@ -28,6 +29,17 @@ tc_base_ok() {
     echo "  main is unchanged since its type-check last passed here; not checked again"
     : > "$flaky_dir/typecheck.err"
     return 0
+  fi
+  # A batch landed: main's head is its merge, whose own checks read skipped, and the batch's full run proved the same tree
+  # on the batch's head (batch_proves, queue/old-batch.sh), so main is not type-checked again here (#5433).
+  if [ -n "$tb_tree" ] && [ ! -s "$flaky_dir/modules.stale" ] && command -v batch_proves >/dev/null 2>&1; then
+    tb_batch=$(gitb -C "$1" log -1 --format=%s HEAD 2>/dev/null | sed -n 's|^Merge pull request #\([0-9][0-9]*\) from [^ ]*/batch-[^ /]*$|\1|p')
+    if [ -n "$tb_batch" ] && batch_proves "$(git -C "$1" rev-parse HEAD)"; then
+      echo "  main's type-check skipped: proven by batch #$tb_batch"
+      : > "$flaky_dir/typecheck.err"
+      printf '%s\n' "$tb_tree" > "$flaky_dir/base-checked" 2>/dev/null || true
+      return 0
+    fi
   fi
   # Main's own checks passed on this very commit (a batch landed with its one run, or a serial landing's own run): that
   # run type-checked this tree, so it is not type-checked again here (#4334). Stale packages here are still checked.
