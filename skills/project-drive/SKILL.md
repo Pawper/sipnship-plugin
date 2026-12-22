@@ -515,7 +515,10 @@ The goal lines and what each means:
   it under one token, or gives back what it got and starts nothing (`taken: #M: WHY`, #5311). A session taking an issue by hand may instead
   comment a first line starting "Taken by": it holds the issue for a day, or until a comment starting "No longer taken" (#5202). `taken: WHY` means another starter, a
   branch or an open pull request already has the issue: start no agent for it, say the why in one line and go on. Only
-  when it prints `claimed TOKEN`, set the issue to `state:in-progress` with `scripts/state.sh` and start the agent. Put
+  when it prints `claimed TOKEN`, start the agent; publishing the round as started sets its issues In progress
+  (below), so there is nothing to set by hand. Where this skill says to set a State with `scripts/state.sh`, the whole
+  call is `sh scripts/state.sh PROJECT_NUMBER OWNER N "Ready"` (the State's own words, such as "Waiting on owner"),
+  with the number and owner from the board's address, `github.com/users/OWNER/projects/PROJECT_NUMBER`. Put
   the token in the brief, so the agent releases it at its end (`claim.sh N release TOKEN`). An agent that opened a change
   stays with it: the release is kept (`kept: ...`) while that change's checks have not finished, unless the agent gives the
   plain reason it cannot stay (`claim.sh N release TOKEN "WHY"`), which is left on the pull request (#2445). The release
@@ -584,13 +587,15 @@ The goal lines and what each means:
   plan's other goals (bringing main in, a fix, a drain, a deploy, a release), so pursue them on the same
   tick. When you start the dispatches, publish the round
   as started: copy those `unit:` lines from `.scratch/drive/round.txt` into a file with `status: started`
-  and run `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" FILE`. With `status: started` it also
+  and run `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" --claim TOKEN FILE`, one `--claim` for each
+  claim token you hold for the round (so your own claims are never read as another session's, even when an issue
+  is already In progress). With `status: started` it also
   sets each unit's issues to In progress, so dispatching a unit is what moves its issues; publish again with
   `pr:` filled in when an agent opens its pull request. Name the issues in the agent's brief or its branch
   (`issue-538`) so the machine's session report finds the unit. A fix for main started while a round runs
   is the one unit you add to a started round yourself (below).
   If the script says "Another session may have started this round" (every issue of the unit is already
-  In progress and this run did not set it), another tick is at work on it: start no agent, publish nothing
+  In progress, this run did not set it and no `--claim` of yours holds it), another tick is at work on it: start no agent, publish nothing
   as started, and report it in one line. Two agents never work one unit.
   **No round of delay with Auto Drive on.** The wake check runs the plan before it reads the approval, so
   the run that proposes also starts when no round is running. While one runs, the proposal stands on the

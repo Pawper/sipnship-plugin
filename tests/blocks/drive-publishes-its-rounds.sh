@@ -169,3 +169,53 @@ eq "the marker carries the sized words and the hold with its reason" "1 1" "$(pr
 ' "$rd_out" | grep -c '"sized":"5 runners online, 4 free for agents"') $(printf '%s
 ' "$rd_out" | grep -c '"why":"The limit of 4 agents a round is reached"')"
 
+# A claim the run holds makes its own In progress no other session's (#5217), and a unit carried from the running
+# round is set In progress only while somebody is on it (#5223). The stand-in: claims.N is issue N's claim
+# comments, labels.N its labels, branches what git lists for any name.
+cat > "$pr_dir/bin/gh" <<'FAKE'
+#!/bin/sh
+printf '%s\n' "$*" >> "$PR_DIR/log"
+case "$*" in
+  *labels=drive*) echo 99 ;;
+  *-X\ POST*comments*) ;;
+  *comments\?per_page=100\&sort=created*) n=${2#*/issues/}; cat "$PR_DIR/claims.${n%%/*}" 2>/dev/null ;;
+  *comments\?*) cat "$PR_DIR/comments" 2>/dev/null ;;
+  *issues\?state=open\&labels=state:in-progress*) cat "$PR_DIR/inprog" 2>/dev/null ;;
+  *issues/*/labels\ --jq*) n=${2#*/issues/}; cat "$PR_DIR/labels.${n%%/*}" 2>/dev/null ;;
+esac
+exit 0
+FAKE
+pr_git=$(command -v git)
+cat > "$pr_dir/bin/git" <<FAKE
+#!/bin/sh
+case "\$1 \$2" in
+  "ls-remote --heads") cat "\$PR_DIR/branches" 2>/dev/null ;;
+  "branch --list") ;;
+  *) exec "$pr_git" "\$@" ;;
+esac
+FAKE
+chmod +x "$pr_dir/bin/gh" "$pr_dir/bin/git"
+pr_claim() { printf '1\t%s\tClaim: %s\t\n' "$(date +%s)" "$2" > "$pr_dir/claims.$1"; }
+pr_posts() { grep -c 'POST repos/{owner}/{repo}/issues/99/comments' "$pr_dir/log"; }
+printf 'state:in-progress\n' > "$pr_dir/labels.214"; printf 'state:in-progress\n' > "$pr_dir/labels.226"
+: > "$pr_dir/comments"; : > "$pr_dir/inprog"
+printf 'status: started\nunit: 214 226 | why: both change the watering schedule | areas: watering\n' > "$pr_dir/own.txt"
+pr_claim 214 mine-1; pr_claim 226 mine-1
+: > "$pr_dir/log"
+CLAIM_HOLD_OFF=1 pr_run --claim mine-1 "$pr_dir/own.txt" > "$pr_dir/own.out"
+eq "a tick holding the claims publishes its round though its issues are already In progress (#5217)" "1" "$(pr_posts)"
+pr_claim 226 theirs-2
+: > "$pr_dir/log"
+pr_theirs=$(CLAIM_HOLD_OFF=1 pr_run --claim mine-1 "$pr_dir/own.txt"; echo "rc=$?")
+eq "and is still refused when another starter's claim holds one of them" "0 1" "$(pr_posts) $(printf '%s\n' "$pr_theirs" | grep -c 'rc=3')"
+printf '<!-- sipnship-proposal {"status":"started","units":[{"issues":[300],"areas":["seeds"]},{"issues":[301],"areas":["frost"]}],"held":[]} -->\n' > "$pr_dir/comments"
+printf '300\n301\n' > "$pr_dir/inprog"
+printf 'state:ready\n' > "$pr_dir/labels.214"; printf 'state:ready\n' > "$pr_dir/labels.226"
+printf 'state:ready\n' > "$pr_dir/labels.300"; printf 'state:ready\n' > "$pr_dir/labels.301"
+: > "$pr_dir/claims.214"; : > "$pr_dir/claims.226"; pr_claim 301 other-3
+: > "$pr_dir/log"
+CLAIM_HOLD_OFF=1 pr_run "$pr_dir/own.txt" > /dev/null
+eq "a carried unit is still in the round's marker" "1" "$(CLAIM_HOLD_OFF=1 pr_run --dry-run "$pr_dir/own.txt" | grep -c '"issues":\[300\]')"
+eq "a carried unit with nobody on it keeps its State; one with a claim and the given unit are set In progress (#5223)" "214 226 301" "$(grep 'labels -f' "$pr_dir/log" | sed 's#.*/issues/##; s#/.*##' | tr '\n' ' ' | sed 's/ $//')"
+printf 'abc\trefs/heads/issue-300\n' > "$pr_dir/branches"; : > "$pr_dir/claims.301"
+eq "a carried unit whose branch is there is set In progress" "(would set In progress: 214,226,300)" "$(CLAIM_HOLD_OFF=1 pr_run --dry-run "$pr_dir/own.txt" | tail -n 1 | sed 's/,301//')"

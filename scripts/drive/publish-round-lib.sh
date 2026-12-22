@@ -16,7 +16,7 @@ set_in_progress() {
       enc=$(printf '%s' "$l" | sed 's/:/%3A/g;s/ /%20/g')
       gh api -X DELETE "repos/{owner}/{repo}/issues/$n/labels/$enc" >/dev/null 2>&1
     done
-    if gh api -X POST "repos/{owner}/{repo}/issues/$n/labels" -f "labels[]=$form" >/dev/null 2>&1; then echo "#$n: set to In progress."; else echo "#$n: could not set In progress; set it with scripts/state.sh."; fi
+    if gh api -X POST "repos/{owner}/{repo}/issues/$n/labels" -f "labels[]=$form" >/dev/null 2>&1; then echo "#$n: set to In progress."; else echo "#$n: could not set In progress; set it with: sh scripts/state.sh PROJECT_NUMBER OWNER $n \"In progress\""; fi
   done
 }
 
@@ -112,4 +112,65 @@ started_elsewhere() {
 # open_pr_closes: each open pull request as its number, a tab, then the issues its body closes (#5019).
 open_pr_closes() {
   gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t" + ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))' 2>/dev/null | tr -d '\r'
+}
+
+type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
+
+# claim_token_of ISSUE DIR: the token of the live claim holding the issue, or nothing. DIR is this folder.
+claim_token_of() { sh "$2/claim.sh" "$1" holder 2>/dev/null | head -n 1 | cut -f1; }
+
+# claims_held OPEN_ISSUES TOKENS DIR: succeeds when this run's claims (TOKENS, spaced) hold every one of the issues
+# (comma list), so their In progress is this run's own work and no other session's (#5217).
+claims_held() {
+  [ -n "$(printf '%s' "$2" | tr -d ' ')" ] || return 1
+  for ch_n in $(printf '%s' "$1" | tr ',' ' '); do
+    ch_t=$(claim_token_of "$ch_n" "$3")
+    [ -n "$ch_t" ] || return 1
+    case " $2 " in *" $ch_t "*) ;; *) return 1 ;; esac
+  done
+}
+
+# work_running ISSUE OPEN_PRS DIR: succeeds when somebody's work on the issue shows: a live claim, an open pull request
+# that closes it, or a branch named for it whose work has not ended (claim_busy_reason).
+work_running() {
+  [ -z "$(claim_token_of "$1" "$3")" ] || return 0
+  wr_branches=$( { gitb ls-remote --heads origin "issue-$1" "issue-$1-*" "fix-$1" 2>/dev/null | sed 's#.*refs/heads/##'; gitb branch --list "issue-$1" "issue-$1-*" "fix-$1" 2>/dev/null | sed 's/^[*+ ]*//'; } | tr -d '\r' | sort -u )
+  wr_prs=""
+  for wr_b in $wr_branches; do
+    wr_prs="$wr_prs$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$wr_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
+"
+  done
+  [ -n "$(claim_busy_reason "$1" "$2" "$wr_branches" "$wr_prs")" ]
+}
+
+# without_idle_carried OPEN GIVEN ROUND OPEN_PRS DIR
+# OPEN is the comma list of issues about to be set In progress; GIVEN the round file as given; ROUND the same with the
+# running round's units added after its own (keep_running_units). Prints OPEN without the issues of each added unit
+# nobody is working on, so an issue set back to Ready keeps that State (#5223). One issue at work keeps its whole unit.
+without_idle_carried() {
+  wc_given=$(printf '%s\n' "$2" | tr -d '\r' | grep -cE '^[[:blank:]]*unit:')
+  wc_added=$(printf '%s\n' "$3" | tr -d '\r' | grep -E '^[[:blank:]]*unit:' | tail -n +"$((wc_given + 1))" | sed 's/^[^:]*://; s/|.*//' | tr -d '#' | tr ',' ' ')
+  wc_idle=""
+  while IFS= read -r wc_unit; do
+    [ -n "$wc_unit" ] || continue
+    wc_on=no
+    for wc_n in $wc_unit; do
+      case ",$1," in *",$wc_n,"*) ;; *) continue ;; esac
+      if work_running "$wc_n" "$4" "$5"; then wc_on=yes; break; fi
+    done
+    [ "$wc_on" = yes ] || wc_idle="$wc_idle $wc_unit"
+  done <<WC_END
+$wc_added
+WC_END
+  printf '%s' "$1" | tr ',' '\n' | awk -v idle="$wc_idle" 'BEGIN { n = split(idle, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } $1 != "" && !($1 in skip)' | tr '\n' ',' | sed 's/,$//'
+}
+
+# round_head STATUS AGENTS WAITING HELD: the round comment's first line, left in head; its count of agents in words in agents.
+round_head() {
+  status=$1; count=$2; waiting=$3; nheld=$4
+  agents="$count agent"; [ "$count" = 1 ] || agents="${agents}s"; [ "$count" != 0 ] || [ "$status" != started ] || agents="no agent"; wait_say=""; [ "${waiting:-0}" -le 0 ] || wait_say=", $waiting change$([ "$waiting" = 1 ] || echo s) waiting to land"  # a change whose agent has left is waiting in the line, never an agent at work (#4003)
+  if [ "$status" = started ]; then head="Round started: $agents at work$wait_say."
+  elif [ "$count" = 0 ] && [ "$nheld" = 0 ]; then head="Proposed next round: nothing to start; your drive looked and found no ready work."
+  elif [ "$count" = 0 ]; then head="Proposed next round: nothing starts yet, $nheld held back."
+  else head="Proposed next round: $agents."; fi
 }

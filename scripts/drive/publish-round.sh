@@ -6,7 +6,7 @@
 # later comment replaces the earlier one on the tab.
 #
 # Usage, from the project root:
-#   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" [--issue N] [--areas FILE] [--dry-run] [--no-labels] ROUND_FILE
+#   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" [--issue N] [--areas FILE] [--dry-run] [--no-labels] [--claim TOKEN]... ROUND_FILE
 #
 # ROUND_FILE is plain lines. Blank lines and lines starting with # are ignored.
 #   status: proposed          proposed (the default) waits for a go-ahead and draws as
@@ -52,7 +52,8 @@
 # work goes to that unit, or waits behind it. A round published by hand is held to this as much
 # as the drive's own. With status started, each unit's issues with no pull request are set to In
 # progress (the state label, over REST; the nightly board sync sets the board's field), so a
-# dispatched unit never shows as Ready.
+# dispatched unit never shows as Ready; a carried-over one only while somebody is on it (#5223).
+# --claim TOKEN (claim.sh; repeat or comma separate) names this run's claims: its own In progress (#5217).
 # --issue names the drive issue when more than one is open; --dry-run prints
 # the comment and changes nothing; --no-labels leaves the labels alone.
 # Everything here is REST. Needs gh signed in.
@@ -63,20 +64,22 @@ here=$(dirname "$0")
 . "$here/join-round-lib.sh"
 . "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"
 . "$here/rollover-lib.sh"
+. "$here/claim-lib.sh"
 
-issue=""; issue_given=no; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt
+issue=""; issue_given=no; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt; claims=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --issue) shift; issue=$1; issue_given=yes ;;
     --dry-run) dry=yes ;;
     --no-labels) labels=no ;;
     --areas) shift; areas_file=$1 ;;
+    --claim) shift; claims="$claims $(printf '%s' "$1" | tr ',' ' ')" ;;
     -*) echo "publish-round: unknown option $1" >&2; exit 2 ;;
     *) file=$1 ;;
   esac
   shift
 done
-[ -n "$file" ] && [ -f "$file" ] || { echo "Usage: publish-round.sh [--issue N] [--areas FILE] [--dry-run] [--no-labels] ROUND_FILE" >&2; exit 2; }
+[ -n "$file" ] && [ -f "$file" ] || { echo "Usage: publish-round.sh [--issue N] [--areas FILE] [--dry-run] [--no-labels] [--claim TOKEN]... ROUND_FILE" >&2; exit 2; }
 
 # The areas each line names, as names from the project's list, or the first thing wrong.
 list=""; [ -f "$areas_file" ] && list=$(cat "$areas_file")
@@ -114,6 +117,7 @@ $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:%20in-progress&per
 fi
 err=$(publish_problem "$round" "$running")
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
+given=$round
 [ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)
 
 # A carried-over unit may have an open pull request that closes its issue; one read for the whole note (#5019).
@@ -217,13 +221,9 @@ status=$(printf '%s\n' "$out" | sed -n 's/^status\t//p')
 count=$(printf '%s\n' "$out" | sed -n 's/^count\t//p'); waiting=$(printf '%s' "$count" | cut -f2); count=$(printf '%s' "$count" | cut -f1)
 open=$(printf '%s\n' "$out" | sed -n 's/^open\t//p')
 list=$(printf '%s\n' "$out" | sed -n '/^lines\t/,$p' | sed '1s/^lines\t//')
+if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ]; then open=$(without_idle_carried "$open" "$given" "$round" "$open_prs" "$here"); fi
 
-nheld=$(printf '%s\n' "$out" | sed -n 's/^held\t//p')
-agents="$count agent"; [ "$count" = 1 ] || agents="${agents}s"; [ "$count" != 0 ] || [ "$status" != started ] || agents="no agent"; wait_say=""; [ "${waiting:-0}" -le 0 ] || wait_say=", $waiting change$([ "$waiting" = 1 ] || echo s) waiting to land"  # a change whose agent has left is waiting in the line, never an agent at work (#4003)
-if [ "$status" = started ]; then head="Round started: $agents at work$wait_say."
-elif [ "$count" = 0 ] && [ "$nheld" = 0 ]; then head="Proposed next round: nothing to start; your drive looked and found no ready work."
-elif [ "$count" = 0 ]; then head="Proposed next round: nothing starts yet, $nheld held back."
-else head="Proposed next round: $agents."; fi
+nheld=$(printf '%s\n' "$out" | sed -n 's/^held\t//p'); round_head "$status" "$count" "${waiting:-0}" "$nheld"
 body_file="${TMPDIR:-/tmp}/publish-round.$$.md"
 {
   printf '%s\n\n%s\n\n' "$head" "$list"
@@ -254,7 +254,7 @@ if [ "$status" = started ] && [ -n "$rows" ]; then
 fi
 
 # Another session may have started this unit already (#1844): nothing is published over it.
-if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ] && [ "$update" = no ] && started_elsewhere "$open"; then
+if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ] && [ "$update" = no ] && started_elsewhere "$open" && ! claims_held "$open" "$claims" "$here"; then
   rm -f "$body_file"
   echo "Another session may have started this round: every issue in it is already In progress, and this run did not set them, and it is not the round already published as started, so it is no update of that one. Nothing was published and no agent should be started; leave the round to the session already on it and say so in your report." >&2
   exit 3
