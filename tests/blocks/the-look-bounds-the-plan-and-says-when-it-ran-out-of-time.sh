@@ -133,3 +133,8 @@ printf '#!/bin/sh\necho "1. dispatch 7"\n' > "$pu_dir/appr.sh"
 pu_run_approved() { (cd "$pu_dir" && WAKE_FIX_OWED="$pu_dir/none.sh" WAKE_FIX_MAIN_OWED="$pu_dir/none.sh" WAKE_FIX_SIDE="$pu_dir/none.sh" WAKE_CLAIM_STALE="$pu_dir/none.sh" WAKE_SPEND="$pu_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$pu_dir/plan.sh" WAKE_APPROVAL="$pu_dir/appr.sh" WAKE_REQUESTS="$pu_dir/none.sh" PATH="$pu_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" 2>&1 | grep -E '^(nothing|start|ran out of time):'); }
 eq "an unfinished plan still starts a goal an earlier look proposed and the builder approved (#5105)" 'ran out of time: the plan did not finish (it was in the step "digest read, 40s in"), so this look starts only what an earlier look already proposed; the next look plans again
 start: 1 goal' "$(pu_run_approved)"
+# A whole-board hold read is skipped once the plan reaches its soft deadline, and the look then counts as partial (#5231).
+pb_slow_read() { sleep 2; echo read; }
+eq "a hold read inside the soft deadline runs" "read" "$(PLAN_SECONDS=200 PLAN_T0=$(date +%s) SECONDS=10 plan_hold_read pb_slow_read)"
+eq "a slow stand-in past the soft deadline is not started, and the look is late" "|yes" "$(PLAN_SECONDS=200 PLAN_T0=$(( $(date +%s) - 150 )) SECONDS=150 plan_hold_read pb_slow_read)|$(PLAN_SECONDS=200 PLAN_T0=$(( $(date +%s) - 150 )) SECONDS=150 plan_is_late_by_soft)"
+eq "with no bound a hold read always runs" "read" "$(PLAN_SECONDS= plan_hold_read pb_slow_read)"

@@ -191,8 +191,7 @@ else
 fi
 
 approved=$(approved_goals "$proposal" "$(reply_canon "$reply")")
-[ "$auto" != on ] || approved=$(with_plan_goals "$approved")  # Auto Drive approves the plan's other goals on the same tick, not only the round's starts (#5469)
-approved_named=$approved
+[ "$auto" != on ] || approved=$(with_plan_goals "$approved"); approved_named=$approved  # Auto Drive approves the plan's other goals on the same tick, not only the round's starts (#5469)
 # A goal already recorded as done (goal-done.sh, after a round found it no longer
 # true) is never derived again from this same static proposal and reply (#2052).
 forget_done_changes "$approved"  # a goal naming a change comes back once the change needs it again and nobody is on it (#5257)

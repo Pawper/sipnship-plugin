@@ -205,15 +205,15 @@ sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n
 # A started unit counts as running while its pull request is open, whatever State its issues show: none of its Ready issues is proposed for dispatch (one hold line each).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$facts" "$snapshot")" | sed '/^$/d')
 # An issue a plain "Taken by" note holds is in no round, and the hold says why (claim-lib.sh, #5202).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(taken_ready_holds "$facts")" | sed '/^$/d')
+reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read taken_ready_holds "$facts")" | sed '/^$/d')
 # An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(not_before_ready_holds "$facts")" | sed '/^$/d')
+reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d')
 # An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(sighting_ready_holds "$facts")" | sed '/^$/d')
+reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read sighting_ready_holds "$facts")" | sed '/^$/d')
 # A dispatch the approval would drop as already done is held until its issue changes, so it takes no place in the round and holds nothing behind it (plan-holds-lib.sh, #5272).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(done_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
 # A Ready issue whose branch already exists with work and no open pull request is one the claim would refuse: held, never proposed (claim-lib.sh, #5181).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(branch_ready_holds "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)")" | sed '/^$/d')
+reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read branch_ready_holds "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)")" | sed '/^$/d')
 # The holds the drive published in its last round, with their reasons still true, take no slot again (held-round-lib.sh): the slots go to the next ready unit.
 published=$(published_holds "$drive_comments" "$facts" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(plan_running "$drive_comments" "$snapshot" "$pr_list" "$pull_links")" "$asked")
 published=$(printf '%s\n' "$published" | awk -F'\t' -v r="$reasons" 'BEGIN { n = split(r, a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); if (f[1] == "hold") seen[f[2]] = 1 } } NF && !($2 in seen)')  # an issue a hold line already names is not held twice
@@ -254,7 +254,7 @@ round=$(drop_asks_for_after_holds "$round")  # an issue that names what it follo
 # A project whose queue lands green work by itself: rely on it; propose one drain only when green work has sat 15 minutes.
 plan_stage "ready issues placed"; round=$(plan_keep_looked "$round" "$plan_drive_read"); round=$(red_wait_lead "$round" "$snapshot" "$pull_links")  # a red change that ready work waits on gets its fix agent first, ahead of new work (red-wait-lib.sh, #2445)
 green_prs=$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "pr" && $4 == "green" && $5 == "mergeable" && $8 != "yes" { print $2 }')
-runs=""; plan_late=$(plan_late_now "$(plan_elapsed)"); [ "$(issue_reads_late)" = no ] || plan_late=yes; plan_left=$(plan_time_left); [ -z "$plan_left" ] || [ "$plan_left" -ge 70 ] || plan_late=yes  # with under seventy seconds left the release and deploy reads (git fetches of up to 55 s) could pass the bound; past its late mark the plan reads no more and publishes what it has, saying what it left (plan-bound-lib.sh, #3876)
+runs=""; plan_late=$(plan_late_now "$(plan_elapsed)"); [ "$(issue_reads_late)" = no ] || plan_late=yes; [ "$(plan_is_late_by_soft)" = no ] || plan_late=yes; plan_left=$(plan_time_left); [ -z "$plan_left" ] || [ "$plan_left" -ge 70 ] || plan_late=yes  # with under seventy seconds left the release and deploy reads (git fetches of up to 55 s) could pass the bound; past its late mark the plan reads no more and publishes what it has, saying what it left (plan-bound-lib.sh, #3876)
 if [ -f scripts/ci/merge-queue.sh ] && [ -n "$green_prs" ] && [ "$plan_late" = no ]; then
   runs=$(gh api "repos/{owner}/{repo}/actions/workflows/queue-drain.yml/runs?per_page=20" --jq '.workflow_runs[] | [.status, (.run_started_at // .created_at | fromdateiso8601), (.updated_at | fromdateiso8601), .path, .event, .head_branch] | @tsv' 2>/dev/null | tr -d '\r')
   ages=$(green_ages "$(printf '%s' "$green_prs" | tr '\n' ' ')" "$pr_shas" "$(date +%s)")  # each head commit's own check runs (plan-green-lib.sh), never a window of recent runs

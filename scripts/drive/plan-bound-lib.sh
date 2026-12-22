@@ -198,6 +198,19 @@ plan_soft_deadline() {
   if [ "$PLAN_SECONDS" -gt 80 ]; then echo $(($(plan_late_at) - 10)); else echo $((PLAN_SECONDS / 2)); fi
 }
 
+# plan_hold_read COMMAND [ARGS...] (#5231): runs one of the plan's whole-board hold reads (each lists every open issue over REST)
+# unless the plan has reached its soft deadline, when it reads nothing and says nothing; the plan then counts as late
+# (plan_is_late_by_soft) and publishes as a partial look, so a long ready list never runs the look out of time with no round.
+plan_hold_read() {
+  [ "$(plan_time_short "$(plan_elapsed)" "$(plan_soft_deadline)")" = yes ] && return 0
+  "$@"
+}
+
+# plan_is_late_by_soft: yes once the plan's clock is at its soft deadline, so a hold read was skipped or may have been.
+plan_is_late_by_soft() {
+  plan_time_short "$(plan_elapsed)" "$(plan_soft_deadline)"
+}
+
 # plan_time_short NOW DEADLINE
 # yes when a deadline is set and NOW has reached it.
 plan_time_short() {
