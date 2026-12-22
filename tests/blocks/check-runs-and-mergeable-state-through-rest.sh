@@ -386,6 +386,18 @@ eq "a machine is lent only when no main check or deploy waits, and the answer sa
 eq "the Machines list says Kept for landing and since when" "g1	1000	Kept for landing" "$(kept_machines_tsv "$(printf '11\tg1\t1000')")"
 eq "the published state lists each free kept machine with its since" '"keptMachines":[{"name":"g1","state":"kept","since":"1970-01-01T00:16:40Z","say":"Kept for landing"}]' "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "$(printf 'g1\t1000\tKept for landing')" | grep -o '"keptMachines":\[[^]]*\]')"
 eq "no free kept machine: an empty list, and the rest of the state untouched" '{"keptMachines":[],"version":1}' "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "")"
+# A lent kept machine is published with its state, so the Machines list can give it its own row (#5509).
+kl_r=$(printf '11\tg1\tonline\tkept\tfalse\t\n12\tg2\tonline\tkept\tfalse\trelease\n13\tg3\tonline\tpr\ttrue\t\n14\tg4\toffline\tpr\tfalse\t')
+kl_plan=$(printf 'add\t12\tg2')
+eq "the machine lent now is the released one that takes the pr label" "12 g2 900" "$(kept_lent_update "" "$kl_r" "$kl_plan" 1 900 | tr '\t' ' ')"
+eq "it keeps its since while still lent, though it is busy and no longer planned" "13 g3 500" "$(kept_lent_update "$(printf '13\tg3\t500')" "$kl_r" "" 1 900 | tr '\t' ' ')"
+eq "nothing lent, a machine taken back and one gone offline publish no lent row" "||" "$(kept_lent_update "$(printf '13\tg3\t500')" "$kl_r" "" 0 900)|$(kept_lent_update "$(printf '13\tg3\t500')" "$kl_r" "$(printf 'remove\t13\tg3')" 1 900)|$(kept_lent_update "$(printf '14\tg4\t500')" "$kl_r" "" 1 900)"
+kl_dir=$(mktemp -d); printf 'g1\t1000\tKept for landing\n' > "$kl_dir/kept.machines"
+( SIPNSHIP_QUEUE_STATE="$kl_dir"; flaky_dir="$kl_dir"; rk_ok=yes; rk_list=$kl_r; rk_plan=$kl_plan; rk_lent=1; keep_lent_apply )
+eq "the published list carries the lent machine as lent beside the free one" "g1:kept g2:lent" "$(. "$root/templates/scripts/ci/publish-lib.sh"; kept_json_add '{"version":1}' "$(cat "$kl_dir/kept.machines")" | grep -o '"name":"g[0-9]","state":"[a-z]*"' | sed 's/"name":"//; s/","state":"/:/; s/"$//' | tr '\n' ' ' | sed 's/ $//')"
+( SIPNSHIP_QUEUE_STATE="$kl_dir"; flaky_dir="$kl_dir"; rk_ok=no; rk_list=$kl_r; rk_plan=$kl_plan; rk_lent=1; : > "$kl_dir/kept.machines"; keep_lent_apply )
+eq "labels that could not be set lend nothing, and the record of lent machines is emptied" "0 0" "$(wc -c < "$kl_dir/kept.machines" | tr -d ' ') $(wc -c < "$kl_dir/kept-lent" | tr -d ' ')"
+eq "the drain adds the lent rows once the labels are set" "1" "$(sed -n '/^runner_labels_keep()/,/^}/p' "$qs_mq" | grep -c '^ *keep_lent_apply')"
 eq "a keep-only script leaves a running drain alone, and the queue's state publishes after it" "1 1" "$(grep -c 'A drain is running; it keeps the machines itself' "$root/templates/scripts/ci/queue/keep.sh") $(grep -c 'publish-state.sh' "$root/templates/scripts/ci/queue/keep.sh")"
 eq "the frequent schedule runs it when no drain is owed, in both copies of the workflow" "1 1" "$(grep -c 'queue/keep.sh' "$root/../.github/workflows/queue-drain.yml") $(grep -c 'queue/keep.sh' "$root/templates/.github/workflows/queue-drain.yml")"
 eq "each tick weighs the idle machines with the queued checks" "1" "$(sed -n '/^keep_idle_apply()/,/^}/p' "$root/templates/scripts/ci/queue/rules-keep.sh" | grep -c 'ka_after=\$(keep_after_idle')"

@@ -21,6 +21,7 @@ if [ -z "$bl_dir" ]; then echo "batch-lib.sh: the queue/ folder beside it was no
 . "$bl_dir/queue/rules-serial.sh"
 . "$bl_dir/queue/rules-requests.sh"
 . "$bl_dir/queue/rules-keep.sh"
+. "$bl_dir/queue/rules-kept-list.sh"
 # The sign-off place's helpers ship with the queue. A checkout that lacks them keeps the queue, with no place: every
 # runner is a build machine, and no sign-off is kept, stopped or started again.
 if [ -f "$bl_dir/signoff-lib.sh" ]; then . "$bl_dir/signoff-lib.sh"; else

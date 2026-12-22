@@ -14,7 +14,7 @@ eq "a different path, or different fields, keys differently" "different differen
 eq "cond_get's own --include and -H never make the look's own count see a different request (#3203)" "same" "$([ "$(look_key api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')" = "$(look_key api 'repos/{owner}/{repo}/pulls/41' --include -H 'If-None-Match: x')" ] && echo same || echo different)"
 # The look's own gh, in front of the suite's stand-in: a repeat is answered from the look's folder, a write empties what it changed.
 lc_dir=$(mktemp -d); mkdir -p "$lc_dir/cache"; : > "$lc_dir/log"
-lc_gh() { LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+lc_gh() { SIPNSHIP_HOME="$lc_dir/home-gh" LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache" sh "$root/scripts/drive/look-gh/gh" "$@"; }
 lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[].body' >/dev/null
 lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[] | .id' >/dev/null
 lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
@@ -24,7 +24,8 @@ eq "...and its answer is the same both times" "branch41 branch41" "$(lc_gh api '
 lc_gh api -X POST 'repos/{owner}/{repo}/issues/900/comments' -f body=Proposed >/dev/null
 lc_gh api 'repos/{owner}/{repo}/issues/900/comments?per_page=100&page=2' --jq '.[].body' >/dev/null
 lc_gh api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
-eq "after a comment is posted the issue is read afresh, and another issue's answer is kept" "POST call|GET call|GET cached" "$(cut -f2,5 "$lc_dir/log" | tr '\t' ' ' | tr '\n' '|' | sed 's/|$//')"
+# The stand-in's answer never changes, so the fresh read of the issue is answered "unchanged"; GitHub would send the new comment.
+eq "after a comment is posted the issue is asked for afresh, and another issue's answer is kept" "POST call|GET same|GET cached" "$(cut -f2,5 "$lc_dir/log" | tr '\t' ' ' | tr '\n' '|' | sed 's/|$//')"
 eq "the budget's reading is never kept, and goes straight through" "call call" "$(: > "$lc_dir/log"; lc_gh api rate_limit >/dev/null; lc_gh api rate_limit >/dev/null; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
 eq "outside a look its gh is the real one, untouched" "call call" "$(: > "$lc_dir/log"; for i in 1 2; do LOOK_LOG="$lc_dir/log" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/gone" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/41' >/dev/null; done; cut -f5 "$lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
 eq "turned off, or already inside a look, no cache is started" "| |" "$(LOOK_CACHE=off; look_cache_begin "$root/scripts/drive"; printf '%s|' "${SIPNSHIP_LOOK_CACHE:-}"; SIPNSHIP_LOOK_CACHE="$lc_dir/cache"; HOME="$lc_dir"; LOOK_CACHE=on; look_cache_begin "$root/scripts/drive"; [ "$SIPNSHIP_LOOK_CACHE" = "$lc_dir/cache" ] && printf ' |')"
@@ -59,6 +60,20 @@ cg_lc_env() { LOOK_LOG="$cg_lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_
 cg_lc_env sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/42' --jq '.head.ref' >/dev/null
 cg_lc_env cond_get api 'repos/{owner}/{repo}/pulls/42' --jq '.title' >/dev/null
 eq "inside a real look, cond_get's own read still shares that look's own cache with a plain gh api call to the same request" "call cached" "$(cut -f5 "$cg_lc_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+# A look reads only what changed (#4779): a plain read is asked for only if it changed since it was last read, in any look.
+. "$root/scripts/drive/look-across-lib.sh"
+eq "a plain read may be asked for only if it changed" "yes yes" "$(look_across api 'repos/{owner}/{repo}/issues/42/comments?per_page=100' --jq '.[].body') $(look_across api 'repos/{owner}/{repo}/pulls?state=open&per_page=100')"
+eq "not one that names its own headers or cache, asks for every page, or asks since a time" "no no no no" "$(look_across api x --include) $(look_across api x --cache 9s) $(look_across api x --paginate) $(look_across api 'repos/{owner}/{repo}/issues/comments?since=2026-11-28T08:00:00Z&per_page=100')"
+la_dir=$(mktemp -d); : > "$la_dir/log"
+la_gh() { la_look=$1; shift; mkdir -p "$la_dir/$la_look"; SIPNSHIP_HOME="$la_dir/home" LOOK_LOG="$la_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$la_dir/$la_look" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+la_a=$(la_gh one api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')
+la_b=$(la_gh two api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref')
+eq "a later look is answered the same, and GitHub says unchanged, which is no call" "branch41 branch41 call same" "$la_a $la_b $(cut -f5 "$la_dir/log" | tr '\n' ' ' | sed 's/ $//')"
+eq "an unchanged answer never enters the look's cache, where a plain read would be handed it empty" "0" "$(find "$la_dir/two" -type f ! -name 'seen-*' | wc -l | tr -d ' ')"
+eq "an empty answer prints nothing, as gh does" "0 0" "$(la_gh one api 'repos/{owner}/{repo}/issues/5/events' | wc -c | tr -d ' ') $(la_gh two api 'repos/{owner}/{repo}/issues/5/events' | wc -c | tr -d ' ')"
+printf '#!/bin/sh\nprintf "HTTP/2.0 403 Forbidden\\r\\n\\r\\n"; echo "{\\"message\\":\\"rate limit\\"}"; echo "gh: rate limit (HTTP 403)" >&2; exit 1\n' > "$la_dir/refusing"; chmod +x "$la_dir/refusing"
+la_out=$(SIPNSHIP_HOME="$la_dir/home" SIPNSHIP_REAL_GH="$la_dir/refusing" SIPNSHIP_LOOK_CACHE="$la_dir/one" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/99' 2>"$la_dir/err"; echo "rc=$?")
+eq "a refusal is handed on as gh said it, so a spent hour is never read as a missing issue" '{"message":"rate limit"}|rc=1|1' "$(printf '%s' "$la_out" | tr '\n' '|')|$(grep -c 'HTTP 403' "$la_dir/err")"
 # One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
 # the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
 lk_dir=$(mktemp -d)
@@ -75,7 +90,7 @@ eq "a set drive token is the look's sign-in, and an unset one leaves the builder
 # time, never cached; the budget's own free reading never counted; nothing counted outside a look.
 tab=$(printf '\t')
 budget_log="$lc_dir/budget-history.txt"
-lc_gh_budget() { LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache3" SIPNSHIP_LOOK_BUDGET_LIB="$root/hooks/scripts/budget-rest-lib.sh" SIPNSHIP_BUDGET_LOG="$budget_log" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+lc_gh_budget() { SIPNSHIP_HOME="$lc_dir/home-gh" LOOK_LOG="$lc_dir/log" LOOK_FIXTURES="$fx/look-count" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/cache3" SIPNSHIP_LOOK_BUDGET_LIB="$root/hooks/scripts/budget-rest-lib.sh" SIPNSHIP_BUDGET_LOG="$budget_log" sh "$root/scripts/drive/look-gh/gh" "$@"; }
 mkdir -p "$lc_dir/cache3"
 : > "$budget_log"
 lc_gh_budget api 'repos/{owner}/{repo}/pulls/41' --jq '.head.ref' >/dev/null
@@ -100,6 +115,12 @@ eq "outside a look nothing is counted" "0" "$(grep -c "^C${tab}[0-9][0-9]*${tab}
 lk_budget="$lk_dir/home/.sipnship/gh-budget-history.txt"
 lk_expected=$(awk -F'\t' '$5 == "call" && $3 != "rate_limit" { n++ } END { print n + 0 }' "$lk_dir/log")
 eq "the whole look's own real calls are all counted by kind, as many as it made" "yes" "$([ "$lk_expected" -gt 0 ] && [ "$(grep -c "${tab}drive\$" "$lk_budget")" = "$lk_expected" ] && echo yes || echo "no: expected $lk_expected, counted $(grep -c "${tab}drive\$" "$lk_budget" 2>/dev/null)")"
+
+# The same look taken again a wake later, over the same home folder: what did not change is not a call. Last, since
+# it writes the first look's log afresh.
+la_again=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null | sed -n 's/^calls: \([0-9]*\) .*/\1/p')
+eq "a second look over an unchanged board makes at most 20 calls (measured 12, against 52 for a first look)" "yes" "$([ "${la_again:-99}" -le 20 ] && echo yes || echo "no: ${la_again:-none}")"
+eq "...and still publishes, asks for the same fix agent and starts what was asked" "1 1 1" "$(grep -c '^published: ' "$lk_dir/out") $(grep -c '^fix agents owed: 42' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"
 
 # A finished run's jobs are read once and kept for the next look, whichever reader asks (#3870): one answer, filtered two ways.
 rj_dir=$(mktemp -d); rj_calls="$rj_dir/calls"; : > "$rj_calls"

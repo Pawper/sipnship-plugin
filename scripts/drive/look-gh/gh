@@ -24,15 +24,17 @@ if [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -n "${SIPNSHIP_LOOK_COUNT:-}" ]; then
 fi
 [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -d "$SIPNSHIP_LOOK_CACHE" ] || exec "$real" "$@"
 [ "${1:-}" = api ] || exec "$real" "$@"
-. "$(dirname "$0")/../look-cache-lib.sh"
+. "$(dirname "$0")/../look-cache-lib.sh"; . "$(dirname "$0")/../look-across-lib.sh"
 lg_path=$(look_path "$@")
 case "$lg_path" in
   rate_limit|/rate_limit) exec "$real" "$@" ;;
   graphql|/graphql) case "$*" in *mutation*) ;; *) look_count_call; exec "$real" "$@" ;; esac ;;
 esac
-if [ "$(look_read "$@")" = yes ]; then
-  lg_bucket=$(look_bucket "$lg_path")
+# lg_read ARGS...: one read by the real gh, answered from the look's folder when the look already has it.
+lg_read() {
+  lg_path=$(look_path "$@"); lg_bucket=$(look_bucket "$lg_path")
   lg_seen="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket/seen-$(look_key "$@")"
+  if [ "$(look_tagged "$@")" = yes ]; then mkdir -p "$(dirname "$lg_seen")" 2>/dev/null; look_tagged_call "$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" "$lg_seen" "$@"; return $?; fi
   # Counted only the first time this request's key is seen in the running
   # look (#3186): a repeat gh answers from its own cached response, within
   # this same bucket, costs nothing against the hour and is not counted.
@@ -40,7 +42,15 @@ if [ "$(look_read "$@")" = yes ]; then
     look_count_call
     mkdir -p "$(dirname "$lg_seen")" 2>/dev/null && : > "$lg_seen" 2>/dev/null
   fi
-  XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" exec "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"
+  XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"
+}
+if [ "$(look_read "$@")" = yes ]; then
+  # A plain read is asked for only if it changed since it was last read, in this look or an earlier one (#4779).
+  if [ "$(look_across "$@")" = yes ]; then
+    gh() { lg_read "$@"; }
+    COND_PASS_ERRORS=yes; cond_get "$@"; exit $?
+  fi
+  lg_read "$@"; exit $?
 fi
 look_count_call
 "$real" "$@"; lg_rc=$?

@@ -88,13 +88,6 @@ checks_wait() {
     END { print (n > 0 && b == n) ? 1 : 0 }'
 }
 
-# kept_machines_tsv IDLE: the rows for the Machines list, one
-# "name<TAB>since (UTC)<TAB>Kept for landing" a line, from kept_idle_update's.
-kept_machines_tsv() {
-  printf '%s\n' "$1" | awk -F'\t' 'NF >= 3 && $1 != "" { printf "%s\t%s\tKept for landing\n", $2, $3 }'
-}
-
-
 # keep_idle_apply: runner_labels_keep's step for the kept machines that are free (#2906). Reads and sets its
 # variables (rk_list, rk_want, rk_why, rk_landing, rk_online, flaky_dir). A kept machine free for ten minutes
 # while pull requests' jobs wait goes back to them; when each was first seen free is kept in the user's own
@@ -123,14 +116,6 @@ keep_idle_apply() {
   fi
   printf '%s\n' "$ka_idle" | sed '/^$/d' > "$ka_dir/kept-idle" 2>/dev/null || true
   kept_machines_tsv "$ka_idle" | sed '/^$/d' > "$flaky_dir/kept.machines" 2>/dev/null || true
-}
-
-# kept_json_add JSON ROWS: JSON with "keptMachines" added, one object for each row of
-# "name<TAB>since epoch<TAB>words" (kept_machines_tsv's): the Machines list says why a free machine is free.
-kept_json_add() {
-  kj_rows=$(printf '%s\n' "$2" | awk -F'\t' 'NF >= 3 && $1 != "" && $2 ~ /^[0-9]+$/' | while IFS="$(printf '\t')" read -r kn ks kw; do
-    printf '{"name":%s,"state":"kept","since":"%s","say":%s},' "$(json_str "$kn")" "$(date -u -d "@$ks" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$ks" +%Y-%m-%dT%H:%M:%SZ)" "$(json_str "$kw")"; done | sed 's/,$//')
-  printf '%s' "$1" | sed "s/^{/{\"keptMachines\":[$(printf '%s' "$kj_rows" | sed 's/[&|\\]/\\&/g')],/"
 }
 
 # --- A queue that cannot move the labels, and a batch that waits on them (#3003) ---
@@ -258,6 +243,7 @@ keep_none_apply() {
   : > "$flaky_dir/runner-kept" 2>/dev/null || true; : > "$flaky_dir/kept.machines" 2>/dev/null || true
   : > "$flaky_dir/runner-labels" 2>/dev/null || true
   kn_dir=${SIPNSHIP_QUEUE_STATE:-${HOME:-.}/.sipnship/queue}; [ ! -s "$kn_dir/kept-idle" ] || : > "$kn_dir/kept-idle" 2>/dev/null || true
+  [ ! -s "$kn_dir/kept-lent" ] || : > "$kn_dir/kept-lent" 2>/dev/null || true
   kn_why="none kept for landing, because this project asked for none: every check and deploy takes any free machine."
   if keep_var_unread "${rk_var:-}"; then kn_why="none kept for landing, because this project's setting could not be read."
   elif [ "$kn_why" != "${rk_last_why:-}" ]; then say "runners: $kn_why"; fi

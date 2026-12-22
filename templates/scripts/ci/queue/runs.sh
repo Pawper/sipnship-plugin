@@ -98,8 +98,7 @@ runner_labels_keep() {
     rk_stuck=${KEEP_LINE_STUCK:-}; rk_gcount=$rk_green; [ "$rk_stuck" != yes ] || rk_gcount=0
     rk_want=$(keep_count "$rk_online" "$rk_gcount" "$rk_landing"); rk_why=$(if [ "$rk_stuck" = yes ]; then keep_why_stuck "$rk_online" "$rk_green" "$rk_landing"; else keep_why "$rk_online" "$rk_green" "$rk_landing"; fi)
     keep_idle_apply # a kept machine free ten minutes while checks wait goes back to them (#2906)
-    # Called again at each round of a drain, so the labels follow the line (#2856): the reason is said only when it changed.
-    [ "$rk_why" = "${rk_last_why:-}" ] || say "runners: $rk_why"
+    [ "$rk_why" = "${rk_last_why:-}" ] || say "runners: $rk_why" # called again at each round of a drain, so said only when the reason changed (#2856)
     rk_last_why=$rk_why
     rk_plan=$(runner_label_plan "$rk_list" "$rk_want")
     kept_say "$rk_want" "${rk_lent:-0}" > "$flaky_dir/runner-kept" 2>/dev/null || true
@@ -120,6 +119,7 @@ RKPLAN
     done <<RKKPLAN
 $rk_kplan
 RKKPLAN
+    keep_lent_apply # the lent machines join the Machines list, each as lent
   fi
   rk_set=$(keep_runner_var "$rk_ok" "$rk_var")
   if [ -n "$rk_set" ] && ! set_repo_var CI_KEEP_RUNNER "$rk_set"; then rk_set="$rk_set (could not set it)"; fi

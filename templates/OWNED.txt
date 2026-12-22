@@ -153,6 +153,7 @@ scripts/ci/queue/rules-rerun.sh
 scripts/ci/queue/rerun.sh
 scripts/ci/queue/rules-serial.sh
 scripts/ci/queue/rules-keep.sh
+scripts/ci/queue/rules-kept-list.sh
 scripts/ci/queue/stranded.sh
 scripts/ci/signoff-lib.sh
 scripts/ci/signoff-line.sh

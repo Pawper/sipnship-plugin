@@ -10,7 +10,8 @@
 # Prints "calls: N (answered from the look's own reads: M)", then one
 # "script<TAB>NAME<TAB>N" line per script and one "kind<TAB>KIND<TAB>N" line
 # per kind of read, most first; leaves the stand-in's log in OUT_DIR/log.
-# LOOK_CACHE=off counts the look with its shared reads turned off.
+# LOOK_CACHE=off counts the look with its shared reads turned off. Run again over the same OUT_DIR, it is the look
+# a wake later on a builder's machine: what GitHub answers as unchanged (a 304) is free, so it is not a call.
 here=$(cd "$(dirname "$0")" && pwd)
 pl=$(cd "$here/.." && pwd)
 d=${1:-$(mktemp -d)}

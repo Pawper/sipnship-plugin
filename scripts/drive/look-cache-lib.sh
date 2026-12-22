@@ -136,6 +136,7 @@ look_cache_begin() {
   lcb_base="${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}/look-cache"
   mkdir -p "$lcb_base" 2>/dev/null || return 0
   find "$lcb_base" -mindepth 1 -maxdepth 1 -type d -mmin +120 -exec rm -rf {} + 2>/dev/null
+  find "$(cond_cache_dir)" -type f -mtime +7 -delete 2>/dev/null # answers nothing has asked for in a week
   lcb_dir="$lcb_base/$$-$(date +%s)"
   mkdir -p "$lcb_dir" 2>/dev/null || return 0
   SIPNSHIP_LOOK_CACHE=$lcb_dir; SIPNSHIP_REAL_GH=$lcb_real; PATH="$1/look-gh:$PATH"
@@ -192,12 +193,12 @@ cond_cache_dir() {
   printf '%s/cond-cache\n' "${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}"
 }
 
-# cond_key ARGS...: a stable key for one whole invocation, --jq and all
-# (unlike look_key, which strips it): what cond_get keeps is the answer
+# cond_key ARGS...: a stable key for one whole invocation in one project,
+# --jq and all (unlike look_key, which strips it): what cond_get keeps is the answer
 # after gh's own --jq already ran on it, so two different --jq reads of the
 # same request keep their own slot, each the shape its own caller wants.
 cond_key() {
-  printf '%s' "$*" | cksum | cut -d' ' -f1
+  printf '%s' "$PWD $*" | cksum | cut -d' ' -f1
 }
 
 # cond_get ARGS...: runs `gh ARGS...` (a GET; the caller's own --jq and all)
@@ -213,7 +214,8 @@ cond_key() {
 # (GitHub answers with a fresh body) prints and keeps the new answer and
 # its new ETag. A caller with nothing kept yet, or a read that fails
 # outright (no network, no gh, no writable home folder), behaves exactly
-# like a plain `gh` call: nothing is printed and the exit status says so,
+# like a plain `gh` call: nothing is printed (unless COND_PASS_ERRORS asks
+# for what gh said) and the exit status says so,
 # the same as every caller here already tolerates with `2>/dev/null`.
 # Counting is look-gh/gh's own, from the plain `gh` this calls through to;
 # nothing of its own to count when cond_get is not inside a look. A `gh`
@@ -230,28 +232,31 @@ cond_get() {
   cg_etag_f="$cg_dir/$cg_key.etag"; cg_body_f="$cg_dir/$cg_key.body"
   cg_etag=""; [ -f "$cg_etag_f" ] && cg_etag=$(cat "$cg_etag_f" 2>/dev/null)
   cg_tmp=$(mktemp 2>/dev/null) || { gh "$@"; return $?; }
-  if [ -n "$cg_etag" ]; then gh "$@" --include -H "If-None-Match: $cg_etag" > "$cg_tmp" 2>/dev/null
-  else gh "$@" --include > "$cg_tmp" 2>/dev/null
+  [ -f "$cg_body_f" ] || cg_etag=""
+  if [ -n "$cg_etag" ]; then gh "$@" --include -H "If-None-Match: $cg_etag" > "$cg_tmp" 2>"$cg_tmp.err"
+  else gh "$@" --include > "$cg_tmp" 2>"$cg_tmp.err"
   fi
   cg_rc=$?
   cg_first=$(head -n 1 "$cg_tmp" 2>/dev/null)
   case "$cg_first" in
     HTTP/*)
       cg_status=$(printf '%s' "$cg_first" | awk '{ print $2 }')
-      if [ "$cg_status" = 304 ] && [ -f "$cg_body_f" ]; then cat "$cg_body_f"; rm -f "$cg_tmp"; return 0; fi
+      if [ "$cg_status" = 304 ] && [ -f "$cg_body_f" ]; then cat "$cg_body_f"; rm -f "$cg_tmp" "$cg_tmp.err"; return 0; fi
       cg_new_etag=$(awk 'BEGIN { IGNORECASE = 1 } /^[Ee]tag:/ { sub(/^[Ee]tag:[ \t]*/, ""); print; exit } /^\r?$/ { exit }' "$cg_tmp" | tr -d '\r\n')
       cg_body=$(awk 'f { print } /^\r?$/ { f = 1 }' "$cg_tmp") ;;
     *)
       cg_status=$([ "$cg_rc" -eq 0 ] && echo 200 || echo "")
       cg_new_etag=""; cg_body=$(cat "$cg_tmp") ;;
   esac
-  rm -f "$cg_tmp"
   case "$cg_status" in
     2??)
-      if [ -n "$cg_new_etag" ]; then printf '%s\n' "$cg_body" > "$cg_body_f"; printf '%s' "$cg_new_etag" > "$cg_etag_f"; fi
-      printf '%s\n' "$cg_body"
-      return 0 ;;
+      if [ -n "$cg_new_etag" ]; then { [ -z "$cg_body" ] || printf '%s\n' "$cg_body"; } > "$cg_body_f"; printf '%s' "$cg_new_etag" > "$cg_etag_f"; fi
+      [ -z "$cg_body" ] || printf '%s\n' "$cg_body"
+      rm -f "$cg_tmp" "$cg_tmp.err"; return 0 ;;
   esac
+  # A look's own wrapper hands a refusal on as gh said it, so the script still knows a spent hour from a missing issue.
+  [ -z "${COND_PASS_ERRORS:-}" ] || { [ -z "$cg_body" ] || printf '%s\n' "$cg_body"; cat "$cg_tmp.err" >&2 2>/dev/null; }
+  rm -f "$cg_tmp" "$cg_tmp.err"
   return "$cg_rc"
 }
 

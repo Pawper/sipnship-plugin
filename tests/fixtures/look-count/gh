@@ -1,7 +1,8 @@
 #!/bin/sh
 # The suite's stand-in gh for counting one drive look's GitHub calls (#2863).
 # Every `gh api` call is written to LOOK_LOG as one line:
-#   SCRIPT<TAB>METHOD<TAB>PATH<TAB>PAGINATE<TAB>call|cached
+#   SCRIPT<TAB>METHOD<TAB>PATH<TAB>PAGINATE<TAB>call|cached|same
+# "same" is an unchanged answer (304), which GitHub does not count.
 # SCRIPT is LOOK_SCRIPT, set by look-count.sh's wrapper around each script of
 # the look. It answers a small board of Maya's rooftop-garden app: four open
 # pull requests (41 green, 42 red and conflicting, 45 still running, 47 with
@@ -42,8 +43,9 @@ if [ -n "$cache" ] && [ -n "${XDG_CACHE_HOME:-}" ]; then
   mkdir -p "$XDG_CACHE_HOME/gh"
   if [ -f "$XDG_CACHE_HOME/gh/$key" ]; then said=cached; else : > "$XDG_CACHE_HOME/gh/$key"; fi
 fi
-printf '%s\t%s\t%s\t%s\t%s\n' "${LOOK_SCRIPT:-?}" "$method" "$path" "$pag" "$said" >> "$LOOK_LOG"
 etag=$(printf '%s %s %s' "$method" "$path" "$fields" | cksum | cut -d' ' -f1)
+[ "$said" != call ] || [ "$include" != yes ] || [ "$inm" != "$etag" ] || said=same
+printf '%s\t%s\t%s\t%s\t%s\n' "${LOOK_SCRIPT:-?}" "$method" "$path" "$pag" "$said" >> "$LOOK_LOG"
 if [ "$include" = yes ] && [ -n "$inm" ] && [ "$inm" = "$etag" ]; then
   printf 'HTTP/2.0 304 Not Modified\r\nEtag: %s\r\n\r\n' "$etag"
   exit 0
