@@ -124,7 +124,7 @@ cr_lines=$(clash_with_rounds "$(cat "$flaky_dir/clashes" 2>/dev/null)" "$cr_rec"
 # pull request on a slow machine and once looked like a stalled queue:
 # "building MERGED TOTAL CURRENT MEMBER...", cleared when the loop ends.
 for pr in $(batch_over "$prs"); do batch_line "$pr" "waiting" "this batch is full at $(batch_max) changes; it goes in the next one"; done; prs=$(batch_cap "$prs"); b_total=$(printf '%s\n' $prs | grep -c .)
-b_merged=0; b_asm_start=$(date +%s)
+b_merged=0; b_asm_start=$(date +%s); b_asm_skip=0
 # The batch branch is cut: its members in order, the first the anchor.
 : > "$flaky_dir/batch.state" 2>/dev/null || true
 batch_note branch "$branch"
@@ -136,7 +136,7 @@ gather_todo=$prs; gather_have=""; gather_first=""
 while [ -n "$gather_todo" ]; do
 gather_have="$gather_have $gather_todo"
 for pr in $gather_todo; do
-  if batch_assembly_over; then batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
+  if batch_assembly_over; then batch_assembly_say "$pr" "$gather_todo"; batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
   hw=$(pr_held "$pr"); [ -n "$hw" ] || hw=$(batch_member_hold_why "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac; b_lap "#$pr: reading whether it is held"; : # a by-hand --serial with a reason (#3863)
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
@@ -245,7 +245,7 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
   refs="$refs$(carried_refs "$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '.body // ""' 2>/dev/null)" "$pr")
 "
   batch_line "$pr" "merged into the batch"; batch_note member "$pr" "$title" merged; batch_moment building; requests_waiting "$prs"
-  b_merged=$((b_merged + 1)); b_lap "#$pr: recording it in the batch"
+  batch_member_in; b_merged=$((b_merged + 1)); b_lap "#$pr: recording it in the batch"
 done
 gather_more; b_lap "waiting for other changes to join"
 done

@@ -20,6 +20,21 @@ batch_publish() {
   bp_now=$(date +%s)
   [ "${1:-}" = now ] || [ $((bp_now - ${bp_last:-0})) -ge "${QUEUE_BATCH_PUBLISH_SECONDS:-300}" ] || return 0
   bp_last=$bp_now; publish_now batch
+  b_asm_skip=$(( ${b_asm_skip:-0} + $(date +%s) - bp_now )) # the queue's own bookkeeping is not the batch's assembly time (#5458)
+}
+# batch_member_in: called as a member merges into the batch, before b_merged counts it. The first one starts the assembly window (#5458): the cut,
+# the main type-check and the first member's own work were once counted in it, and one member then used it up.
+batch_member_in() {
+  [ "${b_merged:-0}" -ge 1 ] || { b_asm_start=$(date +%s); b_asm_skip=0; }
+}
+# batch_assembly_counted: the seconds of the assembly window used so far: since the first member merged, less the batch's own publishes.
+batch_assembly_counted() { echo $(( $(date +%s) - ${b_asm_start:-$(date +%s)} - ${b_asm_skip:-0} )); }
+# batch_assembly_say PR TODO: once, when the window closes: how long it ran, how many members it took, and the green changes left for the next batch.
+batch_assembly_say() {
+  [ -z "${b_asm_said:-}" ] || return 0
+  b_asm_said=yes; bas_left=0; bas_on=""
+  for bas_n in $2; do [ "$bas_n" != "$1" ] || bas_on=yes; [ -z "$bas_on" ] || bas_left=$((bas_left + 1)); done
+  say "The batch stopped taking changes: $(batch_assembly_counted) s of its ${QUEUE_ASSEMBLY_MINUTES:-8} minutes went on merging, checking and waiting for $b_merged member(s) ($((${b_asm_skip:-0})) s spent telling SipNShip are not counted); $bas_left green change(s) wait for the next batch."
 }
 # At "testing" the batch is in its run, so the rest wait their turn; at "landed" they start again (queue/turn.sh).
 batch_moment() {
@@ -139,7 +154,7 @@ GL_EOF
 batch_assembly_over() {
   [ -z "${QUEUE_HALVING:-}" ] && [ "${b_merged:-0}" -ge 1 ] || return 1
   bao_now=$(date +%s)
-  [ $((bao_now - ${b_asm_start:-$bao_now})) -lt $(( ${QUEUE_ASSEMBLY_MINUTES:-8} * 60 )) ] || return 0
+  [ $((bao_now - ${b_asm_start:-$bao_now} - ${b_asm_skip:-0})) -lt $(( ${QUEUE_ASSEMBLY_MINUTES:-8} * 60 )) ] || return 0
   [ -z "${QUEUE_DRAIN_DEADLINE:-}" ] || [ $((QUEUE_DRAIN_DEADLINE - bao_now)) -gt 180 ] || return 0
   return 1
 }
