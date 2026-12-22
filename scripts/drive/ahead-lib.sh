@@ -10,13 +10,16 @@ ahead_pairs() {
     { n = split($2, w, " "); pr = substr(w[3], 2); for (i = 6; i <= n; i++) { k = pr " " w[4] " " substr(w[i], 2); if (!(k in seen)) { seen[k] = 1; print k } } }'
 }
 
-# ahead_landing_ok "STATE<TAB>MERGED<TAB>HEAD" SHA FAILED: "yes" while the landing is still what was named: open or
-# merged, on that head, and (while open) with no failed check on it. FAILED is how many failed; unread is "no".
+# ahead_landing_ok "STATE<TAB>MERGED<TAB>HEAD<TAB>MERGEABLE" SHA FAILED: "yes" while the landing is still what was
+# named: merged, or open with no failed check and no conflict with main, on that head. FAILED is how many failed;
+# MERGEABLE is GitHub's "true", "false" (conflicts) or "null" (not worked out yet, so the next look reads again).
+# Unread is "no".
 ahead_landing_ok() {
   alo_state=$(printf '%s' "$1" | cut -f1); alo_merged=$(printf '%s' "$1" | cut -f2)
+  alo_mergeable=$(printf '%s' "$1" | cut -f4)
   [ "$(printf '%s' "$1" | cut -f3)" = "$2" ] || { echo no; return 0; }
   [ "$alo_merged" != true ] || { echo yes; return 0; }
-  if [ "$alo_state" = open ] && [ "$3" = 0 ]; then echo yes; else echo no; fi
+  if [ "$alo_state" = open ] && [ "$3" = 0 ] && [ "$alo_mergeable" = true ]; then echo yes; else echo no; fi
 }
 
 # ahead_change_head "STATE<TAB>DRAFT<TAB>SAME_REPO<TAB>HEAD<TAB>LABELS": the head of a change an agent may merge

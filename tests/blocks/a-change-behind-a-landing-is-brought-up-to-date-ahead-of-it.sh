@@ -12,7 +12,9 @@ eq "each change named for a landing is read once, from the line the service writ
 41 $ah_sha 43" "$(ahead_pairs "$ah_rows" 1300)"
 eq "a line over an hour old is not acted on" "" "$(ahead_pairs "$ah_rows" 9000)"
 eq "a landing is anticipated only while open with no failed check, or merged, on the commit named" "yes no yes no no" \
-  "$(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha" "$ah_sha" 1) $(ahead_landing_ok "closed${ah_tab}true${ah_tab}$ah_sha" "$ah_sha" '') $(ahead_landing_ok "closed${ah_tab}false${ah_tab}$ah_sha" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}newer" "$ah_sha" 0)"
+  "$(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}true" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}true" "$ah_sha" 1) $(ahead_landing_ok "closed${ah_tab}true${ah_tab}$ah_sha" "$ah_sha" '') $(ahead_landing_ok "closed${ah_tab}false${ah_tab}$ah_sha" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}newer${ah_tab}true" "$ah_sha" 0)"
+eq "an open landing that conflicts with main, or is not yet known not to, is not anticipated" "no no" \
+  "$(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}false" "$ah_sha" 0) $(ahead_landing_ok "open${ah_tab}false${ah_tab}$ah_sha${ah_tab}null" "$ah_sha" 0)"
 eq "an open change of this repository is brought up; a draft, a fork, a held and a paused one are not" "b42 . . . ." \
   "$(ahead_change_head "open${ah_tab}false${ah_tab}true${ah_tab}b42${ah_tab}feature") $(ahead_change_head "open${ah_tab}true${ah_tab}true${ah_tab}b42${ah_tab}").$(printf ' ')$(ahead_change_head "open${ah_tab}false${ah_tab}false${ah_tab}b42${ah_tab}"). $(ahead_change_head "open${ah_tab}false${ah_tab}true${ah_tab}b42${ah_tab}queue:hold"). $(ahead_change_head "open${ah_tab}false${ah_tab}true${ah_tab}b42${ah_tab}queue:paused")."
 eq "a change an agent was already sent to for that commit is left to it" "yes no" \
@@ -27,7 +29,7 @@ url=; for a in "$@"; do case "$a" in repos/*) url=$a ;; esac; done
 case "$url" in
   *"labels=drive"*) printf '7\tdrive,drive:auto\t1\n' ;;
   *"/issues/7/comments"*) printf '%s\tQueue ahead: #41 a41a41a41a41a41a41a41a41a41a41a41a41a41a before #42 #43\n' "$(date -u +%s)" ;;
-  *"/pulls/41") printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\n' ;;
+  *"/pulls/41") printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}" ;;
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls/4"[23]) printf 'open\tfalse\ttrue\tb%s\t\n' "${url##*/}" ;;
   *"/compare/"*"...b42"*) echo diverged ;;
@@ -37,6 +39,8 @@ AHGHEOF
 chmod +x "$ah_dir/bin/gh"
 eq "the look prints the change behind, with the agent's brief, and leaves the one already current" "bring-ahead 42: #41 is about to land; merge its head a41a41a41a41a41a41a41a41a41a41a41a41a41a into this change and push, so its checks run once. Note for the change: Fix agent asked: bringing this up to date ahead of #41 (a41a41a4), so its checks run once." \
   "$(cd "$ah_dir" && PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "the look names nothing behind a landing that conflicts with main" "" \
+  "$(cd "$ah_dir" && AH_MERGEABLE=false PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 rm -rf "$ah_dir"
 eq "the wake check looks for it before the plan, and the drive skill says what the agent does" "1 1" \
   "$(grep -c 'WAKE_AHEAD' "$root/scripts/drive/wake-check.sh") $(grep -c 'brought up to date ahead of it' "$root/skills/project-drive/SKILL.md")"

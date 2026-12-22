@@ -4,7 +4,8 @@
 # each still worth an agent, "bring-ahead N: WORDS" (the agent's brief), or nothing. Read-only, no model, REST only.
 # A change is left out when it closed, is a draft, is held, paused or blocked, comes from a fork, already holds the
 # commit, or an agent was already sent for that commit ("Fix agent asked" naming it). The whole landing is left out
-# when it closed without merging, moved to a new head, or a check on that head failed since. Only a line from a bot
+# when it closed without merging, moved to a new head, a check on that head failed since, or it conflicts with main
+# (or GitHub has not yet said it does not). Only a line from a bot
 # (the service's App) is read, and only for the hour after it was written.
 #
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/ahead.sh"
@@ -30,7 +31,7 @@ last=""; ok=no
 ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
   if [ "$pr $sha" != "$last" ]; then
     last="$pr $sha"
-    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha] | @tsv' 2>/dev/null | tr -d '\r')
+    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha, (.mergeable | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
     failed=$(gh api "repos/{owner}/{repo}/commits/$sha/status" --jq '[.statuses[] | select(.state == "failure" or .state == "error")] | length' 2>/dev/null | tr -d '\r')
     ok=$(ahead_landing_ok "$landing" "$sha" "$failed")
   fi
