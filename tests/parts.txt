@@ -335,3 +335,4 @@ queue a direct gh comment or issue by an agent is refused where SipNShip posts i
 queue a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
 shell-5 an agent that built nothing names the next piece, and a start fault is started again (drive)
 shell-5 the drive starts only what fits beside open work
+queue a batch takes a change that turned green before its cut (#5459)

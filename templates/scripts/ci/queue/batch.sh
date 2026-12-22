@@ -83,7 +83,7 @@ good=$(git -C "$wt" rev-parse HEAD)
 # with git merge-tree, which merges in memory and touches no files. A
 # pull request left out conflicts with one that lands now, so it will
 # conflict with main: its owner is told now, with the files.
-for pr in $prs; do fetch_pr_head "$pr" "$wt" >/dev/null || true; done
+gather_again; for pr in $prs; do fetch_pr_head "$pr" "$wt" >/dev/null || true; done
 # The owner console reads this line to show which pull requests are being
 # test-merged; it is cleared when the pairing ends.
 printf 'checking %s\n' "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
@@ -249,7 +249,7 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
 done
 gather_more; b_lap "waiting for other changes to join"
 done
-: > "$flaky_dir/now" 2>/dev/null || true
+: > "$flaky_dir/now" 2>/dev/null || true; gather_left_say
 
 # One member left: merged serially or opened as a batch of one with its own full run (batch_one_serial, queue/gather.sh).
 if [ "$(batch_one_serial "$carried")" = yes ]; then

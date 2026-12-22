@@ -197,7 +197,7 @@ gather_more() {
   [ "${b_merged:-0}" -lt "$(batch_max)" ] && ! batch_assembly_over || return 0 # full: its run starts now
   while :; do
     gl_out=$(gather_look)
-    gather_todo=$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")
+    gather_todo=$(gather_unblamed "$(gather_late "$(printf '%s\n' "$gl_out" | sed -n 's/^ready\t//p')" "$gather_have")")
     gather_todo=$(printf '%s\n' $gather_todo | head -n "$(( $(batch_max) - ${b_merged:-0} ))")
     [ -z "$gather_todo" ] || { b_total=$((b_total + $(printf '%s\n' $gather_todo | grep -c .))); return 0; }
     gm_pend=$(printf '%s\n' "$gl_out" | sed -n 's/^pending\t//p'); gm_queued=$(printf '%s\n' "$gl_out" | sed -n 's/^queued\t//p')
@@ -207,4 +207,63 @@ gather_more() {
     fi
     batch_moment gathering; sleep "${QUEUE_GATHER_SLEEP:-30}"
   done
+}
+
+# The round's list is read once at its start, and the batch is cut minutes later (#5459). QUEUE_LIST_AT is the second
+# that list was made (merge-queue.sh, a drain only); a batch a person names by hand has none and takes no one else here.
+
+# gather_unblamed LIST: LIST without the changes a failed batch pointed at, which wait for a new push (queue/red.sh),
+# and without those that carry such a change's commits.
+gather_unblamed() {
+  gu_sus=""; ! command -v red_suspects >/dev/null 2>&1 || gu_sus=$(red_suspects)
+  if [ -z "$gu_sus" ] || [ -z "$(printf '%s' "$1" | tr -d ' \n')" ]; then printf '%s\n' $1 | sed '/^$/d' | tr '\n' ' '; return 0; fi
+  gu_rows=$(for gu_n in $1; do printf '%s\tfalse\t%s\t%s\n' "$gu_n" "$(pr_field "$gu_n" 2)" "$base"; done)
+  gu_rows=$(drop_suspects "$gu_rows" "$gu_sus")
+  ! command -v red_stack_drop >/dev/null 2>&1 || gu_rows=$(red_stack_drop "$gu_rows")
+  printf '%s\n' "$gu_rows" | awk -F'\t' 'NF { print $1 }' | tr '\n' ' '
+}
+# gather_green_at SHA: the second the summary check passed on SHA, from its check run, else its status; nothing when neither says.
+gather_green_at() {
+  gg_name=${QUEUE_SUMMARY_CHECK:-CI passed}
+  gg_iso=$(gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "'"$gg_name"'" and .conclusion == "success") | .completed_at // empty] | max // empty' 2>/dev/null | tr -d '\r') || gg_iso=""
+  [ -n "$gg_iso" ] || gg_iso=$(gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '[.[] | select(.context == "'"$gg_name"'" and .state == "success") | .created_at] | max // empty' 2>/dev/null | tr -d '\r') || gg_iso=""
+  case "$gg_iso" in [0-9][0-9][0-9][0-9]-*) date -d "$gg_iso" +%s 2>/dev/null || true ;; esac
+}
+gather_clock() { date -d "@$1" '+%-I:%M:%S %p' 2>/dev/null || true; }
+
+# gather_again: just before the cut, when the round's list is more than QUEUE_REREAD_SECONDS (120) old, read the open
+# changes again and add to prs those that turned green since it was made. Only those: one green before it was left out
+# by the round on purpose. b_seen keeps every change this batch was offered, for gather_left_say.
+gather_again() {
+  b_seen=$prs
+  [ -n "${QUEUE_LIST_AT:-}" ] && [ -z "${QUEUE_RUSH_ONLY:-}${QUEUE_HALVING:-}" ] || return 0
+  [ $(( $(date +%s) - QUEUE_LIST_AT )) -ge "${QUEUE_REREAD_SECONDS:-120}" ] || return 0
+  ga_ready=$(gather_look | sed -n 's/^ready\t//p')
+  for ga_n in $(gather_unblamed "$(gather_late "$ga_ready" "$prs")"); do
+    ga_at=$(gather_green_at "$(pr_field "$ga_n" 2)")
+    [ -n "$ga_at" ] && [ "$ga_at" -gt "$QUEUE_LIST_AT" ] || continue
+    batch_line "$ga_n" "joins this batch" "it turned green after the list was read, $(gather_clock "$ga_at")"
+    prs="$prs $ga_n"; b_seen="$b_seen $ga_n"
+  done
+  return 0
+}
+
+# gather_left_say: once the batch has stopped taking changes, one line for each green, unheld change it was never offered
+# and why, so a change that waits for the next batch is never silent. A change it was offered has its own line already.
+gather_left_say() {
+  [ -n "${QUEUE_LIST_AT:-}" ] && [ -z "${QUEUE_HALVING:-}" ] || return 0
+  ls_ready=$(gather_look | sed -n 's/^ready\t//p')
+  for ls_n in $(gather_late "$ls_ready" "${b_seen:-} ${gather_have:-}"); do
+    [ -z "$(batch_member_hold_why "$ls_n")" ] || continue
+    ls_at=$(gather_green_at "$(pr_field "$ls_n" 2)"); ls_why=""
+    if [ -z "$(printf '%s' "$(gather_unblamed "$ls_n")" | tr -d ' ')" ]; then ls_why="it waits for a new push, since a failed batch pointed at it"
+    elif [ -n "${QUEUE_RUSH_ONLY:-}" ]; then ls_why="this batch takes only the changes it was asked for"
+    elif [ "${b_merged:-0}" -ge "$(batch_max)" ]; then ls_why="this batch is full at $(batch_max) changes"
+    elif batch_assembly_over; then ls_why="this batch had taken its time to put together"
+    fi
+    if [ -n "$ls_at" ] && [ "$ls_at" -gt "$QUEUE_LIST_AT" ]; then ls_when="turned green after the list was read, $(gather_clock "$ls_at")"
+    else ls_when="green${ls_at:+ since $(gather_clock "$ls_at")}"; ls_why=${ls_why:-the round did not choose it for this batch}; fi
+    batch_line "$ls_n" "waits for the next batch" "$ls_when${ls_why:+; $ls_why}"
+  done
+  return 0
 }

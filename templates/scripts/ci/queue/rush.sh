@@ -104,7 +104,7 @@ rush_heads() {
     done
     [ -n "$rh_end" ] || continue
     queue_note_post "$rh_num" "Closed by the queue: $rh_end." >/dev/null 2>&1 || true
-    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$rh_num" -f state=closed >/dev/null 2>&1 || true
+    if gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$rh_num" -f state=closed >/dev/null 2>&1; then ! command -v cancel_branch_runs >/dev/null 2>&1 || cancel_branch_runs "$rh_name" "its test pull request #$rh_num was closed" </dev/null; fi # its run goes with it (#3659)
     awk -F'\t' -v OFS='\t' -v n="$rh_name" '$2 == n { $5 = "closed" } { print }' "$flaky_dir/rush.heads" > "$flaky_dir/rush.heads.new" && mv "$flaky_dir/rush.heads.new" "$flaky_dir/rush.heads"
   done
   return 0

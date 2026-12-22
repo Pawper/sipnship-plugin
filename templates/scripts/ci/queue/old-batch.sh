@@ -34,6 +34,13 @@ cancel_branch_runs() {
     done
 }
 
+# closed_batch_runs PR: stop the run of a batch pull request the queue just closed, in the same step (#3659). A
+# branch that cannot be read cancels nothing: a listing with no branch name would name every run.
+closed_batch_runs() {
+  cb_ref=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.ref 2>/dev/null | tr -d '\r') || cb_ref=""
+  [ -z "$cb_ref" ] || cancel_branch_runs "$cb_ref" "its pull request #$1 was closed"
+}
+
 # old_batch_members BP: the member pull requests an open batch pull
 # request names, read from its own body (batch_members, rules-serial.sh).
 old_batch_members() {
@@ -206,7 +213,7 @@ old_batch_settle() {
     members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 was opened again and its check is still going, so it is left alone until that ends."
   elif [ -n "$landed" ]; then
     queue_note_post "$1" "Closed by the queue: member(s)$landed landed on their own, so this batch no longer matches main. The rest are queued again on their own." >/dev/null 2>&1 || true
-    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, since$landed landed on their own."
+    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && { say "round $round: closed batch #$1, since$landed landed on their own."; closed_batch_runs "$1"; }
     settled="$settled $1 $(printf '%s' "$landed" | tr -d '#')"
   elif [ "$bstate" = passed ] && bsha=$(old_batch_land_for "$1" "$bm" "$bp_sha"); then
     say "round $round: merged batch #$1, left green by an earlier run (members:$(printf ' #%s' $bm))."; settled="$settled $1 $bm"
@@ -217,7 +224,7 @@ old_batch_settle() {
     old_batch_red "$1" "$bm" "$bp_sha" # left for the finish of its run: halved when red, never only closed (queue/wake-batch.sh)
   elif [ "$bstate" = failed ]; then
     queue_note_post "$1" "Closed by the queue: left open by an earlier run with its required check failed.$(! command -v batch_red_named >/dev/null 2>&1 || batch_red_named "$1" "$bm" "$bp_sha") Its members are queued again on their own." >/dev/null 2>&1 || true
-    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && say "round $round: closed batch #$1, whose required check failed; its members are queued again."; settled="$settled $1"
+    gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$1" -f state=closed >/dev/null 2>&1 && { say "round $round: closed batch #$1, whose required check failed; its members are queued again."; closed_batch_runs "$1"; }; settled="$settled $1"
   else
     case "$(turn_batch_live "$1")" in
       over) turn_over_say "$1" over; settled="$settled $1" ;; # never an ordinary change of the round (#3997); one time limit for an open batch everywhere (#3952)

@@ -228,7 +228,7 @@ if [ "$mode" = drain ]; then
     # "nothing left to merge" with fourteen open because the call had failed.
     tries=0
     while :; do
-      if listed=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .base.ref] | @tsv' 2>"$gh_err"); then break; fi
+      if listed=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, (.draft | tostring), .head.sha, .base.ref] | @tsv' 2>"$gh_err"); then QUEUE_LIST_AT=$(date +%s); export QUEUE_LIST_AT; break; fi # when the round's list was made (#5459)
       l_err=$(head -n 1 "$gh_err" 2>/dev/null | tr -d '\r' | cut -c1-120)
       rate_stop
       tries=$((tries + 1))
