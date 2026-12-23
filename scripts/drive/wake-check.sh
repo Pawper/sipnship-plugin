@@ -226,6 +226,7 @@ printf '%s\n' "$fix" | grep -E '^(fix-refused|refused-ask|fix-conflict|fix-findi
 [ -n "$fix" ] && req="$fix
 $req"
 d=$(wake_decision "$out" "$req")
+printf '%s\n' "$out" | tr -d '\r' | grep '^settle: ' || true  # what the approval settled is said in the look's own lines (#5694)
 # The issues of the goals this look may start, left for started-check.sh to ask about once the look ends (#3404): a look says "started" only for what is still working.
 printf '%s\n' "$out" | tr -d '\r' | sed 's/^[0-9]*\. //' | awk -F'\t' '$1 ~ /^dispatch [0-9]/ { print substr($1, 10) }' | tr ' ' '\n' > .scratch/drive/started-goals.txt 2>/dev/null || true
 look_slow_line "$(cat "$LOOK_TIMES" 2>/dev/null)" "$(( $(date +%s) - LOOK_T0 ))"  # where a slow look spent its time (#5378)

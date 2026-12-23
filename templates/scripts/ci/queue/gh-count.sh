@@ -35,9 +35,20 @@ case "$qg_until" in ''|*[!0-9]*) ;; *)
     exit 1
   fi ;; esac
 printf 'x\n' >> "__TICKS__" 2>/dev/null
-mkdir -p "$(dirname "$qg_log")" 2>/dev/null && printf 'C\t%s\t__NAME__\n' "$qg_now" >> "$qg_log" 2>/dev/null
-qg_err=$(mktemp 2>/dev/null) || exec "__REAL__" "$@"
-"__REAL__" "$@" 2>"$qg_err"; qg_rc=$?
+qg_count() { mkdir -p "$(dirname "$qg_log")" 2>/dev/null && printf 'C\t%s\t__NAME__\n' "$qg_now" >> "$qg_log" 2>/dev/null; }
+# A conditional read GitHub answers 304 spends nothing, so it is counted only once its answer is known (#4021).
+qg_out=""
+case "$*" in *"If-None-Match: "*) qg_out=$(mktemp 2>/dev/null) || qg_out="" ;; esac
+[ -n "$qg_out" ] || qg_count
+qg_err=$(mktemp 2>/dev/null) || { [ -z "$qg_out" ] || { rm -f "$qg_out"; qg_count; }; exec "__REAL__" "$@"; }
+if [ -n "$qg_out" ]; then
+  "__REAL__" "$@" >"$qg_out" 2>"$qg_err"; qg_rc=$?
+  qg_first=""; IFS= read -r qg_first < "$qg_out" || true
+  case "$qg_first" in HTTP/*" 304"*) ;; *) qg_count ;; esac
+  cat "$qg_out"; rm -f "$qg_out"
+else
+  "__REAL__" "$@" 2>"$qg_err"; qg_rc=$?
+fi
 cat "$qg_err" >&2
 if [ "$qg_rc" -ne 0 ] && grep -qi 'rate limit' "$qg_err" 2>/dev/null; then
   qg_reset=$("__REAL__" api rate_limit --jq '[.resources[] | select(.remaining == 0) | .reset] | max // empty' 2>/dev/null | tr -d '\r')

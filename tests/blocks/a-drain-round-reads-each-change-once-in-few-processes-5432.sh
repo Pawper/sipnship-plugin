@@ -100,3 +100,27 @@ rd_n=$(awk -v main="$(cat "$rd/main-pid")" '
 eq "reading 18 changes starts under 300 processes (counted $rd_n)" "yes" "$([ "$rd_n" -gt 0 ] && [ "$rd_n" -lt 300 ] && echo yes || echo no)"
 eq "merge-queue.sh reads the round this way, and stops using the files before it merges" "1 3" "$(grep -c 'drain_read_open "\$listed"' "$rd_q/merge-queue.sh") $(grep -c 'reads_end' "$rd_q/merge-queue.sh")"
 eq "the repository's copies are the queue's own" "yes" "$(for f in merge-queue queue/reads queue/state queue/line-read queue/timing queue/wait queue/rush queue/rush-levels queue/gather-time queue/gh-count; do [ ! -f "$root/../scripts/ci/$f.sh" ] || cmp -s "$rd_q/$f.sh" "$root/../scripts/ci/$f.sh" || { echo "no $f"; exit; }; done; echo yes)"
+# A later round asks with the last answer's ETag, and a head GitHub says did not move is read from what was kept (#4021).
+rd_c=$(mktemp -d); mkdir -p "$rd_c/bin" "$rd_c/q"
+cat > "$rd_c/bin/gh" <<'RDCG'
+#!/bin/sh
+printf '%s\n' "$*" >> "$RD/calls"
+case "$*" in
+  *'If-None-Match: W/"a1"'*) printf 'HTTP/2.0 304 Not Modified\r\n\r\n'; echo "unexpected end of JSON input" >&2; exit 1 ;;
+  *) printf 'HTTP/2.0 200 OK\r\nEtag: W/"a1"\r\n\r\nchecks\tsuccess\t1\n' ;;
+esac
+RDCG
+chmod +x "$rd_c/bin/gh"
+cat > "$rd_c/round.sh" <<'RDCR'
+. "$RD_Q/queue/gh-count.sh"; . "$RD_Q/queue/reads.sh"
+queue_count_gh_begin "$RD/q"
+flaky_dir=$RD/q; gh_err=$RD/q/gh.err; reads_tab=$(printf '\t'); reads_cr=$(printf '\r'); mkdir -p "$RD/q/etags"
+reads_get runs-sha1 repos/x/y/commits/sha1/check-runs . "$RD/first"
+reads_get runs-sha1 repos/x/y/commits/sha1/check-runs . "$RD/second"
+reads_forget "$(printf '1\tfalse\tsha2\tmain')"
+RDCR
+( export RD="$rd_c" RD_Q="$rd_q" PATH="$rd_c/bin:$PATH" SIPNSHIP_BUDGET_LOG="$rd_c/log"; unset SIPNSHIP_QUEUE_COUNTING; sh "$rd_c/round.sh" ) > "$rd_c/out" 2>&1
+eq "an unchanged head is read from the kept answer" "$(printf 'checks\tsuccess\t1')|$(printf 'checks\tsuccess\t1')" "$(cat "$rd_c/first")|$(cat "$rd_c/second")"
+eq "the second read asks with the ETag and is not counted against the hour" "1 2 1" "$(grep -c 'If-None-Match' "$rd_c/calls") $(wc -l < "$rd_c/calls" | tr -d ' ') $(grep -c 'queue$' "$rd_c/log")"
+eq "a head no open change has any more is forgotten" "0" "$(ls "$rd_c/q/etags" | wc -l | tr -d ' ')"
+rm -rf "$rd_c"

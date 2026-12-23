@@ -24,6 +24,7 @@ Nothing here is sent until you run `npx sipnship connect --repo` on a machine an
 **What is sent, to where.** After each session brief, and at the end of each merge queue drain, the plugin sends one small message to the SipNShip service (`sipnship.dev`, or the address in `SIPNSHIP_URL`), signed with a token that belongs to that repository and that machine alone. The token only lets the machine write its own brief and its own rule reports, and read its own approved requests; it cannot read anything else. The brief carries:
 
 - the machine's name and the time it was sent;
+- the plugin's installed, released and repository versions on that machine, and one fingerprint of the installed plugin's files (a single hash, from which no file or path can be read);
 - the brief's own cards, as sentences: how many pull requests are open or waiting, which checks failed, what landed, with the names of branches, checks and workflows;
 - the runner watch's latest sample: cores, runners, how many are busy, how long jobs waited and ran, and the load and memory figures the watch read;
 - the names of the runners on this machine (a runner's name is lowercase letters, numbers and dashes, so "Remove one" can pick from them), and one word from the runner check, "present" or "missing", for whether the antivirus is told to skip the runner folders;

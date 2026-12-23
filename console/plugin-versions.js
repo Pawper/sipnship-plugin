@@ -66,7 +66,19 @@ function shippedFrom(root, installed) {
   } catch { return undefined; }
 }
 
-/** {installed, released, repository} for this machine and project, or undefined when none is known. */
+/**
+ * One fingerprint of the plugin's shipped files as they sit on disk (spec 012,
+ * "The machine reports its own"), made the way a release's signed manifest
+ * makes it, so the two can be compared. Undefined when a file cannot be read.
+ */
+function fingerprintOf(dir) {
+  try {
+    const manifest = require('./plugin-manifest');
+    return manifest.fingerprint(manifest.hashFiles(dir));
+  } catch { return undefined; }
+}
+
+/** {installed, released, repository, fingerprint} for this machine and project, or undefined when none is known. */
 function read({ root = process.cwd(), env = process.env } = {}) {
   const home = env.SIPNSHIP_HOME || path.join(os.homedir(), '.sipnship');
   const installed = versionOf(path.join(__dirname, '..', '.claude-plugin', 'plugin.json'));
@@ -75,10 +87,14 @@ function read({ root = process.cwd(), env = process.env } = {}) {
   const out = {};
   const shipped = shippedFrom(root, installed);
   if (shipped) out.shipped = shipped;
-  if (installed) out.installed = installed;
+  if (installed) {
+    out.installed = installed;
+    const fingerprint = fingerprintOf(path.join(__dirname, '..'));
+    if (fingerprint) out.fingerprint = fingerprint;
+  }
   if (released) out.released = released;
   if (repository) out.repository = repository;
   return Object.keys(out).length ? out : undefined;
 }
 
-module.exports = { read, versionOf, releasedFrom, shippedFrom };
+module.exports = { read, versionOf, releasedFrom, shippedFrom, fingerprintOf };

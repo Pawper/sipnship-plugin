@@ -84,3 +84,17 @@ test('missing, left out and kept as a family ride beside older and edited', () =
   keep({});
   assert.deepStrictEqual(versions.shippedFrom(root, '0.43.1'), { older: 14, edited: 2 });
 });
+
+test('the installed copy is reported with a fingerprint of its files as they sit on disk', () => {
+  const dir = folder();
+  fs.mkdirSync(path.join(dir, 'hooks'));
+  fs.writeFileSync(path.join(dir, 'hooks', 'water.sh'), 'echo water the beds\n');
+  const first = versions.fingerprintOf(dir);
+  assert.match(first, /^[0-9a-f]{64}$/);
+  assert.strictEqual(versions.fingerprintOf(dir), first);
+  fs.writeFileSync(path.join(dir, 'hooks', 'water.sh'), 'echo water twice\n');
+  assert.notStrictEqual(versions.fingerprintOf(dir), first);
+  const got = versions.read({ root: folder(), env: { SIPNSHIP_HOME: folder() } });
+  assert.strictEqual(got.fingerprint, versions.fingerprintOf(path.join(__dirname, '..', '..')));
+});
+

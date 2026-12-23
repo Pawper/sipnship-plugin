@@ -11,7 +11,8 @@
 # requests are owed, and "nothing<TAB>REASON" otherwise (approval.sh's own
 # "nothing:" line, or "held:" lines only), so a wake with nothing to do ends
 # at once and spends no model. A "note:" line is the approval saying
-# something, never a goal (#5384).
+# something, never a goal (#5384), and so is a "settle:" line, which tells of
+# an issue the approval settled before it answered (#5694).
 wake_decision() {
   _wk_req=$(printf '%s\n' "${2:-}" | tr -d '\r' | awk 'NF > 0 && !/^nothing/ { n++ } END { print n + 0 }')
   printf '%s\n' "$1" | tr -d '\r' | awk -v req="$_wk_req" '
@@ -19,6 +20,7 @@ wake_decision() {
     /^held: / { if (why == "") why = substr($0, 7); next }
     /^approved by / { next }
     /^note: / { next }
+    /^settle: / { next }
     NF > 0 { goals++ }
     END {
       if (goals > 0) printf "start\t%d goal%s\n", goals, (goals == 1 ? "" : "s")

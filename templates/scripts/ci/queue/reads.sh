@@ -65,11 +65,53 @@ reads_pr() {
 # reads_line N: that record's one line, in reads_row.
 reads_line() { reads_row=""; [ ! -f "$flaky_dir/pr-$1.tsv" ] || IFS= read -r reads_row < "$flaky_dir/pr-$1.tsv" || true; }
 
+# A head's checks are asked for again each round, so each read carries the ETag of the last answer: GitHub answers
+# 304 when nothing moved, which costs nothing against the hour, and the kept answer is used (#4021). The tags and
+# answers live in $flaky_dir/etags, one pair a read of a head, and go when the head leaves the listing.
+# reads_get KEY PATH JQ OUT: PATH's answer through JQ into OUT; fails as the gh call would. No process but gh.
+reads_get() {
+  rg_f="$flaky_dir/etags/$1"; rg_tag=""
+  if [ -f "$rg_f.etag" ] && [ -f "$rg_f.body" ]; then IFS= read -r rg_tag < "$rg_f.etag" || true; fi
+  rg_rc=0
+  if [ -n "$rg_tag" ]; then gh api "$2" --include -H "If-None-Match: $rg_tag" --jq "$3" > "$rg_f.raw" 2>"$gh_err" || rg_rc=$?
+  else gh api "$2" --include --jq "$3" > "$rg_f.raw" 2>"$gh_err" || rg_rc=$?; fi
+  rg_line=""; IFS= read -r rg_line < "$rg_f.raw" || true
+  case "$rg_line" in
+    HTTP/*" 304"*) reads_copy "$rg_f.body" > "$4" ;;
+    HTTP/*)
+      [ "$rg_rc" -eq 0 ] || return 1
+      { rg_new=""
+        while IFS= read -r rg_line; do
+          rg_line=${rg_line%"$reads_cr"}
+          case "$rg_line" in '') break ;; [Ee][Tt][Aa][Gg]:*) rg_new=${rg_line#*: } ;; esac
+        done
+        reads_copy - > "$rg_f.body"; } < "$rg_f.raw"
+      printf '%s\n' "$rg_new" > "$rg_f.etag"
+      reads_copy "$rg_f.body" > "$4" ;;
+    *) [ "$rg_rc" -eq 0 ] || return 1; reads_copy "$rg_f.raw" > "$4" ;;
+  esac
+}
+# reads_copy FILE|-: its lines as they are, with builtins only.
+reads_copy() {
+  if [ "$1" = - ]; then while IFS= read -r rc_l || [ -n "$rc_l" ]; do printf '%s\n' "$rc_l"; done
+  else while IFS= read -r rc_l || [ -n "$rc_l" ]; do printf '%s\n' "$rc_l"; done < "$1"; fi
+}
+# reads_forget LISTED: the kept answers of heads no open change has any more.
+reads_forget() {
+  rf_listed=$1; set --
+  for rf_f in "$flaky_dir"/etags/*; do
+    [ -e "$rf_f" ] || continue
+    rf_s=${rf_f##*-}; rf_s=${rf_s%%.*}
+    case "$rf_listed" in *"$reads_tab$rf_s$reads_tab"*) ;; *) set -- "$@" "$rf_f" ;; esac
+  done
+  [ "$#" -eq 0 ] || rm -f "$@"
+}
+
 # reads_head SHA: the check runs of one commit, and its statuses when its own run left its checks to the line.
 # A job read as cancelled is asked once whether its own step failed (job_real_outcome).
 reads_head() {
   [ ! -f "$reads_dir/$1.runs" ] || return 0
-  gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | [.name, (.conclusion // .status), .id, .status, (.conclusion // "-"), (.started_at // "" | if . == "" then "-" else fromdateiso8601 end), (.completed_at // "" | if . == "" then "-" else fromdateiso8601 end)] | @tsv' > "$reads_dir/$1.raw" 2>"$gh_err" \
+  reads_get "runs-$1" "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" '.check_runs[] | [.name, (.conclusion // .status), .id, .status, (.conclusion // "-"), (.started_at // "" | if . == "" then "-" else fromdateiso8601 end), (.completed_at // "" | if . == "" then "-" else fromdateiso8601 end)] | @tsv' "$reads_dir/$1.raw" \
     || { rate_stop; return 0; }
   rh_bad=""; rh_skip=""
   while IFS="$reads_tab" read -r rh_name rh_out rh_id rh_st rh_co rh_a rh_b; do
@@ -80,7 +122,7 @@ reads_head() {
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$rh_name" "$rh_out" "${rh_id:--}" "${rh_st:--}" "${rh_co:--}" "${rh_a:--}" "${rh_b:--}"
   done < "$reads_dir/$1.raw" > "$reads_dir/$1.runs"
   [ "$rh_bad$rh_skip" = yesyes ] || return 0
-  gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | [.context, .state, (.description // "")] | @tsv' > "$reads_dir/$1.status" 2>/dev/null \
+  reads_get "status-$1" "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" '.[] | [.context, .state, (.description // "")] | @tsv' "$reads_dir/$1.status" \
     || : > "$reads_dir/$1.status"
 }
 
@@ -132,8 +174,9 @@ reads_rows_awk() {
 # together, after one wait, three times at most.
 drain_read_open() {
   reads_tab=$(printf '\t'); reads_cr=$(printf '\r')
-  reads_dir="$flaky_dir/reads"; mkdir -p "$reads_dir" 2>/dev/null || true
+  reads_dir="$flaky_dir/reads"; mkdir -p "$reads_dir" "$flaky_dir/etags" 2>/dev/null || true
   rm -f "$reads_dir"/* 2>/dev/null || true
+  reads_forget "$1"
   dro_all=""
   while IFS="$reads_tab" read -r dro_n dro_d dro_sha dro_b; do
     [ -n "$dro_n" ] || continue

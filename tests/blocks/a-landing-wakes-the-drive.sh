@@ -7,6 +7,7 @@ eq "one goal is said in the singular" "start${wk_tab}1 goal" "$(wake_decision "$
 eq "nothing approved ends at once, with approval's own words" "nothing${wk_tab}the latest proposal on issue 7 has no reply yet" "$(wake_decision 'nothing: the latest proposal on issue 7 has no reply yet')"
 eq "a round still running holds, and no tick starts" "nothing${wk_tab}1 dispatch goal(s) wait for the running round (#301) to land" "$(wake_decision "$(printf 'nothing: 1 dispatch goal(s) wait for the running round (#301) to land\n')")"
 eq "held lines alone start nothing" "nothing${wk_tab}1 dispatch goal(s) wait for the running round (#301) to land" "$(wake_decision 'held: 1 dispatch goal(s) wait for the running round (#301) to land')"
+eq "a look that only settled a closed issue starts nothing and keeps the approval's reason" "nothing${wk_tab}no reply yet" "$(wake_decision "$(printf 'settle: #12 closed, nothing is left to build\nnothing: no reply yet\nnothing: no reply yet\n')")"
 eq "an empty reading starts nothing" "nothing${wk_tab}nothing approved" "$(wake_decision '')"
 eq "a dispatch wakes the drive" "yes yes yes" "$(wake_event_wanted workflow_dispatch '') $(wake_event_wanted repository_dispatch '') $(wake_event_wanted workflow_run '')"
 eq "the start-round comment wakes it" "yes" "$(wake_event_wanted issue_comment 'Queue request: start-round by maya')"
