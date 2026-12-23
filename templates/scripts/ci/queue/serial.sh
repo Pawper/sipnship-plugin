@@ -139,18 +139,17 @@ serial_one() {
   fi
   po_policy=${QUEUE_RERUN:-green-main}; [ "$po_on" != yes ] || po_policy=classes # proven once: main moved in its classes is tested again (#3863)
   rerun_say=$(rerun_decision "$nr" "$ms" "$po_policy")
-  # Main's own check is in flight, or was just started for it: wait for it
-  # instead of running this pull request through CI again, so a green
-  # change is never sent back through its checks for main's sake (#2973).
+  # Main's own check is in flight or just started: wait for it, never a second run of this change for main's sake (#2973). Main's
+  # check is said, not the change's (#3152); a drain on a runner ends here and main's check finishing starts the next (queue-drain.yml).
   if [ "$rerun_say" = wait ]; then
-    # Whose check is said: main's, never the change's own (#3152). A drain
-    # on a runner ends here; main's own check finishing starts the next one
-    # (queue-drain.yml), so the promise is kept without anyone waiting.
     ms_word="still running"; [ "$ms" = pending ] || ms_word="just starting"
     ms_run=$(cat "$flaky_dir/mainwait-run" 2>/dev/null | tr -d '\r')
     batch_line "$pr" "waiting" "main's own check is $ms_word${ms_run:+ (run $ms_run)}; this lands when it passes"
     return 0
   fi
+  # Proven once (#5628): main moved in a change's classes but in none of its own files: a batch's full run on main's newest code is the proof "main moved" asks for, so it goes into a batch (alone if alone) and its checks are not run again.
+  if [ "$rerun_say" = update ] && [ "$po_on" = yes ] && [ -z "$(serial_overlap "$(gitb diff --name-only "$merge_base" "$head")" "$(gitb diff --name-only "$merge_base" "origin/$base")")" ]; then batch_line "$pr" "batched" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) in no file this change changes; a batch's full run on main's newest code proves it, so its own checks are not run again (rule: proven once, #5628)"
+    serial_unproven="${serial_unproven:-} $pr"; return 0; fi
   if [ "$rerun_say" = update ]; then
     if [ -n "$QUEUE_IN_DRAIN" ]; then
       ib=$(update_inflight_block "$pr") || { say "#$pr: could not read whether another change is being brought up to date; going on as if none is (#4472)"; ib=""; }
@@ -178,7 +177,7 @@ serial_one() {
       fi
     fi
     update_inflight_record "$pr" "$head"
-    batch_line "$pr" "updated" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and main is ${ms_say:-not known to be green}, so CI runs again$kr_note"
+    batch_line "$pr" "updated" "main moved in its classes (PR: ${pr_classes:-none}; main: ${main_classes:-none}) and main is ${ms_say:-not known to be green}, so CI runs again (rule: $([ "$po_on" = yes ] && echo "main changed a file this change also changes" || echo "re-run policy $po_policy"); #5628)$kr_note"
     # Run by hand, --serial waits for that run and merges, rather than
     # leaving its caller to loop; once only, so a main that keeps moving
     # is said, not chased. A drain moves on and comes back next round.

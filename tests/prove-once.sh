@@ -46,10 +46,21 @@ po_case passed 'src/beds.ts' "$po_full"
 po_out=$(po_serial_one 12)
 eq "serial_one merges a change whose test parts, app and screens passed on its head" "1 #12 merged serially: main moved only outside its classes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^#12 ')"
 eq "and the merge is pinned to the head whose proof it read, so a later push cannot ride along" "1" "$(grep -c 'pulls/12/merge -f merge_method=squash -f sha=head0 ' "$PO_DIR/calls")"
-# Main moved in its classes since that run: under !prove-once it is tested again, never merged on the older proof.
+# Main moved in its classes since that run, in none of the change's own files (#5628): under !prove-once it is never merged on the older
+# proof, and its own checks are not run again either (2026-12-23: a lone green change was brought up to date and run for an hour, then
+# another, then a batch of one for a third): it goes into a batch, whose one full run on main's newest code is the proof, and the log says the rule.
 po_case moved 'src/beds.ts' "$po_full"; printf 'src/pots.ts\n' > "$PO_DIR/main-files"
 po_out=$(po_serial_one 12)
-eq "a proven change whose main moved in its classes is brought up to date and tested again, not merged" "0 1" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls")"
+eq "a proven change whose main moved in its classes is not merged, not brought up to date, and goes to a batch" "0 0 unproven: 12" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^unproven:' | tr -s ' ')"
+eq "and the log names the rule that sent it round" "yes" "$(printf '%s\n' "$po_out" | grep -q '^#12 batched: main moved in its classes .* in no file this change changes; a batch.s full run on main.s newest code proves it, so its own checks are not run again (rule: proven once, #5628)' && echo yes)"
+po_case moved-lone 'src/beds.ts' "$po_full"; printf 'src/pots.ts\n' > "$PO_DIR/main-files"
+po_out=$(po_queue drain 12 1)
+eq "a drain's lone green change behind main goes to a batch of one at once, and is never updated" "0 0 batch 12 only= held-ok=" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(grep '^batch ' "$PO_DIR/calls")"
+# The one re-run that stays: main changed a file the change changes too, where a batch's run could be red for it.
+po_case moved-own 'src/beds.ts' "$po_full"; printf 'src/beds.ts\nsrc/pots.ts\n' > "$PO_DIR/main-files"
+po_out=$(po_serial_one 12)
+eq "a change whose own file main changed is brought up to date and tested again, as before, and the log names that rule" "0 1 yes" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep -q '^#12 updated: .*(rule: main changed a file this change also changes; #5628)' && echo yes)"
+eq "the paths two lists share, none when they share none" "src/beds.ts|" "$(. "$root/templates/scripts/ci/queue/rules-serial.sh"; echo "$(serial_overlap "$(printf 'src/beds.ts\nsrc/a.ts')" "$(printf 'src/pots.ts\nsrc/beds.ts')")|$(serial_overlap 'src/a.ts' 'src/b.ts')")"
 # A change to the gate itself needs the gate's own tests.
 po_case gate 'scripts/ci/merge-queue.sh' "$po_quick"
 po_out=$(po_serial_one 12)

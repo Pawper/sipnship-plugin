@@ -207,3 +207,9 @@ held_reason() {
   if printf '%s\n' "$2" | tr -d '\r' | grep -qiE '^[[:space:]]*queue:[[:space:]]*hold'; then echo 'held by its "Queue: hold" line'; fi
   return 0
 }
+
+# serial_overlap OWN MAIN: the paths in both lists (a change's own files and the files main changed since the change branched), one a
+# line; none when they share none (#5628). Pure.
+serial_overlap() {
+  printf '%s\n' "$2" | tr -d '\r' | awk 'NF { m[$0] = 1 } END { for (k in m) print k }' | awk -v own="$1" 'BEGIN { n = split(own, o, "\n"); for (i = 1; i <= n; i++) if (o[i] != "") w[o[i]] = 1 } $0 in w'
+}
