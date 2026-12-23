@@ -718,6 +718,8 @@ scripts/ci/machine-faults.txt 1447baed84fd156586e8082c98cc315e1f71889b
 scripts/ci/machine-faults.txt 1f6b89e9de2f6ac156f3b22c80e886a8110a55d4
 scripts/ci/machine-faults.txt 8fa2b1c7d86123d941effc2a366a8475d1b93241
 scripts/ci/machine-offline-lib.sh 52db856af8e7c8adc93cfb6271a4ecf148fa095b
+scripts/ci/machine-offline-lib.sh 97d747674220c7ccbd1842c99c4874f09eb9cb4e
+scripts/ci/machine-offline-lib.sh 9d38358d53e739364515ec96f74692a9f961fec4
 scripts/ci/machine-offline-lib.sh ac69fb0c66b807d53e6f15d31d279e164ab6928d
 scripts/ci/machine-upkeep.sh 5f575a7fe79de1f55845bcd1e9d5e0aaf6cb7e3b
 scripts/ci/machine-upkeep.sh ac6fcc684b358cdcca7c994c9815918ceecc9d09
@@ -1992,7 +1994,9 @@ scripts/ci/runner-watch.sh 0971b6cb0d3ad8d5707ec3bdd3f05ef128cbf0d6
 scripts/ci/runner-watch.sh 09743e1e906792813ac1e3a546962538ad7042c8
 scripts/ci/runner-watch.sh 394cf3af2e1af5c3b7ad8c8db467ccabc0027c13
 scripts/ci/runner-watch.sh 45899c0e7f87e201c79074bdf18090690290b02b
+scripts/ci/runner-watch.sh 57c1f57a24437f4f37e41f1e3c78825896439b7d
 scripts/ci/runner-watch.sh 5d75e734d825401a345a1a8903d30534b4c31a35
+scripts/ci/runner-watch.sh 60e6aee67da7cb7da5fbf3b0c8786df5bb808800
 scripts/ci/runner-watch.sh 70f5748f7f632e244917f24cc238f944ea29d1b1
 scripts/ci/runner-watch.sh 72f0c5ceec205f27201c6c337af1e52561d29926
 scripts/ci/runner-watch.sh 81f61853d1b735ea757d50f5e9b4a0e23a2a84e9
