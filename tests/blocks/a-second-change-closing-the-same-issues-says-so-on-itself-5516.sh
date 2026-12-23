@@ -25,5 +25,32 @@ eq "the note was posted on the later change only" "1" "$(grep -c '^44: Another o
 twin_note "Water the beds on a timer" 41 > "$tw_dir/told"
 eq "a second look posts nothing more" "" "$(TW_DIR=$tw_dir PATH="$tw_dir/bin:$PATH" twin_changes_post "$(printf '41\tno\t11,12\n44\tno\t11,12\n')")"
 eq "the plan runs it" "1" "$(grep -c 'twin_changes_post "\$pull_links"' "$root/scripts/drive/plan.sh")"
+# 2026-12-22 (#5590): the note was written on the queue's own batches about their own members, and on a change that says it replaces the other.
+# A batch carries a "Closes" line for each issue its members close, so it shares them with its member by design.
+tw_us=$(printf '\037')
+cat > "$tw_dir/bin/gh" <<'GHEOF'
+#!/bin/sh
+case "$*" in
+  *"/comments"*) exit 0 ;;
+  *"--jq .title"*) echo "A title" ;;
+  *"pulls/"*"u001f"*) all="$*"; n=${all#*pulls/}; n=${n%% *}; cat "$TW_DIR/info-$n" ;; # "$*" in a variable first: ${*#...} cuts each argument alone in bash, the joined line in dash
+esac
+exit 0
+GHEOF
+rm -f "$tw_dir/posted"
+tw_post() { TW_DIR=$tw_dir PATH="$tw_dir/bin:$PATH" "$@"; }
+# What each change's branch and body read as, given to the stub in files (never in the environment or as a byte on a command line, which
+# the runner's shell does not carry the same way): tw_pair BRANCH5159 BODY5159 BRANCH5610 BODY5610 PAIRS.
+tw_pair() { printf '%s\037%s\n' "$1" "$2" > "$tw_dir/info-5159"; printf '%s\037%s\n' "$3" "$4" > "$tw_dir/info-5610"; tw_post twin_changes_post "$5"; }
+tw_two=$(printf '5159\tno\t4299\n5610\tno\t4299\n')
+eq "a batch against its own member is told nothing (branch)" "" "$(tw_pair "issue-5159" "Builds the thing. Closes #4299" "batch-2026-12-22-130000" "Closes #4299" "$tw_two")"
+eq "a batch known only by its body marker is told nothing" "" "$(tw_pair "issue-5159" "Closes #4299" "queue-run" "<!-- merge-queue:batch --> Closes #4299" "$tw_two")"
+eq "a rush change is told nothing" "" "$(tw_pair "issue-5159" "Closes #4299" "queue-run" "<!-- merge-queue:rush --> Closes #4299" "$tw_two")"
+eq "a batch's body words alone are enough" "" "$(tw_pair "issue-5159" "Closes #4299" "x" "One integration run for the pull requests below. Closes #4299" "$tw_two")"
+eq "a member is not told it duplicates a batch that is the lower number" "" "$(tw_pair "batch-2026-12-22-130000" "Closes #4299" "issue-5610" "Closes #4299" "$(printf '5159\tno\t4299\n5610\tno\t4299\n')")"
+eq "a change that says it replaces the other is told nothing" "" "$(tw_pair "issue-5159" "Closes #4299" "issue-5610" "This replaces #5159, which carries another change's work. Closes #4299" "$tw_two")"
+eq "a change that names the other number without saying it replaces it is still told" "told: change 5610 closes what change 5159 already carries" "$(tw_pair "issue-5159" "Closes #4299" "issue-5610" "Follows #5159. Closes #4299" "$tw_two")"
+eq "replaces #51590 is not replaces #5159" "no yes" "$(twin_replaces "x${tw_us}replaces #51590" 5159) $(twin_replaces "x${tw_us}it replaces #5159." 5159)"
+eq "two ordinary changes closing the same issue are still told, as before" "told: change 5610 closes what change 5159 already carries" "$(tw_pair "issue-5159" "Closes #4299" "issue-5610" "Closes #4299" "$tw_two")"
 unset -f app_post_note_text
 rm -rf "$tw_dir"
