@@ -105,10 +105,12 @@ permissions:
 # the same change, as a push replaces its older run, so a new head never
 # waits behind a run on a commit nobody will merge; a run of one part
 # (inputs.part) only by a newer one of the same part, so the parts of one
-# change run side by side.
+# change run side by side. A run dispatched on a branch other than the
+# default one (a batch's or a rush's own branch) is replaced by a newer one
+# on that branch, so no machine works on a commit a newer one replaced (#3659).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '') || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr != '') }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '') || github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch && format('ref-{0}', github.ref_name) || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.pr != '' || github.ref_name != github.event.repository.default_branch)) }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
 # "bash". On a Windows self-hosted runner it must be Git's bash by its
