@@ -129,4 +129,4 @@ eq "a plugin issue keeps its plugin and CI paths" "plugin/scripts/drive/plan.sh
 scripts/ci/hotspots.txt" "$(changed_paths "$(printf 'plugin/scripts/drive/plan.sh\nscripts/ci/hotspots.txt')")"
 eq "so a screen issue is not bundled with the drive scripts" "2" "$(plan_units "$(printf '1\tScreen\t%s\n2\tDrive fix\tplugin/scripts/drive/plan.sh\n' "$(guess_files 'Rows: packages/web/src/work-rows.ts, limits in scripts/ci/hotspots.txt' '' '')")" '' | grep -c '^unit')"
 eq "plan.sh places an issue by its title and the start of its body" "1" "$(grep -c 'title_area_files(title " " body, areas)' "$root/scripts/drive/plan-ready-lib.sh")"
-
+unset PLUGIN_PUBLISHED_TAGS

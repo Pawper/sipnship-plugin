@@ -1,4 +1,5 @@
 section 'template refresh, the sync in a throwaway project'
+# Slow, and kept (#5632): the project is a throwaway, and no other job runs the sync end to end.
 . "$root/scripts/sync/sync-lib.sh"; . "$root/scripts/sync/sync-steps-lib.sh"
 . "$root/scripts/sync/known-lib.sh"
 fixtures_sync="$root/tests/fixtures/sync"

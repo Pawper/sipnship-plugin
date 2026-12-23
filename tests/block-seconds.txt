@@ -1,183 +1,337 @@
-251 hooks in node: the same verdicts and words
-206 check-runs and mergeable_state through REST
-187 template refresh
-126 test parts: only for the classes touched, side by side, stopping at the first red
-116 proven once: real landings through the queue, in a sandbox
-108 template refresh, the sync in a throwaway project
+404 a release cut off halfway is finished on the next look
+353 template refresh
+304 proven once: real landings through the queue, in a sandbox
+274 a drive look reads each GitHub answer once (#2863)
+252 quick checks side by side in CI
+247 a dispatched run carries every part its change s own run carries
+213 hooks in node: the same verdicts and words
+194 template refresh, the sync in a throwaway project
+187 check-runs and mergeable_state through REST
+183 a note the drive wrote itself never approves a round
+176 test parts: only for the classes touched, side by side, stopping at the first red
+167 a lone landing and a clash in the copy of the server are settled by rebuilding it (queue, #5252)
+145 batch helpers
+143 the rules apply only in a project that was set up
+137 drive publishes its rounds
+133 a release builds only what is new since the published head (#3911)
+126 the sync knows what applies, and keeps an edited file with its whole family
 108 the plan publishes its own proposal, and what starts is what it proposed (drive)
-99 a drive look reads each GitHub answer once (#2863)
-94 hotspots: size limits, overlaps and job time
-86 the look bounds the plan and says when it ran out of time (#3541)
-81 an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)
-79 proven once: the landing rules, with gh and git stubbed
-78 the sync knows what applies, and keeps an edited file with its whole family
-73 drive reads Auto Drive
-73 drive runs rounds of units
-73 one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
-73 quick checks side by side in CI
-69 drive publishes its rounds
-68 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
-64 the drive reads every open pull request from its own facts (drive)
-63 reading a run
-61 main is gated by one full run after a quiet hour
+105 requests never stop the drain (queue)
+98 proven once: the landing rules, with gh and git stubbed
+91 one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
+88 quick checks that run out of time
+85 owner console (node)
+83 a dispatched run never reports a false green
+82 the drain files rule requests (spec 016)
+81 drive reads Auto Drive
+80 a change another batch has already landed is never put in a new batch (#4845)
+76 full runs of main stand aside only when safe
+75 the look bounds the plan and says when it ran out of time (#3541)
+70 reading a run
+68 the line lease gives the checks back to github
+67 drive runs rounds of units
+62 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
+61 quick checks before a push
+59 one part a run and the sign off reads them all
 56 rule switches in the hooks
-53 the API budget and one queue at a time
-51 the drain files rule requests (spec 016)
-46 a landing wakes the drive
-44 quick checks before a push
-44 the queue leaves no issue In progress behind
-41 an ask with choices recommends one
-40 owner console (node)
-39 drive sets right an In progress issue nobody works
-37 drive release goal
+55 a landing wakes the drive
+55 hotspots: size limits, overlaps and job time
+53 the drive gives a round to a Hermes agent when Claude cannot take it
+48 a claim reads its own comment before it says who holds the issue (drive, #4861)
+48 the numbering check in node says what the shell says
+47 an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)
+45 a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
+45 the API budget and one queue at a time
+43 a claim is released by editing its own comment, so the builder gets no email (drive, #4905)
+42 a batch never carries a change held for a read, is never held itself, and closes at the first failed check (queue)
+41 a press starts the round shown, an issue nothing was built on waits, and the look is bounded (drive, #3564, #5212, #5231, #5378)
+41 session brief
+40 a batch whose checks wait for the line is in its run, so no new batch replaces it (queue, #4962)
+40 a project that keeps no machine for landing
+40 quick checks name a long step
+39 a release of only its own files lands on the proof main already has, with no second full run (#4805)
+39 a round given to a Hermes agent runs one job and Stop ends it
+37 a part red with no failing test says why, and a red the next run clears is recorded as a flake
 37 the suite tries a Linux beside Windows first, and the usual way judges
-36 a part red with no failing test says why, and a red the next run clears is recorded as a flake
-34 the plan reads areas like publish-round, and no second release (drive)
-32 a release builds only what is new since the published head (#3911)
-31 batch helpers
-26 a dispatched run never reports a false green
-24 requests never stop the drain (queue)
-23 token names a stylesheet defines for itself
-21 a change with no closes line, a closed issue, an idle issue and a refused fix push are all read as they are (drive)
-21 a landing a drain starts never ends without a word, and a finished check on main starts a drain
-20 a press wakes the drive on the builder machine
-20 a screen beside its mock
+36 the line gives a batch its result and every skipped change its checks once
+34 an ask with choices recommends one
+32 pr-checks gives the word of the line for a change it checked
+30 the drive reads every open pull request from its own facts (drive)
+28 the queue leaves no issue In progress behind
+27 a Hermes job set aside for git settings holds the next one
+26 project drive
+26 the batch window waits only for changes whose checks are running (queue, #3879)
+25 a comment the service posts is read by the look that posted it (drive, #4865)
+25 a landing a drain starts never ends without a word, and a finished check on main starts a drain
+25 a press wakes the drive on the builder machine
+25 the plan reads areas like publish-round, and no second release (drive)
+24 pr-checks keeps a pending reading a few minutes
+24 task_tier and agent_model_reason
+24 the drive starts only what fits beside open work
+24 the queue lock file has exactly one holder
+24 the runner watch posts its note as the app when connected
+23 a change whose sign-off handed over lands on the line result
+23 a green change the plan reads red is owed a fix agent; an issue whose branch exists is held (drive, #5224, #5181)
+23 the plan names the files of a held change once (drive)
+22 a change drops the parts with no chosen block, a miss is named and the replay reads past red runs
+22 a claim is kept by the service with no comment of its own, and two looks racing for one issue cannot both start it (#4930)
+22 a screen and its mock change together
+22 token names a stylesheet defines for itself
+21 a held change is freed when what failed passes on a second run (queue)
+21 drive release goal
+21 main is gated by one full run after a quiet hour
+20 a change with no closes line, a closed issue, an idle issue and a refused fix push are all read as they are (drive)
+20 a direct gh comment or issue by an agent is refused where SipNShip posts it
+20 a drain round reads each change once, in few processes (#5432)
+20 a Hermes round is fenced and its git is not trusted
 20 drain
 20 one design source for every platform
-20 the mock check in node says what the shell says
-18 a screen and its mock change together
-17 the queue signs in as its own App or with the workflow token
-15 an issue never waits behind one whose pull request is held for the owner (drive)
-15 session brief
-14 held steps, recorded on the pull request
+20 the drive leaves done work alone and approves every goal
+19 a change behind a landing is brought up to date ahead of it
+19 the mock check in node says what the shell says
+19 the queue picture reads the last gate of main once, not every round (#4830)
+19 two changes that each add a line to a joined list never clash, and the queue tries the join itself
+18 a filing that timed out is looked for twice before it is filed again
+18 a workflow file GitHub cannot read never lands
+18 an approved change is not put back to waiting by a look that began before the approval
+18 an issue the service refused is tried again and a fallback says so
+18 quick checks keep a pass by its files
+18 the queue holds no machine while a batch is in its run
+17 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)
+17 a lock between processes is exclusive where the code runs (4471)
+17 a queue run makes up what a cut-off landing owes (5222)
+17 lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)
+16 a note goes out as SipNShip from any folder and every fallback is written down (drive)
+16 a stalled queue finds its own way back
+16 one release carries every plugin change landed since the last
+15 deploys: keeping the host's build CPU down
+15 the closes check in node says what the shell says
+14 a list commit over a green head runs no test part
+14 drive sets right an In progress issue nobody works
+14 jobs waiting for machines that are gone start again once
 14 temp files stay in the run, and nothing it starts outlives it
-13 drive bundles issues by the files they touch
-13 the drive reads answers
+14 the line lease is looked at in a small run of its own
+14 the queue signs in as its own App or with the workflow token
+13 a screen beside its mock
+13 the session brief inside its start limit
+13 the spec check in node says what the shell says
+13 unsticking a pull request at a drain's end
 12 a failing job says what failed, and a failed check cancels the run
+12 a pause is seen before anything lands (queue)
 12 a rule switch reaches the repository
-12 project drive
-12 the session brief inside its start limit
-11 the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)
-11 the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)
-10 builds that find a place, and the rescue of a build stuck on a machine that went offline
-10 unsticking a pull request at a drain's end
-9 a draft held for the builder's read is never bundled with fixes that need no read (drive)
-9 copy from the mocks
-9 deploys: keeping the host's build CPU down
-9 lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)
-9 the batch checks main once per state of main
-9 the suite runs the parts a change touches, and says where it is
+12 an issue never waits behind one whose pull request is held for the owner (drive)
+11 held steps, recorded on the pull request
+10 a batch the line has not started is rung for once, by a note in its body no person sees (queue, #4982)
+10 a design wait holds a build, a blocked checkout says why, and the plan uses the leftovers helpers (#5160, #5179, #5185)
+10 a hold the plan works out fresh is never carried from the last round (drive)
+10 copy from the mocks
+10 nothing a Hermes agent wrote runs on this computer
+10 the agent-model check judges the dispatch own fields
+10 the queue reads a change the line checked by what the line says
+10 the suite runs the parts a change touches, and says where it is
+9 a change proven red is not batched again until it is pushed (queue)
+9 a Linux machine takes parts only while it is online
+9 builds that find a place, and the rescue of a build stuck on a machine that went offline
+9 drive bundles issues by the files they touch
+9 the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)
+9 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
+9 the drive reads answers
+9 waits for a runner and the machine line
+8 a change runs only the blocks whose files it touched
+8 a change runs the tests of what it touched before it may join a batch
+8 a held Hermes change says first what it removed from the code that was there
+8 a run that never started is not a run in flight (#2772)
 8 every unattended git is bound in time and ends with its caller
-8 the queue on the service road (spec 006)
-7 a run that never started is not a run in flight (#2772)
-7 releases land in order (queue)
-7 task_tier and agent_model_reason
-7 the plan names a release already underway and asks nothing the issue itself settles (drive)
-7 the queue runs a test file with its own runner
+8 the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)
+8 the plan names a release already underway and asks nothing the issue itself settles (drive)
+8 the queue runs a test file with its own runner
+8 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
+7 a batch takes a change that turned green before its cut (#5459)
+7 a change the line failed is owed a fix agent, and one the line still checks is not red (#5178)
+7 a late CI passed is named with its cause (queue, #4869)
+7 a look never waits behind an agent's work, and two looks never start the same issue (#2443)
+7 an agent that built nothing names the next piece, and a start fault is started again (drive)
+7 the queue jobs ask for the project machines, and the scheduled run of main leaves the kept ones alone (#4844)
+7 the queue on the service road (spec 006)
 7 wake-report-lib: which word started each round, and how long it ran (#2957)
-6 a hold the plan works out fresh is never carried from the last round (drive)
+6 a code change carries a test that fails without it
+6 a half left in its run ends the pass, and a red half of one ends its chain (queue)
 6 a hook that runs out of time is named, bounded and logged
-6 a look never waits behind an agent's work, and two looks never start the same issue (#2443)
-6 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
+6 a plain "Taken by" note holds an issue until it ends (drive, #5202)
 6 block-rule-switch
+6 releases land in order (queue)
+6 SipNShip opens the change for a helper
+6 the count of changes waiting starts from the published release (4625, 4630)
+6 the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)
+5 a batch is gathered quickly and says what each step took
 5 a change to shared code joins the batch, and a failed batch names its culprit
+5 a draft held for the builder's read is never bundled with fixes that need no read (drive)
+5 a failed release does not hold back its own repair (4629)
+5 a Hermes change new test is shown failing in a sandbox on the runner
+5 a Hermes helper's work copy has its own git folder, so a hook or setting written in it never runs in the project (#4823)
+5 a job says what it is for
+5 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
+5 a red batch costs what is said, and with proving once off every landing rule is as before (#4320)
 5 a red change that ready work waits on is looked after first, and its waiting cards say so (#2445)
+5 a refused call is said as refused, and a paused issue is started by nobody (drive, #5484, #3663, #3794)
+5 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
+5 job tiers name the models and a trial says if a model fits
+5 one list of rules builds the table
+5 the batch checks main once per state of main
+5 the drive posts a file by its contents and ignores a bare file name (drive)
+5 the rules guard
 5 the suite split one file a block reads as the one script it was
-4 a drain is not proposed again after its batches went red on the same commits (drive)
-4 a job says what it is for
-4 a stalled queue finds its own way back
+5 the wake, the notice and the lease start on any of the project machines, with one step for Windows and one for the rest (#4871)
+4 a branch is moved only from inside its own worktree
+4 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)
+4 a closed batch still-green changes go into the next batch (queue, #4970)
+4 a job of the workflow runs here as github runs it
+4 a land request for a change a running batch carries changes nothing, and one unmet in its hour ends once (queue, #5092)
+4 a release is not proposed while the last one is still publishing (3976)
+4 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
+4 a wake that stepped back for the project's own run is held and taken again
 4 numbering
-4 one list of rules builds the table
+4 one held issue leaves the rest of its unit to start (drive, #5522)
+4 release notes start from the last published release
+4 rule switches in the checks
+4 serial merges, enforced by the queue
+4 shared code and ended branches
 4 the delete check
-4 the drive posts a file by its contents and ignores a bare file name (drive)
-4 the rules guard
-4 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
-4 waits for a runner and the machine line
-3 a draft tokens file seeded from the mocks
+4 the plan reads what an agent said is left of an issue (drive)
+4 update_inflight_block/update_inflight_record (#2915: at most one update at a time)
+3 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
+3 a change is held for a read only by words about itself (drive, #4729)
+3 a drain is not proposed again after its batches went red on the same commits (drive)
+3 a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
 3 a part of main's own check that overruns is ended and tried again (#3092)
+3 a release works from a whole copy (4620)
+3 an issue asked for with start next stays first after its request is out of reach, and the round says it was asked for (drive, #5366)
+3 an off line says so and why in the queue log, a batch check line and the audit
+3 audit helpers
+3 board mappings
+3 deploy targets
+3 every plugin block run by itself, on request, in a job of its own, without ever ending the audit (#3977)
 3 full_sweep_reason
-3 long_command_reason
-3 rule switches in the checks
-3 the numbering check in node says what the shell says
-3 serial merges, enforced by the queue
-3 setup_check_reason and has_crlf
-3 shared code and ended branches
+3 hook counterparts
+3 no machine works for something that has ended (#3659)
+3 quoted text is text, and nothing waits on input
+3 SipNShip runs the tests a helper changed
 3 spec_check_reason
-3 the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)
+3 state_label_reason
+3 the block-choice tool reads a project's own suite
+3 the brief at a cold start
+3 the brief does not call a change red for a cancelled job alone
 3 the brief with its cache filled
-3 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
-3 the plan reads what an agent said is left of an issue (drive)
-3 update_inflight_block/update_inflight_record (#2915: at most one update at a time)
+3 the package a file belongs to
 3 what an agent did after a refusal
-2 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
+3 what the product files by itself is filed once (#3899)
+3 workflow_breaks
+2 a change on a branch named like a batch is no batch, and a real batch on any branch is
+2 a change to the rules gets a full run and every caller agrees
 2 a deploy that met a brief provider outage tries again
-2 a green pull request starts the drain
-2 the queue holds no machine while a batch is in its run
-2 a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
-2 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
+2 a draft tokens file seeded from the mocks
+2 a drain that only saw a batch in its run skips the unsticking tail (queue, #3879)
+2 a failed add of a build machine never looks finished
+2 a folder every change adds a file to never puts all the work in one line (drive, #4922)
+2 a halving mark never names a change that has landed or closed (queue, #4964)
+2 a helper's tests run in a sandbox where the machine has one
+2 a Hermes agent meets the same rules
+2 a label added after opening is read live
+2 a read that finds nothing never ends the queue pass: a ready issue with no design comment, under set -e (queue)
+2 a release by the builder counts as their read
 2 a round is sized by its work, never by free runners (drive)
-2 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
-2 a test process that crashes is run again once, and never read as a failed test (#3664)
-2 audit helpers
-2 batches and the drain, sharing pull requests
+2 a sign-off the line checked hands over and the line decides the merge
+2 a timed round runs on a model that fits it
+2 an issue two rounds built nothing on is named by the nightly audit, and the drive log says a round that built nothing (drive, #5364)
+2 an older look leaves the round a newer look proposed as it stands (drive, #4217)
+2 batch_merge_reason
 2 behind_overlap, behind_main_blocks (#3701: a change behind main in files it touches is brought up to date and checked again before it joins a batch)
 2 board digest
-2 board mappings
-2 deploy targets
+2 classify_paths
+2 clean endings (hook library)
+2 daemon_stop_reason
+2 decisions, one file each
+2 force_push_reason
+2 long_command_reason
 2 merging only through the queue
-2 no machine works for something that has ended (#3659)
-2 quoted text is text, and nothing waits on input
-2 set -e never swallows a return code
+2 release notes name each change in a batch
+2 setup_check_reason and has_crlf
 2 split_commands
-2 state_label_reason
 2 status page
-2 the brief at a cold start
 2 the drain reads with its own token and merges with the queue token
+2 the drain says where each stretch of a round goes (queue, #4811)
 2 the drive checks it can make a worktree before it starts an agent (drive)
-2 the package a file belongs to
+2 the Linux build machine starts with no window and keeps a short log
+2 the nightly look names an issue still held for a design that has landed or closed (#5072)
+2 the queue counts the wait from ready to landed
+2 workspace install
+2 worktrees
 1 a batch anchored on the earliest pull request
+1 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
+1 a freed start is told once, a refusal names its change, findings lead the round, the pauser is told (#5121)
+1 a green pull request starts the drain
+1 a helper's tests and a Hermes agent start with an empty home folder
+1 a helper's tests and a Hermes round start with no sign-in of any kind
+1 a Hermes agent files an issue in the builder own words
+1 a Hermes round on a hosted model can start
+1 a Hermes round runs in a process SipNShip starts, with no gateway
+1 a Hermes round that runs out says what it finished
+1 a Hermes round's file tools stay inside its copy
+1 a Hermes round's profile is made clean and names its model
+1 a look short of time proposes no landing, and a batch member is never landed by hand (drive, #4225)
+1 a look short of time still starts what the standing round approved (drive, #5344)
+1 a paused change sent back with findings is owed an agent, and a send that cannot happen says why (#4087)
+1 a process is known by its start and boot on Linux, not by its name
 1 a project sends feedback about SipNShip, with the plugin version and what failed (#2702)
-1 a timed round runs on a model that fits it
-1 batch_merge_reason
+1 a scheduled run with nothing to do ends green and quiet
+1 a second change closing the same issues says so on itself (drive, #5516)
+1 a session that cannot run commands starts no build agent (drive, #5347)
+1 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
+1 a test file that never ends is stopped and named
+1 a test process that crashes is run again once, and never read as a failed test (#3664)
+1 batches and the drain, sharing pull requests
 1 board calls refused for a rate limit
-1 classify_paths
-1 clean endings (hook library)
-1 daemon_stop_reason
 1 decision numbers inside a file
-1 decisions, one file each
 1 delete_reason
 1 diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)
+1 drain_late
 1 drive skill scheduling
 1 env-lib
+1 freeing a design build costs one call a pass, not one an issue (queue)
 1 generated_page_reason
-1 hook counterparts
+1 json_field
 1 labels over REST, and waiting on a machine
 1 needs_rerun
 1 no test fails on how long something took
+1 nothing connected
 1 pull request bodies, stray closing keywords
 1 rerun-free classes
 1 runner doctor
 1 runner watch
-1 runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
+1 set -e never swallows a return code
+1 SipNShip sends the change of a background helper
+1 state_label_from_body
 1 status check
 1 the brief says when the installed plugin lags
 1 the CI template is three jobs on a pull request, and the screens job where mocks have routes
+1 the drive chooses who takes a round and reads out of usage from Claude's words
+1 the hermes drive skill starts everything ready and asks only on a conflict
+1 the line places a part on the kind of machine that can run it
+1 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)
 1 the machine probe line in the brief
 1 the plugin-only email notice, while the project is not connected (#2116)
-1 the queue counts the wait from ready to landed
+1 the test parts are shared out by measured seconds
+1 the wait for other changes to join a batch has its own lap (queue, #3879)
+1 the wake edits its one hidden repeat count on the drive issue instead of adding a comment each time (drive, #5285)
+1 the worktrees and batch folders stay out of the Windows search index (drive)
 1 timing lines of the drain
-1 workspace install
-1 worktrees
-0 drain_late
-0 force_push_reason
-0 json_field
-0 nothing connected
-0 state_label_from_body
-0 the worktrees and batch folders stay out of the Windows search index (drive)
-0 when a green pull request needs a second run
-0 workflow_breaks
-0 workflow_model_reason
-5 a change runs only the blocks whose files it touched
-5 the block-choice tool reads a project's own suite
-8 a change drops the parts with no chosen block, a miss is named and the replay reads past red runs
-5 the rules apply only in a project that was set up
+1 when a green pull request needs a second run
+1 workflow_model_reason
+0 a branch named like a batch is an ordinary change, and a batch is known by the queue mark, new or old (queue)
+0 a Hermes helper is told what SipNShip will check
+0 a Hermes helper works on an existing issue from its own words
+0 a Hermes reply links what waits on the builder
+0 a test run asks the desktop keyring for nothing
+0 every Hermes tool and hook is judged or refused or listed
+0 runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
+0 the drive picks one fit job and says when it leaves one for Claude

@@ -1,4 +1,5 @@
 section 'quick checks side by side in CI'
+# Slow, and kept (#5632): the checks are made-up ones, and only this proves CI's side-by-side step keeps each check's result and settings.
 # The checks job runs its steps side by side in one step, the same runner and
 # the same list as the push guard (scripts/ci/checks-local.sh --ci), and each
 # "Fail when ..." step after it shows its own check's result under its own

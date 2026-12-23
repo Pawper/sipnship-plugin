@@ -32,7 +32,7 @@ eq "the tests job has a plain name, the part in its step" "1 0 1" "$(printf '%s\
 pj_repo="$root/../scripts/ci/classes.txt"
 if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   pj_rc=$(cat "$pj_repo")
-  for pj_case in web-only:'[]' plugin:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7"]' ci:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages"]' unclassified:'["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages","web"]'; do
+  for pj_case in web-only:'[]' plugin:'["shell-7","queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6"]' ci:'["shell-7","queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","packages"]' unclassified:'["shell-7","queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","packages","web"]'; do
     pj_name=${pj_case%%:*}
     eq "this repository's suite for a $pj_name change" "${pj_case#*:}" "$(parts_matrix "$(class_parts "$(classify_paths "$(cat "$pj_fx/paths-$pj_name.txt")" "$pj_rc")" "$pj_rc")")"
   done
@@ -42,7 +42,7 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   eq "a core change is the core class and runs core's and the service's parts, since the service imports core" 'core ["packages"]' "$(classify_paths "$(cat "$pj_fx/paths-core.txt")" "$pj_rc") $(pj_repo_matrix core)"
   eq "a change to the lock file runs the service and core parts too" '["packages"]' "$(pj_repo_matrix deps)"
   eq "a web-only change runs neither the service's nor core's parts" '[]' "$(pj_repo_matrix web-only)"
-  eq "a script outside the plugin and CI runs the shell parts and the packages part (#5099: a package test may read it)" 'scripts ["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages"]' "$(classify_paths "$(cat "$pj_fx/paths-scripts.txt")" "$pj_rc") $(pj_repo_matrix scripts)"
+  eq "a script outside the plugin and CI runs the shell parts and the packages part (#5099: a package test may read it)" 'scripts ["shell-7","queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","packages"]' "$(classify_paths "$(cat "$pj_fx/paths-scripts.txt")" "$pj_rc") $(pj_repo_matrix scripts)"
   eq "a design-only change (a mock) runs only the packages part (#5099)" 'design ["packages"]' "$(classify_paths "$(cat "$pj_fx/paths-design.txt")" "$pj_rc") $(pj_repo_matrix design)"
   eq "a plugin-only change runs neither the service's nor core's parts" "0" "$(pj_repo_matrix plugin | grep -c -e packages -e web)"
   eq "an unclassified path runs the packages part with the rest" "1" "$(pj_repo_matrix unclassified | tr ',' '\n' | grep -c packages)"
@@ -52,17 +52,17 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   # "main-web" class parts, a class no path names, so they join main's full
   # run (every part of every class) without ever joining a pull request's
   # own matrix beside its "app" job.
-  eq "main's full run also carries the web package's own type-check and tests" '["queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","shell-7","packages","web"]' "$(parts_matrix "$(class_parts all "$pj_rc")" "$pj_rc")"
+  eq "main's full run also carries the web package's own type-check and tests" '["shell-7","queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6","packages","web"]' "$(parts_matrix "$(class_parts all "$pj_rc")" "$pj_rc")"
   eq "a web-only change never runs them on its own pull request; classify never names main-web" "0" "$(pj_repo_matrix web-only | grep -c web)"
   # The matrix starts the longest part first; parts-order-check.sh holds the order and a length for every part (it never fails a part for being slow).
-  eq "this repository's parts are listed longest first, each with a length" "0" "$(sh "$root/../scripts/ci/parts-order-check.sh" >/dev/null 2>&1; echo $?)"
+  # The real parts-order and suite-parts checks are their own steps of CI's quick checks, so they are not run again
+  # here; only their refusals, on made-up files, are proven here (#5632).
   pj_ord=$(mktemp -d); cp "$root/../scripts/ci/parts-order-check.sh" "$root/../scripts/ci/lib.sh" "$pj_ord/"
   sed 's/shell-3=[0-9][0-9]*/shell-3=5000/' "$pj_repo" > "$pj_ord/classes.txt"
   eq "a long part listed after a short one fails the order check, naming it" "1 yes" "$(sh "$pj_ord/parts-order-check.sh" >/dev/null 2>"$pj_ord/err"; printf "%s " "$?"; grep -q 'shell-3 (5000 s) is listed after shell-1-4' "$pj_ord/err" && echo yes || echo no)"
   sed 's/ shell-3=[0-9][0-9]*//' "$pj_repo" > "$pj_ord/classes.txt"
   eq "a part with no length fails the order check, naming it" "1 yes" "$(sh "$pj_ord/parts-order-check.sh" >/dev/null 2>"$pj_ord/err"; printf "%s " "$?"; grep -q 'shell-3 has no length' "$pj_ord/err" && echo yes || echo no)"
   # The faults a full run found on main are caught on the pull request (#2184): suite-parts-check.sh reads the suite's files and runs none of it.
-  eq "this repository's suite blocks, parts and part commands pass the suite-parts check" "0" "$(sh "$root/../scripts/ci/suite-parts-check.sh" >/dev/null 2>&1; echo $?)"
   pj_sp=$(mktemp -d); mkdir -p "$pj_sp/tests"; cp "$root/tests/parts-lib.sh" "$pj_sp/tests/"
   printf "#!/bin/sh\nsection 'garden beds'\n:\nsection 'watering'\n:\n# --- end of blocks\n" > "$pj_sp/tests/run.sh"
   printf 'beds garden beds\nwet watering\n' > "$pj_sp/tests/parts.txt"

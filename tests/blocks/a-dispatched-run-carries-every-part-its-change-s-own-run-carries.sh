@@ -1,4 +1,5 @@
 section 'a dispatched run carries every part its change s own run carries'
+# Slow, and kept (#5632): jobs' steps are stubbed, and only this proves a sent run and a change's own run choose the same parts.
 # For each class of change classify knows, an ordinary change, and a batch's
 # full run, a full run asked for and a change held for a person for the
 # classes whose answer those change: the parts scripts/ci/dispatched-run.sh

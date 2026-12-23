@@ -1,4 +1,5 @@
 section 'template refresh'
+# Slow, and kept (#5632): every repository here is a throwaway, and no other job proves a sync keeps an edited file.
 . "$root/scripts/sync/sync-lib.sh"
 . "$root/scripts/sync/known-lib.sh"
 . "$root/scripts/sync/sync-deps.sh"

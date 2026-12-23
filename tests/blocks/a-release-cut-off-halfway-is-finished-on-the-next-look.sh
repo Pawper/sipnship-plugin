@@ -4,6 +4,9 @@
 # Every case is a throwaway repository with a bare origin; the issue, the pull request and the claim are stand-ins, and the
 # script itself is never run for real.
 section 'a release cut off halfway is finished on the next look'
+# The public release is read from this block's own stand-in, whatever an earlier block of the part left set.
+unset PLUGIN_PUBLISHED_TAGS PLUGIN_PUBLISHING
+# Slow, and kept (#5632): issue, pull request and claim are stand-ins, and only this proves a half-made release is finished, once.
 
 # cut_new: a fresh repository (Maya's rooftop garden, one plugin change past its release) and its stand-ins, in $cut.
 cut_new() {
