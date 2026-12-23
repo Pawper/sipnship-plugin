@@ -30,6 +30,7 @@ const refusals = require('./refusal-report');
 const designUse = require('./design-use');
 const sampleDigest = require('./sample-digest');
 const actionsSignIn = require('./actions-sign-in');
+const localRunners = require('./local-runners');
 
 const SEND_MAX_BYTES = 64 * 1024;
 const TIMEOUT_MS = 3000;
@@ -135,7 +136,7 @@ function briefBody(text, opts = {}) {
     const items = card.lines.slice(0, LIST_MAX).map((s) => ({ say: clip(s) }));
     out.push({ key: card.key, say: items[0].say, count: items.length, items });
   }
-  const body = { version: 1, sentAt: (opts.now || new Date()).toISOString(), machine: opts.machine || os.hostname(), cards: out };
+  const body = { version: 1, sentAt: (opts.now || new Date()).toISOString(), machine: opts.machine || os.hostname(), cards: out, ...(opts.installed && { installed: opts.installed }) };
   if (opts.runners) body.runners = opts.runners;
   // The plugin's installed, released and repository versions (spec 006), so the System tab can say a copy lags.
   if (opts.plugin) body.plugin = opts.plugin;
@@ -311,7 +312,7 @@ async function sendRunSample(run, agents, env, now) {
  * Send the brief; returns the line to print ('' for none). With sampleOnly,
  * the block is the last one kept and the send is about the session sample.
  */
-async function sendBrief({ text, session = '', repo, env = process.env, now = new Date(), runners, sessions: agents, ownerSteps: steps, localModels, sampleOnly = false, root = process.cwd(), digest }) {
+async function sendBrief({ text, session = '', repo, env = process.env, now = new Date(), runners, sessions: agents, ownerSteps: steps, localModels, sampleOnly = false, root = process.cwd(), digest, readRunners = localRunners.installed }) {
   let entry = tokens.find(repo, env);
   // An agent in a workflow run, on a machine with no token of its own, reports its session as the run (#2437): a sample alone, nothing else.
   if ((!entry || !tokens.looksLikeToken(entry.token)) && sampleOnly) {
@@ -330,7 +331,7 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
   const answers = questions.pendingAnswers(env, entry.repoId);
   const can = require('./listen').briefCan(env, now.getTime());
   const ask = require('./listen').briefAsk(repo, env, now.getTime());
-  const built = briefBody(text, { now, machine: entry.machine, runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
+  const built = briefBody(text, { now, machine: entry.machine, installed: readRunners(repo), runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
   // Each agent carries its session's refusal mark, so its card can name the rules that stopped it (spec 013).
   require('./session-mark').markSessions(built, entry.repoId, env);
   // Rule reports not yet acknowledged ride along (spec 013), fewer when the whole would pass the limit.
