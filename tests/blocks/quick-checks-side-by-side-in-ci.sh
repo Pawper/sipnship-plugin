@@ -29,12 +29,13 @@ qs_checks="water trellis seed gate hose scarecrow compost frost rain soil shed"
     printf '#!/bin/sh\necho x >> "$QS_COUNT/%s"\n' "$c" > "scripts/ci/$c-check.sh"
   done
   printf 'if grep -q dry beds.txt; then echo "Bed 3 is dry: water it before the frost."; exit 1; fi\necho "Every bed is watered."\n' >> scripts/ci/water-check.sh
-  printf 'sleep 3\necho "The trellis stands."\n' >> scripts/ci/trellis-check.sh # waits-on-clock-ok: CI gives no allowance, so a slow check is waited for and passes however long it takes
+  printf 'sleep 3\necho "The trellis stands."\n: > "$QS_COUNT/trellis.done"\n' >> scripts/ci/trellis-check.sh # waits-on-clock-ok: CI gives no allowance, so a slow check is waited for and passes however long it takes
   # Like a check that reads issues when it holds a token: its step has none, so it must not see one.
   printf 'if [ -n "${GH_TOKEN+set}${PR_NUMBER+set}${PR_BODY+set}" ]; then echo "The gate check was handed a token or a body its step never had."; exit 1; fi\n' >> scripts/ci/gate-check.sh
   # Before a push no check has a token (no network calls there); in CI it keeps its own.
   printf '[ -z "${CHECK_LOG_KEEP:-}" ] || [ "$GH_TOKEN" = garden-token ] || { echo "The hose check lost its own token."; exit 1; }\n' >> scripts/ci/hose-check.sh
   printf 'if grep -q storm beds.txt; then kill -9 $$; fi\n' >> scripts/ci/scarecrow-check.sh
+  printf '[ -z "${QS_ORDER:-}" ] || [ -f "$QS_COUNT/trellis.done" ] || { echo "The compost was turned while the trellis was still being checked."; exit 1; }\n' >> scripts/ci/compost-check.sh
   {
     printf 'name: CI\non: pull_request\njobs:\n  checks:\n    runs-on: RUNS_ON\n    env:\n      BASE: HEAD^1\n    steps:\n'
     printf '      - uses: actions/checkout@v4\n      - id: classes\n        name: Classify the change\n        run: echo classes\n'
@@ -111,6 +112,9 @@ qs_storm=$(qs_job storm "$(mktemp -d)")
 eq "a check killed mid-run is kept as failed, and its own step fails" "1 job rc=1|failed at: Fail when the scarecrow falls over" "$(printf '%s\n' "$qs_storm" | grep -c '^Failed: Fail when the scarecrow falls over$') $(printf '%s\n' "$qs_storm" | grep '^job rc=')|$(printf '%s\n' "$qs_storm" | grep '^failed at: ')"
 qs_local=$(cd "$qs" && git checkout -q wet && QS_COUNT=$(mktemp -d) GH_TOKEN=garden-token CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 'HEAD^1' HEAD 2>&1)
 eq "the push guard runs the same list: every step on it that may run here" "Quick checks passed: $(printf '%s\n' "$qs_list" | grep -vc '^not-run ') steps|0" "$(printf '%s\n' "$qs_local" | tail -n 1 | sed 's/ in [0-9]*s\.$//')|$(printf '%s\n' "$qs_list" | grep -c '^own-step Fail when the gate')"
+# A dispatched run is this local list run inside CI, where a step marked "# In order:" installs packages: it waits for the others (#5589).
+qs_ord=$(cd "$qs" && git checkout -q wet && QS_ORDER=1 GITHUB_ACTIONS=true QS_COUNT=$(mktemp -d) CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 'HEAD^1' HEAD 2>&1)
+eq "inside CI a step marked in order runs after the others have ended, and is counted with them" "0|$(printf '%s\n' "$qs_local" | tail -n 1 | sed 's/ in [0-9]*s\.$//')" "$(printf '%s\n' "$qs_ord" | grep -c 'The compost was turned')|$(printf '%s\n' "$qs_ord" | tail -n 1 | sed 's/ in [0-9]*s\.$//')"
 eq "a step that sets a value before its check is never run here in part: it is named, not run without its setting" "1 1" "$(printf '%s\n' "$qs_list" | grep -c '^not-run Fail when the soil is too acid (its run block has commands only its own step runs)$') $(printf '%s\n' "$qs_local" | grep -c '^  - Fail when the soil is too acid (its run block has commands only its own step runs)$')"
 qs_tpl=$(mkdir -p "$qs/tpl/.github/workflows" && cp "$root/templates/.github/workflows/ci.yml" "$qs/tpl/.github/workflows/" && cp -r "$qs/scripts" "$qs/tpl/" && cd "$qs/tpl" && git init -q -b main && git -c core.autocrlf=false add -A 2>/dev/null && git -c user.email=t@t -c user.name=t commit -qm t && sh scripts/ci/checks-local.sh --list HEAD HEAD 2>&1)
 eq "the shipped workflow has the side-by-side step, and every one of its checks runs there" "1 0 yes" "$(grep -c 'checks-local.sh --ci' "$root/templates/.github/workflows/ci.yml") $(printf '%s\n' "$qs_tpl" | grep -c '^own-step ') $([ "$(printf '%s\n' "$qs_tpl" | grep -c '^side-by-side ')" -ge 8 ] && echo yes)"

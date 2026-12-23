@@ -109,6 +109,25 @@ checks_wait() {
   return 0
 }
 
+# checks_later, checks_in_order: a run of these checks inside CI (a dispatched run) installs packages in the steps
+# marked "# In order:", so those are set aside and run one at a time once the others have ended (#5589): an install
+# beside a check rewrites the files that check is running from. Before a push nothing installs, and all run at once.
+checks_later() {
+  later=$((later + 1))
+  printf '%s\n' "$name" > "$tmp/later$later.name"; printf '%s' "$cmds" > "$tmp/later$later.cmds"; echo "$nbody" > "$tmp/later$later.body"
+}
+checks_in_order() {
+  io_i=1
+  while [ "$io_i" -le "$later" ]; do
+    n=$((n + 1)); name=$(cat "$tmp/later$io_i.name"); cmds=$(cat "$tmp/later$io_i.cmds"); nbody=$(cat "$tmp/later$io_i.body")
+    run_step "$n" "$name" "$cmds"; date +%s > "$tmp/$n.t0"
+    [ "$nbody" != 1 ] || : > "$tmp/$n.body"
+    checks_wait "$tmp" "$n" "$n" "${pids##* }" "$until" "$budget"
+    io_i=$((io_i + 1))
+  done
+  return 0
+}
+
 # checks_main: the commit main stands at here (no fetch); nothing when there is no main.
 checks_main() {
   for cm_ref in origin/main origin/master main master; do

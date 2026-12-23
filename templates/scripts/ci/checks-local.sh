@@ -175,7 +175,7 @@ if [ "$mode" = local ]; then
   kept=$(checks_kept "$passed_file" "$cache_key")
 fi
 
-n=0; skipped=""; left=""; quick_env=""
+n=0; later=0; skipped=""; left=""; quick_env=""
 pids=""
 run_step() {
   rs_n=$1; rs_name=$2; rs_cmds=$3
@@ -218,6 +218,7 @@ launch() {
     if [ -n "$(own_step_why)" ]; then printf 'own-step %s\n' "$name"; else printf 'side-by-side %s\n' "$name"; fi
   elif [ "$mode" = ci ] && why=$(own_step_why) && [ -n "$why" ]; then left="$left
   - $name ($why)"
+  elif [ "$mode" = local ] && [ "$ord" = 1 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then checks_later
   else
     n=$((n + 1)); run_step "$n" "$name" "$cmds"; date +%s > "$tmp/$n.t0"
     if [ "$mode" = local ] && fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") && [ -n "$fp" ]; then printf '%s\n' "$fp" > "$tmp/$n.fp"; fi
@@ -289,4 +290,5 @@ fi
 settings_place=.claude/settings.local.json; budget=$(checks_budget "$top")
 checks_allowance "$top"
 checks_wait "$tmp" 1 "$n" "$pids" "$until" "$budget"
+checks_in_order
 checks_report

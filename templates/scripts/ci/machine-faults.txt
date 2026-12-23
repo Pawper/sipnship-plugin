@@ -2,6 +2,7 @@
 # regular expression (case does not matter). The merge queue's cause reading (scripts/ci/queue/rules-drain.sh,
 # outside_cause) and the runner line's retry of a part (packages/core/src/runner-line-fault.ts) read this one list.
 a crash of the program	segmentation fault|sigsegv|exit(ed)? (with )?(status|code) 139|status_access_violation
+a program file replaced while it ran	the batch file cannot be found
 a process the machine could not start	createprocessw failed|fork: (resource temporarily unavailable|retry)|cannot fork|unable to fork
 a runner lost mid-run	lost communication|shutdown signal|runner .*(went offline|was lost)|operation was canceled
 a network error	econnreset|etimedout|eai_again|socket hang up|err_pnpm_fetch|enotfound
