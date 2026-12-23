@@ -333,3 +333,4 @@
 . "$root/tests/blocks/a-refused-call-and-a-paused-issue-5484.sh"
 . "$root/tests/blocks/one-held-issue-leaves-the-rest-of-its-unit-to-start-5522.sh"
 . "$root/tests/blocks/a-second-change-closing-the-same-issues-says-so-on-itself-5516.sh"
+. "$root/tests/blocks/work-an-open-change-covers-is-owed-no-agent-drive-5600.sh"

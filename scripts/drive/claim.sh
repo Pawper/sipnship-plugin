@@ -6,6 +6,7 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim [TOKEN]   claim it; prints "claimed TOKEN" (exit 0) or "taken: WHY" (exit 1)
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE check [TOKEN]   only look: "free" (exit 0) or "taken: WHY" (exit 1); an agent's first step, with the token it was given (its own claim is no reason to stop)
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE claim|check [TOKEN] fix PR   a fix agent's form (#3841): the open pull request PR and its branch are the change the agent was sent to fix, so they are no reason to stop; any other pull request, branch or live claim still is, so a second starter is refused, and so is another worktree that has the change's branch out with work not yet pushed, changed within the claim's time limit (an older one only gets a note naming it). Every agent sent to a pull request takes this claim first, one sent only to merge main in too
+#   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE begin TOKEN [fix PR]    a started agent's first step: check, and take the claim's one seat, so a second agent handed the same token is refused (#5565)
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" ISSUE release TOKEN [WHY]   end the claim, when the agent is done; kept ("kept: ...", exit 1) while an open pull request that closes the issue has checks still running, unless WHY (or CLAIM_RELEASE_REASON) says plainly why the agent cannot stay, which is left on the pull request (#2445)
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim.sh" N,M claim|check|release [TOKEN] [WHY]   a unit of several issues as one (#5311): claim takes every issue under one token or none, giving back what it got when one is taken ("taken: #M: WHY", exit 1); check and release go through each
 # An issue is taken when it is closed, an open pull request closes it, a branch named for it exists, or
@@ -17,7 +18,7 @@ here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-state-lib.sh"
-. "$here/claim-lib.sh"; . "$here/paused-lib.sh"
+. "$here/claim-lib.sh"; . "$here/paused-lib.sh"; . "$here/claim-begin-lib.sh"
 . "$here/claim-worktrees-lib.sh"
 . "$here/empty-round-lib.sh"  # what an agent that built nothing said (#3791)
 . "$here/left-lib.sh"  # ask_open_in: an ask with no answer after it (#5016)
@@ -29,7 +30,7 @@ here=$(dirname "$0")
 # (#2863).
 [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
-usage() { echo "usage: claim.sh ISSUE claim [TOKEN] [fix PR] | check [TOKEN] [fix PR] | release TOKEN [WHY]" >&2; exit 2; }
+usage() { echo "usage: claim.sh ISSUE claim [TOKEN] [fix PR] | check [TOKEN] [fix PR] | begin TOKEN [fix PR] | release TOKEN [WHY]" >&2; exit 2; }
 # A unit of several issues (#5311): each is run through this same script, lowest number first, so the claim is whole or
 # not made at all, and of two starters on one unit the one refused the first issue holds nothing.
 case "${1:-}" in
@@ -51,9 +52,10 @@ case "${1:-}" in
           got="$got $u"
         done
         echo "claimed $token"; exit 0 ;;
-      check)
+      check|begin)
+        [ "$2" = check ] || [ -n "${3:-}" ] || usage
         for u in $unit; do
-          u_out=$(sh "$0" "$u" check "${3:-}") || { u_why=$(printf '%s\n' "$u_out" | tail -n 1); echo "taken: #$u: ${u_why#taken: }"; exit 1; }
+          u_out=$(sh "$0" "$u" "$2" "${3:-}") || { u_why=$(printf '%s\n' "$u_out" | tail -n 1); echo "taken: #$u: ${u_why#taken: }"; exit 1; }
         done
         echo free; exit 0 ;;
       release)
@@ -73,7 +75,8 @@ issue=$1; mode=${2:-}
 fixpr=; tokarg=${3:-}
 if [ "$tokarg" = fix ]; then fixpr=${4:-}; tokarg=; elif [ "${4:-}" = fix ]; then fixpr=${5:-}; fi
 case "$fixpr" in *[!0-9]*) usage ;; esac
-[ "$mode" = check ] || [ "$mode" = claim ] || fixpr=
+[ "$mode" = check ] || [ "$mode" = claim ] || [ "$mode" = begin ] || fixpr=
+[ "$mode" != begin ] || { claim_begin "$0" "$issue" "$tokarg" "$fixpr"; exit $?; }
 ttl=${CLAIM_TTL:-14400}
 command -v gh >/dev/null 2>&1 || { echo "taken: gh is not available, so the claim cannot be checked"; exit 1; }
 

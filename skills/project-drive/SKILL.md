@@ -296,6 +296,12 @@ nobody, leave the ask `refused_ask_body "TITLE" "WORDS"` prints on the issue the
 when it closes none), and set that issue to `state:waiting-on-owner`. A database change to run and a release already
 out are the builder's own steps, so the look prints nothing for them and the change's card already says so.
 
+**A red change that waits on another open change is left alone (#5587).** When a change is red only because of
+something another open change fixes, say so in one comment on the red one, naming it: `Waits on: #N`. No fix is
+asked for it while #N is open, and the round says what it waits on; once #N ends, main is merged in and the checks
+run again, and a failure of its own is proposed as before. A red main whose fix is already an open change (one that
+closes the red-main issue) is not owed a second fix: if that change ends red, the fix agent goes to it (#5600).
+
 **A change sent back with findings gets an agent, whatever its checks say (#4087).** A reader who did not write a change
 pauses it and leaves one note beginning `Findings:`, the plain list of what to mend. Paused means it joins no batch, not
 that nobody may work on it. The same look prints `fix-findings N: WORDS` for a paused change whose newest `Findings:` note
@@ -471,8 +477,9 @@ The goal lines and what each means:
   open: its text (`.scratch/board/items/pr-N.md`, mergeable state and all) and, for a red one, which commit
   the round's own line named it red on (#3186) belong in the brief too, so an agent sent to a unit with an
   open pull request starts from what the look paid for rather than reading the change over again.
-  The brief also says: your first step, before a worktree or any work, is `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/claim.sh" N check TOKEN`
-  for each issue: when it prints `taken:` for an open pull request, a branch or another starter's claim, stop with one
+  The brief also says: your first step, before a worktree or any work, is `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/claim.sh" N begin TOKEN`
+  for each issue, run once (it takes the claim's one seat, so a second agent handed the same token is refused; to start
+  an agent again after one died, release the claim and claim anew): when it prints `taken:` for an open pull request, a branch or another starter's claim, stop with one
   line saying so and build nothing; your own token is not a reason to stop.
   The brief also says: push your branch at your first commit (`git push -u origin HEAD`), so the card on Work shows the
   branch within minutes and nothing is lost when the run ends at its time limit; push again as you go (#2437).

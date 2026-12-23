@@ -45,7 +45,7 @@ here=$(dirname "$0")
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"
 . "$here/idle-lib.sh"; . "$here/press-lib.sh"
-. "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
+. "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
 
 . "$here/gh-limit-lib.sh"
 gh_out=$(gh_signed_out_why); [ -z "$gh_out" ] || { echo "nothing: $gh_out"; exit 0; }
@@ -211,6 +211,7 @@ if [ -z "$approved" ]; then
   fi
   exit 0
 fi
+approval_leave_out  # what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
 # One round at a time: while the latest started round still has issues in
 # progress, its dispatches wait (one more REST call). "Start this round"
 # starts it now, since the drive planned it against the running files.
@@ -283,6 +284,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   [ -z "$ap_prs" ] || approved=$(printf '%s\n' "$approved" | sed "s/^\(held: [0-9]* dispatch goal(s) \(wait for\|name no known area\).*\)$/\1 (open pull request $ap_prs)/")
   fit_dispatches  # held: a unit meeting a change not landed yet (#5393), or one publishing would refuse (#5205)
 elif [ -n "$started_by" ]; then fit_pressed; fi  # a pressed start waits for no round, but not past publishing's own check (#5443)
+[ -z "$left_out" ] || approved=$(printf '%s\n%s\n' "$approved" "$left_out")
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
 if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then

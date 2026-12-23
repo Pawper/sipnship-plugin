@@ -54,6 +54,7 @@ here=$(dirname "$0")
 . "$here/red-batch-lib.sh"
 . "$here/claim-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 . "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"
+. "$here/open-change-lib.sh"  # work an open change already covers is owed no agent
 . "$here/plan-ready-lib.sh"  # every ready issue placed by one program (#3955)
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
@@ -176,7 +177,9 @@ plan_stage "stale issues checked"
 units_per_round=$(setting "$settings" unitsPerRound)
 aside_after=$(setting "$settings" setAsideAfterReds)
 MAINFIX_ISSUES=$(mainfix_numbers "$facts"); export MAINFIX_ISSUES  # ready fixes for a failure on main lead (rank-lib.sh)
+snapshot=$(plan_red_main "$(plan_red_waits "$snapshot")" "$pr_list" "$facts")  # a red change waiting on another, and a red main with its fix open (#5587, #5600)
 round=$(propose_round "$snapshot" "$max_agents" "$max_agents" "$aside_after")
+rednotes=$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "rednote" { print $2 }'); [ -z "$rednotes" ] || round=$(printf '%s\n' "$round" | RN=$rednotes awk '!done && /^stop:/ { print ENVIRON["RN"]; done = 1 } { print }')
 # A set-aside already done (its issue blocked, the cause written after the pull request's last red run) is a note, not a goal again (set-aside-lib.sh).
 round=$(drop_settled_set_asides "$round" "$pr_list" "$snapshot")
 # Plan the ready issues by the files they touch: overlapping guesses become

@@ -68,6 +68,8 @@ fix=$(look_step "looking for red changes" 30 "${WAKE_FIX_OWED:-$here/fix-owed.sh
 # genuinely unattended red-main issue is seen by the very next look, timed or
 # woken, rather than waiting for a person to run the plan by hand.
 mainfix=$(look_step "looking for a red main" 30 "${WAKE_FIX_MAIN_OWED:-$here/fix-main-owed.sh}" 2>/dev/null)
+printf '%s\n' "$mainfix" | grep '^note: ' || true  # a fix already open is said, and owes no agent (#5600)
+mainfix=$(printf '%s\n' "$mainfix" | grep -v '^note: ')
 [ -z "$mainfix" ] || fix="$mainfix
 $fix"
 # The changes a landing on course to pass would leave behind main are brought up to date ahead of it, so each is

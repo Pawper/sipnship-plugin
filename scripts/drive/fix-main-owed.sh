@@ -14,6 +14,10 @@
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-main-owed.sh" [MINUTES]
 here=$(dirname "$0")
 . "$here/claim-lib.sh"
+. "$here/../../hooks/scripts/lib.sh"
+. "$here/../../hooks/scripts/board-checks-lib.sh"
+. "$here/plan-green-lib.sh"
+. "$here/open-change-lib.sh"
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
 issue=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
 [ -n "$issue" ] || exit 0
@@ -27,4 +31,17 @@ $r"
 done
 live=$(claim_or_push_live "$comments" "$(date +%s)" "${CLAIM_TTL:-14400}" "$opened" "$ended" "${1:-5}")
 [ "$live" != yes ] || exit 0
+# A change that closes the issue is the fix (#5600): a second one is never asked for. While its checks run, wait or have
+# passed, say so; once they end red, fix-owed.sh asks for an agent on that change.
+change=$(change_closing "$(open_changes)" "$n")
+if [ -n "$change" ]; then
+  checks=$(head_check_lines "$(printf '%s' "$change" | cut -f2)"); case "$checks" in *"	cancelled"*) checks=$(check_lines_steps "$checks") ;; esac
+  kind=waiting
+  if [ "$(settled_red "$checks")" = yes ]; then
+    [ "$(printf '%s' "$change" | cut -f5)" = yes ] || exit 0
+    kind=held
+  fi
+  main_fix_words "$kind" "$(printf '%s' "$change" | cut -f6)" "$(printf '%s' "$change" | cut -f1)"
+  exit 0
+fi
 echo "fix-main $n"

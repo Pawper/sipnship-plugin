@@ -37,6 +37,7 @@ only=${1:-}
 . "$here/red-wait-lib.sh"
 . "$here/refused-lib.sh"
 . "$here/claim-lib.sh"
+. "$here/open-change-lib.sh"
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
 rows=""; refused=""; conflicts=""; findings=""
@@ -183,7 +184,12 @@ while IFS="$us" read -r n sha labels hold closes; do
   # push under twenty minutes old whatever a claim says. Two agents once
   # worked the same worktree at once because this quick look read neither.
   [ "$(somebody_on "$n" "$closes" "$pushed")" != yes ] || continue
-  asked=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '[.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // empty' 2>/dev/null | tr -d '\r')
+  # One read for two questions (#3181): when an agent was last asked (the first line), then every note, oldest first, each
+  # after "note ". A note saying the change waits on another one (#5587) asks nobody while that one is open, and once it has
+  # ended the plan merges main in first, so no fix is asked for a run that predates it.
+  said=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '(([.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // ""), (sort_by(.created_at) | .[] | "note " + (.body | gsub("[\r\n]+"; " "))))' 2>/dev/null | tr -d '\r')
+  [ -z "$(red_waits "$n" "$pushed" "$(printf '%s\n' "$said" | sed -n 's/^note //p')")" ] || continue
+  asked=$(printf '%s\n' "$said" | head -n 1)
   asked=$(fix_ask_current "$asked" "$(date +%s)" "${CLAIM_TTL:-14400}")  # an ask past the claim's limit, with nobody on it, is asked again (#3841)
   rows="${rows}${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}
 "

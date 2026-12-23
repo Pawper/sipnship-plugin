@@ -203,7 +203,7 @@ cl_facts=$(printf 'issue	214	Frost night reminder	state: ready
 ')
 eq "a Ready issue an open pull request closes is held, not dispatched" "hold${cl_t}214${cl_t}Frost night reminder${cl_t}Its pull request (#55) is already open and carries it; no agent is started on it" "$(carried_holds "$cl_facts" "$(printf '55	no	214
 ')")"
-eq "the skill claims before every dispatch and the agent checks first" "1 1" "$(grep -c 'claim.sh\" N claim' "$root/skills/project-drive/SKILL.md") $(grep -c 'claim.sh\" N check TOKEN' "$root/skills/project-drive/SKILL.md")"
+eq "the skill claims before every dispatch and the agent checks first" "1 1" "$(grep -c 'claim.sh\" N claim' "$root/skills/project-drive/SKILL.md") $(grep -c 'claim.sh\" N begin TOKEN' "$root/skills/project-drive/SKILL.md")"
 # #5016: a release only moves In progress back to Ready, never an issue the builder is being asked about, parked or blocked;
 # an agent that ends with an ask nobody answered leaves the issue waiting on the builder in the same step; and the plan does
 # not offer an issue whose newest ask has no answer.

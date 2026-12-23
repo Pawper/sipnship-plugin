@@ -1,0 +1,177 @@
+#!/bin/sh
+# Work an open change already covers is not owed an agent. Sourced by plan.sh, fix-owed.sh, fix-main-owed.sh and
+# approval.sh. Three readings: a red main an open change closes (#5600), a red change whose note says it waits on another
+# open change (#5587), and a goal the same look already did (#5515, and a dispatch for an issue a change closes, #5565).
+# REST only.
+
+# open_changes: one line an open pull request, "NUMBER<TAB>SHA<TAB>CLOSES<TAB>BRANCH<TAB>HELD<TAB>TITLE" (CLOSES comma
+# separated, "-" for none; HELD yes when a label or a "Queue: hold" line holds it). Nothing when the list cannot be read.
+open_changes() {
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, (((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")) | if . == "" then "-" else . end), .head.ref, (if ([.labels[].name | ascii_downcase | select(. == "queue:hold" or . == "queue:paused")] | length) > 0 or ((.body // "") | test("(?mi)^Queue: hold")) then "yes" else "no" end), .title] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' 'NF >= 6 && $1 ~ /^[0-9]+$/'
+}
+
+# change_closing CHANGES ISSUE: the first open change that closes the issue, as its open_changes line, or nothing.
+change_closing() {
+  printf '%s\n' "$1" | awk -F'\t' -v n="$2" 'index("," $3 ",", "," n ",") { print; exit }'
+}
+
+# main_fix_words KIND TITLE NUMBER: what the drive says instead of owing a red main a second fix.
+main_fix_words() {
+  case "$1" in
+    waiting) printf 'note: the fix for the red main is already open, “%s” (change #%s), and is waiting for its checks, so no agent is sent\n' "$2" "$3" ;;
+    held) printf 'note: the fix for the red main is already open, “%s” (change #%s); its checks failed and it is held, so no agent is sent until it is released\n' "$2" "$3" ;;
+    red) printf 'note: the fix for the red main is already open, “%s” (change #%s), and its checks failed, so the fix is owed on that change, not a second one\n' "$2" "$3" ;;
+  esac
+}
+
+# waits_named NOTES: NOTES are a change's comments, one a line, oldest first. The number the newest note says the change
+# waits on ("waits on #12", "waiting for the fix in change #12", "the fix is in #12", "Waits on: #12"), or nothing. The
+# drive's own "Fix agent asked" notes are not read, and "no longer waits" ends the wait.
+waits_named() {
+  printf '%s\n' "$1" | tr -d '\r' | awk '
+    { l = tolower($0) }
+    l ~ /^fix agent asked/ { next }
+    l ~ /(no longer|not) (waits|waiting|blocked)/ { said = ""; next }
+    {
+      if (match(l, /(waits|waiting|blocked)( (on|for|by)|:)( (on|for))?:? [^#.;]*#[0-9]+/) || match(l, /fix( for (it|this|that))? is( already)?( open)? (in|as) [^#.;]*#[0-9]+/)) {
+        s = substr(l, RSTART, RLENGTH); sub(/.*#/, "", s); said = s
+      }
+    }
+    END { if (said != "") print said }'
+}
+
+# red_waits CHANGE PUSHED [NOTES]: for a red change, what its own note says it waits on: "open<TAB>N<TAB>TITLE" while that change
+# is open, "landed<TAB>N<TAB>TITLE" when it ended after the red change's newest commit (PUSHED, epoch seconds), so the red
+# one wants main merged in and its checks run again, or nothing (no note, not a change, or pushed to since it ended: its
+# failure is its own). NOTES, when given, are its comments already read, one a line, oldest first. GitHub can show a landed change as closed rather than merged, so its end is read, not its merge.
+red_waits() {
+  if [ $# -ge 3 ]; then rw_notes=$3; else rw_notes=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | gsub("[\r\n]+"; " ")' 2>/dev/null) || return 0; fi
+  rw_n=$(waits_named "$rw_notes")
+  [ -n "$rw_n" ] && [ "$rw_n" != "$1" ] || return 0
+  rw_at=$(gh api "repos/{owner}/{repo}/pulls/$rw_n" --jq '[.state, ((.closed_at // "") | if . == "" then "0" else (fromdateiso8601 | tostring) end), .title] | @tsv' 2>/dev/null | tr -d '\r')
+  case "$rw_at" in
+    open"	"*) printf 'open\t%s\t%s\n' "$rw_n" "$(printf '%s' "$rw_at" | cut -f3)" ;;
+    closed"	"*)
+      rw_end=$(printf '%s' "$rw_at" | cut -f2)
+      case "${2:-}" in ''|*[!0-9]*) return 0 ;; esac
+      [ "$rw_end" -le "$2" ] 2>/dev/null || printf 'landed\t%s\t%s\n' "$rw_n" "$(printf '%s' "$rw_at" | cut -f3)" ;;
+  esac
+}
+
+# waits_why TITLE NUMBER: the plain words a waiting red change carries in the round.
+waits_why() { printf 'it waits on the fix in “%s” (change #%s), so no agent is sent until that one lands\n' "$1" "$2"; }
+
+# plan_red_waits SNAPSHOT: the snapshot's red changes that are not held, read for a note that they wait on another change.
+# One that does gets the mainred word "waiting" and, as a 15th field, its own reason (propose_round); one whose named
+# change has since ended gets "fixed", so main is merged in and its checks run again before any fix is asked.
+plan_red_waits() {
+  prw_said=$(printf '%s\n' "$1" | awk -F'\t' '$1 == "pr" && $4 == "red" && $8 != "yes" { print $2 }' | while IFS= read -r prw_n; do
+    prw_sha=$(printf '%s\n' "${pr_shas:-}" | awk -F'\t' -v n="$prw_n" '$1 + 0 == n + 0 { sub(/[ \t\r]+$/, "", $2); print $2; exit }')
+    prw_at=""; [ -z "$prw_sha" ] || prw_at=$(gh api "repos/{owner}/{repo}/commits/$prw_sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+    prw=$(red_waits "$prw_n" "$prw_at")
+    case "$prw" in
+      open"	"*) printf '%s\twaiting\t%s\n' "$prw_n" "$(waits_why "$(printf '%s' "$prw" | cut -f3)" "$(printf '%s' "$prw" | cut -f2)")" ;;
+      landed"	"*) printf '%s\tfixed\t\n' "$prw_n" ;;
+    esac
+  done)
+  [ -n "$prw_said" ] || { printf '%s\n' "$1"; return 0; }
+  printf '%s\n' "$1" | PRW=$prw_said awk -F'\t' -v OFS='\t' '
+    BEGIN { n = split(ENVIRON["PRW"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); word[f[1]] = f[2]; why[f[1]] = f[3] } }
+    $1 == "pr" && ($2 in word) { while (NF < 14) $(NF + 1) = ""; $11 = word[$2]; $15 = why[$2] }
+    { print }'
+}
+
+# plan_red_main SNAPSHOT PR_LIST FACTS: the snapshot without the "red" row of an issue an open change closes (PR_LIST
+# fields split by \037: number first, labels fourth, hold line fifth, closes sixth), and, in its place, a "rednote" row
+# with what to say. propose_round reads neither, so no fix-main goal is made for it.
+plan_red_main() {
+  printf '%s\n' "$1" | while IFS= read -r prm_l; do
+    case "$prm_l" in
+      "red	"*)
+        prm_n=${prm_l#red	}
+        prm_pr=$(printf '%s\n' "$2" | awk -F'\037' -v n="$prm_n" 'index("," $6 ",", "," n ",") { print $1 "\t" ((tolower("," $4 ",") ~ /,queue:(hold|paused),/ || $5 != "") ? "yes" : "no"); exit }')
+        [ -n "$prm_pr" ] || { printf '%s\n' "$prm_l"; continue; }
+        prm_num=${prm_pr%%	*}
+        prm_ci=$(printf '%s\n' "$1" | awk -F'\t' -v n="$prm_num" '$1 == "pr" && $2 == n { print $4; exit }')
+        prm_title=$(printf '%s\n' "$3" | awk -F'\t' -v n="$prm_num" '$1 == "pr" && $2 == n { print $3; exit }')
+        prm_kind=waiting
+        if [ "$prm_ci" = red ]; then prm_kind=red; [ "${prm_pr##*	}" != yes ] || prm_kind=held; fi
+        printf 'rednote\t%s\n' "$(main_fix_words "$prm_kind" "$prm_title" "$prm_num")" ;;
+      *) printf '%s\n' "$prm_l" ;;
+    esac
+  done
+}
+
+# files_named BODY AREAS: yes when the body's first line names the files it touches and, where the project keeps an areas
+# list (AREAS, its text), every one of them falls in an area of it, so nothing is left for an agent to name.
+files_named() {
+  fn_list=$(listed_files "$1")
+  [ -n "$fn_list" ] || { echo no; return 0; }
+  [ -n "$2" ] || { echo yes; return 0; }
+  printf '%s\n' "$2" | tr -d '\r' | FN_LIST=$fn_list awk '
+    $1 == "" || $1 ~ /^#/ { next }
+    { for (i = 2; i <= NF; i++) { p = $i; sub(/^\.\//, "", p); if (p !~ /^@/) path[++n] = p } }
+    END {
+      m = split(ENVIRON["FN_LIST"], f, ",")
+      for (j = 1; j <= m; j++) { hit = 0; for (i = 1; i <= n; i++) if (index(f[j], path[i]) == 1 || index(path[i], f[j]) == 1) hit = 1; if (!hit) { print "no"; exit } }
+      print "yes"
+    }'
+}
+
+# release_change CHANGES VERSION: the open change that is already the release of VERSION, as its open_changes line, or nothing.
+release_change() {
+  printf '%s\n' "$1" | awk -F'\t' -v v="$2" '
+    { s = $6 " " $4; i = index(s, v); if (!i) next
+      c = substr(s, i + length(v), 1); if (c ~ /[0-9]/ || (c == "." && substr(s, i + length(v) + 1, 1) ~ /[0-9]/)) next
+      if (tolower($6) ~ /(plugin|release)/) { print; exit } }'
+}
+
+# approval_left_out APPROVED: the approved goals less the ones already done or under way, each left out with one
+# "held:" line saying why: a start for an issue an open change closes, a release that has its change, a fix for a red main
+# that has one, a name-the-files goal for an issue that names them, and a deploy while one is running.
+approval_left_out() {
+  alo_changes=""
+  if printf '%s\n' "$1" | grep -qE '^(dispatch|release|fix-main) '; then alo_changes=$(open_changes); fi
+  alo_areas=""; [ ! -f .claude/areas.txt ] || alo_areas=$(cat .claude/areas.txt)
+  printf '%s\n' "$1" | while IFS= read -r alo_l; do
+    alo_head=${alo_l%%	*}; alo_rest=${alo_l#"$alo_head"}
+    case "$alo_head" in
+      "dispatch "*)
+        alo_keep=""
+        for alo_n in ${alo_head#dispatch }; do
+          alo_c=$(change_closing "$alo_changes" "${alo_n%:}")
+          if [ -z "$alo_c" ]; then alo_keep="$alo_keep $alo_n"
+          else printf 'held: issue #%s is not started: an open change, “%s” (change #%s), already carries it\n' "${alo_n%:}" "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi
+        done
+        [ -z "$alo_keep" ] || printf 'dispatch%s%s\n' "$alo_keep" "$alo_rest" ;;
+      "release "*)
+        alo_v=${alo_head#release }; alo_v=${alo_v%% *}
+        alo_c=$(release_change "$alo_changes" "$alo_v")
+        if [ -z "$alo_c" ]; then printf '%s\n' "$alo_l"
+        else printf 'held: the release of %s is left out: its change is already open, “%s” (change #%s)\n' "$alo_v" "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi ;;
+      "fix-main "[0-9]*)
+        alo_c=$(change_closing "$alo_changes" "${alo_head#fix-main }")
+        if [ -z "$alo_c" ]; then printf '%s\n' "$alo_l"
+        else printf 'held: no second fix for the red main is started: one is already open, “%s” (change #%s)\n' "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi ;;
+      "name-files "[0-9]*)
+        alo_n=${alo_head#name-files }
+        if [ "$(files_named "$(gh api "repos/{owner}/{repo}/issues/$alo_n" --jq '.body // ""' 2>/dev/null)" "$alo_areas")" = yes ]; then
+          printf 'held: naming the files of issue #%s is left out: it already names them\n' "$alo_n"
+        else printf '%s\n' "$alo_l"; fi ;;
+      "deploy "*|deploy)
+        alo_run=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?per_page=10" --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null | tr -d '\r')
+        case "$alo_run" in ''|0|*[!0-9]*) printf '%s\n' "$alo_l" ;; *) echo "held: the deploy is left out: one is already running" ;; esac ;;
+      *) printf '%s\n' "$alo_l" ;;
+    esac
+  done
+}
+
+# approval_leave_out: approval.sh's step. Sets approved to the goals that stand and left_out to the "held:" lines of the
+# rest; with no goal standing it says why and ends the run.
+approval_leave_out() {
+  approved=$(approval_left_out "$approved")
+  left_out=$(printf '%s\n' "$approved" | grep '^held: ')
+  approved=$(printf '%s\n' "$approved" | grep -v '^held: ')
+  [ -z "$approved" ] || return 0
+  printf '%s\n' "$left_out" | sed 's/^held: /nothing: /'; exit 0
+}
