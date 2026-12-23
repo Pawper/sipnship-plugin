@@ -41,7 +41,12 @@ sighting_ready_holds() {
   sg_since=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-60d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || sg_since=""
   sg_comments=""
   if [ -n "$sg_since" ]; then
-    sg_comments=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$sg_since&per_page=100" --jq ".[] | (.issue_url | sub(\".*/\"; \"\")) as \$n | $sg_jq | [\$n] + . | @tsv" 2>/dev/null) || return 0
+    # The newest comments first, for at most PLAN_SIGHTING_SECONDS (30) of the plan's time (#5635): sixty days of a busy
+    # project's comments are hundreds of pages, and one read of all of them held the plan until its own bound. What was
+    # read when the time ran out is kept (a stopped read says 124), put back in time order, so the newest marks decide.
+    sg_comments=$( ( PLAN_GH_SECONDS=${PLAN_SIGHTING_SECONDS:-30}; gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$sg_since&sort=updated&direction=desc&per_page=100" --jq ".[] | .updated_at as \$u | (.issue_url | sub(\".*/\"; \"\")) as \$n | $sg_jq | [\$u, \$n] + . | @tsv" 2>/dev/null ) ); sg_rc=$?
+    [ "$sg_rc" = 0 ] || [ "$sg_rc" = 124 ] || return 0
+    sg_comments=$(printf '%s\n' "$sg_comments" | sort -s -t "$(printf '\t')" -k1,1 | cut -f2-)
   fi
   sg_marks=$(printf '%s\n%s\n' "$sg_body" "$sg_comments" | sed '/^$/d')
   [ -n "$sg_marks" ] || return 0

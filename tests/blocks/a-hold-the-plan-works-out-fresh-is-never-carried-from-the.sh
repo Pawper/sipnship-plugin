@@ -63,6 +63,17 @@ eq "an issue whose last line says it waits to be seen live is held with that rea
 eq "a later line that it was seen or failed puts it back" "" "$(sighting_holds "$sg_facts" "$(printf '80\twait\tthe watering alert\n80\tclear\t\n')")"
 eq "a sighting asked for again after it was seen holds again" "hold 80" "$(sighting_holds "$sg_facts" "$(printf '80\twait\tx\n80\tclear\t\n80\twait\ty\n')" | awk -F'\t' '{ print $1, $2 }')"
 eq "a read that fails holds nothing" "" "$(gh() { return 1; }; sighting_ready_holds "$sg_facts")"
+# The comments are read newest first for a bounded time, and what was read when the time ran out still counts (#5635).
+sg_stub() { case "$*" in *issues/comments*) echo "$PLAN_GH_SECONDS" > "$sg_seen"; printf '%b' "$sg_comments_out"; return "$sg_rc_out" ;; *) return 0 ;; esac; }
+sg_seen=$(mktemp); sg_rc_out=124
+sg_comments_out='2026-12-23T01:00:00Z\t80\twait\tthe watering alert\n2026-12-22T01:00:00Z\t81\twait\tthe frost banner\n'
+eq "a read stopped by its time still holds what it read" "hold 80 hold 81" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts" | awk -F'\t' '{ printf "%s%s %s", (NR > 1 ? " " : ""), $1, $2 }')"
+eq "the read is given its own short time, not the plan's whole bound" "30" "$(cat "$sg_seen")"
+sg_comments_out='2026-12-23T01:00:00Z\t80\tclear\t\n2026-12-22T01:00:00Z\t80\twait\tthe watering alert\n'
+eq "read newest first, a later line that it was seen puts the issue back, whatever order the lines came in" "" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts")"
+sg_rc_out=1
+eq "a read that fails for any other reason holds nothing" "" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts")"
+eq "the read asks for the newest comments first" "1" "$(grep -c 'sort=updated&direction=desc' "$root/scripts/drive/plan-holds-lib.sh")"
 eq "the plan asks for it with every other hold" "1" "$(grep -c 'sighting_ready_holds "$facts"' "$root/scripts/drive/plan.sh")"
 # A dispatch already recorded done is held while its issue is unchanged, and forgotten once it changes (#5272).
 dh_facts=$(printf 'issue\t90\tWater the rooftop beds\tstate:ready\t2026-12-21T09:00:00Z\tTouches: src/water.ts\nissue\t91\tShade the seedlings\tstate:ready\t2026-12-21T09:00:00Z\t\nissue\t92\tOrder the frost cloth\tstate:in-progress\t2026-12-21T09:00:00Z\t\n')
