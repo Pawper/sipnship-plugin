@@ -1,4 +1,5 @@
 section 'the drain reads with its own token and merges with the queue token'
+qd_live=$(grep -v '^ *#' "$root/templates/.github/workflows/queue-drain.yml")
 qt_mq="$mq_all"
 eq "the workflow may read checks and statuses" "1 1" "$(printf '%s\n' "$qd_live" | grep -c '^  checks: read$') $(printf '%s\n' "$qd_live" | grep -c '^  statuses: read$')"
 eq "the drain steps (and the ask whether one is owed, the kept machines following the need, the line saying which rules the run uses, and the runner line's lease) read with the workflow's token and pass the queue token apart" "6 2" "$(printf '%s\n' "$qd_live" | grep -c '^          GH_TOKEN: \${{ github.token }}$') $(printf '%s\n' "$qd_live" | grep -c '^          QUEUE_MERGE_TOKEN: \${{ steps.app.outputs.token }}$')"
