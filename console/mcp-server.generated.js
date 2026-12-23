@@ -35,6 +35,142 @@ var import_node_fs = require("node:fs");
 var import_node_os = require("node:os");
 var import_node_path = require("node:path");
 
+// packages/core/src/explore-set.ts
+var THING_KINDS = [
+  "spec",
+  "story",
+  "screen",
+  "issue",
+  "change",
+  "check",
+  "deploy",
+  "agent session",
+  "rule",
+  "machine",
+  "design token",
+  "file",
+  "module",
+  "ui component"
+];
+var MAX_REACH = 2;
+function thingId(kind, name) {
+  return `${kind}:${name}`;
+}
+
+// packages/core/src/date-format.ts
+var kept = /* @__PURE__ */ new Map();
+function dateFormat(locale, options) {
+  const key = `${locale}
+${JSON.stringify(options)}`;
+  let made = kept.get(key);
+  if (!made) {
+    if (kept.size >= 200) kept.clear();
+    made = new Intl.DateTimeFormat(locale, options);
+    kept.set(key, made);
+  }
+  return made;
+}
+
+// packages/core/src/explore-say.ts
+var UNREACHABLE = "SipNShip could not be reached. Nothing was changed; try again when it is back.";
+var KINDS = THING_KINDS.join(", ");
+var isKind = (k) => THING_KINDS.includes(k);
+var badKind = (k) => `"${k}" is not a kind of thing. The kinds are ${KINDS}.`;
+async function ask(fetchFn, base, repo, token, path, json) {
+  let res;
+  try {
+    res = await fetchFn(`${base.replace(/\/$/, "")}/v1/repos/${repo}/${path}`, { method: json === void 0 ? "GET" : "POST", headers: { accept: "application/json", ...json === void 0 ? {} : { "content-type": "application/json" }, ...token ? { authorization: `Bearer ${token}` } : {} }, ...json === void 0 ? {} : { body: JSON.stringify(json) } });
+  } catch {
+    return { ok: false, text: UNREACHABLE };
+  }
+  const body = await res.json().catch(() => void 0);
+  if (res.ok && body) return { ok: true, body };
+  return { ok: false, text: typeof body?.say === "string" && body.say ? body.say : `SipNShip could not do that; it answered with status ${res.status} and no words.` };
+}
+var when = (iso, zone) => dateFormat("en-US", { timeZone: zone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+var called = (t) => `${t.kind} ${t.name}`;
+function linkLine(l, byId, zone) {
+  const end = (id) => byId.has(id) ? called(byId.get(id)) : id;
+  const source = l.source === "fact" ? "a fact" : `A guess: ${l.basis ?? "worked out, not read anywhere"}`;
+  const found = l.foundBy ? `; found by an agent (session ${l.foundBy.session}) at ${l.foundBy.where}, ${when(l.foundBy.at, zone)}` : "";
+  return `  ${end(l.from)} ${l.kind} ${end(l.to)} (${source}${found})`;
+}
+function aroundLines(n, zone) {
+  const byId = new Map(n.things.map((t) => [t.id, t]));
+  const others = n.things.filter((t) => t.id !== n.centre.id);
+  const foot = [
+    n.more ? `And ${n.more} more that did not fit.` : "",
+    n.hidden ? `${n.hidden} left out by the kinds asked for.` : "",
+    n.privateCut ? "A private step is hidden." : ""
+  ].filter(Boolean);
+  return [
+    `Around ${called(n.centre)} (read ${when(n.centre.asOf, zone)})`,
+    ...others.length ? ["Things:", ...others.map((t) => `  ${called(t)} (read ${when(t.asOf, zone)})`), "Links:", ...n.links.map((l) => linkLine(l, byId, zone))] : ["No link was found from it."],
+    ...foot
+  ];
+}
+async function readAroundThing(fetchFn, base, repo, token, q, zone) {
+  if (!isKind(q.kind)) return { ok: false, text: badKind(q.kind) };
+  if (!q.name) return { ok: false, text: "Say which thing, by its name or number." };
+  const reach = q.reach ?? 1;
+  if (!Number.isInteger(reach) || reach < 1 || reach > MAX_REACH) return { ok: false, text: "Reach is one or two steps." };
+  const layers = q.layers?.length ? q.layers : [...THING_KINDS];
+  const bad = layers.find((k) => !isKind(k));
+  if (bad !== void 0) return { ok: false, text: badKind(bad) };
+  const search = new URLSearchParams({ thing: thingId(q.kind, q.name), reach: String(reach), layers: layers.join(",") });
+  if (!q.guesses) search.set("facts", "1");
+  const r = await ask(fetchFn, base, repo, token, `around?${search}`);
+  if (!r.ok) return r;
+  const reading = r.body;
+  return { ok: true, reading, text: aroundLines(reading, zone).join("\n") };
+}
+async function addFound(fetchFn, base, repo, token, a) {
+  const bad = [a.from.kind, a.to.kind].find((k) => !isKind(k));
+  if (bad !== void 0) return { ok: false, text: badKind(bad) };
+  if (!a.from.name || !a.to.name || !a.link || !a.where || !a.session) return { ok: false, text: "Say both things, the link between them and where you read it." };
+  const r = await ask(fetchFn, base, repo, token, "found", a);
+  if (!r.ok) return r;
+  const link = r.body;
+  const said = `${a.from.kind} ${a.from.name} ${a.link} ${a.to.kind} ${a.to.name}`;
+  const text4 = link.source === "fact" ? `Kept as a fact: ${said}. SipNShip read ${a.where} and it says so.` : `Kept as a guess: ${said}. SipNShip has not read ${a.where} saying so, and nothing that acts will use it.`;
+  return { ok: true, link, text: text4 };
+}
+
+// packages/mcp/src/around.ts
+var repoProp = { type: "string", description: "The repository, as owner/name." };
+var kindProp = { type: "string", enum: [...THING_KINDS] };
+var aroundTool = {
+  name: "around",
+  description: "What one thing in the project links to, one or two steps out: its spec, issues, changes, deploys and every other kind SipNShip holds, each link with its source and when it was read. Read this when you are handed a task. Facts only unless `guesses` is true. Read-only.",
+  inputSchema: { type: "object", properties: { repo: repoProp, kind: kindProp, name: { type: "string", description: "The thing's name: an issue or change number, a spec's folder, a file's path." }, reach: { type: "integer", minimum: 1, maximum: 2 }, layers: { type: "array", items: kindProp, description: "Only these kinds. Every kind when left out." }, guesses: { type: "boolean", description: "Also follow guesses, each marked as one." } }, required: ["repo", "kind", "name"], additionalProperties: false }
+};
+var foundTool = {
+  name: "found",
+  description: "Add a link you discovered while working: two things, how they are linked, and where you read it (a file and line, a change's description, a page). It is kept as a fact only when SipNShip can read the place saying so, and as a guess otherwise. No code and nothing private.",
+  inputSchema: { type: "object", properties: { repo: repoProp, from_kind: kindProp, from_name: { type: "string" }, link: { type: "string", description: "How they are linked, such as imports, closes or names the spec." }, to_kind: kindProp, to_name: { type: "string" }, where: { type: "string", description: "Where you read it." }, session: { type: "string", description: "Your session's id." } }, required: ["repo", "from_kind", "from_name", "link", "to_kind", "to_name", "where", "session"], additionalProperties: false }
+};
+var refused = (t) => ({ isError: true, content: [{ type: "text", text: t }] });
+var fx = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
+var repoOf = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
+var NO_REPO = "Say which repository, as owner/name.";
+var str = (v) => typeof v === "string" ? v.trim() : "";
+async function callAround(args, c = {}) {
+  const repo = repoOf(args);
+  if (!repo) return refused(NO_REPO);
+  const { f, base } = fx(c);
+  const zone = c.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const layers = Array.isArray(args.layers) ? args.layers.map(String) : void 0;
+  const a = await readAroundThing(f, base, repo, c.token, { kind: str(args.kind), name: str(args.name), reach: typeof args.reach === "number" ? args.reach : void 0, layers, guesses: args.guesses === true }, zone);
+  return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: a.reading } : refused(a.text);
+}
+async function callFound(args, c = {}) {
+  const repo = repoOf(args);
+  if (!repo) return refused(NO_REPO);
+  const { f, base } = fx(c);
+  const a = await addFound(f, base, repo, c.token, { session: str(args.session), from: { kind: str(args.from_kind), name: str(args.from_name) }, link: str(args.link), to: { kind: str(args.to_kind), name: str(args.to_name) }, where: str(args.where) });
+  return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: a.link } : refused(a.text);
+}
+
 // packages/core/src/rule-table.ts
 var FOLLOWED = "did what the rule said instead";
 var AROUND = "found another way around it";
@@ -575,14 +711,14 @@ var TURN_WORDS = {
 };
 
 // packages/core/src/rules-say.ts
-var UNREACHABLE = "SipNShip could not be reached. Your rules hold as they were; try again when it is back.";
+var UNREACHABLE2 = "SipNShip could not be reached. Your rules hold as they were; try again when it is back.";
 var AGENT_TOKEN = "Only a signed-in person with write access can change a rule. An agent's machine token cannot; ask the builder.";
 async function call(fetchFn, base, repo, token, method, path, json) {
   let res;
   try {
     res = await fetchFn(`${base.replace(/\/$/, "")}/v1/repos/${repo}/${path}`, { method, headers: { accept: "application/json", ...json === void 0 ? {} : { "content-type": "application/json" }, ...token ? { authorization: `Bearer ${token}` } : {} }, ...json === void 0 ? {} : { body: JSON.stringify(json) } });
   } catch {
-    return { ok: false, text: UNREACHABLE };
+    return { ok: false, text: UNREACHABLE2 };
   }
   const body = await res.json().catch(() => void 0);
   if (res.ok) return { ok: true, body };
@@ -626,54 +762,40 @@ async function markLiveFixed(fetchFn, base, repo, token, id) {
 }
 
 // packages/mcp/src/live.ts
-var repoProp = { repo: { type: "string", description: "The repository, as owner/name." } };
+var repoProp2 = { repo: { type: "string", description: "The repository, as owner/name." } };
 var liveTool = {
   name: "live",
   description: "Whether the deployed app works for the people using it: each problem with its sentence, its fix, whose turn it is and what it means, in the words Health shows under Your live app. Read-only.",
-  inputSchema: { type: "object", properties: { ...repoProp, days: { type: "integer", minimum: 1, maximum: 30, description: "How many days of cleared problems to list. Seven when left out." } }, required: ["repo"], additionalProperties: false }
+  inputSchema: { type: "object", properties: { ...repoProp2, days: { type: "integer", minimum: 1, maximum: 30, description: "How many days of cleared problems to list. Seven when left out." } }, required: ["repo"], additionalProperties: false }
 };
 var liveFixedTool = {
   name: "live_fixed",
   description: "Mark one live problem as fixed, so SipNShip watches for the next calls to go through. Only when the builder asked; it turns back to Needs you if the next hour still fails.",
-  inputSchema: { type: "object", properties: { ...repoProp, id: { type: "string", description: "The problem's id, as `live` lists it." } }, required: ["repo", "id"], additionalProperties: false }
+  inputSchema: { type: "object", properties: { ...repoProp2, id: { type: "string", description: "The problem's id, as `live` lists it." } }, required: ["repo", "id"], additionalProperties: false }
 };
 var text = (t, isError = false) => ({ ...isError ? { isError: true } : {}, content: [{ type: "text", text: t }] });
-var fx = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
-var repoOf = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
-var NO_REPO = "Say which repository, as owner/name.";
+var fx2 = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
+var repoOf2 = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
+var NO_REPO2 = "Say which repository, as owner/name.";
 async function callLive(args, c = {}) {
-  const repo = repoOf(args);
-  if (!repo) return text(NO_REPO, true);
+  const repo = repoOf2(args);
+  if (!repo) return text(NO_REPO2, true);
   const days = typeof args.days === "number" && Number.isInteger(args.days) && args.days >= 1 && args.days <= 30 ? args.days : void 0;
-  const { f, base } = fx(c);
+  const { f, base } = fx2(c);
   const a = await readLive(f, base, repo, c.token, days);
   return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: a.reading } : text(a.text, true);
 }
 async function callLiveFixed(args, c = {}) {
-  const repo = repoOf(args);
-  if (!repo) return text(NO_REPO, true);
+  const repo = repoOf2(args);
+  if (!repo) return text(NO_REPO2, true);
   if (typeof args.id !== "string" || !args.id.trim()) return text("Say which problem, by the id `live` lists.", true);
-  const { f, base } = fx(c);
+  const { f, base } = fx2(c);
   const r = await markLiveFixed(f, base, repo, c.token, args.id.trim());
   return text(r.text, !r.ok);
 }
 
 // packages/core/src/start-round.ts
 var CLAIM_WAIT_MS = 60 * 60 * 1e3;
-
-// packages/core/src/date-format.ts
-var kept = /* @__PURE__ */ new Map();
-function dateFormat(locale, options) {
-  const key = `${locale}
-${JSON.stringify(options)}`;
-  let made = kept.get(key);
-  if (!made) {
-    if (kept.size >= 200) kept.clear();
-    made = new Intl.DateTimeFormat(locale, options);
-    kept.set(key, made);
-  }
-  return made;
-}
 
 // packages/core/src/hold-reason.ts
 var HOLD_KINDS = ["read", "wait"];
@@ -1184,49 +1306,49 @@ async function keepDecision(fetchFn, base, repo, token, on, choice, decision, o)
   const listed = await call2(fetchFn, base, repo, token, "GET", "asks");
   if (!listed.ok) return listed;
   const asks = Array.isArray(listed.body?.asks) ? listed.body.asks : [];
-  const ask = asks.find((a) => a.draft?.decisions.length && (a.pull === on || a.issue === on || a.draft.pull === on));
-  if (!ask?.draft) return { ok: false, text: ASK_SAY_WORDS.noDraft };
-  const d = ask.draft.decisions.find((x) => x.number === decision);
+  const ask2 = asks.find((a) => a.draft?.decisions.length && (a.pull === on || a.issue === on || a.draft.pull === on));
+  if (!ask2?.draft) return { ok: false, text: ASK_SAY_WORDS.noDraft };
+  const d = ask2.draft.decisions.find((x) => x.number === decision);
   const c = d?.choices.find((x) => x.number === choice);
   if (!d || !c) return { ok: false, text: OPEN_DECISIONS_WORDS[d ? "noChoice" : "noDecision"] };
   const note = typeof o.note === "string" ? o.note.trim() : "";
-  const kept2 = await call2(fetchFn, base, repo, token, "PUT", `holds/${ask.draft.pull}/decisions/${decision}`, { choice, ...note ? { note } : {} });
+  const kept2 = await call2(fetchFn, base, repo, token, "PUT", `holds/${ask2.draft.pull}/decisions/${decision}`, { choice, ...note ? { note } : {} });
   if (!kept2.ok) return kept2;
-  const left = ask.draft.decisions.filter((x) => x.number !== decision && !x.kept).length;
+  const left = ask2.draft.decisions.filter((x) => x.number !== decision && !x.kept).length;
   const said = ASK_SAY_WORDS.kept(decision, c.name, left);
   if (o.send !== true) return { ok: true, text: said };
-  const sent = await call2(fetchFn, base, repo, token, "POST", `holds/${ask.draft.pull}/decisions/send`, {});
+  const sent = await call2(fetchFn, base, repo, token, "POST", `holds/${ask2.draft.pull}/decisions/send`, {});
   if (!sent.ok) return { ok: false, text: `${said} ${sent.text}` };
   return { ok: true, text: `Your answer to decision ${decision} is kept: ${c.name}. ${sent.body?.say ?? OPEN_DECISIONS_WORDS.sent}` };
 }
 
 // packages/mcp/src/asks.ts
-var repoProp2 = { repo: { type: "string", description: "The repository, as owner/name." } };
+var repoProp3 = { repo: { type: "string", description: "The repository, as owner/name." } };
 var asksTool = {
   name: "asks",
   description: "Every question that waits on the builder, each as its card says it: the question, the choices with the recommended one first, what there is to read, how long it has waited, and the answer once given. Read-only.",
-  inputSchema: { type: "object", properties: repoProp2, required: ["repo"], additionalProperties: false }
+  inputSchema: { type: "object", properties: repoProp3, required: ["repo"], additionalProperties: false }
 };
 var answerAskTool = {
   name: ANSWER_ASK_TOOL.name,
   description: ANSWER_ASK_TOOL.description,
-  inputSchema: { ...ANSWER_ASK_TOOL.input_schema, properties: { ...repoProp2, ...ANSWER_ASK_TOOL.input_schema.properties }, required: ["repo", ...ANSWER_ASK_TOOL.input_schema.required], additionalProperties: false }
+  inputSchema: { ...ANSWER_ASK_TOOL.input_schema, properties: { ...repoProp3, ...ANSWER_ASK_TOOL.input_schema.properties }, required: ["repo", ...ANSWER_ASK_TOOL.input_schema.required], additionalProperties: false }
 };
 var text2 = (t, isError = false) => ({ ...isError ? { isError: true } : {}, content: [{ type: "text", text: t }] });
-var fx2 = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
-var repoOf2 = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
-var NO_REPO2 = "Say which repository, as owner/name.";
+var fx3 = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
+var repoOf3 = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
+var NO_REPO3 = "Say which repository, as owner/name.";
 async function callAsks(args, c = {}) {
-  const repo = repoOf2(args);
-  if (!repo) return text2(NO_REPO2, true);
-  const { f, base } = fx2(c);
+  const repo = repoOf3(args);
+  if (!repo) return text2(NO_REPO3, true);
+  const { f, base } = fx3(c);
   const a = await readAsks(f, base, repo, c.token);
   return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { asks: a.asks } } : text2(a.text, true);
 }
 async function callAnswerAsk(args, c = {}) {
-  const repo = repoOf2(args);
-  if (!repo) return text2(NO_REPO2, true);
-  const { f, base } = fx2(c);
+  const repo = repoOf3(args);
+  if (!repo) return text2(NO_REPO3, true);
+  const { f, base } = fx3(c);
   const a = await answerAsk(f, base, repo, c.token, args.issue, args.choice, args.reason, { decision: args.decision, note: args.note, send: args.send });
   return a.ok ? { content: [{ type: "text", text: a.text }], ...a.pressed ? { structuredContent: a.pressed } : {} } : text2(a.text, true);
 }
@@ -1621,33 +1743,33 @@ async function readRequests(fetchFn, base, repo, token) {
 }
 
 // packages/mcp/src/requests.ts
-var repoProp3 = { repo: { type: "string", description: "The repository, as owner/name." } };
+var repoProp4 = { repo: { type: "string", description: "The repository, as owner/name." } };
 var queueRequestTool = {
   name: "queue_request",
   description: "Make one of the dashboard's requests: land-next (the gentle landing of a green change), land-now (the rush), hold, release, drop, cancel and deploy-now on the queue, and start-next, start-round (Start next), start-now, park, hold-agent and close-done on Work. Answers with the line the dashboard's chip shows. An agent's machine token may ask for start-next, land-next and hold; the others need the builder's own sign-in.",
-  inputSchema: { type: "object", properties: { ...repoProp3, kind: { type: "string", enum: [...REQUEST_KINDS] }, number: { type: "integer", minimum: 1, description: "The pull request (queue kinds) or the issue (Work kinds); not needed for deploy-now and start-round; for start-now, the one issue to start now, or none for the whole round." }, reason: { type: "string", maxLength: REASON_CAP, description: "Why, in a line; drop needs one." }, resume: { type: "boolean", description: "For land-next and land-now on a paused change: resume it first and land it, as one request." }, holdKind: { type: "string", enum: [...HOLD_KINDS], description: "For hold: read (for the builder to read, the default) or wait (only to wait its turn; the reason names each change it waits for, as #N, and it lets go by itself once they have landed)." } }, required: ["repo", "kind"], additionalProperties: false }
+  inputSchema: { type: "object", properties: { ...repoProp4, kind: { type: "string", enum: [...REQUEST_KINDS] }, number: { type: "integer", minimum: 1, description: "The pull request (queue kinds) or the issue (Work kinds); not needed for deploy-now and start-round; for start-now, the one issue to start now, or none for the whole round." }, reason: { type: "string", maxLength: REASON_CAP, description: "Why, in a line; drop needs one." }, resume: { type: "boolean", description: "For land-next and land-now on a paused change: resume it first and land it, as one request." }, holdKind: { type: "string", enum: [...HOLD_KINDS], description: "For hold: read (for the builder to read, the default) or wait (only to wait its turn; the reason names each change it waits for, as #N, and it lets go by itself once they have landed)." } }, required: ["repo", "kind"], additionalProperties: false }
 };
 var requestsTool = {
   name: "requests",
   description: "What is waiting on the queue and on Work, and how each request from the last day was answered, in the words the dashboard shows. Read-only.",
-  inputSchema: { type: "object", properties: repoProp3, required: ["repo"], additionalProperties: false }
+  inputSchema: { type: "object", properties: repoProp4, required: ["repo"], additionalProperties: false }
 };
 var text3 = (t, isError = false) => ({ ...isError ? { isError: true } : {}, content: [{ type: "text", text: t }] });
-var fx3 = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
-var repoOf3 = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
-var NO_REPO3 = "Say which repository, as owner/name.";
+var fx4 = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
+var repoOf4 = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
+var NO_REPO4 = "Say which repository, as owner/name.";
 async function callQueueRequest(args, c = {}) {
-  const repo = repoOf3(args);
-  if (!repo) return text3(NO_REPO3, true);
+  const repo = repoOf4(args);
+  if (!repo) return text3(NO_REPO4, true);
   if (typeof args.kind !== "string" || !REQUEST_KINDS.includes(args.kind)) return text3(`Say what to ask: ${REQUEST_KIND_WORDS}.`, true);
-  const { f, base } = fx3(c);
+  const { f, base } = fx4(c);
   const r = await makeRequest(f, base, repo, c.token, "mcp", { kind: args.kind, pr: typeof args.number === "number" ? args.number : void 0, reason: typeof args.reason === "string" ? args.reason : void 0, resume: args.resume === true, ...args.holdKind === void 0 ? {} : { holdKind: args.holdKind } });
   return text3(r.text, !r.ok);
 }
 async function callRequests(args, c = {}) {
-  const repo = repoOf3(args);
-  if (!repo) return text3(NO_REPO3, true);
-  const { f, base } = fx3(c);
+  const repo = repoOf4(args);
+  if (!repo) return text3(NO_REPO4, true);
+  const { f, base } = fx4(c);
   const a = await readRequests(f, base, repo, c.token);
   return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { requests: a.requests } } : text3(a.text, true);
 }
@@ -1912,7 +2034,7 @@ async function callWork(args, c = {}) {
 // packages/mcp/src/server.ts
 var SERVER_INFO = { name: "sipnship", version: "0.0.0" };
 var PROTOCOL_VERSION = "2024-11-05";
-var TOOLS = [setupTool, placesTool, liveTool, liveFixedTool, asksTool, answerAskTool, designFlowTool, queueRequestTool, requestsTool, workTool, boardTool, feedbackTool];
+var TOOLS = [setupTool, placesTool, liveTool, liveFixedTool, asksTool, answerAskTool, designFlowTool, queueRequestTool, requestsTool, workTool, boardTool, feedbackTool, aroundTool, foundTool];
 var reply = (id, result) => ({ jsonrpc: "2.0", id, result });
 var refuse = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 function tokenFor(repo, env = process.env) {
@@ -1936,11 +2058,11 @@ async function handle(m, c = {}) {
       return reply(id, { tools: TOOLS });
     case "tools/call": {
       const name = m.params?.name;
-      if (!m.params || !TOOLS.some((t) => t.name === name)) return refuse(id, -32602, "That tool is not here. The tools are setup, places, live, live_fixed, asks, answer_ask, design_flow, queue_request, requests, work, board and feedback.");
+      if (!m.params || !TOOLS.some((t) => t.name === name)) return refuse(id, -32602, "That tool is not here. The tools are setup, places, live, live_fixed, asks, answer_ask, design_flow, queue_request, requests, work, board, feedback, around and found.");
       const args = m.params.arguments ?? {};
       const repo = typeof args.repo === "string" ? args.repo.trim() : "";
       const token = c.token ?? (repo && c.tokenFor ? c.tokenFor(repo) : void 0);
-      const run = name === placesTool.name ? callPlaces : name === liveTool.name ? callLive : name === liveFixedTool.name ? callLiveFixed : name === asksTool.name ? callAsks : name === answerAskTool.name ? callAnswerAsk : name === designFlowTool.name ? callDesignFlow : name === queueRequestTool.name ? callQueueRequest : name === requestsTool.name ? callRequests : name === workTool.name ? callWork : name === boardTool.name ? callBoard : name === feedbackTool.name ? callFeedback : callSetup;
+      const run = name === placesTool.name ? callPlaces : name === liveTool.name ? callLive : name === liveFixedTool.name ? callLiveFixed : name === asksTool.name ? callAsks : name === answerAskTool.name ? callAnswerAsk : name === designFlowTool.name ? callDesignFlow : name === queueRequestTool.name ? callQueueRequest : name === requestsTool.name ? callRequests : name === workTool.name ? callWork : name === boardTool.name ? callBoard : name === feedbackTool.name ? callFeedback : name === aroundTool.name ? callAround : name === foundTool.name ? callFound : callSetup;
       return reply(id, await run(args, { ...c, token }));
     }
     default:
