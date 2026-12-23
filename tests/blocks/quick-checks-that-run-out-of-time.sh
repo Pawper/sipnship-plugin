@@ -88,6 +88,9 @@ for qc_v in 99999999999999 10m 0 -5; do
   rm -f "$qc/.scratch/checks-local-passed.txt" "$qc/.scratch/kid-pid"
   qc_end=$(cd "$qc" && CLAUDE_PLUGIN_ROOT=$qc_fake CHECKS_LOCAL_SECONDS=$qc_v CHECKS_LOCAL_NOCACHE=1 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
   qc_kid=$(cat "$qc/.scratch/kid-pid" 2>/dev/null)
+  # The end of a child is waited for, not read at once: the run's own return and the child's last moment are two events, and on a busy
+  # machine the second comes after the first (#5618). It stops waiting when the child is gone (no count of seconds is asserted).
+  qc_n=0; while [ -n "$qc_kid" ] && kill -0 "$qc_kid" 2>/dev/null && [ "$qc_n" -lt 150 ]; do sleep 0.2; qc_n=$((qc_n + 1)); done
   qc_alive=no; [ -z "$qc_kid" ] || ! kill -0 "$qc_kid" 2>/dev/null || qc_alive=yes
   eq "an allowance of '$qc_v' ends in a refusal, never a pass, once the limit the hook gives (5 s here) is spent" "3 0" "$(printf '%s\n' "$qc_end" | sed -n 's/^rc=//p') $(printf '%s\n' "$qc_end" | grep -c '^Quick checks passed')"
   eq "and the step's own child is ended with it ('$qc_v')" "no" "$qc_alive"

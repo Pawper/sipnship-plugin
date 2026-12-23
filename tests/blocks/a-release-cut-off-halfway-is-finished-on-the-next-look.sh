@@ -164,8 +164,12 @@ eq "and one line per step on stderr, in order" "$(printf '%s\n' \
   'release step: committing' 'release step: pushing the branch' 'release step: opening the pull request')" "$(cat "$cut/steps.txt")"
 
 # A git that never answers, for each bounded step: the look ends inside its bound with the step named, gives its claim back, and the
-# next look carries on from where it stopped. The stand-in sleeps for the one call named in CUT_STALL (the words of the call, flags
-# left out, begin with it); every other call is the real git. The bound is one second (PREPARE_GIT_SECONDS); no test measures time.
+# next look carries on from where it stopped. The stand-in stalls for the one call named in CUT_STALL (the words of the call, flags
+# left out, begin with it); every other call is the real git. No test measures time. The bound (PREPARE_GIT_SECONDS) applies to every
+# git call of the look, the real ones too, so a bound of one second beside a busy machine ends a real call before the stalled one
+# (#5618: "a push that never answers" named the step before it). The first call of the look has no real call before it, so it is the
+# one case that stalls for real, under a bound of one second. The others are given a bound no real call comes near, and the stand-in
+# ends the way a bound ends a call (CUT_STALL_RC, the status 124 timeout gives), so each waits on the event it tests, never on a bound.
 cut_real_git=$(command -v git)
 cut_stall_new() {
   mkdir -p "$cut/gitshim"
@@ -176,19 +180,22 @@ for a in "$@"; do
   if [ "$skip" = yes ]; then skip=no; continue; fi
   case "$a" in -C) skip=yes ;; -*) ;; *) words="$words${words:+ }$a" ;; esac
 done
-case "$words" in "$CUT_STALL"*) [ -z "$CUT_STALL" ] || exec sleep 30 ;; esac
+case "$words" in "$CUT_STALL"*) [ -z "$CUT_STALL" ] || { [ -z "$CUT_STALL_RC" ] || exit "$CUT_STALL_RC"; exec sleep 30; } ;; esac
+[ -z "$CUT_SLOW" ] || sleep "$CUT_SLOW"
 exec "$CUT_REAL_GIT" "$@"
 EOF2
   chmod +x "$cut/gitshim/git"
 }
-cut_stalled() { (export CUT_STALL="$1" CUT_REAL_GIT="$cut_real_git" PREPARE_GIT_SECONDS=1; PATH="$cut/gitshim:$PATH"; cut_run); }
+# $1 the call that stalls, $2 its bound in seconds ("1": it stalls for real and the bound ends it; more: the stand-in ends it as a bound does),
+# $3 a pause before every real call (a busy machine), the default none.
+cut_stalled() { (export CUT_STALL="$1" CUT_REAL_GIT="$cut_real_git" PREPARE_GIT_SECONDS="${2:-1}" CUT_SLOW="${3:-}"; [ "${2:-1}" = 1 ] || export CUT_STALL_RC=124; PATH="$cut/gitshim:$PATH"; cut_run); }
 cut_stall_case() {
-  # $1 the call that stalls, $2 what the line names, $3 " (issue #600)" once the issue is known
+  # $1 the call that stalls, $2 what the line names, $3 " (issue #600)" once the issue is known, $4 the bound
   cut_new; printf "$HAND" > "$cut/issues.txt"; cut_stall_new
-  eq "a $1 that never answers ends the look with the step named" "release: could not prepare 0.43.55 ($2 timed out after 1s$3)" "$(cut_stalled "$1")"
+  eq "a $1 that never answers ends the look with the step named" "release: could not prepare 0.43.55 ($2 timed out after ${4:-300}s$3)" "$(cut_stalled "$1" "${4:-300}")"
   eq "and the next look carries on from there" "$OPENED" "$(cut_run)"
 }
-cut_stall_case "ls-remote" "looking for the branch release-0-43-55 on origin" ""
+cut_stall_case "ls-remote" "looking for the branch release-0-43-55 on origin" "" 1
 cut_stall_case "worktree prune" "tidying the worktree list" " (issue #600)"
 cut_stall_case "fetch origin main" "fetching main" " (issue #600)"
 cut_stall_case "worktree list" "listing the worktrees" " (issue #600)"
@@ -198,10 +205,15 @@ cut_stall_case "add" "adding the changes" " (issue #600)"
 cut_stall_case "diff" "checking what is to be committed" " (issue #600)"
 cut_stall_case "commit" "committing" " (issue #600)"
 cut_stall_case "push" "pushing the branch" " (issue #600)"
+# A busy machine: every real call is late (the stand-in waits before it), by more than the one second the first case's bound allows. The
+# stalled call is still the one named, and the real ones before it are not.
+cut_new; printf "$HAND" > "$cut/issues.txt"; cut_stall_new
+eq "with every real git call late, a call that never answers is still the step named, not the one before it" "release: could not prepare 0.43.55 (tidying the worktree list timed out after 300s (issue #600))" "$(cut_stalled "worktree prune" 300 2)"
+eq "and the next look carries on from there, as before" "$OPENED" "$(cut_run)"
 # Fetching a branch that is only on origin.
 cut_new; printf "$HAND" > "$cut/issues.txt"; cut_stall_new
 (git clone -q "$cut/origin.git" "$cut/other" && cd "$cut/other" && git config user.email t@t && git config user.name t && git checkout -q -b release-0-43-55 && sh plugin/scripts/release/bump.sh 0.43.55 && git add -A && git commit -q -m "Release the plugin as 0.43.55" && git push -q origin release-0-43-55) >/dev/null 2>&1
-eq "a fetch of the branch that never answers ends the look with the step named" "release: could not prepare 0.43.55 (fetching the branch release-0-43-55 timed out after 1s (issue #600))" "$(cut_stalled "fetch origin release-0-43-55")"
+eq "a fetch of the branch that never answers ends the look with the step named" "release: could not prepare 0.43.55 (fetching the branch release-0-43-55 timed out after 300s (issue #600))" "$(cut_stalled "fetch origin release-0-43-55" 300)"
 eq "and the next look carries on from there" "$OPENED" "$(cut_run)"
 
 # The whole of it has a budget: with none left no git call is started, and the next look carries on.
