@@ -206,7 +206,7 @@ reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read claimed_ready_holds "$f
 # An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d')
 # An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read sighting_ready_holds "$facts")" | sed '/^$/d')
+PLAN_SIGHTING_CACHE=.scratch/drive/sighting-marks.tsv; reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read sighting_ready_holds "$facts")" | sed '/^$/d')
 # A dispatch the approval would drop as already done is held until its issue changes, so it takes no place in the round and holds nothing behind it (plan-holds-lib.sh, #5272).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(done_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
 # A Ready issue whose branch already exists with work and no open pull request is one the claim would refuse: held, never proposed (claim-lib.sh, #5181).

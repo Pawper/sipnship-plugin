@@ -14,6 +14,7 @@ mkdir -p "$pb_dir/bin" "$pb_dir/line-ci" "$pb_dir/seed/scripts/ci" "$pb_dir/seed
 cat > "$pb_dir/bin/gh" <<'PBGHEOF'
 #!/bin/sh
 case "$*" in
+  *"commits/${PB_OLD_SHA:-none}/status"*) printf '%s' "${PB_OLD_STATES:-}"; exit 0 ;;
   *pulls/*) printf '%s\no/r\no/r\nmain\nchange\n\nRaised beds\nCloses #1\n' "$PB_HEAD"; exit 0 ;;
   *commits/*/status*)
     [ "${PB_READ_FAIL:-0}" = 1 ] && exit 1
@@ -213,4 +214,43 @@ for pb_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$
     "$(awk '/^  workflow_dispatch:/{on=1} on && /^      base:$/{n++} /^env:/{on=0} END{print n+0}' "$pb_ci") $(printf '%s\n' "$pb_job" | grep -cF 'BASE: ${{ inputs.base }}')"
   eq "a run of one part is replaced only by a newer one of the same part ($pb_label)" "1" "$(grep -cF "format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '')" "$pb_ci")"
 done
+# After a fix (spec 009 rule 2): a test part that passed on the commit before
+# and whose files the fix did not change is carried over, not run again. Read
+# from the trusted copy's own classes.txt and lib.sh.
+cp "$root/templates/scripts/ci/lib.sh" "$pb_dir/line-ci/lib.sh"
+printf 'ci scripts/ci/*\nbeds beds/*\ndocs docs/*\n!parts beds,ci beds=true\n!parts gates gate=true\n' > "$pb_dir/line-ci/classes.txt"
+# pb_fix PATH: the change gets one more commit that writes PATH, on top of what it had.
+pb_fix() {
+  (
+    cd "$pb_dir/seed" && git checkout -q change && mkdir -p "$(dirname "$1")" && echo "$1" >> "$1" && git add -A && git commit -q -m fix && git push -q origin change:refs/pull/7/head && git checkout -q main
+  ) >/dev/null 2>&1
+  pb_old=$pb_head
+  pb_head=$(git -C "$pb_dir/seed" rev-parse change)
+}
+pb_fix docs/notes.md
+# pb_before STATE BASE [ADDRESS] [WORD]: the word the commit before has for the part "beds".
+pb_before() { printf 'CI part: beds%s%s%s%s#on-%s%s%s' "$pb_tab" "$1" "$pb_tab" "${3:-${pb_runs}801}" "$2" "$pb_tab" "${4:-Passed: beds}"; }
+# pb_carry WORD: the quick checks' run over that word; what it says for "beds".
+pb_carry() {
+  pb_run --part checks 7 none "$pb_url" -- 'PB_MATRIX=["beds"]' "PB_OLD_SHA=$pb_old" "PB_OLD_STATES=$1" ${2:+"$2"} |
+    tr ';' '\n' | grep '^CI part: beds|' | cut -d'|' -f2,3
+}
+pb_waits="pending|Waiting for a machine in line"
+pb_carried="success|Carried over from $(printf '%s' "$pb_old" | cut -c1-9): it passed there, and the fix changed none of its files."
+eq "a part that passed before and whose files the fix left alone is carried over" "$pb_carried" "$(pb_carry "$(pb_before success "$pb_main")")"
+eq "main moved in a file no class names since it passed, so it runs" "$pb_waits" "$(pb_carry "$(pb_before success "$pb_sent")")"
+eq "a part that failed before runs" "$pb_waits" "$(pb_carry "$(pb_before failure "$pb_main")")"
+eq "a part that did not finish before runs" "$pb_waits" "$(pb_carry "$(pb_before error "$pb_main")")"
+eq "a pass that ran nothing carries nothing" "$pb_waits" "$(pb_carry "$(pb_before success "$pb_main" "" "Not needed by this change, so nothing was run.")")"
+eq "a pass from anywhere but this repository's runs carries nothing" "$pb_waits" "$(pb_carry "$(pb_before success "$pb_main" https://example.com/o/r/actions/runs/1)")"
+eq "a pass that names no base carries nothing" "$pb_waits" "$(pb_carry "CI part: beds${pb_tab}success${pb_tab}${pb_runs}801${pb_tab}Passed: beds")"
+eq "a full run carries nothing" "$pb_waits" "$(pb_carry "$(pb_before success "$pb_main")" PB_FULL=yes)"
+pb_fix beds/row.txt
+eq "a fix in the part's own files runs it" "$pb_waits" "$(pb_carry "$(pb_before success "$pb_main")")"
+pb_fix scripts/ci/check.sh
+eq "a fix to the checks themselves runs every part" "$pb_waits" "$(pb_carry "$(pb_before success "$pb_main")")"
+eq "the sign-off names what it carried over" \
+  "0|CI passed|pending|Reading the result of each part|$pb_url;CI passed|success|Carried over from before: beds. Passed: checks.|$pb_url;" \
+  "$(pb_run --part signoff 7 none "$pb_url" -- 'PB_MATRIX=["beds"]' "PB_STATES=CI part: checks${pb_tab}success${pb_tab}${pb_runs}900
+CI part: beds${pb_tab}success${pb_tab}${pb_runs}901${pb_tab}Carried over from abc123456: it passed there, and the fix changed none of its files.")"
 mv "$pb_dir" "$pb_dir.done"

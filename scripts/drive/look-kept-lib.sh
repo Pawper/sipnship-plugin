@@ -28,10 +28,13 @@ look_kept() {
 }
 
 # look_kept_key NOW ARGS...: the slot of one request in one project. A "since" time counts as its age in whole
-# hours, so the same window asked a look later is the same request.
+# hours, so the same window asked a look later is the same request. The sighting notes' read (comments newest
+# first, plan-holds-lib.sh) asks from where its last read left off, so its time does not count at all: while the
+# project has not moved, an earlier answer holds everything a later time would.
 look_kept_key() {
   lk_now=$1; shift
   lk_all="$PWD $*"
+  case "$lk_all" in *'issues/comments?since='*'sort=updated&direction=desc'*) lk_all=$(printf '%s' "$lk_all" | sed 's/since=[0-9][0-9T:-]*Z/since=kept/') ;; esac
   lk_since=$(printf '%s' "$lk_all" | sed -n 's/.*since=\([0-9][0-9T:-]*Z\).*/\1/p' | head -n 1)
   if [ -n "$lk_since" ]; then
     lk_at=$(date -u -d "$lk_since" +%s 2>/dev/null) && lk_all=$(printf '%s' "$lk_all" | sed "s/since=$lk_since/since=$(( (lk_now - lk_at + 1800) / 3600 ))h/")

@@ -12,6 +12,10 @@
 # part's result on the head, and reports "CI passed": success only when
 # every needed part passed there in a run of this repository; otherwise a
 # failure naming the parts that failed, did not finish or never ran.
+#
+# After a fix (spec 009 rule 2), a test part that passed on the commit before,
+# and whose files the fix did not change, is not run again: the quick checks'
+# run says it passed, "Carried over from ...", and the sign-off names it.
 
 # part_count LIST: how many parts a list names. Pure.
 part_count() {
@@ -28,15 +32,82 @@ part_in_all() {
   if [ "$pia_n" = 1 ]; then echo " (1 part in all)"; else echo " ($pia_n parts in all)"; fi
 }
 
-# part_announce SHA LIST: each part of LIST but the quick checks with no word
-# on SHA yet is said there as pending, naming no run, so a word a part's own
-# run already gave is never written over. 1 when the words on SHA could not
-# be read or one could not be posted.
+# The words of a part carried over start so; the line reads them as passed.
+part_carried="Carried over from "
+
+# part_carry SHA LIST RUNS: "PART<TAB>COMMIT<TAB>WHY" for each test part of
+# LIST that need not run on SHA. Read by the trusted copy beside this script
+# ($here: classes.txt and lib.sh), in the merge's checkout, with refs/line/base.
+# A part is carried only when its newest word on the nearest earlier commit of
+# the change that has one is a success that ran (or was itself carried), from
+# a run of this repository (RUNS), proved against a commit the base holds; and
+# the fix (what differs between that commit merged with that base and this
+# merge) brings the part in by no class of its files, holds no change to the
+# checks themselves (class "ci") and no file of no class. Never carried: the
+# quick checks, the app and the screens (no file lists), a part none of whose
+# classes lists files, and anything in a full run. Whatever cannot be read
+# carries nothing. Prints nothing when nothing is carried.
+part_carry() {
+  [ "${full:-yes}" = no ] && [ -f "$here/lib.sh" ] && [ -f "$here/classes.txt" ] || return 0
+  (
+    . "$here/lib.sh"
+    pc_rules=$(tr -d '\r' < "$here/classes.txt")
+    # The test parts with files to tell a fix by.
+    pc_left=""
+    for pc_part in $2; do
+      pc_cls=$(printf '%s\n' "$pc_rules" | awk -v n="$pc_part" '
+        { sub(/#.*/, "") } $1 != "!parts" { next }
+        { c = $2; rest = $0; sub(/^[ \t]*!parts[ \t]+[^ \t]+[ \t]*/, "", rest); m = split(rest, ps, ";")
+          for (i = 1; i <= m; i++) { p = ps[i]; gsub(/^[ \t]+/, "", p); if (index(p, n "=") == 1) { gsub(/,/, " ", c); print c; exit } } }')
+      for pc_c in $pc_cls; do
+        if printf '%s\n' "$pc_rules" | awk -v c="$pc_c" '{ sub(/#.*/, "") } $1 == c && NF > 1 { f = 1 } END { exit !f }'; then pc_left="$pc_left $pc_part"; break; fi
+      done
+    done
+    [ -n "$pc_left" ] || exit 0
+    pc_older=$(git rev-list --first-parent --max-count=6 "$1" --not refs/line/base 2>/dev/null) || exit 0
+    for pc_commit in $pc_older; do
+      [ "$pc_commit" != "$1" ] || continue
+      [ -n "$pc_left" ] || break
+      pc_states=$(gh api "repos/{owner}/{repo}/commits/$pc_commit/status?per_page=100" --jq '.statuses[] | [.context, .state, (.target_url // ""), (.description // "")] | @tsv') || break
+      pc_next=""
+      for pc_part in $pc_left; do
+        pc_line=$(printf '%s\n' "$pc_states" | tr -d '\r' | awk -F'\t' -v c="CI part: $pc_part" '$1 == c { print; exit }')
+        [ -n "$pc_line" ] || { pc_next="$pc_next $pc_part"; continue; }
+        [ "$(printf '%s\n' "$pc_line" | cut -f2)" = success ] || continue
+        [ "$(printf '%s\n' "$pc_line" | cut -f4)" != "$part_not_needed" ] || continue
+        pc_url=$(printf '%s\n' "$pc_line" | cut -f3)
+        if [ -n "$3" ]; then case "$pc_url" in "$3"*) ;; *) continue ;; esac; fi
+        case "$pc_url" in *"#on-"*) pc_base=${pc_url##*#on-} ;; *) continue ;; esac
+        case "$pc_base" in ''|*[!0-9a-f]*) continue ;; esac
+        git merge-base --is-ancestor "$pc_base" refs/line/base 2>/dev/null || continue
+        pc_tree=$(git merge-tree --write-tree "$pc_base" "$pc_commit" 2>/dev/null) || continue
+        pc_changed=$(git -c core.quotePath=false diff --name-only --no-renames "$pc_tree" HEAD 2>/dev/null) || continue
+        pc_classes=$(classify_paths "$pc_changed" "$pc_rules")
+        case " $pc_classes " in *" ci "*|*" other "*|*" all "*) continue ;; esac
+        if class_parts "$pc_classes" "$pc_rules" | cut -f1 | grep -qxF "$pc_part"; then continue; fi
+        printf '%s\t%s\t%s%s: it passed there, and the fix changed none of its files.\n' "$pc_part" "$pc_commit" "$part_carried" "$(printf '%s' "$pc_commit" | cut -c1-9)"
+      done
+      pc_left=$pc_next
+    done
+  )
+  return 0
+}
+
+# part_announce SHA LIST [CARRIED]: each part of LIST but the quick checks with
+# no word on SHA yet is said there as pending, naming no run, so a word a
+# part's own run already gave is never written over; a part in CARRIED
+# (part_carry's lines) is said as passed, carried over, by this run. 1 when
+# the words on SHA could not be read or one could not be posted.
 part_announce() {
   pa_have=$(gh api "repos/{owner}/{repo}/commits/$1/status?per_page=100" --jq '.statuses[] | .context') || return 1
   for pa_part in $2; do
     [ "$pa_part" != checks ] || continue
     if printf '%s\n' "$pa_have" | tr -d '\r' | grep -qxF "CI part: $pa_part"; then continue; fi
+    pa_why=$(printf '%s\n' "${3:-}" | awk -F'\t' -v p="$pa_part" '$1 == p { print $3; exit }')
+    if [ -n "$pa_why" ] && [ -n "${run_url:-}" ]; then
+      gh api "repos/{owner}/{repo}/statuses/$1" -f state=success -f context="CI part: $pa_part" -f description="$pa_why" -f target_url="$run_url" >/dev/null || return 1
+      continue
+    fi
     gh api "repos/{owner}/{repo}/statuses/$1" -f state=pending -f context="CI part: $pa_part" -f description="Waiting for a machine in line" >/dev/null || return 1
   done
   return 0
@@ -56,7 +127,7 @@ part_not_needed="Not needed by this change, so nothing was run."
 # proved against that commit of BRANCH, as every part of one sending is.
 # Success only when every part of LIST passed. Pure.
 signoff_verdict() {
-  sv_passed=""; sv_failed=""; sv_unfinished=""; sv_never=""; sv_other=""
+  sv_passed=""; sv_carried=""; sv_failed=""; sv_unfinished=""; sv_never=""; sv_other=""
   for sv_part in $1; do
     sv_line=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v c="CI part: $sv_part" '$1 == c { print; exit }')
     sv_state=$(printf '%s\n' "$sv_line" | cut -f2)
@@ -65,7 +136,8 @@ signoff_verdict() {
     if [ "$sv_state" = success ] && [ "$(printf '%s\n' "$sv_line" | cut -f4)" = "$part_not_needed" ]; then sv_state=""; fi
     if [ "$sv_state" = success ] && [ -n "${4:-}" ]; then case "$sv_url" in *"#on-$4") ;; *) sv_state=other ;; esac; fi
     case "$sv_state" in
-      success) sv_passed="$sv_passed $sv_part" ;;
+      success)
+        case "$(printf '%s\n' "$sv_line" | cut -f4)" in "$part_carried"*) sv_carried="$sv_carried $sv_part" ;; *) sv_passed="$sv_passed $sv_part" ;; esac ;;
       failure) sv_failed="$sv_failed $sv_part" ;;
       error) sv_unfinished="$sv_unfinished $sv_part" ;;
       other) sv_other="$sv_other $sv_part" ;;
@@ -73,9 +145,10 @@ signoff_verdict() {
     esac
   done
   if [ -z "$sv_failed$sv_unfinished$sv_never$sv_other" ]; then
-    printf 'success\tPassed:%s.\n' "$sv_passed"
+    printf 'success\t%sPassed:%s.\n' "${sv_carried:+Carried over from before:$sv_carried. }" "$sv_passed"
     return 0
   fi
+  sv_passed="$sv_passed$sv_carried"
   printf 'failure\t%s%s%s%sPassed:%s.\n' "${sv_failed:+Failed:$sv_failed. }" "${sv_unfinished:+Did not finish:$sv_unfinished. }" "${sv_never:+Never ran:$sv_never. }" "${sv_other:+Checked against another version of ${5:-the base}:$sv_other. }" "${sv_passed:- none}"
 }
 
@@ -126,7 +199,9 @@ part_plan() {
     *) verdict success "$part_not_needed" 0 ;;
   esac
   [ "$one" = checks ] || return 0
-  part_announce "$sha" "$needed" || verdict error "Could not say on the commit which parts this change needs; run it again." 1
+  pp_carried=$(part_carry "$sha" "$needed" "${run_url:+${run_url%/actions/runs/*}/actions/runs/}")
+  [ -z "$pp_carried" ] || say "Carried over from an earlier commit, not run again: $(printf '%s\n' "$pp_carried" | cut -f1 | tr '\n' ' ')"
+  part_announce "$sha" "$needed" "$pp_carried" || verdict error "Could not say on the commit which parts this change needs; run it again." 1
   inall=$(part_in_all "$needed")
   post pending "Running the quick checks$inall" || verdict error "Could not say on the commit which parts this change needs; run it again." 1
   return 0

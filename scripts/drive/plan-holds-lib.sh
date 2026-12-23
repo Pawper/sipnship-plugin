@@ -32,6 +32,44 @@ sighting_holds() {
     $1 == "issue" && ($2 in on) && ("," $4 ",") ~ /,(state: ?)?ready,/ { w = said[$2]; printf "hold\t%s\t%s\tBuilt; only waits to be seen live%s, so nothing is started on it\n", $2, $3, (w == "" ? "" : " (" w ")") }'
 }
 
+# sighting_comment_marks SINCE: "NUMBER<TAB>MARK<TAB>TEXT" lines, oldest first, from the comments since SINCE
+# (needs sg_jq). The newest comments are read first, for at most PLAN_SIGHTING_SECONDS (30) of the plan's time
+# (#5635): sixty days of a busy project's comments are hundreds of pages, and one read of all of them held the plan
+# until its own bound. What was read when the time ran out is kept (a stopped read says 124), so the newest marks
+# decide. With PLAN_SIGHTING_CACHE naming a file, what was read is kept there with the time its read began, and the
+# next look reads only the comments written or edited since (#5702: that one read was half the time of placing the
+# ready issues, on every look). A comment read again replaces what was kept of it; a read cut short moves the time on
+# only when nothing was kept before. Fails when nothing was read and nothing is kept.
+sighting_comment_marks() {
+  sm_cache=${PLAN_SIGHTING_CACHE:-}; sm_mark=""; sm_kept=""
+  if [ -n "$sm_cache" ] && [ -f "$sm_cache" ]; then
+    sm_mark=$(awk -F'\t' 'NR == 1 && $1 == "@" { print $2 }' "$sm_cache")
+    # A time older than the window, or none, starts afresh.
+    if [ -n "$sm_mark" ] && [ "$(printf '%s\n%s\n' "$1" "$sm_mark" | sort | head -n 1)" = "$1" ]; then
+      sm_kept=$(awk -F'\t' -v s="$1" 'NR > 1 && $1 >= s' "$sm_cache")
+    else sm_mark=""; fi
+  fi
+  # The time kept is an hour before this read began: a look may be handed an answer read up to 45 minutes before
+  # (look-kept-lib.sh), so nothing written meanwhile is ever passed over.
+  sm_from=$(( $(date +%s) - 3600 ))
+  sm_began=$(date -u -d "@$sm_from" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$sm_from" +%Y-%m-%dT%H:%M:%SZ)
+  # Each line: updated time, the comment, the issue, the mark, its words. Every comment says "seen" first, so one
+  # read again drops what was kept of it.
+  sm_read=$( ( PLAN_GH_SECONDS=${PLAN_SIGHTING_SECONDS:-30}; gh api --paginate "repos/{owner}/{repo}/issues/comments?since=${sm_mark:-$1}&sort=updated&direction=desc&per_page=100" --jq ".[] | .updated_at as \$u | (.id | tostring) as \$i | (.issue_url | sub(\".*/\"; \"\")) as \$n | ([\"seen\", \"\"], ($sg_jq)) | [\$u, \$i, \$n] + . | @tsv" 2>/dev/null ) ); sm_rc=$?
+  if [ "$sm_rc" != 0 ] && [ "$sm_rc" != 124 ]; then [ -n "$sm_mark" ] || return 1; sm_read=""; fi
+  sm_all=$( { printf '%s\n' "$sm_read" | tr -d '\r'; echo "@kept"; printf '%s\n' "$sm_kept"; } | awk -F'\t' '
+    $0 == "@kept" { kept = 1; next }
+    NF < 4 { next }
+    !kept { again[$2] = 1; if ($4 != "seen") print; next }
+    !($2 in again)' | sort -s -t "$(printf '\t')" -k1,1 -k2,2n)  # by time, then the comment's number, which only grows
+  if [ -n "$sm_cache" ]; then
+    [ "$sm_rc" = 0 ] || { [ "$sm_rc" = 124 ] && [ -z "$sm_mark" ]; } || sm_began=$sm_mark
+    mkdir -p "$(dirname "$sm_cache")" 2>/dev/null
+    { printf '@\t%s\n' "$sm_began"; printf '%s\n' "$sm_all" | sed '/^$/d'; } > "$sm_cache" 2>/dev/null || true
+  fi
+  printf '%s\n' "$sm_all" | cut -f3-
+}
+
 # sighting_ready_holds FACTS: sighting_holds from the open issues' bodies and their comments of the last 60 days, read over REST.
 # A read that fails, or a board with no Ready issue, holds nothing.
 sighting_ready_holds() {
@@ -40,14 +78,7 @@ sighting_ready_holds() {
   sg_body=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq ".[] | select(.pull_request == null) | .number as \$n | $sg_jq | [(\$n | tostring)] + . | @tsv" 2>/dev/null) || return 0
   sg_since=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-60d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || sg_since=""
   sg_comments=""
-  if [ -n "$sg_since" ]; then
-    # The newest comments first, for at most PLAN_SIGHTING_SECONDS (30) of the plan's time (#5635): sixty days of a busy
-    # project's comments are hundreds of pages, and one read of all of them held the plan until its own bound. What was
-    # read when the time ran out is kept (a stopped read says 124), put back in time order, so the newest marks decide.
-    sg_comments=$( ( PLAN_GH_SECONDS=${PLAN_SIGHTING_SECONDS:-30}; gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$sg_since&sort=updated&direction=desc&per_page=100" --jq ".[] | .updated_at as \$u | (.issue_url | sub(\".*/\"; \"\")) as \$n | $sg_jq | [\$u, \$n] + . | @tsv" 2>/dev/null ) ); sg_rc=$?
-    [ "$sg_rc" = 0 ] || [ "$sg_rc" = 124 ] || return 0
-    sg_comments=$(printf '%s\n' "$sg_comments" | sort -s -t "$(printf '\t')" -k1,1 | cut -f2-)
-  fi
+  if [ -n "$sg_since" ]; then sg_comments=$(sighting_comment_marks "$sg_since") || return 0; fi
   sg_marks=$(printf '%s\n%s\n' "$sg_body" "$sg_comments" | sed '/^$/d')
   [ -n "$sg_marks" ] || return 0
   sighting_holds "$1" "$sg_marks"

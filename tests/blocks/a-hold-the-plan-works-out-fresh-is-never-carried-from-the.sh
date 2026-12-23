@@ -66,15 +66,38 @@ eq "a read that fails holds nothing" "" "$(gh() { return 1; }; sighting_ready_ho
 # The comments are read newest first for a bounded time, and what was read when the time ran out still counts (#5635).
 sg_stub() { case "$*" in *issues/comments*) echo "$PLAN_GH_SECONDS" > "$sg_seen"; printf '%b' "$sg_comments_out"; return "$sg_rc_out" ;; *) return 0 ;; esac; }
 sg_seen=$(mktemp); sg_rc_out=124
-sg_comments_out='2026-12-23T01:00:00Z\t80\twait\tthe watering alert\n2026-12-22T01:00:00Z\t81\twait\tthe frost banner\n'
+sg_comments_out='2026-12-23T01:00:00Z\t402\t80\twait\tthe watering alert\n2026-12-22T01:00:00Z\t401\t81\twait\tthe frost banner\n'
 eq "a read stopped by its time still holds what it read" "hold 80 hold 81" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts" | awk -F'\t' '{ printf "%s%s %s", (NR > 1 ? " " : ""), $1, $2 }')"
 eq "the read is given its own short time, not the plan's whole bound" "30" "$(cat "$sg_seen")"
-sg_comments_out='2026-12-23T01:00:00Z\t80\tclear\t\n2026-12-22T01:00:00Z\t80\twait\tthe watering alert\n'
+sg_comments_out='2026-12-23T01:00:00Z\t402\t80\tclear\t\n2026-12-22T01:00:00Z\t401\t80\twait\tthe watering alert\n'
 eq "read newest first, a later line that it was seen puts the issue back, whatever order the lines came in" "" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts")"
 sg_rc_out=1
 eq "a read that fails for any other reason holds nothing" "" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts")"
 eq "the read asks for the newest comments first" "1" "$(grep -c 'sort=updated&direction=desc' "$root/scripts/drive/plan-holds-lib.sh")"
 eq "the plan asks for it with every other hold" "1" "$(grep -c 'sighting_ready_holds "$facts"' "$root/scripts/drive/plan.sh")"
+# What was read is kept with the time its read began, so the next look reads only what was written or edited since (#5702).
+sg_cache=$(mktemp -d)/marks.tsv; sg_asked=$(mktemp)
+sg_kept_stub() { case "$*" in *issues/comments*) printf '%s\n' "$*" | sed -n 's/.*since=\([^&]*\)&.*/\1/p' > "$sg_asked"; printf '%b' "$sg_comments_out"; return "$sg_rc_out" ;; *) return 0 ;; esac; }
+sg_look() { (gh() { sg_kept_stub "$@"; }; PLAN_SIGHTING_CACHE=$sg_cache; sighting_ready_holds "$sg_facts") | awk -F'\t' '{ printf "%s%s %s", (NR > 1 ? " " : ""), $1, $2 }'; }
+sg_now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+sg_rc_out=0; sg_comments_out="$sg_now"'\t501\t80\twait\tthe watering alert\n'"$sg_now"'\t502\t81\twait\tthe frost banner\n'
+eq "a first look reads the window and keeps what it read" "hold 80 hold 81" "$(sg_look)"
+sg_first=$(awk -F'\t' 'NR == 1 { print $2 }' "$sg_cache")
+sg_comments_out=""
+eq "a later look holds from what was kept, with nothing new to read" "hold 80 hold 81" "$(sg_look)"
+eq "and asks only for what changed since the look before" "$sg_first" "$(cat "$sg_asked")"
+sg_comments_out="$sg_now"'\t501\t80\tseen\t\n'
+eq "a comment edited since replaces what was kept of it" "hold 81" "$(sg_look)"
+sg_comments_out="$sg_now"'\t503\t81\tclear\t\n'
+eq "a later comment that it was seen puts the issue back" "" "$(sg_look)"
+printf '@\t2026-01-01T00:00:00Z\n%s\t502\t81\twait\tthe frost banner\n' "$sg_now" > "$sg_cache"; sg_rc_out=1; sg_comments_out=""
+eq "a time older than the window starts afresh, and a failed first read holds nothing" "" "$(sg_look)"
+printf '@\t%s\n%s\t502\t81\twait\tthe frost banner\n' "$sg_now" "$sg_now" > "$sg_cache"
+eq "a read that fails holds from what was kept" "hold 81" "$(sg_look)"
+sg_rc_out=124
+eq "a later read cut short still holds what was kept" "hold 81" "$(sg_look)"
+eq "and does not move the time on, so what it missed is read again" "$sg_now" "$(awk -F'\t' 'NR == 1 { print $2 }' "$sg_cache")"
+eq "the plan keeps the marks between looks" "1" "$(grep -c 'PLAN_SIGHTING_CACHE=.scratch/drive/sighting-marks.tsv' "$root/scripts/drive/plan.sh")"
 # A dispatch already recorded done is held while its issue is unchanged, and forgotten once it changes (#5272).
 dh_facts=$(printf 'issue\t90\tWater the rooftop beds\tstate:ready\t2026-12-21T09:00:00Z\tTouches: src/water.ts\nissue\t91\tShade the seedlings\tstate:ready\t2026-12-21T09:00:00Z\t\nissue\t92\tOrder the frost cloth\tstate:in-progress\t2026-12-21T09:00:00Z\t\n')
 dh_done=$(printf 'dispatch 90 Water the rooftop beds\ndispatch 91\tShade the seedlings\ndispatch 92\nmerge 400\n')
