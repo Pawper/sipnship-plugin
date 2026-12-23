@@ -99,7 +99,7 @@ gather_say_queued() {
 # a line of its own, "queued<TAB>N", and not as pending. The running ones come from one more list call, of the CI
 # workflow's runs in progress (head commits); when it fails every pending change is waited for, as before.
 gather_open_members() {
-  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .body' 2>/dev/null | batch_members "$(cat)"
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_batch) | .body' 2>/dev/null | batch_members "$(cat)"
 }
 # gather_drop_carried READY CARRIED: the ready numbers (space separated) that no open batch carries.
 gather_drop_carried() {
@@ -109,7 +109,7 @@ gather_drop_carried() {
 }
 gather_look() {
   gl_pend=0; gl_ready=""; gl_pshas=""
-  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false and .base.ref == "'"$base"'" and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")) | not)) | "\(.number):\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || gl_list=""
+  gl_list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(.draft == false and .base.ref == "'"$base"'" and (is_batch | not)) | "\(.number):\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || gl_list=""
   while IFS="$(printf '\037')" read -r gl_row gl_labels gl_body; do
     [ -n "$gl_row" ] || continue
     gl_n=${gl_row%%:*}; gl_s=${gl_row#*:}

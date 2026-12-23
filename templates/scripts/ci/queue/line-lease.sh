@@ -43,6 +43,7 @@
 #   with, used only when the live read fails. Never fatal; exits 0.
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/rules-line.sh"
+. "$here/rules-batch.sh"
 [ ! -f "$here/rules-serial.sh" ] || . "$here/rules-serial.sh"
 repo=${GH_REPO:-}
 [ -n "$repo" ] || { echo "line-lease: GH_REPO is not set; nothing done."; exit 0; }
@@ -133,7 +134,7 @@ probe() {
 stop_fallbacks() {
   sf_runs=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?event=pull_request&per_page=50" --jq '.workflow_runs[] | select(.status != "completed") | [.id, .head_sha] | @tsv' 2>/dev/null | tr -d '\r') || return 0
   [ -n "$sf_runs" ] || return 0
-  sf_listed=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | (select([.labels[].name] | any(. == "queue:hold" or . == "queue:paused") | not) | [.number, .head.sha] | @tsv), (select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .body)' 2>/dev/null | tr -d '\r') || return 0
+  sf_listed=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(.head.repo.full_name == .base.repo.full_name) | (select([.labels[].name] | any(. == "queue:hold" or . == "queue:paused") | not) | [.number, .head.sha] | @tsv), (select(is_batch) | .body)' 2>/dev/null | tr -d '\r') || return 0
   sf_batched=""; ! command -v batch_members >/dev/null 2>&1 || sf_batched=" $(batch_members "$sf_listed" | tr '\n' ' ') "
   sf_reads=""; sf_done=0
   while IFS="$(printf '\t')" read -r sf_id sf_sha; do
@@ -198,7 +199,7 @@ fi
 # and the lease stays until that run has ended; a run started again that skipped its checks again has them started
 # by dispatch, which runs whatever the switch says.
 # One read gives both the open changes, a "NUMBER<TAB>SHA" line each, and the bodies of the open batches among them.
-listed=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | ([.number, .head.sha] | @tsv), (select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .body)' 2>/dev/null) || {
+listed=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(.head.repo.full_name == .base.repo.full_name) | ([.number, .head.sha] | @tsv), (select(is_batch) | .body)' 2>/dev/null) || {
   echo "The open changes could not be read; the next run of the queue gives them their checks back."; exit 0; }
 listed=$(printf '%s\n' "$listed" | tr -d '\r')
 pulls=$(printf '%s\n' "$listed" | awk '/^[0-9]+\t[0-9a-z]+$/')

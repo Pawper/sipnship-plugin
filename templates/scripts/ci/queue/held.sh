@@ -40,7 +40,7 @@ EOF
         if [ "$held_merged" = yes ]; then hs_busy=yes
         else
           hs_busy=no
-          for hs_o in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | .head.sha' 2>/dev/null | tr -d '\r'); do
+          for hs_o in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(.draft == false) | .head.sha' 2>/dev/null | tr -d '\r'); do
             if [ "$(pr_rollup "$hs_o")" = pending ]; then hs_busy=yes; break; fi
           done
         fi
@@ -181,7 +181,7 @@ hold_designs() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
   hd_rs=$(printf '\036')
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
-  for hd_row in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold") // index("queue:paused")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | "\(.number):\((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below")))"' 2>/dev/null | tr -d '\r'); do
+  for hd_row in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold") // index("queue:paused")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | "\(.number):\(is_queue_pr)"' 2>/dev/null | tr -d '\r'); do
     hd_pr=${hd_row%%:*}; [ "${hd_row#*:}" != true ] || continue
     hd_raw=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r')
     hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")

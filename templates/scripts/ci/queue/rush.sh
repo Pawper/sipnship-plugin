@@ -15,7 +15,7 @@
 # rush_keep: the open pull requests never paused: batches and test heads. Ends non-zero when they cannot be read,
 # so a failed read never leaves a batch's own run unprotected.
 rush_keep() {
-  rk_out=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null) || return 1
+  rk_out=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_queue_pr) | .number' 2>/dev/null) || return 1
   printf '%s' "$rk_out" | tr -d '\r' | tr '\n' ' '
 }
 

@@ -25,6 +25,6 @@ eq "the manual says those figures" "1" "$(grep -c 'five runs, 50 minutes, for on
 rb_off='!own-run docs'; rb_on=$(printf '!own-run\n!prove-once\n')
 eq "the switch reads off without its line and on with it" "no yes" "$(prove_once_on "$rb_off") $(prove_once_on "$rb_on")"
 eq "off: a change to CI itself gets a full run of its own, as before; on, it does not" "yes no" "$(full_run_decide issue-1 '' 'ci' "$rb_off" 'Water the beds') $(full_run_decide issue-1 '' 'ci' "$rb_on" 'Water the beds')"
-eq "off: a batch head is a full run, a held change only its rule checks, as before" "yes no" "$(full_run_decide batch-1 '' 'web' "$rb_off" '<!-- merge-queue:batch -->') $(full_run_decide issue-1 'queue:hold' 'web' "$rb_off" 'Water the beds')"
+eq "off: a batch head is a full run, a held change only its rule checks, as before" "yes no" "$(full_run_decide batch-2026-12-10-150000 '' 'web' "$rb_off" '<!-- merge-queue:batch -->') $(full_run_decide issue-1 'queue:hold' 'web' "$rb_off" 'Water the beds')"
 eq "off: the class named on the own-run line runs its tests on its own pull request, as before" "yes no" "$(own_run_decide 'docs' "$rb_off") $(own_run_decide 'web' "$rb_off")"
 unset -f rb_runs

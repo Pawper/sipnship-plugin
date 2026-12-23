@@ -240,7 +240,7 @@ last_gated_run() {
 # is proven in its batch like any other change. A change held for the builder
 # ("queue:hold") runs only its rule checks. LABELS comma, CLASSES space separated.
 full_run_decide() {
-  if [ "${5+set}" = set ]; then case "$5" in *'<!-- merge-queue:batch -->'*|*'<!-- merge-queue:rush -->'*|'One integration run for the pull requests below'*) echo yes; return ;; esac; else case "$1" in batch-*|rush-*) echo yes; return ;; esac; fi # a head is told by the queue's mark in BODY, never a branch name (#4327); no BODY, the name
+  if [ "${5+set}" = set ]; then case "$1" in batch-[0-9][0-9][0-9][0-9]-*) case "$5" in *'<!-- merge-queue:batch -->'*|'One integration run for the pull requests below'*) echo yes; return ;; esac ;; rush-*-on-*) case "$5" in *'<!-- merge-queue:rush -->'*) echo yes; return ;; esac ;; esac; else case "$1" in batch-*|rush-*) echo yes; return ;; esac; fi # a head is told by the queue's mark in BODY and its own branch name, neither alone (#4327, #5616); no BODY, the name
   case ",$2," in *,ci:full,*) echo yes; return ;; esac
   case ",$2," in *,queue:hold,*) echo no; return ;; esac
   case " $3 " in *" ci "*) [ "$(prove_once_on "${4:-}")" = yes ] || { echo yes; return; } ;; esac

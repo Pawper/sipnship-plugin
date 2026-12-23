@@ -160,7 +160,7 @@ head_checks_pending() {
 # running whatever its log says. Nothing when none is open or the project has no queue (one REST call).
 open_batch_pr() {
   [ -f scripts/ci/merge-queue.sh ] || return 0
-  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '[.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number][0] // empty' 2>/dev/null | tr -d '\r'
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '[.[] | select(((.head.ref // "") | test("^batch-[0-9]{4}-")) and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")))) | .number][0] // empty' 2>/dev/null | tr -d '\r'
 }
 
 # audit_last_line FACTS

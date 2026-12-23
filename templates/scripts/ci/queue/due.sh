@@ -9,6 +9,7 @@
 # DUE_FREQUENT=yes, GITHUB_RUN_ID, GITHUB_OUTPUT)
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/rules-due.sh"
+. "$here/rules-batch.sh"
 . "$here/rules-deploy.sh"
 . "$here/../git-bounded-lib.sh"
 out=${GITHUB_OUTPUT:-/dev/null}
@@ -38,7 +39,7 @@ stuck=$(GREEN_STUCK_MINUTES="${QUEUE_DUE_STUCK_MINUTES:-10}" sh "$here/../green-
 
 # A batch whose sign-off check has finished: its run ended, and the drain that asked for it is gone (queue/wake-batch.sh).
 bdone=0
-for b in $(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | contains("<!-- merge-queue:batch -->")) | .head.sha' 2>/dev/null | tr -d '\r'); do
+for b in $(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_batch) | .head.sha' 2>/dev/null | tr -d '\r'); do
   s=$(gh api "repos/$GH_REPO/commits/$b/check-runs?per_page=100" --jq "[.check_runs[] | select(.name == \"${QUEUE_SUMMARY_CHECK:-CI passed}\" and .status == \"completed\")] | length" 2>/dev/null | tr -cd '0-9')
   [ "${s:-0}" -eq 0 ] || bdone=$((bdone + 1))
 done

@@ -61,7 +61,7 @@ hw_due() { (. "$hw_q/rules-due.sh"; drain_due_reason "$(printf '%s' "$1")"); }
 eq "a finished batch with no drain running owes one" "1 batch(es) finished their run and nothing has landed them" "$(hw_due "$(printf 'no\t0\tsuccess\t900\tidle\t0\t0\t60\t1000\t0\t1')")"
 eq "none finished, or a drain already running, owes none" "|" "$(hw_due "$(printf 'no\t0\tsuccess\t900\tidle\t0\t0\t60\t1000\t0\t0')")|$(hw_due "$(printf 'no\t1\tsuccess\t900\tidle\t0\t0\t60\t1000\t0\t1')")"
 eq "the older facts, with no batch field at all, read as before" "" "$(hw_due "$(printf 'no\t0\tsuccess\t900\tidle\t0\t0\t60\t1000\t0')")"
-eq "due.sh reads the open batches' finished sign-off" "1" "$(grep -c 'merge-queue:batch -->' "$hw_q/due.sh")"
+eq "due.sh reads the open batches' finished sign-off" "1" "$(grep -c 'select(is_batch)' "$hw_q/due.sh")"
 
 # The drain that wakes: a red batch left for a wake is halved; one that was not is closed as before; a stopped run is
 # started again; the landing of a green one is the settling's own (batch-left-open.sh).

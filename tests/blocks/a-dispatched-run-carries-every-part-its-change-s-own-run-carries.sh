@@ -154,7 +154,7 @@ eq_setup shipped "$root/templates/.github/workflows/ci.yml" "$root/templates/scr
 EQ_LABELS=""
 eq "the shipped workflow's classes each have a change" "yes" "$([ "$(wc -l < "$EQ_DIR/prs")" -ge 7 ] && echo yes)"
 eq "every class, an ordinary change: the dispatched run carries what its own run carries (shipped)" "" "$(eq_compare change)"
-eq "a batch's full run: the same (shipped)" "" "$(eq_compare batch-garden docs app other)"
+eq "a batch's full run: the same (shipped)" "" "$(eq_compare batch-2026-12-10-150000 docs app other)"
 # And by hand: the shipped rules name no test parts, so an ordinary change is
 # its quick checks; a full run adds the app's build for the app, its tests or
 # a path no class has, and the screens for the app or such a path.
@@ -166,7 +166,7 @@ tests checks
 app checks
 docs checks
 other checks")"
-eq "the shipped workflow, a full run, by hand" "" "$(eq_table batch-garden "docs checks
+eq "the shipped workflow, a full run, by hand" "" "$(eq_table batch-2026-12-10-150000 "docs checks
 tests checks app
 app checks app screens
 other checks app screens")"
@@ -196,7 +196,7 @@ deps checks packages
 app checks
 docs checks
 other checks $eq_shells packages web")"
-  eq "this repository, a full run, by hand" "" "$(eq_table batch-garden "docs checks
+  eq "this repository, a full run, by hand" "" "$(eq_table batch-2026-12-10-150000 "docs checks
 plugin checks $eq_shells
 tests checks app
 app checks app screens

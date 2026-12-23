@@ -73,7 +73,7 @@ old_batch_land() {
   if command -v batch_members_open >/dev/null 2>&1 && ! batch_members_open "$1" "$2" >/dev/null 2>&1; then echo "the queue closed it: ${bmo_why:-a change in it is no longer free to land}" > "$gh_err"; return 1; fi
   ob_pin=""
   if [ "$(prove_once_on "$rules")" = yes ]; then
-    ob_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.ref)\t\(.head.sha)\t\((.body // "") | if (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below")) then "marked" else "plain" end)"' 2>/dev/null | tr -d '\r') || ob_head=""
+    ob_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq "$QUEUE_BATCH_JQ"'"\(.head.ref)\t\(.head.sha)\t\(if is_queue_pr then "marked" else "plain" end)"' 2>/dev/null | tr -d '\r') || ob_head=""
     case "${ob_head##*	}" in marked) ;; *) echo "the queue held it: an open batch lands only when the queue marked it as a batch, and it is not marked or could not be read" > "$gh_err"; return 1 ;; esac
     ob_pin=${ob_head#*	}; ob_pin=${ob_pin%%	*}
     if [ -n "${3:-}" ] && [ "$3" != "$ob_pin" ]; then echo "the queue held it: its branch moved after its check was read" > "$gh_err"; return 1; fi
@@ -176,7 +176,7 @@ carried_rows() {
 # pull requests. Nothing when it cannot be read.
 carried_read() {
   carried_list=""
-  ca_batches=$(gh api "repos/{owner}/{repo}/pulls?state=all&sort=created&direction=desc&per_page=50" --jq '.[] | select((.body // "") | contains("<!-- merge-queue:batch -->")) | [.number, (if .merged_at then "merged" else .state end), (if .closed_at then (.closed_at | fromdate) else 0 end), ((.body // "") | gsub("[\r\n\t]+"; " "))] | map(tostring) | join("\t")' 2>/dev/null | tr -d '\r') || return 0
+  ca_batches=$(gh api "repos/{owner}/{repo}/pulls?state=all&sort=created&direction=desc&per_page=50" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_batch) | [.number, (if .merged_at then "merged" else .state end), (if .closed_at then (.closed_at | fromdate) else 0 end), ((.body // "") | gsub("[\r\n\t]+"; " "))] | map(tostring) | join("\t")' 2>/dev/null | tr -d '\r') || return 0
   carried_list=$(carried_rows "$ca_batches" "$(date -u +%s)" "${QUEUE_CARRY_MINUTES:-180}")
 }
 

@@ -38,7 +38,7 @@ echo "fake gh: no answer for $args" >&2
 exit 1
 LAGHEOF
 chmod +x "$la_dir/bin/gh"
-cp "$root/templates/scripts/ci/queue/line-lease.sh" "$root/templates/scripts/ci/queue/rules-line.sh" "$la_dir/work/sparse/scripts/ci/queue/"
+cp "$root/templates/scripts/ci/queue/line-lease.sh" "$root/templates/scripts/ci/queue/rules-line.sh" "$root/templates/scripts/ci/queue/rules-batch.sh" "$la_dir/work/sparse/scripts/ci/queue/"
 cp "$root/templates/scripts/ci/line-audit.sh" "$la_dir/work/sparse/scripts/ci/"
 
 for la_pair in "shipped:$root/templates/.github/workflows" "repository:$root/../.github/workflows"; do

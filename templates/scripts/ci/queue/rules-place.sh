@@ -50,8 +50,8 @@ place_kind() {
   pk_mark=""
   case "${3-unread}" in
     unread) case "$2" in batch-*) pk_mark=batch ;; rush-*) pk_mark=rush ;; esac ;;
-    *'<!-- merge-queue:rush -->'*) pk_mark=rush ;;
-    *'<!-- merge-queue:batch -->'*|'One integration run for the pull requests below'*) pk_mark=batch ;;
+    *'<!-- merge-queue:rush -->'*) case "$2" in rush-[0-9]*-on-*) pk_mark=rush ;; esac ;; # the marker alone is text anyone can write (#5616)
+    *'<!-- merge-queue:batch -->'*|'One integration run for the pull requests below'*) case "$2" in batch-[0-9][0-9][0-9][0-9]-*) pk_mark=batch ;; esac ;;
   esac
   case "$1" in
     pull_request*) echo "${pk_mark:-pr}" ;;

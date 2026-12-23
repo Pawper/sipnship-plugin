@@ -69,7 +69,7 @@ turn_paused_say() {
 # paused change is not kept: its checks wait their turn like anyone's, #3912). Ends non-zero
 # when the list cannot be read, so a failed read stops nothing.
 turn_keep() {
-  tk_open=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or contains("<!-- merge-queue:rush -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null) || return 1
+  tk_open=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_queue_pr) | .number' 2>/dev/null) || return 1
   printf '%s %s %s %s %s' "$1" "${2:-}" "$(printf '%s' "$tk_open" | tr -d '\r' | tr '\n' ' ')" \
     "$({ cat "$flaky_dir/rush.list" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ')" "$({ cut -f3 "$flaky_dir/rush.asked" 2>/dev/null || true; } | tr -d '\r' | tr '\n' ' ')"
 }
@@ -143,7 +143,7 @@ turn_release_for() {
 # turn_open_batches: the settling's one list of the open batch pull requests (merge-queue.sh), as a step: sets
 # turn_batches; a failed read sets in_run to "unread", so the settling neither stops nor starts anything this round.
 turn_open_batches() {
-  turn_batches=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))) | .number' 2>/dev/null) || { turn_batches=""; in_run=unread; }
+  turn_batches=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_batch) | .number' 2>/dev/null) || { turn_batches=""; in_run=unread; }
   return 0
 }
 

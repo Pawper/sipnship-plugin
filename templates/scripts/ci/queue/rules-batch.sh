@@ -139,18 +139,14 @@ batch_pr_body() {
   fi
 }
 
-# BATCH_MARKER is the first line of every batch body the queue writes. A
-# batch is known by it, never by its branch name: a project branch called
-# batch-escape-lines-483 was taken for a batch and closed.
+# BATCH_MARKER is the first line of every batch body the queue writes. A batch is known by it AND by the queue's
+# own branch (batch-YYYY-..., rush-N-on-...), neither alone (#5616); the author is not checked, the queue pushes
+# with the token every agent uses. is_batch_pr REF BODY says "yes" for one; QUEUE_BATCH_JQ is the same rule for
+# any gh api --jq on the pull request list: prepend it, then select(is_batch), is_rush or is_queue_pr.
 BATCH_MARKER='<!-- merge-queue:batch -->'
-
-# is_batch_body BODY
-# Print "yes" when BODY is a batch the queue opened: its marker, or the
-# first sentence batches opened before the marker had.
-is_batch_body() {
-  case "$1" in
-    *"$BATCH_MARKER"*|"One integration run for the pull requests below"*) echo yes ;;
-  esac
+QUEUE_BATCH_JQ='def is_batch: ((.head.ref // "") | test("^batch-[0-9]{4}-")) and ((.body // "") | (contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below"))); def is_rush: ((.head.ref // "") | test("^rush-[0-9]+-on-")) and ((.body // "") | contains("<!-- merge-queue:rush -->")); def is_queue_pr: is_batch or is_rush; '
+is_batch_pr() {
+  case "$1" in batch-[0-9][0-9][0-9][0-9]-*) case "$2" in *"$BATCH_MARKER"*|"One integration run for the pull requests below"*) echo yes ;; esac ;; esac
   return 0
 }
 

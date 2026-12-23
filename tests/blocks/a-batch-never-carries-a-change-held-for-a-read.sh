@@ -95,7 +95,7 @@ eq "the drain's settling asks it first, and settles by the old rule when it left
 # The hold is asked for the batch's changes, whatever marks the batch itself carries (a hold, a pause, a label of any kind).
 hb_reset; hb_design 42; printf 'queue:hold,queue:paused,state:blocked' > "$hb_dir/lb-900"
 eq "a batch carrying marks of its own is still read and still closed" "rc=0 1" "$(hb_run 'batch_close_held 900' | tail -n 1) $(hb_wc 'state=closed' write.calls)"
-eq "and is found by its body's mark, never by its labels, so a run never leaves it behind" "1" "$(grep -c 'contains("<!-- merge-queue:batch -->") or startswith("One integration run for the pull requests below")' "$hb_q/turn.sh")"
+eq "and is found by its body's mark, never by its labels, so a run never leaves it behind" "1" "$(grep -c 'select(is_batch)' "$hb_q/turn.sh")"
 eq "turn_open_batches never reads labels" "0" "$(sed -n '/^turn_open_batches() {/,/^}/p' "$hb_q/turn.sh" | grep -c 'labels')"
 
 # 1. The batch's own pull request is never held for a read.

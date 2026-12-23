@@ -55,7 +55,7 @@ if [ -n "$open_file" ] && [ -f "$open_file" ]; then rows=$(cat "$open_file"); el
     printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$d" "$mw" "$roll" "$b"
   done)
 fi
-titles=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.title)\t\([.labels[].name] | join(","))\t\((.body // "") | gsub("[\r\n]+"; " | "))\t\(.head.sha)"' 2>/dev/null | tr -d '\r')
+titles=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.title)\t\([.labels[].name] | join(","))\t\((.body // "") | gsub("[\r\n]+"; " | "))\t\(.head.sha)\t\(.head.ref)"' 2>/dev/null | tr -d '\r')
 batch_pr=""; batch_members=""
 # A rush (merge-queue.sh's rush_tick): the list, the paused, the machines.
 rush_list=$(tr -d '\r' < "$flaky_dir/rush.list" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//'); rush_tsv=""
@@ -71,7 +71,7 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
   t=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $2; exit }')
   labels=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $3; exit }')
   body=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $4; exit }')
-  case "$body" in *"<!-- merge-queue:batch -->"*|*"<!-- merge-queue:rush -->"*|"One integration run for the pull requests below"*) continue ;; esac
+  ref=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $6; exit }'); [ "$(is_batch_pr "$ref" "$body")" != yes ] || continue; case "$ref" in rush-[0-9]*-on-*) case "$body" in *"<!-- merge-queue:rush -->"*) continue ;; esac ;; esac # a queue-made change is known by its branch and its mark together (#5616)
   held=$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
 /g')")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
@@ -89,7 +89,7 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
 done)
 hold_tsv=$(head -n 1 "$flaky_dir/hold.tsv" 2>/dev/null | tr -d '\r'); open_tsv=$(hold_open_say "$open_tsv" "$hold_tsv"); passed_all=$({ cat "$flaky_dir/passed.tsv" 2>/dev/null; awk -F'\t' 'NF >= 2 && $2 != "" { print $1 "\tCould not land: " $2 }' "$flaky_dir/tried-why.tsv" 2>/dev/null; } | tr -d '\r' | awk -F'\t' '!s[$1]++'); open_tsv=$(passed_open_say "$open_tsv" "$passed_all") # a green change held for others (queue/wait.sh), or left with why (queue/passed.sh)
 # The open batch pull request, if any.
-batch_row=$(printf '%s\n' "$titles" | awk -F'\t' '$4 ~ /<!-- merge-queue:batch -->/ || $4 ~ /^One integration run for the pull requests below/ { print $1; exit }')
+batch_row=$(printf '%s\n' "$titles" | awk -F'\t' '$6 ~ /^batch-[0-9][0-9][0-9][0-9]-/ && ($4 ~ /<!-- merge-queue:batch -->/ || $4 ~ /^One integration run for the pull requests below/) { print $1; exit }')
 batch_tsv=""
 # The batch the queue is building or testing now, from its own batch.state
 # (written at each change of shape): members in order with titles, the
