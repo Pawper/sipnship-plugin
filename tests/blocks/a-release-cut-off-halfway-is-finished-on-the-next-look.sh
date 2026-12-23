@@ -268,3 +268,11 @@ eq "a claim whose age cannot be read is left alone" "release: 0.43.55 is already
 cut_new; printf "$HAND" > "$cut/issues.txt"
 (cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55" && git -C "$(cut_wt)" push -q -u origin release-0-43-55) >/dev/null 2>&1
 eq "an old claim on a release whose branch is pushed is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$cut/claim-stale.sh") $([ -f "$cut/freed" ] && echo yes || echo no)"
+
+# A second issue for the same version is never filed, and a leftover copy is closed (#5556).
+cut_new; printf '#!/bin/sh\necho "$1 kept $2" >> "%s/closes.txt"\n' "$cut" > "$cut/close.sh"
+printf '600\tRelease the plugin as 0.43.55\n601\tRelease the plugin as 0.43.55\n' > "$cut/issues.txt"
+eq "two open issues for one version: the first is finished and the copy is closed by the script" "$OPENED 601 kept 600 0" "$(PREPARE_CLOSE="$cut/close.sh" cut_run) $(cat "$cut/closes.txt") $(cut_count "$cut/issues-filed.txt")"
+# A release that just landed (its issue closed with it) is not filed again, also when its tag is not out yet.
+cut_new; printf '600\tRelease the plugin as 0.43.55\n' > "$cut/landed.txt"
+eq "a release issue closed just now means no second issue is filed" "release: 0.43.55 is already finished (#600 landed just now) 0" "$(PREPARE_LANDED="$cut/landed.txt" cut_run) $(cut_count "$cut/issues-filed.txt")"

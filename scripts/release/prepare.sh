@@ -96,6 +96,45 @@ find_open() {
       if (tolower(s) !~ /(plugin|release)/) next
       print $1; exit }'
 }
+# find_all KIND: every open item of that kind naming the number, one per line (the duplicates of a release issue, #5556).
+# An issue a person has in progress is never listed.
+find_all() {
+  printf '%s\n' "$items" | awk -F'\t' -v v="$next" -v kind="$1" '
+    $3 != kind || $4 == "yes" { next }
+    { s = $2; i = index(s, v); if (!i) next
+      c = substr(s, i + length(v), 1)
+      if (c ~ /[0-9]/ || (c == "." && substr(s, i + length(v) + 1, 1) ~ /[0-9]/)) next
+      if (tolower(s) !~ /(plugin|release)/) next
+      print $1 }'
+}
+# close_duplicates KEPT: closes every other open release issue for this version, each with one plain comment. PREPARE_CLOSE
+# (a script run with NUMBER KEPT) stands in for the REST calls.
+close_duplicates() {
+  for cd_n in $(find_all issue); do
+    [ "$cd_n" != "$1" ] || continue
+    if [ -n "${PREPARE_CLOSE:-}" ]; then sh "$PREPARE_CLOSE" "$cd_n" "$1" >/dev/null 2>&1 || true
+    else
+      gh api "repos/{owner}/{repo}/issues/$cd_n/comments" -f body="This release is already filed as #$1; closing this copy so there is one." >/dev/null 2>&1 || true
+      gh api -X PATCH "repos/{owner}/{repo}/issues/$cd_n" -f state=closed -f state_reason=not_planned >/dev/null 2>&1 || true
+    fi
+  done
+}
+# landed_issue: a release issue for this version closed within PREPARE_LANDED_MINUTES (120), which a landed release's pull
+# request does. One REST read, only when no issue is open and one is about to be filed. PREPARE_LANDED (lines
+# "NUMBER<TAB>TITLE") stands in for it.
+landed_issue() {
+  if [ -n "${PREPARE_LANDED:-}" ]; then li_items=$(tr -d '\r' < "$PREPARE_LANDED" 2>/dev/null)
+  else
+    li_since=$(date -u -d "-${PREPARE_LANDED_MINUTES:-120} minutes" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || return 0
+    li_items=$(gh api "repos/{owner}/{repo}/issues?state=closed&per_page=30&sort=updated&direction=desc&since=$li_since" --jq '.[] | select(.pull_request == null) | select(.closed_at >= "'"$li_since"'") | [.number, .title] | @tsv' 2>/dev/null | tr -d '\r')
+  fi
+  printf '%s\n' "$li_items" | awk -F'\t' -v v="$next" '
+    { s = $2; i = index(s, v); if (!i) next
+      c = substr(s, i + length(v), 1)
+      if (c ~ /[0-9]/ || (c == "." && substr(s, i + length(v) + 1, 1) ~ /[0-9]/)) next
+      if (tolower(s) !~ /(plugin|release)/) next
+      print $1; exit }'
+}
 # A release is really open only with a pull request; a pushed branch or an issue alone is a cut that is finished below.
 open=$(find_open pull any)
 [ -z "$open" ] || say "$next is already open (#$open)"
@@ -119,6 +158,11 @@ if [ "$pushed" = yes ]; then
   else closed=$(gh api "repos/{owner}/{repo}/pulls?state=closed&per_page=100&sort=updated&direction=desc" --jq ".[] | select(.head.ref == \"$branch\" and .merged_at == null) | .number" 2>/dev/null | head -n 1 | tr -d '\r'); fi
   [ -z "$closed" ] || say "$next was closed by hand (#$closed), so it is left alone"
 fi
+if [ -z "$issue" ] && [ "$pushed" = no ]; then
+  landed=$(landed_issue)
+  [ -z "$landed" ] || say "$next is already finished (#$landed landed just now)"
+fi
+if [ -n "$issue" ] && [ "$dry" = no ]; then close_duplicates "$issue"; fi
 if [ "$dry" = yes ]; then
   if [ -n "$issue" ] || [ "$pushed" = yes ]; then say "would finish $next${issue:+ under issue #$issue}"; fi
   say "would prepare $next ($count plugin changes unreleased)"
