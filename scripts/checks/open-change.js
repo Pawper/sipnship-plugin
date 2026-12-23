@@ -140,7 +140,9 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
     const spec = specFor(root, paths);
     const body = bodyFile(`${took ? `${took}\n\n` : ''}${title}. ${hermes ? noRun.WORDS : 'Written by a local model through Hermes; SipNShip ran its tests: they pass, and a new one fails without the change.'}\n\nCloses #${issue}\n\n${spec ? `Spec: ${spec}\n` : ''}`);
     // A Hermes change opens held (the hold, and the full checks, on from the first call) and the hold is read back.
-    const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch], hermes ? { PR_LABELS: 'queue:hold,ci:full' } : undefined);
+    // A Hermes change is opened with the builder's own sign-in: the check that shows its new test fails without the change
+    // runs only for an author who may write to the project, which SipNShip as author is not.
+    const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch], hermes ? { PR_LABELS: 'queue:hold,ci:full', PR_OPEN_OWN: '1' } : undefined);
     const number = /(?:#|pull\/)(\d+)/.exec(said);
     if (!number) throw new Error(said.slice(-300));
     if (hermes) {

@@ -291,6 +291,7 @@ shell-6 the wake, the notice and the lease start on any of the project machines,
 shell-3 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)
 shell-6 one release carries every plugin change landed since the last
 shell-1 a filing that timed out is looked for twice before it is filed again
+shell-1 a connected project opens its pull request as the app
 shell-6 a workflow file GitHub cannot read never lands
 shell-6 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)
 shell-5 the wait for other changes to join a batch has its own lap (queue, #3879)

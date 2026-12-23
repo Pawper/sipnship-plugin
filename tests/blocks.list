@@ -277,6 +277,7 @@
 . "$root/tests/blocks/the-wake-the-notice-and-the-lease-start-on-any-of-the-project-machines-4871.sh"
 . "$root/tests/blocks/one-release-carries-every-plugin-change-landed-since-the-last.sh"
 . "$root/tests/blocks/a-filing-that-timed-out-is-looked-for-twice-before-it-is-filed-again.sh"
+. "$root/tests/blocks/a-connected-project-opens-its-pull-request-as-the-app.sh"
 . "$root/tests/blocks/an-issue-the-service-refused-is-tried-again-and-a-fallback-says-so.sh"
 . "$root/tests/blocks/a-workflow-file-github-cannot-read-never-lands.sh"
 . "$root/tests/blocks/a-change-paused-held-or-conflicting-is-never-proposed-for.sh"
