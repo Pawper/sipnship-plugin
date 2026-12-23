@@ -58,6 +58,45 @@ machine_offline_line() {
   printf 'This computer lost its connection to GitHub at %s; its machines come back when it reconnects.%s\n' "$(clock_words "$1")" "$mol_before"
 }
 
+# linux_offline_line NAME SINCE_EPOCH RESTARTED
+# The one line for a Linux build machine that is offline while this computer is on (#5631): since when, and that
+# it is being put right. RESTARTED is "yes" when the watch has just started its task again (it comes back within
+# minutes), "no" when it could not (the task is already running, so it needs a look at the machine itself).
+linux_offline_line() {
+  if [ "$3" = yes ]; then
+    printf 'The Linux build machine %s has been offline since %s; its start task was run again and it should be back within minutes.\n' "$1" "$(clock_words "$2")"
+  else
+    printf 'The Linux build machine %s has been offline since %s; its start task is already running, so the Linux inside this computer may be stopped and needs a look.\n' "$1" "$(clock_words "$2")"
+  fi
+}
+
+# linux_runners_back OFFLINE NOW DIR KEY PRINT_ONLY (#5631)
+# A Linux build machine whose task is not running while GitHub says it is offline has its task started again:
+# Windows' own restart setting only follows a task that fails, so when the Linux stops the task stood at "Ready"
+# until the next sign-in. Prints one verdict line a machine ("linux-offline-NAME|..."), with since-when kept in
+# DIR/KEY.linux-offline-NAME and removed when it is back. Windows only, no stored password; PRINT_ONLY reads and
+# starts and writes nothing.
+linux_runners_back() {
+  [ -n "$WINDIR" ] || return 0
+  lx_tasks=$(powershell -NoProfile -Command 'Get-ScheduledTask -TaskName "SipNShip Linux runner *" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName.Substring(22))`t$($_.State)" }' 2>/dev/null | tr -d '\r' | sed '/^$/d')
+  printf '%s\n' "$lx_tasks" | while IFS="$(printf '\t')" read -r lx_name lx_state; do
+    [ -n "$lx_name" ] || continue
+    lx_file="$3/$4.linux-offline-$lx_name"
+    if printf '%s\n' "$1" | grep -qx "$lx_name"; then
+      lx_since=$(cat "$lx_file" 2>/dev/null || true)
+      case "$lx_since" in ''|*[!0-9]*) lx_since=$2 ;; esac
+      lx_did=no
+      if [ "$lx_state" != Running ] && [ "$5" != yes ]; then
+        LX_NAME="$lx_name" powershell -NoProfile -Command 'Start-ScheduledTask -TaskName ("SipNShip Linux runner " + $env:LX_NAME)' >/dev/null 2>&1 && lx_did=yes
+      fi
+      [ "$5" = yes ] || printf '%s\n' "$lx_since" > "$lx_file" 2>/dev/null || true
+      printf 'linux-offline-%s|%s\n' "$lx_name" "$(linux_offline_line "$lx_name" "$lx_since" "$lx_did")"
+    else
+      [ "$5" = yes ] || rm -f "$lx_file" 2>/dev/null
+    fi
+  done
+}
+
 # temp_room_warning FREE_SLOTS TOTAL_SLOTS FREE_KB: one line when a machine's temporary folder is nearly out of file
 # slots (under 10 percent free, or under 50000) or room (under 200 MB); nothing otherwise, and nothing for a number
 # that cannot be read. A recommendation, never a gate: the machine is named before a check fails on it for no

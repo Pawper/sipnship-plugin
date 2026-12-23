@@ -201,6 +201,13 @@ else
   offline=$(printf '%s\n' "$runners" | awk -F'\t' 'NF >= 2 && $2 != "online" { printf "offline-%s|runner %s is %s\n", $1, $1, $2 }')
   [ "$print_only" != yes ] && rm -f "$mo_file" 2>/dev/null
 fi
+# A Linux build machine offline while this computer is on is started again and said so, with since when (#5631);
+# its own line replaces the bare "offline" row.
+lx_lines=$(linux_runners_back "$off_names" "$now" "$dir" "$key" "$print_only")
+for lx_id in $(printf '%s\n' "$lx_lines" | sed -n 's/^\(linux-offline-[^|]*\)|.*/\1/p'); do
+  offline=$(printf '%s\n' "$offline" | grep -v "^offline-${lx_id#linux-offline-}|" || true)
+done
+offline=$(printf '%s\n%s\n' "$offline" "$lx_lines" | sed '/^$/d')
 online=$(printf '%s\n' "$build" | awk -F'\t' '$2 == "online"' | grep -c . || true)
 short=""; [ "$online" -lt 2 ] 2>/dev/null && short="short|$status; one runner makes every job wait for the last (add one: scripts/ci/add-runner.ps1)"
 stuckline=""; [ -n "$stuck" ] && stuckline="stuck|$(printf '%s\n' "$stuck" | grep -c .) run(s) queued for more than ten minutes; no runner is picking them up"
