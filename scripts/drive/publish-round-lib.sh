@@ -76,13 +76,25 @@ newer_look_posted() {
 # look_version DIR: the version of the plugin this look runs as, from the package file two folders above DIR.
 look_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1/../../package.json" 2>/dev/null | head -n 1 | tr -d '\r'; }
 
-# skip_for_newer_look ROWS STATUS BODYFILE ISSUE DIR: for a proposed round, says an older look leaves a newer look's
+# standing_round_keep ROWS ROUNDFILE DIR: the plan's local round file (.scratch/drive/round.txt) after a look that
+# left the standing round in place. The drive copies its unit lines when it publishes the round as started, so the file
+# holds the round that stands, the one approval names, never the plan that was not published (#5697). The look's own
+# file is kept beside it as round.unpublished.txt. A standing round that cannot be read back leaves no round.txt.
+standing_round_keep() {
+  case "$2" in *.scratch/drive/round.txt) ;; *) return 0 ;; esac
+  mv -f "$2" "${2%.txt}.unpublished.txt" 2>/dev/null || return 0
+  sk_row=$(printf '%s\n' "$1" | grep -F 'sipnship-proposal {' | grep -vF 'sipnship-proposal {"status":"started"' | tail -n 1)
+  if printf '%s\n' "$sk_row" | node "$3/standing-round.js" > "$2.$$" 2>/dev/null; then mv -f "$2.$$" "$2"; fi
+}
+
+# skip_for_newer_look ROWS STATUS BODYFILE ISSUE DIR [ROUNDFILE]: for a proposed round, says an older look leaves a newer look's
 # round as it stands, removes BODYFILE and succeeds; otherwise fails and says nothing.
 skip_for_newer_look() {
   [ "$2" = proposed ] && [ -n "$1" ] || return 1
   if newer_look_posted "$1" "$(look_version "$5")"; then rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands."
   elif partial_look_posted "$1" "$(date +%s)"; then rm -f "$3"; echo "This look ran short of time and planned only part of the board; the whole round proposed minutes ago on #$4 stands as it is."
   else return 1; fi
+  standing_round_keep "$1" "${6:-}" "$5"
 }
 
 # partial_look_posted ROWS NOW: succeeds when this look planned only part of the board (the plan sets PLAN_PARTIAL=yes when it

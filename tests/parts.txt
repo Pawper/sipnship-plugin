@@ -346,3 +346,4 @@ shell-3 a refused call is said as refused, and a paused issue is started by nobo
 shell-1 one held issue leaves the rest of its unit to start (drive, #5522)
 shell-2 a second change closing the same issues says so on itself (drive, #5516)
 shell-5 work an open change already covers is owed no agent (drive, #5600, #5587, #5565, #5515)
+shell-2 a claim needs a worktree git can make, and a short look keeps the round that stands (drive, #5680, #5697)

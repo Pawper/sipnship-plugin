@@ -450,7 +450,8 @@ The goal lines and what each means:
   service account, which may not reach the folder worktrees live in, and every agent it started would fail at its
   first step. `approval.sh` runs `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/worktree-access.sh"` and drops `dispatch`,
   `merge-main`, `fix`, `start-next` and `start-now` goals with one `held:` line when it prints `held:`, `waits:` and
-  `detail:` lines instead of `ok`; run it yourself before starting an agent by any other road. On a `held:`, start no
+  `detail:` lines instead of `ok`. It tries what an agent does first, making a worktree, and `claim.sh` runs
+  it too, so a claim from such a run is refused with `taken:` whatever road the starter came by; run it yourself before starting an agent by any other road. On a `held:`, start no
   agent, set no issue In progress, and put the `waits:` line in the published round (the Work tab shows it, in plain
   words) and the `detail:` line in a secondary line of the proposal comment; landing, proposing and tidying go on.
   The folder is `worktreesDir` in the config when set, else where the project's worktrees already live. Never
@@ -593,7 +594,8 @@ The goal lines and what each means:
   it prints, each with the issues its unit names, and no other unit. With Auto Drive on it also prints the
   plan's other goals (bringing main in, a fix, a drain, a deploy, a release), so pursue them on the same
   tick. When you start the dispatches, publish the round
-  as started: copy those `unit:` lines from `.scratch/drive/round.txt` into a file with `status: started`
+  as started (after a look that left the standing round in place, a short one or an older one, that file holds
+  the standing round, so it matches what was approved): copy those `unit:` lines from `.scratch/drive/round.txt` into a file with `status: started`
   and run `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" --claim TOKEN FILE`, one `--claim` for each
   claim token you hold for the round (so your own claims are never read as another session's, even when an issue
   is already In progress). With `status: started` it also

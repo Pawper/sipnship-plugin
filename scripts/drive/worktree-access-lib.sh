@@ -3,7 +3,8 @@
 # an agent (specs/023-drive-on-work). A drive tick woken on a self-hosted
 # runner runs as the runner's service account, which may not reach the folder
 # the project keeps its worktrees in; every agent it started would fail at
-# its first step. Everything here is pure except worktree_probe.
+# its first step. Everything here is pure except the two probes and
+# the claim's check.
 
 # worktrees_dir_from PORCELAIN
 # PORCELAIN is `git worktree list --porcelain`. Print the folder that holds
@@ -47,8 +48,40 @@ worktree_probe() {
   echo ok
 }
 
+# worktree_git_probe ROOT DIR
+# Print "ok" when git can make a worktree of ROOT's repository in DIR, else
+# "denied-git". Writing a file in DIR is not enough (#5680): git also writes
+# in the repository's own git folder, and refuses a repository another
+# account owns. It makes the worktree an agent's first step makes, detached
+# and with no files checked out, then removes that one again. A ROOT with no
+# repository or no commit yet has nothing to ask git about.
+worktree_git_probe() {
+  if ! git -C "$1" rev-parse --git-dir >/dev/null 2>&1; then
+    if [ -e "$1/.git" ]; then echo denied-git; else echo ok; fi
+    return 0
+  fi
+  git -C "$1" rev-parse -q --verify HEAD >/dev/null 2>&1 || { echo ok; return 0; }
+  wg_new="$2/.write-probe-git-$(date +%s)-$$"
+  case "$wg_new" in /*|?:*) ;; *) wg_new="$(cd "$1" && pwd)/$wg_new" ;; esac
+  git -C "$1" worktree add -q --no-checkout --detach "$wg_new" HEAD >/dev/null 2>&1 || { echo denied-git; return 0; }
+  git -C "$1" worktree remove --force "$wg_new" >/dev/null 2>&1
+  echo ok
+}
+
+# worktree_claim_hold HERE
+# A claim's check (claim.sh): every starter claims before it starts an agent,
+# whatever road it came by, so a run that cannot make a worktree claims
+# nothing (#5680). Fails, saying nothing, when a worktree can be made; else
+# prints why in plain words, with the detail line on the error stream.
+worktree_claim_hold() {
+  wh_out=$(sh "$1/worktree-access.sh")
+  case "$wh_out" in held:*) ;; *) return 1 ;; esac
+  printf '%s\n' "$wh_out" | sed -n 's/^detail: /note: /p' >&2
+  printf '%s\n' "$wh_out" | sed -n 's/^held: //p'
+}
+
 # worktree_access_report PROBE DIR ACCOUNT
-# PROBE is worktree_probe's word. Prints "ok" or, when denied, three lines
+# PROBE is worktree_probe's or worktree_git_probe's word. Prints "ok" or, when denied, three lines
 # the drive passes on: "held: ..." (the approval's line), "waits: ..." (the
 # round's line on the dashboard, plain words, no account or path) and
 # "detail: ..." (the secondary line, which may name the account and folder).
@@ -56,7 +89,8 @@ worktree_access_report() {
   if [ "$1" = ok ]; then echo ok; return 0; fi
   echo "held: no agent can be started from here yet, because this machine's scheduled run is not allowed to make working folders"
   echo "waits: a session on your own machine to start the agents; proposing, landing and tidying go on meanwhile"
-  echo "detail: could not create files in ${2:-the worktrees folder} as ${3:-the account this run uses}; the fix is in SETUP.md"
+  wr_could="could not create files in"; [ "$1" != denied-git ] || wr_could="git could not make a worktree in"
+  echo "detail: $wr_could ${2:-the worktrees folder} as ${3:-the account this run uses}; the fix is in SETUP.md"
 }
 
 # hold_no_worktree GOALS ACCESS

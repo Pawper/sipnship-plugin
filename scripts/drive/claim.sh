@@ -20,6 +20,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/claim-lib.sh"; . "$here/paused-lib.sh"; . "$here/claim-begin-lib.sh"
 . "$here/claim-worktrees-lib.sh"
+. "$here/worktree-access-lib.sh"
 . "$here/empty-round-lib.sh"  # what an agent that built nothing said (#3791)
 . "$here/left-lib.sh"  # ask_open_in: an ask with no answer after it (#5016)
 . "$here/stale-lib.sh"
@@ -189,6 +190,7 @@ case "$mode" in
     token=${tokarg:-$$-$(date +%s)}
     why=$(claim_busy)
     [ -z "$why" ] || { echo "taken: $why"; exit 1; }
+    ! why=$(worktree_claim_hold "$here") || { echo "taken: $why"; exit 1; }  # a run that cannot make a worktree claims nothing (#5680)
     comments=$(claim_comments) || { echo "taken: $claims_unread"; exit 1; }
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     [ -z "$win" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }

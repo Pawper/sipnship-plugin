@@ -263,7 +263,7 @@ fi
 # A proposed round whose unit and hold issues are the same two sets as the latest proposed round on the
 # drive issue edits that comment in place, whatever else changed (a why, an area's text, a stall's wording,
 # or the look time); a changed set of issues, or a started round, earns a fresh comment instead (#3110).
-skip_for_newer_look "$rows" "$status" "$body_file" "$issue" "$here" && exit 0
+skip_for_newer_look "$rows" "$status" "$body_file" "$issue" "$here" "$file" && exit 0
 same=""
 if [ "$status" = proposed ] && [ -n "$rows" ]; then
   same=$(same_proposed_comment "$rows" "$json")
