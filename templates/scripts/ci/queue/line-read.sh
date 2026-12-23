@@ -197,3 +197,32 @@ line_unstarted_note() {
   mkdir -p "$flaky_dir" 2>/dev/null || return 0
   : > "$flaky_dir/unstarted-$1"
 }
+
+# turn_line_busy BATCH: "RUNNING WAITING", how many of the line's parts for BATCH are on a machine and how many are queued
+# (the runs it started for that change, "dispatched (part) for #N", one REST call); "0 0" when none is left, which is the line
+# gone silent; "unread" when GitHub could not be read. The same counts are left in turn.busy-BATCH for the log (#5591): a batch
+# whose parts are still queued or running is being checked, however long that has taken, and is never closed for the time.
+turn_line_busy() {
+  rm -f "$flaky_dir/turn.busy-$1" 2>/dev/null || true
+  tlb_rows=$(gh api "repos/{owner}/{repo}/actions/runs?branch=${base:-main}&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | [.status, .display_title] | @tsv' 2>/dev/null) || { echo unread; return 0; }
+  tlb_out=$(printf '%s\n' "$tlb_rows" | tr -d '\r' | awk -F'\t' -v n="$1" '$2 ~ ("^dispatched \\(.*\\) for #" n "$") { if ($1 == "in_progress") r++; else w++ } END { print r + 0, w + 0 }')
+  [ "$tlb_out" = "0 0" ] || { mkdir -p "$flaky_dir" 2>/dev/null || true; echo "$tlb_out" > "$flaky_dir/turn.busy-$1" 2>/dev/null || true; }
+  echo "$tlb_out"
+}
+
+# turn_busy_say BATCH: says what turn_batch_live just read of the line's parts for BATCH, when it kept the batch open for them.
+turn_busy_say() {
+  [ -s "$flaky_dir/turn.busy-$1" ] || return 0
+  read -r tbw_r tbw_w < "$flaky_dir/turn.busy-$1" || true
+  say "round ${round:-0}: batch #$1 is still being checked: ${tbw_r:-0} running, ${tbw_w:-0} waiting; the queue does not close it for the time it has taken."
+}
+
+# line_keeps_batch BATCH AGE LIMIT RUNS: "yes" when BATCH, past LIMIT seconds (AGE), is still being checked by the line and so is
+# still in its run (#5591): its own runs (RUNS, one status a line) are not on a machine, it left its checks to the line, and the line
+# has parts of it queued or running (turn_line_busy). "no" when the line has gone silent, cannot be read, or the batch's own run is going.
+line_keeps_batch() {
+  [ "${2:-0}" -ge "${3:-1800}" ] || { echo no; return 0; }
+  ! printf '%s\n' "${4:-}" | grep -qxE 'queued|in_progress|waiting|pending|requested' || { echo no; return 0; }
+  [ "$(turn_line_waits "$1")" = yes ] || { echo no; return 0; }
+  case "$(turn_line_busy "$1")" in unread|"0 0") echo no ;; *) echo yes ;; esac
+}

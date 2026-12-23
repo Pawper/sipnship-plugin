@@ -206,6 +206,7 @@ turn_batch_live() {
   # A batch whose own run only handed its checks to the line (CI_LINE on) has a run that ends in seconds; the real run is the
   # line's, written as commit statuses, so a batch whose line word is still pending is in its run, within the limit (#4962).
   case "$tbl_s" in ended|no-run) [ "$tbl_age" -lt "$tbl_lim" ] && [ "$(turn_line_waits "$1")" = yes ] && tbl_s=live ;; esac
+  case "$tbl_s" in ended|no-run|over) ! command -v line_keeps_batch >/dev/null 2>&1 || [ "$(line_keeps_batch "$1" "$tbl_age" "$tbl_lim" "${tbl_runs:-}")" != yes ] || tbl_s=live ;; esac # the line still has parts of it queued or running (#5591)
   echo "$tbl_s"
 }
 

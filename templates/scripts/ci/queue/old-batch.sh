@@ -229,7 +229,7 @@ old_batch_settle() {
     case "$(turn_batch_live "$1")" in
       over) turn_over_say "$1" over; settled="$settled $1" ;; # never an ordinary change of the round (#3997); one time limit for an open batch everywhere (#3952)
       ended) old_batch_ended "$1" ;;
-      *) ! command -v batch_ring_unstarted >/dev/null 2>&1 || batch_ring_unstarted "$1" || true; members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it." ;;
+      *) ! command -v batch_ring_unstarted >/dev/null 2>&1 || batch_ring_unstarted "$1" || true; members="$members $bm $1"; in_run="$in_run $1"; ! command -v turn_busy_say >/dev/null 2>&1 || turn_busy_say "$1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it." ;;
     esac
   fi
 }
@@ -261,7 +261,8 @@ old_batch_refused_step() {
 
 # old_batch_ended BP: batch BP's runs have all ended and its required check is neither passed nor failed. Read once
 # more: when the sign-off check was never reported, it never will be, so the batch is closed with a note and its
-# changes go free; a read that fails, or a check that has just been reported, waits for the next round.
+# changes go free; a read that fails, or a check that has just been reported, waits for the next round. The line's word
+# past the limit closes it only when the line has no part of it queued or running (turn_line_busy, #5591), never on the clock.
 old_batch_ended() {
   obe=unread; [ -z "$bp_sha" ] || obe=$(gh api "repos/{owner}/{repo}/commits/$bp_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' 2>/dev/null) || obe=unread
   if [ "$obe" != unread ] && [ "$(required_check "$obe" "${QUEUE_SUMMARY_CHECK:-CI passed}")" = missing ]; then
@@ -269,11 +270,11 @@ old_batch_ended() {
     say "round $round: closed batch #$1, whose checks ended with no sign-off reported; its members are put together again."; settled="$settled $1"; return 0
   fi
   # Its own run ended and its checks stand with the line, which has said nothing past the batch limit: closed with its changes freed, never held for ever (#4962).
-  if [ "$(turn_line_waits "$1")" = yes ] && [ "$(batch_unread_made "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r')" "$(date -u +%s)" "${QUEUE_TURN_BATCH_MINUTES:-30}")" = yes ]; then
+  if [ "$(turn_line_waits "$1")" = yes ] && [ "$(command -v turn_line_busy >/dev/null 2>&1 && turn_line_busy "$1" || echo "0 0")" = "0 0" ] && [ "$(batch_unread_made "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r')" "$(date -u +%s)" "${QUEUE_TURN_BATCH_MINUTES:-30}")" = yes ]; then
     close_pr "$1" "Closed by the queue: SipNShip's line had not finished checking it within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes. Its changes are put together again in a new batch." >/dev/null 2>&1 || true
     say "round $round: closed batch #$1, whose checks the line did not finish within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes; its members are put together again."; settled="$settled $1"; return 0
   fi
-  ! command -v batch_ring_unstarted >/dev/null 2>&1 || batch_ring_unstarted "$1" || true; members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it."
+  ! command -v batch_ring_unstarted >/dev/null 2>&1 || batch_ring_unstarted "$1" || true; members="$members $bm $1"; in_run="$in_run $1"; ! command -v turn_busy_say >/dev/null 2>&1 || turn_busy_say "$1"; say "round $round: batch #$1 is still running CI; its members$(printf ' #%s' $bm) wait for it."
 }
 
 # batch_proves SHA: true when SHA is a merge commit whose second parent (a batch's head) has the very same tree and
