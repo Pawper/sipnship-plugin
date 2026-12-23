@@ -167,7 +167,7 @@ stale_back=$(stale_approved_lines "$facts" "$pull_links"); [ -z "$stale_back" ] 
 }$stale_back"
 if [ -n "$stale" ]; then
   stale_say "$stale" 2; bundle_idle_notes "$(started_units "$drive_comments")" "$(printf '%s\n' "$stale" | awk -F'\t' '$1 == "stale" && $6 == "idle" { print $2 }')"  # a started bundle nobody works is picked up, or no longer waited for, said plainly (#2828)
-  stale_apply "$stale" "$facts"
+  if [ "${PLAN_PUBLISH:-yes}" = no ]; then echo "stale: this is a dry run, so none of that is written; a real look would set it right."; else stale_apply "$stale" "$facts"; fi  # a dry run changes no issue (#5569)
   facts=$(stale_facts "$facts" "$stale"); snapshot=$(stale_snapshot "$snapshot" "$stale")
 fi
 # A held pull request whose question has been answered is said, so nobody reads the answer as the hold's release.
@@ -229,7 +229,7 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
   # The running round's areas, read as publish-round.sh reads them: an issue in an area a running unit owns is a hold behind it, and units sharing an area are one unit, so the proposal publishes as it stands.
   if [ -n "$areas_text" ]; then
     run_units=$(RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
-    issue_titles=$(issue_titles_from_facts "$facts"); units=$(area_units "$areas_text" "$units" "$run_units" "$issue_titles"); units=$(hold_for_publish_view "$areas_text" "$units" "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$snapshot" "$run_units" "$issue_titles"); units=$(held_area_holds "$areas_text" "$units" "$(published_held_areas "$(printf '%s\n' "$drive_comments" | cut -f3-)")" "$published" "$issue_titles"); units=$(unplaced_holds "$units" "$guesses" "$run_units" "$issue_titles" "$(held_pull_of_issues "$pull_links")")
+    issue_titles=$(issue_titles_from_facts "$facts"); units=$(area_units "$areas_text" "$units" "$run_units" "$issue_titles" "$guesses"); units=$(hold_for_publish_view "$areas_text" "$units" "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$snapshot" "$run_units" "$issue_titles"); units=$(held_area_holds "$areas_text" "$units" "$(published_held_areas "$(printf '%s\n' "$drive_comments" | cut -f3-)")" "$published" "$issue_titles"); units=$(unplaced_holds "$units" "$guesses" "$run_units" "$issue_titles" "$(held_pull_of_issues "$pull_links")")
   fi
   # A unit that shares a file or an area with a change of the running round that has not landed waits for it, as the approval holds it (fit-lib.sh, #5393).
   round_open=$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")

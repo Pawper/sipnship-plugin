@@ -87,7 +87,7 @@ PLAN_READY_MAIN='
       for (i = 9; i <= n; i++) touches = touches "\t" c[i]
       label_facts(labels)
       text = title " " body " " paths
-      if (touches != "") { text = "Touches: " touches "\n" text; if (!listing) print "P\t" num }
+      if (touches != "") { text = "Touches: " touches "\n" text; if (!listing && listed_files(text) != "") print "P\t" num }
       if (standing || red) continue  # the drive and audit issues take no slot (#1794); a red main is the fix-main goal alone (#1879)
       if (st == "in-progress" && !listing) {
         g = guess_files(text, mocks, past)
@@ -115,7 +115,7 @@ PLAN_READY_MAIN='
       if (must && !read) { hold(num, title, "Its notes could not be read this look, so it waits for the next rather than start from its whole text"); continue }
       # A held design holds the build, and so does a read the issue, or an agent that built nothing on it, says it waits
       # for (#5179). What the note said is kept, so a look that does not read the comments holds it just the same.
-      noted = read ? read_waits(nothing_built(notes)) : kept[num]
+      noted = read ? read_waits(nothing_built(notes)) read_waits(status_note(notes)) : kept[num]
       if (read) print "W\t" num "\t" noted
       if (!among(ENVIRON["PR_SENT_BACK"], num)) {
         why = design_why(num, text); if (why == "") why = read_wait_why(num, read_waits(text) noted)

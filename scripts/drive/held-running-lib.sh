@@ -179,6 +179,13 @@ HELD_AWK='
     for (i = 1; i <= n; i++) if (L[i] ~ /^[ \t]*Nothing was built here:/) { split(L[i], a, /\\n/); last = a[1] }
     return last
   }
+  # The newest entry of the issue status note (one comment a line), or "": a build may say there that it starts only after
+  # its design is read (#5567). Earlier entries are folded away and hold nothing.
+  function status_note(notes,   L, n, i, s) {
+    n = split(notes, L, "\n")
+    for (i = n; i >= 1; i--) if (L[i] ~ /^[ \t]*<!-- sipnship-status/) { s = L[i]; sub(/<!-- sipnship-earlier.*/, "", s); gsub(/\\n/, "\n", s); return s }
+    return ""
+  }
   # Why the build waits on a read it names, "" once what it names has landed: REFS as read_waits gives them.
   function read_wait_why(num, refs,   a, n, i, d) {
     n = split(refs, a, ",")

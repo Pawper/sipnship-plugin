@@ -85,6 +85,14 @@ eq "...and the look still publishes its round and starts what was asked" "1 1" "
 eq "...and leaves no kept answer behind" "0" "$(find "$lk_dir/home/.sipnship/look-cache" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
 eq "...a red change's comments are read once by the fix-owed look, not once a question" "1" "$(awk -F'\t' '$1 == "fix-owed" && $3 ~ /issues\/42\/comments/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
 eq "a set drive token is the look's sign-in, and an unset one leaves the builder's" "tok|" "$(printf '#!/bin/sh\nprintf "%%s" "${GH_TOKEN:-}"\n' > "$lc_dir/tokgh"; chmod +x "$lc_dir/tokgh"; SIPNSHIP_DRIVE_TOKEN=tok SIPNSHIP_REAL_GH="$lc_dir/tokgh" sh "$root/scripts/drive/look-gh/gh" auth status; printf '|'; (unset SIPNSHIP_DRIVE_TOKEN GH_TOKEN; SIPNSHIP_REAL_GH="$lc_dir/tokgh" sh "$root/scripts/drive/look-gh/gh" auth status))"
+. "$root/scripts/drive/look-kept-lib.sh"
+eq "a kept answer is handed back only while the project has not moved, and not for long" "yes no no no" "$(printf 'a|b\t1000\nrows\n' > "$lc_dir/kept"; printf '%s %s %s %s' "$(look_kept_fresh "$lc_dir/kept" 'a|b' 1100)" "$(look_kept_fresh "$lc_dir/kept" 'a|c' 1100)" "$(look_kept_fresh "$lc_dir/kept" 'a|b' 9000)" "$(look_kept_fresh "$lc_dir/kept" '' 1100)")"
+eq "a list asked since the same number of hours ago is the same request a look later" "yes" "$(k1=$(look_kept_key 1796000000 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-28T08:00:00Z&per_page=100'); s=$(date -u -d '2026-11-28T08:00:00Z' +%s); k2=$(look_kept_key 1796001200 api "repos/{owner}/{repo}/issues/comments?since=$(date -u -d "@$((s + 1200))" +%Y-%m-%dT%H:%M:%SZ)&per_page=100"); [ "$k1" = "$k2" ] && echo yes)"
+# The same pass is noted once a day: the second says nothing new (#5668).
+wp_dir=$(mktemp -d); mkdir -p "$wp_dir/bin" "$wp_dir/proj"; : > "$wp_dir/log"; cp "$fx/look-count/gh" "$wp_dir/bin/gh"; chmod +x "$wp_dir/bin/gh"
+wp() ( cd "$wp_dir/proj" && HOME="$wp_dir" SIPNSHIP_HOME="$wp_dir/.sipnship" LOOK_LOG="$wp_dir/log" LOOK_FIXTURES="$fx/look-count" PATH="$wp_dir/bin:$PATH" sh "$root/scripts/drive/wake-passed.sh" "$1" garden-laptop 2>/dev/null )
+wp_one=$(wp runner-wake-busy); wp_two=$(wp runner-wake-busy); wp_three=$(wp check-failed)
+eq "a pass that says what the last note said is not posted again, a new one is" "1 1 1 2" "$(printf '%s\n' "$wp_one" | grep -c '^Recorded on #900') $(printf '%s\n' "$wp_two" | grep -c '^The last note on #900 already says this') $(printf '%s\n' "$wp_three" | grep -c '^Recorded on #900') $(awk -F'\t' '$2 == "POST" && $3 ~ /issues\/900\/comments/' "$wp_dir/log" | wc -l | tr -d ' ')"
 # The look's own calls, counted by kind too (#3186), so Cost shows the drive beside check polling, the queue and
 # the coordinator: a real call counted once, whatever --jq reads it with the second time; a write counted every
 # time, never cached; the budget's own free reading never counted; nothing counted outside a look.
@@ -105,7 +113,7 @@ lc_gh_budget api rate_limit >/dev/null
 lc_gh_budget api rate_limit >/dev/null
 eq "the budget's own free reading is never counted" "0" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
 : > "$budget_log"
-lc_gh_budget api graphql -f query=x >/dev/null
+(LOOK_ACROSS=off; export LOOK_ACROSS; lc_gh_budget api graphql -f query=x >/dev/null)
 eq "the board's one GraphQL read is counted too" "1" "$(grep -c "^C${tab}[0-9][0-9]*${tab}drive\$" "$budget_log")"
 : > "$budget_log"
 LOOK_LOG="$lc_dir/log" SIPNSHIP_REAL_GH="$fx/look-count/gh" SIPNSHIP_LOOK_CACHE="$lc_dir/gone" SIPNSHIP_LOOK_BUDGET_LIB="$root/hooks/scripts/budget-rest-lib.sh" SIPNSHIP_BUDGET_LOG="$budget_log" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/41' >/dev/null
@@ -119,7 +127,8 @@ eq "the whole look's own real calls are all counted by kind, as many as it made"
 # The same look taken again a wake later, over the same home folder: what did not change is not a call. Last, since
 # it writes the first look's log afresh.
 la_again=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null | sed -n 's/^calls: \([0-9]*\) .*/\1/p')
-eq "a second look over an unchanged board makes at most 12 calls (measured 11, against 54 for a first look; the tag lists of a few minutes ago stand, #5543)" "yes" "$([ "${la_again:-99}" -le 12 ] && echo yes || echo "no: ${la_again:-none}")"
+eq "a second look over an unchanged project makes fewer than 8 calls (measured 6, against 57 for a first look, #5668)" "yes" "$([ "${la_again:-99}" -lt 8 ] && echo yes || echo "no: ${la_again:-none}")"
+eq "...and reads neither the board nor the open issue and comment lists" "0" "$(awk -F'\t' '$5 == "call" && $2 == "GET" && ($3 ~ /issues\/comments\?since=/ || $3 ~ /issues\?state=open&per_page=100$/) || $5 == "call" && $3 == "graphql"' "$lk_dir/log" | wc -l | tr -d ' ')"
 eq "...and still publishes, asks for the same fix agent and starts what was asked" "1 1 1" "$(grep -c '^published: ' "$lk_dir/out") $(grep -c '^fix agents owed: 42' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"
 
 # A finished run's jobs are read once and kept for the next look, whichever reader asks (#3870): one answer, filtered two ways.

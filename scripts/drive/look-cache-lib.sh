@@ -137,6 +137,7 @@ look_cache_begin() {
   mkdir -p "$lcb_base" 2>/dev/null || return 0
   find "$lcb_base" -mindepth 1 -maxdepth 1 -type d -mmin +120 -exec rm -rf {} + 2>/dev/null
   find "$(cond_cache_dir)" -type f -mtime +7 -delete 2>/dev/null # answers nothing has asked for in a week
+  find "${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}/look-kept" -type f -mtime +1 -delete 2>/dev/null
   lcb_dir="$lcb_base/$$-$(date +%s)"
   mkdir -p "$lcb_dir" 2>/dev/null || return 0
   SIPNSHIP_LOOK_CACHE=$lcb_dir; SIPNSHIP_REAL_GH=$lcb_real; PATH="$1/look-gh:$PATH"

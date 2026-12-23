@@ -8,20 +8,11 @@
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/look-gate.sh" check|record|spent N
 here=$(dirname "$0")
 . "$here/look-gate-lib.sh"
-. "$here/look-cache-lib.sh"
+. "$here/look-cache-lib.sh"; . "$here/look-kept-lib.sh"
 . "$here/../../hooks/scripts/budget-rest-lib.sh"
 [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"
 state=.scratch/drive/look-quiet.txt
 now=${LOOK_GATE_NOW:-$(date +%s)}
-
-# The newest-updated issue or pull request (a comment, label or push moves it), main's head and the newest
-# workflow run, as one line; empty when any of the three cannot be read.
-look_fingerprint() {
-  lf_a=$(cond_get api 'repos/{owner}/{repo}/issues?state=all&sort=updated&direction=desc&per_page=1' --jq '.[0] | "\(.number) \(.updated_at)"' 2>/dev/null | tr -d '\r')
-  lf_b=$(cond_get api 'repos/{owner}/{repo}/commits/main' --jq '.sha' 2>/dev/null | tr -d '\r')
-  lf_c=$(cond_get api 'repos/{owner}/{repo}/actions/runs?per_page=1' --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"' 2>/dev/null | tr -d '\r')
-  if [ -n "$lf_a" ] && [ -n "$lf_b" ] && [ -n "$lf_c" ]; then printf '%s|%s|%s\n' "$lf_a" "$lf_b" "$lf_c"; fi
-}
 
 # The issues and pull requests that moved since the last look that went ahead (#3364), one read, written for the
 # plan, which answers from its kept copy what is not on the list. "all" when the list cannot be had, is long, or

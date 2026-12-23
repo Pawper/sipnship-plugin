@@ -1,5 +1,5 @@
 section 'the plan reads areas like publish-round, and no second release (drive)'
-. "$root/scripts/drive/area-plan-lib.sh"
+. "$root/scripts/drive/area-plan-lib.sh"; . "$root/scripts/drive/hold-reasons-lib.sh"
 da_list=$(cat "$fx/drive-areas/areas.txt")
 da_facts=$(cat "$fx/drive-areas/facts.tsv")
 da_t=$(printf '\t')

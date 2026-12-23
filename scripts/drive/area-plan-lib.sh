@@ -79,7 +79,7 @@ areas_meet() {
     END { print (hit ? "yes" : "no") }'
 }
 
-# area_units LIST UNITS RUNNING TITLES
+# area_units LIST UNITS RUNNING TITLES [GUESSES]
 # UNITS are plan_units' lines (unit NUMBERS TITLES WHY FILES, hold NUMBER TITLE
 # After: TITLE), RUNNING running_units' lines ("ISSUES<TAB>AREAS", commas), TITLES
 # "NUMBER<TAB>TITLE" lines. Prints the lines the round can publish:
@@ -89,6 +89,8 @@ areas_meet() {
 #     order, why "both change the X area");
 #   every other line passes as it came.
 # With no areas LIST the lines pass unchanged.
+# GUESSES are the plan's "NUMBER<TAB>TITLE<TAB>FILES" lines. A bundle that spans too many areas to place is taken
+# apart and each issue judged by its own files, so one wide issue never holds one that names its files (#5658).
 # PLAN_LISTED (environment, space separated) names the issues whose first line
 # lists their files, the way plan_units reads it: a unit whose every issue
 # lists its files relies on the literal check plan_units already made, and is
@@ -96,7 +98,7 @@ areas_meet() {
 # alone (#2452); only a unit with a guessed issue still reads areas for that.
 area_units() {
   if [ -z "$1" ]; then printf '%s\n' "$2"; return 0; fi
-  { printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "$2" | sed 's/^/U\t/'; } | tr -d '\r' | AREA_LIST=$1 awk -F'\t' "$AREA_AWK"'
+  { printf '%s\n' "${5:-}" | sed 's/^/G\t/'; printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "$2" | sed 's/^/U\t/'; } | tr -d '\r' | AREA_LIST=$1 awk -F'\t' "$AREA_AWK"'
     function find(i) { while (par[i] != i) i = par[i]; return i }
     function asked(nums,   t) { split(nums, t, " "); return index(" " ENVIRON["ASKED_ISSUES"] " ", " " t[1] " ") > 0 }
     function listed_all(nums,   t, k, i) { k = split(nums, t, " "); if (k == 0) return 0; for (i = 1; i <= k; i++) if (t[i] == "" || index(" " ENVIRON["PLAN_LISTED"] " ", " " t[i] " ") == 0) return 0; return 1 }
@@ -110,12 +112,22 @@ area_units() {
       for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) if (x[i] == y[j]) return 1
       return 0
     }
+    function add(nums, title, w, files,   t) { n++; num[n] = nums; ttl[n] = title; why[n] = w; fl[n] = files; ar[n] = unit_areas(ENVIRON["AREA_LIST"], files); mar[n] = unit_areas(ENVIRON["AREA_LIST"], broad_free(files)); sz[n] = split(nums, t, " "); par[n] = n; line[++L] = "u" n }
+    function broadmax() { return (ENVIRON["PLAN_BROAD_AREAS"] + 0 > 0) ? ENVIRON["PLAN_BROAD_AREAS"] + 0 : 6 }
+    # 1 when the bundle is too wide to place and every one of its issues has files of its own to be judged by.
+    function apart(nums, files,   t, b, k, i) { k = split(nums, t, " "); if (k < 2 || split(unit_areas(ENVIRON["AREA_LIST"], files), b, ",") <= broadmax()) return 0; for (i = 1; i <= k; i++) if (own[t[i]] == "") return 0; return 1 }
+    $1 == "G" && $2 != "" { own[$2] = $4; next }
     $1 == "R" && $2 != "" { r++; ri[r] = $2; ra[r] = $3 }
     $1 == "T" && $2 != "" { tt[$2] = $3 }
-    $1 == "U" && $2 == "unit" { n++; num[n] = $3; ttl[n] = $4; why[n] = $5; fl[n] = $6; ar[n] = unit_areas(ENVIRON["AREA_LIST"], $6); mar[n] = unit_areas(ENVIRON["AREA_LIST"], broad_free($6)); sz[n] = split($3, szt, " "); par[n] = n; line[++L] = "u" n }
+    $1 == "U" && $2 == "unit" {
+      if (!apart($3, $6)) { add($3, $4, $5, $6); next }
+      k = split($3, one, " "); q = split($4, ot, " \\| ")
+      for (i = 1; i <= k; i++) add(one[i], (q == k ? ot[i] : $4), "", own[one[i]])
+      next
+    }
     $1 == "U" && $2 != "unit" && $2 != "" { line[++L] = "o"; other[L] = $2 "\t" $3 "\t" $4 "\t" $5 }
     END {
-      bmax = (ENVIRON["PLAN_BROAD_AREAS"] + 0 > 0) ? ENVIRON["PLAN_BROAD_AREAS"] + 0 : 6; cap = (ENVIRON["PLAN_BUNDLE_MAX"] + 0 > 0) ? ENVIRON["PLAN_BUNDLE_MAX"] + 0 : 4  # a bundle is a few issues; past it the rest stay loose units (#1891)
+      bmax = broadmax(); cap = (ENVIRON["PLAN_BUNDLE_MAX"] + 0 > 0) ? ENVIRON["PLAN_BUNDLE_MAX"] + 0 : 4  # a bundle is a few issues; past it the rest stay loose units (#1891)
       for (i = 1; i <= n; i++) {
         held[i] = ""; if (listed_all(num[i])) continue  # its own Touches line is the literal truth; areas alone never hold it (#2452)
         if (split(ar[i], broad, ",") > bmax) {  # no files named, only guessed: a guess spanning many areas clashes with all, so it is held alone (#2766)
@@ -265,35 +277,4 @@ held_area_holds() {
 title_area_files() {
   [ -n "$2" ] || return 0
   TA_TITLE=$1 TA_AREAS=$2 awk "$AREA_AWK"'BEGIN { print title_area_files(ENVIRON["TA_TITLE"], ENVIRON["TA_AREAS"]) }'
-}
-
-# unplaced_holds UNITS GUESSES RUNNING TITLES
-# GUESSES are the plan's "NUMBER<TAB>TITLE<TAB>FILES" lines; an issue whose
-# FILES are empty has no area the plan can see. While a unit is running
-# (RUNNING, running_units' lines) such an issue is not dispatched blind: its
-# unit line becomes a hold that says its area is unknown and names the running
-# unit. With nothing running every line passes as it came. TITLES are
-# "NUMBER<TAB>TITLE" lines.
-unplaced_holds() {
-  if [ -z "$3" ]; then printf '%s\n' "$1"; return 0; fi
-  { printf '%s\n' "$2" | sed 's/^/G\t/'; printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "${5:-}" | sed 's/^/H\t/'; printf '%s\n' "$1" | sed 's/^/U\t/'; } | tr -d '\r' | awk -F'\t' '
-    $1 == "G" && $2 != "" && $4 == "" { none[$2] = 1 }
-    $1 == "H" && $2 != "" { hp[$2] = $3 }
-    $1 == "R" && $2 != "" && first == "" { first = $2; sub(/[ ,].*/, "", first); runall = $2; gsub(/[ ,]+/, " ", runall) }
-    $1 == "T" && $2 != "" { tt[$2] = $3 }
-    $1 == "U" && $2 != "" { u[++n] = $0 }
-    END {
-      run = (first in tt && tt[first] != "") ? "\"" tt[first] "\"" : "#" first
-      for (i = 1; i <= n; i++) {
-        split(u[i], f, "\t"); all = (f[2] == "unit")
-        m = split(f[3], ns, " ")
-        if (all) for (k = 1; k <= m; k++) if (!(ns[k] in none)) all = 0
-        if (!all) { print substr(u[i], 3); continue }
-        q = split(f[4], ts, " \\| ")
-        for (k = 1; k <= m; k++) {
-          if (ns[k] in hp) printf "hold\t%s\t%s\tIts pull request (#%s) is held for your read; no agent is started on it\n", ns[k], (q == m ? ts[k] : f[4]), hp[ns[k]]
-          else printf "hold\t%s\t%s\tIts area is not known: it names no file or area, and %s is running. The agent'"'"'s turn: name its files on its first line to place it (after: %s)\n", ns[k], (q == m ? ts[k] : f[4]), run, runall
-        }
-      }
-    }'
 }

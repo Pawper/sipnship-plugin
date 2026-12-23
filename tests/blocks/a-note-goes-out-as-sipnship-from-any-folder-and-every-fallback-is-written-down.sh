@@ -55,8 +55,8 @@ eq "a log line the service never takes is posted as before and counted" "3 calls
 
 fw_out=$(fw_run 201 "$root/scripts/drive/wake-passed.sh" runner-wake-busy "Maya's laptop")
 eq "a pass the wake did not take is recorded as SipNShip" "1 1 calls, 0 by gh, log: " "$(grep -c '/v1/repos/77/log-comment' "$fw_d/curl") $(fw_state)"
-fw_out=$(fw_run 422 "$root/scripts/drive/wake-passed.sh" runner-wake-busy "Maya's laptop")
-eq "and where the service refuses it, it is still recorded, said and counted" "Recorded on #3: the plugin wake did not take this start (runner-wake-busy).|1 calls, 1 by gh, log: log:other|1" "$fw_out|$(fw_state)|$(grep -c 'your own sign-in' "$fw_d/err")"
+fw_out=$(fw_run 422 "$root/scripts/drive/wake-passed.sh" check-failed "Maya's laptop")
+eq "and where the service refuses it, it is still recorded, said and counted" "Recorded on #3: the plugin wake did not take this start (check-failed).|1 calls, 1 by gh, log: log:other|1" "$fw_out|$(fw_state)|$(grep -c 'your own sign-in' "$fw_d/err")"
 
 # The rolled-over issue and each comment carried to it are counted too.
 printf '. "$1/scripts/drive/rollover-post-lib.sh"\nrollover_open "Drive log" "$2" drive\nrollover_carry 8 "$2"\nexit 0\n' > "$fw_d/roll.sh"

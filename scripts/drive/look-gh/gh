@@ -24,12 +24,7 @@ if [ -z "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -n "${SIPNSHIP_LOOK_COUNT:-}" ]; then
 fi
 [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] && [ -d "$SIPNSHIP_LOOK_CACHE" ] || exec "$real" "$@"
 [ "${1:-}" = api ] || exec "$real" "$@"
-. "$(dirname "$0")/../look-cache-lib.sh"; . "$(dirname "$0")/../look-across-lib.sh"
-lg_path=$(look_path "$@")
-case "$lg_path" in
-  rate_limit|/rate_limit) exec "$real" "$@" ;;
-  graphql|/graphql) case "$*" in *mutation*) ;; *) look_count_call; exec "$real" "$@" ;; esac ;;
-esac
+. "$(dirname "$0")/../look-cache-lib.sh"; . "$(dirname "$0")/../look-across-lib.sh"; . "$(dirname "$0")/../look-kept-lib.sh"
 # lg_read ARGS...: one read by the real gh, answered from the look's folder when the look already has it.
 lg_read() {
   lg_path=$(look_path "$@"); lg_bucket=$(look_bucket "$lg_path")
@@ -44,6 +39,36 @@ lg_read() {
   fi
   XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"
 }
+# lg_kept ARGS...: a read handed back from the look before while the project has not moved (look-kept-lib.sh),
+# else made (and counted) and kept for the next look. A look that has written neither keeps nor hands back.
+lg_kept() {
+  [ ! -f "$SIPNSHIP_LOOK_CACHE/wrote" ] || { lg_fresh "$@"; return $?; }
+  # The project's fingerprint, read once a look, before the first of these answers.
+  [ -f "$SIPNSHIP_LOOK_CACHE/fingerprint" ] || ( gh() { lg_read "$@"; }; look_fingerprint > "$SIPNSHIP_LOOK_CACHE/fingerprint" )
+  lk_fp=$(cat "$SIPNSHIP_LOOK_CACHE/fingerprint" 2>/dev/null); lk_now=$(date +%s)
+  lk_dir="${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}/look-kept"
+  lk_f="$lk_dir/$(look_kept_key "$lk_now" "$@")"
+  if [ "$(look_kept_fresh "$lk_f" "$lk_fp" "$lk_now")" = yes ]; then sed 1d "$lk_f"; return 0; fi
+  mkdir -p "$lk_dir" 2>/dev/null || { lg_fresh "$@"; return $?; }
+  lg_fresh "$@" > "$lk_f.new.$$"; lk_rc=$?
+  cat "$lk_f.new.$$"
+  # A mergeable answer GitHub has not worked out yet is asked again, never kept.
+  if [ "$lk_rc" -eq 0 ] && [ -n "$lk_fp" ] && ! grep -q UNKNOWN "$lk_f.new.$$"; then
+    { printf '%s\t%s\n' "$lk_fp" "$lk_now"; cat "$lk_f.new.$$"; } > "$lk_f" 2>/dev/null
+  fi
+  rm -f "$lk_f.new.$$"
+  return "$lk_rc"
+}
+# lg_fresh ARGS...: the read itself, as before anything was kept.
+lg_fresh() {
+  case "$(look_path "$@")" in graphql|/graphql) look_count_call; "$real" "$@" ;; *) lg_read "$@" ;; esac
+}
+lg_path=$(look_path "$@")
+case "$lg_path" in
+  rate_limit|/rate_limit) exec "$real" "$@" ;;
+  graphql|/graphql) case "$*" in *mutation*) ;; *) [ "$(look_kept "$@")" = yes ] || { look_count_call; exec "$real" "$@"; } ;; esac ;;
+esac
+if [ "$(look_kept "$@")" = yes ]; then lg_kept "$@"; exit $?; fi
 if [ "$(look_read "$@")" = yes ]; then
   # A plain read is asked for only if it changed since it was last read, in this look or an earlier one (#4779).
   if [ "$(look_across "$@")" = yes ]; then
@@ -53,6 +78,7 @@ if [ "$(look_read "$@")" = yes ]; then
   lg_read "$@"; exit $?
 fi
 look_count_call
+: > "$SIPNSHIP_LOOK_CACHE/wrote" 2>/dev/null
 "$real" "$@"; lg_rc=$?
 look_cache_drop $(look_drops "$lg_path")
 exit "$lg_rc"
