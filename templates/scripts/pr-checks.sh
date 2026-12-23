@@ -7,6 +7,8 @@
 # annotation names the failed step, so it counts as the failure it is.
 # gh pr checks goes through GraphQL, whose secondary limit trips first; this
 # spends two REST calls, and one more per failed or cancelled run.
+# A reading still pending is kept for the same head for PR_CHECKS_HOLD seconds (180), so a quick repeat
+# spends one call, not the whole reading (#3717). Green, red and none are read afresh, as is a new head.
 #
 # Usage: sh scripts/pr-checks.sh PR_NUMBER
 # Exit 0 when green, 1 when red, 2 when pending or none.
@@ -20,11 +22,26 @@ if [ -f "$here/ci/queue/gh-count.sh" ]; then . "$here/ci/queue/gh-count.sh"; pc_
 pr=$1
 [ -n "$pr" ] || { echo "Usage: sh scripts/pr-checks.sh PR_NUMBER" >&2; exit 2; }
 sha=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq .head.sha)
+# Kept only in a checkout, under its scratch folder: when it was read, then the words, the last being "pending".
+kept=
+[ ! -e "$here/../.git" ] || kept="$here/../.scratch/pr-checks/$pr-$sha"
+if [ -n "$kept" ] && [ -f "$kept" ]; then
+  at=$(head -n 1 "$kept"); case "$at" in ''|*[!0-9]*) at=0 ;; esac
+  age=$(($(date +%s) - at))
+  if [ "$age" -ge 0 ] && [ "$age" -lt "${PR_CHECKS_HOLD:-180}" ]; then
+    sed '1d;$d' "$kept"
+    echo "Read $age seconds ago and kept; read again in a few minutes."
+    echo pending
+    exit 2
+  fi
+fi
 # Never the check-runs endpoint: a fine-grained token here can't hold the Checks permission (#1629). The
 # Actions runs for the head commit give each job (its name, outcome and id), and commit statuses give
 # anything that reports through the legacy status API.
+# One read of this head's runs serves both their jobs and, for the line, when this change first asked.
+head_runs=$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$sha&per_page=100" --jq '.workflow_runs[] | "\(.id)\t\(.created_at)"' 2>/dev/null | tr -d '\r') || head_runs=
 runs=""
-for run_id in $(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$sha&per_page=100" --jq '.workflow_runs[].id' 2>/dev/null | tr -d '\r'); do
+for run_id in $(printf '%s\n' "$head_runs" | cut -f1); do
   runs="$runs$(gh api "repos/{owner}/{repo}/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.conclusion // .status)\t\(.id)"' 2>/dev/null | tr -d '\r')
 "
 done
@@ -34,7 +51,7 @@ runs=$(printf '%s\n' "$runs" | sed '/^$/d')
 # agent reads the same answer (#2559): waiting in line is not the same as not starting.
 say_line() {
   # Only what is really ahead: a queued run of another change counts when it was asked for before this change's own first run (#5090); one asked for after it never stands ahead.
-  l_own=$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$sha&per_page=100" --jq '[.workflow_runs[].created_at] | min // ""' 2>/dev/null | tr -d '\r') || l_own=
+  l_own=$(printf '%s\n' "$head_runs" | cut -s -f2 | sort | sed -n '/./{p;q;}')
   l_q=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\" and (\"$l_own\" == \"\" or .created_at < \"$l_own\"))] | length" 2>/dev/null) || l_q=0
   l_r=$(gh api "repos/{owner}/{repo}/actions/runs?status=in_progress&per_page=100" --jq "[.workflow_runs[] | select(.head_sha != \"$sha\")] | length" 2>/dev/null) || l_r=0
   l_m=$(build_runner_counts | cut -f1,2 | tr '\t' ' ') # build machines only: never the sign-off place
@@ -44,6 +61,7 @@ say_line() {
   if [ -f "$here/ci/queue/line-off.sh" ]; then . "$here/ci/queue/line-off.sh"; line_off_batch_say "$here/ci" "$pr"; fi
 }
 if [ -z "$runs" ]; then echo "No check runs on #$pr yet ($sha)."; say_line; echo "none"; exit 2; fi
+say_checks() {
 why=""; seen=""
 while IFS="$(printf '\t')" read -r name outcome id; do
   case "$outcome" in failure|cancelled) ;; *) seen="$seen$name	$outcome
@@ -85,4 +103,11 @@ if [ -f "$here/ci/queue/line-read.sh" ] && [ -f "$here/ci/queue/line-batch.sh" ]
 fi
 case "$rollup" in pending) say_line ;; esac
 echo "$rollup"
-case "$rollup" in green) exit 0 ;; red) exit 1 ;; *) exit 2 ;; esac
+case "$rollup" in green) return 0 ;; red) return 1 ;; *) return 2 ;; esac
+}
+set +e; said=$(set -e; say_checks); rc=$?; set -e
+printf '%s\n' "$said"
+if [ -n "$kept" ] && [ "$(printf '%s\n' "$said" | tail -n 1)" = pending ]; then
+  { mkdir -p "${kept%/*}" && { date +%s; printf '%s\n' "$said"; } > "$kept"; } 2>/dev/null || :
+fi
+exit "$rc"
