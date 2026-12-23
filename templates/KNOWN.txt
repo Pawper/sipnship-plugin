@@ -1261,6 +1261,7 @@ scripts/ci/queue/gh-count.sh 0021f2c562e94e46aae2cdb8c6e52cc6972954be
 scripts/ci/queue/gh-count.sh 5de9adb95fdba9ed10ef54a99c67227b5c989c80
 scripts/ci/queue/gh-count.sh 7525d9a18ba955a0f111b1d6ec7a74436dd66a78
 scripts/ci/queue/gh-count.sh bca592008c934a7806ca8d105a4f96ca6f0fd762
+scripts/ci/queue/gh-count.sh ddd82d4ec54208d6614cce2807a00c5fb5fd0921
 scripts/ci/queue/halve.sh 094eb2b059d1869c1ccff7efc35729d85a53627f
 scripts/ci/queue/halve.sh 1d7a38a9c55d8d8cb104eefeaf25a440f99290d2
 scripts/ci/queue/halve.sh 27edd60a2baa6dbd88b965439555bec1630ed871
@@ -1455,6 +1456,7 @@ scripts/ci/queue/quiet-main.sh e7039430ed1674f123624217b996cfffb035527f
 scripts/ci/queue/quiet-main.sh eff57291a3ab3d959d2a719b267ae2f927aeba01
 scripts/ci/queue/quiet-main.sh f2766cf98fc90eeaf5ffecbfaad732bab897c54a
 scripts/ci/queue/rate-lib.sh 5b5309bf52ff81a0497ed6cbd704246018da8289
+scripts/ci/queue/reads.sh 5b6d6b74ff60fc153b4e8a74b25c222f3afd5dba
 scripts/ci/queue/reads.sh 968946083d3c754911a79c82e870b352f926a04c
 scripts/ci/queue/red.sh 33689e15d596e6910cf4c98a7f8f5c572359bd6b
 scripts/ci/queue/red.sh 7ac3c9b5967e4605a8c5fa91a67aeaedfa510ae6
