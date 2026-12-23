@@ -26,15 +26,19 @@ start_releases() {
   done
 }
 
-# deploy_start: starts the Deploy workflow on the base. SipNShip's own app first, with a token that may only start
-# workflows (queue-landing-token.sh dispatch); else the queue's write token, as before. Fails when neither was taken.
+# start_as_sipnship GH_ARGS...: one workflow start made as SipNShip's own app, with a token that may only start
+# workflows (queue-landing-token.sh dispatch). gh_write (queue/state.sh) tries it first for every start the queue
+# makes: Deploy, the release workflows, its checks and its own next run. Fails, saying nothing, when the run has no
+# identity token, SipNShip hands none out or GitHub refuses it; the queue's write token is then used, as before.
+# The token is never printed.
+start_as_sipnship() {
+  [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -f "${here:-scripts/ci}/queue-landing-token.sh" ] || return 1
+  sa_t=$(sh "${here:-scripts/ci}/queue-landing-token.sh" dispatch 2>/dev/null) && [ -n "$sa_t" ] || return 1
+  GH_TOKEN=$sa_t gh "$@"
+}
+
+# deploy_start: starts the Deploy workflow on the base. Fails when no sign-in could start it.
 deploy_start() {
-  ds_t=""
-  [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ ! -f "$here/queue-landing-token.sh" ] || ds_t=$(sh "$here/queue-landing-token.sh" dispatch 2>/dev/null) || ds_t=""
-  if [ -n "$ds_t" ]; then
-    echo "::add-mask::$ds_t"
-    ( QUEUE_MERGE_TOKEN=$ds_t; gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1 ) && return 0
-  fi
   gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/deploy.yml/dispatches" -f ref="$base" >/dev/null 2>&1
 }
 

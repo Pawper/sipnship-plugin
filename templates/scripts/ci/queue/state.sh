@@ -6,7 +6,7 @@
 # gh_write ARGS: every gh call that changes GitHub goes through here, with
 # QUEUE_MERGE_TOKEN when it is set (a token whose changes start follow-on
 # workflows), else GH_TOKEN. Reads keep GH_TOKEN.
-gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
+gh_write() { case "$*" in *"/dispatches "*) ! command -v start_as_sipnship >/dev/null 2>&1 || ! start_as_sipnship "$@" || return 0 ;; esac; GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
 
 # queue_log_post (the queue's standing-log writes, #2319) lives in queue/log-post.sh to keep
 # this file small. Guarded, never fatal: a test sourcing this file alone has no $here.

@@ -192,13 +192,15 @@ pu_ask() { PU_DIR="$pu_dir" PU_BODY="$1" PATH="$pu_dir/bin:$PATH" SIPNSHIP_REPO_
 eq "a purpose is asked for and its token taken" "t-var 1" "$(pu_ask '{"token":"t-var","purpose":"variables"}' variables) $(grep -c 'landing-token?purpose=variables' "$pu_dir/log")"
 eq "a token that does not say the purpose asked for is not taken" "" "$(pu_ask '{"token":"t-land"}' variables)"
 eq "with no purpose it asks for a landing's, as before" "t-land" "$(pu_ask '{"token":"t-land"}' '')"
-# Deploy's start: SipNShip's dispatch token first, else the queue's write token.
+# Every workflow the queue starts: SipNShip's dispatch token first, else the queue's write token.
 printf '#!/bin/sh\n[ -z "$PU_TOKEN" ] || echo "$PU_TOKEN"\n' > "$pu_dir/queue-landing-token.sh"; mkdir -p "$pu_dir/queue"
-pu_deploy() { ( here="$pu_dir"; base=main; . "$root/templates/scripts/ci/queue/deploy.sh" 2>/dev/null; gh_write() { echo "${QUEUE_MERGE_TOKEN:-write}" >> "$pu_dir/started"; [ "$PU_REFUSE" != yes ] || [ -z "${QUEUE_MERGE_TOKEN:-}" ]; }; unset QUEUE_MERGE_TOKEN
-  : > "$pu_dir/started"; PU_TOKEN=$1 PU_REFUSE=$2 ACTIONS_ID_TOKEN_REQUEST_URL=$3 GH_TOKEN=wf; export PU_TOKEN; deploy_start >/dev/null; tr '\n' ' ' < "$pu_dir/started" ); }
-eq "Deploy is started with SipNShip's own token where it hands one out" "sip " "$(pu_deploy sip no url)"
-eq "a refused start falls back to the queue's write token" "sip write " "$(pu_deploy sip yes url)"
-eq "with no token, or outside a run, it starts as before" "write |write " "$(pu_deploy '' no url)|$(pu_deploy sip no '')"
+pu_start() { ( here="$pu_dir"; base=main; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/deploy.sh" 2>/dev/null; gh() { echo "$GH_TOKEN" >> "$pu_dir/started"; [ "$PU_REFUSE" != yes ] || [ "$GH_TOKEN" != sip ]; }
+  QUEUE_MERGE_TOKEN=write; : > "$pu_dir/started"; PU_TOKEN=$1 PU_REFUSE=$2 ACTIONS_ID_TOKEN_REQUEST_URL=$3 GH_TOKEN=wf; export PU_TOKEN; eval "$4" >/dev/null; tr '\n' ' ' < "$pu_dir/started" ); }
+eq "Deploy is started with SipNShip's own token where it hands one out" "sip " "$(pu_start sip no url deploy_start)"
+eq "a refused start falls back to the queue's write token" "sip write " "$(pu_start sip yes url deploy_start)"
+eq "with no token, or outside a run, it starts as before" "write |write " "$(pu_start '' no url deploy_start)|$(pu_start sip no '' deploy_start)"
+eq "a release workflow and the queue's own checks start the same way" "sip |sip " "$(pu_start sip no url 'gh_write api -X POST repos/o/r/actions/workflows/release.yml/dispatches -f ref=main')|$(pu_start sip no url 'gh_write api -X POST repos/o/r/actions/workflows/ci.yml/dispatches -f ref=main')"
+eq "any other write never takes the token that only starts workflows" "write " "$(pu_start sip no url 'gh_write api -X POST repos/o/r/issues/48/labels -f labels[]=queue:paused')"
 # The rules sync's own sign-in step, run as the workflow writes it.
 printf 'echo "$1" > asked; [ -z "$SI_MAIN" ] || echo "$SI_MAIN"\n' > "$si_dir/scripts/ci/queue-landing-token.sh"
 awk '/^      - name: Sign in as the queue$/ { s = 1; next } s && /^        run: \|/ { r = 1; next } r && !/^          / { exit } r' "$root/templates/.github/workflows/rules-sync.yml" | sed 's/^          //' > "$si_dir/step.sh"
