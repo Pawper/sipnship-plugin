@@ -228,6 +228,15 @@ eq "an ask with no answer after it is open" yes "$(ask_open_in "$(printf 'Left: 
 eq "an ask the builder answered is not open" no "$(ask_open_in "$(printf '%s\n%s\n' "$cn_ask" "$cn_ans")")"
 eq "a new ask after an answer is open again" yes "$(ask_open_in "$(printf '%s\n%s\n%s\n' "$cn_ask" "$cn_ans" "$cn_ask")")"
 eq "an issue with no ask is not waiting" no "$(ask_open_in "$(printf 'Claim: a\nClaim released: a\n')")"
+# #5649: the drive's own "Set back to ready" note settles an old question, whatever its capitals, alone or folded into a status comment.
+eq "a lower-case set-back note settles an older ask" no "$(ask_open_in "$(printf '%s\nSet back to ready for the next round.\n' "$cn_ask")")"
+eq "a set-back note folded into a status comment settles it too" no "$(ask_open_in "$(printf '%s\nClaim released.\\nSet back to ready for the next round.\n' "$cn_ask")")"
+eq "a note folded before the ask does not settle it" yes "$(ask_open_in "$(printf 'Set back to ready.\\n%s\n' "$cn_ask")")"
+printf 'open\tbug,state:in-progress\n' > "$cl_dir/issue-info"; rm -f "$cl_dir/put-labels"
+printf '905\t%s\t%s\n906\t%s\tSet back to ready for the next round.\n' "$cl_now" "$cn_ask" "$cl_now" > "$cl_dir/comments"
+cl_run 500 release tok-5 >/dev/null
+eq "an old ask with a set-back note and a release leaves the issue Ready" no "$(grep -c waiting-on-owner "$cl_dir/put-labels" 2>/dev/null | grep -v '^0$' >/dev/null && echo yes || echo no)"
+: > "$cl_dir/comments"; rm -f "$cl_dir/issue-info" "$cl_dir/put-labels"
 . "$root/tests/plan-ready-case.sh"
 cn_hold() { plan_case "$(prc_row 7 'Water the herbs' 'Herbs.' src/herbs.ts)" '' "$(printf '%s' "$1" | awk '{ printf "%s%s", (NR > 1 ? "\n" : ""), $0 }')"; }
 eq "the plan holds a ready issue whose newest ask is unanswered, and says so" "hold${cl_t}7${cl_t}Water the herbs${cl_t}Waits on your answer: its last question has no answer yet" "$(cn_hold "$cn_ask")"

@@ -36,14 +36,18 @@ LEFT_AWK='
     }
     return last
   }
-  function ask_open(c,   L, n, i, k, a, q) {
+  function ask_open(c,   L, n, i, k, a, q, ln, m, j, pos) {
     n = split(c, L, "\n")
     for (i = 1; i <= n; i++) {
       gsub(/\r/, "", L[i]); if (L[i] ~ /^[ \t]*$/) continue
       k++
-      if (L[i] ~ /Builder answer:[ *_]* #[0-9]+ choice [0-9]/) a = k
-      else if (L[i] ~ /Recommended\./) q = k
-      else if (L[i] ~ /([Nn]othing (is|was) (being )?asked|[Ww]ithdr[ae]w|[Bb]ack to Ready|[Rr]eturned to Ready|left by mistake|(do|does|did) not stand|Read your answer|I read your answer|Read the answer)/) a = k
+      m = split(L[i], ln, /\\n/)
+      for (j = 1; j <= m; j++) {
+        pos = k + j / 10000
+        if (ln[j] ~ /Builder answer:[ *_]* #[0-9]+ choice [0-9]/) a = pos
+        else if (ln[j] ~ /Recommended\./) q = pos
+        else if (ln[j] ~ /([Nn]othing (is|was) (being )?asked|[Ww]ithdr[ae]w|[Bb]ack to [Rr]eady|[Rr]eturned to [Rr]eady|left by mistake|(do|does|did) not stand|Read your answer|I read your answer|Read the answer)/) a = pos
+      }
     }
     return (q > 0 && q > a)
   }
