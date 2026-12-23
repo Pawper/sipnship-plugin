@@ -59,3 +59,15 @@ eq "the drain calls the rescue each round" "1" "$(grep -c '^    drain_rescue' "$
 eq "the place workflow runs the place job's script" "1" "$(grep -c 'sh scripts/ci/place.sh' "$root/templates/.github/workflows/place.yml")"
 eq "the rescue workflow is skipped with My machines only" "1" "$(grep -c "if: \${{ vars.SIPNSHIP_PLACE_RUNS_ON != '' }}" "$root/templates/.github/workflows/place-rescue.yml")"
 
+# The placing workflows sign in as SipNShip first (#5709), and a called workflow never asks for the identity itself.
+pw="$root/templates/.github/workflows/place.yml"; rw="$root/templates/.github/workflows/place-rescue.yml"
+eq "the place workflow asks for no identity of its own, so no caller is refused" "0" "$(grep -v '^ *#' "$pw" | grep -c 'id-token: write')"
+eq "and says how a caller grants it" "1" "$(grep -c '^#         id-token: write' "$pw")"
+eq "it asks for a read of the machines, used for that read alone" "1 1" "$(grep -c 'queue-landing-token.sh machines' "$pw") $(grep -c 'ADMIN_TOKEN: ${{ steps.app.outputs.machines }}' "$pw")"
+eq "the rescue grants itself the identity and asks for both tokens" "1 1 1" "$(grep -c '^  id-token: write' "$rw") $(grep -c 'queue-landing-token.sh machines' "$rw") $(grep -c 'queue-landing-token.sh variables' "$rw")"
+# Maya's project: the machines are read with the machines token, and everything else with the run's own.
+pl_dir=$(mktemp -d); mkdir -p "$pl_dir/bin"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *actions/runners*) w=runners ;; *) w=other ;; esac' 'echo "$w $GH_TOKEN" >> "$PL_LOG"' > "$pl_dir/bin/gh"; chmod +x "$pl_dir/bin/gh"
+: > "$pl_dir/log"
+( PATH="$pl_dir/bin:$PATH"; PL_LOG="$pl_dir/log" GH_TOKEN=run ADMIN_TOKEN=machines-only PLACE_JOBS='checks linux self-hosted' SIPNSHIP_PLACES='order=own,tenki' GITHUB_EVENT_NAME=push GITHUB_OUTPUT="$pl_dir/out" GITHUB_STEP_SUMMARY="$pl_dir/sum"; export PATH PL_LOG GH_TOKEN ADMIN_TOKEN PLACE_JOBS SIPNSHIP_PLACES GITHUB_EVENT_NAME GITHUB_OUTPUT GITHUB_STEP_SUMMARY; sh "$root/templates/scripts/ci/place.sh" >/dev/null 2>&1 )
+eq "only the machines are read with the machines token" "other run|runners machines-only" "$(sort -u "$pl_dir/log" | paste -sd'|' -)"

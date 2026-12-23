@@ -29,7 +29,8 @@ kind=$(place_kind "${GITHUB_EVENT_NAME:-}" "${GITHUB_HEAD_REF:-}" "$pr_body")
 gone=no; [ "${HOSTED_MINUTES:-}" = gone ] && gone=yes
 keep=${CI_KEEP_RUNNER:-off}
 now=$(date -u +%s)
-if runners=$(gh api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null); then read_ok=yes
+# ADMIN_TOKEN, when set, is a token that reads the machines and nothing else, so only this read takes it.
+if runners=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" gh api "repos/{owner}/{repo}/actions/runners?per_page=100" --jq '.runners[] | [.status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null); then read_ok=yes
 else read_ok=no; echo "The runners could not be read; your machines are taken to be up."; fi
 queued=$(gh api "repos/{owner}/{repo}/actions/runs?status=queued&per_page=1" --jq .total_count 2>/dev/null | tr -d '\r' || true)
 placed=""

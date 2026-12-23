@@ -12,6 +12,14 @@
 #     place:
 #       uses: ./.github/workflows/place.yml
 #       secrets: inherit
+#       # So the job can ask SipNShip which machines are online, with no
+#       # queue app and no personal token. A project without SipNShip, or a
+#       # caller that leaves this out, signs in as before.
+#       permissions:
+#         contents: read
+#         actions: read
+#         pull-requests: read
+#         id-token: write
 #       with:
 #         jobs: |
 #           checks linux self-hosted,linux,pr
@@ -62,9 +70,12 @@ jobs:
         with:
           sparse-checkout: scripts/ci
           path: sparse
-      # The runners can be read only with the queue's identity (its App, or
-      # QUEUE_TOKEN); without it your machines are taken to be up.
-      - name: Sign in as the queue
+      # The runners can be read by SipNShip's own app, asked for a read of the
+      # machines alone, when the caller grants id-token: write; else by the
+      # queue's own identity (its App, or QUEUE_TOKEN). With neither, your
+      # machines are taken to be up. This file never asks for id-token itself:
+      # GitHub would refuse every caller that does not grant it.
+      - name: Sign in to read which machines are online
         id: app
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
@@ -72,6 +83,9 @@ jobs:
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          m=""
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -f scripts/ci/queue-landing-token.sh ]; then m=$(sh scripts/ci/queue-landing-token.sh machines) || m=""; fi
+          if [ -n "$m" ]; then echo "::add-mask::$m"; echo "machines=$m" >> "$GITHUB_OUTPUT"; exit 0; fi
           t=$(sh scripts/ci/queue-app-token.sh) || t=""
           [ -n "$t" ] || t=$QUEUE_TOKEN
           if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
@@ -79,6 +93,8 @@ jobs:
         id: place
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          # Reads the machines and nothing else.
+          ADMIN_TOKEN: ${{ steps.app.outputs.machines }}
           GH_REPO: ${{ github.repository }}
           PLACE_JOBS: ${{ inputs.jobs }}
           SIPNSHIP_PLACES: ${{ vars.SIPNSHIP_PLACES }}

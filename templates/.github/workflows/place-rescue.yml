@@ -21,6 +21,8 @@ on:
 permissions:
   actions: write
   contents: read
+  # SipNShip hands out its short tokens against the run's own identity.
+  id-token: write
 
 concurrency:
   group: place-rescue
@@ -44,6 +46,10 @@ jobs:
           ref: ${{ github.event.repository.default_branch || github.ref_name }}
           sparse-checkout: scripts/ci
           path: sparse
+      # SipNShip's own app first, one token for reading the machines and one
+      # for the variable that passes a place over; the queue's App or
+      # QUEUE_TOKEN only when SipNShip hands out either of them nothing.
+      # Cancelling and starting a run again takes the workflow's own token.
       - name: Sign in as the queue
         id: app
         env:
@@ -52,6 +58,14 @@ jobs:
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          m=""; v=""
+          if [ -f scripts/ci/queue-landing-token.sh ]; then
+            m=$(sh scripts/ci/queue-landing-token.sh machines) || m=""
+            v=$(sh scripts/ci/queue-landing-token.sh variables) || v=""
+          fi
+          if [ -n "$m" ]; then echo "::add-mask::$m"; echo "machines=$m" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$v" ]; then echo "::add-mask::$v"; echo "variables=$v" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$m" ] && [ -n "$v" ]; then exit 0; fi
           t=$(sh scripts/ci/queue-app-token.sh) || t=""
           [ -n "$t" ] || t=$QUEUE_TOKEN
           if [ -n "$t" ]; then echo "::add-mask::$t"; echo "token=$t" >> "$GITHUB_OUTPUT"; fi
@@ -59,6 +73,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUEUE_MERGE_TOKEN: ${{ steps.app.outputs.token }}
+          ADMIN_TOKEN: ${{ steps.app.outputs.machines }}
+          VARIABLES_TOKEN: ${{ steps.app.outputs.variables }}
           GH_REPO: ${{ github.repository }}
           SIPNSHIP_PLACES: ${{ vars.SIPNSHIP_PLACES }}
           SIPNSHIP_PLACE_REFUSED: ${{ vars.SIPNSHIP_PLACE_REFUSED }}
