@@ -215,7 +215,7 @@ turn_batch_live() {
 turn_line_waits() {
   command -v line_read >/dev/null 2>&1 || { echo no; return 0; }
   tlw_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || { echo no; return 0; }
-  [ -n "$tlw_sha" ] || { echo no; return 0; }
+  [ -n "$tlw_sha" ] || { echo no; return 0; }; { mkdir -p "${flaky_dir:-.}" && echo "$tlw_sha" > "${flaky_dir:-.}/turn.head-$1"; } 2>/dev/null || true # kept for turn_line_signoff (#5613)
   tlw_lines=$(gh api "repos/{owner}/{repo}/commits/$tlw_sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' 2>/dev/null) || { echo no; return 0; }
   if [ "$(line_read "$tlw_lines" "$tlw_sha")" = pending ]; then echo yes; else echo no; fi
 }

@@ -212,9 +212,32 @@ turn_line_busy() {
 
 # turn_busy_say BATCH: says what turn_batch_live just read of the line's parts for BATCH, when it kept the batch open for them.
 turn_busy_say() {
+  if [ -s "$flaky_dir/turn.signoff-$1" ]; then
+    read -r tbw_p tbw_t < "$flaky_dir/turn.signoff-$1" || true
+    if [ "${tbw_p:-0}" = "${tbw_t:-x}" ]; then say "round ${round:-0}: batch #$1: every part passed; waiting for the sign-off."; else say "round ${round:-0}: batch #$1: ${tbw_p:-0} of ${tbw_t:-0} parts passed, none failed; waiting for the line to finish."; fi
+    return 0
+  fi
   [ -s "$flaky_dir/turn.busy-$1" ] || return 0
   read -r tbw_r tbw_w < "$flaky_dir/turn.busy-$1" || true
   say "round ${round:-0}: batch #$1 is still being checked: ${tbw_r:-0} running, ${tbw_w:-0} waiting; the queue does not close it for the time it has taken."
+}
+
+# turn_line_signoff BATCH [SHA]: whether the line has truly left BATCH, read only for a batch past the limit with none of its parts
+# queued or running (#5613): "left" when no part was ever started for its head, or a part ended without passing (its newest "CI part: "
+# status is a failure or error) and nothing replaced it; "signoff P T" when no part failed and none is missing, P of its T parts
+# passed (every part passed when P = T, and only the sign-off is not yet written); "unread" when GitHub could not be read. One
+# REST call (the head's statuses; its head from turn.head-BATCH, which turn_line_waits left, or SHA, else one more). A sign-off
+# that never comes ends by the line's own health rules (core lineHealth: a change waited an hour in the line, GitHub unanswered ten
+# minutes, one head ended twice with no verdict), which give the order back; no clock is added here.
+turn_line_signoff() {
+  rm -f "$flaky_dir/turn.signoff-$1" 2>/dev/null || true
+  tls_sha=${2:-}; [ -n "$tls_sha" ] || tls_sha=$(cat "$flaky_dir/turn.head-$1" 2>/dev/null | tr -d '\r')
+  [ -n "$tls_sha" ] || tls_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || { echo unread; return 0; }
+  [ -n "$tls_sha" ] || { echo unread; return 0; }
+  tls_rows=$(gh api "repos/{owner}/{repo}/commits/$tls_sha/statuses?per_page=100" --jq '[.[] | select(.context | startswith("CI part: "))] | reduce .[] as $s ({}; .[$s.context] //= $s.state) | .[]' 2>/dev/null) || { echo unread; return 0; }
+  tls_out=$(printf '%s\n' "$tls_rows" | tr -d '\r' | awk 'NF { t++; if ($1 == "success") p++; else if ($1 == "failure" || $1 == "error") f++ } END { if (t == 0 || f > 0) print "left"; else print "signoff", p + 0, t }')
+  case "$tls_out" in signoff*) mkdir -p "$flaky_dir" 2>/dev/null || true; echo "${tls_out#signoff }" > "$flaky_dir/turn.signoff-$1" 2>/dev/null || true ;; esac
+  echo "$tls_out"
 }
 
 # line_keeps_batch BATCH AGE LIMIT RUNS: "yes" when BATCH, past LIMIT seconds (AGE), is still being checked by the line and so is
@@ -224,5 +247,9 @@ line_keeps_batch() {
   [ "${2:-0}" -ge "${3:-1800}" ] || { echo no; return 0; }
   ! printf '%s\n' "${4:-}" | grep -qxE 'queued|in_progress|waiting|pending|requested' || { echo no; return 0; }
   [ "$(turn_line_waits "$1")" = yes ] || { echo no; return 0; }
-  case "$(turn_line_busy "$1")" in unread|"0 0") echo no ;; *) echo yes ;; esac
+  case "$(turn_line_busy "$1")" in
+    unread) echo no ;;
+    "0 0") case "$(turn_line_signoff "$1")" in left) echo no ;; *) echo yes ;; esac ;; # every part passed and only the sign-off is missing: kept (#5613)
+    *) echo yes ;;
+  esac
 }

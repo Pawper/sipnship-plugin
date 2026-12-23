@@ -270,7 +270,7 @@ old_batch_ended() {
     say "round $round: closed batch #$1, whose checks ended with no sign-off reported; its members are put together again."; settled="$settled $1"; return 0
   fi
   # Its own run ended and its checks stand with the line, which has said nothing past the batch limit: closed with its changes freed, never held for ever (#4962).
-  if [ "$(turn_line_waits "$1")" = yes ] && [ "$(command -v turn_line_busy >/dev/null 2>&1 && turn_line_busy "$1" || echo "0 0")" = "0 0" ] && [ "$(batch_unread_made "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r')" "$(date -u +%s)" "${QUEUE_TURN_BATCH_MINUTES:-30}")" = yes ]; then
+  if [ "$(turn_line_waits "$1")" = yes ] && [ "$(command -v turn_line_busy >/dev/null 2>&1 && turn_line_busy "$1" || echo "0 0")" = "0 0" ] && [ "$(batch_unread_made "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .created_at 2>/dev/null | tr -d '\r')" "$(date -u +%s)" "${QUEUE_TURN_BATCH_MINUTES:-30}")" = yes ] && [ "$(command -v turn_line_signoff >/dev/null 2>&1 && turn_line_signoff "$1" "${bp_sha:-}" || echo left)" = left ]; then
     close_pr "$1" "Closed by the queue: SipNShip's line had not finished checking it within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes. Its changes are put together again in a new batch." >/dev/null 2>&1 || true
     say "round $round: closed batch #$1, whose checks the line did not finish within ${QUEUE_TURN_BATCH_MINUTES:-30} minutes; its members are put together again."; settled="$settled $1"; return 0
   fi
