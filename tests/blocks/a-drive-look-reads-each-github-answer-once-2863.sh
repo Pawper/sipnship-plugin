@@ -119,7 +119,7 @@ eq "the whole look's own real calls are all counted by kind, as many as it made"
 # The same look taken again a wake later, over the same home folder: what did not change is not a call. Last, since
 # it writes the first look's log afresh.
 la_again=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null | sed -n 's/^calls: \([0-9]*\) .*/\1/p')
-eq "a second look over an unchanged board makes at most 20 calls (measured 12, against 52 for a first look)" "yes" "$([ "${la_again:-99}" -le 20 ] && echo yes || echo "no: ${la_again:-none}")"
+eq "a second look over an unchanged board makes at most 12 calls (measured 11, against 54 for a first look; the tag lists of a few minutes ago stand, #5543)" "yes" "$([ "${la_again:-99}" -le 12 ] && echo yes || echo "no: ${la_again:-none}")"
 eq "...and still publishes, asks for the same fix agent and starts what was asked" "1 1 1" "$(grep -c '^published: ' "$lk_dir/out") $(grep -c '^fix agents owed: 42' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"
 
 # A finished run's jobs are read once and kept for the next look, whichever reader asks (#3870): one answer, filtered two ways.

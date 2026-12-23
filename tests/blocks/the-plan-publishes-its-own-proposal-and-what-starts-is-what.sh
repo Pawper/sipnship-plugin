@@ -205,7 +205,15 @@ uf_relbin="$uf_dir/relbin"; mkdir -p "$uf_relbin"
 printf '#!/bin/sh\ncase "$*" in\n  *"--paginate"*"sipnship-plugin/tags"*) printf "plugin-v0.43.60\\n" ;;\n  *"sipnship-plugin/tags"*) printf "plugin-v0.43.60\\n" ;;\n  *"--paginate"*"sipnship/tags"*) printf "plugin-v0.43.119\\nplugin-v0.43.120\\nplugin-v0.43.121\\nplugin-v0.43.122\\nplugin-v0.43.123\\nplugin-v0.43.179\\n" ;;\n  *"sipnship/tags"*) printf "plugin-v0.43.119\\nplugin-v0.43.120\\nplugin-v0.43.121\\nplugin-v0.43.122\\nplugin-v0.43.123\\n" ;;\n  *) exit 1 ;;\nesac\n' > "$uf_relbin/gh"
 chmod +x "$uf_relbin/gh"
 uf_list 0.43.60
-eq "the newest released version is also read from every page, so a stalled publish is still named with the true release, not a page-one stand-in" "plugin: current at 0.43.60, the newest the marketplace has; 0.43.179 is released but not published yet, so it cannot be updated" "$(SIPNSHIP_PLUGIN_LIST="$uf_dir/list.json" PATH="$uf_relbin:$PATH" sh "$root/scripts/release/update-if-behind.sh")"
+eq "the newest released version is also read from every page, so a stalled publish is still named with the true release, not a page-one stand-in" "plugin: current at 0.43.60, the newest the marketplace has; 0.43.179 is released but not published yet, so it cannot be updated" "$(SIPNSHIP_HOME="$uf_dir/home-rel" SIPNSHIP_PLUGIN_LIST="$uf_dir/list.json" PATH="$uf_relbin:$PATH" sh "$root/scripts/release/update-if-behind.sh")"
+# A look every few minutes does not ask GitHub for the two tag lists each time (#5543): the answer of the last ten minutes
+# stands while it says the copy is current, and a copy that is behind is always read afresh.
+uf_cnt="$uf_dir/count"; : > "$uf_cnt"; mkdir -p "$uf_dir/nobin"; printf '#!/bin/sh\necho x >> "%s"\nexit 1\n' "$uf_cnt" > "$uf_dir/nobin/gh"; chmod +x "$uf_dir/nobin/gh"
+uf_kept() { uf_o=$(SIPNSHIP_HOME="$uf_dir/home-rel" SIPNSHIP_PLUGIN_LIST="$uf_dir/list.json" PATH="$uf_dir/nobin:$PATH" sh "$root/scripts/release/update-if-behind.sh"); echo "$uf_o|$(wc -l < "$uf_cnt" | tr -d ' ')"; }
+eq "the tag lists read a few minutes ago are used again, not asked for again, and say the same" "plugin: current at 0.43.60, the newest the marketplace has; 0.43.179 is released but not published yet, so it cannot be updated|0" "$(uf_kept)"
+eq "...but not once they are older than the limit" "plugin: not checked (the newest published version could not be read)|1" "$(UPDATE_CHECK_SECONDS=0 uf_kept)"
+uf_list 0.43.40
+eq "a copy behind what was kept is never judged from it: GitHub is asked again" "plugin: could not update from 0.43.40 to 0.43.60 (network down)" "$(SIPNSHIP_HOME="$uf_dir/home-rel" UPDATE_INSTALLED="$uf_dir/up-bad.sh" SIPNSHIP_PLUGIN_LIST="$uf_dir/list.json" PATH="$uf_relbin:$PATH" sh "$root/scripts/release/update-if-behind.sh")"
 printf '#!/bin/sh\necho "plugin: moved from 0.43.50 to 0.43.54"\n' > "$pw_dir/up.sh"
 printf '#!/bin/sh\necho "release: opened pull request #2151 for 0.43.55 (issue #2150)"\n' > "$pw_dir/prep.sh"
 printf '#!/bin/sh\necho "proposal for Friday"\necho "published: Published the round on #99: 1 agent, proposed."\n' > "$pw_dir/plan.sh"
