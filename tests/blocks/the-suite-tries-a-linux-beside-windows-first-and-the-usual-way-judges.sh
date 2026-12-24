@@ -12,6 +12,7 @@ cat > "$ld_bin/wsl.exe" <<'LDEOF'
 #!/bin/sh
 echo "$*" >> "$LD_LOG"
 [ "$LD_WSL" = hang ] && exec sleep 30
+[ -z "$LD_SLOW" ] || sleep "$LD_SLOW"
 if [ "$1" = -l ]; then
   [ "$LD_WSL" = none ] && { echo "Windows Subsystem for Linux has no installed distributions."; exit 1; }
   printf 'U\000b\000u\000n\000t\000u\000\n\000'; exit 0
@@ -48,12 +49,15 @@ printf 'old\n' > "$ld/repo/plugin/data.txt"; printf 'x\n' > "$ld/repo/plugin/gon
   && : > plugin/ONLY-HERE && rm plugin/gone.txt )
 ld_fx=$ld/repo/plugin
 # ld_run PLACE KIND NAME...: the door as run.sh drives it, in a shell of its own; prints what it printed, then rc=N and whether the usual way ran.
+# The probe's bound is over every look at wsl.exe, the ones that answer too, so a bound of a few seconds would end an answering stand-in on a
+# busy machine and read as no Linux (#5622). Only the hanging one is given 2 s, which the stand-in timeout below records and ends at once; the
+# others are given a bound no real start comes near. LD_SLOW makes each of them late.
 ld_run() {
   ld_w=$1; ld_k=$2; shift 2
   : > "$ld/log"; rm -f "$ld/usual"
   (
     unset SIPNSHIP_DOOR_DISTRO RUN_PART; SIPNSHIP_TEST_PLACE=${LD_PLACE:-auto}; export SIPNSHIP_TEST_PLACE; PATH=$ld_bin:$PATH; LD_WSL=$ld_w; LD_LOG=$ld/log; LD_NODE=${LD_NODE:-yes}; export LD_WSL LD_LOG LD_NODE
-    SIPNSHIP_DOOR_PROBE_SECONDS=2; export SIPNSHIP_DOOR_PROBE_SECONDS
+    SIPNSHIP_DOOR_PROBE_SECONDS=600; [ "$ld_w" != hang ] || SIPNSHIP_DOOR_PROBE_SECONDS=2; LD_SLOW=${LD_SLOW:-}; export SIPNSHIP_DOOR_PROBE_SECONDS LD_SLOW
     fail_fast=no
     door_usual_block() { echo used > "$ld/usual"; ( cd "$ld_fx" && sh tests/run.sh --block "$1" ); }
     if door_place; then door_run_blocks "$ld_fx" "$ld_k" "$@"; ld_rc=$?; [ "$ld_rc" -ne 98 ] && exit "$ld_rc"; fi
@@ -64,6 +68,8 @@ ld_run() {
 ld_o=$(ld_run ok block ok-everywhere)
 eq "a block that passes in Linux is passed, with a line saying where it ran" "yes yes yes" "$(printf '%s\n' "$ld_o" | grep -q 'ran in Linux (Ubuntu)' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '(copy)' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes)"
 eq "and the usual way is not run for it" "no" "$([ -f "$ld/usual" ] && echo yes || echo no)"
+ld_o=$(LD_SLOW=3 ld_run ok block ok-everywhere)
+eq "a Linux that answers late, as on a busy machine, is still a Linux" "yes no" "$(printf '%s\n' "$ld_o" | grep -q 'ran in Linux (Ubuntu)' && echo yes) $([ -f "$ld/usual" ] && echo yes || echo no)"
 ld_o=$(ld_run ok block differs-in-linux)
 eq "a block that fails in Linux is run the usual way, and that result is the result" "yes yes yes yes" "$(printf '%s\n' "$ld_o" | grep -q 'runs the usual way (1 checks differ there)' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '(usual)' && echo yes) $(printf '%s\n' "$ld_o" | grep -q '^rc=0$' && echo yes) $([ -f "$ld/usual" ] && echo yes)"
 eq "Linux's own failure is not shown as the block's result" "0" "$(printf '%s\n' "$ld_o" | grep -c '^FAIL ')"

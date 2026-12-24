@@ -41,11 +41,30 @@ mkdir -p "$qc/.scratch"
 qc_slow_step() {
   printf '#!/bin/sh\nd=$(dirname "$0")/../../.scratch\ni=0\nwhile [ ! -f "$d/go" ] && [ "$i" -lt 600 ]; do sleep 1; i=$((i + 1)); done\necho watered >> "$d/slow-runs"\n' > "$qc/scripts/ci/slow.sh"
 }
-printf '#!/bin/sh\necho watered >> "$(dirname "$0")/../../.scratch/quick-runs"\n' > "$qc/scripts/ci/quick.sh"
+printf '#!/bin/sh\nsleep "${QC_LATE:-0}"\necho watered >> "$(dirname "$0")/../../.scratch/quick-runs"\n' > "$qc/scripts/ci/quick.sh"
 qc_slow_step
 printf 'name: CI\njobs:\n  checks:\n    runs-on: x\n    steps:\n      - name: Quick step\n        run: sh scripts/ci/quick.sh\n      - name: Slow step\n        run: sh scripts/ci/slow.sh\n' > "$qc/.github/workflows/ci.yml"
+# The allowance is over the quick step too, so two real seconds would run out before it on a busy machine (#5622). Where a check reads which
+# step ran out, the clock is a stand-in: "date +%s" stands still until a step has its result, so the quick step is never raced, and from then
+# on each reading is 100 s later, so the allowance is spent for the step still running. QC_LATE makes the quick step late.
+qc_clock=$(mktemp -d); mkdir -p "$qc_clock/bin" "$qc_clock/tmp"
+qc_date=$(command -v date)
+cat > "$qc_clock/bin/date" <<'QCEOF'
+#!/bin/sh
+[ "$*" = +%s ] || exec "$QC_DATE" "$@"
+[ -s "$QC_CLOCK/start" ] || "$QC_DATE" +%s > "$QC_CLOCK/start"
+read -r t < "$QC_CLOCK/start"
+for f in "$QC_CLOCK"/tmp/checks-local.*/*.rc; do
+  [ -f "$f" ] || continue
+  echo tick >> "$QC_CLOCK/ticks"; t=$((t + 100 * $(wc -l < "$QC_CLOCK/ticks"))); break
+done
+echo "$t"
+QCEOF
+chmod +x "$qc_clock/bin/date"
+# qc_held COMMAND...: the command under that clock, its steps' folder where the clock looks.
+qc_held() { rm -f "$qc_clock/start" "$qc_clock/ticks"; (QC_CLOCK=$qc_clock QC_DATE=$qc_date TMPDIR=$qc_clock/tmp PATH=$qc_clock/bin:$PATH; export QC_CLOCK QC_DATE TMPDIR PATH; "$@"); }
 rm -f "$qc/.scratch/checks-local-passed.txt" "$qc/.scratch/quick-runs" "$qc/.scratch/slow-runs" "$qc/.scratch/go"
-qc_slow=$(cd "$qc" && git checkout -q fine && CHECKS_LOCAL_SECONDS=2 CHECKS_LOCAL_NOCACHE=1 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
+qc_slow=$(cd "$qc" && git checkout -q fine && qc_held env QC_LATE=3 CHECKS_LOCAL_SECONDS=2 CHECKS_LOCAL_NOCACHE=1 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
 eq "steps that ran out of time are named as not a failure, in their own lines" "yes" "$(printf '%s\n' "$qc_slow" | grep -q '^Did not finish in 2 s (not a failure): Slow step' && echo yes)"
 eq "and are never listed as failed, but say the change was not checked (exit 3)" "0 1" "$(printf '%s\n' "$qc_slow" | grep -c '^Failed: ') $(printf '%s\n' "$qc_slow" | grep -c '^Not checked: ')"
 eq "the run exits 3 for a timeout" "3" "$(printf '%s\n' "$qc_slow" | sed -n 's/^rc=//p')"
@@ -100,11 +119,11 @@ qc_huge=$(CLAUDE_PLUGIN_ROOT=$qc_fake CHECKS_LOCAL_SECONDS=99999999999999 CHECKS
 eq "through the hook a huge allowance still refuses the push, saying it was not checked" "rc=2 1" "$(printf '%s\n' "$qc_huge" | head -n 1) $(printf '%s\n' "$qc_huge" | grep -c 'so this change was not checked')"
 kill "$(cat "$qc/.scratch/kid-pid" 2>/dev/null)" 2>/dev/null
 # Two steps, one quick and one slow: the first try gives up on the slow one, the second runs only that one.
-printf '#!/bin/sh\necho watered >> "$(dirname "$0")/../../.scratch/quick-runs"\n' > "$qc/scripts/ci/quick.sh"
+printf '#!/bin/sh\nsleep "${QC_LATE:-0}"\necho watered >> "$(dirname "$0")/../../.scratch/quick-runs"\n' > "$qc/scripts/ci/quick.sh"
 qc_slow_step
 printf 'name: CI\njobs:\n  checks:\n    runs-on: x\n    steps:\n      - name: Quick step\n        run: sh scripts/ci/quick.sh\n      - name: Slow step\n        run: sh scripts/ci/slow.sh\n' > "$qc/.github/workflows/ci.yml"
 rm -f "$qc/.scratch/checks-local-passed.txt" "$qc/.scratch/quick-runs" "$qc/.scratch/slow-runs" "$qc/.scratch/go"
-qc_one=$(cd "$qc" && CHECKS_LOCAL_SECONDS=2 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
+qc_one=$(cd "$qc" && qc_held env QC_LATE=3 CHECKS_LOCAL_SECONDS=2 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
 eq "a step that outlasts the allowance is named, and the quick one passed" "yes 3" "$(printf '%s\n' "$qc_one" | grep -q '^Did not finish in 2 s (not a failure): Slow step' && echo yes) $(printf '%s\n' "$qc_one" | sed -n 's/^rc=//p')"
 touch "$qc/.scratch/go"
 qc_two=$(cd "$qc" && CHECKS_LOCAL_SECONDS=30 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1; echo "rc=$?")
