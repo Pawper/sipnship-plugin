@@ -178,7 +178,7 @@ plan_stage "stale issues checked"
 units_per_round=$(setting "$settings" unitsPerRound)
 aside_after=$(setting "$settings" setAsideAfterReds)
 MAINFIX_ISSUES=$(mainfix_numbers "$facts"); export MAINFIX_ISSUES  # ready fixes for a failure on main lead (rank-lib.sh)
-snapshot=$(plan_red_main "$(plan_red_waits "$snapshot")" "$pr_list" "$facts")  # a red change waiting on another, and a red main with its fix open (#5587, #5600)
+snapshot=$(plan_red_main "$(plan_red_claimed "$(plan_red_waits "$snapshot")" "$pr_list")" "$pr_list" "$facts")  # a red change waiting on another, and a red main with its fix open (#5587, #5600)
 round=$(propose_round "$snapshot" "$max_agents" "$max_agents" "$aside_after")
 rednotes=$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "rednote" { print $2 }'); [ -z "$rednotes" ] || round=$(printf '%s\n' "$round" | RN=$rednotes awk '!done && /^stop:/ { print ENVIRON["RN"]; done = 1 } { print }')
 # A set-aside already done (its issue blocked, the cause written after the pull request's last red run) is a note, not a goal again (set-aside-lib.sh).
