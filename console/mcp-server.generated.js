@@ -1673,13 +1673,6 @@ async function callFeedback(args, c = {}) {
   return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { sent: a.sent } } : { isError: true, content: [{ type: "text", text: a.text }] };
 }
 
-// packages/core/src/work-requests.ts
-var HOUR_MS = 60 * 60 * 1e3;
-var WAIT_MS = { "start-next": 24 * HOUR_MS, "start-now": 2 * HOUR_MS, "hold-agent": HOUR_MS, park: HOUR_MS, "close-done": HOUR_MS, "send-agent": HOUR_MS, "look-now": 10 * 60 * 1e3 };
-
-// packages/core/src/request-answer.ts
-var RESUME_AND_LAND = "Resume it and land it";
-
 // packages/core/src/rush-levels.ts
 var RUSH_LEVELS = {
   "land-next": {
@@ -1716,6 +1709,25 @@ function rushAnswerWords(kind) {
   if (kind === "land-now") return `Land now: ${rushTip("land-now")}`;
   return void 0;
 }
+
+// packages/core/src/request-handles.ts
+var LANDING_TIPS = {
+  "land-next": rushTip("land-next"),
+  "land-now": rushTip("land-now")
+};
+var HANDLE_TIPS = {
+  ...LANDING_TIPS,
+  hold: "Keeps this change out until it is released, for one you want to look at first. To only let other work go ahead, use Pause.",
+  pause: "Sets this change aside so other work goes first. It joins no batch and does not land until you press Resume, and nobody is asked anything.",
+  resume: "Takes the pause off, so this change goes on with the next round."
+};
+
+// packages/core/src/work-requests.ts
+var HOUR_MS = 60 * 60 * 1e3;
+var WAIT_MS = { "start-next": 24 * HOUR_MS, "start-now": 2 * HOUR_MS, "hold-agent": HOUR_MS, park: HOUR_MS, "close-done": HOUR_MS, "send-agent": HOUR_MS, "look-now": 10 * 60 * 1e3 };
+
+// packages/core/src/request-answer.ts
+var RESUME_AND_LAND = "Resume it and land it";
 
 // packages/core/src/request-say.ts
 var WAIT_NEEDS_NAME = "A hold to wait its turn says which change it waits for, by its number, in the reason (for example: waits for #4100). One that names nothing is the owner's to read at once.";
