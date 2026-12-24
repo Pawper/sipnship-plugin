@@ -5,7 +5,10 @@
 # those steps is finished on the next look under the same issue (an open
 # release issue with no pull request is not "open"; only a pull request is),
 # one look at a time (the issue is claimed), and an issue a person has in
-# progress is left alone. No person and no model: the
+# progress is left alone. A version gets one issue: when the open issues cannot
+# be read nothing is filed, the filing itself names an issue already open for the
+# version (ISSUE_OPEN_KEY), and a claim left by a look on this computer that is
+# gone is given back at once. No person and no model: the
 # drive's wake check runs this before the plan, so a release stops waiting
 # for a proposal to be read and approved. Never merges (the queue does) and
 # never tags. Prints one line and exits 0 whatever happens:
@@ -82,7 +85,9 @@ read_items() {
     items=$( { tr -d '\r' < "$PREPARE_ISSUES" | awk -F'\t' 'NF { print $1 "\t" $2 "\tissue\t" ($3 == "in-progress" ? "yes" : "no") }'
                [ -f "${PREPARE_PULLS:-/dev/null}" ] && tr -d '\r' < "$PREPARE_PULLS" | awk -F'\t' 'NF { print $1 "\t" $2 "\tpull\tno" }'; } 2>/dev/null )
   else
-    items=$(gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | [.number, .title, (if .pull_request then "pull" else "issue" end), (if ([.labels[].name] | index("state:in-progress")) then "yes" else "no" end)] | @tsv' 2>/dev/null | tr -d '\r')
+    # A list that could not be read is not an empty one: reading it as "nothing open" would file a second issue for a version.
+    ri_rows=$(gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --paginate --jq '.[] | [.number, .title, (if .pull_request then "pull" else "issue" end), (if ([.labels[].name] | index("state:in-progress")) then "yes" else "no" end)] | @tsv' 2>/dev/null) || fail "the open issues could not be read${issue:+ (issue #$issue)}"
+    items=$(printf '%s\n' "$ri_rows" | tr -d '\r')
   fi
 }
 read_items
@@ -177,6 +182,17 @@ stale_claim_freed() {
   [ -n "$sc_t" ] && [ "$sc_a" -ge $(( ${PREPARE_STALE_MINUTES:-30} * 60 )) ] || return 1
   sh "$claim" "$issue" release "$sc_t" "a release look took over a claim that had done nothing for $((sc_a / 60)) minutes" >/dev/null 2>&1
 }
+# Each try at the claim is noted before it is made, "ISSUE TOKEN PROCESS", so a look cut at any point after that is known.
+claims_made=.scratch/drive/release-claims.txt
+# dead_claim_freed: gives back the claim that holds the release when a look on this computer made it and that look is gone,
+# so the next look finishes a cut release instead of waiting for the claim to age.
+dead_claim_freed() {
+  dc_t=$(sh "$claim" "$issue" holder 2>/dev/null | tr -d '\r' | head -n 1 | cut -f1)
+  [ -n "$dc_t" ] || return 1
+  dc_p=$(awk -v i="$issue" -v t="$dc_t" '$1 == i && $2 == t { p = $3 } END { print p }' "$claims_made" 2>/dev/null)
+  [ -n "$dc_p" ] && ! kill -0 "$dc_p" 2>/dev/null || return 1
+  sh "$claim" "$issue" release "$dc_t" >/dev/null 2>&1
+}
 # take_claim: one look at a time finishes a release. A claim another look holds, or a try still running, is left alone.
 take_claim() {
   # Only a claim someone else holds says another look is finishing it. A claim that failed for anything else (the issue or the
@@ -184,14 +200,16 @@ take_claim() {
   # A claim held for PREPARE_STALE_MINUTES (30: a look or two) with no branch pushed and no pull request is no one's work: it
   # is given back and the claim is taken once more, so a release is never held by a look that is gone (#4861).
   tc_tries=0
+  tc_mine="$$-$(date +%s)"
+  mkdir -p .scratch/drive && echo "$issue $tc_mine $$" >> "$claims_made"
   while :; do
-    tc_out=$(ISSUE_OPEN_KEY="release-$next" sh "$claim" "$issue" claim 2>&1) && break
+    tc_out=$(ISSUE_OPEN_KEY="release-$next" sh "$claim" "$issue" claim "$tc_mine" 2>&1) && break
     tc_why=$(printf '%s\n' "$tc_out" | tr -d '\r' | sed -n '1p' | cut -c1-160)
     case "$tc_why" in
       taken:*"could not"*|taken:*"cannot be"*|"") say "$next is open (#$issue), but its claim could not be taken (${tc_why:-no answer from the claim}); the next look tries again" ;;
     esac
     tc_tries=$((tc_tries + 1))
-    if [ "$tc_tries" -le 1 ] && stale_claim_freed; then continue; fi
+    if [ "$tc_tries" -le 1 ] && { dead_claim_freed || stale_claim_freed; }; then continue; fi
     say "$next is already open (#$issue, another look is finishing it)"
   done
   token=$(printf '%s\n' "$tc_out" | sed -n 's/^claimed \([^ ]*\).*/\1/p' | head -n 1)
@@ -216,7 +234,7 @@ Release the plugin as $next: $count plugin changes sit on main with no release o
 
 Spec: specs/constitution.md
 EOF
-  out=$(sh "${ISSUE_OPEN:-scripts/issue-open.sh}" "Release the plugin as $next" .scratch/release-issue.md state:ready 2>&1) || fail "the issue could not be filed: $(printf '%s' "$out" | tail -n 1)"
+  out=$(ISSUE_OPEN_KEY="release-$next" sh "${ISSUE_OPEN:-scripts/issue-open.sh}" "Release the plugin as $next" .scratch/release-issue.md state:ready 2>&1) || fail "the issue could not be filed: $(printf '%s' "$out" | tail -n 1)"
   issue=$(printf '%s\n' "$out" | sed -n 's/^Filed issue #\([0-9][0-9]*\).*/\1/p' | head -n 1)
   [ -n "$issue" ] || fail "the issue number was not read from: $(printf '%s' "$out" | tail -n 1)"
   take_claim

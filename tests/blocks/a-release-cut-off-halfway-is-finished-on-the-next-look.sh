@@ -276,3 +276,39 @@ eq "two open issues for one version: the first is finished and the copy is close
 # A release that just landed (its issue closed with it) is not filed again, also when its tag is not out yet.
 cut_new; printf '600\tRelease the plugin as 0.43.55\n' > "$cut/landed.txt"
 eq "a release issue closed just now means no second issue is filed" "release: 0.43.55 is already finished (#600 landed just now) 0" "$(PREPARE_LANDED="$cut/landed.txt" cut_run) $(cut_count "$cut/issues-filed.txt")"
+
+# A look cut after filing the issue leaves one issue for the version, and the next look finishes under it.
+# cut_filing: an issue-open stand-in whose issue is listed from then on, and which notes the key it was filed under.
+cut_filing() {
+  printf '#!/bin/sh\necho x >> "%s/issues-filed.txt"\necho "$ISSUE_OPEN_KEY" > "%s/key-seen.txt"\nprintf "600\\tRelease the plugin as 0.43.55\\n" >> "%s/issues.txt"\n[ ! -f "%s/answer-lost" ] || exit 1\necho "Filed issue #600: https://example.test/600"\n' "$cut" "$cut" "$cut" "$cut" > "$cut/issue-open.sh"
+}
+# Cut while filing: the issue is there, the answer never came back.
+cut_new; cut_filing; : > "$cut/answer-lost"
+eq "a look that lost the answer to its filing says so, and filed it under the version's key" "release: could not prepare 0.43.55 (the issue could not be filed: ) release-0.43.55" "$(cut_run) $(cat "$cut/key-seen.txt")"
+eq "the next look finishes under that issue, and no second one is filed" "$OPENED 1" "$(cut_run) $(cut_count "$cut/issues-filed.txt")"
+# Cut after filing and claiming: the look is ended outright, as a bound ends it, and its claim is left behind.
+cut_new; cut_filing
+cat > "$cut/claim-cut.sh" <<'EOF'
+#!/bin/sh
+f="$CUT/claims/$1"
+case "$2" in
+  claim)
+    (set -C; echo "$3" > "$f") 2>/dev/null || { echo "taken: another starter claimed it"; exit 1; }
+    if [ ! -f "$CUT/was-cut" ]; then : > "$CUT/was-cut"; kill -9 "$(awk 'END { print $3 }' .scratch/drive/release-claims.txt)"; exit 1; fi
+    echo "claimed $3" ;;
+  holder) [ ! -f "$f" ] || printf '%s\t5\n' "$(cat "$f")" ;;
+  release) mv "$f" "$f.released.$$"; echo released ;;
+esac
+EOF
+cut_first=$(cut_run_with "$cut/claim-cut.sh")
+eq "a look cut after filing and claiming says nothing and leaves its claim" " yes" "$cut_first $([ -f "$cut/claims/600" ] && echo yes || echo no)"
+eq "the very next look gives that claim back and finishes under the same issue" "$OPENED 1" "$(cut_run_with "$cut/claim-cut.sh") $(cut_count "$cut/issues-filed.txt")"
+# A claim whose look is still running is left alone.
+cut_new; printf "$HAND" > "$cut/issues.txt"; mkdir -p "$cut/maya-garden/.scratch/drive"
+printf '600 live-1 %s\n' "$$" > "$cut/maya-garden/.scratch/drive/release-claims.txt"; echo live-1 > "$cut/claims/600"
+eq "a claim whose look is still running is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) yes" "$(cut_run_with "$cut/claim-cut.sh") $([ -f "$cut/claims/600" ] && echo yes || echo no)"
+# The open issues cannot be read: nothing is filed, since one may be open already.
+cut_new
+cut_unread() { (cd "$cut/maya-garden" && CUT=$cut PATH="$cut_gh:$PATH" PREPARE_ISSUES= ISSUE_OPEN="$cut/issue-open.sh" PREPARE_CLAIM="$cut/claim.sh" PREPARE_WORKTREES="$cut/worktrees" sh "$root/scripts/release/prepare.sh" 2>>"$cut/steps.txt"); }
+eq "with the open issues unreadable nothing is filed" "release: could not prepare 0.43.55 (the open issues could not be read) 0" "$(cut_unread) $(cut_count "$cut/issues-filed.txt")"
+
