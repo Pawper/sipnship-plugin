@@ -197,6 +197,7 @@ shell-1 a round is sized by its work, never by free runners (drive)
 shell-6 one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
 shell-1 an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)
 shell-1 the plan publishes its own proposal, and what starts is what it proposed (drive)
+shell-1 a change dropped from a batch is mended, and every spec folder has an area (drive)
 shell-5 a hold the plan works out fresh is never carried from the last round (drive)
 shell-5 a change with no closes line, a closed issue, an idle issue and a refused fix push are all read as they are (drive)
 shell-5 a part red with no failing test says why, and a red the next run clears is recorded as a flake

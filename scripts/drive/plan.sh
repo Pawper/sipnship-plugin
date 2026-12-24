@@ -52,6 +52,7 @@ here=$(dirname "$0")
 . "$here/deploy-goal-lib.sh"
 . "$here/rank-lib.sh"
 . "$here/red-batch-lib.sh"
+. "$here/dropped-lib.sh"
 . "$here/claim-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 . "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"
 . "$here/open-change-lib.sh"  # work an open change already covers is owed no agent
@@ -187,7 +188,7 @@ round=$(drop_settled_set_asides "$round" "$pr_list" "$snapshot")
 # issue touching files a running issue touches is held, naming it.
 plan_stage "round proposed"
 mocks_text=""; [ -f scripts/ci/mocks.txt ] && mocks_text=$(cat scripts/ci/mocks.txt)
-areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(cat .claude/areas.txt); PLAN_ADD_ONLY="";[ -f .claude/add-only.txt ] && PLAN_ADD_ONLY=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r' | tr -s ' \t\n' ' '); export PLAN_ADD_ONLY  # the paths this project's changes only add to, named in its own file (bundle-lib.sh, #4922)
+areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(areas_read .claude/areas.txt); PLAN_ADD_ONLY="";[ -f .claude/add-only.txt ] && PLAN_ADD_ONLY=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r' | tr -s ' \t\n' ' '); export PLAN_ADD_ONLY  # the paths this project's changes only add to, named in its own file (bundle-lib.sh, #4922)
 past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/dev/null || gitb log -n 300 --name-only --format='@@ %s' 2>/dev/null)")
 asked=$(asked_cancelled "$drive_comments" "$(asked_kept "$drive_comments" .scratch/drive/asked.tsv)"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_issues "$pull_links" | tr "

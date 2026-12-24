@@ -35,6 +35,7 @@ only=${1:-}
 . "$here/wake-lib.sh"
 . "$here/fix-side-lib.sh"
 . "$here/red-wait-lib.sh"
+. "$here/dropped-lib.sh"
 . "$here/refused-lib.sh"
 . "$here/claim-lib.sh"
 . "$here/open-change-lib.sh"
@@ -107,6 +108,7 @@ green_but_red() {
   fi
   echo no
 }
+drop_heads=$(dropped_heads)  # changes the queue dropped as a batch's breaker (dropped-lib.sh, #5731)
 us=$(printf '\037')  # not whitespace, so an empty hold field keeps its place and the Closes numbers are not shifted into it
 while IFS="$us" read -r n sha labels hold closes; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
@@ -156,8 +158,8 @@ while IFS="$us" read -r n sha labels hold closes; do
   esac
   checks=$(head_check_lines "$sha"); case "$checks" in *"	cancelled"*) checks=$(check_lines_steps "$checks") ;; esac  # a cancelled job whose own step failed is red (plan-green-lib.sh)
   # Green, and the queue may have said it will not land it: its own note on this head commit is read, never a log.
-  gowed=no  # green by its check runs yet red as the plan reads it (#5224): it goes down the red path below
-  if [ "$(settled_green "$checks")" = yes ]; then gowed=$(green_but_red "$n" "$sha" "$round_text" "$batch_rows" "$main_sha"); fi
+  gowed=$(dropped_at "$drop_heads" "$n" "$sha")  # green by its check runs yet red as the plan reads it (#5224, #5731): it goes down the red path below
+  if [ "$gowed" != yes ] && [ "$(settled_green "$checks")" = yes ]; then gowed=$(green_but_red "$n" "$sha" "$round_text" "$batch_rows" "$main_sha"); fi
   if [ "$gowed" != yes ] && [ "$(settled_green "$checks")" = yes ]; then
     notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
     ref=$(refused_of "$notes" "$sha"); [ -n "$ref" ] || continue

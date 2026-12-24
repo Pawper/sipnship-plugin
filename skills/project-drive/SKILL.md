@@ -682,7 +682,8 @@ The goal lines and what each means:
   this itself where the project is connected.
 - **`send-agent N by LOGIN`.** The press on a stalled row's handle (./change-stall): N is a pull request or an
   issue, whichever the row named, and either may already have an agent by the time you read this, so check first.
-  - A pull request, red, with nobody on it (no running unit owns it, no recent push): do what `fix-pr N` below
+  - A pull request, red or dropped from a batch by the queue, with nobody on it (no running unit owns it, no recent
+    push): do what `fix-pr N` below
     does, on that one change, then answer `Queue answer: send-agent #N: sent`.
   - An issue In progress with nobody on it (no open pull request, no running unit): start it now, the same way
     `start-next N` below does (dispatch the published round's unit that holds it, or, when none is published
@@ -698,7 +699,7 @@ The goal lines and what each means:
   - Either already has an agent working it: send nothing new, and answer `Queue answer: send-agent #N: not-sent: REASON`
     with `send_agent_answer yes "REASON"`'s reason in plain words (who is on it and when they were last heard from).
     The reason is what the card shows the builder where they asked; never leave `not-sent` bare.
-  - N is closed, or neither red nor In progress by the time you read it: answer `Queue answer: send-agent #N:
+  - N is closed, or neither red, dropped from a batch nor In progress by the time you read it: answer `Queue answer: send-agent #N:
     not-sent: REASON` in plain words; nothing was stalled to send one to.
 - **`hold N TITLE After: RUNNING TITLE`.** The issue touches files a running bundle touches. Do not start it;
   it is shown as waiting after that bundle and is planned again in the next proposal. It needs no approval

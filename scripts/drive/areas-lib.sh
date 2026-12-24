@@ -12,6 +12,34 @@
 # one: the path becomes every area it falls in, or that falls in it. Pure:
 # every function takes text and prints text; tests/run.sh covers each.
 
+# areas_read FILE: the areas file FILE as a round reads it: its own lines, then one area of its own for every spec folder
+# (specs/NAME/ in the project) that no line holds, named for the folder. A design's build names its spec folder and often
+# no other file, so without this it is on no area, shows nothing that it is free of the running work, and is proposed
+# every round and never started (#5743). An empty list stays empty: a project that keeps none is not given one.
+areas_read() {
+  ar_list=$(cat "$1" 2>/dev/null)
+  [ -n "$ar_list" ] || return 0
+  printf '%s\n' "$ar_list"
+  [ -d specs ] || return 0
+  for ar_d in specs/*/; do if [ -d "$ar_d" ]; then printf '%s\n' "${ar_d%/}/"; fi; done | AREA_LIST=$ar_list awk '
+    BEGIN {
+      n = split(ENVIRON["AREA_LIST"], L, "\n")
+      for (l = 1; l <= n; l++) {
+        s = L[l]; gsub(/\r/, "", s); if (s ~ /^[ \t]*#/) continue
+        k = split(s, w, /[ \t]+/); j = 1; while (j <= k && w[j] == "") j++
+        if (j > k) continue
+        named[w[j]] = 1
+        for (i = j + 1; i <= k; i++) { sub(/^\.\//, "", w[i]); if (w[i] != "") path[++np] = w[i] }
+      }
+    }
+    {
+      for (i = 1; i <= np; i++) if (index($0, path[i]) == 1 || index(path[i], $0) == 1) next
+      name = $0; sub(/^specs\//, "", name); sub(/\/$/, "", name); gsub(/[ \t,|]+/, "-", name)
+      if (name in named) name = "spec-" name
+      print name " " $0
+    }'
+}
+
 # round_areas LIST ROUND [WHERE]
 # LIST is the areas file's text, ROUND the round file's. Prints ROUND with
 # each unit, hold and apart line's `areas:` (or the older `files:`) field

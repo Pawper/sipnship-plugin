@@ -214,7 +214,7 @@ EOF_AF
 # project's list (or the guessed one), and the units the round published.
 fit_list() {
   ap_list=""; ap_areas=.claude/areas.txt; [ -f "$ap_areas" ] || ap_areas=.scratch/drive/areas-guessed.txt
-  [ ! -f "$ap_areas" ] || ap_list=$(cat "$ap_areas")
+  [ ! -f "$ap_areas" ] || ap_list=$(areas_read "$ap_areas")
 }
 
 # A start the builder pressed does not wait for the round, but one publishing would refuse is held, before anything is

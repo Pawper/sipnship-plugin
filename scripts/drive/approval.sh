@@ -41,7 +41,7 @@ here=$(dirname "$0")
 . "$here/wake-lib.sh"
 . "$here/dead-round-lib.sh"
 . "$here/worktree-access-lib.sh"; . "$here/commands-access-lib.sh"
-. "$here/done-lib.sh"; . "$here/held-running-lib.sh"; . "$here/closed-lib.sh"
+. "$here/done-lib.sh"; . "$here/dropped-lib.sh"; . "$here/held-running-lib.sh"; . "$here/closed-lib.sh"
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"
 . "$here/idle-lib.sh"; . "$here/press-lib.sh"

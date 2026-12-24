@@ -1,0 +1,54 @@
+section 'a change dropped from a batch is mended, and every spec folder has an area (drive)'
+# #5731: the queue dropped a change as the one that broke a batch. Its own narrower checks stayed green, so every round
+# listed it as waiting to land and sent nobody, and a press to send an agent went unanswered.
+. "$root/scripts/drive/dropped-lib.sh"
+dc_t=$(printf '\t')
+dc_held=$(printf '80\tsha80\n81\tsha81\n')
+eq "a change held at the head it was proven red at is dropped; a new push clears it" "yes no" "$(dropped_at "$dc_held" 80 sha80) $(dropped_at "$dc_held" 80 sha99)"
+eq "one freed because what failed passed when run again is not held" "81${dc_t}sha81" "$(dropped_without "$dc_held" "$(printf '80\tsha80\n')")"
+
+dc_dir=$(mktemp -d); mkdir -p "$dc_dir/bin"
+cat > "$dc_dir/bin/gh" <<'DCGH'
+#!/bin/sh
+case "$*" in
+  *matching-refs/queue/redhold/*) printf 'refs/queue/redhold/80\tsha80\n' ;;
+  *matching-refs/queue/redfree/*) : ;;
+  *graphql*) exit 1 ;;
+  *commits/*/check-runs*) printf 'completed\tsuccess\tchecks\n' ;;
+  *"pulls?state=open"*) printf '80\037beds\037%s\037\037\0375\037\n' "${DC_HEAD:-sha80}" ;;
+  *pulls/80*) printf 'clean\t%s\n' "${DC_HEAD:-sha80}" ;;
+  *) exit 1 ;;
+esac
+DCGH
+chmod +x "$dc_dir/bin/gh"
+dc_plan() { (cd "$dc_dir" && PATH="$dc_dir/bin:$PATH" SIPNSHIP_HOME="$dc_dir/home" sh -c '
+  root=$1; here=$root/scripts/drive; . "$root/hooks/scripts/lib.sh"; . "$root/hooks/scripts/board-checks-lib.sh"
+  for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib dropped-lib pr-read-lib; do . "$here/$f.sh"; done
+  service_plan_reads() { :; }; main_finished_checks() { :; }
+  tab=$(printf "\t"); us=$(printf "\037")
+  snapshot=$(printf "pr\t80\tBeds\tgreen\tmergeable\tapp\n")
+  read_open_pull_requests >/dev/null 2>&1; propose_round "$snapshot" 2 4 2' sh "$root"); }
+dc_out=$(dc_plan)
+eq "the plan lists a green change the queue dropped for repair, and never as waiting to land" "1 0" "$(printf '%s\n' "$dc_out" | grep -c '^fix-pr 80.*dropped it from a batch') $(printf '%s\n' "$dc_out" | grep -c '^merge')"
+dc_out=$(DC_HEAD=sha90 dc_plan)
+eq "a newer push clears it: the change waits to land again" "0 1" "$(printf '%s\n' "$dc_out" | grep -c '^fix-pr') $(printf '%s\n' "$dc_out" | grep -c '^merge 80')"
+eq "the look for agents owed reads the same hold" "1" "$(grep -c 'dropped_at "$drop_heads"' "$root/scripts/drive/fix-owed.sh")"
+
+# A press to send an agent names its one change, so it is answered even when the plan did not finish. Other requests wait
+# for a plan, which turns them into units.
+printf '#!/bin/sh\necho "stop: plan did not finish"\n' > "$dc_dir/plan.sh"
+printf '#!/bin/sh\nprintf "send-agent 80 by maya\\nstart-next 12 by maya\\n"\n' > "$dc_dir/asked.sh"
+printf '#!/bin/sh\nexit 0\n' > "$dc_dir/none.sh"
+printf '#!/bin/sh\nexit 1\n' > "$dc_dir/bin/gh"
+eq "a press to send an agent starts a tick on the next look, though the plan did not finish" "start: 1 request" "$(cd "$dc_dir" && WAKE_FIX_OWED="$dc_dir/none.sh" WAKE_FIX_MAIN_OWED="$dc_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_PLAN="$dc_dir/plan.sh" WAKE_APPROVAL="$dc_dir/none.sh" WAKE_REQUESTS="$dc_dir/asked.sh" PATH="$dc_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" 2>/dev/null | grep '^start:')"
+
+# #5743: a design's build names its spec folder and no other file; no line of the areas file held that folder, so it was
+# proposed every round and never started.
+. "$root/scripts/drive/areas-lib.sh"
+mkdir -p "$dc_dir/specs/001-watering" "$dc_dir/specs/002-bed-map" "$dc_dir/specs/003-seeds" "$dc_dir/.claude"
+printf '# name  paths\nwatering  specs/001-watering/ src/water/\n002-bed-map  src/map/\nseeds  specs/003-seeds/spec.md\n' > "$dc_dir/.claude/areas.txt"
+dc_list=$(cd "$dc_dir" && areas_read .claude/areas.txt)
+eq "a spec folder no line holds has an area of its own; a held one, or one partly held, gets none" "spec-002-bed-map specs/002-bed-map/" "$(printf '%s\n' "$dc_list" | sed -n '5,$p')"
+eq "so a build that names only its spec folder is on an area, and publishes" "unit: 7 | areas: spec-002-bed-map" "$(round_areas "$dc_list" 'unit: 7 | areas: specs/002-bed-map/')"
+eq "a project that keeps no list is not given one" "" "$(cd "$dc_dir" && areas_read .claude/none.txt)"
+eq "the plan and the publish read the list the same way" "1 1" "$(grep -c 'areas_read .claude/areas.txt' "$root/scripts/drive/plan.sh") $(grep -c 'areas_read "$areas_file"' "$root/scripts/drive/publish-round.sh")"

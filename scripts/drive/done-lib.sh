@@ -42,7 +42,8 @@ forget_done_changes() {
     [ "${fd_read%%|*}" = open ] || continue
     fd_sha=$(printf '%s' "$fd_read" | cut -d'|' -f2)
     fd_needs=no
-    if [ "$(printf '%s' "$fd_read" | cut -d'|' -f3)" = false ]; then fd_needs=yes
+    if [ "$(dropped_at "$(dropped_heads)" "$fd_pr" "$fd_sha")" = yes ]; then fd_needs=yes  # dropped from a batch: it needs repair again (#5731)
+    elif [ "$(printf '%s' "$fd_read" | cut -d'|' -f3)" = false ]; then fd_needs=yes
     elif [ "$(gh api "repos/{owner}/{repo}/commits/$fd_sha/check-runs?per_page=100" --jq 'if any(.check_runs[]; .status != "completed") then "pending" elif any(.check_runs[]; .conclusion == "failure" or .conclusion == "timed_out") then "red" else "green" end' 2>/dev/null | tr -d '\r')" = red ]; then fd_needs=yes; fi
     [ "$fd_needs" = yes ] || continue
     fd_rec=$(cat .scratch/drive/done-head.tsv 2>/dev/null | tr -d '\r' | FD_GOAL=$fd_goal awk '{ s = $0; sub(/^[^\t]*\t[^\t]*\t/, "", s) } s == ENVIRON["FD_GOAL"] { last = $0 } END { print last }')

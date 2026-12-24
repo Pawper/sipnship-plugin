@@ -74,6 +74,7 @@ read_open_pull_requests() {
   # pull request at a time, those were three calls each, over a minute of a 150-second plan on a board of 30. A pull request
   # that read leaves out is asked alone, as before.
   pr_heads=$(pr_heads_read)
+  drop_heads=$(dropped_heads)  # changes the queue dropped as a batch's breaker (dropped-lib.sh, #5731)
   # Each row carries the service's answer for its head, the board's checks word and the one read's answers, joined in one
   # pass, so the loop starts no process of its own for them.
   if command -v plan_tick >/dev/null 2>&1; then plan_tick; else plan_el=${SECONDS:-0}; fi; pr_read_from=$plan_el; pr_out_of_time=0
@@ -114,8 +115,13 @@ read_open_pull_requests() {
     if [ "$p_ci" = red ] && [ "${p_say##* }" = waiting ]; then p_ci=pending; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "pending" } { print }'); fi
     # A cancelled job whose own steps could not be read: neither red nor stopped this look, and read again at the next.
     if [ "$p_ci" = red ] && [ "${p_say##* }" = unknown ]; then p_ci=unread; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "unread" } { print }'); fi
+    # A change the queue dropped as the one that broke a batch is red until a new push, whatever its own checks say (#5731).
+    p_dropped=no
+    if [ "$p_ci" != red ] && [ "$(dropped_at "$drop_heads" "$p_num" "$p_sha")" = yes ]; then
+      case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) ;; *) p_dropped=yes; p_ci=red; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "red" } { print }') ;; esac
+    fi
     p_mainred=none; p_redsay=""; p_mainn=0
-    if [ "$p_ci" = red ]; then
+    if [ "$p_ci" = red ] && [ "$p_dropped" = no ]; then
       p_runs=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$p_ref&event=pull_request&status=failure&per_page=100" --jq '.workflow_runs[] | [(.id | tostring), .head_sha, (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
       p_reds=$(red_count "$(printf '%s\n' "$p_runs" | cut -f2)")
       p_redsay=$(printf '%s\n' "$p_runs" | cut -f2)
@@ -150,7 +156,7 @@ read_open_pull_requests() {
         [ "$(claim_ended "$p_cl" "$p_head")" = yes ] && p_busy=no
       fi
     fi
-    p_pend=no; if [ "$p_ci" = red ]; then p_pend=${p_say#* }; p_pend=${p_pend%% *}; case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_pend=paused ;; esac; fi  # a red from an older commit is not the newest commit failing; a paused one is not owed a fix (#3876)
+    p_pend=no; if [ "$p_ci" = red ] && [ "$p_dropped" = no ]; then p_pend=${p_say#* }; p_pend=${p_pend%% *}; case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_pend=paused ;; esac; fi  # a red from an older commit is not the newest commit failing; a paused one is not owed a fix (#3876)
     # A red the round waits on (its newest commit's checks still running, or its reds from main) is timed from that commit.
     if [ "$p_ci" = red ] && { [ "$p_pend" = yes ] || [ "$p_mainred" = waiting ]; }; then
       [ -n "$p_head" ] || { [ -n "$p_gtime" ] && [ "$p_gsha" = "$p_sha" ] && p_head=$p_gtime; } || p_head=$(gh api "repos/{owner}/{repo}/commits/$p_sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
@@ -172,6 +178,7 @@ read_open_pull_requests() {
     if [ -n "$p_why" ]; then left_closes="${left_closes:-}${p_closes},"; else live_closes="${live_closes:-}${p_closes},"; fi  # what each closes, for the round's slots (#4819)
     case "$p_head" in ''|*[!0-9]*) ;; *) p_at=$(clock_of "$p_head"); p_go=$(clock_of "$(( p_head + p_wait * 60 ))") ;; esac
     [ -z "$p_redsay" ] || p_rw=$(reds_words "$p_redsay" "$p_mainn")
+    [ "$p_dropped" = no ] || p_rw=$DROPPED_WORDS
     rest_lines="${rest_lines}${p_num}${tab}${p_state}${tab}${p_reds}${tab}${hb}${tab}${p_busy}${tab}${p_pend}${tab}${p_mainred}${tab}${p_at}${tab}${p_go}${tab}${p_rw}${tab}${p_why}
 "
   done <<EOF_PRS

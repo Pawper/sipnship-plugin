@@ -217,7 +217,10 @@ $out"
 fi
 wc_closed=$(drive_closed_say "$(cat .scratch/drive/plan.txt 2>/dev/null)")
 [ -z "$wc_closed" ] || out=$wc_closed  # no drive issue is open: no round could be published, so nothing from a stale proposal is approved; a fix agent owed below still goes (#5034)
-req=""; [ "$wc_unfinished" = yes ] || req=$(WAKE_PRE_SECONDS=100000 look_step "reading the requests" 45 "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)  # owed requests wait for a plan that finished (#3645); a fix agent owed above needs none
+req=$(WAKE_PRE_SECONDS=100000 look_step "reading the requests" 45 "${WAKE_REQUESTS:-$here/work-requests.sh}" 2>/dev/null)
+# Owed requests wait for a plan that finished (#3645), since it turns them into units. A press of "send an agent" names its
+# one change and needs none, so it is answered on this look whatever the plan did (#5731); a fix agent owed above needs none.
+[ "$wc_unfinished" != yes ] || req=$(printf '%s\n' "$req" | grep '^send-agent ' || true)
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
 fix_main=$(printf '%s\n' "$fix" | grep '^fix-main ')
