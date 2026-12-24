@@ -228,13 +228,6 @@ if [ -f scripts/ci/flaky-audit.sh ]; then
   [ -z "$flaky" ] || flaky=$(printf 'Tests that flaked more than once in the last week:\n%s' "$flaky")
 fi
 
-# Cost's two build sections read one set of minute rows; a day on which the service finds them
-# reporting different minutes or money for the builder's machines or GitHub is named (#2458).
-costagree=""
-if [ -f scripts/ci/cost-agree-audit.sh ]; then
-  costagree=$(sh scripts/ci/cost-agree-audit.sh)
-fi
-
 # The stalls the service set right by itself in the last day, and how long each had waited (#2460).
 swept=""
 if [ -f scripts/ci/stall-sweep-audit.sh ]; then
@@ -246,7 +239,7 @@ if [ -f scripts/ci/stall-sweep-audit.sh ]; then
 fi
 
 body=$(audit_comment "$missing" "$stale" "$red" "$branches")
-if [ -n "$costagree" ]; then body=$(printf '%s\n\n%s' "$body" "$costagree" | sed '/./,$!d'); fi
+if [ -f scripts/ci/nightly-audit-cost.sh ]; then . scripts/ci/nightly-audit-cost.sh; fi
 if [ -n "$swept" ]; then body=$(printf '%s\n\n%s' "$body" "$swept" | sed '/./,$!d'); fi
 if [ -n "$flaky" ]; then body=$(printf '%s\n\n%s' "$body" "$flaky" | sed '/./,$!d'); fi
 if [ -n "$skipped" ]; then body=$(printf '%s\n\n%s' "$body" "$skipped" | sed '/./,$!d'); fi
