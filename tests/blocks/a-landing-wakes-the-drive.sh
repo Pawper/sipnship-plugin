@@ -125,7 +125,9 @@ eq "the tick says how many agents it left running" "Left running when this tick 
 wk_yml="$root/../.github/workflows/drive-wake.yml"
 if [ -f "$wk_yml" ]; then
   eq "the wake runs on the drive's own runner, never a hosted one" "1 0" "$(grep -c 'runs-on: \[drive\]' "$wk_yml") $(grep -cE 'runs-on:.*(ubuntu|macos|windows-latest)' "$wk_yml")"
-  eq "the wake is started by the four events" "4" "$(grep -cE '^  (workflow_dispatch|repository_dispatch|workflow_run|issue_comment):' "$wk_yml")"
+  eq "the wake is started by a dispatch, the service's dispatch and a comment, never by a drain run that ended (#5821)" "3 0" "$(grep -cE '^  (workflow_dispatch|repository_dispatch|issue_comment):' "$wk_yml") $(grep -cE '^  workflow_run:' "$wk_yml")"
+  wk_drain="$root/../.github/workflows/queue-drain.yml"; wk_tmpl="$root/templates/.github/workflows/queue-drain.yml"
+  eq "the drain dispatches the drive's wake itself, once, only when it ran the queue, whatever way it ended, never failing the drain; the template says the same" "1 1 1 1 1" "$(grep -c 'event_type=drive-wake' "$wk_drain") $(grep -c "if: always() && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'" "$wk_drain") $(grep -c 'event_type=drive-wake .*|| true' "$wk_drain") $(grep -c 'event_type=drive-wake' "$wk_tmpl") $(cmp -s "$wk_drain" "$wk_tmpl" && echo 1)"
   eq "the model step runs only when something is approved, in a job of its own that a look never waits for (#2443)" "1 1 2" "$(grep -c "if: \${{ needs.look.outputs.start == 'yes' }}" "$wk_yml") $(sed -n '/^concurrency:/,/^jobs:/p' "$wk_yml" | grep -c "&& 'drive-look' ||") $(grep -cE '^  (look|drive):' "$wk_yml")"
   eq "the look never takes the drive's runner, and the work has no place in line with the look (#2443)" "1 0" "$(grep -c 'runs-on: \[self-hosted, windows\]' "$wk_yml") $(grep -c 'group: drive-wake' "$wk_yml")"
 fi

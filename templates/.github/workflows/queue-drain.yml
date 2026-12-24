@@ -297,6 +297,17 @@ jobs:
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
           sh scripts/ci/queue/keep.sh
+      # The drive hears a drain that did the queue's work (#5821): a landing is the drain's, so the drain says so itself
+      # when it ends, instead of every drain run that ends, cancelled while it waited or skipped, starting a Drive wake of its
+      # own. A drain that only skipped (one ran a moment ago, none was owed) changed nothing for the drive to look at. A
+      # project with no Drive wake takes the dispatch as nothing; a failed one never fails the drain, and the drive's own
+      # timed look is still the way back.
+      - name: Wake the drive when this drain did the queue's work
+        if: always() && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh api -X POST "repos/$GH_REPO/dispatches" -f event_type=drive-wake > /dev/null 2>&1 || true
       # The queue's sign-in lives in this checkout's settings, which the main
       # checkout and every worktree share, so it is taken out whatever
       # happened above: a failed or cancelled drain must not leave a token
