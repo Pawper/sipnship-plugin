@@ -17,6 +17,12 @@
 # failed try left half made is moved aside (into "_aside" under the runner
 # root) by the next run, so it takes no name.
 #
+# To add only the queue's own landing place (below), for a project that already
+# has its machines, give -Landing and no -Name or -Count; -Name "<word>-landing"
+# means the same, which is what the dashboard's own request sends:
+#   Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -Landing -KeepOpen'
+# A place already added here whose service stopped is started again by it.
+#
 # With -Count N the runners take the next free names, the repository's own
 # last word and a number ("garden-1", "garden-2"): the same rule the
 # dashboard uses, counting the names GitHub lists and the folders already
@@ -48,7 +54,7 @@
 # "<word>-landing", carrying only the mark "landing", so no test part can take
 # it and the step that lands a change never waits behind one. It then sets the
 # repository variable CI_LANDING_RUNNER to "on". A project set up before gets it
-# at its next run of this script. If it cannot be added, the other runners are
+# at its next run of this script, or at once with -Landing. If it cannot be added, the other runners are
 # unaffected and landing runs on them as before.
 #
 # The "pr" label lets the runner take pull requests' jobs from its first
@@ -65,6 +71,7 @@ param(
   [string]$Labels = "self-hosted,windows,x64,pr,kept",
   [string]$Root = "",
   [switch]$GrantWorktreesOnly,
+  [switch]$Landing,
   [string]$WorktreesDir = "",
   [switch]$DryRun,
   [switch]$KeepOpen
@@ -150,7 +157,7 @@ function Grant-WorktreesAccess([string]$Dir, [bool]$Dry) {
 }
 
 if ($GrantWorktreesOnly) {
-  if ($Name -or $Count -gt 0) { throw "-GrantWorktreesOnly installs no runner: leave -Name and -Count out." }
+  if ($Name -or $Count -gt 0 -or $Landing) { throw "-GrantWorktreesOnly installs no runner: leave -Name, -Count and -Landing out." }
   $dir = Get-WorktreesDir $WorktreesDir
   if (-not $DryRun) {
     $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -164,11 +171,12 @@ if ($GrantWorktreesOnly) {
 
 if ($DryRun) { throw "-DryRun goes with -GrantWorktreesOnly; installing a runner has no dry run." }
 if ($Name -and $Count -gt 0) { throw "Give -Name for one runner or -Count for several, not both." }
-if (-not $Name -and $Count -lt 1) { throw "Give -Name NAME for one runner or -Count N for several." }
+if ($Landing -and ($Name -or $Count -gt 0)) { throw "-Landing adds only the landing place: leave -Name and -Count out." }
+if (-not $Name -and $Count -lt 1 -and -not $Landing) { throw "Give -Name NAME for one runner or -Count N for several, or -Landing for the landing place alone." }
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-  $again = if ($Name) { "-Name $Name" } else { "-Count $Count" }
+  $again = if ($Landing) { "-Landing" } elseif ($Name) { "-Name $Name" } else { "-Count $Count" }
   throw "Run this from an elevated PowerShell; installing a service needs it. From any shell: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 $again -KeepOpen'"
 }
 
@@ -198,37 +206,69 @@ function Get-FreeRunnerNames([string]$Repo, [string]$Root, [int]$How) {
   return $names
 }
 
-$names = if ($Name) { @($Name) } else { Get-FreeRunnerNames $repo $Root $Count }
+# The queue's own place is named for the repository; asking for it by that name is asking for -Landing.
+function Get-PlaceName([string]$Repo) {
+  $word = (($Repo -split "/")[-1].ToLower() -split "[^a-z0-9]+" | Where-Object { $_ } | Select-Object -Last 1)
+  if (-not $word) { $word = "runner" }
+  return "$word-landing"
+}
+$placeName = Get-PlaceName $repo
+if ($Name -and $Name -eq $placeName) { $Landing = $true; $Name = "" }
+
+# Whether the place is to be added, and why not: only where the workflow names it, the queue runs on Windows,
+# and GitHub lists no runner carrying the mark yet. A read that fails adds nothing; the next run asks again.
+# "Why" is "" (add it), "unused", "unread", "elsewhere", "listed" or "configured".
+function Get-Place([string]$Repo, [string]$Root, [string]$Name) {
+  $dir = Join-Path $Root $Name
+  $here = (Test-Path (Join-Path $dir ".runner")) -and -not (Test-HalfMade $dir)
+  try {
+    $workflow = Join-Path (git rev-parse --show-toplevel).Trim() ".github\workflows\queue-drain.yml"
+    if (-not (Test-Path $workflow) -or -not (Select-String -LiteralPath $workflow -SimpleMatch "vars.CI_LANDING_RUNNER" -Quiet)) { return @{ Why = "unused" } }
+    # One line a runner: its name, then its labels. No quoted text inside the filter, which PowerShell would strip.
+    $listed = @(gh api "repos/$Repo/actions/runners?per_page=100" --paginate --jq ".runners[] | [.name, .labels[].name] | @tsv")
+    if ($LASTEXITCODE -ne 0) { return @{ Why = "unread" } }
+    $set = @(gh api "repos/$Repo/actions/variables?per_page=30" --paginate --jq ".variables[] | [.name, .value] | @tsv")
+    if ($LASTEXITCODE -ne 0) { return @{ Why = "unread" } }
+  } catch { return @{ Why = "unread" } }
+  $marked = @($listed | Where-Object { @($_ -split "`t" | Select-Object -Skip 1) -contains "landing" } | ForEach-Object { ($_ -split "`t")[0] })
+  if ($marked.Count -gt 0) { return @{ Why = "listed"; Here = ($here -and ($marked -contains $Name)) } }
+  $queueOn = @($set | Where-Object { $_ -like "QUEUE_RUNS_ON`t*" } | ForEach-Object { ($_ -split "`t", 2)[1] })
+  if ($queueOn.Count -gt 0 -and $queueOn[0] -and $queueOn[0] -ne "windows") { return @{ Why = "elsewhere" } }
+  if ($here) { return @{ Why = "configured" } }
+  return @{ Why = "" }
+}
+
+# The place is already on this machine: start its service, named in the file the runner's own setup left.
+function Start-PlaceService([string]$Dir, [string]$Name) {
+  $mark = Join-Path $Dir ".service"
+  if (-not (Test-Path -LiteralPath $mark)) { throw "The landing place in $Dir records no service to start. Remove it with scripts\ci\remove-runner.ps1 -Name $Name, then run this again" }
+  Start-Service -Name (Get-Content -Raw -LiteralPath $mark).Trim()
+  Write-Output "The landing place is already added here; its service is started. Its setting turns on once GitHub sees it."
+}
+
+$found = Get-Place $repo $Root $placeName
+if ($Landing) {
+  switch ($found.Why) {
+    "unused" { throw "This project's queue does not use a landing place yet. Bring the project's setup up to date first" }
+    "unread" { throw "GitHub could not be read, so the landing place was not added. Check that gh is signed in with admin rights" }
+    "elsewhere" { throw "This project's queue runs on another machine (QUEUE_RUNS_ON), so it takes no landing place" }
+    "listed" {
+      if (-not $found.Here) { throw "This project already has a landing place on another computer or under another name. Start it there, or remove it there first" }
+      Start-PlaceService (Join-Path $Root $placeName) $placeName
+      return
+    }
+    "configured" { throw "A landing place is set up in $(Join-Path $Root $placeName) but GitHub does not list it. Remove it with scripts\ci\remove-runner.ps1 -Name $placeName, then run this again" }
+  }
+}
+$place = if ($found.Why -eq "") { $placeName } else { "" }
+
+$names = if ($Landing) { @() } elseif ($Name) { @($Name) } else { Get-FreeRunnerNames $repo $Root $Count }
 if ($Name -and (Test-Path (Join-Path (Join-Path $Root $Name) ".runner")) -and -not (Test-HalfMade (Join-Path $Root $Name))) { throw "A runner is already configured in $(Join-Path $Root $Name). Pick another -Name." }
+if ($place) { $names = @($names) + $place }
 
 $release = gh api repos/actions/runner/releases/latest | ConvertFrom-Json
 $asset = $release.assets | Where-Object { $_.name -like "actions-runner-win-x64-*.zip" } | Select-Object -First 1
 if (-not $asset) { throw "Could not find the Windows runner download in the latest release." }
-
-# The queue's own place: only where the workflow names it, the queue runs on
-# Windows, and GitHub lists no runner carrying the mark yet. A read that fails
-# adds nothing; the next run asks again.
-function Get-PlaceName([string]$Repo, [string]$Root) {
-  try {
-    $workflow = Join-Path (git rev-parse --show-toplevel).Trim() ".github\workflows\queue-drain.yml"
-    if (-not (Test-Path $workflow) -or -not (Select-String -LiteralPath $workflow -SimpleMatch "vars.CI_LANDING_RUNNER" -Quiet)) { return "" }
-    $marks = @(gh api "repos/$Repo/actions/runners?per_page=100" --paginate --jq ".runners[].labels[].name")
-    if ($LASTEXITCODE -ne 0) { return "" }
-    $set = @(gh api "repos/$Repo/actions/variables?per_page=30" --paginate --jq ".variables[] | [.name, .value] | @tsv")
-    if ($LASTEXITCODE -ne 0) { return "" }
-  } catch { return "" }
-  if ($marks -contains "landing") { return "" }
-  $queueOn = @($set | Where-Object { $_ -like "QUEUE_RUNS_ON`t*" } | ForEach-Object { ($_ -split "`t", 2)[1] })
-  if ($queueOn.Count -gt 0 -and $queueOn[0] -and $queueOn[0] -ne "windows") { return "" }
-  $word = (($Repo -split "/")[-1].ToLower() -split "[^a-z0-9]+" | Where-Object { $_ } | Select-Object -Last 1)
-  if (-not $word) { $word = "runner" }
-  $name = "$word-landing"
-  $dir = Join-Path $Root $name
-  if ((Test-Path (Join-Path $dir ".runner")) -and -not (Test-HalfMade $dir)) { return "" }
-  return $name
-}
-$place = Get-PlaceName $repo $Root
-if ($place) { $names = @($names) + $place }
 
 $installed = @()
 $failure = $null
@@ -286,7 +326,7 @@ foreach ($runnerName in $names) {
     $failure = "Runner $runnerName was not added: $($_.Exception.Message)"
     $half = Join-Path $Root $runnerName
     if (Test-HalfMade $half) { $failure += " (the half-made folder $half is moved aside by the next run)" }
-    if ($runnerName -eq $place) {
+    if ($runnerName -eq $place -and -not $Landing) {
       # The place is extra: without it landing runs on the other runners as before, so the run still succeeds.
       Write-Output "$failure. Landing runs on the other runners as before; the next run of this script tries again."
       $failure = $null
