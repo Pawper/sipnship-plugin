@@ -44,6 +44,9 @@ async function isAdmin(ctx) {
 }
 
 // A name adds that one runner; digits add that many in one run, so Windows asks once for all of them and the antivirus exclusion.
+// The queue's own place, which the same run may add (scripts/ci/add-runner.ps1): not one of the machines asked for.
+const LANDING_NAME = /-landing$/;
+
 async function addRunner(ctx, param) {
   // GitHub hands out a runner key only to an admin: say so before asking Windows for anything.
   if (!(await isAdmin(ctx))) return { outcome: 'no-admin', facts: {} };
@@ -62,7 +65,7 @@ async function addRunner(ctx, param) {
     // The run ended with an error: say whether what was asked for is on GitHub all the same.
     const rows = r.outcome === 'failed' && (!count || first) ? read() : null;
     if (!rows) return r;
-    const arrived = rows.filter((x) => (count ? !before.has(x[0]) : x[0] === param)).length;
+    const arrived = rows.filter((x) => (count ? !before.has(x[0]) && !LANDING_NAME.test(x[0]) : x[0] === param)).length;
     return { outcome: 'failed', facts: count ? { arrived: String(arrived) } : { runner: param, arrived: String(arrived) } };
   }
   const until = ctx.now() + ONLINE_WAIT_MS;
@@ -70,7 +73,7 @@ async function addRunner(ctx, param) {
     const rows = listed();
     if (count) {
       // Which names the script picked is its own rule's; the new online ones are what to count.
-      const online = rows.filter((x) => !before.has(x[0]) && x[1] === 'online').length;
+      const online = rows.filter((x) => !before.has(x[0]) && !LANDING_NAME.test(x[0]) && x[1] === 'online').length;
       if (online >= count) return { outcome: 'done', facts: {} };
     } else if (rows.some((x) => x[0] === param && x[1] === 'online')) {
       return { outcome: 'done', facts: { runner: param } };

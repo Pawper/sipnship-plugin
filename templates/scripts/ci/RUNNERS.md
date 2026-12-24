@@ -113,7 +113,13 @@ With `CI_KEEP_RUNNER` set to `never`, or off or unset, none of this changes anyt
 
 ### The wake, the notice and the lease take any machine (#4871)
 
-These three jobs only read GitHub and start a drain, so they ask for `self-hosted` and nothing more: GitHub gives them whichever of the project's machines is free, Windows or not, and they no longer wait behind a full run that holds every Windows one. Each step comes twice: the one for Windows is the step as it was (Git's bash), and the one for any other machine runs the same line in plain bash and cannot turn the run red, so a failure there is a missed look that the next schedule covers. A project on hosted machines keeps its own `runs-on`. The runners kept for the drive and for the sign-off carry no `self-hosted` label, so these jobs never land on them. The queue's own run is not moved: it asks for the project's Windows machines as before.
+These three jobs only read GitHub and start a drain, so they ask for `self-hosted` and nothing more: GitHub gives them whichever of the project's machines is free, Windows or not, and they no longer wait behind a full run that holds every Windows one. Each step comes twice: the one for Windows is the step as it was (Git's bash), and the one for any other machine runs the same line in plain bash and cannot turn the run red, so a failure there is a missed look that the next schedule covers. A project on hosted machines keeps its own `runs-on`. The runners kept for the drive and for the sign-off carry no `self-hosted` label, so these jobs never land on them. The queue's own run is not moved by this: it has a place of its own where one is added (below), and asks for the project's Windows machines otherwise.
+
+## A place for the landing step
+
+The queue's own run (`queue-drain.yml`) has a place no test part can take: one more small runner per repository, `<word>-landing`, carrying only the mark `landing` (`--no-default-labels`). `add-runner.ps1` adds it in the same administrator run that adds build machines, so there is no step of its own; a project set up before gets it at the next such run. It then sets the repository variable `CI_LANDING_RUNNER` to `on`, and the run asks for `landing` while it is on. Off or unset, or where `QUEUE_RUNS_ON` names something other than `windows`, the run asks for the project's machines as before.
+
+It never waits for good for a place nothing offers: the merge queue sets the variable `off` at its next round once no online runner carries the mark, `remove-runner.ps1` sets it `off` before removing the place, and a drain still waiting five minutes for the place is asked for again on any machine (`anywhere=true`) by the queue's wake, which runs on any machine. The place is never counted as a build machine.
 
 ## A place for the last step
 

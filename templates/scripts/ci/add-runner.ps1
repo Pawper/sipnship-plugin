@@ -43,6 +43,14 @@
 # -DryRun says what would be granted and changes nothing, elevated or not;
 # -WorktreesDir names the folder when the project does not record it.
 #
+# Where the project's queue-drain.yml names CI_LANDING_RUNNER, the same run also
+# adds the queue's own place, once per repository: one more small runner,
+# "<word>-landing", carrying only the mark "landing", so no test part can take
+# it and the step that lands a change never waits behind one. It then sets the
+# repository variable CI_LANDING_RUNNER to "on". A project set up before gets it
+# at its next run of this script. If it cannot be added, the other runners are
+# unaffected and landing runs on them as before.
+#
 # The "pr" label lets the runner take pull requests' jobs from its first
 # one. Where ci.yml keeps one runner for the batch and main, the merge
 # queue takes "pr" off exactly one online runner and keeps the rest
@@ -197,6 +205,31 @@ $release = gh api repos/actions/runner/releases/latest | ConvertFrom-Json
 $asset = $release.assets | Where-Object { $_.name -like "actions-runner-win-x64-*.zip" } | Select-Object -First 1
 if (-not $asset) { throw "Could not find the Windows runner download in the latest release." }
 
+# The queue's own place: only where the workflow names it, the queue runs on
+# Windows, and GitHub lists no runner carrying the mark yet. A read that fails
+# adds nothing; the next run asks again.
+function Get-PlaceName([string]$Repo, [string]$Root) {
+  try {
+    $workflow = Join-Path (git rev-parse --show-toplevel).Trim() ".github\workflows\queue-drain.yml"
+    if (-not (Test-Path $workflow) -or -not (Select-String -LiteralPath $workflow -SimpleMatch "vars.CI_LANDING_RUNNER" -Quiet)) { return "" }
+    $marks = @(gh api "repos/$Repo/actions/runners?per_page=100" --paginate --jq ".runners[].labels[].name")
+    if ($LASTEXITCODE -ne 0) { return "" }
+    $set = @(gh api "repos/$Repo/actions/variables?per_page=30" --paginate --jq ".variables[] | [.name, .value] | @tsv")
+    if ($LASTEXITCODE -ne 0) { return "" }
+  } catch { return "" }
+  if ($marks -contains "landing") { return "" }
+  $queueOn = @($set | Where-Object { $_ -like "QUEUE_RUNS_ON`t*" } | ForEach-Object { ($_ -split "`t", 2)[1] })
+  if ($queueOn.Count -gt 0 -and $queueOn[0] -and $queueOn[0] -ne "windows") { return "" }
+  $word = (($Repo -split "/")[-1].ToLower() -split "[^a-z0-9]+" | Where-Object { $_ } | Select-Object -Last 1)
+  if (-not $word) { $word = "runner" }
+  $name = "$word-landing"
+  $dir = Join-Path $Root $name
+  if ((Test-Path (Join-Path $dir ".runner")) -and -not (Test-HalfMade $dir)) { return "" }
+  return $name
+}
+$place = Get-PlaceName $repo $Root
+if ($place) { $names = @($names) + $place }
+
 $installed = @()
 $failure = $null
 foreach ($runnerName in $names) {
@@ -232,8 +265,10 @@ foreach ($runnerName in $names) {
       # --runasservice installs and starts the Windows service under
       # NT AUTHORITY\NETWORK SERVICE. That account sees only the machine PATH,
       # which is why the doctor checks Git, Node and gh there.
+      # The queue's own place carries its one mark and no default label, so no other job can take it.
+      $carries = if ($runnerName -eq $place) { @("--labels", "landing", "--no-default-labels") } else { @("--labels", $Labels) }
       & .\config.cmd --unattended --url "https://github.com/$repo" --token $token `
-        --name $runnerName --labels $Labels --work _work --runasservice --replace
+        --name $runnerName @carries --work _work --runasservice --replace
       if ($LASTEXITCODE -ne 0) {
         Set-Content -LiteralPath (Join-Path $dir ".half-made") -Value "config.cmd ended with $LASTEXITCODE"
         throw "config.cmd failed with exit code $LASTEXITCODE"
@@ -241,11 +276,21 @@ foreach ($runnerName in $names) {
     } finally { Pop-Location }
     $installed += $dir
     Write-Output "Runner $runnerName is registered and running as a service."
+    if ($runnerName -eq $place) {
+      gh variable set CI_LANDING_RUNNER --repo $repo --body on
+      if ($LASTEXITCODE -eq 0) { Write-Output "Landing has its own place now ($place); it never waits behind tests." }
+      else { Write-Output "The landing place is added, but its setting could not be turned on here; the merge queue turns it on." }
+    }
   } catch {
     # The runners that did install keep their exclusion; the one that failed is named at the end.
     $failure = "Runner $runnerName was not added: $($_.Exception.Message)"
     $half = Join-Path $Root $runnerName
     if (Test-HalfMade $half) { $failure += " (the half-made folder $half is moved aside by the next run)" }
+    if ($runnerName -eq $place) {
+      # The place is extra: without it landing runs on the other runners as before, so the run still succeeds.
+      Write-Output "$failure. Landing runs on the other runners as before; the next run of this script tries again."
+      $failure = $null
+    }
     break
   }
 }

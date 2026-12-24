@@ -278,6 +278,7 @@
 . "$root/tests/blocks/a-pressed-change-to-the-released-part-releases-as-it-lands-5682.sh"
 . "$root/tests/blocks/the-queue-jobs-ask-for-the-project-machines-and-the-scheduled-run-leaves-the-kept-ones-4844.sh"
 . "$root/tests/blocks/the-wake-the-notice-and-the-lease-start-on-any-of-the-project-machines-4871.sh"
+. "$root/tests/blocks/the-landing-step-has-a-place-of-its-own-5721.sh"
 . "$root/tests/blocks/one-release-carries-every-plugin-change-landed-since-the-last.sh"
 . "$root/tests/blocks/a-filing-that-timed-out-is-looked-for-twice-before-it-is-filed-again.sh"
 . "$root/tests/blocks/a-connected-project-opens-its-pull-request-as-the-app.sh"

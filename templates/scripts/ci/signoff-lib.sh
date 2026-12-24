@@ -39,8 +39,23 @@ signoff_runner_var() {
 signoff_build_runners() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v m="$2" '
     BEGIN { n = split(m, mk, ",") }
-    NF == 0 { next }
+    NF == 0 || index("," $4 ",", ",landing,") { next }
     { ok = n > 0; for (i = 1; i <= n; i++) if (index("," $4 ",", "," mk[i] ",") == 0) ok = 0; if (!ok) print }'
+}
+
+# landing_runner_keep OK RUNNERS: the queue's own place (a runner carrying only the mark "landing", added by
+# add-runner.ps1). Sets CI_LANDING_RUNNER "on" while such a runner is online and "off" as soon as none is, so the
+# queue's run never asks for a place that has gone, where queue-drain.yml names the setting. A failed read (OK not
+# yes) leaves it as it was; a refused write is said once. A run already waiting for a place that went is wake.sh's to
+# start again. The place is never counted as a build machine (signoff_build_runners above). Ends 0.
+landing_runner_keep() {
+  [ "$1" = yes ] && grep -q 'vars.CI_LANDING_RUNNER' .github/workflows/queue-drain.yml 2>/dev/null || return 0
+  lk_cur=$(gh_write api "repos/{owner}/{repo}/actions/variables/CI_LANDING_RUNNER" --jq .value 2>/dev/null | tr -d '\r' || true)
+  lk_set=$(signoff_runner_var "$2" "$lk_cur" landing)
+  [ -n "$lk_set" ] || return 0
+  if set_repo_var CI_LANDING_RUNNER "$lk_set"; then say "runners: the landing place is $lk_set."
+  elif [ "${lk_refused:-}" != "$lk_set" ]; then lk_refused=$lk_set; say "runners: the landing place should be $lk_set; the queue may not set it."; fi
+  return 0
 }
 
 # signoff_other_jobs JOBS MARKS: the jobs (one "run<TAB>attempt<TAB>name<TAB>status<TAB>labels..." a line) less a
@@ -58,6 +73,7 @@ signoff_other_jobs() {
 # where ci.yml names a place. A failed read (OK not yes) leaves it as it was; a refused write is said once, not every
 # round. Then a sign-off left waiting for a place that has gone is started again (signoff_rescue). Always ends 0.
 signoff_runner_keep() {
+  landing_runner_keep "$1" "$2" # the queue's own place, kept from the same read, with or without a sign-off place
   sk_marks=$(signoff_marks)
   [ "$1" = yes ] && [ -n "$sk_marks" ] || return 0
   sk_cur=$(signoff_switch_now)

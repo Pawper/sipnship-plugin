@@ -18,6 +18,10 @@ $repo = $remote -replace '.*github\.com[:/]', '' -replace '\.git$', ''
 if (-not $Root) { $Root = "C:\actions-runner-" + ($repo -split "/")[1] }
 $dir = Join-Path $Root $Name
 if (-not (Test-Path (Join-Path $dir ".runner"))) { throw "No configured runner in $dir." }
+# The queue stops asking for its own place before the place goes.
+if ($Name -like "*-landing") {
+  try { gh variable set CI_LANDING_RUNNER --repo $repo --body off } catch { Write-Output "The landing setting could not be turned off here; the merge queue turns it off." }
+}
 $token = (gh api -X POST "repos/$repo/actions/runners/remove-token" --jq .token).Trim()
 Push-Location $dir
 try {

@@ -13,6 +13,10 @@
 # group keeps one running and one pending), and two more per open change when it must look. A wake with
 # nothing ready ends in seconds and starts nothing. Never fatal.
 #
+# First, a drain left waiting QUEUE_LANDING_STUCK_MINUTES (default 5) for the landing place (a runner carrying only the
+# mark "landing", which is then off or gone) is asked for again on any machine and its waiting run stopped, so the queue
+# is never queued for good for a place nothing offers.
+#
 # Usage: sh scripts/ci/queue/wake.sh now|notice   (GH_TOKEN, GH_REPO, REF)
 here=$(cd "$(dirname "$0")" && pwd)
 mode=${1:-notice}
@@ -22,6 +26,18 @@ wf=${QUEUE_DRAIN_WORKFLOW_FILE:-queue-drain.yml}
 runs=$(gh api "repos/$repo/actions/workflows/$wf/runs?per_page=10" --jq '.workflow_runs[] | [.status, .updated_at] | @tsv' 2>/dev/null | tr -d '\r')
 queued=$(printf '%s\n' "$runs" | awk -F'\t' '$1 == "queued" || $1 == "waiting" || $1 == "pending" { n++ } END { print n + 0 }')
 if [ "$queued" -gt 0 ]; then
+  for id in $(gh api "repos/$repo/actions/workflows/$wf/runs?status=queued&per_page=5" --jq '.workflow_runs[].id' 2>/dev/null | tr -d '\r' | grep -x '[0-9][0-9]*'); do
+    since=$(gh api "repos/$repo/actions/runs/$id/jobs" --jq '.jobs[] | select(.status == "queued") | [.created_at, (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' '$2 == "landing" { print $1; exit }')
+    [ -n "$since" ] || continue
+    at=$(date -u -d "$since" +%s 2>/dev/null) || continue
+    [ $(( $(date -u +%s) - at )) -ge $(( ${QUEUE_LANDING_STUCK_MINUTES:-5} * 60 )) ] || continue
+    # Asked for first, so it takes the one waiting place in the drain's group before the stuck run lets go.
+    if gh api -X POST "repos/$repo/actions/workflows/$wf/dispatches" -f ref="${REF:-main}" -f "inputs[anywhere]=true" >/dev/null 2>&1; then
+      gh api -X POST "repos/$repo/actions/runs/$id/cancel" >/dev/null 2>&1 || true
+      echo "The landing place did not take a waiting drain; it was started again on any machine."
+      exit 0
+    fi
+  done
   echo "A drain is already waiting to start; it will read this change too."
   exit 0
 fi
