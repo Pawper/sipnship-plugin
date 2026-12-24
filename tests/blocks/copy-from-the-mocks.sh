@@ -17,7 +17,7 @@ if command -v node >/dev/null 2>&1; then
     cd "$cx" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
     cp -r "$root/tests/fixtures/copy/." . && mkdir -p scripts/design scripts/ci
     cp "$root/templates/scripts/design/copy-extract.mjs" "$root/templates/scripts/design/generate.mjs" "$root/templates/scripts/design/design-lib.sh" scripts/design/
-    cp "$root/templates/scripts/ci/design-check.sh" "$root/templates/scripts/ci/design-ui.txt" "$root/templates/scripts/ci/design-allow.txt" "$root/templates/scripts/ci/copy-allow.txt" scripts/ci/
+    cp "$root/templates/scripts/ci/"design-check* "$root/templates/scripts/ci/design-ui.txt" "$root/templates/scripts/ci/design-allow.txt" "$root/templates/scripts/ci/copy-allow.txt" scripts/ci/
     cp "$root/templates/design/tokens.json" design/
     node scripts/design/copy-extract.mjs >/dev/null && node scripts/design/generate.mjs >/dev/null
     git add -A && git commit -qm base && git tag start

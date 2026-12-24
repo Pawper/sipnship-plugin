@@ -287,6 +287,10 @@ scripts/design/generate.mjs
 scripts/design/copy-extract.mjs
 scripts/design/screens.sh
 scripts/ci/design-check.sh
+scripts/ci/design-check.mjs
+scripts/ci/design-check-lines.mjs
+scripts/ci/design-check-pairs.mjs
+scripts/ci/design-check-shell.sh
 scripts/ci/mock-check.sh
 scripts/ci/mock-check.mjs
 scripts/ci/mock-check-shell.sh

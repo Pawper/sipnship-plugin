@@ -124,6 +124,7 @@ shell-2 the mock check in node says what the shell says
 shell-3 the spec check in node says what the shell says
 shell-1 the numbering check in node says what the shell says
 queue the closes check in node says what the shell says
+queue the design check in node says what the shell says
 shell-1 copy from the mocks
 shell-1 token names a stylesheet defines for itself
 shell-5 a screen beside its mock

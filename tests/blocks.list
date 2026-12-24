@@ -120,6 +120,7 @@
 . "$root/tests/blocks/the-spec-check-in-node-says-what-the-shell-says.sh"
 . "$root/tests/blocks/the-numbering-check-in-node-says-what-the-shell-says.sh"
 . "$root/tests/blocks/the-closes-check-in-node-says-what-the-shell-says.sh"
+. "$root/tests/blocks/the-design-check-in-node-says-what-the-shell-says.sh"
 . "$root/tests/blocks/a-screen-beside-its-mock.sh"
 . "$root/tests/blocks/runner-watch.sh"
 . "$root/tests/blocks/deploys-keeping-the-hosts-build-cpu-down.sh"

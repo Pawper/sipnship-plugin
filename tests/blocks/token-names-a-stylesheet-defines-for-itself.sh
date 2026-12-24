@@ -4,7 +4,7 @@ if command -v node >/dev/null 2>&1; then
   (
     cd "$tn" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
     mkdir -p design scripts/ci scripts/design src/styles src/node_modules/x
-    cp "$root/templates/scripts/ci/design-check.sh" "$root/templates/scripts/ci/design-allow.txt" scripts/ci/
+    cp "$root/templates/scripts/ci/"design-check* "$root/templates/scripts/ci/design-allow.txt" scripts/ci/
     cp "$root/templates/scripts/design/design-lib.sh" scripts/design/
     printf '{"outputs": {"css": "src/design.generated.css"}}\n' > design/tokens.json
     printf 'src/**/*.css\n' > scripts/ci/design-ui.txt
@@ -36,7 +36,7 @@ if command -v node >/dev/null 2>&1; then
   (
     cd "$tt" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
     mkdir -p design scripts/ci scripts/design src/parts android
-    cp "$root/templates/scripts/ci/design-check.sh" "$root/templates/scripts/ci/design-allow.txt" scripts/ci/
+    cp "$root/templates/scripts/ci/"design-check* "$root/templates/scripts/ci/design-allow.txt" scripts/ci/
     cp "$root/templates/scripts/design/design-lib.sh" scripts/design/
     printf '{}\n' > design/tokens.json
     printf 'src/**/*.ts\nandroid/**/*.kt\n' > scripts/ci/design-ui.txt
