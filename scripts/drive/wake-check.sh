@@ -63,7 +63,12 @@ look_step "the fixes waiting to be merged" 60 "${WAKE_FIX_SIDE:-$here/fix-side.s
 # (#2328): this was a prior wake's agent, killed with its job, that pushed nothing. Only the lines that say
 # something happened are carried into the report; "nothing to free" is not a line worth repeating every tick.
 look_step "freeing ended claims" 45 "${WAKE_CLAIM_STALE:-$here/claim-stale.sh}" --apply 2>/dev/null | grep '^claim-stale: freed\|^claim-stale: released the claim' || true
-fix=$(look_step "looking for red changes" 30 "${WAKE_FIX_OWED:-$here/fix-owed.sh}" 2>/dev/null)
+# The search has room past its usual half minute and past what the earlier steps used (#5910): it keeps its own time under
+# this one (FIX_OWED_SECONDS), so a busy machine gets what it found and not nothing.
+fix=$(WAKE_PRE_SECONDS=100000 look_step "looking for red changes" 90 "${WAKE_FIX_OWED:-$here/fix-owed.sh}" 2>/dev/null)
+# What stands in the way of an agent, what was sent for an ended one and a search cut short are said, and owe no agent.
+printf '%s\n' "$fix" | grep -E '^(fix-waits |fix-sent |cut: )' || true
+fix=$(printf '%s\n' "$fix" | grep -Ev '^(fix-waits |fix-sent |cut: )')
 # A red main with nobody on it is owed a fix agent the same way (#3122): a
 # genuinely unattended red-main issue is seen by the very next look, timed or
 # woken, rather than waiting for a person to run the plan by hand.

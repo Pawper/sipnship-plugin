@@ -219,6 +219,7 @@
 . "$root/tests/blocks/a-red-change-that-ready-work-waits-on-is-looked-after-first.sh"
 . "$root/tests/blocks/a-red-change-another-starter-holds-is-shown-as-worked-on-with-no-fix-goal-5834.sh"
 . "$root/tests/blocks/a-red-or-conflicting-change-whose-issue-is-taken-gets-no-agent-5847.sh"
+. "$root/tests/blocks/an-agent-the-claim-would-turn-away-is-not-owed-5859-5874-5910.sh"
 . "$root/tests/blocks/a-change-the-queue-will-not-land-sends-an-agent-with-the.sh"
 . "$root/tests/blocks/an-agent-stays-with-its-change-until-its-checks-end-and-says.sh"
 . "$root/tests/blocks/a-damaged-round-is-never-published-checks-wait-in-line-and-a.sh"

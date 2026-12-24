@@ -125,7 +125,7 @@ claim_busy() {
     printf '%s\n' "$cb_wts" | awk -F'\t' -v b="$fix_head" -v h="$(( ttl / 3600 ))" '$1 == "old" {
       printf "note: an old worktree (%s) has the branch %s out, %s; it is no agent. Leave it alone: never stage or commit anything in it, and work from the branch'"'"'s newest commit in a worktree of your own%s\n", $2, b, ($3 == "behind" ? "its checkout behind the branch'"'"'s newest commit (what it lists as changed is only that)" : ($3 == "left" ? "with uncommitted files nobody has changed for over " h " hours" : "with nothing of its own in it")), ($4 != "" ? ". The branch has commits not yet pushed: " $4 "; they are on the branch itself, so its newest commit keeps them" : "") }' >&2
     cb_wt=$(printf '%s\n' "$cb_wts" | awk -F'\t' '$1 == "live" { print $2; exit }')
-    [ -z "$cb_wt" ] || { echo "a worktree ($cb_wt) has its branch ($fix_head) out with work not yet pushed, changed in the last $(( ttl / 3600 )) hours"; return 0; }
+    [ -z "$cb_wt" ] || { claim_turned_away >&2; echo "a worktree ($cb_wt) has its branch ($fix_head) out with work not yet pushed, changed in the last $(( ttl / 3600 )) hours"; return 0; }
   fi
   branches=$( { gitb ls-remote --heads origin "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's#.*refs/heads/##'; git branch --list "issue-$issue" "issue-$issue-*" "fix-$issue" 2>/dev/null | sed 's/^[*+ ]*//'; } )
   # Every pull request of this branch, any state (a squash merge leaves no commit of the branch's own that main lacks,
@@ -288,6 +288,7 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
       [ "$rel_slug" != ready ] || empty_round_log "$issue" "$rel_why"  # the drive's log says the round built nothing (#5364)
       [ "$(empty_round_fault "$rel_why")" != yes ] || echo "start-again $issue"  # the agent never got to work: start it again now (#3791)
     fi
+    claim_mark released "$issue"  # an agent that released has ended: work it left unsent may be sent for it (#5874)
     if claim_end "$3" "The agent is done with this issue."; then echo "released $3"; else echo "could not release $3" >&2; exit 1; fi ;;
   drop)
     # A unit's claim that was not won whole gives this one back: no label, no note that nothing was built (#5311).

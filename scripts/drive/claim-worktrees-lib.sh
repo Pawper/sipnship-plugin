@@ -1,6 +1,13 @@
 #!/bin/sh
 # The other worktrees of this checkout that hold a change's branch, for claim.sh's fix form (#3841). Runs git; uses the
 # caller's gitb.
+# Commits already on a side branch (fixside/, a refused push's own place) are sent, so they hold nothing (#5874).
+
+# claim_mark KIND NUMBER: keeps the time KIND ("released" or "turned-away") last happened to an issue or change, in the
+# checkout's own git folder, which every worktree of it shares. claim_mark_at prints it, or nothing.
+claim_mark_dir() { cm_git=$(git rev-parse --git-common-dir 2>/dev/null | tr -d '\r'); [ -n "$cm_git" ] && printf '%s/sipnship-claims\n' "$cm_git"; }
+claim_mark() { cm_dir=$(claim_mark_dir) || return 0; mkdir -p "$cm_dir" 2>/dev/null && date +%s > "$cm_dir/$1-$2"; return 0; }
+claim_mark_at() { cm_dir=$(claim_mark_dir) || return 0; [ ! -f "$cm_dir/$1-$2" ] || tr -d '\r' < "$cm_dir/$1-$2" | grep -x '[0-9][0-9]*'; return 0; }
 
 # claim_worktrees BRANCH MINUTES: each other worktree of this checkout with BRANCH out and work not pushed (files its
 # status lists, or commits its remote-tracking branch lacks), one line each: "live<TAB>PATH" while its HEAD reflog or a file
@@ -16,7 +23,7 @@ claim_worktrees() {
     [ -n "$cw_p" ] && [ -d "$cw_p" ] && [ "$cw_p" != "$cw_here" ] || continue
     [ "$(gitb -C "$cw_p" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')" = "$cw_p" ] || continue
     cw_st=$(gitb --no-optional-locks -C "$cw_p" status --porcelain 2>/dev/null | tr -d '\r')
-    cw_new=$(gitb -C "$cw_p" rev-list --abbrev-commit "refs/remotes/origin/$1..HEAD" 2>/dev/null | tr -d '\r' | tr '\n' ' ' | sed 's/ *$//')
+    cw_new=$(gitb -C "$cw_p" rev-list --abbrev-commit HEAD --not "refs/remotes/origin/$1" --remotes=origin/fixside 2>/dev/null | tr -d '\r' | tr '\n' ' ' | sed 's/ *$//')
     [ -n "$cw_st" ] || [ -n "$cw_new" ] || continue
     cw_gd=$(gitb -C "$cw_p" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
     cw_live=
@@ -24,4 +31,17 @@ claim_worktrees() {
     cw_kind=clean; [ -z "$cw_st" ] || { cw_kind=left; gitb --no-optional-locks -C "$cw_p" diff --cached --quiet 2>/dev/null || cw_kind=behind; }
     if [ -n "$cw_live" ]; then printf 'live\t%s\n' "$cw_p"; else printf 'old\t%s\t%s\t%s\n' "$cw_p" "$cw_kind" "$cw_new"; fi
   done
+}
+
+# A fix agent turned away by another folder's unsent work was never on the change (#5874): the time is kept for the look, a
+# "Fix agent asked" note just written for it is put right in place, and the change says what is in the way. Once in 15 minutes.
+# Uses the caller's fixpr, ttl, comments_page and app post functions (claim.sh).
+claim_turned_away() {
+  cta_at=$(claim_mark_at turned-away "$fixpr")
+  claim_mark turned-away "$fixpr"
+  [ -z "$cta_at" ] || [ $(( $(date +%s) - cta_at )) -ge 900 ] || return 0
+  cta_words="Nobody is fixing this yet: the agent sent to it was turned away, because another folder on your computer has work on this change that has not been sent. It is tried again once that work is sent, or has sat untouched for $(( ttl / 3600 )) hours."
+  cta_id=$(gh api "repos/{owner}/{repo}/issues/$fixpr/comments?$(comments_page $fixpr)" --jq '.[] | select((.body | startswith("Fix agent asked")) and (now - (.created_at | fromdateiso8601) < 900)) | .id' 2>/dev/null | tr -d '\r' | tail -n 1)
+  case "$cta_id" in ''|*[!0-9]*) ;; *) app_patch_claim_text "$cta_id" "Fix agent turned away: $cta_words" service >/dev/null 2>&1 || app_patch_claim_text "$cta_id" "Fix agent turned away: $cta_words" gh >/dev/null 2>&1 ;; esac
+  app_post_note_text "$fixpr" "$cta_words" "the drive" >/dev/null 2>&1
 }

@@ -257,7 +257,9 @@ second agent in a worktree the first is still in. Before anything else this tick
 board, dispatch one fix agent for each change `fix-owed.sh` does print (exactly as `fix-pr N` below says, never a
 second on a pull request that has one), then leave one comment on that pull request with the line
 `wake_fix_owed`'s companion `wake_fix_asked_comment` (in `scripts/drive/wake-lib.sh`) prints, so the next look reads it as
-asked until a new push lands. The plan and the rest of the tick follow.
+asked until a new push lands. The plan and the rest of the tick follow. A `fix-waits N: WHY` line means an agent would
+be turned away at its claim (the issue is marked as taken, or a folder here has unsent work): send nobody, and say who
+has it. A `fix-sent N` line means this look sent the unsent work of an agent that had ended; send nobody for it.
 
 **A red main with nobody on it comes first too (#3122).** The wake check also prints `red main owed a fix, nobody on
 it: #N` for an open red-main issue (`ci-red`) with no live claim and no comment from an agent since it opened,

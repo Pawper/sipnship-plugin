@@ -8,8 +8,11 @@
 # longer one is cut at the size M from 100 down to 50 that leaves the most comments on its last page, so that page holds at
 # least about fifty and never just the one comment that spilled over. The page comes oldest first: a reader that wants the
 # newest first puts `reverse | ` in front of its filter. When the count cannot be read, the first page of 100, as before.
+# COMMENT_COUNTS, when the caller has read a list that names them ("NUMBER<TAB>COUNT" a line), saves that read (#5877).
 comments_page() {
-  cp_n=$(gh api "repos/{owner}/{repo}/issues/$1" --jq .comments 2>/dev/null | tr -d '\r')
+  cp_n=""
+  [ -z "${COMMENT_COUNTS:-}" ] || cp_n=$(printf '%s\n' "$COMMENT_COUNTS" | awk -F'\t' -v n="$1" '$1 == n { print $2; exit }')
+  [ -n "$cp_n" ] || cp_n=$(gh api "repos/{owner}/{repo}/issues/$1" --jq .comments 2>/dev/null | tr -d '\r')
   case "$cp_n" in ''|*[!0-9]*) echo "per_page=100&page=1"; return 0 ;; esac
   [ "$cp_n" -gt 100 ] || { echo "per_page=100&page=1"; return 0; }
   cp_best=100; cp_left=$(( (cp_n - 1) % 100 + 1 )); cp_m=99

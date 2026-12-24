@@ -297,7 +297,7 @@ eq "and removes its side branch" "1" "$(grep -c 'DELETE .*git/refs/heads/fixside
 eq "a side branch of a closed change is removed without a merge" "1 0" "$(grep -c 'DELETE .*git/refs/heads/fixside/pr-319' "$fs_dir/log") $(grep -c 'head=fixside/pr-319' "$fs_dir/log")"
 eq "one still waiting is left alone, and says what for" "1 0" "$(printf '%s
 ' "$fs_out" | grep -c 'waits for #2400 to land') $(grep -c 'head=fixside/pr-320' "$fs_dir/log")"
-eq "fix-owed.sh leaves a change with a waiting side branch to fix-side.sh" "1" "$(grep -c 'fix_side_branch' "$root/scripts/drive/fix-owed.sh")"
+eq "fix-owed.sh leaves a change with a waiting side branch to fix-side.sh" "1" "$(grep -c 'fo_sides" | grep -qx "refs/heads/$(fix_side_branch' "$root/scripts/drive/fix-owed.sh")"
 eq "the wake check frees side branches before it looks for red changes" "1" "$(grep -c 'fix-side.sh' "$root/scripts/drive/wake-check.sh")"
 # A round is over when every issue it took is settled, not when its pull requests merge (#2128).
 . "$root/scripts/drive/settle-lib.sh"

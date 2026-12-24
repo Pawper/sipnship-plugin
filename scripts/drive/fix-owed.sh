@@ -20,6 +20,12 @@
 # (#3379): one line "fix-conflict N: WORDS", the queue's own words as the brief, when nobody reads as on it (a claim not
 # released, or, with none made, a push under fifteen minutes old) and no agent was asked since that note.
 #
+# An owed agent the claim would turn away is not listed (#5859, #5874): where an issue the change closes is marked as taken,
+# or another folder of this checkout has its branch out with work not yet sent, the line is "fix-waits N: WHY" instead. Unsent
+# commits whose agent released its claim after making them are sent, to the change's branch or else its side branch, and
+# the line is "fix-sent N: WORDS". The search keeps its own time, FIX_OWED_SECONDS (75), and lists what it found when that
+# runs out, with a "cut:" line; the next look starts where this one stopped (#5910).
+#
 # One whose issues were all closed by changes that already landed is replaced, not mended (#5503): one line
 # "fix-replaced N: WORDS" and no agent.
 #
@@ -40,9 +46,11 @@ only=${1:-}
 . "$here/comments-page-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/open-change-lib.sh"
+. "$here/claim-worktrees-lib.sh"
+type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-30}" git "$@"; else git "$@"; fi; }
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
-rows=""; refused=""; conflicts=""; findings=""
+rows=""; refused=""; conflicts=""; findings=""; stood=""
 # somebody_on N CLOSES PUSHED [STRICT MINUTES]: "yes" while an agent reads as working the change or an issue it closes. A
 # live claim, or a push under twenty minutes old whatever a claim says, is somebody (#3084). STRICT (the conflict look, #3379)
 # trusts the claims over the push: once any claim was made and none is live, nobody is on it however fresh the push; with
@@ -68,6 +76,52 @@ $so_r"
   if [ "$so_strict" = yes ] && [ "$so_seen" = no ]; then claim_or_push_live "" "$so_now" "${CLAIM_TTL:-14400}" "$3" "" "${5:-15}"; return 0; fi
   echo no
 }
+# send_unsent N ISSUES BRANCH FOLDER: sends FOLDER's commits that are on no remote branch, only when an agent released its
+# claim on the change or an issue it closes at or after the newest of them (claim.sh leaves that mark), so it has ended.
+# Never forced. Prints where they went, or fails when nothing was sent.
+send_unsent() {
+  [ -n "$(gitb -C "$4" rev-list HEAD --not "refs/remotes/origin/$3" --remotes=origin/fixside 2>/dev/null)" ] || return 1
+  su_at=$(gitb -C "$4" log -1 --format=%ct HEAD 2>/dev/null | tr -d '\r'); case "$su_at" in ''|*[!0-9]*) return 1 ;; esac
+  su_ended=no
+  for su_i in $1 $(printf '%s' "$2" | tr ',' ' '); do
+    su_rel=$(claim_mark_at released "$su_i"); [ -z "$su_rel" ] || [ "$su_rel" -lt "$su_at" ] || su_ended=yes
+  done
+  [ "$su_ended" = yes ] || return 1
+  if gitb -C "$4" push -q origin "HEAD:refs/heads/$3" >/dev/null 2>&1; then echo "the change's branch"; return 0; fi
+  gitb -C "$4" push -q origin "HEAD:refs/heads/$(fix_side_branch "$1")" >/dev/null 2>&1 || return 1
+  echo "its side branch"
+}
+# turned_away N ISSUES BRANCH: sets "away" to why an agent sent to change N would be refused its claim, or to nothing, and
+# "sent" to where unsent work went when this look sent it. The "Taken by" notes are read once, and only for a change that
+# would otherwise get an agent (#5847, #5877). The folder is read as the claim reads it (claim-worktrees-lib.sh).
+turned_away() {
+  away=""; sent=""
+  if [ -n "$2" ]; then
+    [ -n "${taken_read:-}" ] || { taken_read=yes; taken_now=$(taken_board_standing); }
+    [ -z "$taken_now" ] || away=$(taken_reds "pr${tab}$1${tab}t${tab}red${tab}x${tab}x${tab}0${tab}no" "$1$us$us$us$us$us$2" "$taken_now" | awk -F'\t' '$11 == "waiting" { print $15 }')
+    [ -z "$away" ] || return 0
+  fi
+  case "$3" in ''|main|master) return 0 ;; esac
+  ta_dir=$(claim_worktrees "$3" "$(( ${CLAIM_TTL:-14400} / 60 ))" | awk -F'\t' '$1 == "live" { print $2; exit }')
+  [ -n "$ta_dir" ] || return 0
+  [ "$only" = --findings ] || { sent=$(send_unsent "$1" "$2" "$3" "$ta_dir") || sent=""; }
+  [ -n "$sent" ] || away="the folder ${ta_dir##*/} on this computer has work on it that is not sent yet, changed in the last $(( ${CLAIM_TTL:-14400} / 3600 )) hours, so an agent would be turned away"
+}
+# keep LIST LINE: adds LINE to the variable LIST. A line that sends an agent is added only when that agent could take its
+# claim on the change in hand; else the line saying what is in the way, or what was just sent. No subshell, so what
+# turned_away read stays read.
+keep() {
+  [ -n "$2" ] || return 0
+  kp_line=$2
+  case "$2" in
+    "fix-agent "*|"fix-refused "*|"fix-conflict "*|"fix-findings "*)
+      turned_away "$n" "$closes" "$head_ref"
+      if [ -n "$sent" ]; then kp_line="fix-sent $n: work an ended agent left unsent is now on $sent"
+      elif [ -n "$away" ]; then kp_line="fix-waits $n: $away"; fi ;;
+  esac
+  eval "$1=\"\${$1}\$kp_line
+\""
+}
 # mended_owed N SINCE: "mended N" when the change has a commit of its own, never a merge, newer than the findings note.
 mended_owed() {
   mo_at=$(gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --jq '.[] | select((.parents | length) < 2) | .commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r' | sort -n | tail -n 1)
@@ -88,7 +142,7 @@ landed_closers() {
 # One query for every read of a change's comments here (the newest 100, newest first), so a look reads them once, not once a question (#3181).
 cq="per_page=100&sort=created&direction=desc"
 tab=$(printf '\t')
-list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, ([.labels[].name] | join(",")), ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // ""), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | join("\u001f")' 2>/dev/null | tr -d '\r')
+list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, ([.labels[].name] | join(",")), ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // ""), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), (if .head.repo.full_name == .base.repo.full_name then .head.ref else "" end)] | join("\u001f")' 2>/dev/null | tr -d '\r')
 round_text=$(cat .scratch/drive/round.txt 2>/dev/null)
 batch_rows=$(cat .scratch/queue/red-batches.tsv 2>/dev/null)
 main_sha=""; [ -z "$batch_rows" ] || main_sha=$(git rev-parse -q --verify origin/main 2>/dev/null)
@@ -111,8 +165,24 @@ green_but_red() {
 }
 drop_heads=$(dropped_heads)  # changes the queue dropped as a batch's breaker (dropped-lib.sh, #5731)
 us=$(printf '\037')  # not whitespace, so an empty hold field keeps its place and the Closes numbers are not shifted into it
-while IFS="$us" read -r n sha labels hold closes; do
+# Each change's comment count, from the one list of open issues the plan reads too, so no change costs a call of its own to find
+# the page its newest comments are on (#5877).
+[ -z "$list" ] || COMMENT_COUNTS=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.comments)"' 2>/dev/null | tr -d '\r')
+# A search cut short last time starts where it stopped, so the same changes are not left out every time (#5910).
+if [ "$only" != --findings ]; then
+  fo_from=$(cat .scratch/drive/fix-owed-from 2>/dev/null)
+  [ -z "$fo_from" ] || list=$(printf '%s\n' "$list" | awk -F"$us" -v f="$fo_from" '$1 == f { go = 1 } go { print; next } { held[++k] = $0 } END { for (i = 1; i <= k; i++) print held[i] }')
+  rm -f .scratch/drive/fix-owed-from 2>/dev/null
+fi
+fo_t0=$(date +%s); fo_done=0; fo_cut=""; fo_sides_read=""
+while IFS="$us" read -r n sha labels hold closes head_ref; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
+  if [ "$only" != --findings ] && [ "$fo_done" -gt 0 ] && [ $(( $(date +%s) - fo_t0 )) -ge "${FIX_OWED_SECONDS:-75}" ]; then
+    mkdir -p .scratch/drive 2>/dev/null && printf '%s\n' "$n" > .scratch/drive/fix-owed-from
+    fo_cut="cut: the search for red changes ran short of time after $fo_done of them; the next look starts with the rest"
+    break
+  fi
+  fo_done=$(( fo_done + 1 ))
   held_by "$labels" "$hold" >/dev/null; [ "$hb" = yes ] && continue
   # A change paused on purpose: its checks never owe it an agent, as the service reads it (#3876). A reader's findings do (#4087):
   # a paused change joins no batch, but nobody is barred from mending it, so a "Findings:" note newer than its last push,
@@ -130,16 +200,10 @@ while IFS="$us" read -r n sha labels hold closes; do
         continue
       fi
       fasked=$(printf '%s\n' "$fnotes" | awk -F'\t' '$2 ~ /^Fix agent asked/ && $1 + 0 > m { m = $1 + 0 } END { if (m) print m }')
-      findings="${findings}$(findings_owed "$n" "$ff" "$fasked" "$(somebody_on "$n" "$closes" "$fpushed")")
-"
+      keep findings "$(findings_owed "$n" "$ff" "$fasked" "$(somebody_on "$n" "$closes" "$fpushed")")"
       continue ;;
   esac
   [ "$only" != --findings ] || continue
-  # An issue a plain "Taken by" note holds sends no fix agent, as the claim would refuse it (#5847); the notes are read once, and only when a change closes an issue.
-  if [ -n "$closes" ]; then
-    [ -n "${taken_read:-}" ] || { taken_read=yes; taken_now=$(taken_board_standing); }
-    [ -z "$taken_now" ] || [ -z "$(taken_reds "pr${tab}$n${tab}t${tab}red${tab}x${tab}x${tab}0${tab}no" "$n$us$us$us$us$us$closes" "$taken_now" | awk -F'\t' '$11 == "waiting"')" ] || continue
-  fi
   waiters=0; [ -z "$closes" ] || waiters=$(red_waiters "$round_text" "$closes")
   # Set aside for a conflict with main (#3379): the queue labels it blocked and leaves one note for this head commit. Read only
   # for a blocked change, so the look costs no call for the rest. With nobody on it and no agent asked since, one is owed, with
@@ -153,8 +217,7 @@ while IFS="$us" read -r n sha labels hold closes; do
         con=$(somebody_on "$n" "$closes" "$cpushed" yes 15)
         gone=""; [ -z "$closes" ] || gone=$(conflict_replaced "$n" "$closes" "$(landed_closers "$n" "$closes")")
         if [ -z "$gone" ]; then
-          conflicts="${conflicts}$(conflict_owed "$n" "$(printf '%s' "$cn" | cut -f2-)" "$(conflict_asked "$cnotes" "$(printf '%s' "$cn" | cut -f1)")" "$con")
-"
+          keep conflicts "$(conflict_owed "$n" "$(printf '%s' "$cn" | cut -f2-)" "$(conflict_asked "$cnotes" "$(printf '%s' "$cn" | cut -f1)")" "$con")"
         elif [ "$con" != yes ]; then  # never ended under an agent's feet
           conflicts="${conflicts}${gone}
 "
@@ -175,14 +238,15 @@ while IFS="$us" read -r n sha labels hold closes; do
     for c in $(printf '%s' "$closes" | tr ',' ' '); do
       gh api "repos/{owner}/{repo}/issues/$c" --jq '[.labels[].name] | join(",")' 2>/dev/null | tr ',' '\n' | tr -d '\r' | grep -qx 'state:waiting-on-owner' && waits=yes
     done
-    refused="${refused}$(refused_owed "$n" "$kind" "$(printf '%s' "$asks" | cut -f1)" "$(printf '%s' "$asks" | cut -f2)" "$waits" "$(printf '%s' "$ref" | cut -f3)")
-"
+    keep refused "$(refused_owed "$n" "$kind" "$(printf '%s' "$asks" | cut -f1)" "$(printf '%s' "$asks" | cut -f2)" "$waits" "$(printf '%s' "$ref" | cut -f3)")"
     continue
   fi
   # Settled red, or, with ready work waiting on it, one check failed while others still run.
   [ "$gowed" = yes ] || [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || continue
   # A fix already waits on a side branch (fix-side-lib.sh): fix-side.sh frees it, and asks again only if that fails (#2260).
-  if gh api "repos/{owner}/{repo}/git/matching-refs/heads/$(fix_side_branch "$n")" --jq '.[].ref' 2>/dev/null | grep -q .; then
+  # One list of every side branch, the one fix-side.sh reads just before, not one read a red change (#5877).
+  [ -n "$fo_sides_read" ] || { fo_sides_read=yes; fo_sides=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/fixside/" --jq '.[].ref' 2>/dev/null | tr -d '\r'); }
+  if printf '%s\n' "$fo_sides" | grep -qx "refs/heads/$(fix_side_branch "$n")"; then
     [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | .[].body' 2>/dev/null)")" = yes ] || continue
   fi
   pushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
@@ -199,8 +263,20 @@ while IFS="$us" read -r n sha labels hold closes; do
   [ -z "$(red_waits "$n" "$pushed" "$(printf '%s\n' "$said" | sed -n 's/^note //p')")" ] || continue
   asked=$(printf '%s\n' "$said" | head -n 1)
   asked=$(fix_ask_current "$asked" "$(date +%s)" "${CLAIM_TTL:-14400}")  # an ask past the claim's limit, with nobody on it, is asked again (#3841)
-  rows="${rows}${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}
+  # An agent that was turned away at its claim was never on it, so its ask does not count (#5874); 15 minutes of slack, since
+  # the ask may be written just after the agent it names was refused.
+  away_at=$(claim_mark_at turned-away "$n")
+  [ -z "$asked" ] || [ -z "$away_at" ] || [ "$away_at" -lt "$(( asked - 900 ))" ] || asked=""
+  row="${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}"
+  [ -n "$(wake_fix_owed "$(date +%s)" "$row")" ] || continue
+  turned_away "$n" "$closes" "$head_ref"
+  if [ -n "$sent" ]; then stood="${stood}fix-sent $n: work an ended agent left unsent is now on $sent
 "
+  elif [ -n "$away" ]; then stood="${stood}fix-waits $n: $away
+"
+  else rows="${rows}${row}
+"
+  fi
 done <<EOF_FIX
 $list
 EOF_FIX
@@ -208,4 +284,6 @@ EOF_FIX
 printf '%s' "$refused" | sed '/^$/d'
 printf '%s' "$conflicts" | sed '/^$/d'
 printf "%s" "$findings" | sed "/^$/d"
+printf '%s' "$stood" | sed '/^$/d'
+[ -z "$fo_cut" ] || echo "$fo_cut"
 exit 0
