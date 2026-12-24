@@ -10,7 +10,7 @@ ft=$(printf '\t')
 # An approval note is never a goal.
 eq "a note beside one goal says one goal" "start${ft}1 goal" "$(wake_decision "$(printf "note: the running round's units left nothing in twenty minutes (#3); it no longer holds the next round\ndispatch 4\napproved by Auto Drive\n")")"
 eq "a note beside nothing starts nothing" "nothing${ft}no reply yet" "$(wake_decision "$(printf 'note: the running round waited on work nobody is on (#3); it no longer holds the next round\nnothing: no reply yet\n')")"
-eq "the approval marks both its notes" "2" "$(grep -c 'echo "note: the running round' "$root/scripts/drive/approval.sh")"
+eq "the approval marks both its notes" "2" "$(cat "$root/scripts/drive/approval.sh" "$root/scripts/drive/dead-round-lib.sh" | grep -c 'echo "note: the running round')"
 # A change of the running round that is open and has not landed.
 ft_list='water src/water/
 beds src/beds/

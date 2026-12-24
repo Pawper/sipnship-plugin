@@ -245,10 +245,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   ap_branches=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/issue-" --jq '.[].ref' 2>/dev/null)
   ap_now=$(date -u +%s); ap_started=$(started_at "$comments")
   dead=$(dead_round_issues "$ap_now" "$ap_started" "$ap_branches" "$(started_units "$comments")" "${DEAD_ROUND_MINUTES:-20}" "$pull_lines")
-  if [ -n "$dead" ]; then
-    inprog=$(printf '%s\n' "$inprog" | grep -vxF "$(printf '%s\n' $dead)")
-    echo "note: the running round's units left nothing in twenty minutes (#$(printf '%s' "$dead" | sed 's/ /, #/g')); it no longer holds the next round" >&2
-  fi
+  [ -z "$dead" ] || inprog=$(release_dead_units "$(started_units "$comments")" "$dead" "$inprog")  # a claimed unit is kept (#5624)
   # A round never waits on work nobody is on (#3789): an issue In progress with no branch, no open pull request and no live claim
   # is no running work, so it no longer holds the round; the plan sets it back to Ready when it finishes, and this look does not wait for that.
   ap_idle=""

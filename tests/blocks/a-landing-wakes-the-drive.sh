@@ -91,6 +91,15 @@ eq "a round younger than twenty minutes is never dead" "" "$(dead_round_issues 2
 eq "a unit with no pull request and no branch for twenty minutes is dead; a pull request or a branch is evidence" "301 302" "$(dead_round_issues 2400 1000 "$dr_branches" "$dr_units")"
 eq "a branch named for another issue is no evidence (issue-3040 is not 304)" "304" "$(dead_round_issues 2400 1000 "$(printf 'issue-3040\n')" "$(printf '\t304\n')")"
 eq "an unknown start time says nothing" "" "$(dead_round_issues 2400 '' "$dr_branches" "$dr_units")"
+# #5624: a unit whose issue holds a live claim is never one that left nothing, however long it has gone without a push.
+eq "a claimed unit with no branch at 25 minutes is not dead; its claim frees the whole unit" "" "$(dead_unclaimed "$dr_units" "$(dead_round_issues 2500 1000 "" "$(printf '\t5624 5750\n')")" "5750")"
+eq "a unit whose claim has expired or ended (none live) is still dead, and a claim on one unit spares only that unit" "301 302" "$(dead_unclaimed "$dr_units" "301 302 303" "303")"
+# #5775: a release issue the script owns is never a dispatch.
+. "$root/scripts/drive/release-lib.sh"
+eq "an open release issue is held for the release script, any State; other issues are not" "hold${wk_tab}5800${wk_tab}Release the plugin as 1.2.3${wk_tab}the release script prepares this release itself, so no agent is sent" "$(release_issue_holds "$(printf 'issue\t5800\tRelease the plugin as 1.2.3\tstate: ready\tx\nissue\t5801\tWater the rooftop beds\tstate: ready\tx\n')")"
+eq "plan.sh adds the release issue holds to its reasons" "1" "$(grep -c 'release_issue_holds' "$root/scripts/drive/plan.sh")"
+eq "releasing the dead units keeps a claimed one in progress and drops the rest" "$(printf '303\n400')" "$(idle_claimed() { echo "303 "; }; release_dead_units "$dr_units" "301 302 303" "$(printf '301\n302\n303\n400\n')" 2>/dev/null)"
+eq "approval.sh releases dead units through the claim check" "1" "$(grep -c 'release_dead_units' "$root/scripts/drive/approval.sh")"
 # #2513: a round proposed with nothing started, two looks running, is not made to wait the usual
 # twenty minutes for a third identical "held:" line; wake-check.sh sets MINUTES to 0 for this one
 # look (an explicit fifth argument dead_round_issues already took), so a unit with no real evidence

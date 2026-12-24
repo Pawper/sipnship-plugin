@@ -204,6 +204,8 @@ reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" 
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read taken_ready_holds "$facts")" | sed '/^$/d')
 # A Ready issue another starter holds a live claim on is left out alone, so the rest of its group still starts (claimed-lib.sh, #5522).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read claimed_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
+# An issue the release script filed is the script's to build: held, never dispatched to an agent (release-lib.sh, #5775).
+reasons=$(printf '%s\n%s\n' "$reasons" "$(release_issue_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
 # An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d')
 # An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).

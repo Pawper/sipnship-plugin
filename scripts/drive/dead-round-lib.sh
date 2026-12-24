@@ -30,6 +30,17 @@ dead_round_issues() {
     END { if (out != "") print out }'
 }
 
+# release_dead_units UNITS DEAD INPROG
+# INPROG (one issue a line) without the issues of the units that left nothing, saying on stderr which they were.
+# A unit whose issue holds a live claim is at work before its first push, so it is kept (#5624): the claims are read
+# here (idle-lib.sh's idle_claimed, one REST call an issue) only for the DEAD issues.
+release_dead_units() {
+  rd_gone=$(dead_unclaimed "$1" "$2" "$(idle_claimed "$2")")
+  [ -n "$rd_gone" ] || { printf '%s\n' "$3"; return 0; }
+  echo "note: the running round's units left nothing in twenty minutes (#$(printf '%s' "$rd_gone" | sed 's/ /, #/g')); it no longer holds the next round" >&2
+  printf '%s\n' "$3" | grep -vxF "$(printf '%s\n' $rd_gone)"
+}
+
 # round_pull_names ROUND_ISSUES PULLS
 # The open pull requests (PULLS as above) that name an issue of the running round, as "#N, #M", for the
 # "held:" line, so a dispatch held for a unit with an open change says which change (#3740). Nothing when none does.
@@ -62,3 +73,16 @@ dead_round_comment() {
   echo "Restarted: the round that took this made no branch, commit or pull request in twenty minutes, so nothing was lost. It is back in Ready and starts first in the next round."
 }
 
+
+# dead_unclaimed UNITS DEAD CLAIMED
+# DEAD is dead_round_issues' output (spaced); CLAIMED the issues (spaced) that hold a live claim, read by the caller
+# (idle_claimed). A unit that holds a live claim on any of its issues is at work before its first push, so none of its
+# issues is dead (#5624). A claim that expired or whose run is over is not in CLAIMED, so that unit is freed as before.
+dead_unclaimed() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v dead="$2" -v claimed="${3:-}" '
+    BEGIN { n = split(claimed, a, /[ \n]+/); for (i = 1; i <= n; i++) if (a[i] != "") cl[a[i]] = 1
+      n = split(dead, a, /[ \n]+/); for (i = 1; i <= n; i++) if (a[i] != "") d[a[i]] = 1 }
+    $1 == "" && $2 != "" { m = split($2, is, " "); held = 0; for (i = 1; i <= m; i++) if (is[i] in cl) held = 1
+      for (i = 1; i <= m; i++) if ((is[i] in d) && !held) out = out (out == "" ? "" : " ") is[i] }
+    END { if (out != "") print out }'
+}

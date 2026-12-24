@@ -219,3 +219,11 @@ release_goal() {
   if [ "$2" = 1 ]; then rg_w=commit; else rg_w=commits; fi
   printf 'release %s (%s plugin %s unreleased)\n' "$rg_next" "$2" "$rg_w"
 }
+
+# release_issue_holds FACTS
+# A hold line for each open issue the release script filed ("Release the plugin as X.Y.Z"): the script prepares that release
+# itself, so no agent is sent to build it, whatever State it shows (#5775). One line each, in the reasons' shape:
+#   hold<TAB>ISSUE<TAB>TITLE<TAB>REASON
+release_issue_holds() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v OFS='\t' '$1 == "issue" && $3 ~ /^Release the plugin as [0-9]+\.[0-9]+\.[0-9]+$/ { print "hold", $2, $3, "the release script prepares this release itself, so no agent is sent" }'
+}
