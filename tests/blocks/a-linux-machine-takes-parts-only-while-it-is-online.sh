@@ -33,6 +33,12 @@ lm_placed() { LINUX_PARTS_FILE=$1 LINUX_ONLINE=$2 sh "$lm" placed "$3"; }
 printf 'checks\n' > "$lm_dir/withchecks.txt"
 eq "the quick checks go to the Linux machine only when they are listed and it is online" "yes no no no" \
   "$(lm_placed "$lm_dir/withchecks.txt" yes checks) $(lm_placed "$lm_dir/withchecks.txt" no checks) $(lm_placed "$lm_dir/parts.txt" yes checks) $(lm_placed "$lm_dir/none.txt" yes checks)"
+# The Linux door (#4984): one entry point, one word back. A listed job goes through only while a Linux machine is online
+# and idle; an unlisted one, or any with the machine off, stays on Windows; with no name it is the machine's own state.
+lm_door() { LINUX_PARTS_FILE=$1 LINUX_ONLINE=$2 sh "$lm" door ${3:-}; }
+eq "the door says linux for a listed job while the machine is online, windows otherwise" "linux windows windows windows" \
+  "$(lm_door "$lm_dir/withchecks.txt" yes checks) $(lm_door "$lm_dir/withchecks.txt" no checks) $(lm_door "$lm_dir/withchecks.txt" yes trellis) $(lm_door "$lm_dir/none.txt" yes checks)"
+eq "with no name the door answers for the machine alone" "linux windows" "$(lm_door "$lm_dir/withchecks.txt" yes) $(lm_door "$lm_dir/withchecks.txt" no)"
 # The workflow: the Linux job exists beside the tests job under the same check name, asks for the label, reads its
 # parts from the split, and the gate and the classify job both make that split.
 lm_ci="$root/templates/.github/workflows/ci.yml"

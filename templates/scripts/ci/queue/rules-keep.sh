@@ -264,23 +264,35 @@ keep_none_apply() {
 #  - at least one waiting job asks for labels that no ONLINE machine carries all of (busy or idle: a job some online
 #    machine could take is only waiting its turn), and
 #  - the runners could be read: an empty list is a list that could not be read, and starts nothing.
+# A fourth word, LINUX, the names (space separated) of the parts the project runs on its Linux machine, adds one case
+# (#5633): a waiting job of such a part that asks for Windows only, while an online Linux machine is idle and no idle
+# Windows machine carries what the job asks for, could start now on a faster kind of machine than the one its run
+# chose when it began. The run is then started again by the same road and under the same conditions (nothing had
+# begun), and its start reads the machines afresh. RUNNERS then carries a third word, busy ("true" or "false");
+# without it nothing is known of idleness and this case never fires.
 # A run that has a "place" job belongs to the drain's rescue of builds stuck on a machine that went offline
 # (queue/rescue.sh, with its own wait limit), so there is one rule for it, not two. Only a job that asks for self-hosted can be stranded: one waiting for a GitHub-hosted machine matches no registered
 # runner and is not judged here. A job for the sign-off place is left to its own rescue (signoff-lib.sh).
 stranded_run_act() {
-  { printf '%s\n' "$1" | sed 's/^/J\t/'; printf '%s\n' "$2" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' -v cheap="${3:-classify}" '
+  { printf '%s\n' "$1" | sed 's/^/J\t/'; printf '%s\n' "$2" | sed 's/^/R\t/'; } | tr -d '\r' | awk -F'\t' -v cheap="${3:-classify}" -v linux="${4:-}" '
     function carried(job,   n, w, i, j, ok) {
       n = split(tolower(job), w, ",")
       for (j = 1; j <= nr; j++) { ok = 1; for (i = 1; i <= n; i++) if (w[i] != "" && index("," rl[j] ",", "," w[i] ",") == 0) { ok = 0; break }; if (ok) return 1 }
       return 0 }
-    BEGIN { m = split(cheap, c, " "); for (i = 1; i <= m; i++) fine[c[i]] = 1 }
-    $1 == "R" && NF >= 3 { if ($2 == "online") { nr++; rl[nr] = tolower($3) }; next }
+    function idlecarried(job,   n, w, i, j, ok) {
+      n = split(tolower(job), w, ",")
+      for (j = 1; j <= nr; j++) { if (rb[j] != "false") continue; ok = 1; for (i = 1; i <= n; i++) if (w[i] != "" && index("," rl[j] ",", "," w[i] ",") == 0) { ok = 0; break }; if (ok) return 1 }
+      return 0 }
+    function partof(name,   p) { p = name; if (match(p, /\([^)]*\)/)) p = substr(p, RSTART + 1, RLENGTH - 2); return p }
+    BEGIN { m = split(cheap, c, " "); for (i = 1; i <= m; i++) fine[c[i]] = 1; m = split(linux, c, " "); for (i = 1; i <= m; i++) lin[c[i]] = 1 }
+    $1 == "R" && NF >= 3 { if ($2 == "online") { nr++; rl[nr] = tolower($3); rb[nr] = tolower($4); if (rb[nr] == "false" && index("," rl[nr] ",", ",linux-build,") > 0) idlelinux = 1 }; next }
     $1 == "J" && NF >= 5 {
       if ($2 == "place" || index($2, "place / ") == 1) placed = 1 # a placed run belongs to rescue.sh
       if ($3 == "in_progress") busy = 1
       else if ($3 == "completed") { if ($4 != "skipped" && !($2 in fine)) done = 1 }
-      else if (index("," tolower($5) ",", ",self-hosted,") > 0 && index("," tolower($5) ",", ",signoff,") == 0) { n++; lab[n] = $5 }
+      else if (index("," tolower($5) ",", ",self-hosted,") > 0 && index("," tolower($5) ",", ",signoff,") == 0) { n++; lab[n] = $5; nm[n] = $2 }
     }
     END { if (nr == 0 || busy || done || placed) exit
-      for (i = 1; i <= n; i++) if (!carried(lab[i])) { print "restart"; exit } }'
+      for (i = 1; i <= n; i++) if (!carried(lab[i])) { print "restart"; exit }
+      if (idlelinux) for (i = 1; i <= n; i++) if ((nm[i] in lin || partof(nm[i]) in lin) && index("," tolower(lab[i]) ",", ",linux-build,") == 0 && !idlecarried(lab[i])) { print "restart"; exit } }'
 }

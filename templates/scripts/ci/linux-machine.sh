@@ -5,6 +5,7 @@
 #   sh scripts/ci/linux-machine.sh online            yes when a runner with the Linux label is online and idle
 #   sh scripts/ci/linux-machine.sh split PARTS_JSON   two lines, win=[...] and linux=[...]: the matrix's parts
 #       split by scripts/ci/linux-parts.txt, all of them to win when no Linux machine is online
+#   sh scripts/ci/linux-machine.sh door [NAME]        the Linux door: "linux" or "windows", the kind of machine NAME (or anything, with no name) goes to now
 #   sh scripts/ci/linux-machine.sh placed NAME        yes when NAME (a job such as "checks") is in that list and a Linux machine is online and idle
 # The read needs a token that may list the repository's runners (GH_TOKEN); with none, or when the read fails,
 # the answer is no. The label is LINUX_RUNNER_LABEL, "linux-build" unless said otherwise. The parts list is
@@ -65,5 +66,15 @@ case "$1" in
     on=${LINUX_ONLINE:-}
     [ -n "$on" ] || on=$(online)
     [ "$on" = yes ] && echo yes || echo no ;;
-  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME" >&2; exit 2 ;;
+  door)
+    # The Linux door (#4984): the one entry point anything that may start on either kind of machine asks, and the
+    # only word it needs back, "linux" or "windows". A job named in the parts list goes through only while a Linux
+    # machine is online and idle; with no name, the question is just whether one is. Everything that starts a job
+    # through the door asks here, so the choice is never made twice.
+    want=${2:-}
+    if [ -n "$want" ] && ! names | grep -qx "$want"; then echo windows; exit 0; fi
+    on=${LINUX_ONLINE:-}
+    [ -n "$on" ] || on=$(online)
+    [ "$on" = yes ] && echo linux || echo windows ;;
+  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME | door [NAME]" >&2; exit 2 ;;
 esac

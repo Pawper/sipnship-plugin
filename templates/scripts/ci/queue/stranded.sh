@@ -28,16 +28,18 @@ stranded_restart() {
   done; } | tr -d '\r') || return 0
   [ -n "$sw_runs" ] || return 0
   sw_mach=$(GH_TOKEN="${ADMIN_TOKEN:-${GH_TOKEN:-}}" gh api "repos/{owner}/{repo}/actions/runners?per_page=100" \
-    --jq '.runners[] | [.status, ([.labels[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r') || return 0
+    --jq '.runners[] | [.status, ([.labels[].name] | join(",")), (.busy | tostring)] | @tsv' 2>/dev/null | tr -d '\r') || return 0
   [ -n "$sw_mach" ] || return 0
   sw_open=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.head.ref, .head.sha] | @tsv' 2>/dev/null | tr -d '\r') || return 0
+  # The parts the project runs on its Linux machine (scripts/ci/linux-parts.txt, #5633): a waiting one may move to a free one.
+  sw_linux=$(sed 's/#.*//' "${LINUX_PARTS_FILE:-$here/linux-parts.txt}" 2>/dev/null | tr -d '\r' | awk 'NF { printf "%s ", $1 }') || sw_linux=""
   while IFS="$tab" read -r sw_id sw_ref sw_sha sw_att; do
     [ -n "$sw_id" ] && [ "${sw_att:-1}" = 1 ] || continue
     case "$sw_ref" in batch-*|rush-*) continue ;; esac
     printf '%s\n' "$sw_open" | grep -qxF "$sw_ref$tab$sw_sha" || continue
     sw_jobs=$(gh api "repos/{owner}/{repo}/actions/runs/$sw_id/jobs?filter=latest&per_page=100" \
       --jq '.jobs[] | [.name, .status, (.conclusion // ""), (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r') || continue
-    [ "$(stranded_run_act "$sw_jobs" "$sw_mach" classify)" = restart ] || continue
+    [ "$(stranded_run_act "$sw_jobs" "$sw_mach" classify "$sw_linux")" = restart ] || continue
     if gh api "repos/{owner}/{repo}/git/matching-refs/queue/paused-" --jq '.[].ref' 2>/dev/null | tr -d '\r' | grep -q "^refs/queue/paused-[0-9]*-$sw_id-"; then continue; fi
     mkdir "$sw_dir/$sw_id" 2>/dev/null || continue # recorded before the call: the second to claim it leaves it
     gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$sw_id/cancel" >/dev/null 2>&1 || continue

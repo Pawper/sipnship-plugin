@@ -99,3 +99,23 @@ eq "a start refused every time is tried three times in all, the run stopped once
   "$(sw_n "$sw_out" '/cancel')|$(sw_n "$sw_out" '/rerun')|$(sw_n "$sw_out" 'could not be started again after 3 tries; use Run it again')"
 eq "a run with a place job is the place rescue's: one rule for it, not two" "" \
   "$(stranded_run_act "$(printf 'place\tcompleted\tsuccess\tself-hosted,windows\nchecks\tqueued\t\tself-hosted,windows,pr')" "$sw_rr" classify)"
+
+# A part still waiting on Windows while a Linux machine has come free is started again, once, by the same road (#5633).
+# Maya's rooftop-garden app lists "beds" for its Linux machine; its run began with every Linux machine off, so the part asked
+# for Windows, and all of those are busy. The runners carry a third word, busy.
+sw_lp=$(mktemp); printf '# parts for Linux\nbeds\nwatering # one more\n' > "$sw_lp"
+sw_wait=$(printf 'classify\tcompleted\tsuccess\tself-hosted,windows\ntests (beds)\tqueued\t\tself-hosted,windows\nchecks\tqueued\t\tself-hosted,windows')
+sw_wbusy=$(printf 'online\tself-hosted,windows\ttrue\nonline\tself-hosted,windows\ttrue')
+sw_lfree=$(printf '%s\nonline\tself-hosted,linux,linux-build\tfalse' "$sw_wbusy")
+eq "a Linux part waiting on busy Windows machines while a Linux machine is idle: start the run again" "restart" "$(stranded_run_act "$sw_wait" "$sw_lfree" classify "beds watering")"
+eq "the part's name is read from its matrix label or as it stands" "restart" "$(stranded_run_act "$(printf 'watering\tqueued\t\tself-hosted,windows')" "$sw_lfree" classify "beds watering")"
+eq "no idle Linux machine: nothing moves" "" "$(stranded_run_act "$sw_wait" "$(printf '%s\nonline\tself-hosted,linux,linux-build\ttrue' "$sw_wbusy")" classify "beds watering")"
+eq "an idle Windows machine would take it at once: nothing moves" "" "$(stranded_run_act "$sw_wait" "$(printf 'online\tself-hosted,windows\tfalse\n%s' "$sw_lfree")" classify "beds watering")"
+eq "a part the project does not list for Linux is left on Windows" "" "$(stranded_run_act "$sw_wait" "$sw_lfree" classify "watering")"
+eq "no list of Linux parts, or no busy word: the rule is as it was" "|" "$(stranded_run_act "$sw_wait" "$sw_lfree" classify)|$(stranded_run_act "$sw_wait" "$(printf 'online\tself-hosted,windows\nonline\tself-hosted,linux,linux-build')" classify "beds")"
+eq "a run with a test part finished is never thrown away for this either" "" \
+  "$(stranded_run_act "$(printf 'tests (watering)\tcompleted\tsuccess\tself-hosted,windows\ntests (beds)\tqueued\t\tself-hosted,windows')" "$sw_lfree" classify "beds watering")"
+LINUX_PARTS_FILE=$sw_lp; export LINUX_PARTS_FILE
+sw_out=$(sw_case "$sw_wait" "$sw_lfree")
+eq "the look reads the list and starts that run again: one stop, one start" "1|1" "$(sw_n "$sw_out" '/cancel')|$(sw_n "$sw_out" '/rerun')"
+unset LINUX_PARTS_FILE
