@@ -942,15 +942,18 @@ scripts/ci/mock-check.sh bfc294934f4c0626852742e68d4d71330d10142f
 scripts/ci/mock-lib.sh b9b438c7b6e08608d419486796a2e9aef049cbd5
 scripts/ci/mock-lib.sh c1dcee79a78715184d69aa306ad4f61ddc3d8790
 scripts/ci/mock-lib.sh e4f12246b078d825f16c1f92fdfe005d80122872
+scripts/ci/nightly-audit-cost.sh ab7b277094bafdf41969e508495204229d23a39f
 scripts/ci/nightly-audit-runners.sh ee4fd0b513db1a17d3c78f6dd7418ba8d8de130b
 scripts/ci/nightly-audit.sh 06d2c162130778502309ac944df17f602214dd95
 scripts/ci/nightly-audit.sh 2fb4e66326b9347c45ca57f33884ff7d39b88aaa
 scripts/ci/nightly-audit.sh 53f296cfa53bde6321740fb3b081706937c2670c
 scripts/ci/nightly-audit.sh 634b0a060b25eccc637088d8a1dd4177f98571a4
+scripts/ci/nightly-audit.sh 7aff6c398663f79f44ec3ca7b114cdd25d44b777
 scripts/ci/nightly-audit.sh 88757a45ce541d0ddef745a71136e2e4d62d89c5
 scripts/ci/nightly-audit.sh b5997ee04d4ffb27f590f822b8ecf2933c61169f
 scripts/ci/nightly-audit.sh c6d3a4067b30c8c3bad54dceba8fb44c10feff0c
 scripts/ci/nightly-audit.sh d5667bc381ce39b637107813625219643725f037
+scripts/ci/nightly-audit.sh f2983ce8ad442d96b8422f3f9fb1f3874e9b49ae
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
 scripts/ci/note-post-lib.sh 3568146ae24e13febfa7b0a7fa79ecce9b87b936
 scripts/ci/note-post-lib.sh 4696157677319193a0de768786f4e1e2e8e51fc6
@@ -2104,6 +2107,7 @@ scripts/ci/test-parts.sh ae5ab4786586fd7ac9d36c637ce1448becabc653
 scripts/ci/test-parts.sh b27545530e0149d932e0cc80f66be2623c09ee29
 scripts/ci/test-parts.sh bde5f4746568c23b61bbf2f682b79d9ea67c408c
 scripts/ci/test-parts.sh fdfec76af0f029d7707465bc96360cb68739b203
+scripts/ci/unneeded-audit.sh 4c86e0ed907516291e1b4f3cc72fd09321ecab5f
 scripts/ci/vercel-ignore.sh 4332c3b3327451b58885d6c769c7d889ab317f22
 scripts/ci/vercel-ignore.sh cefad70378df8684ce0d399154370d6ca615c2c9
 scripts/ci/vercel-ignore.sh cffaae6c27984d90db3c9504214ef29503a8dd49
