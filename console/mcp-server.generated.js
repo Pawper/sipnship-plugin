@@ -1686,7 +1686,7 @@ var RUSH_LEVELS = {
     name: "Land next",
     what: "Puts this change at the front of the next batch, with whatever else is ready.",
     others: "Nothing is paused while it waits. Only when its checks or its batch would otherwise wait for a machine do other changes' checks pause, and they start again by themselves once it has landed.",
-    cost: "No run of its own: it shares the next batch's one full run. If its checks have not passed yet, it joins as soon as they do."
+    cost: "No run of its own: it shares the next batch's one full run. It is offered once its checks have passed; until then only Land now is."
   },
   "land-now-one": {
     name: "Land now, on one change",

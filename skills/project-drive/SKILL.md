@@ -241,7 +241,7 @@ does the job: Land next for a change that should be in the next landing, Land no
 anything (an agent's machine token may ask Land next; Land now needs the builder's own sign-in, so propose it to
 them). A Land next on a change still in its checks is kept and goes in once its checks pass.
 
-- Land next: Puts this change at the front of the next batch, with whatever else is ready. Nothing is paused while it waits. Only when its checks or its batch would otherwise wait for a machine do other changes' checks pause, and they start again by themselves once it has landed. No run of its own: it shares the next batch's one full run. If its checks have not passed yet, it joins as soon as they do.
+- Land next: Puts this change at the front of the next batch, with whatever else is ready. Nothing is paused while it waits. Only when its checks or its batch would otherwise wait for a machine do other changes' checks pause, and they start again by themselves once it has landed. No run of its own: it shares the next batch's one full run. It is offered once its checks have passed; until then only Land now is.
 - Land now, on one change: Lands this change by itself, before everything else. Other changes' checks pause until it has landed, then start again by themselves. One full run for this change alone. It runs its checks first if they have not passed.
 - Land now, on more than one change: Lands those changes together, as one batch of only them, before everything else. Other changes' checks pause until they have landed, then start again by themselves. One full run for all of them together, never one after another.
 
