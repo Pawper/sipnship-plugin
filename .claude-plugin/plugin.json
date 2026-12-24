@@ -1,7 +1,7 @@
 {
   "name": "sipnship",
   "displayName": "SipNShip",
-  "version": "0.43.368",
+  "version": "0.43.369",
   "icon": "./assets/icon.png",
   "documentationUrl": "https://github.com/Pawper/sipnship-plugin#readme",
   "supportUrl": "https://github.com/Pawper/sipnship-plugin/issues",
