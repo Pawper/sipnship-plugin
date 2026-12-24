@@ -24,8 +24,8 @@
 # from a flag: when no other open pull request is green and the interval
 # in .claude/deploy.json has passed (scripts/ci/deploy-gate.sh), it starts
 # the Deploy workflow, or the listed releases where no Deploy run would;
-# otherwise it prints "deploy held: ..." and why. A drain deploys once, at
-# its end. There is no --deploy: nine serial landings once each carried
+# otherwise it prints "deploy held: ..." and why. A drain deploys at each
+# landing and at its end. There is no --deploy: nine landings once each carried
 # one an agent copied from its last command. The owner forces a deploy
 # from the Actions tab, never through the queue.
 #
@@ -210,7 +210,7 @@ if [ "$mode" = drain ]; then
   : > "$flaky_dir/stopped" 2>/dev/null || true; rm -f "$flaky_dir/requests.open" "$flaky_dir/requests.failed"; runner_labels_keep # one runner kept for the batch and main
   stop_why=""
   d_start=$(date +%s); QUEUE_DRAIN_DEADLINE=$((d_start + drain_minutes * 60)); export QUEUE_DRAIN_DEADLINE; round=0; tried=""; retried=""; attention=""; last_look=""; cancel_heads=""
-  d_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
+  d_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1); d_seen=$d_begin
   while [ "$round" -lt "$rounds" ]; do
     round=$((round + 1)); reads_end; gather_lap_reset
     renew_window
@@ -246,7 +246,7 @@ if [ "$mode" = drain ]; then
     for bp in $turn_batches; do
       batch_close_held "$bp" || old_batch_settle "$bp" # landed, closed with its reason, settled out past its time, or in its run (queue/old-batch.sh)
     done
-    drain_settle_new_halves # a half this settling left for a wake is a batch in its run: the pass ends under it (queue/wake-batch.sh, #5151)
+    deploy_landed; drain_settle_new_halves # what just landed goes live first (queue/deploy.sh); a half this settling left for a wake is a batch in its run: the pass ends under it (queue/wake-batch.sh, #5151)
     turn_settle "$in_run" "$members"; batch_in_run_ends "$members" "$round" && break; gather_lap "listing the open changes and settling open batches (landing a green one is in it)" # the rest wait their turn behind a batch in its run (queue/turn.sh)
     queue_step="drain round $round: reading each pull request's state"; carried_read # changes a replaced batch left behind (queue/old-batch.sh, #4970)
     listed=$(drop_members "$listed" "$members $settled")
@@ -307,7 +307,7 @@ if [ "$mode" = drain ]; then
     r_start=$(date +%s); rush_round_land "$n" "$pick"; tried_why_record "$round_out" "$(( $(date +%s) - r_start ))" "$pick"  # the real reason a pull request did not land outlives this round, so the next one can say it (queue/passed.sh, #2398)
     # A pull request the round could not even try (main would not fetch)
     # is not tried: it stays in for the next round.
-    untried=$(tr -d '\r' < "$flaky_dir/untried" 2>/dev/null | tr '\n' ' ')
+    deploy_landed; untried=$(tr -d '\r' < "$flaky_dir/untried" 2>/dev/null | tr '\n' ' ')
     for t in $pick; do
       case " $untried " in *" $t "*) ;; *) tried="$tried $t" ;; esac
     done

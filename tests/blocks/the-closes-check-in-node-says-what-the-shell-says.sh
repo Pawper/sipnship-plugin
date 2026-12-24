@@ -19,6 +19,7 @@ EOF
   cat > "$cn/closed" <<'EOF'
 case "$1" in 7) echo "2026-10-20T12:00:00Z completed issue" ;; *) echo "2026-10-01T12:00:00Z completed issue" ;; esac
 EOF
+  printf 'case "$1" in 40) echo "enhancement,state:from-users" ;; *) echo state:ready ;; esac\n' > "$cn/labels"
   printf 'echo "Water the beds. Fixes: #31 / resolved #4 and closes #5"\n' > "$cn/msgs"
   # one case: the node program's answer on a line, then the shell's
   cn_both() {
@@ -30,6 +31,10 @@ EOF
   (
     export ISSUE_STATE_CMD="sh $cn/state" ISSUE_TITLE_CMD="sh $cn/title" ISSUE_BODY_CMD="sh $cn/body" ISSUE_CLOSED_CMD="sh $cn/closed"
     export PR_OPENED_AT=2026-10-10T00:00:00Z COMMIT_MESSAGES_CMD= GH_TOKEN= GITHUB_TOKEN= GITHUB_REF=
+    export ISSUE_LABELS_CMD="sh $cn/labels"
+    cn_both report 'Closes #40'
+    cn_both answered 'Closes #40\nFeedback: answered, the bed map says so now'
+    cn_both empty-answer 'Closes #40\nFeedback: answered,  '
     cn_both none 'Part of #5'
     cn_both plain 'Closes #5\r\n'
     cn_both words '  fixes   #5\nResolves #6 too'
@@ -57,9 +62,10 @@ EOF
     [ "$cn_a" = "$cn_b" ] || printf 'differs:\n  node:  %s\n  shell: %s\n' "$cn_a" "$cn_b"
   done < "$cn/out"
   eq "each of the closes check's cases gives the same words and exit as the shell" "$cn_n" "$cn_same"
-  eq "and there were cases to compare" "17" "$cn_n"
+  eq "and there were cases to compare" "20" "$cn_n"
   eq "a change closing nothing fails in node too" "yes" "$(grep -q '^none .*closes no issue.* rc 1$' "$cn/out" && echo yes || echo no)"
   eq "and a commit's stray closing word is named" "yes" "$(grep -q '^stray .*closing word for #4.*#31.* rc 1$' "$cn/out" && echo yes || echo no)"
+  eq "a change closing a user's report needs the line saying it answered it, with a reason" "1 0 1" "$(grep '^report ' "$cn/out" | head -n 1 | grep -c 'from a user of your app.*rc 1$') $(grep '^answered ' "$cn/out" | head -n 1 | grep -c 'from a user') $(grep '^empty-answer ' "$cn/out" | head -n 1 | grep -c 'rc 1$')"
   rm -rf "$cn"
 else
   printf 'skip  node is not installed, so the node closes check did not run\n'

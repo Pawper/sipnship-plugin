@@ -31,4 +31,16 @@ eq "GitHub failing every read and write: the drain's end says so and ends 0" "0 
 eq "a new landing deploys as before, with no retry said" "0 1" "$(dr_counts "$(dr_run m0 m1 l0 build 0 5)" 'landed but is not live' 'Started the Deploy workflow')"
 eq "the tries rule: under three starts again, three or unreadable as said" "|deploy: the last landing is not live after 3 Deploy runs that tried to build it; not started again by itself. Read the last run in Actions, then run Deploy from there, or land a fix.|" "$(. "$root/templates/scripts/ci/queue/rules-deploy.sh"; set -e; printf '%s|' "$(deploy_retry_refusal 1234567890 2)" "$(deploy_retry_refusal 1234567890 3)"; deploy_retry_refusal 1234567890 ''; deploy_retry_refusal 1234567890 x)"
 eq "the queue counts runs waiting or running, never one that ended well" "0" "$(sed -n '/^deploy_runs_for()/,/^}/p' "$root/templates/scripts/ci/queue/deploy.sh" | grep -c 'success')"
+# deploy_landed: the deploy starts at a landing inside a drain, before the drain proves anything else, and no other
+# green change holds it; nothing is asked while main has not moved.
+dl_run() {
+  (cd "$dr_dir/p" && set -e; here="$root/templates/scripts/ci"; . "$here/queue/deploy.sh"
+    base=main; d_seen=$1; DL_MAIN=$2
+    gitb() { printf '%s\trefs/heads/main\n' "$DL_MAIN"; }
+    deploy_if_due() { echo "deploy from $1 nowait=${QUEUE_DEPLOY_NO_WAIT:-}"; }
+    deploy_landed; deploy_landed; echo "seen=$d_seen nowait=${QUEUE_DEPLOY_NO_WAIT:-}") 2>/dev/null | tr '\n' '|'
+}
+eq "a landing in a drain starts its deploy once, held by no other green change" "deploy from m0 nowait=1|seen=m1 nowait=|" "$(dl_run m0 m1)"
+eq "main where the drain last saw it: no deploy asked" "seen=m1 nowait=|" "$(dl_run m1 m1)"
+eq "the drain asks at both places a landing can happen" "2" "$(grep -c 'deploy_landed;' "$root/templates/scripts/ci/merge-queue.sh")"
 mv "$dr_dir" "$dr_dir.done" 2>/dev/null || true

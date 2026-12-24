@@ -52,8 +52,8 @@ name: Deploy
 on:
   schedule:
     - cron: "17 * * * *"
-  # A landing starts its deploy through the queue alone, at the end of every
-  # drain, serial or batch run, and only when something that ships landed and
+  # A landing starts its deploy through the queue alone, at each landing in a
+  # drain and at the end of every drain, serial or batch run, and only when something that ships landed and
   # the commit has no Deploy run waiting or running. A landing that is still
   # not live is started again by the queue's next run. There is no second
   # start when a drain ends: that one only took a machine, often for a deploy

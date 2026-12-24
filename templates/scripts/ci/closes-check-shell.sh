@@ -24,6 +24,7 @@
 #   is given, "<closed_at> <state_reason> <pr|issue>" of a closed one.
 #   COMMIT_MESSAGES_CMD (tests) names a command that prints the messages of the
 #   pull request's commits, one a line, for the stray closing-word check (#4118).
+#   ISSUE_LABELS_CMD (tests) names a command that prints an issue's labels, comma separated.
 #   PR_OPENED_AT (tests) is when this pull request opened; in CI it is read
 #   from the pull request named by GITHUB_REF (refs/pull/N/merge).
 # A leftover that was open when the change opened and has since been built
@@ -41,6 +42,13 @@ issue_state() {
   # No credential (the local pre-push run unsets it on purpose): cannot verify.
   no_credential && { echo unverified; return; }
   gh api "repos/${GITHUB_REPOSITORY:-{owner\}/{repo\}}/issues/$1" --jq .state 2>/dev/null
+}
+# A user's report is closed by a change only on a line saying it answered it (spec 035).
+issue_labels() {
+  if [ -n "${ISSUE_LABELS_CMD:-}" ]; then $ISSUE_LABELS_CMD "$1"; return; fi
+  [ -z "${ISSUE_STATE_CMD:-}" ] || return 0
+  no_credential && return
+  gh api "repos/${GITHUB_REPOSITORY:-{owner\}/{repo\}}/issues/$1" --jq '[.labels[].name] | join(",")' 2>/dev/null
 }
 issue_title() {
   if [ -n "${ISSUE_TITLE_CMD:-}" ]; then $ISSUE_TITLE_CMD "$1"; return; fi
@@ -107,6 +115,14 @@ if [ -n "$closes_list" ]; then
   for sn in $stray; do
     echo "A commit of this pull request carries a closing word for #$sn, which the description does not close, so landing it would close #$sn. Reword that commit to say Refs #$sn or nothing, or add the line Closes #$sn to the description if this change builds all of it." >&2
     fail=1
+  done
+fi
+
+if ! printf '%s\n' "$body" | grep -qiE '^[[:space:]]*Feedback:[[:space:]]*answered,[[:space:]]*[^[:space:]]'; then
+  for c in $closes_list; do
+    case ",$(issue_labels "$c" | tr -d '\r' | tr 'A-Z' 'a-z')," in
+      *,state:from-users,*) echo "#$c is a report from a user of your app, which is never work by itself. If this change answers it, add a line to the body, written exactly so: Feedback: answered, <why>. If it does not, take the closing line out." >&2; fail=1 ;;
+    esac
   done
 fi
 

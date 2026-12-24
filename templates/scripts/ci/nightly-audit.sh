@@ -195,6 +195,8 @@ fi
 
 # Open issues whose every "What done looks like" line is built: the drive closes them (#2616).
 builtall=""
+reports=""
+if [ -f scripts/ci/feedback-audit.sh ]; then reports=$(sh scripts/ci/feedback-audit.sh | sed 's/^/- /'); fi
 if [ -f scripts/ci/built-audit.sh ]; then
   builtall=$(sh scripts/ci/built-audit.sh | sed 's/^/- /')
   [ -z "$builtall" ] || builtall=$(printf 'Open issues with every line built:\n%s' "$builtall")
@@ -258,6 +260,7 @@ if [ -n "$installed" ]; then body=$(printf '%s\n\n%s' "$body" "$installed" | sed
 if [ -n "$idle" ]; then body=$(printf '%s\n\n%s' "$body" "$idle" | sed '/./,$!d'); fi
 if [ -n "$looks" ]; then body=$(printf '%s\n\n%s' "$body" "$looks" | sed '/./,$!d'); fi
 if [ -n "$asks" ]; then body=$(printf '%s\n\n%s' "$body" "$asks" | sed '/./,$!d'); fi
+if [ -n "$reports" ]; then body=$(printf '%s\n\n%s' "$body" "$reports" | sed '/./,$!d'); fi
 if [ -n "$jobs" ]; then body=$(printf "%s\n\n%s" "$body" "$jobs" | sed "/./,\$!d"); fi
 if [ -n "$runner" ]; then body=$(printf '%s\n\n%s' "$body" "$runner" | sed '/./,$!d'); fi
 if [ -n "$serial" ]; then body=$(printf '%s\n\n- %s' "$body" "$serial" | sed '/./,$!d'); fi

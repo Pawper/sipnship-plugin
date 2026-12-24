@@ -485,7 +485,7 @@ oneline_tests=$(cd "$root" && grep -rnE 'do .*\] *&& [^|]*; *done' --include='*.
 eq "nor any one-line loop" "" "$oneline_tests"
 eq "the queue never stops without a word, on screen and in its log" "2" "$(grep -c 'stopped (exit \$qe_rc) during: \$queue_step' "$mq_all")"
 eq "the hold scan ends on an if" "1" "$(grep -c 'if \[ -n "\$h_why" \]; then printf' "$mq_all")"
-eq "the queue deploys from state after a serial, a batch and a drain, never from a flag" "3 0" "$(grep -c 'deploy_if_due "\$' "$mq_all") $(grep -c 'then_deploy' "$mq_all")"
+eq "the queue deploys from state after a serial, a batch, a landing in a drain and a drain, never from a flag" "4 0" "$(grep -c 'deploy_if_due "\$' "$mq_all") $(grep -c 'then_deploy' "$mq_all")"
 eq "the plugin's own scripts never ship" "no no no yes" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; for p in scripts/ci/merge-queue.sh scripts/design/generate.mjs scripts/pr-open.sh scripts/core/pack.sh; do ships_path "$p" .; done | tr '\n' ' ' | sed 's/ $//')"
 eq "a scripts-only landing deploys nothing" "skip" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip "$(printf 'scripts/ci/merge-queue.sh\n.github/workflows/ci.yml\n.claude/deploy.json\nSETUP.md')" .)"
 eq "one shipping path among them deploys" "build" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; deploy_skip "$(printf 'scripts/ci/merge-queue.sh\nsrc/app/page.tsx')" .)"

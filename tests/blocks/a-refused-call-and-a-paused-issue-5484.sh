@@ -44,3 +44,11 @@ rf_claim() { (cd "$rf_dir" && CLAIM_HOLD_OFF=1 PATH="$rf_dir/bin:$PATH" sh "$roo
 eq "a paused issue no agent has started is refused to every starter" "taken: Paused on purpose: no agent starts it until it is resumed" "$(rf_claim 217 check)"
 eq "and an issue that is not paused stays free" "free" "$(rf_claim 218 check)"
 unset -f rf_run rf_claim
+# A report from a user of the builder's app (spec 035) is refused by the same door and held by the plan.
+rp_out=$(. "$root/scripts/drive/paused-lib.sh"; gh() { echo "${RP_LABELS}"; }; RP_LABELS=bug,state:from-users; paused_issue_why 9; printf '%s\n' "$PAUSED_ISSUE_WHY" >/dev/null; RP_LABELS=state:ready; paused_issue_why 9)
+eq "claiming a user's report is refused, a ready issue is not" "A report from a user of your app, which is never work by itself: make a task from it first" "$rp_out"
+eq "the plan holds one that also reads Ready, and no other" "hold 9 1" "$(. "$root/scripts/drive/paused-lib.sh"; paused_ready_holds "$(printf 'issue\t9\tWater\tstate:ready,state:from-users\nissue\t10\tSoil\tstate:ready\n')" | awk -F'\t' '{ n++ } $2 == 9 { print $1, $2 } END { print n }' | tr '\n' ' ' | sed 's/ $//')"
+# The nightly audit names a report once, the day it passes 30 days with no answer.
+fa_old=$(. /dev/null; FEEDBACK_AUDIT_NOW=$((40 * 86400)); GH_REPO=maya/garden; export FEEDBACK_AUDIT_NOW GH_REPO; fa_bin=$(mktemp -d); printf '#!/bin/sh\nprintf "3\\t%s\\n4\\t%s\\n5\\t%s\\n"\n' $((40 * 86400 - 30 * 86400 - 60)) $((40 * 86400 - 32 * 86400)) $((40 * 86400 - 86400)) > "$fa_bin/gh"; chmod +x "$fa_bin/gh"; PATH="$fa_bin:$PATH" sh "$root/templates/scripts/ci/feedback-audit.sh"; mv "$fa_bin" "$fa_bin.done")
+eq "the audit names only the report that just passed 30 days" "A report from a user of your app, #3, has waited 30 days with no answer." "$fa_old"
+eq "the nightly audit runs it" "1" "$(grep -c 'sh scripts/ci/feedback-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh")"

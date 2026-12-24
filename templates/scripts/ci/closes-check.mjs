@@ -29,6 +29,10 @@ const issueState = (n) => {
   // No credential (the local pre-push run unsets it on purpose): cannot verify.
   return noCredential() ? 'unverified' : api(`issues/${n}`, '.state');
 };
+// A user's report is closed by a change only on a line saying it answered it (spec 035).
+// A test that names other stand-ins and no ISSUE_LABELS_CMD reads no labels, so it never reaches GitHub.
+const issueLabels = (n) => (env.ISSUE_LABELS_CMD ? standIn('ISSUE_LABELS_CMD', n)
+  : env.ISSUE_STATE_CMD ? '' : api(`issues/${n}`, '[.labels[].name] | join(",")'));
 const issueTitle = (n) => (env.ISSUE_TITLE_CMD ? standIn('ISSUE_TITLE_CMD', n) : api(`issues/${n}`, '.title'));
 const issueBody = (n) => (env.ISSUE_BODY_CMD ? standIn('ISSUE_BODY_CMD', n) : api(`issues/${n}`, '.body'));
 const closedInfo = (n) => (env.ISSUE_CLOSED_CMD ? standIn('ISSUE_CLOSED_CMD', n)
@@ -85,6 +89,12 @@ function main() {
     const numbers = [...new Set(said.map((s) => /[0-9]+$/.exec(s)[0]))].sort((a, b) => a - b);
     for (const n of numbers.filter((x) => !closes.includes(x))) {
       fail(`A commit of this pull request carries a closing word for #${n}, which the description does not close, so landing it would close #${n}. Reword that commit to say Refs #${n} or nothing, or add the line Closes #${n} to the description if this change builds all of it.`);
+    }
+  }
+
+  if (!body.some((l) => /^\s*Feedback:\s*answered,\s*\S/i.test(l))) {
+    for (const c of closes) {
+      if (issueLabels(c).toLowerCase().split(',').includes('state:from-users')) fail(`#${c} is a report from a user of your app, which is never work by itself. If this change answers it, add a line to the body, written exactly so: Feedback: answered, <why>. If it does not, take the closing line out.`);
     }
   }
 

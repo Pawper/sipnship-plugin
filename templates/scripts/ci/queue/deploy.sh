@@ -137,6 +137,20 @@ deploy_retry_due() {
   echo yes
 }
 
+# deploy_landed: inside a drain, the deploy for what has just landed starts now, before the drain goes on to
+# prove the next changes: it once started at the drain's end, 22 minutes after a fix landed. Nothing is done until
+# main has moved past what this drain last looked at (d_seen), and only where a Deploy workflow is the way live;
+# elsewhere the drain's end does what it did. Another green change never holds this one (QUEUE_DEPLOY_NO_WAIT);
+# the interval and a red main still do. Ends 0.
+deploy_landed() {
+  [ -n "${d_seen:-}" ] && [ -f .github/workflows/deploy.yml ] && grep -q '"runner"\|"vercel"' .claude/deploy.json 2>/dev/null || return 0
+  dl_head=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1 || true)
+  [ -n "$dl_head" ] && [ "$dl_head" != "$d_seen" ] || return 0
+  QUEUE_DEPLOY_NO_WAIT=1; deploy_if_due "$d_seen"; QUEUE_DEPLOY_NO_WAIT=""
+  d_seen=$dl_head
+  return 0
+}
+
 # Defined before the drain, which calls it at its end: defined after it,
 # the drain ended "deploy_if_due: command not found" (exit 127) every time.
 # deploy_if_due BEGIN_SHA: after a landing, the same in every mode. When main
@@ -174,7 +188,7 @@ deploy_if_due() {
   d_held=$(gh api "repos/{owner}/{repo}/actions/variables/QUEUE_DEPLOY_HELD" --jq .value 2>/dev/null | tr -dc '0-9'); d_held=${d_held:-0}
   # A rushed landing (QUEUE_DEPLOY_RUSH) deploys at once: neither the interval nor another green change holds it.
   if [ -n "${QUEUE_DEPLOY_RUSH:-}" ]; then gate="deploy: due now, for the rushed change(s)$(printf ' #%s' $QUEUE_DEPLOY_RUSH); the interval and other green changes do not hold it"
-  elif gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
+  elif gate=$(QUEUE_DEPLOY_SKIP="${tried:-}" QUEUE_DEPLOY_HELD_DRAINS="$d_held" QUEUE_DEPLOY_NO_WAIT="${QUEUE_DEPLOY_NO_WAIT:-}" sh "$here/deploy-gate.sh" "$base" 2>/dev/null); then
     [ "$d_held" = 0 ] || set_repo_var QUEUE_DEPLOY_HELD 0 || true
     rm -f "$flaky_dir/deploy-gate.tsv" 2>/dev/null || true
   else

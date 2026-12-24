@@ -8,6 +8,10 @@
 # Nine serial landings once each carried a --deploy flag an agent copied
 # from its last command; there is no flag now, only this state.
 #
+# The queue's deploy made at a landing, in the middle of a drain, sets
+# QUEUE_DEPLOY_NO_WAIT: no other green pull request holds it, since landing
+# those needs a full run of their own; the interval and a red main still do.
+#
 # Usage: sh scripts/ci/deploy-gate.sh [--last] [BASE]
 #        sh scripts/ci/deploy-gate.sh --ships FROM TO
 #   --ships prints "build" when a path changed between FROM and TO ships
@@ -58,6 +62,7 @@ if [ "$mode" = full ]; then
     [ "$g_labels" = - ] && g_labels=""
     # Only one the queue can still merge now; QUEUE_DEPLOY_SKIP names the
     # ones this drain tried and left open.
+    [ -z "${QUEUE_DEPLOY_NO_WAIT:-}" ] || break
     [ "$(deploy_waits_for "$g_num" "$g_labels" "${QUEUE_DEPLOY_SKIP:-}")" = yes ] || continue
     st=$(gh api "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[] | .conclusion] | if length == 0 then "none" elif all(. == "success" or . == "skipped" or . == "neutral") then "green" else "other" end' 2>/dev/null | tr -d '\r')
     [ "$st" = green ] || continue
