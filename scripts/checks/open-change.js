@@ -27,8 +27,8 @@ const ALLOWED = /\.(ts|tsx|js|jsx|mjs|cjs|css)$/;
 const PROTECTED = /(^|\/)(\.[^/]+|node_modules|scripts|hooks|workflows|migrations|infra)(\/|$)|(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|wrangler\.toml|AGENTS\.md|CLAUDE\.md)$/;
 const SENSITIVE = /auth|sign-?in|session|token|secret|billing|stripe|payment|delet|purge|permission/i;
 
-function run(cwd, command, args, env) {
-  const r = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 90000, env: { ...process.env, ...(env || {}) } });
+function run(cwd, command, args, env, timeout = 90000) {
+  const r = spawnSync(command, args, { cwd, encoding: 'utf8', timeout, env: { ...process.env, ...(env || {}) } });
   if (r.error || r.status !== 0) {
     const said = ((r.stderr || '') + (r.stdout || '') || (r.error && r.error.message) || `${command} failed`).split(/\s+/).join(' ');
     throw new Error(said.slice(-300));
@@ -140,9 +140,8 @@ function openChange(root, copy, { base, goal = '', checked = false, issue: named
     const spec = specFor(root, paths);
     const body = bodyFile(`${took ? `${took}\n\n` : ''}${title}. ${hermes ? noRun.WORDS : 'Written by a local model through Hermes; SipNShip ran its tests: they pass, and a new one fails without the change.'}\n\nCloses #${issue}\n\n${spec ? `Spec: ${spec}\n` : ''}`);
     // A Hermes change opens held (the hold, and the full checks, on from the first call) and the hold is read back.
-    // A Hermes change is opened with the builder's own sign-in: the check that shows its new test fails without the change
-    // runs only for an author who may write to the project, which SipNShip as author is not.
-    const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch], hermes ? { PR_LABELS: 'queue:hold,ci:full', PR_OPEN_OWN: '1' } : undefined);
+    // Long enough for the service to be asked three times: cut off after it opened one, the hold would never go on.
+    const said = run(root, sh(), ['scripts/pr-open.sh', title, body, 'main', branch], hermes ? { PR_LABELS: 'queue:hold,ci:full', SIPNSHIP_AGENT: 'Hermes' } : undefined, 240000);
     const number = /(?:#|pull\/)(\d+)/.exec(said);
     if (!number) throw new Error(said.slice(-300));
     if (hermes) {

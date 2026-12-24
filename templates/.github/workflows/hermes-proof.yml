@@ -1,11 +1,13 @@
 # Shows, on the project's own runner, that the new test of a change a Hermes agent wrote fails without the change, and says so
 # on the change in plain words (spec 039, "Showing the new test fails without the change"; #4672).
 #
-# Only for a change whose text is a Hermes round's own sentence, made by someone who may write to this repository, from a branch
-# of this repository (never a fork): the sentence alone is something anyone who can open a change can type, and nothing here can
-# tell a change the round opened from one a person typed it into, so the rest rests on the sandbox, which gives a person's tests
-# nothing: no sign-in, an empty home, no network, no writing outside its folder, and a time limit on the Linux machine. Every
-# other change skips the first job and spends no runner.
+# Only for a change whose text is a Hermes round's own sentence, from a branch of this repository (never a fork), made by
+# someone who may write to this repository or by SipNShip as the app. The app counts because it opens a Hermes change only when
+# a connected machine asks it to, from a branch already in this repository, which only someone who may write here can push; it
+# is named by its login, which no person's account can carry. The sentence alone is something anyone who can open a change can
+# type, and nothing here can tell a change the round opened from one a person typed it into, so the rest rests on the sandbox,
+# which gives a person's tests nothing: no sign-in, an empty home, no network, no writing outside its folder, and a time limit
+# on the Linux machine. Every other change skips the first job and spends no runner.
 #
 # Why pull_request_target: the workflow, and every script it runs, come from the project's main and never from the change, so a
 # change cannot turn the proof off or change what it runs. The change is only ever read as files, and run only inside the
@@ -35,10 +37,11 @@ permissions:
 jobs:
   look:
     # Seconds, on the usual runner: is the Linux machine there to prove it on? Skipped for any change that is not a Hermes one,
-    # from a fork, or from someone who may not write to this repository.
+    # from a fork, or from someone who may not write to this repository (SipNShip's own count).
     if: >-
       ${{ github.event.pull_request.head.repo.full_name == github.repository
-      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+      && (github.event.pull_request.user.login == 'sipnship[bot]'
+      || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
       && contains(github.event.pull_request.body, 'A Hermes agent wrote this; its tests have not been run on this computer') }}
     runs-on: [self-hosted, windows]
     permissions:

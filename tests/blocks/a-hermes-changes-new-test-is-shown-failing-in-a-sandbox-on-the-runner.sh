@@ -20,7 +20,14 @@ eq "every call of the proof script is the base checkout's own" "0" "$(grep 'herm
 eq "no checkout in the workflow keeps the job's sign-in in a .git folder" "$(grep -c 'uses: actions/checkout' "$hp_yml") $(grep -c 'uses: actions/checkout' "$hp_yml")" "$(grep -c 'uses: actions/checkout' "$hp_yml") $(grep -c 'persist-credentials: false' "$hp_yml")"
 eq "one job may write, and only issues; pull-requests rights are not asked for" "1 0 0" "$(printf '%s\n' "$hp_code" | grep -c 'issues: write') $(printf '%s\n' "$hp_code" | grep -c 'pull-requests') $(printf '%s\n' "$hp_code" | grep -c 'contents: write')"
 eq "the job that runs the change's tests holds a token that can only read" "yes" "$(printf '%s\n' "$hp_code" | awk '/^  prove:/{f=1} /^  say:/{f=0} f' | { grep -q 'contents: read' && ! grep -q 'write' && echo yes; })"
-eq "a change from a fork, or from someone who may not write here, does not start it" "yes yes" "$(grep -q 'head.repo.full_name == github.repository' "$hp_yml" && echo yes) $(grep -q 'OWNER","MEMBER","COLLABORATOR' "$hp_yml" && echo yes)"
+# Who starts it: the workflow's own condition, read out of the file and asked about each kind of author.
+hp_who() {  # WORKFLOW
+  node "$(hp_m "$root/tests/hermes-proof-who.js")" "$(hp_m "$1")"
+}
+hp_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+hp_want="writer=yes app=yes app-fork=no outsider=no other-app=no other-change=no"
+eq "a writer's change and SipNShip's own start it; a fork, an outsider, another app or another change do not" "$hp_want" "$(hp_who "$hp_yml")"
+eq "the repository's own workflow answers the same" "$hp_want" "$(hp_who "$root/../.github/workflows/hermes-proof.yml")"
 eq "the proof job's outputs come only from the script's closed lists" "1" "$(grep -c 'hermes-proof.sh outputs' "$hp_yml")"
 eq "the repository's own workflow is the template with the runner words filled in" "" "$(diff "$root/templates/.github/workflows/hermes-proof.yml" "$root/../.github/workflows/hermes-proof.yml" 2>/dev/null | grep '^[<>]' | grep -v 'RUNS_ON\|RUN_SHELL\|self-hosted, windows\|PROGRA~1' | head -3)"
 eq "the repository's own script is the template's" "" "$(diff "$root/templates/scripts/ci/hermes-proof.sh" "$root/../scripts/ci/hermes-proof.sh" 2>&1 | head -3)"

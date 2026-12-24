@@ -20,7 +20,7 @@ const NEW = OLD + 'it waters twice needs packages/garden/src/water.ts has twice\
 const good = (c) => { put(c, WATER, 'export const water = () => 2; // twice\n'); put(c, TEST, NEW); };
 
 const ISSUE = '#!/bin/sh\necho "issue-open: $1" >> "$(dirname "$0")/../calls.log"\necho "https://github.com/maya/roof/issues/41"\n';
-const PULL = '#!/bin/sh\necho "pr-open: $1 | labels=$PR_LABELS own=$PR_OPEN_OWN" >> "$(dirname "$0")/../calls.log"\ncat "$2" >> "$(dirname "$0")/../calls.log"\necho "Opened pull request #42: https://github.com/maya/roof/pull/42"\n';
+const PULL = '#!/bin/sh\necho "pr-open: $1 | labels=$PR_LABELS own=$PR_OPEN_OWN agent=$SIPNSHIP_AGENT" >> "$(dirname "$0")/../calls.log"\ncat "$2" >> "$(dirname "$0")/../calls.log"\necho "Opened pull request #42: https://github.com/maya/roof/pull/42"\n';
 const home = project('project', true);
 put(home, 'scripts/issue-open.sh', ISSUE);
 put(home, 'scripts/pr-open.sh', PULL);
@@ -61,7 +61,7 @@ const hermes = (edits, extra = {}) => { const copy = copyWith(edits); const g = 
   const sent = hermes(good);
   const said = log();
   say('opened-without-running', sent.result.opened === true && sent.result.pull === 42 && !ran(sent.copy), [sent.result, ran(sent.copy)]);
-  say('held-from-the-start', /pr-open: .* labels=(queue:hold,ci:full|ci:full,queue:hold) own=1/.test(said), said);
+  say('held-from-the-start', /pr-open: .* labels=(queue:hold,ci:full|ci:full,queue:hold) own= agent=Hermes$/m.test(said), said);
   say('hold-read-back', sent.g.calls.some((c) => /^api repos\/\{owner\}\/\{repo\}\/issues\/42 .*labels/.test(c)), sent.g.calls);
   const words = ['A Hermes agent wrote this', 'its tests have not been run on this computer', 'the project\'s checks run them', 'whether the new test fails without the change has not been shown', 'it lands only when you release it'];
   say('words-on-the-change', words.every((w) => said.toLowerCase().includes(w.toLowerCase())) && !/tests pass|ran its tests|SipNShip ran/i.test(said), said);
