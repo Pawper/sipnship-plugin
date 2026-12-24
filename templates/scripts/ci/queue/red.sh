@@ -104,6 +104,8 @@ red_batch_mark() {
 # batch to run again, and free the change when it has passed. Never waits: a later look reads the result. One look
 # a round.
 red_again() {
+  # The local cache folder, as keep.sh names it: a drain that reached here without it would write "/red-again.looked" (#5948).
+  flaky_dir=${flaky_dir:-${QUEUE_DIR:-.scratch/queue}}; mkdir -p "$flaky_dir" 2>/dev/null || true
   ra_mark="$$ ${round:-0}"
   [ "$(cat "$flaky_dir/red-again.looked" 2>/dev/null)" != "$ra_mark" ] || return 0
   printf '%s' "$ra_mark" > "$flaky_dir/red-again.looked" 2>/dev/null || true

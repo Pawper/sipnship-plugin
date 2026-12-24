@@ -80,3 +80,6 @@ eq "each member of a red batch is marked with that batch, and nothing older stay
 eq "a red batch marks its members before it blames any" "1" "$(sed -n '/^batch_red()/,/^}/p' "$ag_q/halve.sh" | grep -c 'red_batch_mark "\$br_members"')"
 eq "the project's red.sh and the shipped copy match" "0" "$(diff "$ag_q/red.sh" "$root/../scripts/ci/queue/red.sh" | wc -l | tr -d ' ')"
 rm -rf "$ag_dir"
+# The marker lands in the queue's own folder even when the drain has not named one (#5948).
+ag_nodir=$(cd "$(mktemp -d)" && unset flaky_dir QUEUE_DIR && red_again "" >/dev/null 2>&1; ls -d .scratch/queue/red-again.looked 2>/dev/null)
+eq "red_again with no cache folder named writes its marker under .scratch/queue, never at the root" ".scratch/queue/red-again.looked" "$ag_nodir"
