@@ -1868,6 +1868,53 @@ var SIGNOFF_SETTING = {
   handle: { kind: "link", label: "Open the app's settings", href: APP_SETTINGS_URL }
 };
 
+// packages/core/src/workflows.ts
+var HARNESSES_WITH_ADAPTER = ["claude", "hermes"];
+var KINDS2 = ["coordinate", "small-change", "large-change", "review", "summarise"];
+var MODELS = [
+  { harness: "claude", provider: "anthropic", model: "haiku", name: "Claude Haiku", efforts: ["low", "medium", "high"], thinking: "on-off" },
+  { harness: "claude", provider: "anthropic", model: "sonnet", name: "Claude Sonnet", efforts: ["low", "medium", "high"], thinking: "on-off" },
+  { harness: "claude", provider: "anthropic", model: "opus", name: "Claude Opus", efforts: ["low", "medium", "high"], thinking: "on-off" },
+  { harness: "hermes", provider: "local", model: "local", name: "Hermes, your local model", efforts: [], thinking: "none", local: true },
+  { harness: "hermes", provider: "nebius", model: "glm-5.3", name: "Hermes, GLM-5.3 on Nebius", efforts: [], thinking: "none" }
+];
+var WORKFLOW_CATALOGUE = { harnesses: [...HARNESSES_WITH_ADAPTER], kinds: [...KINDS2], models: MODELS };
+
+// packages/core/src/machine-requests.ts
+var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join"];
+var MACHINE_REASON_CAP = 140;
+var PERSON_ONLY_KINDS = ["grant-permissions"];
+var JOIN_KINDS = ["fetch-project", "join-project", "undo-join"];
+var MACHINE_REQUEST_TOOL = {
+  name: "machine_request",
+  description: "Propose that a connected machine add or remove a runner, run a migration, deploy, or change the antivirus scan of the runner folders, or record how much the antivirus costs while programs start. It is only a proposal: it runs after the machine's person approves it on the dashboard.",
+  input_schema: {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: MACHINE_KINDS.filter((k) => !PERSON_ONLY_KINDS.includes(k) && !JOIN_KINDS.includes(k)) },
+      machine: { type: "string", description: "The machine's name, as the dashboard shows it." },
+      param: { type: "string", description: "A runner's name, or for run-migration main or a pull request's number, or for set-places the saved order as one line, or for set-workflow the whole saved choice as one line; none for the others." },
+      reason: { type: "string", maxLength: MACHINE_REASON_CAP }
+    },
+    required: ["kind", "machine"]
+  }
+};
+
+// packages/core/src/landing-place.ts
+var LANDING_WORDS = {
+  title: "Landing has its own place",
+  what: "The landing place is a second, very small runner on your computer that only lands finished changes, so a finished change never waits behind tests.",
+  short: "add the landing place",
+  agentShort: "add the landing place",
+  handle: "Add the landing place",
+  copy: "Add only the queue's landing place for this project: run scripts/ci/add-runner.ps1 with -Landing from an elevated PowerShell. Windows asks me once.",
+  done: "Landing has its own place, so a finished change never waits behind tests.",
+  missing: (machine) => `Landing has no place of its own yet, so a finished change can wait behind tests. Adding it takes one yes from you on ${machine}.`,
+  offline: (machine) => `The landing place is offline, so landing waits for the same runners as your tests. Adding it again starts it, with one yes from you on ${machine}.`,
+  asked: (machine) => `The landing place has been asked for on ${machine}. Windows asks for your yes there.`,
+  refused: `The app cannot turn the landing place on for this project: it has no permission to change repository variables. The app's owner turns on "Variables: read and write" in the app's own settings, and the project accepts it on the installation page.`
+};
+
 // packages/core/src/setup-types.ts
 var SETUP_STATE_WORDS = {
   done: "Done",
@@ -1890,6 +1937,7 @@ var SETUP_TITLES = {
   "machine-listens": "Your machine carries out requests",
   "runners-online": "Your runners are online",
   "antivirus-skip": "Builds skip the antivirus scan",
+  "landing-place": LANDING_WORDS.title,
   "agent-permissions": "Your agent may do its work",
   "queue-identity": "The queue has its own identity",
   "deploy-key": "Deploys have their key",
@@ -1900,6 +1948,7 @@ var SETUP_TITLES = {
 };
 var WHAT = {
   "signoff-setting": SIGNOFF_SETTING.what,
+  "landing-place": LANDING_WORDS.what,
   "see-repository": "The App is how SipNShip reads how your project is going. It reads; it never changes your code.",
   "agent-setup": "Your agent sets the project up from SipNShip's house rules: the rules file, the checks and the merge queue.",
   "setup-current": "SipNShip's plugin ships scripts and checks into your project. A project set up long ago can be behind what the plugin ships now, and your agent brings it level in one pull request.",
@@ -1926,6 +1975,7 @@ var SHORT = {
   "machine-listens": "answer on {machine}",
   "runners-online": "click Yes on {machine} to add runners",
   "antivirus-skip": "click Yes when Windows asks",
+  "landing-place": LANDING_WORDS.short,
   "agent-permissions": "pick what your agent may do",
   "queue-identity": "give the queue its own name",
   "deploy-key": "paste your hosting key",
@@ -1933,6 +1983,17 @@ var SHORT = {
   organization: "make a GitHub organization",
   "release-keys": "make a new key",
   "signoff-setting": SIGNOFF_SETTING.short
+};
+var AGENT_SHORT = {
+  "agent-setup": "finish setting the project up",
+  "setup-current": "bring the setup level",
+  "machine-connected": "connect {machine}",
+  "runners-online": "add runners to {machine}",
+  "landing-place": LANDING_WORDS.agentShort,
+  "agent-permissions": "land the permissions change",
+  "deploy-key": "start the first deploy",
+  "builds-place": "point your builds at the order",
+  organization: "move the repository into the organization"
 };
 
 // packages/core/src/setup-say.ts
