@@ -77,7 +77,7 @@ eq "a refusal is handed on as gh said it, so a spent hour is never read as a mis
 # One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
 # the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
 lk_dir=$(mktemp -d)
-lk_out=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null)
+lk_out=$(timeout 900 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null)
 eq "a look answers repeated reads from its own folder" "yes" "$(printf '%s\n' "$lk_out" | sed -n 's/^calls: [0-9]* (answered from the look.s own reads: \([0-9]*\))$/\1/p' | awk '{ print ($1 > 0) ? "yes" : "no" }')"
 eq "...the drive issue's newest page is read twice, before the round is posted and after, not five times" "2" "$(awk -F'\t' '$3 ~ /issues\/900\/comments\?per_page=100&page=2$/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
 eq "...the drive issue and its comments are at most 7 calls of the look" "yes" "$(printf '%s\n' "$lk_out" | awk -F'\t' '$1 == "kind" && $2 == "the drive issue and its comments" { print ($3 <= 7) ? "yes" : "no" }')"
@@ -127,7 +127,7 @@ eq "the whole look's own real calls are all counted by kind, as many as it made"
 
 # The same look taken again a wake later, over the same home folder: what did not change is not a call. Last, since
 # it writes the first look's log afresh.
-la_again=$(timeout 240 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null | sed -n 's/^calls: \([0-9]*\) .*/\1/p')
+la_again=$(timeout 900 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null | sed -n 's/^calls: \([0-9]*\) .*/\1/p')
 eq "a second look over an unchanged project makes fewer than 8 calls (measured 6, against 57 for a first look, #5668)" "yes" "$([ "${la_again:-99}" -lt 8 ] && echo yes || echo "no: ${la_again:-none}")"
 eq "...and reads neither the board nor the open issue and comment lists" "0" "$(awk -F'\t' '$5 == "call" && $2 == "GET" && ($3 ~ /issues\/comments\?since=/ || $3 ~ /issues\?state=open&per_page=100$/) || $5 == "call" && $3 == "graphql"' "$lk_dir/log" | wc -l | tr -d ' ')"
 eq "...and still publishes, asks for the same fix agent and starts what was asked" "1 1 1" "$(grep -c '^published: ' "$lk_dir/out") $(grep -c '^fix agents owed: 42' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"

@@ -31,7 +31,9 @@ printf '{\n "plugins": {\n  "%s@%s": [\n   {\n    "scope": "user",\n    "version
 ( cd "$d/proj" && git init -q -b main 2>/dev/null && git -c user.name=maya -c user.email=maya@example.com commit -q --allow-empty -m start \
   && git remote add origin https://github.com/maya/rooftop-garden.git ) >/dev/null 2>&1
 : > "$d/log"
-( cd "$d/proj" && HOME="$d/home" SIPNSHIP_HOME="$d/home/.sipnship" GIT_ALLOW_PROTOCOL=file LOOK_LOG="$d/log" LOOK_FIXTURES="$here/fixtures/look-count" LOOK_PUBLISHED="$ver" \
+# It counts calls, never time: a step the look cuts on a busy machine takes its calls, and what it would start,
+# with it, so every bound of the look is set far above what a slow run takes.
+( cd "$d/proj" && WAKE_STEP_SECONDS=900 WAKE_PRE_SECONDS=100000 WAKE_PLAN_SECONDS=900 WAKE_APPROVAL_SECONDS=900 WAKE_PREPARE_SECONDS=900 HOME="$d/home" SIPNSHIP_HOME="$d/home/.sipnship" GIT_ALLOW_PROTOCOL=file LOOK_LOG="$d/log" LOOK_FIXTURES="$here/fixtures/look-count" LOOK_PUBLISHED="$ver" \
   PATH="$d/bin:$PATH" LOOK_SCRIPT=wake-check WAKE_SPEND="$d/w/spend-send.sh" WAKE_UPDATE="$d/w/update.sh" WAKE_PREPARE="$d/w/prepare.sh" \
   WAKE_FIX_SIDE="$d/w/fix-side.sh" WAKE_CLAIM_STALE="$d/w/claim-stale.sh" WAKE_FIX_OWED="$d/w/fix-owed.sh" WAKE_FIX_MAIN_OWED="$d/w/fix-main-owed.sh" \
   WAKE_PLAN="$d/w/plan.sh" WAKE_APPROVAL="$d/w/approval.sh" WAKE_REQUESTS="$d/w/work-requests.sh" \

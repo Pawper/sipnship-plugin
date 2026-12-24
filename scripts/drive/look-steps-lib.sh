@@ -17,10 +17,12 @@ look_begin() {
 }
 
 # look_allow LIMIT SPENT: the seconds a step with LIMIT of its own is given, SPENT seconds into the look. Pure.
+# WAKE_STEP_SECONDS, when set, stands for every step's own limit.
 look_allow() {
   la_left=$(( ${WAKE_PRE_SECONDS:-120} - $2 ))
   [ "$la_left" -ge "${WAKE_STEP_FLOOR:-10}" ] || la_left=${WAKE_STEP_FLOOR:-10}
-  [ "$la_left" -lt "$1" ] || la_left=$1
+  la_own=${WAKE_STEP_SECONDS:-$1}
+  [ "$la_left" -lt "$la_own" ] || la_left=$la_own
   echo "$la_left"
 }
 

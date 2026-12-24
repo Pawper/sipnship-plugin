@@ -48,6 +48,7 @@ eq "a file of the issue changed on main after the note lifts it; an older change
 
 # Every step beside the plan is bounded and timed, and a stopped one is said (#5378).
 eq "a step is given its own limit, what is left of the shared time, and never less than the floor" "30 20 10" "$(look_allow 30 0) $(look_allow 60 100) $(look_allow 60 500)"
+eq "a limit set for every step stands for each one's own" "900 900" "$(WAKE_STEP_SECONDS=900 WAKE_PRE_SECONDS=100000 look_allow 30 0) $(WAKE_STEP_SECONDS=900 WAKE_PRE_SECONDS=100000 look_allow 60 500)"
 eq "a look inside a minute says nothing of its time; a slower one names its longest steps" "|look: 95 seconds so far; the longest steps were the plan 70s, freeing ended claims 12s, the approval 9s" "$(look_slow_line "$(printf '1\tsending\n70\tthe plan')" 40)|$(look_slow_line "$(printf '1\tsending\n70\tthe plan\n9\tthe approval\n12\tfreeing ended claims')" 95)"
 printf '#!/bin/sh\nsleep 30\necho late\n' > "$lk_dir/slow.sh"; printf '#!/bin/sh\n' > "$lk_dir/none.sh"
 lk_cut=$(cd "$lk_dir" && WAKE_QUICK=yes WAKE_PRE_SECONDS=1 WAKE_STEP_FLOOR=1 WAKE_SPEND="$lk_dir/none.sh" WAKE_UPDATE=/dev/null WAKE_PREPARE=/dev/null WAKE_FIX_SIDE="$lk_dir/none.sh" WAKE_CLAIM_STALE="$lk_dir/slow.sh" WAKE_FIX_OWED="$lk_dir/none.sh" WAKE_FIX_MAIN_OWED="$lk_dir/none.sh" WAKE_AHEAD="$lk_dir/none.sh" PATH="$lk_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" 2>/dev/null)
