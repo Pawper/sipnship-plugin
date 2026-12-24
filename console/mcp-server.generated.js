@@ -1732,7 +1732,8 @@ var HANDLE_TIPS = {
   ...LANDING_TIPS,
   hold: "Keeps this change out until it is released, for one you want to look at first. To only let other work go ahead, use Pause.",
   pause: "Sets this change aside so other work goes first. It joins no batch and does not land until you press Resume, and nobody is asked anything.",
-  resume: "Takes the pause off, so this change goes on with the next round."
+  resume: "Takes the pause off, so this change goes on with the next round.",
+  "hold-agent": "Has the agent finish its step and stop, so you can look before it goes on. A pause is different: it only keeps the work from starting and asks nobody anything."
 };
 
 // packages/core/src/work-requests.ts
