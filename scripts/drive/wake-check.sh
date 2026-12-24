@@ -54,7 +54,7 @@ look_step "the plugin update" 60 "${WAKE_UPDATE:-$here/../release/update-if-behi
 if [ -n "$wc_sync" ] && [ "$(own_plugin_checkout)" = yes ]; then
   echo "release: not attempted; the checkout is behind main (see above), so it is left for the next tick"
 else
-  look_step "preparing a release" 60 "${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}" | tail -n 1 | grep -v '^release: nothing to release' || true
+  wc_prepare=${WAKE_PREPARE:-$(release_prepare_script "$here/../release/prepare.sh")}
 fi
 # A red change with nobody on it is looked for first, by script, before the slow plan: its fix agent is owed within minutes (#1897).
 look_step "the fixes waiting to be merged" 60 "${WAKE_FIX_SIDE:-$here/fix-side.sh}" --apply 2>/dev/null | tail -n 3  # fixes a fix agent could not push are merged when what they wait on lands, with no model (#2260)
@@ -79,10 +79,12 @@ ahead=$(look_step "bringing changes up to date" 45 "${WAKE_AHEAD:-$here/ahead.sh
 $fix"
 # The ten-minute look (WAKE_QUICK=yes) is only this: with no fix agent owed it ends here, with no plan and no model.
 if [ "${WAKE_QUICK:-}" = yes ] && [ -z "$fix" ]; then
+  [ -z "${wc_prepare:-}" ] || { release_beside_start "$wc_prepare"; release_beside_end; }  # no plan to run beside
   echo "nothing: no red change is waiting for an agent"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=no red change is waiting for an agent" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi
+[ -z "${wc_prepare:-}" ] || release_beside_start "$wc_prepare"
 # The plan is bounded by this look, not only by its own inner bound (#3541). A tick allows the whole look a
 # few minutes and ends it by process id; the plan deep in nested reads is a chain of shells several
 # generations long, so that kill orphans the chain and the tick is left with no line at all, which is what
@@ -124,6 +126,7 @@ fi
 # rest of this tick reads the drive issue and its comments afresh too, so it waits for the same reason rather
 # than spending what the plan just refused to.
 if grep -q "nearly spent" .scratch/drive/plan.txt 2>/dev/null; then
+  release_beside_end
   echo "nothing: GitHub's hourly budget is nearly spent; waiting for it to reset before reading anything else"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=GitHub's hourly budget is nearly spent" >> "$GITHUB_OUTPUT"; fi
   exit 0
@@ -144,6 +147,7 @@ fi
 # proposal to act on; say so in one line rather than end with none (#5108).
 if [ -n "$wc_sync" ] && [ -z "$fix" ] && [ ! -s .scratch/drive/plan.txt ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true
+  release_beside_end
   wc_why="this checkout is behind main and could not be brought level with it (it has local changes or a diverged history), so the plan printed nothing; bring it level, or plan from a clean copy of main, and the next look plans again"
   echo "nothing: $wc_why"
   if [ -f .scratch/drive/round.txt ]; then checkout_stall "$wc_sync" >> .scratch/drive/round.txt; wc_areas=.claude/areas.txt; [ -f "$wc_areas" ] || wc_areas=.scratch/drive/areas-guessed.txt; sh "$here/publish-round.sh" --areas "$wc_areas" .scratch/drive/round.txt >/dev/null 2>&1; fi  # the last round, saying why nothing moves (#5185)
@@ -189,6 +193,7 @@ wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
 echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
 wc_at=$(date +%s); plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?; look_mark "the approval" "$wc_at"
 out=$(cat .scratch/drive/approval.txt 2>/dev/null)
+release_beside_end
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true  # nothing started this look, so nothing is asked about after it
   echo "nothing: the approval did not finish in $wc_appr_secs seconds, so no goal is started this look"

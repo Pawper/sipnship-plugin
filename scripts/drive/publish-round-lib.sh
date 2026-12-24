@@ -59,6 +59,31 @@ round_already_posted() {
 # from one started a second time (#1896).
 round_units_of() { printf '%s' "$1" | sed 's/.*sipnship-proposal //; s/ -->.*//' | sed 's/.*"units":\[//; s/\],"held":.*//; s/\]}$//' | grep -o '"issues":\[[0-9,]*\]' | tr '\n' ' '; }
 
+# published_units BODIES: the issues of each unit of every started round among BODIES (comment bodies, one a line),
+# one unit a line, spaced; BODIES cut to its last started round gives that round's units.
+published_units() {
+  printf '%s\n' "$1" | grep -F 'sipnship-proposal {"status":"started"' | while IFS= read -r pu_row; do
+    round_units_of "$pu_row" | tr ' ' '\n' | sed -n 's/^"issues":\[\([0-9,]*\)\]$/\1/p' | tr ',' ' '
+  done
+}
+
+# only_standing ROUND STARTED EVER: succeeds when every unit line of ROUND is one already published as started and
+# carries its pr:, so publishing it starts nothing: an update (#5814).
+only_standing() {
+  os_units=$(printf '%s\n' "$1" | tr -d '\r' | grep -E '^[[:blank:]]*unit:')
+  [ -n "$os_units" ] || return 1
+  printf '%s\n' "$os_units" | OS_EVER="$3
+$2" awk '
+    BEGIN { m = split(ENVIRON["OS_EVER"], rows, "\n") }
+    {
+      if ($0 !~ /\|[ \t]*pr:[ \t]*#?[0-9]/) { bad = 1; exit }
+      s = $0; sub(/^[^:]*:/, "", s); sub(/\|.*/, "", s); gsub(/[#,]/, " ", s); n = split(s, x, " "); found = 0
+      for (k = 1; k <= m && !found; k++) { all = (n > 0); for (i = 1; i <= n; i++) if (index(" " rows[k] " ", " " x[i] " ") == 0) all = 0; if (all) found = 1 }
+      if (!found) { bad = 1; exit }
+    }
+    END { exit bad ? 1 : 0 }'
+}
+
 # look_version_of COMMENT: the plugin version a round comment's look ran as ("<!-- sipnship-plugin 0.43.305 -->"), or nothing
 # for a comment from before looks said it.
 look_version_of() { printf '%s' "$1" | sed -n 's/.*<!-- sipnship-plugin \([0-9][0-9.]*\) -->.*/\1/p' | head -n 1; }

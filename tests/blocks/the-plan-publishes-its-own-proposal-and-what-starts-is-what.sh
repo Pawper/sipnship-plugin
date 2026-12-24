@@ -217,9 +217,9 @@ eq "a copy behind what was kept is never judged from it: GitHub is asked again" 
 printf '#!/bin/sh\necho "plugin: moved from 0.43.50 to 0.43.54"\n' > "$pw_dir/up.sh"
 printf '#!/bin/sh\necho "release: opened pull request #2151 for 0.43.55 (issue #2150)"\n' > "$pw_dir/prep.sh"
 printf '#!/bin/sh\necho "proposal for Friday"\necho "published: Published the round on #99: 1 agent, proposed."\n' > "$pw_dir/plan.sh"
-eq "the wake check updates the copy and prepares a release before the plan, and says both" "plugin: moved from 0.43.50 to 0.43.54
-release: opened pull request #2151 for 0.43.55 (issue #2150)
-published: Published the round on #99: 1 agent, proposed." "$(cd "$pw_dir" && WAKE_UPDATE="$pw_dir/up.sh" WAKE_PREPARE="$pw_dir/prep.sh" WAKE_PLAN="$pw_dir/plan.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | sed -n 1,3p)"
+eq "the wake check updates the copy before the plan and prepares a release beside it, and says both" "plugin: moved from 0.43.50 to 0.43.54
+published: Published the round on #99: 1 agent, proposed.
+release: opened pull request #2151 for 0.43.55 (issue #2150)" "$(cd "$pw_dir" && WAKE_UPDATE="$pw_dir/up.sh" WAKE_PREPARE="$pw_dir/prep.sh" WAKE_PLAN="$pw_dir/plan.sh" PATH="$pw_dir/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" | sed -n 1,3p)"
 # The release script, on a small repository with a bare origin; the issue, the bump and the pull request are stand-ins.
 pr_dir=$(mktemp -d); pr_gh="$pr_dir/bin"; mkdir -p "$pr_gh" "$pr_dir/origin.git"
 printf '#!/bin/sh\ncase "$*" in *tags*) echo plugin-v0.43.54 ;; *) exit 1 ;; esac\n' > "$pr_gh/gh"; chmod +x "$pr_gh/gh"

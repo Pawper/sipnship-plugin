@@ -194,6 +194,8 @@ release_proposal() {
     printf 'hold\t%s\t%s\tthe release of %s is already underway\n' "${rp_issue%%	*}" "${rp_issue#*	}" "$rp_next"
     return 0
   fi
+  # The look's own preparation is making it, beside this plan (wake-check.sh, #5796): no agent is sent for it.
+  if [ "${RELEASE_PREPARING:-}" = yes ]; then printf 'note: the release of %s is being prepared by this look; no second release is proposed\n' "$rp_next"; return 0; fi
   printf '%s\n' "$rp_line"
 }
 

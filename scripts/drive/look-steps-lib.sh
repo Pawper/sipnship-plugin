@@ -45,3 +45,30 @@ look_slow_line() {
   lsl=$(printf '%s\n' "$1" | sort -t "$(printf '\t')" -k1,1nr | head -n 3 | awk -F'\t' 'NF == 2 { s = s (s == "" ? "" : ", ") $2 " " $1 "s" } END { print s }')
   printf 'look: %s seconds so far; the longest steps were %s\n' "$2" "$lsl"
 }
+
+# The release preparation runs beside the plan and the approval rather than before them (#5796): it took its whole
+# minute of the look, was cut there, and began again on the next one. It has WAKE_PREPARE_SECONDS (150) of its own.
+# RELEASE_PREPARING=yes tells the plan to name the release as being prepared, not to propose it a second time; not when
+# the last try said it could not prepare one, so a release the script cannot make is still proposed.
+
+# release_beside_start SCRIPT
+release_beside_start() {
+  rb_out=.scratch/drive/release.txt
+  case "$(tail -n 1 "$rb_out" 2>/dev/null)" in *"could not prepare"*) ;; *) RELEASE_PREPARING=yes; export RELEASE_PREPARING ;; esac
+  rb_secs=${WAKE_PREPARE_SECONDS:-150}
+  : > "$rb_out" 2>/dev/null
+  if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$rb_secs" sh "$1" > "$rb_out" 3>&- & else sh "$1" > "$rb_out" 3>&- & fi
+  rb_pid=$!
+}
+
+# release_beside_end: waits for the preparation, once, and says its last line (nothing for "nothing to release").
+release_beside_end() {
+  [ -n "${rb_pid:-}" ] || return 0
+  echo "waiting for the release preparation (allowed $rb_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
+  rb_at=$(date +%s); rb_rc=0
+  wait "$rb_pid" 2>/dev/null || rb_rc=$?
+  rb_pid=""
+  look_mark "waiting for the release preparation" "$rb_at"
+  case "$rb_rc" in 124|137) echo "cut: preparing a release did not finish in $rb_secs seconds, so the look went on without it; the next look takes it up" ;; esac
+  tail -n 1 "$rb_out" 2>/dev/null | grep -v '^release: nothing to release' || true
+}

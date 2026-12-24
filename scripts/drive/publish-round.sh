@@ -97,7 +97,7 @@ fi
 # The drive rolls over itself before GitHub's 2,500-comment cap, rather than wait to be caught by it
 # (#3107, #3103); --issue (a caller or a test asking for one by number) is left alone.
 ri=$(rollover_if_due "$issue_given" "$issue" "$count" drive "$here"); issue=$(printf '%s' "$ri" | cut -f1); count=$(printf '%s' "$ri" | cut -f2)
-running=""
+running=""; started=""; ever=""
 if [ -n "$issue" ]; then
   [ -n "$count" ] || count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')
   rows=""
@@ -111,11 +111,11 @@ if [ -n "$issue" ]; then
     inprog=$(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:in-progress&per_page=100" --jq '.[].number' 2>/dev/null)
     inprog="$inprog
 $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:%20in-progress&per_page=100" --jq '.[].number' 2>/dev/null)"
-    running=$(running_units "$bodies" "$inprog")
-    running_pr=$(RUNNING_WITH_PR=yes running_units "$bodies" "$inprog")
+    running=$(running_units "$bodies" "$inprog"); running_pr=$(RUNNING_WITH_PR=yes running_units "$bodies" "$inprog")
+    ever=$(published_units "$bodies"); started=$(published_units "$(printf '%s\n' "$bodies" | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1)")
   fi
 fi
-err=$(publish_problem "$round" "$running")
+err=$(publish_problem "$round" "$running" "$started" "$ever")
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 given=$round
 [ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)
@@ -250,7 +250,7 @@ fi
 update=no
 if [ "$status" = started ] && [ -n "$rows" ]; then
   lastrun=$(printf '%s\n' "$rows" | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1)
-  if [ -n "$lastrun" ] && [ "$(round_units_of "$lastrun")" = "$(round_units_of "<!-- sipnship-proposal $json -->")" ]; then update=yes; fi
+  if [ -n "$lastrun" ] && [ "$(round_units_of "$lastrun")" = "$(round_units_of "<!-- sipnship-proposal $json -->")" ]; then update=yes; fi; ! only_standing "$given" "$started" "$ever" || update=yes
 fi
 
 # Another session may have started this unit already (#1844): nothing is published over it.

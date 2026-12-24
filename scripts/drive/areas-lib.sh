@@ -103,7 +103,7 @@ round_areas() {
     END { if (!failed) printf "%s", buf }'
 }
 
-# area_problem ROUND RUNNING
+# area_problem ROUND RUNNING [STARTED [EVER]]
 # ROUND is round_areas' output; RUNNING is running_units' (below). The
 # first way the round breaks the area rule, in words that say what to do, or
 # nothing when it keeps it:
@@ -117,8 +117,13 @@ round_areas() {
 # marked `listed: yes` (every one of its issues lists its own files) is never
 # refused for sharing an area alone, on either side of the check: it relies on
 # the literal file check the plan already made, not the coarse area (#2452).
+# STARTED are the unit issue lists of the latest started round, EVER those of every
+# started round read (published_units). A unit already published as started is not
+# new work: publishing it again, to add its pr:, is never refused for the areas of
+# other running units (#5814). It is one when its issues are all in a unit of
+# STARTED, or, with a pr: on its line, in a unit of EVER.
 area_problem() {
-  printf '%s\n' "$1" | AREA_RUNNING=$2 awk '
+  printf '%s\n' "$1" | AREA_RUNNING=$2 AREA_STARTED=${3:-} AREA_EVER=${4:-} awk '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function nums(s) { s = trim(s); gsub(/[#,]/, " ", s); gsub(/[ \t]+/, " ", s); return trim(s) }
     function field(line, want,   k, i, s, key) {
@@ -136,10 +141,19 @@ area_problem() {
       for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) if (x[i] != "" && x[i] == y[j]) return x[i]
       return ""
     }
+    function within(a, list,   k, x, i, n, all, rows, m) {
+      m = split(list, rows, "\n"); n = split(a, x, " ")
+      for (k = 1; k <= m; k++) {
+        all = (n > 0)
+        for (i = 1; i <= n; i++) if (index(" " rows[k] " ", " " x[i] " ") == 0) all = 0
+        if (all) return 1
+      }
+      return 0
+    }
     function apart(a, b,   k) { for (k = 1; k <= nap; k++) if (meets(ap[k], a) && meets(ap[k], b)) return 1; return 0 }
     function hashes(s) { gsub(/ /, ", #", s); return "#" s }
     function say(msg) { print msg; done = 1; exit }
-    /^[ \t]*unit:/ { s = $0; sub(/^[ \t]*unit:/, "", s); sub(/\|.*/, "", s); nu++; ui[nu] = nums(s); ua[nu] = field($0, "areas"); ul[nu] = (tolower(field($0, "listed")) == "yes"); next }
+    /^[ \t]*unit:/ { s = $0; sub(/^[ \t]*unit:/, "", s); sub(/\|.*/, "", s); nu++; ui[nu] = nums(s); ua[nu] = field($0, "areas"); ul[nu] = (tolower(field($0, "listed")) == "yes"); us[nu] = within(ui[nu], ENVIRON["AREA_STARTED"]) || (field($0, "pr") != "" && within(ui[nu], ENVIRON["AREA_EVER"])); next }
     /^[ \t]*hold:/ { s = $0; sub(/^[ \t]*hold:/, "", s); sub(/\|.*/, "", s); nh++; hi[nh] = nums(s); ha[nh] = field($0, "areas"); hw[nh] = nums(field($0, "after")); hl[nh] = (tolower(field($0, "listed")) == "yes"); next }
     /^[ \t]*apart:/ {
       s = $0; sub(/^[ \t]*apart:/, "", s); sub(/\|.*/, "", s)
@@ -150,7 +164,7 @@ area_problem() {
       if (done) exit
       for (i = 1; i <= nu; i++) for (j = i + 1; j <= nu; j++) {
         a = shared(ua[i], ua[j])
-        if (a != "" && !apart(ui[i], ui[j]) && !ul[i] && !ul[j]) say(hashes(ui[i]) " and " hashes(ui[j]) " are two units in one area, " a "; bundle them into one unit, or hold one behind the other (hold: " ui[j] " | after: " ui[i] " | areas: " a "); to run them side by side anyway, say why on an apart: line")
+        if (a != "" && !apart(ui[i], ui[j]) && !ul[i] && !ul[j] && !(us[i] && us[j])) say(hashes(ui[i]) " and " hashes(ui[j]) " are two units in one area, " a "; bundle them into one unit, or hold one behind the other (hold: " ui[j] " | after: " ui[i] " | areas: " a "); to run them side by side anyway, say why on an apart: line")
       }
       for (h = 1; h <= nh; h++) for (i = 1; i <= nu; i++) {
         a = shared(ha[h], ua[i])
@@ -162,6 +176,7 @@ area_problem() {
         split(rl[r], rf, "\t"); ri = rf[1]; gsub(/,/, " ", ri)
         for (i = 1; i <= nu; i++) {
           if (meets(ui[i], ri)) continue
+          if (us[i]) continue  # already started: refusing its update protects nothing (#5814)
           if (ul[i]) continue  # its own Touches line is the literal truth; a running unit area alone never holds it (#2452)
           a = shared(ua[i], rf[2])
           if (a != "" && !apart(ui[i], ri)) say("the unit " hashes(ui[i]) " is in the area " a ", which the running unit " hashes(ri) " owns; give it to that unit (add it to the line of that unit), or hold it after that unit (hold: " ui[i] " | after: " ri " | areas: " a "), or say why it runs apart on an apart: line")
@@ -170,14 +185,14 @@ area_problem() {
     }'
 }
 
-# publish_problem ROUND RUNNING: area_problem as publishing and the approval ask it (#5443). A unit that fixes a failure
+# publish_problem ROUND RUNNING [STARTED [EVER]]: area_problem as publishing and the approval ask it (#5443). A unit that fixes a failure
 # on main runs beside the work under way rather than be held behind it, since that work cannot land while main is red.
 publish_problem() {
-  pb_err=$(area_problem "$1" "$2")
+  pb_err=$(area_problem "$1" "$2" "${3:-}" "${4:-}")
   if [ -n "$pb_err" ] && [ -n "$2" ]; then
     pb_apart=$(main_fix_apart "$1" "$2")
     [ -z "$pb_apart" ] || pb_err=$(area_problem "$1
-$pb_apart" "$2")
+$pb_apart" "$2" "${3:-}" "${4:-}")
   fi
   printf '%s' "$pb_err"
 }

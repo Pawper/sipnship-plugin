@@ -387,7 +387,7 @@ def _file_issue(args, **_):
 
 
 def register(ctx):
-    _record("loaded", rounds=rounds_profile())
+    _record("loaded", rounds=rounds_profile()); sibling("skills").register(ctx, rounds_profile())
     file_issue = sibling("file_issue")
     ctx.register_tool("file_issue", "sipnship_work", file_issue.SCHEMA, _file_issue)
     ctx.register_hook("pre_tool_call", _before_tool)

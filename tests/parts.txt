@@ -177,6 +177,7 @@ shell-6 a change behind a landing is brought up to date ahead of it
 shell-6 a press wakes the drive on the builder machine
 shell-2 wake-report-lib: which word started each round, and how long it ran (#2957)
 shell-6 the look bounds the plan and says when it ran out of time (#3541)
+shell-6 the release is prepared beside the plan 5796
 shell-3 nothing connected
 shell-2 the drive checks it can make a worktree before it starts an agent (drive)
 shell-5 the worktrees and batch folders stay out of the Windows search index (drive)

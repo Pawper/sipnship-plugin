@@ -247,3 +247,16 @@ test('the design field rides along when the project has one, and goes first when
   assert.strictEqual(kept.design, undefined);
   assert.ok(kept.cards.length > 0);
 });
+
+test('a challenge in a reply is answered by the next brief, proving the files with it, and only that', async () => {
+  const challenge = 'one-time-challenge-0001';
+  const f = await fake([{ status: 200, body: JSON.stringify({ challenge }) }, { status: 200, body: '{"challenge":"$(run)"}' }, { status: 204 }]);
+  try {
+    const env = envWith(f.url);
+    for (let i = 0; i < 3; i++) await send.sendBrief({ text: fixture, session: 's1', repo: 'acme/shop', env, now });
+    const [first, second, third] = f.seen.map((r) => JSON.parse(r.body).plugin);
+    assert.strictEqual(first.proof, undefined);
+    assert.strictEqual(second.proof, require('../plugin-challenge').proofOf(challenge, second.fingerprint));
+    assert.strictEqual(third.proof, undefined, 'a challenge of another shape is dropped, and the old one with it');
+  } finally { f.server.close(); }
+});

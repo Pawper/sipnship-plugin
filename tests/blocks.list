@@ -183,6 +183,7 @@
 . "$root/tests/blocks/a-press-wakes-the-drive-on-the-builder-machine.sh"
 . "$root/tests/blocks/wake-report-lib-which-word-started-each-round-and-how-long.sh"
 . "$root/tests/blocks/the-look-bounds-the-plan-and-says-when-it-ran-out-of-time.sh"
+. "$root/tests/blocks/the-release-is-prepared-beside-the-plan-5796.sh"
 . "$root/tests/blocks/nothing-connected.sh"
 . "$root/tests/blocks/the-plan-reads-areas-like-publish-round-and-no-second.sh"
 . "$root/tests/blocks/the-plan-names-the-files-of-a-held-change-once-drive.sh"

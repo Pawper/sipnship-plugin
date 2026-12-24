@@ -331,7 +331,7 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
   const answers = questions.pendingAnswers(env, entry.repoId);
   const can = require('./listen').briefCan(env, now.getTime());
   const ask = require('./listen').briefAsk(repo, env, now.getTime());
-  const built = briefBody(text, { now, machine: entry.machine, installed: readRunners(repo), runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-versions').read({ root, env }), require('./listen').briefListener(env, now.getTime())) });
+  const built = briefBody(text, { now, machine: entry.machine, installed: readRunners(repo), runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-challenge').answer(env, entry.repoId, require('./plugin-versions').read({ root, env })), require('./listen').briefListener(env, now.getTime())) });
   // Each agent carries its session's refusal mark, so its card can name the rules that stopped it (spec 013).
   require('./session-mark').markSessions(built, entry.repoId, env);
   // Rule reports not yet acknowledged ride along (spec 013), fewer when the whole would pass the limit.
@@ -346,7 +346,7 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
     questions.receive(env, entry.repoId, reply && reply.questions, agents, now.getTime());
     // An ask from the dashboard for this machine's own question (#2753): it goes up on this screen, in a run of its own.
     try { await require('./listen').hearAsk({ env, cwd: root, repo, reply }); } catch { /* the next brief carries the ask again */ }
-    refusals.acknowledge(root, sent, reply);
+    refusals.acknowledge(root, sent, reply); require('./plugin-challenge').keep(env, entry.repoId, reply);
     return questions.lineFor(env, entry.repoId, session, repo, __filename) || (sent.length ? refusals.noticeOnce(env, entry.repoId) : '');
   }
   if (outcome === 'rate_limited') return '';

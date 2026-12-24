@@ -120,9 +120,9 @@ hours would read every fact that follows as stale as it was itself (#3315). It p
 level; one line, `checkout: N commit(s) behind main and could not be brought level with it`, when a
 fast-forward is not possible (local changes, or no network) — carry that line into the round's report too. It
 runs the plan, which publishes the proposed round to the Work tab by itself, then reads the approval and the
-requests owed with plain scripts. Before the plan it runs two scripts of its own, so no model decides either:
-`release/update-if-behind.sh` brings the installed copy up to the newest published version when it is behind,
-and `release/prepare.sh` prepares the release (issue, bump, pull request) when plugin changes sit on main with
+requests owed with plain scripts. It runs two scripts of its own, so no model decides either:
+`release/update-if-behind.sh`, before the plan, brings the installed copy up to the newest published version when
+it is behind, and `release/prepare.sh`, beside the plan and the approval so it delays neither, prepares the release (issue, bump, pull request) when plugin changes sit on main with
 no release open. **In a project that holds the plugin's own source** (a `plugin/.claude-plugin/plugin.json`
 file of its own, this project included), that release step runs from **the project's own checkout**, never an
 installed copy that may be older — `release_prepare_script` (`release-lib.sh`) picks it, so a fix that lands in
@@ -132,8 +132,9 @@ untouched. When the checkout above could not be brought level with main, the ste
 release prepared from a checkout known to be stale would only fail for a reason main may already have fixed,
 which is not a new gap to file — the one line above already says why, and `wake-check.sh` prints
 `release: not attempted; the checkout is behind main (see above), so it is left for the next tick` instead.
-Their lines (`plugin: moved from X to Y`, `release: opened ...`) come first; carry each into the round's
-report on the drive issue. After them comes the plan's `published:` or `not published:` line; carry a
+Carry their lines (`plugin: moved from X to Y`, and `release: opened ...`, which comes once the approval has
+been read) into the round's report on the drive issue. While the release is being prepared the plan names it and
+proposes no second one. The look also prints the plan's `published:` or `not published:` line; carry a
 `not published:` line into the round's report on the drive issue, in its own words. A plan that ran out of
 time says so there and names the step it was in; the look then prints `nothing: the plan did not finish ...`
 and starts no owed request that tick, because there is no plan to turn it into units (a fix agent owed
