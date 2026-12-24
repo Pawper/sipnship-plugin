@@ -32,7 +32,7 @@ requests_open() {
         printf '%s' "$ro_raw" | tr -d '\r'; [ -z "$ro_raw" ] || echo
       else
         : > "$flaky_dir/requests.unread" 2>/dev/null || true
-        [ -f "$flaky_dir/requests.unreachable" ] || { say "Requests to the queue could not be read from SipNShip; going on without them." >&2; : > "$flaky_dir/requests.unreachable"; }
+        [ -f "$flaky_dir/requests.unreachable" ] || { say "Requests to the queue could not be read from SipNShip; going on without them." >&2; : > "$flaky_dir/requests.unreachable" 2>/dev/null || true; }
       fi ;;
     issue)
       [ -n "$req_issue" ] || req_issue=$(cat "$flaky_dir/requests.issue" 2>/dev/null || true); if [ -z "$req_issue" ]; then
@@ -112,7 +112,7 @@ requests_drop_carried() {
           fi
         fi ;;
     esac
-    printf '%s\n' "$rc_line" >> "$rc_kept"
+    printf '%s\n' "$rc_line" >> "$rc_kept" 2>/dev/null || true
   done
   return 0
 }

@@ -268,6 +268,8 @@ printf 'gh %s\n' "$*" >> "$RN_LOG"
 case "$*" in
   *"pulls/48"*) printf 'open\tfrost-alert\tsha48\n' ;;
   *"workflows/ci.yml/runs"*) printf '%s\n' "$RN_RUNS" ;;
+  *"variables/CI_LINE_UNTIL"*) [ "${RN_SWITCH:-}" != unread ] || { echo "HTTP 502: bad gateway" >&2; exit 1; }; echo none ;;
+  *"variables/CI_LINE"*) [ "${RN_SWITCH:-}" != unread ] || { echo "HTTP 502: bad gateway" >&2; exit 1; }; echo "${RN_SWITCH:-off}" ;;
 esac
 exit 0
 GH
@@ -275,10 +277,54 @@ chmod +x "$rn/bin/gh"
 sed 's/^pause_restart 48$/pause_stop 48/' "$rn/pr.sh" > "$rn/ps.sh"
 : > "$rn/log"
 ( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUNS="101"; export RN_LOG RN_DIR RN_RUNS; sh "$rn/ps.sh" ) >/dev/null 2>&1
-eq "paused, the checks going on it are stopped and said" "1 1" "$(grep -c 'runs/101/cancel' "$rn/log") $(grep -c "pause: #48's running checks are stopped" "$rn/log")"
+eq "paused with the line off, the checks going on it are stopped and said" "1 1" "$(grep -c 'runs/101/cancel' "$rn/log") $(grep -c "pause: #48's running checks are stopped" "$rn/log")"
 : > "$rn/log"
 ( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUNS=""; export RN_LOG RN_DIR RN_RUNS; sh "$rn/ps.sh" ) >/dev/null 2>&1
 eq "paused with no checks going, nothing is stopped" "0" "$(grep -c '/cancel' "$rn/log")"
+# With the line for runners on, a paused change is sent to no machine again and what was sent runs to its end (spec
+# 009): nothing is stopped, and the log says so; a switch that cannot be read stops nothing either.
+: > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUNS="101"; RN_SWITCH=on; export RN_LOG RN_DIR RN_RUNS RN_SWITCH; sh "$rn/ps.sh" ) >/dev/null 2>&1
+eq "paused with the line on, the checks already sent run to their end" "0 1" "$(grep -c '/cancel' "$rn/log") $(grep -c 'pause: #48 is paused; the line sends it to no machine, and checks already sent run to their end' "$rn/log")"
+: > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; RN_RUNS="101"; RN_SWITCH=unread; export RN_LOG RN_DIR RN_RUNS RN_SWITCH; sh "$rn/ps.sh" ) >/dev/null 2>&1
+eq "paused with the line's switch unread, nothing is stopped and that is said" "0 1" "$(grep -c '/cancel' "$rn/log") $(grep -c "the line's switch could not be read" "$rn/log")"
+# The two paths end to end, through the request itself rather than the inner step: a resume request on a change whose
+# checks were stopped starts them again, and a land request on a paused change is answered not landed.
+cat > "$rn/rp.sh" <<RNS
+#!/bin/sh
+here="$root/templates/scripts/ci"
+. "\$here/lib.sh"
+. "\$here/queue/rules-serial.sh"
+. "\$here/queue/requests.sh"
+flaky_dir="\$RN_DIR/q"
+say() { printf '%s\n' "\$*" >> "\$RN_LOG"; }
+gh_write() { gh "\$@"; }
+requests_answer() { printf 'answer %s %s %s %s\n' "\$1" "\$2" "\$3" "\$4" >> "\$RN_LOG"; }
+case "\$1" in
+  resume) requests_pause r7 resume 48 ;;
+  land) requests_drop_held "\$(printf 'l7\tland-next\t48\tmaya\t')"; printf 'kept %s\n' "\$(cat "\$flaky_dir/requests.kept")" >> "\$RN_LOG" ;;
+esac
+RNS
+cat > "$rn/bin/gh" <<'GH'
+#!/bin/sh
+printf 'gh %s\n' "$*" >> "$RN_LOG"
+case "$*" in
+  *"-X DELETE"*"issues/48/labels/queue:paused"*) : ;;
+  *"issues/48/labels"*) echo "bug" ;;
+  *"pulls/48"*"labels"*) printf 'bug\nqueue:paused\001Water the beds at dawn.\n' ;;
+  *"pulls/48"*) printf 'open\tfrost-alert\tsha48\n' ;;
+  *"workflows/ci.yml/runs"*) printf '101\tsha48\tcompleted\tcancelled\n' ;;
+esac
+exit 0
+GH
+chmod +x "$rn/bin/gh"
+: > "$rn/log"; : > "$rn/q/rush.paused"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; export RN_LOG RN_DIR; sh "$rn/rp.sh" resume ) >/dev/null 2>&1
+eq "a resume request answers resumed and starts the checks its pause stopped" "1 1" "$(grep -c '^answer r7 resume 48 resumed' "$rn/log") $(grep -c 'runs/101/rerun-failed-jobs' "$rn/log")"
+: > "$rn/log"
+( PATH="$rn/bin:$PATH"; export PATH; RN_LOG="$rn/log"; RN_DIR="$rn"; export RN_LOG RN_DIR; sh "$rn/rp.sh" land ) >/dev/null 2>&1
+eq "a land request on a paused change is answered not landed because it is paused, and goes no further" "1 1 0" "$(grep -c '^answer l7 land-next 48 land-paused' "$rn/log") $(grep -c 'not landed, because it is paused' "$rn/log") $(grep -c 'kept l7' "$rn/log")"
 
 eq "a run queued past ten minutes no longer blocks a local landing" "" "$(remote_drain_reason "79	queued	1000" 1720)"
 eq "a run in progress past ten minutes still blocks" "the Queue drain on GitHub started 12 minute(s) ago is still running (run 77)" "$(remote_drain_reason "77	in_progress	1000" 1720)"

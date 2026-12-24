@@ -55,15 +55,23 @@ requests_pause() {
   # Its checks, stopped for a rush while it was paused (and not started again after the rush, rush_resume_one),
   # start now that it is resumed.
   if [ "$rp_out" = resumed ]; then pause_restart "$3" || true; fi
-  # A paused change's checks use no machines: a run going on its current head is stopped, and pause_restart starts it
-  # again when the change is resumed (#5518, with the paused change using no machines, #3794).
+  # A paused change's checks use no machines: with the line off, a run going on its current head is stopped, and
+  # pause_restart starts it again when the change is resumed (#5518, #3794); with the line on, it runs to its end.
   if [ "$rp_out" = paused ]; then pause_stop "$3" || true; fi
   return 0
 }
 
 # pause_stop PR: stop the runs of a change just paused that are still queued or going on its current head. Says so in
 # the log; never fatal, a read or write that fails leaves the run as it was. A run already finished is left alone.
+# Only with the line for runners off: with it on, a paused change is sent to no machine again and what was already
+# sent runs to its end (spec 009, "The line for runners", "Pause and resume"); with the switch unread, nothing is
+# stopped either, since a run that finishes costs less than one cancelled against the spec.
 pause_stop() {
+  case "$(pause_line_word)" in
+    off) ;;
+    on) say "pause: #$1 is paused; the line sends it to no machine, and checks already sent run to their end."; return 0 ;;
+    *) say "pause: #$1 is paused; the line's switch could not be read, so checks already sent run to their end."; return 0 ;;
+  esac
   ps_info=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.state)\t\(.head.ref)\t\(.head.sha)"' 2>/dev/null | tr -d '\r') || return 0
   [ "${ps_info%%	*}" = open ] || return 0
   ps_rest=${ps_info#*	}; ps_ref=${ps_rest%%	*}; ps_sha=${ps_rest#*	}
@@ -73,6 +81,15 @@ pause_stop() {
       say "pause: #$1's running checks are stopped; they start again when it is resumed."
     fi
   done
+  return 0
+}
+
+# pause_line_word: the line for runners read now, "on" or "off" (queue/line-batch.sh's line_switch_live), or
+# "unknown" when it cannot be read. Never fatal.
+pause_line_word() {
+  command -v line_switch_live >/dev/null 2>&1 || { [ -n "${here:-}" ] && [ -f "$here/queue/line-batch.sh" ] && . "$here/queue/line-batch.sh"; } || true
+  command -v line_switch_live >/dev/null 2>&1 || { echo unknown; return 0; }
+  line_switch_live 2>/dev/null || echo unknown
   return 0
 }
 
@@ -135,7 +152,7 @@ requests_drop_held() {
           fi
         fi ;;
     esac
-    printf '%s\n' "$rd_line" >> "$rd_kept"
+    printf '%s\n' "$rd_line" >> "$rd_kept" 2>/dev/null || true
   done
   return 0
 }
