@@ -140,6 +140,14 @@ eq "a short body passes as it came, its line ends as spaces" "Rows. More rows." 
 bc_design=$(bc_cut 61 "$bc_pad$bc_pad${bc_rs}Design: #3333${bc_rs}Spec: specs/042-tiers" | cut -f6)
 eq "a Design line far down the body still names its design" "3333" "$(number_of "Show sensor history $bc_design specs/042-tiers")"
 eq "a design named mid-sentence is still not the field" "" "$(number_of "Show sensor history $(bc_cut 61 "$bc_pad$bc_pad See the design: #3333 talk." | cut -f6)")"
+# #5755: a read the build waits on, and a design named in running words, hold it from far down a long body too.
+bc_read=$(printf '331\037plan-watering\037\037queue:hold\037\037\037\n')
+bc_plan() { plan_case "$(bc_cut 4500 "$1")" "$bc_read"; }
+bc_hold="hold${hr_t}4500${hr_t}Show sensor history${hr_t}Its design is waiting for your read (#331); no agent is started on it"
+eq "a read it waits on, far down a long body, holds it" "$bc_hold" "$(bc_plan "$bc_pad$bc_pad${bc_rs}Held until #331 is read.")"
+eq "a design named in running words, far down a long body, holds it" "$bc_hold" "$(bc_plan "$bc_pad$bc_pad${bc_rs}Build the rows from the design in #331.")"
+eq "quoted words far down name no design and no read" "" "$(bc_cut 4500 "$bc_pad$bc_pad${bc_rs}Maya wrote \"held until #331 is read, per the design in #331\"." | cut -f6 | grep -o 'design #331\|held until #331')"
+eq "the board reader loads the words it reads them with" "1" "$(grep -c '\. "$here_bn/../../scripts/drive/held-running-lib.sh"' "$root/hooks/scripts/board-now.sh")"
 eq "the board sends the whole body to be cut, never its first 300 characters" "1 0" "$(grep -c 'board_body_facts "\$' "$root/hooks/scripts/board-now.sh") $(grep -c '\[0:300\]' "$root/hooks/scripts/board-now.sh")"
 # #5672: an issue named without a number sign is a wait too.
 for bc_say in 'issue 2518, which this waits for' 'This waits for issue 2518.' 'Waiting on issue #2518.' 'It waits for #2518.' 'Rows after #2518.' 'Waits on #2518.' 'Depends on #2518.' 'Blocked by #2518.'; do

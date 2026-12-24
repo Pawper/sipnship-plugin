@@ -78,25 +78,9 @@ EOF_PR_ROWS
   return 0
 }
 
-# HELD_AWK: why a ready issue is not started because a pull request is held or open, as awk functions the plan runs over
-# every ready issue at once (plan-ready-lib.sh, #3955). ROWS are held_rows_of's lines, PRS the plan's pull request list
-# (number, branch, head sha, labels, hold line, closes, refs), FACTS the board's lines. No apostrophe may appear in it.
-HELD_AWK='
-  function held_load(rows, prs, facts,   L, n, i, f, m, a, j) {
-    n = split(rows, L, "\n")
-    for (i = 1; i <= n; i++) if (split(L[i], f, "\037") > 0 && f[1] != "") { nh++; hnum[nh] = f[1]; href[nh] = f[2]; hrefs[nh] = f[3]; isheld[f[1]] = 1 }
-    n = split(prs, L, "\n")
-    for (i = 1; i <= n; i++) {
-      gsub(/\r/, "", L[i]); split(L[i], f, "\037"); if (f[1] == "") continue
-      np++; pnum[np] = f[1]; prefs[np] = f[7]
-      m = split(f[6], a, ","); for (j = 1; j <= m; j++) if (a[j] != "" && !(a[j] in closer)) closer[a[j]] = f[1]
-    }
-    n = split(facts, L, "\n")
-    for (i = 1; i <= n; i++) {
-      gsub(/\r/, "", L[i]); split(L[i], f, "\t")
-      if (f[1] == "issue" && ("," f[4] ",") ~ /,(state: ?)?waiting-on-owner,/ && !(f[2] in waiting)) waiting[f[2]] = f[3]
-    }
-  }
+# NAMED_AWK: what a text's own words name, as awk functions: one reading for HELD_AWK and for the short body the
+# board makes (board_body_facts, hold-reasons-lib.sh, #5755). No apostrophe may appear in it.
+NAMED_AWK='
   # The numbers the own words of a text name as a design, "N," each: what someone else said in it (the section headed "What the
   # builder said" or "What was seen", a quoted line, a span in double quotes) is not a note of the issue own (#3476).
   function own_words(text,   L, n, i, skip, t, s) {
@@ -124,6 +108,40 @@ HELD_AWK='
       i++
     }
     return out
+  }
+  # The numbers a text says it waits to have read, "N," each: "held until ... #N is read", "waits on the read of #N" (#5179).
+  function read_waits(text,   s, L, n, i, t, out) {
+    s = tolower(own_words(text)); n = split(s, L, /[.;!?]( |$)/)
+    for (i = 1; i <= n; i++) {
+      t = L[i]
+      if (t !~ /(^|[^a-z])(read|decided)($|[^a-z])/) continue
+      while (match(t, /(held (until|for|on)|hold until|waits? (on|for)|waiting (on|for)|blocked (by|on|until)|not (to be )?(built|started) until)/)) {
+        t = substr(t, RSTART + RLENGTH)
+        if (match(t, /#[0-9]+/) && RSTART <= 80) out = out substr(t, RSTART + 1, RLENGTH - 1) ","
+      }
+    }
+    return out
+  }
+'
+
+# HELD_AWK: why a ready issue is not started because a pull request is held or open, as awk functions the plan runs over
+# every ready issue at once (plan-ready-lib.sh, #3955). ROWS are held_rows_of's lines, PRS the plan's pull request list
+# (number, branch, head sha, labels, hold line, closes, refs), FACTS the board's lines. No apostrophe may appear in it.
+HELD_AWK="$NAMED_AWK"'
+  function held_load(rows, prs, facts,   L, n, i, f, m, a, j) {
+    n = split(rows, L, "\n")
+    for (i = 1; i <= n; i++) if (split(L[i], f, "\037") > 0 && f[1] != "") { nh++; hnum[nh] = f[1]; href[nh] = f[2]; hrefs[nh] = f[3]; isheld[f[1]] = 1 }
+    n = split(prs, L, "\n")
+    for (i = 1; i <= n; i++) {
+      gsub(/\r/, "", L[i]); split(L[i], f, "\037"); if (f[1] == "") continue
+      np++; pnum[np] = f[1]; prefs[np] = f[7]
+      m = split(f[6], a, ","); for (j = 1; j <= m; j++) if (a[j] != "" && !(a[j] in closer)) closer[a[j]] = f[1]
+    }
+    n = split(facts, L, "\n")
+    for (i = 1; i <= n; i++) {
+      gsub(/\r/, "", L[i]); split(L[i], f, "\t")
+      if (f[1] == "issue" && ("," f[4] ",") ~ /,(state: ?)?waiting-on-owner,/ && !(f[2] in waiting)) waiting[f[2]] = f[3]
+    }
   }
   # The held pull request carrying the design of issue NUM, or "": one on a design branch (its name says design, spec or mock)
   # that refers to the issue, or one the issue own words name as its design, whatever its branch is called (#3230, #3367).
@@ -160,19 +178,6 @@ HELD_AWK='
     p = design_held_pr(num, text)
     if (p != "") return "Its design is waiting for your read (#" p "); no agent is started on it"
     return design_issue_why(text)
-  }
-  # The numbers a text says it waits to have read, "N," each: "held until ... #N is read", "waits on the read of #N" (#5179).
-  function read_waits(text,   s, L, n, i, t, out) {
-    s = tolower(own_words(text)); n = split(s, L, /[.;!?]( |$)/)
-    for (i = 1; i <= n; i++) {
-      t = L[i]
-      if (t !~ /(^|[^a-z])(read|decided)($|[^a-z])/) continue
-      while (match(t, /(held (until|for|on)|hold until|waits? (on|for)|waiting (on|for)|blocked (by|on|until)|not (to be )?(built|started) until)/)) {
-        t = substr(t, RSTART + RLENGTH)
-        if (match(t, /#[0-9]+/) && RSTART <= 80) out = out substr(t, RSTART + 1, RLENGTH - 1) ","
-      }
-    }
-    return out
   }
   # The note an agent that built nothing left, the newest of the issue notes (one comment a line), or "" (#5179).
   function nothing_built(notes,   L, n, i, a, last) {

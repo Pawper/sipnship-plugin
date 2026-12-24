@@ -11,9 +11,16 @@ WAIT_AWK='
 
 # board_body_facts FACTS: board-now.sh's lines, an issue's body field whole with each line end one record-separator
 # byte, made short without losing what the plan reads in it (#3024): the first 300 characters, cut at a word so no
-# number is halved, then every wait written anywhere in the body and each "Design: #N" line, its line end kept.
+# number is halved, then every wait written anywhere in the body, every design it names in running words and every
+# read it says it waits for (#5755; NAMED_AWK, so held-running-lib.sh is sourced too), and each "Design: #N" line,
+# its line end kept.
 board_body_facts() {
-  printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' "$WAIT_AWK"'
+  printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' "$WAIT_AWK$NAMED_AWK"'
+    # Each number of LIST ("N," each) once, written in the words its own reading knows it by.
+    function restate(list, before, after,   a, n, i, seen) {
+      n = split(list, a, ",")
+      for (i = 1; i <= n; i++) if (a[i] != "" && !(a[i] in seen)) { seen[a[i]] = 1; more = more " . " before a[i] after }
+    }
     function collect(re, most,   s, o) {
       s = tolower(flat); o = flat
       while (match(s, re)) {
@@ -28,6 +35,7 @@ board_body_facts() {
       if (length(flat) > 300) {
         head = substr(flat, 1, 301); sub(/[^ ]*$/, "", head); sub(/ $/, "", head)
         collect(wait_re(), 0); collect(slice_re(), 60)
+        restate(design_named(flat), "design #", ""); restate(read_waits(flat), "held until #", " is read")
       }
       for (i = 1; i <= n; i++)
         if (tolower(L[i]) ~ /^[ \t]*design: *#[0-9]+/ && match(L[i], /#[0-9]+/)) more = more "\036Design: " substr(L[i], RSTART, RLENGTH)
