@@ -1005,7 +1005,7 @@ function lineView(running, waiting, order, held = {}, kept2 = []) {
   const on = new Set(running.map(keyOf).filter(Boolean));
   const read = waiting.map((j) => ({ j, inRunners: !!keyOf(j) && on.has(keyOf(j)) }));
   const shown = order === "on" ? [...read.filter((r) => r.inRunners), ...read.filter((r) => !r.inRunners)] : read;
-  const words = (inRunners) => !inRunners ? NOT_IN_RUNNERS_WORDS : order === "on" ? IN_RUNNERS_WORDS.on : IN_RUNNERS_WORDS.own;
+  const words2 = (inRunners) => !inRunners ? NOT_IN_RUNNERS_WORDS : order === "on" ? IN_RUNNERS_WORDS.on : IN_RUNNERS_WORDS.own;
   const known = [...running, ...waiting];
   const carried = (k, part) => known.some((j) => keyOf(j) === (k.kind === "batch" ? "batch" : `pull-${k.id}`) && (!k.entered || j.name === part));
   const chips = (order === "on" ? kept2 : []).flatMap(
@@ -1017,7 +1017,7 @@ function lineView(running, waiting, order, held = {}, kept2 = []) {
   const waitingOut = [];
   const unsent = [];
   combined.forEach((c, i) => {
-    if ("sent" in c) waitingOut.push({ id: c.sent.j.id, place: i + 1, inRunners: c.sent.inRunners, words: words(c.sent.inRunners) });
+    if ("sent" in c) waitingOut.push({ id: c.sent.j.id, place: i + 1, inRunners: c.sent.inRunners, words: words2(c.sent.inRunners) });
     else unsent.push({ pull: c.chip.k.id, title: c.chip.k.title, part: c.chip.part, place: i + 1, inRunners: c.chip.k.entered, kind: c.chip.k.kind === "batch" ? "batch" : "change", words: c.chip.k.entered ? IN_RUNNERS_WORDS.on : c.chip.k.long ? LONG_IN_LINE_WORDS : IN_LINE_WORDS, after: c.chip.after, since: c.chip.k.arrived, turn: TURN_WORDS.agent });
   });
   const queueOwn = waiting.filter((j) => j.workflow === QUEUE_RUN_WORKFLOW).length;
@@ -1138,8 +1138,8 @@ function boardOf(path) {
 }
 var VARIANTS = ["light", "dark", "phone"];
 var spoken = (name) => {
-  const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const words2 = name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return words2.charAt(0).toUpperCase() + words2.slice(1);
 };
 function readLabel(r) {
   if (r.kind === "spec" || !r.boards || r.boards.length < 2) return readName(r);
@@ -1626,8 +1626,8 @@ function readFeedback(body) {
   if (typeof b.words !== "string" || !b.words.trim()) return { ok: false, say: "Nothing was sent: there were no words in it." };
   const via = b.via === "agent" ? "agent" : "app";
   const kind = via === "agent" ? "agent" : b.kind === "wish" ? "wish" : "wrong";
-  const words = scrub(b.words).trim().slice(0, MAX_WORDS);
-  const f = { kind, via, words };
+  const words2 = scrub(b.words).trim().slice(0, MAX_WORDS);
+  const f = { kind, via, words: words2 };
   for (const k of ["screen", "part", "version", "failed", "project"]) {
     const v = field2(b[k]);
     if (v) f[k] = v;
