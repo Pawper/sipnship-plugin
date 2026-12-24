@@ -797,15 +797,27 @@ async function callLiveFixed(args, c = {}) {
 // packages/core/src/start-round.ts
 var CLAIM_WAIT_MS = 60 * 60 * 1e3;
 
+// packages/core/src/runner-line.ts
+var CLEAR_RUNNERS_WORDS = {
+  name: "Clear runners",
+  is: "Clear runners makes room on your machines for the most urgent change waiting in line.",
+  does: "It stops the jobs your machines are running now, puts that change on them first, and puts what it stopped back in line at the place it had.",
+  doesNot: "It never stops a deploy, main's check, the queue's own run or a release that is already running. It takes nothing out of the line, and nothing it stops is lost or marked failed: it starts again from the beginning in its turn."
+};
+function clearRunnersTip() {
+  const w = CLEAR_RUNNERS_WORDS;
+  return `${w.is} ${w.does} ${w.doesNot}`;
+}
+
 // packages/core/src/hold-reason.ts
 var HOLD_KINDS = ["read", "wait"];
 
 // packages/core/src/queue-requests.ts
 var WORK_REQUEST_KINDS = ["start-round", "start-now", "start-next", "park", "hold-agent", "close-done", "send-agent", "look-now"];
 var isWorkRequest = (kind) => WORK_REQUEST_KINDS.includes(kind);
-var NO_NUMBER_KINDS = ["deploy-now", "clear-lock", "start-round", "start-now", "look-now"];
-var namesNumber = (kind, pr) => !NO_NUMBER_KINDS.includes(kind) || kind === "start-now" && pr > 0;
-var REQUEST_KINDS = ["land-next", "land-now", "hold", "drop", "release", "pause", "resume", "deploy-now", "clear-lock", "cancel", ...WORK_REQUEST_KINDS];
+var NO_NUMBER_KINDS = ["deploy-now", "clear-lock", "clear-runners", "start-round", "start-now", "look-now"];
+var namesNumber = (kind, pr) => !NO_NUMBER_KINDS.includes(kind) || (kind === "start-now" || kind === "clear-runners") && pr > 0;
+var REQUEST_KINDS = ["land-next", "land-now", "hold", "drop", "release", "pause", "resume", "deploy-now", "clear-lock", "clear-runners", "cancel", ...WORK_REQUEST_KINDS];
 var REASON_CAP = 140;
 var HANDLE_WORDS = {
   "land-next": "Land next",
@@ -818,6 +830,7 @@ var HANDLE_WORDS = {
   resume: "Resume",
   "deploy-now": "Deploy now",
   "clear-lock": "Clear it",
+  "clear-runners": CLEAR_RUNNERS_WORDS.name,
   "start-round": "Start next",
   "start-now": "Start now",
   "start-next": "Start this next",
@@ -830,10 +843,10 @@ var HANDLE_WORDS = {
 function askedBy(r) {
   return `${r.askedBy}${r.via === "issue" ? ", on GitHub" : r.via === "mote" ? " through the Mote" : r.via === "mcp" || r.via === "cli" ? " through their agent" : ""}`;
 }
-var FORM = new RegExp(`^Queue request: (?:(${[...REQUEST_KINDS.filter((k) => !NO_NUMBER_KINDS.includes(k)), "start-now"].join("|")}) #([1-9]\\d*)|(${NO_NUMBER_KINDS.join("|")})) by ([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:: (.+))?$`);
+var FORM = new RegExp(`^Queue request: (?:(${[...REQUEST_KINDS.filter((k) => !NO_NUMBER_KINDS.includes(k)), "start-now", "clear-runners"].join("|")}) #([1-9]\\d*)|(${NO_NUMBER_KINDS.join("|")})) by ([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:: (.+))?$`);
 var QUEUE_REQUEST_TOOL = {
   name: "queue_request",
-  description: "Ask the merge queue to land a pull request next (at the front of the next batch), land one now (alone, or together with the others pressed Land now, before everything else), hold it, take it out with a reason, release a hold, pause it for orchestration (it joins no batch and asks nobody anything) or resume it, or deploy now. The local queue honours it within two minutes and never merges anything red.",
+  description: "Ask the merge queue to land a pull request next (at the front of the next batch), land one now (alone, or together with the others pressed Land now, before everything else), hold it, take it out with a reason, release a hold, pause it for orchestration (it joins no batch and asks nobody anything) or resume it, or deploy now, or clear the runners (clear-runners; the pull request, when given, is the change to put on the machines first). The local queue honours it within two minutes and never merges anything red.",
   input_schema: {
     type: "object",
     properties: {
@@ -1761,8 +1774,8 @@ async function readRequests(fetchFn, base, repo, token) {
 var repoProp4 = { repo: { type: "string", description: "The repository, as owner/name." } };
 var queueRequestTool = {
   name: "queue_request",
-  description: "Make one of the dashboard's requests: land-next (the gentle landing of a green change), land-now (the rush), hold, release, drop, cancel and deploy-now on the queue, and start-next, start-round (Start next), start-now, park, hold-agent and close-done on Work. Answers with the line the dashboard's chip shows. An agent's machine token may ask for start-next, land-next and hold; the others need the builder's own sign-in.",
-  inputSchema: { type: "object", properties: { ...repoProp4, kind: { type: "string", enum: [...REQUEST_KINDS] }, number: { type: "integer", minimum: 1, description: "The pull request (queue kinds) or the issue (Work kinds); not needed for deploy-now and start-round; for start-now, the one issue to start now, or none for the whole round." }, reason: { type: "string", maxLength: REASON_CAP, description: "Why, in a line; drop needs one." }, resume: { type: "boolean", description: "For land-next and land-now on a paused change: resume it first and land it, as one request." }, holdKind: { type: "string", enum: [...HOLD_KINDS], description: "For hold: read (for the builder to read, the default) or wait (only to wait its turn; the reason names each change it waits for, as #N, and it lets go by itself once they have landed)." } }, required: ["repo", "kind"], additionalProperties: false }
+  description: "Make one of the dashboard's requests: clear-runners (stop what the machines are running, put the most urgent change on them first, and put what was stopped back in line; its words: " + clearRunnersTip() + "), land-next (the gentle landing of a green change), land-now (the rush), hold, release, drop, cancel and deploy-now on the queue, and start-next, start-round (Start next), start-now, park, hold-agent and close-done on Work. Answers with the line the dashboard's chip shows. An agent's machine token may ask for start-next, land-next, hold and clear-runners; the others need the builder's own sign-in.",
+  inputSchema: { type: "object", properties: { ...repoProp4, kind: { type: "string", enum: [...REQUEST_KINDS] }, number: { type: "integer", minimum: 1, description: "The pull request (queue kinds) or the issue (Work kinds); not needed for deploy-now and start-round; for start-now, the one issue to start now, or none for the whole round; for clear-runners, the one change to put on the machines first, or none for the most urgent." }, reason: { type: "string", maxLength: REASON_CAP, description: "Why, in a line; drop needs one." }, resume: { type: "boolean", description: "For land-next and land-now on a paused change: resume it first and land it, as one request." }, holdKind: { type: "string", enum: [...HOLD_KINDS], description: "For hold: read (for the builder to read, the default) or wait (only to wait its turn; the reason names each change it waits for, as #N, and it lets go by itself once they have landed)." } }, required: ["repo", "kind"], additionalProperties: false }
 };
 var requestsTool = {
   name: "requests",
