@@ -973,6 +973,7 @@ function heldSay(failed, n) {
 }
 
 // packages/core/src/runner-line-view.ts
+var QUEUE_RUN_WORKFLOW = "Queue drain";
 var IN_RUNNERS_WORDS = {
   /** SipNShip's order is on: these take the next machine. */
   on: "A job of a change that is already on your runners. It takes the next machine that opens, ahead of everything else in line, so the change finishes in one go.",
@@ -1006,7 +1007,9 @@ function lineView(running, waiting, order, held = {}, kept2 = []) {
     if ("sent" in c) waitingOut.push({ id: c.sent.j.id, place: i + 1, inRunners: c.sent.inRunners, words: words(c.sent.inRunners) });
     else unsent.push({ pull: c.chip.k.id, title: c.chip.k.title, part: c.chip.part, place: i + 1, inRunners: c.chip.k.entered, kind: c.chip.k.kind === "batch" ? "batch" : "change", words: c.chip.k.entered ? IN_RUNNERS_WORDS.on : c.chip.k.long ? LONG_IN_LINE_WORDS : IN_LINE_WORDS, after: c.chip.after, since: c.chip.k.arrived, turn: TURN_WORDS.agent });
   });
+  const queueOwn = waiting.filter((j) => j.workflow === QUEUE_RUN_WORKFLOW).length;
   return {
+    ...queueOwn ? { queueOwn } : {},
     unsent,
     count: combined.length,
     waiting: waitingOut,
