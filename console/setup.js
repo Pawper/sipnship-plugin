@@ -25,7 +25,7 @@ const handleLine = (h) => (h.kind === 'link' ? `${h.label}: ${h.href}` : h.kind 
 
 function itemLines(i) {
   const turn = i.turn ? `, ${i.turn.words}` : '';
-  return [`${i.title} (${STATE_WORDS[i.state]}${turn})`, `  ${i.say}`, ...i.fields.map((f) => `  ${f.label}: ${f.value}`), ...i.handles.map((h) => `  ${handleLine(h)}`)];
+  return [`${i.title} (${STATE_WORDS[i.state]}${turn})`, `  ${i.say}`, ...i.fields.map((f) => `  ${f.label}: ${f.value}`), ...i.handles.filter((h) => h.kind !== 'dismiss').map((h) => `  ${handleLine(h)}`)];
 }
 
 function setupLines(r) {

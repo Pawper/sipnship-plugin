@@ -113,6 +113,7 @@ test('the checklist says whether the main app lands: no queue App offered, and n
   tokens.put({ repoId: 7, fullName: 'maya/rooftop-garden', token: `sns_repo_${'a'.repeat(43)}`, machine: 'desk' }, env);
   assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other]) }), true);
   assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other, row]) }), false);
+  assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other, { ...row, onItsOwn: true }]) }), true, 'its own App no longer needed');
   assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: answer([other], false) }), false);
   assert.equal(await mainAppLands('maya/rooftop-garden', { env, fetchFn: async () => { throw new Error('down'); } }), false);
 });

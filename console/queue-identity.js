@@ -76,13 +76,14 @@ const defaultSetSecret = (fullName, name, value) => {
 
 /**
  * Whether SipNShip's own app can already land this project's changes: its setup checklist, read with this machine's
- * own token, then offers no queue App (spec 009). False whenever that cannot be read, so the command still works.
+ * own token, then offers no queue App, or says the one it has is no longer needed (spec 009). False whenever that
+ * cannot be read, so the command still works.
  */
 async function mainAppLands(fullName, { env = process.env, fetchFn = (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(15000) }) } = {}) {
   const entry = tokens.find(fullName, env);
   if (!entry) return false;
   const got = await readSetup(fetchFn, serviceBase(env), fullName, entry.token).catch(() => undefined);
-  return !!got && got.ok && got.reading.items.length > 0 && !got.reading.items.some((i) => i.id === 'queue-identity');
+  return !!got && got.ok && got.reading.items.length > 0 && !got.reading.items.some((i) => i.id === 'queue-identity' && !i.onItsOwn);
 }
 
 async function trade(code, fetchFn) {
