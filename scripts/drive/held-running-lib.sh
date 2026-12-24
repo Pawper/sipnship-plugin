@@ -138,8 +138,9 @@ HELD_AWK='
     return ""
   }
   # The number a build names in its own literal "Design: #N" line, so "Redesign:" is never read as the field (#3389).
+  # From the board a line end before it is one record-separator byte (board_body_facts, #3024).
   function design_issue_number(text,   L, n, i, s) {
-    n = split(text, L, "\n")
+    n = split(text, L, /[\n\036]/)
     for (i = 1; i <= n; i++) {
       s = L[i]; gsub(/\r/, "", s)
       if (tolower(s) ~ /^[ \t]*design: *#[0-9]+/) { match(s, /[0-9]+/); return substr(s, RSTART, RLENGTH) }

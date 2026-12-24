@@ -1,11 +1,46 @@
 #!/bin/sh
 # Why a ready issue is held, and the stall line when all are (specs/023-drive-on-work, #2055). Text in, text out.
 
+# WAIT_AWK: the forms a wait is written in, one reading for hold_reasons and board_body_facts. No apostrophe in it.
+# wait_re names the number beside the wait; in slice_re a few words stand between, in the same clause ("waits on
+# slice 4, #12"). "after" and "behind" keep the number right beside them, common words as they are (#5246).
+WAIT_AWK='
+  function wait_re() { return "(after|behind|depends on|blocked by|waits on|waiting on) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)" }
+  function slice_re() { return "(depends on|blocked by|waits on|waiting on) [^.;:!?#]*#[0-9]+" }
+'
+
+# board_body_facts FACTS: board-now.sh's lines, an issue's body field whole with each line end one record-separator
+# byte, made short without losing what the plan reads in it (#3024): the first 300 characters, cut at a word so no
+# number is halved, then every wait written anywhere in the body and each "Design: #N" line, its line end kept.
+board_body_facts() {
+  printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' "$WAIT_AWK"'
+    function collect(re, most,   s, o) {
+      s = tolower(flat); o = flat
+      while (match(s, re)) {
+        if (!most || RLENGTH <= most) more = more " . " substr(o, RSTART, RLENGTH)
+        o = substr(o, RSTART + RLENGTH); s = substr(s, RSTART + RLENGTH)
+      }
+    }
+    $1 == "issue" {
+      n = split($6, L, "\036"); flat = L[1]
+      for (i = 2; i <= n; i++) flat = flat " " L[i]
+      head = flat; more = ""
+      if (length(flat) > 300) {
+        head = substr(flat, 1, 301); sub(/[^ ]*$/, "", head); sub(/ $/, "", head)
+        collect(wait_re(), 0); collect(slice_re(), 60)
+      }
+      for (i = 1; i <= n; i++)
+        if (tolower(L[i]) ~ /^[ \t]*design: *#[0-9]+/ && match(L[i], /#[0-9]+/)) more = more "\036Design: " substr(L[i], RSTART, RLENGTH)
+      $6 = head more
+    }
+    { print }'
+}
+
 # hold_reasons FACTS [HELDONLY]
 # FACTS are board-now.sh's lines. A ready issue whose title or body says it
 # comes after another open issue ("after #N", "behind #N", "depends on #N",
-# "blocked by #N", "waits on #N", or "waits on slice 4, #N" with a few words
-# between) is held back, naming what it waits on, in the builder's words. A chain (A after B after C) is followed to its first
+# "blocked by #N", "waits on #N", "waits for issue N", "issue N, which this
+# waits for" (#5672), or "waits on slice 4, #N" with a few words between) is held back, naming what it waits on, in the builder's words. A chain (A after B after C) is followed to its first
 # cause, so the hold names the one thing that frees the whole chain:
 #   hold  NUMBER  TITLE  Waits on your answer on "TITLE" (after: N)
 #                        when the cause waits on the owner
@@ -24,13 +59,11 @@
 # title's own characters, which arrive as piped data rather than as part of the awk program text,
 # are never exec'd as an argument anywhere in this path and so are not at risk the same way.
 hold_reasons() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v heldonly=" $(printf '%s' "${2:-}" | tr '\n' ' ') " '
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v heldonly=" $(printf '%s' "${2:-}" | tr '\n' ' ') " "$WAIT_AWK"'
     function refof(k,   s, r) {
       s = tolower(text[k])
-      if (match(s, /(after|behind|depends on|blocked by|waits on|waiting on) #[0-9]+/)) { r = substr(s, RSTART, RLENGTH); sub(/.*#/, "", r); return r }
-      # A few words may stand between the wait and its number, in the same clause ("waits on slice 4, #12"); "after" and
-      # "behind" keep the number right beside them, since they are common words in any sentence (#5246).
-      while (match(s, /(depends on|blocked by|waits on|waiting on) [^.;:!?#]*#[0-9]+/)) {
+      if (match(s, wait_re())) { r = substr(s, RSTART, RLENGTH); match(r, /[0-9]+/); return substr(r, RSTART, RLENGTH) }
+      while (match(s, slice_re())) {
         r = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
         if (RLENGTH <= 60) { sub(/.*#/, "", r); return r }
       }

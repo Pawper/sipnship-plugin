@@ -66,9 +66,9 @@ LEFT_AWK='
   }
   function left_wait_ref(say,   s, r) {
     s = tolower(left_words(say))
-    if (!match(s, /(after|behind|depends on|blocked by|waits on|waiting on|once|when) #[0-9]+/)) return ""
-    r = substr(s, RSTART, RLENGTH); sub(/.*#/, "", r)
-    return r
+    if (!match(s, /(after|behind|depends on|blocked by|waits on|waiting on|once|when) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)/)) return ""
+    r = substr(s, RSTART, RLENGTH); match(r, /[0-9]+/)
+    return substr(r, RSTART, RLENGTH)
   }
 '
 
@@ -126,7 +126,8 @@ answer_leads() {
 # left_wait_ref SAY
 # When a Left note's words name another issue the remaining part waits on
 # ("waits on #N", "waiting on #N", "once #N is answered", "after #N",
-# "depends on #N", "blocked by #N", "behind #N"), the number; nothing
+# "depends on #N", "blocked by #N", "behind #N", "waits for issue N",
+# "issue N, which this waits for"), the number; nothing
 # otherwise. Read the same way hold-reasons-lib.sh reads a title or body's
 # own "after #N", but from the newest comment's own words instead, since a
 # note that sizes what is left can also say what that part waits on (#3290).

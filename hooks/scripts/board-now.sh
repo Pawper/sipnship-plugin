@@ -2,7 +2,7 @@
 # One network call for the whole board. Prints tab-separated facts:
 #
 #   pr      NUMBER  TITLE  ROLLUP  MERGEABLE  HEAD_BRANCH  FILES(comma separated)  UPDATED_AT
-#   issue   NUMBER  TITLE  LABELS(comma separated)  UPDATED_AT  BODY(first 300 characters)  PATHS(comma separated)  TOUCHES
+#   issue   NUMBER  TITLE  LABELS(comma separated)  UPDATED_AT  BODY(shortened)  PATHS(comma separated)  TOUCHES
 #   total   ISSUES_OPEN
 #
 # PATHS is every path-shaped word of the issue's whole text, so an issue written
@@ -16,6 +16,10 @@
 # from the stored text, so a Touches line just added can still read empty for
 # a time after the edit even though the raw body already carries it (#3283).
 # The convention is plain text with no markdown to render, so nothing is lost.
+#
+# BODY is the first 300 characters, then every wait and "Design: #N" line
+# written anywhere in the body, so a cut never hides or halves one
+# (board_body_facts, hold-reasons-lib.sh, #3024).
 #
 # ROLLUP is the head commit's check rollup: SUCCESS, FAILURE, ERROR,
 # PENDING, EXPECTED, or NONE when there are no checks. UPDATED_AT is the
@@ -33,6 +37,7 @@
 command -v gh >/dev/null 2>&1 || exit 1
 here_bn=$(dirname "$0")
 . "$here_bn/board-checks-lib.sh"
+. "$here_bn/../../scripts/drive/hold-reasons-lib.sh"
 # The board read's own GitHub calls are counted by name, "coordinator" (#3412), unless a caller that counts itself (the
 # wake check) already began. Never a gate: with no counter shipped, nothing is wrapped.
 if [ -f "$here_bn/../../templates/scripts/ci/queue/gh-count.sh" ]; then . "$here_bn/../../templates/scripts/ci/queue/gh-count.sh"; bn_cdir=$(mktemp -d "${TMPDIR:-/tmp}/bn-XXXXXX"); queue_count_gh_begin "$bn_cdir" coordinator; trap 'rm -rf "$bn_cdir"' EXIT; fi
@@ -54,7 +59,7 @@ board_query() {
 # board_read COMMIT_FIELD: the facts; the fourth field of a pull request is its
 # rollup, or its head commit's oid when the rollup was not asked for.
 board_read() {
-  gh api graphql -F owner='{owner}' -F name='{repo}' -f query="$(board_query "$1")" --jq '
+  br_raw=$(gh api graphql -F owner='{owner}' -F name='{repo}' -f query="$(board_query "$1")" --jq '
   .data.repository as $r
   | ($r.pullRequests.nodes[] | [
       "pr", .number, (.title | gsub("[\\t\\n\\r]"; " ")),
@@ -67,12 +72,13 @@ board_read() {
       "issue", .number, (.title | gsub("[\\t\\n\\r]"; " ")),
       ([.labels.nodes[].name] | join(",")),
       .updatedAt,
-      ((.bodyText // "")[0:300] | gsub("[\\t\\n\\r]"; " ")),
+      ((.bodyText // "") | gsub("[\\t\\r]"; " ") | gsub("\\n"; "\u001e")),
       ([(.bodyText // "") | gsub("[^A-Za-z0-9_.*/-]+"; " ") | split(" ")[] | select(test("/") and (test("//") | not) and (test("^[#/]") | not))] | unique | join(",") | .[0:1500]),
       ((.body // "") | split("\n")[0] | if test("^[ ]*Touches:") then (sub("^[ ]*Touches:[ ]*"; "") | gsub("[\\t\\r]"; " ") | .[0:1500]) else "" end)
     ] | @tsv),
     (["total", $r.issues.totalCount] | @tsv)
-'
+') || return 1
+  board_body_facts "$br_raw"
 }
 
 bn_err=$(mktemp); trap 'rm -f "$bn_err"' EXIT
