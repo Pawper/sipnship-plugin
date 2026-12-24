@@ -14,7 +14,7 @@
 here=$(dirname "$0")
 file=${STARTED_GOALS:-.scratch/drive/started-goals.txt}
 [ -s "$file" ] || exit 0
-. "$here/fix-side-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
+. "$here/comments-page-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
 mins=${STARTED_MINUTES:-15}
 now=${STARTED_NOW:-$(date +%s)}
@@ -39,7 +39,7 @@ for n in $(tr -s ' \r\n' '\n\n\n' < "$file" | grep '^[0-9][0-9]*$'); do
   esac
   mine=$(printf '%s\n' "$trees" | awk -F'\t' -v n="$n" '$2 == "issue-" n || index($2, "issue-" n "-") == 1 || $2 == "fix-" n')
   [ -n "$mine" ] || { echo "not live $n: no worktree for it"; continue; }
-  notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100&sort=created&direction=desc" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+  notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | .[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
   signs=$(agent_signs "$(printf '%s\n%s\n' "$notes" "$(claim_held_lines "$n" | cut -f2,3)")")
   left=$(printf '%s' "$signs" | cut -f1)
   heard=$( { printf '%s\n' "$signs" | cut -f2

@@ -26,7 +26,7 @@ case "$*" in
   *issues/62/comments*) cat "$OC/note" 2>/dev/null ;;
   *issues/99/comments*) cat "$OC/comments" ;;
   *issues/8\ --jq*.body*) cat "$OC/body" ;;
-  *issues/*/comments*sort=created*) cat "$OC/claims" 2>/dev/null ;;
+  *issues/*/comments*page=*) cat "$OC/claims" 2>/dev/null ;;
   *issues/7\ --jq\ .state*) echo open ;;
   *deploy.yml/runs*) cat "$OC/deploys" 2>/dev/null ;;
 esac

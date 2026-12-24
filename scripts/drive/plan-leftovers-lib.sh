@@ -87,7 +87,7 @@ plan_leftovers_post() {
     [ "$pl_kind" = mended ] || continue
     pl_who=$(gh api "repos/{owner}/{repo}/issues/$pl_pr/events?per_page=100" --jq '.[] | select(.event == "labeled" and (.label.name | ascii_downcase) == "queue:paused") | .actor.login' 2>/dev/null | tr -d '\r' | tail -n 1)
     case "$pl_who" in ''|*'[bot]') continue ;; esac
-    pl_said=$(gh api "repos/{owner}/{repo}/issues/$pl_pr/comments?per_page=100&sort=created&direction=desc" --jq '.[] | .body | gsub("[\r\n]+"; " ")' 2>/dev/null) || continue  # not read is never "not told yet"
+    pl_said=$(gh api "repos/{owner}/{repo}/issues/$pl_pr/comments?$(comments_page $pl_pr)" --jq 'reverse | .[] | .body | gsub("[\r\n]+"; " ")' 2>/dev/null) || continue  # not read is never "not told yet"
     pl_note=$(pauser_note "$pl_who" "$pl_pr" "$pl_said"); [ -n "$pl_note" ] || continue
     ! app_post_note_text "$pl_pr" "$pl_note" "the drive" || printf 'told: the change %s was mended, so whoever paused it was told\n' "$pl_pr"
   done

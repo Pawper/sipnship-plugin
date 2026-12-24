@@ -53,7 +53,7 @@ here=$(dirname "$0")
 . "$here/rank-lib.sh"
 . "$here/red-batch-lib.sh"
 . "$here/dropped-lib.sh"
-. "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
+. "$here/comments-page-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 . "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"
 . "$here/open-change-lib.sh"  # work an open change already covers is owed no agent
 . "$here/plan-ready-lib.sh"  # every ready issue placed by one program (#3955)

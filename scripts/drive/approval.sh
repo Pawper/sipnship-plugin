@@ -44,7 +44,7 @@ here=$(dirname "$0")
 . "$here/done-lib.sh"; . "$here/dropped-lib.sh"; . "$here/held-running-lib.sh"; . "$here/closed-lib.sh"
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
-. "$here/idle-lib.sh"; . "$here/press-lib.sh"
+. "$here/comments-page-lib.sh"; . "$here/idle-lib.sh"; . "$here/press-lib.sh"
 . "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
 
 . "$here/gh-limit-lib.sh"

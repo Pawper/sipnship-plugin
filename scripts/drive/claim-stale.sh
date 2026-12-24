@@ -23,6 +23,7 @@
 #
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim-stale.sh" [--apply]
 here=$(dirname "$0")
+. "$here/comments-page-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/agent-side-lib.sh"
 . "$here/app-post-lib.sh"  # the notes it leaves are posted by the app (#3320)
@@ -102,7 +103,7 @@ pulls=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | 
 
 found=0; own_freed=""; own_left=""; own_built=0
 for n in $cands; do
-  comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+  comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | [.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
   runs=$(claim_run_ids "$comments")
   rawwin=$(claim_winner "$comments" "$(date +%s)" "$ttl" "")
   [ -n "$rawwin" ] || continue
@@ -116,7 +117,7 @@ for n in $cands; do
     idle_at=$(printf '%s' "$idle" | cut -f2)
     printf '%s\n' "$pulls" | tr -d '\r' | awk -F'\t' -v n="$n" '{ k = split($2, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) f = 1 } END { exit !f }' && continue
     [ -z "$( { gitb ls-remote --heads origin "issue-$n" "issue-$n-*" "fix-$n" 2>/dev/null; git branch --list "issue-$n" "issue-$n-*" "fix-$n" 2>/dev/null; } )" ] || continue
-    note_at=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100&sort=created&direction=desc&note=1" --jq '[.[] | select(.body | test("^Claim(: | released: )") | not)] | map((.updated_at // .created_at) | fromdateiso8601) | max // 0' 2>/dev/null | tr -d '\r')
+    note_at=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)&note=1" --jq 'reverse | [.[] | select(.body | test("^Claim(: | released: )") | not)] | map((.updated_at // .created_at) | fromdateiso8601) | max // 0' 2>/dev/null | tr -d '\r')
     [ "${note_at:-0}" -lt "$idle_at" ] 2>/dev/null || continue
     idle_run=yes
   fi

@@ -37,6 +37,7 @@ only=${1:-}
 . "$here/red-wait-lib.sh"
 . "$here/dropped-lib.sh"
 . "$here/refused-lib.sh"
+. "$here/comments-page-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/open-change-lib.sh"
 
@@ -53,7 +54,7 @@ somebody_on() {
   fi
   for so_c in $1 $(printf '%s' "$2" | tr ',' ' '); do
     [ -n "$so_c" ] || continue
-    so_cc=$(gh api "repos/{owner}/{repo}/issues/$so_c/comments?$cq" --jq '[.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
+    so_cc=$(gh api "repos/{owner}/{repo}/issues/$so_c/comments?$(comments_page $so_c)" --jq 'reverse | [.[] | select(.body | test("^Claim(: | released: )"))] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null)
     so_cc=$(printf '%s\n%s\n' "$so_cc" "$(claim_held_lines "$so_c")" | sed '/^$/d')
     [ -n "$so_cc" ] || continue
     if printf '%s\n' "$so_cc" | grep -q "Claim"; then so_seen=yes; fi
@@ -118,7 +119,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   # with no agent asked since and nobody on it, is owed one, whatever its checks say.
   case ",$labels," in
     *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*)
-      fnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+      fnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | .[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
       fpushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
       ff=$(findings_of "$fnotes" "$fpushed")
       if [ -z "$ff" ]; then
@@ -140,7 +141,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   # the queue's own words as its brief; the queue's own update step already settles a clash a plain merge resolves.
   case "$labels" in
     *blocked*)
-      cnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+      cnotes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
       cn=$(conflict_note_of "$cnotes" "$sha")
       if [ -n "$cn" ]; then
         cpushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
@@ -161,7 +162,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   gowed=$(dropped_at "$drop_heads" "$n" "$sha")  # green by its check runs yet red as the plan reads it (#5224, #5731): it goes down the red path below
   if [ "$gowed" != yes ] && [ "$(settled_green "$checks")" = yes ]; then gowed=$(green_but_red "$n" "$sha" "$round_text" "$batch_rows" "$main_sha"); fi
   if [ "$gowed" != yes ] && [ "$(settled_green "$checks")" = yes ]; then
-    notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
+    notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq '.[] | "\(.created_at | fromdateiso8601)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null | tr -d '\r')
     ref=$(refused_of "$notes" "$sha"); [ -n "$ref" ] || continue
     kind=$(printf '%s' "$ref" | cut -f1); [ "$(refused_builders "$kind")" = no ] || continue
     asks=$(refused_asks "$notes" "$(printf '%s' "$ref" | cut -f2)")
@@ -177,7 +178,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   [ "$gowed" = yes ] || [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || continue
   # A fix already waits on a side branch (fix-side-lib.sh): fix-side.sh frees it, and asks again only if that fails (#2260).
   if gh api "repos/{owner}/{repo}/git/matching-refs/heads/$(fix_side_branch "$n")" --jq '.[].ref' 2>/dev/null | grep -q .; then
-    [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '.[].body' 2>/dev/null)")" = yes ] || continue
+    [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | .[].body' 2>/dev/null)")" = yes ] || continue
   fi
   pushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
   # A fix agent is not sent to a change somebody is on (#3084): the same
@@ -189,7 +190,7 @@ while IFS="$us" read -r n sha labels hold closes; do
   # One read for two questions (#3181): when an agent was last asked (the first line), then every note, oldest first, each
   # after "note ". A note saying the change waits on another one (#5587) asks nobody while that one is open, and once it has
   # ended the plan merges main in first, so no fix is asked for a run that predates it.
-  said=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$cq" --jq '(([.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // ""), (sort_by(.created_at) | .[] | "note " + (.body | gsub("[\r\n]+"; " "))))' 2>/dev/null | tr -d '\r')
+  said=$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | (([.[] | select(.body | startswith("Fix agent asked")) | (.created_at | fromdateiso8601)] | max // ""), (sort_by(.created_at) | .[] | "note " + (.body | gsub("[\r\n]+"; " "))))' 2>/dev/null | tr -d '\r')
   [ -z "$(red_waits "$n" "$pushed" "$(printf '%s\n' "$said" | sed -n 's/^note //p')")" ] || continue
   asked=$(printf '%s\n' "$said" | head -n 1)
   asked=$(fix_ask_current "$asked" "$(date +%s)" "${CLAIM_TTL:-14400}")  # an ask past the claim's limit, with nobody on it, is asked again (#3841)

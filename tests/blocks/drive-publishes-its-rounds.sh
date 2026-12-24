@@ -178,7 +178,7 @@ printf '%s\n' "$*" >> "$PR_DIR/log"
 case "$*" in
   *labels=drive*) echo 99 ;;
   *-X\ POST*comments*) ;;
-  *comments\?per_page=100\&sort=created*) n=${2#*/issues/}; cat "$PR_DIR/claims.${n%%/*}" 2>/dev/null ;;
+  *comments\?per_page=100\&page=*) n=${2#*/issues/}; n=${n%%/*}; if [ "$n" = 99 ]; then cat "$PR_DIR/comments" 2>/dev/null; else cat "$PR_DIR/claims.$n" 2>/dev/null; fi ;;
   *comments\?*) cat "$PR_DIR/comments" 2>/dev/null ;;
   *issues\?state=open\&labels=state:in-progress*) cat "$PR_DIR/inprog" 2>/dev/null ;;
   *issues/*/labels\ --jq*) n=${2#*/issues/}; cat "$PR_DIR/labels.${n%%/*}" 2>/dev/null ;;
