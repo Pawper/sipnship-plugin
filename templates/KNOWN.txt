@@ -2118,6 +2118,7 @@ scripts/ci/wait-for.sh 7daabfc212d7fd386f4559a0ea2814bfaffb8f6d
 scripts/ci/wait-for.sh ef2496d9746c30aa11226714d9448416598e66e3
 scripts/ci/waiting-hold-audit.sh 81b6bfba1f969c7603dee69f03fc337bd005f251
 scripts/ci/waiting-hold-audit.sh 9fe403c645ef1cf8d79b9b4a29ae0e90b825e0a4
+scripts/ci/waiting-hold-lib.sh 48119d64b48880680bd297c9702b62b266aa8109
 scripts/ci/waiting-hold-lib.sh 681339523bf75b825df8c4d86d84a9fa13aab7dd
 scripts/ci/waiting-hold-lib.sh 9867c168caa92405655154f9b8f4ef987e816dde
 scripts/ci/waiting-hold-lib.sh d29cc40ba8619bdcf32cc6978dbc8d4800f533e2
