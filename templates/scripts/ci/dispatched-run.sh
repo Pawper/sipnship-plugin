@@ -196,6 +196,9 @@ export JOB_PR="$pr" JOB_SHA="$merge_sha" JOB_HEAD_REF="$head_ref" JOB_BASE_REF="
   verdict error "$unknown" 1
 said() { sed -n "s/^$1=//p" "$state/classify.out" | head -n 1 | tr -d '\r'; }
 classes=$(said classes | sed 's/^ *//; s/ *$//'); full=$(said full); matrix=$(said parts | tr -d ' ')
+# A change that adds nothing to its base (what it carried is already there, as a second release of the same version is) has no
+# classes and needs nothing run: that is a pass said plainly, never "could not work out" (#5948). Only an unreadable diff is refused.
+if [ -z "$classes" ] && git diff --quiet "$onto" HEAD 2>/dev/null; then verdict success "Nothing to run: this change adds nothing to $base_ref." 0; fi
 [ -n "$classes" ] || verdict error "$unknown" 1
 case "$full" in yes|no) ;; *) verdict error "$unknown" 1 ;; esac
 case "$matrix" in '['*']') ;; *) verdict error "$unknown" 1 ;; esac

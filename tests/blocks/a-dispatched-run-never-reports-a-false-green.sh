@@ -217,6 +217,7 @@ mkdir -p "$dr_dir/hung/dispatched-7" && printf '%s\n' "$dr_head" > "$dr_dir/hung
 eq "a run that ended before its verdict leaves an error, never a pending status" "1|error The run ended before it reached a verdict; run it again.;" "$(dr_run --ended 7 -- "DR_STATE=$dr_dir/hung")"
 eq "after a verdict, the end says nothing more" "0|" "$(dr_run --ended 7 -- "DR_STATE=$dr_dir/state")"
 eq "a class list it could not work out is an error, never a pass on the quick checks alone" "1|pending Running: checks;error Could not work out what this change needs; run it again.;" "$(dr_run 7 checks -- DR_CLASSIFY=fail)"
+eq "a change that adds nothing to main needs nothing run, and passes in plain words, never \"could not work out\"" "0|pending Running: checks;success Nothing to run: this change adds nothing to main.;" "$(dr_run 10 checks -- DR_CLASSIFY=empty)"
 eq "an empty class list is refused the same way" "1|pending Running: checks;error Could not work out what this change needs; run it again.;" "$(dr_run 7 checks -- DR_CLASSIFY=empty)"
 eq "a parts list it could not work out is refused the same way" "1|pending Running: checks;error Could not work out what this change needs; run it again.;" "$(dr_run 7 checks -- DR_MATRIX_FAIL=1)"
 dr_run 7 checks >/dev/null
