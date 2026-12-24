@@ -1882,17 +1882,18 @@ var MODELS = [
 var WORKFLOW_CATALOGUE = { harnesses: [...HARNESSES_WITH_ADAPTER], kinds: [...KINDS2], models: MODELS };
 
 // packages/core/src/machine-requests.ts
-var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join"];
+var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join", "cut-release", "hand-off", "stop-instruction"];
 var MACHINE_REASON_CAP = 140;
 var PERSON_ONLY_KINDS = ["grant-permissions"];
 var JOIN_KINDS = ["fetch-project", "join-project", "undo-join"];
+var TOOL_KINDS = ["cut-release", "hand-off", "stop-instruction"];
 var MACHINE_REQUEST_TOOL = {
   name: "machine_request",
   description: "Propose that a connected machine add or remove a runner, run a migration, deploy, or change the antivirus scan of the runner folders, or record how much the antivirus costs while programs start. It is only a proposal: it runs after the machine's person approves it on the dashboard.",
   input_schema: {
     type: "object",
     properties: {
-      kind: { type: "string", enum: MACHINE_KINDS.filter((k) => !PERSON_ONLY_KINDS.includes(k) && !JOIN_KINDS.includes(k)) },
+      kind: { type: "string", enum: MACHINE_KINDS.filter((k) => !PERSON_ONLY_KINDS.includes(k) && !JOIN_KINDS.includes(k) && !TOOL_KINDS.includes(k)) },
       machine: { type: "string", description: "The machine's name, as the dashboard shows it." },
       param: { type: "string", description: "A runner's name, or for run-migration main or a pull request's number, or for set-places the saved order as one line, or for set-workflow the whole saved choice as one line; none for the others." },
       reason: { type: "string", maxLength: MACHINE_REASON_CAP }

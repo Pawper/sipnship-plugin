@@ -8,7 +8,7 @@
 
 const { RULES } = require('./permissions');
 
-const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join'];
+const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction'];
 // The kinds that go around GitHub's runs (spec 012, "When GitHub is not starting runs"): offered only by a listener that carries them out.
 const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners', 'restart-listener'];
 // Kinds that end in Windows' own administrator prompt, and the kinds that only change a Windows machine.
@@ -18,6 +18,8 @@ const PERMISSION_IDS = RULES.map((r) => r.id);
 const SCAN_FOLDERS = ['runners', 'git', 'node', 'packages'];
 const EXPIRE_MINUTES = 30;
 const JOIN_KINDS = ['fetch-project', 'join-project', 'undo-join'];
+// Cut a release, hand off, stop one instruction: offered only by a listener that carries them out.
+const TOOL_KINDS = ['cut-release', 'hand-off', 'stop-instruction'];
 
 const RUNNER_NAME = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 // The saved choice of who does each kind of work: its rule is workflow-rules.js, checked against the shared catalogue.
@@ -77,6 +79,7 @@ function paramRule(kind, raw) {
   if (kind === 'set-places') return placesParam(s);
   if (kind === 'set-workflow') return workflowParam(s);
   if (kind === 'fetch-project' || kind === 'join-project' || kind === 'undo-join') return /^[1-9]\d{0,14}$/.test(s) ? s : undefined;
+  if (kind === 'stop-instruction') return /^[A-Za-z0-9-]{1,64}$/.test(s) ? s : undefined;
   if (KINDS.includes(kind)) return s === '' ? '' : undefined;
   return undefined;
 }
@@ -91,6 +94,7 @@ function canKinds(f) {
     if (AROUND_KINDS.includes(k) && !f.around) return false;
     if (k === 'undo-join' && !f.joins) return false;
     if ((k === 'fetch-project' || k === 'join-project') && !f.fetch) return false;
+    if (TOOL_KINDS.includes(k) && !f.steers) return false;
     return true;
   });
 }
@@ -117,6 +121,8 @@ function stepFacts(kind, f) {
   if (kind === 'record-antivirus' && /^[1-9]\d{0,2}$/.test(t('seconds'))) out.seconds = t('seconds');
   if (kind === 'record-antivirus' && /^\d{1,3}$/.test(t('share'))) out.share = t('share');
   if (kind === 'record-antivirus' && /^[1-9]\d{0,3}$/.test(t('programs'))) out.programs = t('programs');
+  // A release names the version it cut.
+  if (kind === 'cut-release' && /^\d{1,4}\.\d{1,4}\.\d{1,6}$/.test(t('version'))) out.version = t('version');
   return out;
 }
 

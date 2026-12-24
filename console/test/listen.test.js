@@ -70,8 +70,8 @@ test('what a machine can do follows what it found', () => {
   assert.deepStrictEqual(rules.canKinds({ windows: true, admin: true, antivirus: true }), []);
   assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', admin: true }), ['grant-permissions', 'run-migration', 'deploy', 'set-places', 'set-workflow']);
   // The kinds that go around GitHub's runs are offered only by a listener that says it carries them out.
-  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k) && !['fetch-project', 'join-project', 'undo-join'].includes(k)));
-  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true, joins: true, fetch: true }), rules.KINDS);
+  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k) && !['fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction'].includes(k)));
+  assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true, joins: true, fetch: true, steers: true }), rules.KINDS);
   // Join all my projects: fetching and joining need a folder for new projects, Undo needs joins to take back.
   const joinKinds = ['fetch-project', 'join-project', 'undo-join'];
   assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', around: true }).filter((k) => joinKinds.includes(k)), []);
