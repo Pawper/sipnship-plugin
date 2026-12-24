@@ -50,6 +50,7 @@ propose_round() {
     }
     $1 == "pr" && $4 != "red" && $5 == "conflicting" && $8 != "yes" {
       if ($9 == "yes") { busy[++bz] = $2 "\t" $3; bw[bz] = ($12 != "" ? $12 "\t" $13 : "") }
+      else if ($11 == "waiting") waiting[++wz] = $2 "\t" $3 "\t" ($15 != "" ? $15 : "it waits on something else, so no agent is sent")
       else behind[++bm] = $2 "\t" $3
       next
     }

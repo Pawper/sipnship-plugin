@@ -135,6 +135,11 @@ while IFS="$us" read -r n sha labels hold closes; do
       continue ;;
   esac
   [ "$only" != --findings ] || continue
+  # An issue a plain "Taken by" note holds sends no fix agent, as the claim would refuse it (#5847); the notes are read once, and only when a change closes an issue.
+  if [ -n "$closes" ]; then
+    [ -n "${taken_read:-}" ] || { taken_read=yes; taken_now=$(taken_board_standing); }
+    [ -z "$taken_now" ] || [ -z "$(taken_reds "pr${tab}$n${tab}t${tab}red${tab}x${tab}x${tab}0${tab}no" "$n$us$us$us$us$us$closes" "$taken_now" | awk -F'\t' '$11 == "waiting"')" ] || continue
+  fi
   waiters=0; [ -z "$closes" ] || waiters=$(red_waiters "$round_text" "$closes")
   # Set aside for a conflict with main (#3379): the queue labels it blocked and leaves one note for this head commit. Read only
   # for a blocked change, so the look costs no call for the rest. With nobody on it and no agent asked since, one is owed, with

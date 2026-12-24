@@ -210,6 +210,7 @@ queue a note on an ordinary issue is posted as the app when the project is conne
 shell-5 a note goes out as SipNShip from any folder and every fallback is written down (drive)
 shell-2 a red change that ready work waits on is looked after first, and its waiting cards say so (#2445)
 shell-2 a red change whose closing issue carries a live claim is shown as worked on, with no fix goal (#5834)
+shell-2 a red or conflicting change whose closing issue carries a plain taken note gets no fix or merge-main goal (#5847)
 shell-1 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
 shell-1 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
 shell-6 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)

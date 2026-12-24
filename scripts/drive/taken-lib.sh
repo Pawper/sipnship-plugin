@@ -72,3 +72,57 @@ $(gh api --paginate "repos/{owner}/{repo}/issues/$trh_n/comments?per_page=100" -
   done
   taken_holds "$1" "$(taken_standing "$trh_lines" "$trh_now" "$trh_ttl")"
 }
+
+# taken_board_standing: taken_standing's lines for every open issue a note holds (#5847), whatever its state: one REST
+# read for the window, one search for the notes that do not run out, a call each for the issues it names. A read that
+# fails holds nothing.
+taken_board_standing() {
+  tbs_ttl=${TAKEN_TTL:-86400}; tbs_now=$(date +%s); tbs_at=$((tbs_now - tbs_ttl))
+  tbs_since=$(date -u -d "@$tbs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$tbs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+  [ -n "$tbs_since" ] || return 0
+  tbs_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
+  tbs_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$tbs_since&per_page=100" --jq "$tbs_jq" 2>/dev/null) || tbs_lines=
+  for tbs_n in $(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r'); do
+    tbs_lines="$tbs_lines
+$(gh api --paginate "repos/{owner}/{repo}/issues/$tbs_n/comments?per_page=100" --jq "$tbs_jq" 2>/dev/null)"
+  done
+  taken_standing "$tbs_lines" "$tbs_now" "$tbs_ttl"
+}
+
+# taken_reason NOTE: the plain line a red or conflicting change whose issue is marked as taken is left without an agent with.
+taken_reason() {
+  printf 'its issue is marked as taken (%s), so no agent is sent until that note ends\n' "$1"
+}
+
+# taken_reds SNAPSHOT PR_LIST STANDING: SNAPSHOT with each red or conflicting change whose closing issue a "Taken by" note
+# holds read as waiting, never as owed a fix or merge-main goal (#5847), as claimed_reds does for a live claim: the word
+# "waiting" and the reason, naming the note, as the 15th field. STANDING is taken_standing's lines; PR_LIST fields are split
+# by \037, number first, closes sixth. A change that is held or already has a word of its own keeps it. Pure.
+taken_reds() {
+  [ -n "$3" ] || { printf '%s\n' "$1"; return 0; }
+  printf '%s\n' "$1" | TR_LIST=$2 TR_TAKEN=$3 TR_PRE="$(taken_reason "@@")" awk -F'\t' -v OFS='\t' '
+    BEGIN {
+      n = split(ENVIRON["TR_TAKEN"], c, "\n")
+      for (i = 1; i <= n; i++) { split(c[i], f, "\t"); if (f[1] != "") note[f[1]] = f[3] }
+      m = split(ENVIRON["TR_LIST"], l, "\n")
+      for (i = 1; i <= m; i++) {
+        split(l[i], f, "\037"); k = split(f[6], cl, ",")
+        for (j = 1; j <= k; j++) if (cl[j] in note) hit[f[1]] = note[cl[j]]
+      }
+    }
+    $1 == "pr" && ($4 == "red" || $5 == "conflicting") && $8 != "yes" && ($2 in hit) && $11 != "fixed" && $11 != "waiting" {
+      while (NF < 14) $(NF + 1) = ""
+      why = ENVIRON["TR_PRE"]; sub(/@@/, hit[$2], why)
+      $11 = "waiting"; $15 = why
+    }
+    { print }'
+}
+
+# plan_red_taken SNAPSHOT PR_LIST: taken_reds with the notes read from the repository. Skipped, with no call, when no open
+# change is red or conflicting and unheld.
+plan_red_taken() {
+  [ -n "$(printf '%s\n' "$1" | awk -F'\t' '$1 == "pr" && ($4 == "red" || $5 == "conflicting") && $8 != "yes" { print "x"; exit }')" ] || { printf '%s\n' "$1"; return 0; }
+  prt_s=$(taken_board_standing)
+  [ -n "$prt_s" ] || { printf '%s\n' "$1"; return 0; }
+  taken_reds "$1" "$2" "$prt_s"
+}
