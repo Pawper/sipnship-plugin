@@ -521,7 +521,7 @@ The goal lines and what each means:
   claim through this one script, so the second starter sees the first, #2238). A unit of several issues is claimed as a
   whole, in one call with all of them (`claim.sh N,M claim`), never one issue at a time: one starter gets every issue of
   it under one token, or gives back what it got and starts nothing (`taken: #M: WHY`, #5311). A session taking an issue by hand may instead
-  comment a first line starting "Taken by": it holds the issue for a day, or until a comment starting "No longer taken" (#5202). `taken: WHY` means another starter, a
+  comment a first line starting "Taken by": it holds the issue for a day, or until a comment starting "No longer taken" (#5202); a note that also says no round should start it does not run out (#5766). `taken: WHY` means another starter, a
   branch or an open pull request already has the issue: start no agent for it, say the why in one line and go on. Only
   when it prints `claimed TOKEN`, start the agent; publishing the round as started sets its issues In progress
   (below), so there is nothing to set by hand. Where this skill says to set a State with `scripts/state.sh`, the whole
@@ -594,8 +594,9 @@ The goal lines and what each means:
   it prints, each with the issues its unit names, and no other unit. With Auto Drive on it also prints the
   plan's other goals (bringing main in, a fix, a drain, a deploy, a release), so pursue them on the same
   tick. When you start the dispatches, publish the round
-  as started (after a look that left the standing round in place, a short one or an older one, that file holds
-  the standing round, so it matches what was approved): copy those `unit:` lines from `.scratch/drive/round.txt` into a file with `status: started`
+  as started (the approval writes that file from the
+  published round it read, so it matches what was approved, even after a short look or a publish that failed; where
+  the two ever differ, what the approval printed wins): copy those `unit:` lines from `.scratch/drive/round.txt` into a file with `status: started`
   and run `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/publish-round.sh" --claim TOKEN FILE`, one `--claim` for each
   claim token you hold for the round (so your own claims are never read as another session's, even when an issue
   is already In progress). With `status: started` it also

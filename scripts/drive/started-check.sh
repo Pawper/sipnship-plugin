@@ -14,7 +14,7 @@
 here=$(dirname "$0")
 file=${STARTED_GOALS:-.scratch/drive/started-goals.txt}
 [ -s "$file" ] || exit 0
-. "$here/fix-side-lib.sh"; . "$here/claim-lib.sh"
+. "$here/fix-side-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-120}" git "$@"; else git "$@"; fi; }
 mins=${STARTED_MINUTES:-15}
 now=${STARTED_NOW:-$(date +%s)}

@@ -229,6 +229,7 @@ eq "plan.sh keeps an idle issue out of what is running" "2" "$(grep -c 'held_onl
 # A claim is not live for hours on its own word: idle_claimed checks the run it names too, not only the
 # four-hour TTL and an explicit release (#2328, widened by #2451 to the plan's own look).
 . "$root/scripts/drive/claim-lib.sh"
+. "$root/scripts/drive/taken-lib.sh"
 cle_dir=$(mktemp -d); mkdir -p "$cle_dir/bin"
 cat > "$cle_dir/bin/gh" <<'IDLEGH'
 #!/bin/sh

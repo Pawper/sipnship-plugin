@@ -18,7 +18,7 @@ here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/round-state-lib.sh"
-. "$here/claim-lib.sh"; . "$here/paused-lib.sh"; . "$here/claim-begin-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/paused-lib.sh"; . "$here/claim-begin-lib.sh"
 . "$here/claim-worktrees-lib.sh"
 . "$here/worktree-access-lib.sh"
 . "$here/empty-round-lib.sh"  # what an agent that built nothing said (#3791)
@@ -89,7 +89,7 @@ CLAIM_HELD_TRIES=${CLAIM_HELD_TRIES:-3}
 # line names ("Run: ID", left by this script when GITHUB_RUN_ID is set, so a reader can tell a claim whose
 # starter has ended apart from one still running, #2328). Exit 1 when the service's own claims could not be read.
 claim_comments() {
-  gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
+  gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&sort=created&direction=desc" --jq '[.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
   claim_held_lines "$issue"  # claims the service keeps without a comment (#4930)
 }
 # Which of COMMENTS' named runs have completed, over REST, one call per distinct run (#2328): a starter's run

@@ -13,7 +13,7 @@
 #
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-main-owed.sh" [MINUTES]
 here=$(dirname "$0")
-. "$here/claim-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
 . "$here/plan-green-lib.sh"

@@ -37,7 +37,7 @@ only=${1:-}
 . "$here/red-wait-lib.sh"
 . "$here/dropped-lib.sh"
 . "$here/refused-lib.sh"
-. "$here/claim-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/open-change-lib.sh"
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0

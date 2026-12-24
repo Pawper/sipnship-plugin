@@ -86,6 +86,21 @@ started_units() {
       }'
 }
 
+# approval_round_file COMMENTS DIR: the plan's local round file (.scratch/drive/round.txt) after an approval holds the
+# round the approval read, the latest proposed one on the drive issue, so the unit lines the drive copies into the
+# started round name what was approved (#5753). A look that ran short, or whose publish failed, can leave its own
+# unpublished plan in the file; that is kept beside it as round.unpublished.txt. COMMENTS are approval.sh's
+# "created_at<TAB>login<TAB>body" lines, DIR the folder of standing-round.js. With no published round the file stays.
+approval_round_file() {
+  ar_row=$(printf '%s\n' "$1" | grep -F 'sipnship-proposal {"status":"proposed"' | tail -n 1)
+  [ -n "$ar_row" ] || return 0
+  ar_file=.scratch/drive/round.txt
+  mkdir -p .scratch/drive 2>/dev/null || return 0
+  printf '%s\n' "$ar_row" | node "$2/standing-round.js" tsv > "$ar_file.$$" 2>/dev/null || { mv -f "$ar_file.$$" "${TMPDIR:-/tmp}/round-unread.$$" 2>/dev/null; return 0; }
+  [ ! -f "$ar_file" ] || [ "$(grep '^unit:' "$ar_file")" = "$(grep '^unit:' "$ar_file.$$")" ] || cp "$ar_file" "${ar_file%.txt}.unpublished.txt" 2>/dev/null
+  mv -f "$ar_file.$$" "$ar_file"
+}
+
 # started_at COMMENTS
 # The epoch second the latest started round was published, from its comment's
 # time (COMMENTS are "created_at<TAB>login<TAB>body" lines); nothing when no

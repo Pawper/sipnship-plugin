@@ -43,7 +43,7 @@ here=$(dirname "$0")
 . "$here/worktree-access-lib.sh"; . "$here/commands-access-lib.sh"
 . "$here/done-lib.sh"; . "$here/dropped-lib.sh"; . "$here/held-running-lib.sh"; . "$here/closed-lib.sh"
 . "$here/settle-lib.sh"
-. "$here/claim-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/idle-lib.sh"; . "$here/press-lib.sh"
 . "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
 
@@ -295,5 +295,6 @@ if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then
   printf '%s\n' "$approved" | sed 's/^held: /nothing: /'
   exit 0
 fi
+! printf '%s\n' "$approved" | grep -q '^dispatch ' || approval_round_file "$comments" "$here"  # the round file names the round approved (#5753)
 printf '%s\n' "$approved"
 echo "approved by $reply_by"

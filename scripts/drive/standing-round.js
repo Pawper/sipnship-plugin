@@ -1,7 +1,12 @@
 // Reads one proposed round's comment on stdin and prints it back as the round
 // file publish-round.sh reads (#5697). Exits 1 when there is no round to read.
 'use strict';
-const text = require('fs').readFileSync(0, 'utf8');
+let text = require('fs').readFileSync(0, 'utf8');
+// With "tsv" the comment is as jq's @tsv wrote it, its backslashes doubled.
+if (process.argv[2] === 'tsv') {
+  const plain = { '\\': '\\', n: '\n', t: '\t', r: '\r' };
+  text = text.replace(/\\([\\ntr])/g, (_, c) => plain[c]);
+}
 const found = text.match(/sipnship-proposal (\{.*?\}) -->/);
 if (!found) process.exit(1);
 const round = JSON.parse(found[1]);

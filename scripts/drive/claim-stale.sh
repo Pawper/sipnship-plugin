@@ -23,7 +23,7 @@
 #
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/claim-stale.sh" [--apply]
 here=$(dirname "$0")
-. "$here/claim-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/agent-side-lib.sh"
 . "$here/app-post-lib.sh"  # the notes it leaves are posted by the app (#3320)
 apply=no; [ "${1:-}" = --apply ] && apply=yes

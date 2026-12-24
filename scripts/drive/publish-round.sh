@@ -64,7 +64,7 @@ here=$(dirname "$0")
 . "$here/join-round-lib.sh"
 . "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"
 . "$here/rollover-lib.sh"
-. "$here/claim-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 
 issue=""; issue_given=no; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt; claims=""
 while [ $# -gt 0 ]; do
