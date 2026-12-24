@@ -287,6 +287,7 @@ shell-5 a Hermes change new test is shown failing in a sandbox on the runner
 shell-5 a drain that only saw a batch in its run skips the unsticking tail (queue, #3879)
 shell-5 a note the drive wrote itself never approves a round
 shell-1 a release of only its own files lands on the proof main already has, with no second full run (#4805)
+shell-1 a change pressed Start this next to the released part is released by the batch that carries it (#5682)
 shell-3 the queue jobs ask for the project machines, and the scheduled run of main leaves the kept ones alone (#4844)
 shell-6 the wake, the notice and the lease start on any of the project machines, with one step for Windows and one for the rest (#4871)
 shell-3 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)

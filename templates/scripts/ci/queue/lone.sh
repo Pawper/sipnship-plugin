@@ -93,7 +93,7 @@ round_land_now() {
   rl_split=""; : > "$flaky_dir/child.status" 2>/dev/null || true
   [ "$1" -lt 2 ] || rl_split=$(lone_split "$(lone_rows "$2")" "$(rerun_free_classes "$rules")")
   if [ -z "$rl_split" ]; then
-    if [ "$1" -ge 2 ]; then round_out=$(land_child --batch --base "$base" $2) || true; else round_out=$(land_child --serial --base "$base" $2) || true; fi
+    if [ "$1" -ge 2 ] || { command -v pressed_release_owed >/dev/null 2>&1 && pressed_release_owed "$2" >/dev/null; }; then round_out=$(land_child --batch --base "$base" $2) || true; else round_out=$(land_child --serial --base "$base" $2) || true; fi
     return 0
   fi
   rl_alone=$(printf '%s\n' "$rl_split" | sed -n 's/^alone //p'); rl_rest=$(printf '%s\n' "$rl_split" | sed -n 's/^rest //p')

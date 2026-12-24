@@ -274,6 +274,7 @@
 . "$root/tests/blocks/a-drain-that-only-saw-a-batch-in-its-run-skips-the-unsticking-tail.sh"
 . "$root/tests/blocks/a-note-the-drive-wrote-itself-never-approves-a-round.sh"
 . "$root/tests/blocks/a-release-of-only-its-own-files-lands-on-mains-proof-4805.sh"
+. "$root/tests/blocks/a-pressed-change-to-the-released-part-releases-as-it-lands-5682.sh"
 . "$root/tests/blocks/the-queue-jobs-ask-for-the-project-machines-and-the-scheduled-run-leaves-the-kept-ones-4844.sh"
 . "$root/tests/blocks/the-wake-the-notice-and-the-lease-start-on-any-of-the-project-machines-4871.sh"
 . "$root/tests/blocks/one-release-carries-every-plugin-change-landed-since-the-last.sh"

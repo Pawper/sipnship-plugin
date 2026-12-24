@@ -252,7 +252,7 @@ done
 : > "$flaky_dir/now" 2>/dev/null || true; gather_left_say
 
 # One member left: merged serially or opened as a batch of one with its own full run (batch_one_serial, queue/gather.sh).
-if [ "$(batch_one_serial "$carried")" = yes ]; then
+if [ "$(batch_one_serial "$carried")" = yes ] && { ! command -v pressed_release_owed >/dev/null 2>&1 || ! pressed_release_owed "$(printf '%s' "$carried" | cut -f1)" >/dev/null; }; then
   only=$(printf '%s' "$carried" | cut -f1)
   echo "Only #$only survived the batch; merging it serially instead of opening a batch of one."
   because="batch of one"
@@ -270,7 +270,7 @@ if [ -z "$carried" ]; then
   exit 0
 fi
 
-gr_line=$(generated_refresh "$wt" "origin/$base"); [ -z "$gr_line" ] || echo "$gr_line"; ! command -v server_copy_refresh >/dev/null 2>&1 || server_copy_refresh "$wt" "origin/$base" # lists and the built server, made once for what lands (#3608, #5247)
+! command -v pressed_release_bump >/dev/null 2>&1 || pressed_release_bump "$wt" "origin/$base" "$(printf '%s' "$carried" | cut -f1)"; gr_line=$(generated_refresh "$wt" "origin/$base"); [ -z "$gr_line" ] || echo "$gr_line"; ! command -v server_copy_refresh >/dev/null 2>&1 || server_copy_refresh "$wt" "origin/$base" # lists and the built server, made once for what lands (#3608, #5247)
 if [ -f "$wt/status/build.sh" ]; then
   (cd "$wt" && sh status/build.sh) >/dev/null
   if ! gitb -C "$wt" diff --quiet -- STATUS.md; then
