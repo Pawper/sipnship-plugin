@@ -12,7 +12,9 @@ held_ask_mark() { printf '<!-- sipnship-held-ask #%s -->' "$1"; }
 
 # held_reason_category < COMMENTS
 # COMMENTS are one or more comment bodies, parted by $ASK_NEXT (ask_verdict's
-# convention; newest first reads the newest stated reason). "Only a change
+# convention; newest first reads the newest stated reason). A change's one status note (the
+# comment beginning "<!-- sipnship-status -->") holds many notes, newest on top:
+# each of its entries is read as a note of its own. "Only a change
 # the owner must read is held for a read" (specs/022-asks): a new or amended
 # design, a change to prices, policy or what is asked of users, or one whose
 # issue says the owner wants to read it. The first two are told apart at the
@@ -28,13 +30,18 @@ held_reason_category() {
     function flush(   n, k, l, first, low) {
       if (body == "") return
       n = split(body, L, "\n"); first = ""
-      for (k = 1; k <= n; k++) { l = trim(L[k]); if (l != "") { first = l; break } }
+      # An earlier entry of a status note starts with its own time in bold, which is not what it says.
+      for (k = 1; k <= n; k++) { l = trim(L[k]); if (l != "" && !(note && l ~ /^\*\*[^*]*[0-9]:[0-9][0-9][^*]*\*\*$/)) { first = l; break } }
       if (found == "" && tolower(first) ~ /^(held for|held because|why it is held)/) {
         low = tolower(body)
         found = (low ~ /(price|prices|pricing|subscription|policy|policies|terms of service|privacy policy|what is asked of (users|builders))/) ? "policy" : "read"
       }
     }
-    { sub(/\r$/, ""); if ($0 == next_line) { flush(); body = ""; next } body = (body == "" ? $0 : body "\n" $0) }
+    { sub(/\r$/, "") }
+    $0 == next_line { flush(); body = ""; note = 0; next }
+    body == "" && $0 == "<!-- sipnship-status -->" { note = 1; next }
+    note && /^<!-- sipnship-entry .* -->$/ { flush(); body = ""; next }
+    { body = (body == "" ? $0 : body "\n" $0) }
     END { flush(); print found }
   '
 }

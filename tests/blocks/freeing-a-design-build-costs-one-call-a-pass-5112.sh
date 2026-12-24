@@ -32,5 +32,10 @@ FD_STATE=merged fd_run
 eq "the design landed: the build is freed once and its label comes off" "1 1" "$(grep -c '^302|No longer held' "$fd_dir/notes") $(grep -c 'DELETE.*issues/302/labels/queue:design-held' "$fd_dir/calls")"
 FD_STATE=merged fd_run
 eq "a build freed once is not read again: one call, no second note" "1 1" "$(grep -c . "$fd_dir/calls") $(grep -c '^302|' "$fd_dir/notes")"
+# The status note drops the oldest words past what it keeps, never a hidden mark: the mark alone still names the design.
+sed 's/printf .Held because this build waits[^;]*;/printf "<!-- sipnship-design-waits-71 -->\\n";/' "$fd_dir/bin/gh" > "$fd_dir/bin/gh.new" && cat "$fd_dir/bin/gh.new" > "$fd_dir/bin/gh"
+: > "$fd_dir/notes"; : > "$fd_dir/said"; printf '302\n' > "$fd_dir/labelled"
+FD_STATE=merged fd_run
+eq "a note whose words were dropped is still freed by its mark" "1" "$(grep -c '^302|No longer held' "$fd_dir/notes")"
 eq "the hold note puts the label on the build" "1" "$(grep -c "labels\[\]=queue:design-held" "$root/templates/scripts/ci/queue/held.sh")"
 rm -rf "$fd_dir"

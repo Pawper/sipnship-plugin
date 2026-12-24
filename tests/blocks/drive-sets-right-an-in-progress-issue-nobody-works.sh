@@ -39,6 +39,23 @@ eq "Held because is read the same way" "read" "$(printf 'Held because the wordin
 eq "Why it is held is read the same way" "read" "$(printf 'Why it is held: the new copy needs your eyes.\n' | held_reason_category)"
 eq "a stated reason naming the subscription price is a policy change" "policy" "$(printf 'Held because this changes the subscription price.\n' | held_reason_category)"
 eq "only the comment's own first line counts, not a reason mentioned further down" "" "$(printf 'Looks tidy to me.\nHeld for your read, though, on second thought.\n' | held_reason_category)"
+sa_note='<!-- sipnship-status -->
+<!-- sipnship-entry Nov 5, 3:00 PM -->
+Merged into the batch.
+
+<!-- sipnship-earlier -->
+<details><summary>Earlier notes</summary>
+
+<!-- sipnship-entry Nov 5, 1:00 PM -->
+**Nov 5, 1:00 PM**
+
+Held because this changes the subscription price.
+
+<!-- sipnship-earlier -->
+</details>
+<!-- sipnship-earlier-end -->'
+eq "a reason folded into the status note is read from its own entry" "policy" "$(printf '%s\n' "$sa_note" | held_reason_category)"
+eq "a status note with no stated reason says nothing" "" "$(printf '<!-- sipnship-status -->\n<!-- sipnship-entry Nov 5, 3:00 PM -->\nMerged into the batch.\n' | held_reason_category)"
 eq "the newest comment wins when more than one states a reason" "policy" "$(printf 'Held because it changes pricing.\n%s\nHeld for your read: the wording.\n' "$ASK_NEXT" | held_reason_category)"
 # Its pull request held and closing another issue of the unit: the ask goes on that issue, never on this one.
 eq "an issue of a unit whose held pull request closes another of its issues is not asked" "stale	1110	waiting	1201	Frost alerts" "$(stale_lines "$sl_facts" "$(printf '1201\tyes\t1110\n')" '' "$sl_now" 2 "$(printf '\t1106 1110\n')" | grep waiting)"

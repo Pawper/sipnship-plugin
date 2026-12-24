@@ -201,7 +201,8 @@ hold_designs() {
     settle_held "$hd_pr"
     hd_left=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr" --jq '.body // ""' 2>/dev/null | tr -d '\r' | grep -iE '^[[:space:]]*Leftover:' | grep -oE '#[0-9]+' | tr -d '#')
     for hd_n in $hd_left; do
-      queue_note_post "$hd_n" "Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved." >/dev/null 2>&1 || true
+      queue_note_post "$hd_n" "Held because this build waits on the read of its design (pull request #$hd_pr). It starts once the design is approved.
+<!-- sipnship-design-waits-$hd_pr -->" >/dev/null 2>&1 || true
       # The label is what free_design_builds finds in one call, instead of reading every ready issue's comments (#5112).
       gh_write api -X POST "repos/{owner}/{repo}/issues/$hd_n/labels" -f 'labels[]=queue:design-held' >/dev/null 2>&1 || true
     done
@@ -220,7 +221,7 @@ free_design_builds() {
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0
   for fd_n in $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:ready,queue:design-held&per_page=100" --jq '.[] | select((.pull_request | not) and .comments > 0) | .number' 2>/dev/null | tr -d '\r'); do
     fd_c=$(gh api "repos/{owner}/{repo}/issues/$fd_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | tr -d '\r')
-    fd_pr=$(printf '%s\n' "$fd_c" | grep -oE 'this build waits on the read of its design \(pull request #[0-9]+\)' | grep -oE '[0-9]+' | sort -n | tail -n 1 || true)
+    fd_pr=$(printf '%s\n' "$fd_c" | grep -oE 'this build waits on the read of its design \(pull request #[0-9]+\)|sipnship-design-waits-[0-9]+' | grep -oE '[0-9]+' | sort -n | tail -n 1 || true)
     [ -n "$fd_pr" ] || continue
     if printf '%s\n' "$fd_c" | grep -q "sipnship-design-free-$fd_pr"; then
       gh_write api -X DELETE "repos/{owner}/{repo}/issues/$fd_n/labels/queue:design-held" >/dev/null 2>&1 || true
