@@ -143,6 +143,9 @@ ks_head=$(git -C "$ks_d" rev-parse HEAD)
 ks_json() { (cd "$ks_d" && only="" && apply=no && changed="a.sh b.sh" && edited="b.sh" && missing="c.sh" && known="$1" && left_out="$2" && kept_all="$3" && version=9.9.9 && keep_shipped && cat .git/sipnship-shipped.json); }
 eq "older (one changed, one missing) splits from edited, with the head and version" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":2,\"edited\":1,\"missing\":1,\"leftOut\":0,\"keptFamily\":0}" "$(ks_json 'a.sh deadbeef')"
 eq "left out and kept as a family ride beside the rest" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":2,\"edited\":1,\"missing\":1,\"leftOut\":2,\"keptFamily\":3}" "$(ks_json 'a.sh deadbeef' "$(printf 'x.yml\ty\ty\ny.yml\ty\ty\n')" 'q.sh r.sh s.sh')"
+mkdir -p "$ks_d/scripts/ci"; printf '# comment\na.sh | kept different on purpose, the plugin has no copy for this project | none\nb.sh |  | none\n' > "$ks_d/scripts/ci/template-exceptions.txt"
+eq "a file kept different on purpose with a written reason is counted apart, never as older or edited (#3623)" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":1,\"edited\":1,\"missing\":1,\"leftOut\":0,\"keptFamily\":0,\"keptOnPurpose\":1}" "$(ks_json 'a.sh deadbeef')"
+rm -rf "$ks_d/scripts"
 eq "no known list on this machine: beyond the list, not a guessed count" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":0,\"edited\":0,\"beyondList\":true}" "$(ks_json '')"
 rm -rf "$ks_d"
 

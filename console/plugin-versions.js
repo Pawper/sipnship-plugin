@@ -62,6 +62,7 @@ function shippedFrom(root, installed) {
     if (whole(kept.missing)) extra.missing = kept.missing;
     if (whole(kept.leftOut)) extra.leftOut = kept.leftOut;
     if (whole(kept.keptFamily)) extra.keptFamily = kept.keptFamily;
+    if (whole(kept.keptOnPurpose)) extra.keptOnPurpose = kept.keptOnPurpose;
     return { older: kept.older, edited: kept.edited, ...extra };
   } catch { return undefined; }
 }
