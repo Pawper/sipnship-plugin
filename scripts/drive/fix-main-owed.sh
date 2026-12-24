@@ -33,7 +33,7 @@ live=$(claim_or_push_live "$comments" "$(date +%s)" "${CLAIM_TTL:-14400}" "$open
 [ "$live" != yes ] || exit 0
 # A change that closes the issue is the fix (#5600): a second one is never asked for. While its checks run, wait or have
 # passed, say so; once they end red, fix-owed.sh asks for an agent on that change.
-change=$(change_closing "$(open_changes)" "$n")
+change=$(red_fix_change "$(open_changes)" "$n")
 if [ -n "$change" ]; then
   checks=$(head_check_lines "$(printf '%s' "$change" | cut -f2)"); case "$checks" in *"	cancelled"*) checks=$(check_lines_steps "$checks") ;; esac
   kind=waiting

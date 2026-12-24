@@ -2,7 +2,8 @@
 # The changes a landing would leave behind main (specs/009-queue-requests, "The line for runners", rule 7). The
 # service names them in one line on the drive issue, "Queue ahead: #L SHA before #N #M"; this prints one line for
 # each still worth an agent, "bring-ahead N: WORDS" (the agent's brief), or nothing. Read-only, no model, REST only.
-# A change is left out when it closed, is a draft, is held, paused or blocked, comes from a fork, already holds the
+# A change is left out when it closed, is a draft, is held, paused or blocked, comes from a fork, closes a red-main
+# issue (or those cannot be read), already holds the
 # commit, an agent was already sent for that commit ("Fix agent asked" naming it), or the claim an agent sent to it
 # would make is refused (claim.sh, on each issue it closes, else on the change itself). The whole landing is left out
 # when it closed or merged (the queue's own update step brings the changes level with main then), moved to a new head, a check on that head failed since, or it conflicts with main
@@ -16,6 +17,7 @@ here=$(dirname "$0")
 . "$here/round-lib.sh"
 . "$here/comment-lib.sh"
 . "$here/ahead-lib.sh"
+. "$here/open-change-lib.sh"
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
 drive_line=$(drive_issue_line)
@@ -28,7 +30,7 @@ for page in $(comment_pages "$count"); do
   rows="${rows}$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page" --jq '.[] | select(.user.type == "Bot") | [(.created_at | fromdateiso8601), (.body | split("\n")[0] | gsub("[\t\r]"; " "))] | @tsv' 2>/dev/null | tr -d '\r')
 "
 done
-last=""; ok=no
+last=""; ok=no; reds_read=no
 ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
   if [ "$pr $sha" != "$last" ]; then
     last="$pr $sha"
@@ -44,6 +46,9 @@ ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
   case "$held" in behind|diverged) ;; *) continue ;; esac
   notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | split("\n")[0]' 2>/dev/null | tr -d '\r')
   [ "$(ahead_asked "$notes" "$sha")" = no ] || continue
+  # A fix for a red main is never brought up (#5606): it would then wait on the other change, which waits on main.
+  if [ "$reds_read" = no ]; then reds=$(red_main_issues) && reds_read=yes; fi
+  [ "$reds_read" = yes ] && [ "$(closes_red "$(ahead_claim_issues "$change" "$n")" "$reds")" = no ] || continue
   # Only a change the agent could claim is named, so none is sent to be turned away and no note says one was.
   taken=no
   for i in $(ahead_claim_issues "$change" "$n"); do

@@ -15,6 +15,62 @@ change_closing() {
   printf '%s\n' "$1" | awk -F'\t' -v n="$2" 'index("," $3 ",", "," n ",") { print; exit }'
 }
 
+# A fix for a red main (#5606). One brought up ahead of another change carries that change's work, and the queue refuses it
+# until the other lands, which it cannot while main is red: so none is brought up, and a clean copy of one that was is the fix.
+
+# red_main_issues: the open red-main issues' numbers, one a line. Fails when they cannot be read.
+red_main_issues() {
+  rmi=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=100" --jq '.[].number' </dev/null 2>/dev/null) || return 1
+  printf '%s\n' "$rmi" | tr -d '\r' | cut -f1
+}
+
+# closes_red ISSUES REDS: yes when one of ISSUES (spaces or commas) is in REDS (one a line). Pure.
+closes_red() {
+  for cr_i in $(printf '%s' "$1" | tr ',' ' '); do
+    ! printf '%s\n' "$2" | grep -qx "$cr_i" || { echo yes; return 0; }
+  done
+  echo no
+}
+
+# change_carries NUMBER HEAD: yes when the change was brought up ahead of another (the drive's own note on it), its head
+# still holds that commit, and the other has not landed: what the queue refuses it for (queue/ahead-blocks.sh). REST only.
+change_carries() {
+  cc_notes=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | split("\n")[0]' </dev/null 2>/dev/null | tr -d '\r')
+  for cc_p in $(printf '%s\n' "$cc_notes" | sed -n 's/^Fix agent asked: bringing this up to date ahead of #\([0-9][0-9]*\) (\([0-9a-f][0-9a-f]*\)).*/\1:\2/p' | sort -u); do
+    cc_l=${cc_p%:*}; cc_s=${cc_p#*:}
+    case "$(gh api "repos/{owner}/{repo}/compare/$cc_s...$2?per_page=1" --jq .status </dev/null 2>/dev/null | tr -d '\r')" in ahead|identical) ;; *) continue ;; esac
+    cc_at=$(gh api "repos/{owner}/{repo}/pulls/$cc_l" --jq '[(.merged | tostring), .base.ref] | @tsv' </dev/null 2>/dev/null | tr -d '\r')
+    [ "$(printf '%s' "$cc_at" | cut -f1)" != true ] || continue
+    case "$(gh api "repos/{owner}/{repo}/compare/$cc_s...$(printf '%s' "$cc_at" | cut -f2)?per_page=1" --jq .status </dev/null 2>/dev/null | tr -d '\r')" in ahead|identical) continue ;; esac
+    echo yes; return 0
+  done
+  echo no
+}
+
+# red_fix_pick LINES: LINES are "NUMBER<TAB>HEAD..." for the open changes closing a red main. The one to land: the first
+# that carries no unlanded work, else the first. Nothing is read when there is only one.
+red_fix_pick() {
+  case "$1" in
+    '') return 0 ;;
+    *"
+"*) ;;
+    *) printf '%s\n' "$1"; return 0 ;;
+  esac
+  printf '%s\n' "$1" | {
+    rfp_first=""
+    while IFS= read -r rfp_l; do
+      rfp_first=${rfp_first:-$rfp_l}
+      [ "$(change_carries "$(printf '%s' "$rfp_l" | cut -f1)" "$(printf '%s' "$rfp_l" | cut -f2)")" = yes ] || { printf '%s\n' "$rfp_l"; exit 0; }
+    done
+    printf '%s\n' "$rfp_first"
+  }
+}
+
+# red_fix_change CHANGES ISSUE: change_closing for a red-main issue: the change that is its fix.
+red_fix_change() {
+  red_fix_pick "$(printf '%s\n' "$1" | awk -F'\t' -v n="$2" 'index("," $3 ",", "," n ",")')"
+}
+
 # main_fix_words KIND TITLE NUMBER: what the drive says instead of owing a red main a second fix.
 main_fix_words() {
   case "$1" in
@@ -83,13 +139,14 @@ plan_red_waits() {
 
 # plan_red_main SNAPSHOT PR_LIST FACTS: the snapshot without the "red" row of an issue an open change closes (PR_LIST
 # fields split by \037: number first, labels fourth, hold line fifth, closes sixth), and, in its place, a "rednote" row
-# with what to say. propose_round reads neither, so no fix-main goal is made for it.
+# with what to say. propose_round reads neither, so no fix-main goal is made for it. Of two such changes, one that
+# carries unlanded work is passed over (red_fix_pick).
 plan_red_main() {
   printf '%s\n' "$1" | while IFS= read -r prm_l; do
     case "$prm_l" in
       "red	"*)
         prm_n=${prm_l#red	}
-        prm_pr=$(printf '%s\n' "$2" | awk -F'\037' -v n="$prm_n" 'index("," $6 ",", "," n ",") { print $1 "\t" ((tolower("," $4 ",") ~ /,queue:(hold|paused),/ || $5 != "") ? "yes" : "no"); exit }')
+        prm_pr=$(red_fix_pick "$(printf '%s\n' "$2" | awk -F'\037' -v n="$prm_n" 'index("," $6 ",", "," n ",") { print $1 "\t" $3 "\t" ((tolower("," $4 ",") ~ /,queue:(hold|paused),/ || $5 != "") ? "yes" : "no") }')")
         [ -n "$prm_pr" ] || { printf '%s\n' "$prm_l"; continue; }
         prm_num=${prm_pr%%	*}
         prm_ci=$(printf '%s\n' "$1" | awk -F'\t' -v n="$prm_num" '$1 == "pr" && $2 == n { print $4; exit }')
@@ -150,7 +207,7 @@ approval_left_out() {
         if [ -z "$alo_c" ]; then printf '%s\n' "$alo_l"
         else printf 'held: the release of %s is left out: its change is already open, “%s” (change #%s)\n' "$alo_v" "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi ;;
       "fix-main "[0-9]*)
-        alo_c=$(change_closing "$alo_changes" "${alo_head#fix-main }")
+        alo_c=$(red_fix_change "$alo_changes" "${alo_head#fix-main }")
         if [ -z "$alo_c" ]; then printf '%s\n' "$alo_l"
         else printf 'held: no second fix for the red main is started: one is already open, “%s” (change #%s)\n' "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi ;;
       "name-files "[0-9]*)

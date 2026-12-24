@@ -32,6 +32,7 @@ case "$url" in
   *"/pulls/41") if [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls?state=open"*) : ;;
+  *"labels=ci-red"*) [ -z "${AH_RED_FAIL:-}" ] || exit 1; echo "${AH_RED:-}" ;;
   *"/pulls/4"[23]) case "$*" in *head.ref*) echo "issue-${url##*/}-change" ;; *) printf 'open\tfalse\ttrue\tb%s\t\t%s\n' "${url##*/}" "${AH_CLOSES-12}" ;; esac ;;
   *"/issues/"*"/comments"*) case "$*" in *Claim*) case "$url" in *"/issues/${AH_HELD:-none}/"*) printf '1\t%s\tClaim: builder-1\t\n' "$(date +%s)" ;; esac ;; esac ;;
   *"/issues/12"|*"/issues/42") echo open ;;
@@ -50,6 +51,10 @@ eq "a change whose issue another agent has claimed is not named" "" \
   "$(cd "$ah_dir" && AH_HELD=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "a change closing no issue is not named while it is claimed itself" "" \
   "$(cd "$ah_dir" && AH_CLOSES= AH_HELD=42 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "a fix for a red main is never brought up ahead of a landing (#5606)" "" \
+  "$(cd "$ah_dir" && AH_RED=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "nothing is brought up while the red-main issues cannot be read" "" \
+  "$(cd "$ah_dir" && AH_RED_FAIL=1 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 rm -rf "$ah_dir"
 eq "the wake check looks for it before the plan, and the drive skill says what the agent does" "1 1" \
   "$(grep -c 'WAKE_AHEAD' "$root/scripts/drive/wake-check.sh") $(grep -c 'brought up to date ahead of it' "$root/skills/project-drive/SKILL.md")"

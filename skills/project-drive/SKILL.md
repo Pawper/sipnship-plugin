@@ -331,7 +331,9 @@ ended, or when it has not been heard from for a quarter hour (`agent_on_it`); an
 line for runners, it names on the drive issue the changes a landing on course to pass would leave behind main (`Queue
 ahead: #L SHA before #N #M`), and the same look prints `bring-ahead N: WORDS` for each still worth an agent
 (`scripts/drive/ahead.sh`): not closed, a draft, held, paused or blocked, not from a fork, not already holding that
-commit, and not already asked. Dispatch one agent to each pull request's branch, on a light model, before anything
+commit, not already asked, and never a fix for a red main (#5606): it would then wait on a change that cannot land
+while main is red. Where such a fix already carries unlanded work, a clean copy of it is the one to land: the refused
+one is told to close, never the copy. Dispatch one agent to each pull request's branch, on a light model, before anything
 else this tick and with no proposal. It claims as any agent sent to a pull request does (below) and stops on `taken`:
 a change an agent is already on is left to that agent. Its whole work: fetch `pull/L/head`, check it is still the
 commit named and #L has not failed since (else stop), merge that commit into the branch, resolve a small conflict, and

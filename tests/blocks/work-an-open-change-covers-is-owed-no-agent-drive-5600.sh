@@ -72,6 +72,38 @@ eq "once it lands, main is merged in before any fix" "merge-main 62|" "$oc_line|
 printf 'closed\t500\tMend the watering test\n' > "$oc_dir/named"
 eq "a failure newer than that landing is its own and is fixed" "fix-agent 62" "$(oc sh "$root/scripts/drive/fix-owed.sh")"
 
+# A red-main fix brought up ahead of another change carries its work: a clean copy of it is the fix (#5606).
+. "$root/scripts/drive/twin-changes-lib.sh"
+mkdir -p "$oc_dir/carry"
+cat > "$oc_dir/carry/gh" <<'OCCARRY'
+#!/bin/sh
+case "$*" in
+  *labels=ci-red*) echo 12 ;;
+  *issues/61/comments*) echo "Fix agent asked: bringing this up to date ahead of #60 (aaaa1111), so its checks run once."; cat "$OC/told61" 2>/dev/null ;;
+  *compare/aaaa1111...abc123*) echo ahead ;;
+  *compare/aaaa1111...main*) echo diverged ;;
+  *pulls/60\ *) printf '%s\tmain\n' "${OC_MERGED:-false}" ;;
+  *pulls/61\ *head.sha*) echo abc123 ;;
+  *pulls/63\ *head.sha*) echo fed987 ;;
+  *pulls/63\ *.title*) echo "Mend the watering test, clean" ;;
+esac
+exit 0
+OCCARRY
+chmod +x "$oc_dir/carry/gh"
+occ() { OC="$oc_dir" PATH="$oc_dir/carry:$PATH" "$@"; }
+printf '61\tabc123\t12\tissue-12\tno\tMend the watering test\n63\tfed987\t12\tissue-12-clean\tno\tMend the watering test, clean\n' > "$oc_dir/changes"
+oc_two=$(cat "$oc_dir/changes")
+eq "a clean copy of a red-main fix carrying unlanded work is the fix" "63" "$(occ red_fix_change "$oc_two" 12 | cut -f1)"
+eq "once the carried change lands, the first is the fix again" "61" "$(OC_MERGED=true occ red_fix_change "$oc_two" 12 | cut -f1)"
+oc_prs2="$oc_prs
+63${oc_us}issue-12-clean${oc_us}fed987${oc_us}${oc_us}${oc_us}12${oc_us}"
+eq "the plan names the clean copy" "1" "$(occ plan_red_main "red${oc_t}12" "$oc_prs2" "pr${oc_t}63${oc_t}Mend the watering test, clean" | grep -c 'change #63')"
+app_post_note_text() { printf '%s: %s\n' "$1" "$2" >> "$oc_dir/posted"; printf '%s\n' "$2" > "$oc_dir/told$1"; }
+oc_pair=$(printf '61\tno\t12\n63\tno\t12\n')
+eq "the refused fix is told, not the clean copy" "told: change 61 is replaced by its clean copy, change 63" "$(occ twin_changes_post "$oc_pair")"
+eq "the clean copy is never told to close, and the note is said once" "|1 0" "$(occ twin_changes_post "$oc_pair")|$(grep -c '^61:' "$oc_dir/posted") $(grep -c '^63:' "$oc_dir/posted")"
+unset -f app_post_note_text
+
 # Every road that starts an agent refuses work already carried (#5565).
 printf '61\tabc123\t7\tissue-7\tno\tWater the beds at dawn\n' > "$oc_dir/changes"
 printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[7],"areas":[]}],"held":[]} -->\n' > "$oc_dir/comments"

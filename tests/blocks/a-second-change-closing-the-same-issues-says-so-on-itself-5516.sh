@@ -1,7 +1,7 @@
 section 'a second change closing the same issues says so on itself (drive, #5516)'
 # Maya's rooftop-garden app: two agents built the watering schedule and the shade map the same night, and two changes closed the
 # same two issues. The later one is told at once, by the first one's title, so one of them is closed before both run checks.
-. "$root/scripts/drive/twin-changes-lib.sh"
+. "$root/scripts/drive/open-change-lib.sh"; . "$root/scripts/drive/twin-changes-lib.sh"
 tw_t=$(printf '\t')
 tw_pulls=$(printf '41\tno\t11,12\n44\tno\t11,12\n45\tyes\t13\n47\tno\t12,14\n')
 eq "a change closing what a lower-numbered one closes is named with that one and what they share" "44${tw_t}41${tw_t}11,12
