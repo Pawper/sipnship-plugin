@@ -349,3 +349,4 @@
 . "$root/tests/blocks/a-short-look-and-the-approval-name-the-same-round-5753.sh"
 . "$root/tests/blocks/no-test-run-reaches-the-service-5850.sh"
 . "$root/tests/blocks/one-script-of-the-tree-runs-in-the-linux-beside-windows-5578.sh"
+. "$root/tests/blocks/a-red-main-held-by-a-claim-with-no-comment-is-not-owed-a-fix-agent-5906.sh"

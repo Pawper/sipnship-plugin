@@ -7,7 +7,8 @@
 # same claim a fix agent's own claim leaves, and the same grace a red pull
 # request gets before fix-owed.sh asks for it: MINUTES, default 5, counted
 # from the issue's own opened time rather than a push) and no comment from an
-# agent since. A red-main issue a fix agent (or a person) is already on,
+# agent since. The claims the service keeps without a comment count as claims, and
+# when the comments or those claims cannot be read nothing is printed. A red-main issue a fix agent (or a person) is already on,
 # newly opened within the grace, or already claimed, is left for the plan's
 # own look: nothing is printed.
 #
@@ -23,7 +24,11 @@ issue=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1"
 [ -n "$issue" ] || exit 0
 n=$(printf '%s' "$issue" | cut -f1)
 opened=$(printf '%s' "$issue" | cut -f2)
-comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | [(.id | tostring), (.created_at | fromdateiso8601 | tostring), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null | tr -d '\r')
+# A claim the service keeps with no comment is somebody on it too (#4930), and claims that cannot be read are never
+# "nobody holds it": nothing is owed then, and the next look reads them again.
+comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | [(.id | tostring), (.created_at | fromdateiso8601 | tostring), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || exit 0
+held=$(claim_held_lines "$n") || exit 0
+comments=$(printf '%s\n%s\n' "$comments" "$held" | tr -d '\r' | sed '/^$/d')
 ended=""
 for r in $(claim_run_ids "$comments"); do
   [ "$(gh api "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
