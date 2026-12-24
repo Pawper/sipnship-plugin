@@ -358,3 +358,4 @@ shell-2 a claim needs a worktree git can make, and a short look keeps the round 
 shell-2 a short look and the approval after it name the same round (drive, #5753)
 shell-2 an issue with over a hundred comments is read from its newest end, not its oldest (#5770)
 shell-4 no test run reaches the service, and a look reads past a sample round (#5850)
+shell-2 one script of the working tree runs in the Linux beside Windows, from a copy of the tree as it stands

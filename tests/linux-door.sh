@@ -96,6 +96,20 @@ door_try() {
   ls "$dt_dir"/*.rc >/dev/null 2>&1
 }
 
+# door_run_script ROOT COMMAND: run one script of the working tree in the machine's Linux, from a copy of the tree as it
+# stands (the way a block is); COMMAND is the text a shell runs from the tree's root, such as "sh scripts/ci/x.sh".
+# Prints its output; the exit code is the script's own. Returns 98, having run nothing, when there is no Linux to use or
+# it could not run there, so the caller runs the script the usual way, as before.
+door_run_script() {
+  ds_root=$1; ds_cmd=$2
+  door_place || return 98
+  ds_dir=$(mktemp -d) || return 98
+  printf '1 !%s\n' "$ds_cmd" > "$ds_dir/names"
+  if ! door_try "$ds_root" "$ds_dir" 1 || [ ! -f "$ds_dir/1.rc" ]; then rm -rf "$ds_dir"; return 98; fi
+  cat "$ds_dir/1.log"; ds_rc=$(cat "$ds_dir/1.rc"); rm -rf "$ds_dir"
+  return "$ds_rc"
+}
+
 # door_names_node ROOT NAME: succeeds when the block's own text, or a file it
 # sources from ROOT/tests, names node (a plain word search: a block that only
 # mentions node in a comment loses nothing but time).

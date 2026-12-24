@@ -39,7 +39,11 @@ while IFS= read -r line || [ -n "$line" ]; do
   [ -n "$name" ] || continue
 
   printf '@@door-begin %s\n' "$n"
-  ( cd "$d/$plugin_dir" && SIPNSHIP_TEST_PLACE=usual timeout -k 5 600 "$runner" tests/run.sh --block "$name" ) 2>&1
+  case "$name" in
+    # "!COMMAND": one script of the working tree, run from the tree's root (the quick checks before a push).
+    '!'*) ( cd "$d" && SIPNSHIP_TEST_PLACE=usual timeout -k 5 600 sh -c "${name#!}" ) 2>&1 ;;
+    *) ( cd "$d/$plugin_dir" && SIPNSHIP_TEST_PLACE=usual timeout -k 5 600 "$runner" tests/run.sh --block "$name" ) 2>&1 ;;
+  esac
   rc=$?
   printf '\n@@door-end %s %s\n' "$n" "$rc"
 done < "$names_file"
