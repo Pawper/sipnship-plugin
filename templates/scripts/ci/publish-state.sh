@@ -151,7 +151,7 @@ main_sha=$(gh api "repos/{owner}/{repo}/commits/$base" --jq '.sha[0:7]' 2>/dev/n
 main_gate=$(gate_last_cached "$flaky_dir" "$main_sha" "$now_epoch") # kept two minutes (queue/gate-last.sh, #4830)
 main_state=$(gate_main_state "$main_gate")
 main_checked=$(gate_checked_at "$main_gate")
-main_why=""
+main_why=""; main_proven=""; [ "$main_state" = red ] || ! command -v main_proven_at >/dev/null 2>&1 || main_proven=$(main_proven_at "$base") # a batch's run on main's very tree proved it (#3705)
 [ "$main_state" = red ] && main_why=$(sh "$here/gate.sh" why 2>/dev/null | tr -d '\r')
 # A red main names its failing tests (at most five), joined by the unit separator so the tab-separated main field holds them.
 main_failing=""
@@ -215,7 +215,7 @@ say=$(say_with_kept "$say" "$(head -n 1 "$flaky_dir/runner-kept" 2>/dev/null | t
 # A line the queue left for the Queue tab (queue_notice in queue/lock.sh: a takeover, a serial landing as a batch) leads for fifteen minutes.
 nt=$(awk -F'\t' -v now="$now_epoch" 'NF >= 2 && now - $1 < 900 { l = $2 } END { print l }' "$flaky_dir/notice.tsv" 2>/dev/null); [ -z "$nt" ] || say="$nt $say"
 now_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-json=$(publish_json "$open_tsv" "$batch_tsv" "$building" "$clashes_tsv" "$landed_tsv" "$runners_tsv" "$attention_tsv" "$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$main_sha" "$main_state" "$main_checked" "$main_waiting" "$main_failing" "$main_why")" "$deploy_line" "$mode" "$paused_until" "$checking" "$say" "$now_iso" "$rush_tsv" "$waits_tsv")
+json=$(publish_json "$open_tsv" "$batch_tsv" "$building" "$clashes_tsv" "$landed_tsv" "$runners_tsv" "$attention_tsv" "$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$main_sha" "$main_state" "$main_checked" "$main_waiting" "$main_failing" "$main_why" "$main_proven")" "$deploy_line" "$mode" "$paused_until" "$checking" "$say" "$now_iso" "$rush_tsv" "$waits_tsv")
 json=$(hold_json_add "$json" "$(hold_json "$open_tsv" "$hold_tsv")"); json=$(long_line_json_add "$json" "$open_tsv" "$(printf '%s' "$batch_tsv" | cut -f2)" "${QUEUE_BATCH_MAX:-8}")
 json=$(kept_json_add "$json" "$(tr -d '\r' < "$flaky_dir/kept.machines" 2>/dev/null)") # the free and the lent kept machines, for the Machines list (#2906)
 json=$(ended_runs_json_add "$json"); json=$(deploy_gate_json_add "$json" "$(cat "$flaky_dir/deploy-gate.tsv" 2>/dev/null)"); json=$(runner_labels_json_add "$json" "$(head -n 1 "$flaky_dir/runner-labels" 2>/dev/null | cut -f2)"); json=$(stale_queued_json_add "$json" "$(cat "${QUEUE_STALE_RUNS:-$flaky_dir/stale-runs.tsv}" 2>/dev/null)") # the Machines list says when the queue cannot manage which machines are kept (#3005); the Queue tab's band, the runs GitHub never started (#2827)

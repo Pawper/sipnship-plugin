@@ -15,3 +15,15 @@ gate_last_cached() {
   [ -z "$gl_out" ] || [ -z "$2" ] || printf '%s %s\n%s\n' "$2" "$3" "$gl_out" > "$gl_f" 2>/dev/null || true
   printf '%s\n' "$gl_out" | sed '/^$/d'
 }
+
+# main_proven_at BASE: when main's head is a batch's merge with the very same tree as the batch's own head, and that head
+# passed its checks, the time main moved (the batch's landing), else nothing. The batch's one full run tested exactly this
+# code, so the Queue's Main column counts it as main's last full check (#3705). A read that fails says nothing.
+main_proven_at() {
+  mp_row=$(gh api "repos/{owner}/{repo}/commits/$1" --jq '[.parents[1].sha // "", .commit.tree.sha, .commit.committer.date] | @tsv' 2>/dev/null | tr -d '\r')
+  mp_two=$(printf '%s' "$mp_row" | cut -f1); mp_tree=$(printf '%s' "$mp_row" | cut -f2); mp_at=$(printf '%s' "$mp_row" | cut -f3)
+  [ -n "$mp_two" ] && [ -n "$mp_tree" ] && [ -n "$mp_at" ] || return 0
+  [ "$(gh api "repos/{owner}/{repo}/commits/$mp_two" --jq .commit.tree.sha 2>/dev/null | tr -d '\r')" = "$mp_tree" ] || return 0
+  command -v pr_rollup >/dev/null 2>&1 && [ "$(pr_rollup "$mp_two")" = green ] || return 0
+  printf '%s\n' "$mp_at"
+}
