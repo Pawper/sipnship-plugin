@@ -247,6 +247,13 @@ old_batch_refused_step() {
     *[Nn]"ot mergeable"*|*[Cc]"onflict"*)
       close_pr "$1" "Left open by an earlier run with its checks passed, but GitHub could not merge it: ${2:-no reason given}. Closed, so its changes are put together again in a new batch." >/dev/null 2>&1 || true
       say "round $round: closed batch #$1, which GitHub could not merge (${2:-no reason given}); its members are put together again."; settled="$settled $1"; return 0 ;;
+    *[Rr]"equired status check"*) # errored after the run passed: waiting does not change it, so the second refusal sets the batch aside (#5948)
+      obr_n=$(( $(cat "$flaky_dir/batch.refused-$1" 2>/dev/null | tr -cd '0-9' | sed 's/^$/0/') + 1 )); echo "$obr_n" > "$flaky_dir/batch.refused-$1" 2>/dev/null || true
+      if [ "$obr_n" -ge 2 ]; then
+        close_pr "$1" "Its full run passed, but GitHub refused to merge it twice because a required status stands errored (${2:-no reason given}), and waiting does not change that. Set aside, so its changes are put together again in a new batch." >/dev/null 2>&1 || true
+        for obr_m in $bm; do queue_note_post "$obr_m" "The batch carrying this change (#$1) passed its run but could not merge twice: ${2:-no reason given}. It is set aside and this change goes into a new batch." >/dev/null 2>&1 || true; done
+        say "round $round: set aside batch #$1, whose run passed but which GitHub refused to merge twice (${2:-no reason given}); its members$(printf ' #%s' $bm) are put together again."; settled="$settled $1"; return 0
+      fi ;;
     "the queue held it"*|*[Rr]"ate limit"*) queue_note_post "$1" "Left open by an earlier run with its required check passed, but the queue's merge was refused: ${2:-no detail given}. Trying again next round." >/dev/null 2>&1 || true ;;
     *) obr_n=$(( $(cat "$flaky_dir/batch.refused-$1" 2>/dev/null | tr -cd '0-9' | sed 's/^$/0/') + 1 )); echo "$obr_n" > "$flaky_dir/batch.refused-$1" 2>/dev/null || true ;;
   esac

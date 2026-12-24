@@ -122,6 +122,11 @@ bl_said=$(bl_settle_run; bl_settle_run; bl_settle_run; bl_settle_run)
 eq "a lasting refusal that is no clash is tried each round, never closed, and said plainly from the third, on the batch once" "0 4 1 1 1" \
   "$(bo_wc 'state=closed' write.calls) $(bo_wc 'pulls/900/merge' write.calls) $(bo_has 'GitHub has refused to merge batch #900 3 times, though its checks passed (HTTP 403: Resource not accessible by integration); it stays open' "$bl_said") $(bo_has 'GitHub has refused to merge batch #900 4 times' "$bl_said") $(bo_wc '^900: GitHub has refused to merge this batch three times, though its checks passed' note.calls)"
 eq "and the first two tries say only that it did not merge just now" "2" "$(bo_has 'it did not merge just now: HTTP 403' "$bl_said")"
+# A passed batch refused for an errored required status is set aside on the second refusal, never waited on for ever (#5948).
+bo_reset; bl_members; echo passed > "$bo_dir/required"; printf 'pulls/900/merge\nHTTP 405: Required status check "CI passed" is errored.\n' > "$bo_dir/wfail.txt"
+bl_said=$(bl_settle_run; bl_settle_run)
+eq "an errored required status refused twice sets the batch aside, tells its members, and lets them go" "1 2 1 1" \
+  "$(bo_wc 'pulls/900 -f state=closed' write.calls) $(bo_wc 'pulls/900/merge' write.calls) $(bo_has 'set aside batch #900' "$bl_said") $(bo_has 'settled=[900] members=[]' "$bl_said")"
 # A batch whose runs ended some minutes ago with its sign-off never reported is closed with a note; one whose run ended
 # moments ago is left for the next look, since its sign-off may be only late to show; a read that fails closes nothing.
 bo_reset; bl_members; bl_ago 7200 > "$bo_dir/created-900"; printf 'completed\t%s\t501\t%s\n' "$(bl_ago 2400)" "$(bl_ago 600)" > "$bo_dir/runs-900"
