@@ -658,6 +658,7 @@ scripts/ci/green-stuck-audit.sh 6427b7414c4cae961425750d1e7e5183bfce99f2
 scripts/ci/green-stuck-audit.sh 78e852629bbc94a2594583d92d829a3405ea6e0f
 scripts/ci/green-stuck-audit.sh a92aa723637a81ad61de4d7ef0d790a0f50c6bea
 scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
+scripts/ci/held-ask-lib.sh d71b2964dd2747a075e2d34be580358e21d2bad0
 scripts/ci/held-change-audit.sh 80fb88b11a45844c26b7b4de74e839e3ebc9d7cf
 scripts/ci/hermes-proof.sh 30998e16397e298e7e3006fb2e1f9f47072eb669
 scripts/ci/hotspots-check-shell.sh 2929ddea85c0eec715a6dabf3fbfc4baa5c06a4e
@@ -1322,6 +1323,7 @@ scripts/ci/queue/held.sh 7a0363b2691b512bf6fc6bdd037f5685fef26086
 scripts/ci/queue/held.sh 7a83b117be98d1406e3404294e943a205c15d88f
 scripts/ci/queue/held.sh 7ef2566eca074657a1748abac42124bc7e531241
 scripts/ci/queue/held.sh 834b3539f54853d2316583a2f16ee7c672bdf116
+scripts/ci/queue/held.sh 840b143f6819c882f1494ec247b03503655174bd
 scripts/ci/queue/held.sh 8a0fe2fccc194f19562410affc65dc3b46c74a8b
 scripts/ci/queue/held.sh 8f3a57672497a4701b5ea094b4a340e1199b8377
 scripts/ci/queue/held.sh 961635f65cfa68d2cb39590b3f36d90af79edbc2
