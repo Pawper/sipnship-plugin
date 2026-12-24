@@ -346,3 +346,4 @@
 . "$root/tests/blocks/work-an-open-change-covers-is-owed-no-agent-drive-5600.sh"
 . "$root/tests/blocks/a-claim-needs-a-worktree-and-a-short-look-keeps-the-standing-round-5680-5697.sh"
 . "$root/tests/blocks/a-short-look-and-the-approval-name-the-same-round-5753.sh"
+. "$root/tests/blocks/no-test-run-reaches-the-service-5850.sh"

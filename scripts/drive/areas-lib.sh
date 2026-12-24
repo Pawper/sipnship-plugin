@@ -40,6 +40,27 @@ areas_read() {
     }'
 }
 
+# without_sample_rounds LIST LINES: LINES (comments, one a line) less every round whose named areas are all unknown to
+# LIST. A published round names its areas from the project's own list, so such a round is a sample a test run posted
+# (#5850), and a look reads past it. A round that names no area, and every round where there is no list, stays.
+without_sample_rounds() {
+  [ -n "$1" ] || { printf '%s\n' "$2"; return 0; }
+  printf '%s\n' "$2" | AREA_LIST=$1 awk '
+    BEGIN {
+      n = split(ENVIRON["AREA_LIST"], l, "\n")
+      for (i = 1; i <= n; i++) { m = split(l[i], w, /[ \t\r]+/); j = 1; while (j <= m && w[j] == "") j++; if (j <= m && w[j] !~ /^#/) known[w[j]] = 1 }
+    }
+    index($0, "sipnship-proposal {") {
+      s = $0; named = 0; hit = 0
+      while (match(s, /"areas":\[[^]]*\]/)) {
+        a = substr(s, RSTART + 9, RLENGTH - 10); s = substr(s, RSTART + RLENGTH); gsub(/[\\"]/, "", a)
+        k = split(a, x, ","); for (i = 1; i <= k; i++) if (x[i] != "") { named++; if (x[i] in known) hit = 1 }
+      }
+      if (named && !hit) next
+    }
+    { print }'
+}
+
 # round_areas LIST ROUND [WHERE]
 # LIST is the areas file's text, ROUND the round file's. Prints ROUND with
 # each unit, hold and apart line's `areas:` (or the older `files:`) field

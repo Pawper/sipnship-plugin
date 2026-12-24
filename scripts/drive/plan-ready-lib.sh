@@ -39,7 +39,7 @@ PLAN_READY_MAIN='
       if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) continue
       if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
       if (k == 0) {
-        if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(folder|directory) (is |was )?(not|un)writable|not writable by|rate limit/) return ""
+        if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can.t|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)|rate limit/) return ""
         if (match(t, /<built-at [0-9T:-]+Z>/)) nbat = substr(t, RSTART + 10, RLENGTH - 11)
         last = t; sub(/\\n.*/, "", last); sub(/^[ \t]*/, "", last); gsub(/\t/, " ", last)
       }

@@ -6,7 +6,7 @@
 
 # empty_round_fault WHY: "yes" when the agent never got to work on the issue at all, else "no".
 empty_round_fault() {
-  if printf '%s' "$1" | grep -qiE "(could not|cannot|can't|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(folder|directory) (is |was )?(not|un)writable|not writable by"; then echo yes; else echo no; fi
+  if printf '%s' "$1" | grep -qiE "(could not|cannot|can't|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can't|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)"; then echo yes; else echo no; fi
 }
 
 # empty_round_left WHY: what WHY names as the piece still to build ("remainder is X", "next piece: X", "Left: X"), or nothing.

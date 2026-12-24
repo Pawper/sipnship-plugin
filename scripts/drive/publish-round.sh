@@ -100,11 +100,7 @@ ri=$(rollover_if_due "$issue_given" "$issue" "$count" drive "$here"); issue=$(pr
 running=""; started=""; ever=""
 if [ -n "$issue" ]; then
   [ -n "$count" ] || count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')
-  rows=""
-  for page in $(comment_pages "$count"); do
-    rows="${rows}$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page" --jq '.[] | "\(.id)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null)
-"
-  done
+  rows=$(round_rows "$issue" "$count" "$list")
   # Each comment's id, a tab, then its body on one line; the bodies alone for the running round.
   bodies=$(printf '%s' "$rows" | sed 's/^[0-9][0-9]*	//')
   if printf '%s' "$bodies" | grep -qF 'sipnship-proposal {"status":"started"'; then

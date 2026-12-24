@@ -211,3 +211,14 @@ round_head() {
   elif [ "$count" = 0 ]; then head="Proposed next round: nothing starts yet, $nheld held back."
   else head="Proposed next round: $agents."; fi
 }
+
+# round_rows ISSUE COUNT AREAS: the drive issue's newest comments (COUNT comments in all), each its id, a tab, then its
+# body on one line. A round on none of AREAS, a sample a test run posted, is left out (#5850, areas-lib.sh).
+round_rows() {
+  rr_all=""
+  for rr_page in $(comment_pages "$2"); do
+    rr_all="${rr_all}$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100&page=$rr_page" --jq '.[] | "\(.id)\t" + (.body | gsub("[\r\n]+"; " "))' 2>/dev/null)
+"
+  done
+  without_sample_rounds "$3" "$rr_all"
+}

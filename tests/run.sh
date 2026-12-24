@@ -44,6 +44,7 @@ root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/tests/turn-lib.sh"
 . "$root/tests/set-up-lib.sh"
 . "$root/tests/linux-door.sh"
+. "$root/tests/no-service-lib.sh"
 # Sourced again by their blocks; here too, so each part has them.
 . "$root/templates/scripts/ci/batch-lib.sh"
 . "$root/templates/scripts/ci/run-lib.sh"
@@ -137,6 +138,8 @@ if [ -z "$SUITE_TMP_ROOT" ]; then
   trap 'exit 130' INT TERM HUP
 fi
 TMPDIR=$SUITE_TMP_ROOT
+# No test run reaches the service (tests/no-service-lib.sh, #5850).
+suite_no_service "$SUITE_TMP_ROOT"
 # A test never writes into a real checkout's queue state (.scratch/queue): its
 # picture (names, sizes, times) at the start is compared at the end. Nothing is
 # compared while a queue holds that checkout, whose own writes are not the test's.
@@ -321,6 +324,7 @@ eq() {
 . "$root/tests/blocks.list"
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
+eq "no test tried to send anything to the service" "" "$(cat "$SUITE_TMP_ROOT/.sent" 2>/dev/null)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
 block_end
 stop_if_red

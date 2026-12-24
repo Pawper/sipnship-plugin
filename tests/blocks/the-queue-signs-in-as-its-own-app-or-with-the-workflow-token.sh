@@ -182,7 +182,7 @@ printf '#!/bin/sh\nexit 0\n' > "$si_dir/bin/git"; chmod +x "$si_dir/bin/git"
 printf '[ -z "$SI_MAIN" ] || echo "$SI_MAIN"\n' > "$si_dir/scripts/ci/queue-landing-token.sh"
 printf '[ -z "$SI_APP" ] || echo "$SI_APP"\n' > "$si_dir/scripts/ci/queue-app-token.sh"
 awk '/^      - name: Sign in as the queue$/ { s = 1; next } s && /^        run: \|/ { r = 1; next } r && !/^          / { exit } r' "$root/templates/.github/workflows/queue-drain.yml" | sed 's/^          //' > "$si_dir/step.sh"
-si_run() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GITHUB_OUTPUT=out SI_MAIN="$1" SI_APP="$2" QUEUE_TOKEN="$3" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^token=//p' "$si_dir/out"; }
+si_run() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out SI_MAIN="$1" SI_APP="$2" QUEUE_TOKEN="$3" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^token=//p' "$si_dir/out"; }
 eq "a landing signs in as SipNShip's own app first, whatever else the project has" "main" "$(si_run main app pasted)"
 eq "without it, the project's own queue App, then QUEUE_TOKEN, then nothing" "app|pasted|" "$(si_run '' app pasted)|$(si_run '' '' pasted)|$(si_run '' '' '')"
 # A token for each thing the queue does (#5294): the helper says what it wants and takes only that back.

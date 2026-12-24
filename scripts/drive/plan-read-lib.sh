@@ -88,7 +88,9 @@ read_drive_comments() {
     rdc_all="${rdc_all}${rdc_one}
 "
   done
-  without_bare_path_comments "$rdc_all" | sed '/^$/d'  # a body that is only a file name is no comment
+  rdc_all=$(without_bare_path_comments "$rdc_all" | sed '/^$/d')  # a body that is only a file name is no comment
+  ! command -v without_sample_rounds >/dev/null 2>&1 || rdc_all=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$rdc_all")  # a sample round a test run posted is read past (#5850)
+  [ -z "$rdc_all" ] || printf '%s\n' "$rdc_all"
   # A page that could not be read is said on a line of its own (#3876): no comments is not the same as comments not read.
   [ "$rdc_bad" = no ] || echo "$DRIVE_UNREAD_MARK"
 }

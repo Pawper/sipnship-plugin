@@ -23,3 +23,20 @@ eq "a named next piece is planned, not held" "yes" "$(plan_case "$er_row" '' "$(
 eq "a fault of the start is no round of the issue's" "42" "$(plan_case "$er_row" '' "$(printf '%s\n%s\n' 'Nothing was built here: x' 'Nothing was built here: the agent could not run commands in this session')" | cut -f1)"
 eq "a release that says the folder was not writable is a fault of the start (#5490)" "yes yes no" "$(empty_round_fault 'could not create the worktree: permission denied') $(empty_round_fault 'the folder was not writable by this account') $(empty_round_fault 'bundle ended')"
 eq "a start that failed on an unwritable folder is no round of the issue's (#5490)" "42" "$(plan_case "$er_row" '' 'Nothing was built here: could not create the worktree, permission denied' | cut -f1)"
+# A release saying the agent could not make its working folder (#5745): the release says to start again, and an issue
+# already held by such a note is proposed again.
+ew_dir=$(mktemp -d); mkdir -p "$ew_dir/bin"
+cat > "$ew_dir/bin/gh" <<'EWGH'
+#!/bin/sh
+case "$*" in
+  *"issues/42 --jq"*) printf 'open\tstate:in-progress\n' ;;
+  *"-X POST"*|*"-X PATCH"*|*"-X PUT"*) printf '7\n' ;;
+esac
+exit 0
+EWGH
+chmod +x "$ew_dir/bin/gh"
+ew_out=$(cd "$ew_dir" && PATH="$ew_dir/bin:$PATH" sh "$root/scripts/drive/claim.sh" 42 release 9-9 'worktree folder not writable' 2>/dev/null)
+eq "a release for a working folder that is not writable says to start again (#5745)" "start-again 42" "$(printf '%s\n' "$ew_out" | grep -x 'start-again 42')"
+eq "and so do the other ways of saying it" "yes yes yes" "$(empty_round_fault 'worktree folder not writable') $(empty_round_fault 'the agent could not make its working folder') $(empty_round_fault 'cannot write to the worktree directory')"
+eq "an issue already held by that note is proposed again (#5745)" "42" "$(plan_case "$er_row" '' 'Nothing was built here: worktree folder not writable' | cut -f1)"
+mv "$ew_dir" "$ew_dir.done" 2>/dev/null || true

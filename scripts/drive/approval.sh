@@ -67,6 +67,7 @@ for page in $(comment_pages "$count"); do
 "
 done
 comments=$(without_bare_path_comments "$(printf '%s\n' "$comments" | sed '/^$/d')")  # a body that is only a file name is no reply
+comments=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$comments")  # a sample round a test run posted is read past (#5850)
 [ -n "$comments" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }
 
 proposal=""; proposal_at=""; reply=""; reply_by=""
