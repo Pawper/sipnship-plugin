@@ -26,11 +26,11 @@ prs_closing_waiting() {
 }
 
 # held_names NUMBERS PAIRS: the pull requests the queue names as held, " #N" each, and for one held through its issue,
-# " #N (its issue #I waits on the owner)", from the "PR<TAB>ISSUE" lines prs_closing_waiting prints (#4629).
+# " #N (its issue #I is waiting on you)", from the "PR<TAB>ISSUE" lines prs_closing_waiting prints (#4629).
 held_names() {
   for hn_n in $1; do
     hn_i=$(printf '%s\n' "${2:-}" | awk -F'\t' -v n="$hn_n" '$1 == n { print $2; exit }')
-    if [ -n "$hn_i" ]; then printf ' #%s (its issue #%s waits on the owner)' "$hn_n" "$hn_i"; else printf ' #%s' "$hn_n"; fi
+    if [ -n "$hn_i" ]; then printf ' #%s (its issue #%s is waiting on you)' "$hn_n" "$hn_i"; else printf ' #%s' "$hn_n"; fi
   done
 }
 

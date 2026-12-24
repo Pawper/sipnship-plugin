@@ -116,6 +116,12 @@ eq "an ask whose choice is cut off on the card is refused" "2" "$(ak_hook "$fx/a
 eq "the plain rewrite goes through" "0" "$(ak_hook "$fx/ask-plain/rewritten.md" "$ak_set")"
 eq "GitHub not answering never refuses" "0" "$(ak_hook "$ak_dir/missing.md" "$ak_set")"
 eq "the state script form is refused too" "2" "$(ak_hook "$ak_fx/two-unrecommended.md" 'sh scripts/state.sh 3 maya 207 \"Waiting on owner\"')"
+# The hold itself (#5897): a well-formed ask or none at all lets it on, in the shell hook and in Node.
+ak_hold='gh pr edit 312 --add-label queue:hold'
+ak_node() { printf '{"tool_input":{"command":"%s","description":"x"}}' "$2" | (cd "$ak_dir/proj" && AK_COMMENTS=$1 PATH="$ak_dir/bin:$PATH" CLAUDE_PROJECT_DIR="$ak_dir/proj" HOOK_LOG=0 node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1; echo $?); }
+eq "a hold with a well-formed ask on the change goes on" "0 0" "$(ak_hook "$ak_fx/one-recommended.md" "$ak_hold") $(ak_node "$ak_fx/one-recommended.md" "$ak_hold")"
+eq "a hold with no ask on the change goes on" "0 0 0 0" "$(ak_hook "$ak_dir/empty.md" "$ak_hold") $(ak_node "$ak_dir/empty.md" "$ak_hold") $(ak_hook "$ak_fx/no-question.md" "$ak_hold") $(ak_node "$ak_fx/no-question.md" "$ak_hold")"
+eq "a hold with an ask the app cannot read is still refused" "2 2" "$(ak_hook "$ak_fx/two-unrecommended.md" "$ak_hold") $(ak_node "$ak_fx/two-unrecommended.md" "$ak_hold")"
 printf 'ask-recommends-one 2026-11-05\n' > "$ak_dir/proj/.claude/rules-off.txt"
 eq "with the rule off it goes through" "0" "$(ak_hook "$ak_fx/two-unrecommended.md" "$ak_set")"
 mv "$ak_dir/proj/.claude/rules-off.txt" "$ak_dir/proj/.claude/rules-off.aside"

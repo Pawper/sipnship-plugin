@@ -147,12 +147,12 @@ holding_pull() {
 # ask_check's word for the ask left on a pull request about to be held, read as
 # a waiting issue's is, from comments of the last ten minutes. A hold needs no
 # ask, but one that is left must be readable, so only the shape faults come
-# back; "none" for no ask, a good one, a bare question or an ask about another
-# issue. Prints nothing when GitHub cannot be asked.
+# back. Prints nothing for no ask, a good one, Instructions, a bare question or
+# an ask about another issue, and when GitHub cannot be asked (#5897).
 held_ask_word() {
   ha_since=$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-10M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)
   ha_out=$(hook_bounded "${HOOK_NET_SECONDS:-5}" gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100${ha_since:+&since=$ha_since}" \
     --jq "[.[] | select((.created_at | fromdateiso8601) >= (now - 600))] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || return 0
   ha_word=$(printf '%s\n' "$ha_out" | ask_check)
-  case "$ha_word" in none|one|instructions|question|other|twice) printf '%s\n' none ;; *) printf '%s\n' "$ha_word" ;; esac
+  case "$ha_word" in none|one|instructions|question|other|twice) ;; *) printf '%s\n' "$ha_word" ;; esac
 }
