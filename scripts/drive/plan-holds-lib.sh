@@ -20,6 +20,25 @@ not_before_ready_holds() {
   not_before_holds "$1" "$nb_dates" "$(date +%Y-%m-%d)"
 }
 
+# leftover_holds FACTS ROWS (#5865): the hold line for each Ready issue of FACTS an open change names as its leftover: it
+# can be built only once that change is in. ROWS are "ISSUE<TAB>PULL<TAB>CLOSES" lines, CLOSES comma separated. Pure.
+leftover_holds() {
+  printf '%s\n' "$1" | tr -d '\r' | LO_ROWS=$2 awk -F'\t' '
+    BEGIN { n = split(ENVIRON["LO_ROWS"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); sub(/\r$/, "", f[3]); if (f[1] != "") { pr[f[1]] = f[2]; cl[f[1]] = f[3] } } }
+    $1 == "issue" && ($2 in pr) && ("," $4 ",") ~ /,(state: ?)?ready,/ {
+      if (cl[$2] != "") printf "hold\t%s\t%s\tWaits for the change it is left over from to land (pull request #%s) (after: %s)\n", $2, $3, pr[$2], cl[$2]
+      else printf "hold\t%s\t%s\tIt is what pull request #%s leaves over, so it starts once that lands\n", $2, $3, pr[$2]
+    }'
+}
+
+# leftover_ready_holds FACTS: leftover_holds from the "Leftover: #N" lines of the open pull requests, the same list the
+# look already read, so inside a look it costs no call. A board with no Ready issue reads nothing.
+leftover_ready_holds() {
+  printf '%s\n' "$1" | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { f = 1 } END { exit !f }' || return 0
+  lo_rows=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | .number as $p | (.body // "") as $b | ([$b | scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")) as $c | $b | scan("(?i)(?:^|\n)[ \t]*leftover: *#([0-9]+)") | "leftover\t\(.[0])\t\($p)\t\($c)"' 2>/dev/null | tr -d '\r' | sed -n 's/^leftover\t//p')
+  [ -z "$lo_rows" ] || leftover_holds "$1" "$lo_rows"
+}
+
 # sighting_holds FACTS MARKS (#5323): the hold line for each Ready issue of FACTS whose last sighting line says it only waits to be
 # seen happening live. MARKS are "NUMBER<TAB>wait|clear<TAB>TEXT" lines in time order: "wait" for a line "Waiting to be seen live: WHAT",
 # "clear" for a later "Seen live", "Failed live" or "No longer waiting to be seen live". The last mark of an issue decides.

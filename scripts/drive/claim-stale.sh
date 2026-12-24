@@ -93,9 +93,9 @@ inprog=$( { gh api "repos/{owner}/{repo}/issues?state=open&labels=state:in-progr
 # Every issue, open or closed and whatever its State, with a claim made within the TTL (#2716): an older claim
 # is not live on its own word, so nothing older can hold an issue.
 since_epoch=$(( $(date +%s) - ttl ))
-since=$(date -u -d "@$since_epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$since_epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+since=$(recent_since "$(date +%s)")  # the look's one read of recent comments; the window is applied below
 claimed=""
-[ -z "$since" ] || claimed=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$since&per_page=100" --jq '.[] | select(.body | test("^Claim: ")) | .issue_url | split("/") | last' 2>/dev/null)
+[ -z "$since" ] || claimed=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$since&per_page=100" --jq '.[] | select(.body | test("^Claim: ")) | [(.issue_url | split("/") | last), (.created_at | fromdateiso8601)] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' -v min="$since_epoch" 'NF < 2 || $2 + 0 >= min { print $1 }')
 cands=$(printf '%s\n%s\n' "$inprog" "$claimed" | tr -d '\r' | grep -E '^[0-9]+$' | sort -un)
 [ -n "$cands" ] || { echo "claim-stale: no issue is In progress or holds a recent claim."; exit 0; }
 # "PR<TAB>ISSUES" a line, ISSUES the comma-separated numbers each open pull request closes.

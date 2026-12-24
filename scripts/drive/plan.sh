@@ -207,7 +207,7 @@ reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read claimed_ready_holds "$f
 # An issue the release script filed is the script's to build: held, never dispatched to an agent (release-lib.sh, #5775).
 reasons=$(printf '%s\n%s\n' "$reasons" "$(release_issue_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
 # An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d')
+reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d'); reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read leftover_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a follow-up waits for the change it is left over from (#5865)
 # An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).
 PLAN_SIGHTING_CACHE=.scratch/drive/sighting-marks.tsv; reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read sighting_ready_holds "$facts")" | sed '/^$/d')
 # A dispatch the approval would drop as already done is held until its issue changes, so it takes no place in the round and holds nothing behind it (plan-holds-lib.sh, #5272).
@@ -230,8 +230,8 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
   plan_listed="$plan_listed $findings_issues"; PLAN_LISTED=$plan_listed; export PLAN_LISTED; units=$(READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units "$guesses" "$running")  # exported, so area_units reads it too: a listed issue is never held or bundled by area alone (#2452)
   [ -z "$findings_units" ] || units=$(findings_ahead "$(printf '%s\n%s\n' "$units" "$findings_units")" "$findings_issues")
   # The running round's areas, read as publish-round.sh reads them: an issue in an area a running unit owns is a hold behind it, and units sharing an area are one unit, so the proposal publishes as it stands.
-  if [ -n "$areas_text" ]; then
-    run_units=$(RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
+  run_with_pr=$(RUNNING_WITH_PR=yes RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
+  if [ -n "$areas_text" ]; then run_units=$(printf '%s\n' "$run_with_pr" | cut -f1,2 | sed '/^$/d')
     issue_titles=$(issue_titles_from_facts "$facts"); units=$(area_units "$areas_text" "$units" "$run_units" "$issue_titles" "$guesses"); units=$(hold_for_publish_view "$areas_text" "$units" "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$snapshot" "$run_units" "$issue_titles"); units=$(held_area_holds "$areas_text" "$units" "$(published_held_areas "$(printf '%s\n' "$drive_comments" | cut -f3-)")" "$published" "$issue_titles"); units=$(unplaced_holds "$units" "$guesses" "$run_units" "$issue_titles" "$(held_pull_of_issues "$pull_links")")
   fi
   # A unit that shares a file or an area with a change of the running round that has not landed waits for it, as the approval holds it (fit-lib.sh, #5393).
@@ -245,8 +245,8 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
   # maxAgents), planned against the running round's files. It starts only
   # once the running round lands (approval.sh holds its dispatches).
   slots=$(round_slots "$units_per_round" "$max_agents")  # the builder's limit alone: never free runners (#2084), never the health note (#2129)
-  round=$(apply_units "$round" "$units" "$slots" "$MAINFIX_ISSUES" "$(priority_issues "$priorities" "$guesses" "$facts" "$areas_text")" "$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments") $findings_issues")  # asked-for issues lead after a fix for main, then a project's priority areas (#2122)
-  round=$(dispatch_area_holds "$round" "$units" "$areas_text"); round=$(name_files_goals "$round" "$max_agents" "$(name_files_busy "$snapshot" "$held_only $idle" .scratch/drive/declined.tsv "$(date +%s)")" "$facts" .scratch/drive/declined.tsv)  # a held change whose files are not known gets one agent to name them, once until it changes, within the builder's limit (name-files-lib.sh, #3759); two dispatches apply_units kept can still share one area; the later holds behind the earlier so the round always publishes (#2136)
+  round=$(apply_units "$round" "$units" 9999 "$MAINFIX_ISSUES" "$(priority_issues "$priorities" "$guesses" "$facts" "$areas_text")" "$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments") $findings_issues")  # asked-for issues lead after a fix for main, then a project's priority areas (#2122)
+  round=$(dispatch_area_holds "$round" "$units" "$areas_text"); at_work=$(agents_at_work "$run_with_pr"); round=$(round_limit "$round" "$slots" "$at_work"); round=$(name_files_goals "$round" "$max_agents" "$(name_files_busy "$snapshot" "$held_only $idle" .scratch/drive/declined.tsv "$(date +%s)")" "$facts" .scratch/drive/declined.tsv)  # a held change whose files are not known gets one agent to name them, once until it changes, within the builder's limit (name-files-lib.sh, #3759); two dispatches apply_units kept can still share one area; the later holds behind the earlier so the round always publishes (#2136)
   round=$(defer_note "$round" "$published_count")  # a small round says which holds kept their issues out of it
   round=$(lead_main_fixes "$round")  # the fix for a failure on main opens the proposal and the approval never holds it behind the round it blocks (rank-lib.sh)
 fi
@@ -289,7 +289,7 @@ if [ "$aside_after" -gt 0 ] 2>/dev/null; then aside_words="a pull request red $a
 round_model=$(setting "$settings" roundModel)
 [ -z "$asked_notes" ] || printf '%s' "$asked_notes"; [ -z "$answer_led_notes" ] || printf '%s' "$answer_led_notes"  # one line each: a kept request, or an answer, leading the round in plain words (asked-lib.sh, left-lib.sh, #2079)
 [ "$plan_late" = no ] || export PLAN_PARTIAL=yes  # a look that stopped reading never replaces a whole look's round (publish-round-lib.sh, #4217)
-sized_said=$(sized_words "$(printf '%s\n' "$units" | grep -c '^unit')" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}"); [ "$plan_drive_read" = yes ] || sized_said=$(plan_unread_sized); echo "sized: $sized_said"  # what bounded the round, for the Work band
+sized_said=$(sized_words "$(round_ready "$round")" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}" "${at_work:-0}"); [ "$plan_drive_read" = yes ] || sized_said=$(plan_unread_sized); echo "sized: $sized_said"  # what bounded the round, for the Work band
 echo "rounds: at most $units_per_round units a round, one round at a time; each unit's agent on ${model:-the model the agent-model hook allows}${effort:+ at $effort effort}; the round itself on ${round_model:-the app's default model}; $aside_words"
 held_wait_note "${held_since:-}" "$(date +%s)"
 summary_note

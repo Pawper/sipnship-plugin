@@ -195,6 +195,7 @@ shell-3 a stalled queue finds its own way back
 queue releases land in order (queue)
 shell-6 an issue never waits behind one whose pull request is held for the owner (drive)
 shell-1 a round is sized by its work, never by free runners (drive)
+shell-1 the round limit counts agents at work, a follow-up waits, a release gets no agent (drive, #5849 #5865 #5775 #5563)
 shell-6 one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
 shell-1 an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)
 shell-1 the plan publishes its own proposal, and what starts is what it proposed (drive)

@@ -23,13 +23,12 @@ claimed_holds() {
 # claims before any start.
 claimed_board_reads() {
   crh_lines=""; crh_ended=""
-  crh_ttl=${CLAIM_TTL:-14400}; crh_now=$(date +%s); crh_at=$((crh_now - crh_ttl))
-  crh_since=$(date -u -d "@$crh_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$crh_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+  crh_ttl=${CLAIM_TTL:-14400}; crh_now=$(date +%s); crh_since=$(recent_since "$crh_now")
   [ -n "$crh_since" ] || return 0
   crh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$crh_since&per_page=100" --jq '.[] | select(.body | test("^Claim(: | released: )")) | [(.issue_url | split("/") | last), .id, (.created_at | fromdateiso8601), (.body | split("\n")[0] | gsub("[\r\t]"; " ")), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || return 0
   [ -n "$crh_lines" ] || return 0
   crh_ended=""
-  for crh_r in $(printf '%s\n' "$crh_lines" | tr -d '\r' | awk -F'\t' '$5 != "" && !seen[$5]++ { print $5 }'); do
+  for crh_r in $(printf '%s\n' "$crh_lines" | tr -d '\r' | awk -F'\t' -v min=$((crh_now - crh_ttl)) '$5 != "" && $3 + 0 >= min && !seen[$5]++ { print $5 }'); do
     [ "$(gh api "repos/{owner}/{repo}/actions/runs/$crh_r" --jq .status 2>/dev/null)" != completed ] || crh_ended="$crh_ended
 $crh_r"
   done

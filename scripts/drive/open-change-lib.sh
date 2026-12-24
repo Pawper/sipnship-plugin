@@ -183,11 +183,17 @@ release_change() {
       if (tolower($6) ~ /(plugin|release)/) { print; exit } }'
 }
 
+# release_issues: the open issues the release script filed, one number a line (#5775). REST only.
+release_issues() {
+  gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | select(.title | test("^Release the plugin as [0-9]+[.][0-9]+[.][0-9]+$")) | "release\t\(.number)"' </dev/null 2>/dev/null | tr -d '\r' | sed -n 's/^release\t\([0-9][0-9]*\)$/\1/p'
+}
+
 # approval_left_out APPROVED: the approved goals less the ones already done or under way, each left out with one
-# "held:" line saying why: a start for an issue an open change closes, a release that has its change, a fix for a red main
+# "held:" line saying why: a start for an issue an open change closes or for a release, a release that has its change, a fix for a red main
 # that has one, a name-the-files goal for an issue that names them, and a deploy while one is running.
 approval_left_out() {
-  alo_changes=""
+  alo_changes=""; alo_releases=""
+  if printf '%s\n' "$1" | grep -q '^dispatch '; then alo_releases=$(release_issues); fi
   if printf '%s\n' "$1" | grep -qE '^(dispatch|release|fix-main) '; then alo_changes=$(open_changes); fi
   alo_areas=""; [ ! -f .claude/areas.txt ] || alo_areas=$(cat .claude/areas.txt)
   printf '%s\n' "$1" | while IFS= read -r alo_l; do
@@ -197,7 +203,8 @@ approval_left_out() {
         alo_keep=""
         for alo_n in ${alo_head#dispatch }; do
           alo_c=$(change_closing "$alo_changes" "${alo_n%:}")
-          if [ -z "$alo_c" ]; then alo_keep="$alo_keep $alo_n"
+          if printf '%s\n' "$alo_releases" | grep -qx "${alo_n%:}"; then printf 'held: issue #%s is not started: it is a release, which the release script prepares itself\n' "${alo_n%:}"
+          elif [ -z "$alo_c" ]; then alo_keep="$alo_keep $alo_n"
           else printf 'held: issue #%s is not started: an open change, “%s” (change #%s), already carries it\n' "${alo_n%:}" "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi
         done
         [ -z "$alo_keep" ] || printf 'dispatch%s%s\n' "$alo_keep" "$alo_rest" ;;

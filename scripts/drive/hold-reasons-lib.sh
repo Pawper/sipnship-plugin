@@ -5,7 +5,7 @@
 # wait_re names the number beside the wait; in slice_re a few words stand between, in the same clause ("waits on
 # slice 4, #12"). "after" and "behind" keep the number right beside them, common words as they are (#5246).
 WAIT_AWK='
-  function wait_re() { return "(after|behind|depends on|blocked by|waits on|waiting on) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)" }
+  function wait_re() { return "(after|behind|depends on|blocked by|waits on|waiting on) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)|(after|once|until) (the )?(change|fix|work|pull request) (for|in|of|from) #[0-9]+,? (is|has|goes|lands|merges|ships)" }
   function slice_re() { return "(depends on|blocked by|waits on|waiting on) [^.;:!?#]*#[0-9]+" }
 '
 

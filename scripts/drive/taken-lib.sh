@@ -52,14 +52,22 @@ taken_holds() {
   done
 }
 
+# recent_since NOW: the "since" time every script of a look asks for the repository's recent comments from, for claims and
+# "Taken by" notes alike: the longer of the two windows, from the start of its hour, so their requests are one request and
+# the look reads it once (#5563). Each reader drops what is older than its own window.
+recent_since() {
+  rs_ttl=${TAKEN_TTL:-86400}; [ "${CLAIM_TTL:-14400}" -le "$rs_ttl" ] || rs_ttl=$CLAIM_TTL
+  rs_at=$(( ($1 - rs_ttl) / 3600 * 3600 ))
+  date -u -d "@$rs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$rs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null
+}
+
 # taken_ready_holds FACTS: taken_holds from the repository's comments of the last TAKEN_TTL seconds, one REST read for
 # the whole board. A note that does not run out can be older than that window, so one search names the open issues whose
 # comments hold its words, and the notes of the Ready ones among them are read, a call each. Reading a longer window
 # instead would cost the look dozens of calls on a busy board. A read that fails holds nothing here; claim.sh still
 # reads the issue's own notes before any start.
 taken_ready_holds() {
-  trh_ttl=${TAKEN_TTL:-86400}; trh_now=$(date +%s); trh_at=$((trh_now - trh_ttl))
-  trh_since=$(date -u -d "@$trh_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$trh_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+  trh_ttl=${TAKEN_TTL:-86400}; trh_now=$(date +%s); trh_since=$(recent_since "$trh_now")
   [ -n "$trh_since" ] || return 0
   trh_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
   trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq "$trh_jq" 2>/dev/null) || trh_lines=
@@ -77,8 +85,7 @@ $(gh api --paginate "repos/{owner}/{repo}/issues/$trh_n/comments?per_page=100" -
 # read for the window, one search for the notes that do not run out, a call each for the issues it names. A read that
 # fails holds nothing.
 taken_board_standing() {
-  tbs_ttl=${TAKEN_TTL:-86400}; tbs_now=$(date +%s); tbs_at=$((tbs_now - tbs_ttl))
-  tbs_since=$(date -u -d "@$tbs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$tbs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+  tbs_ttl=${TAKEN_TTL:-86400}; tbs_now=$(date +%s); tbs_since=$(recent_since "$tbs_now")
   [ -n "$tbs_since" ] || return 0
   tbs_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
   tbs_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$tbs_since&per_page=100" --jq "$tbs_jq" 2>/dev/null) || tbs_lines=
