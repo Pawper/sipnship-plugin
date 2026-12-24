@@ -16,7 +16,8 @@ READS_AWK='
       if (f[i] !~ /^(specs|design\/mocks)\//) docs = 1
     }
     if (code) return 0
-    if (any && !docs) return 1
+    # A build of an approved design often names its spec folder alone and is code work all the same (#5584).
+    if (any && !docs && text !~ /^[Bb]uild:/) return 1
     n = split(tolower(text), L, "\n")
     for (i = 1; i <= n; i++) {
       s = L[i]; gsub(/\r/, "", s)

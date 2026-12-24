@@ -1,5 +1,5 @@
 section 'a draft held for the builder'"'"'s read is never bundled with fixes that need no read (drive)'
-. "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
+. "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/disjoint-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
 . "$root/scripts/drive/reads-held-lib.sh"
 # The round that bundled four issues into one held change, as Maya's rooftop-garden app would meet it: two fixes to the planning, a fix to a screen, and a draft of her stories.
 dh_t=$(printf '\t')

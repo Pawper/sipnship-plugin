@@ -195,13 +195,19 @@ plan_units() {
           w = (cnt[g] == 2 ? "both" : "all " cnt[g]) " change " s
           if (s == "@tooling") w = (cnt[g] == 2 ? "both are" : "all " cnt[g] " are") " plugin or CI work, which shares one test suite"
         }
-        m = split(merged[g], mf, ","); out = ""
+        m = split(merged[g], mf, ","); out = ""; owner = 0
         delete used
         for (q = 1; q <= m; q++) if (mf[q] != "" && mf[q] != "@tooling" && !(mf[q] in used)) {
           used[mf[q]] = 1
           # A draft for the builder read starts beside the work that needs no read: a file the two share belongs to that work, so the units stay apart.
-          if (draft[g]) { shared = 0; for (y = 1; y <= u; y++) if (!draft[order[y]] && ov(mf[q], merged[order[y]]) != "") shared = 1; if (shared) continue }
+          if (draft[g]) { shared = 0; for (y = 1; y <= u; y++) if (!draft[order[y]] && ov(mf[q], merged[order[y]]) != "") shared = order[y]; if (shared) { if (!broad(mf[q])) { owner = shared; by = mf[q] }; continue } }
           out = out (out == "" ? "" : ",") mf[q]
+        }
+        # A draft with no file of its own would be published on no area, so it waits for the work that owns them (#5584).
+        if (out == "" && owner) {
+          t = titles[owner]; sub(/ \| .*/, "", t); k = split(members[g], dn, " "); j = split(titles[g], dt, " \\| ")
+          for (q = 1; q <= k; q++) printf "hold\t%s\t%s\tAfter: %s [shares: %s] (after: %s)\n", dn[q], (j == k ? dt[q] : titles[g]), t, by, members[owner]
+          continue
         }
         printf "unit\t%s\t%s\t%s\t%s\n", members[g], titles[g], w, out
       }
@@ -226,20 +232,6 @@ rush_first() {
       if (hit) first[++f] = $0; else rest[++t] = $0
     }
     END { for (i = 1; i <= f; i++) print first[i]; for (i = 1; i <= t; i++) print rest[i] }'
-}
-
-# units_disjoint UNITS
-# "yes" when no two unit lines share a file (or a folder and a file in it).
-units_disjoint() {
-  printf '%s\n' "$1" | awk -F'\t' '
-    function ov(a, b) { return a == b || (a ~ /\/$/ && index(b, a) == 1) || (b ~ /\/$/ && index(a, b) == 1) }
-    $1 == "unit" { u++; c[u] = split($5, tmp, ","); for (i = 1; i <= c[u]; i++) f[u, i] = tmp[i] }
-    END {
-      for (a = 1; a <= u; a++) for (b = a + 1; b <= u; b++)
-        for (i = 1; i <= c[a]; i++) for (j = 1; j <= c[b]; j++)
-          if (f[a, i] != "" && ov(f[a, i], f[b, j])) { print "no"; exit }
-      print "yes"
-    }'
 }
 
 # apply_units ROUND UNITS SLOTS [MAINFIX [PRIORITY [ASKED]]]

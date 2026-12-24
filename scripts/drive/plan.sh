@@ -297,4 +297,4 @@ health_note
 wake_note
 # The proposal is published by this run itself, never left to the round's model (propose-lib.sh, #2101): the report carries this line. RUNNING, TITLES feed round_areas_safe's own check inside publish_proposal (#2820).
 [ -z "${PLAN_CHECKOUT_SAID:-}" ] || stall_said=$(checkout_stall "$PLAN_CHECKOUT_SAID")  # a drive copy that cannot catch up with main is what the Work tab says first (#5185)
-publish_proposal "$round" "$units" "$areas_text" "$facts" "$sized_said" "$stall_said" "${run_units:-}" "${issue_titles:-}"
+publish_proposal "$round" "$units" "$areas_text" "$facts" "$sized_said" "$stall_said" "${run_units:-}" "${issue_titles:-}" "$(proposed_units "$(printf '%s\n' "$drive_comments" | cut -f3-)")"

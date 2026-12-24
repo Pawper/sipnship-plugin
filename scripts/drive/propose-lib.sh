@@ -32,9 +32,10 @@ round_file() {
     function clean(s) { gsub(/\|/, "/", s); gsub(/[ \t]+/, " ", s); return trim(s) }
     function cap1(s) { return toupper(substr(s, 1, 1)) substr(s, 2) }
     function areas_of(files,   n, f, i, j, v, hit, any, out, seen) {
-      out = ""; unplaced = ""; n = split(files, f, ",")
+      out = ""; unplaced = ""; unknown = 1; n = split(files, f, ",")
       for (i = 1; i <= n; i++) {
         v = trim(f[i]); sub(/^\.\//, "", v); if (v == "" || v == "@tooling") continue
+        unknown = 0
         if (!na) { if (!(v in seen)) { seen[v] = 1; out = out (out == "" ? "" : ", ") v }; continue }
         any = 0
         for (a = 1; a <= na; a++) {
@@ -74,6 +75,7 @@ round_file() {
         nums = fresh(nums); if (nums == "") next
         ar = areas_of(files[substr(f[1], 10)])
         if (asked(nums)) why = "You asked for this with Start this next" (why != "" ? "; " why : "")  # the round note says so (#5366)
+        if (na && unknown) why = (why != "" ? why "; " : "") "No file is known for it, so this look could not work out its area"
         if (unplaced != "") why = (why != "" ? why "; " : "") "No area holds " unplaced ": add it to .claude/areas.txt"
         out = "unit: " nums (why != "" ? " | why: " clean(why) : "") " | areas: " ar (listed_all(nums) ? " | listed: yes" : "")
         units[++nu] = out
@@ -109,6 +111,46 @@ round_file() {
   # A unit the limit left out is a hold saying so (round-sizing-lib.sh); its issues are in no unit.
   rf_defer=$(printf '%s\n' "$1" | sed 's/^[0-9]*\. //' | grep '^defer [0-9]* unit(s):' || :)  # none is the usual case, never a failure under set -e
   [ -z "$rf_defer" ] || deferred_holds "$rf_defer" | sed 's/$/ | areas: none/'
+}
+
+# keep_placed_areas PREVIOUS LIST [RUNNING] < ROUNDFILE
+# PREVIOUS are proposed_units' lines of the last proposed round
+# ("ISSUES<TAB>AREAS<TAB>LISTED"), LIST the areas file's text, RUNNING
+# running_units' lines. A unit this look could put on no area, whose issues the
+# last round had placed, is never published on none in its place (#5584): it
+# keeps those areas and says so, or, where another unit of the round or a
+# running one is already in them, waits for the next look. A unit whose files
+# are on no line of the list was worked out, and stays as it came.
+keep_placed_areas() {
+  KP_PREV=$1 KP_LIST=$2 KP_RUN=${3:-} awk '
+    function take(list,   a, i, n) { n = split(list, a, /[, ]+/); for (i = 1; i <= n; i++) if (a[i] != "") used[a[i]] = 1 }
+    BEGIN {
+      n = split(ENVIRON["KP_LIST"], l, "\n")
+      for (i = 1; i <= n; i++) { sub(/^[ \t]+/, "", l[i]); if (split(l[i], w, /[ \t\r]+/) && w[1] !~ /^#/ && w[1] != "") known[w[1]] = 1 }
+      n = split(ENVIRON["KP_PREV"], l, "\n")
+      for (i = 1; i <= n; i++) { if (split(l[i], f, "\t") < 2 || f[2] == "") continue; k = split(f[1], t, ","); for (j = 1; j <= k; j++) was[t[j]] = f[2] }
+      n = split(ENVIRON["KP_RUN"], l, "\n")
+      for (i = 1; i <= n; i++) if (split(l[i], f, "\t") >= 2) take(f[2])
+    }
+    { line[++nl] = $0 }
+    /^unit: / && !/\| areas: none$/ { s = $0; if (sub(/.*\| areas: /, "", s)) { sub(/ *\|.*/, "", s); take(s) } }
+    END {
+      for (x = 1; x <= nl; x++) {
+        s = line[x]
+        if (s !~ /^unit: / || s !~ /could not work out its area.*\| areas: none$/) { print s; continue }
+        nums = substr(s, 7); sub(/ *\|.*/, "", nums)
+        out = ""; clash = 0; split("", got); k = split(nums, t, " ")
+        for (i = 1; i <= k; i++) {
+          m = split(was[t[i]], a, /[, ]+/)
+          for (j = 1; j <= m; j++) if ((a[j] in known) && !(a[j] in got)) { got[a[j]] = 1; out = out (out == "" ? "" : ", ") a[j]; if (a[j] in used) clash = 1 }
+        }
+        if (out == "") { print s; continue }
+        if (clash) { print "hold: " nums " | why: This look could not work out its area, and other work is already where the last look placed it, so it waits for the next look | areas: none"; continue }
+        take(out)
+        sub(/could not work out its area/, "could not work out its area and keeps the one from the last look", s)
+        sub(/areas: none$/, "areas: " out, s); print s
+      }
+    }'
 }
 
 # round_file_check < ROUNDFILE
@@ -172,7 +214,7 @@ round_areas_safe() {
   printf '%s\n' "$rs_round"
 }
 
-# publish_proposal ROUND UNITS AREAS FACTS SIZED [STALL [RUNNING [TITLES]]]
+# publish_proposal ROUND UNITS AREAS FACTS SIZED [STALL [RUNNING [TITLES [PREVIOUS]]]]
 # Writes the round file to .scratch/drive/round.txt and publishes it with
 # publish-round.sh, then prints one line the round's report carries:
 #   published: <publish-round's own line>
@@ -182,7 +224,8 @@ round_areas_safe() {
 # written beside the round file for publish-round.sh to read. RUNNING and
 # TITLES, when given, run the round through round_areas_safe first, so a
 # unit that would still be refused for a running unit's area is held instead,
-# and the rest of the round publishes (#2820).
+# and the rest of the round publishes (#2820). PREVIOUS are the last proposed
+# round's units, for keep_placed_areas.
 publish_proposal() {
   mkdir -p .scratch/drive 2>/dev/null
   pp_round=$1; pp_list=$3; pp_areas=.claude/areas.txt
@@ -198,6 +241,7 @@ publish_proposal() {
   while [ "$pp_try" -lt 2 ] && [ "$pp_ok" = no ]; do
     pp_try=$((pp_try + 1))
     round_file "$pp_round" "$2" "$pp_list" "$(printf '%s\n' "$4" | awk -F'\t' '$1 == "issue" { print $2 }')" "$5" "${6:-}" > "$pp_tmp"
+    if [ -n "$pp_list" ] && [ -n "${9:-}" ]; then keep_placed_areas "$9" "$pp_list" "${7:-}" < "$pp_tmp" > "$pp_tmp.kept" && mv -f "$pp_tmp.kept" "$pp_tmp"; fi
     round_file_check < "$pp_tmp" > /dev/null && pp_ok=yes
   done
   if [ "$pp_ok" = no ]; then echo "not published: the round file came out with $(round_file_check < "$pp_tmp"); the plan is read again next run"; return 0; fi

@@ -1,5 +1,5 @@
 section 'drive bundles issues by the files they touch'
-. "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
+. "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/disjoint-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
 . "$root/scripts/drive/hold-reasons-lib.sh"
 db="$fx/drive-bundles"
 db_ready=$(cat "$db/ready.tsv")
