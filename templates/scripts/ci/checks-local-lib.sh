@@ -277,3 +277,17 @@ checks_report() {
     printf 'Quick checks passed: %s steps in %ss.\n' "$((n + reused))" "$took"
   fi
 }
+
+# checks_find_door: sets door, door_inner and door_dir for the Linux road (linux-door.sh) when this is a run before a push:
+# the tree's own copy (the plugin's repository), else the installed plugin's, its inner script too, never one read from
+# the project's tree. Reads checks-local.sh's $mode and $top.
+checks_find_door() {
+  door=; door_inner=; door_dir=
+  if [ "$mode" != local ] || [ -n "${GITHUB_ACTIONS:-}" ]; then return 0
+  elif [ -f plugin/tests/linux-door-checks.sh ]; then door_dir=$top/plugin/tests
+  elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+    door_dir=$(printf '%s' "$CLAUDE_PLUGIN_ROOT" | tr '\' /)/tests
+    [ -f "$door_dir/linux-door-checks.sh" ] && [ -f "$door_dir/linux-door.sh" ] && [ -f "$door_dir/linux-door-inner.sh" ] || door_dir=
+  fi
+  [ -z "$door_dir" ] || { door=$door_dir/linux-door.sh; door_inner=$door_dir/linux-door-inner.sh; }
+}

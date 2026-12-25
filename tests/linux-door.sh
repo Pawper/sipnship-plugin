@@ -82,7 +82,8 @@ door_try() {
   git -C "$dt_top" ls-files -z --deleted | sort -z > "$dt_dir/gone.z"
   comm -z -23 "$dt_dir/all.z" "$dt_dir/gone.z" > "$dt_dir/list.z"
   ( cd "$dt_top" && tar --force-local --null -c -T "$dt_dir/list.z" -f "$dt_dir/copy.tar" ) 2>/dev/null || return 1
-  cp "$dt_root/tests/linux-door-inner.sh" "$dt_dir/inner.sh" || return 1
+  # DOOR_INNER: the inner script of an installed plugin, when the tree is a project's and holds none of its own.
+  cp "${DOOR_INNER:-$dt_root/tests/linux-door-inner.sh}" "$dt_dir/inner.sh" || return 1
   printf '%s\n' "$DOOR_PATH_LINES" > "$dt_dir/path.sh" || return 1
   dt_secs=$(( 120 + 120 * dt_count )); [ "$dt_secs" -gt 1800 ] && dt_secs=1800
   [ -z "${DOOR_SECONDS:-}" ] || dt_secs=$DOOR_SECONDS

@@ -177,10 +177,10 @@ fi
 
 n=0; later=0; skipped=""; left=""; quick_env=""
 pids=""
-# Before a push, where the tree holds the door to the machine's Linux, the steps are tried there first (checks-local-lib.sh).
-door=; [ "$mode" != local ] || [ -n "${GITHUB_ACTIONS:-}" ] || [ ! -f plugin/tests/linux-door-checks.sh ] || door=plugin/tests/linux-door.sh
+# Before a push the steps are tried in the machine's Linux first, through the door found here (checks-local-lib.sh).
+checks_find_door
 linux_steps=""
-[ -z "$door" ] || . ./plugin/tests/linux-door-checks.sh
+[ -z "$door" ] || . "$door_dir/linux-door-checks.sh"
 run_step() {
   rs_n=$1; rs_name=$2; rs_cmds=$3
   printf '%s\n' "$rs_name" > "$tmp/$rs_n.name"

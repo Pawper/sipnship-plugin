@@ -47,7 +47,7 @@ checks_in_linux() {
   il_secs=${CHECKS_LOCAL_LINUX_SECONDS:-90}; il_room=$(( (hard - $(date +%s)) / 3 ))
   [ "$il_secs" -le "$il_room" ] || il_secs=$il_room
   il_dir=$tmp/linux; mkdir "$il_dir"
-  if [ "$il_secs" -ge 10 ] && . "./$door" && door_place >/dev/null && [ "${SIPNSHIP_DOOR_NODE:-no}" = yes ]; then
+  if [ "$il_secs" -ge 10 ] && . "$door" && door_place >/dev/null && [ "${SIPNSHIP_DOOR_NODE:-no}" = yes ]; then
     for il_v in BASE CHECKS_HEAD SUITE_NO_ALONE SPEC_TEXT PR_TEXT PR_BODY; do
       eval "il_val=\${$il_v-}"; printf '%s=%s; export %s\n' "$il_v" "$(door_quote "$il_val")" "$il_v"
     done > "$il_dir/env.sh"
@@ -57,7 +57,7 @@ checks_in_linux() {
       [ "$(cat "$tmp/$il_i.nbody")" = 1 ] || il_cmd="unset SPEC_TEXT PR_TEXT PR_BODY; $il_cmd"
       printf '%s !%s\n' "$il_i" "$il_cmd" >> "$il_dir/names"; il_count=$((il_count + 1))
     done
-    DOOR_HISTORY=yes DOOR_SECONDS=$il_secs door_try "$top/plugin" "$il_dir" "$il_count" || :
+    DOOR_INNER=$door_inner DOOR_HISTORY=yes DOOR_SECONDS=$il_secs door_try "$top" "$il_dir" "$il_count" || :
   fi
   il_passed=0
   for il_i in $linux_steps; do
