@@ -494,8 +494,8 @@ The goal lines and what each means:
   for it): the drive's own session, which plans and starts agents, is the drive on the round, never an agent on
   each issue it only read, and two runs at once report under their own identities side by side (#2633).
   The brief also says: **an issue too large for one change is built a piece at a time** (#3791): build the first step
-  the issue names, or the remainder you found, open that pull request with the rest as a leftover issue, and close
-  the original. "Not built this round" while a next piece can be named is not an ending. An agent that still ends
+  the issue names, or the remainder you found, and open that pull request by the one rule for a first piece, below
+  (`Part of`). "Not built this round" while a next piece can be named is not an ending. An agent that still ends
   with nothing gives its reason at release (`claim.sh N release TOKEN "WHY"`), naming the piece as
   "remainder is X": the release writes a `Left:` note, so the next plan carries X as its own piece. It puts every
   line the release printed in its final report.
@@ -546,19 +546,18 @@ The goal lines and what each means:
   Keep the brief in a file and the prompt short: name the issue, the worktree and the pull request to open, and
   point at the brief file ("read your brief first and follow it"). The agent-model hook reads such a prompt as a
   unit of work, never a lookup, so `dispatchModel` is allowed for it whatever its length.
-  The brief also says: an agent whose pull request does not do everything its issue asked files a new issue for
-  what is left before the pull request opens (`sh scripts/issue-open.sh`, with the original's State), names it on a
-  body line `Leftover: #M`, and still closes its own issue with `Closes #N`; open then means not started or being
-  worked, closed means landed. **Do the main ask, or leave the issue open** (#2399): a `Leftover:` line is for a
-  small remainder, not a way to close an issue whose real ask was never built. Two issues were once closed this way
-  ("Work names the agent that holds the claim" and "Stalled never shows work the drive's own run is on"), each by a
-  change that built a small piece and filed the real ask again as a leftover; a later change bundled both leftovers,
-  built neither, and filed a third issue repeating the same ask once more — one owner request became three open
-  issues, while the two it actually filed read as done. If your own pull request builds less than a bundle's "What
-  done looks like" asks for, do not close that issue and do not file a leftover that only repeats its ask: leave it
-  open, say in a comment exactly what you built and what is still missing, and free your claim
-  (`claim.sh N release TOKEN`), which sets it back to Ready itself (#2441) so the next round can pick it up —
-  never a copy of the same issue under a new number.
+  The brief also says how a pull request that does not do everything its issue asked names it, by one rule, the same
+  one the closes check holds. **The main ask is built** (what "What done looks like" asks for, but for something
+  small): file a new issue for what is left before the pull request opens (`sh scripts/issue-open.sh`, with the
+  original's State), and write `Closes #N` and `Leftover: #M`. **Only a first piece is built** (#2399, #6088): write
+  `Part of #N: <what is still to build>` in place of `Closes #N`, and no closing word for #N in the body or a commit.
+  The issue stays open; file no leftover for the rest, since that only repeats the ask under a new number. Add a
+  `Built #N: <line>` line for each line of "What done looks like" the piece finishes whole, comment on the issue with
+  the `Left:` line set out below, and release the claim
+  (`claim.sh N release TOKEN`). The issue stays In progress while that pull request is open and goes back to Ready
+  when it lands, planned from the `Left:` line. Closed always means the whole ask landed. A `Leftover:` line is for
+  a small remainder, never a way to close an issue whose real ask was never built: two issues were once closed that
+  way, and one request became three open issues while the two filed first read as done.
   A leftover is filed Ready, always: `issue-open.sh` refuses In progress for a new issue
   unless the caller passes the claim it holds (`ISSUE_OPEN_CLAIM=TOKEN`), and an issue In progress with no claim, no
   branch and no open pull request is set back to Ready by the plan after a short grace and planned that run (#2365).

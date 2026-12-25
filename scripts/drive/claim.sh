@@ -112,7 +112,7 @@ claim_busy() {
   state=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq .state 2>/dev/null) || { echo "the issue could not be read"; return 0; }
   [ "$state" = open ] || { echo "the issue is not open"; return 0; }
   why=$(paused_issue_why "$issue"); [ -z "$why" ] || { echo "$why"; return 0; }  # no starter takes a paused issue (#3663, #3794)
-  pulls=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
+  pulls=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.number, carries] | @tsv' 2>/dev/null)
   # A fix agent's own change (#3841): its pull request and its branch are what it was sent to fix, not other work.
   fix_head=
   if [ -n "$fixpr" ]; then
@@ -136,7 +136,7 @@ claim_busy() {
   pr_branches=
   [ -z "$fix_head" ] || branches=$(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | awk -v h="$fix_head" '$0 != h')
   for cb_b in $(printf '%s\n' "$branches" | tr -d '\r' | sed 's#^refs/heads/##; s#^origin/##' | sort -u); do
-    pr_branches="$pr_branches$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$cb_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null)
+    pr_branches="$pr_branches$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$cb_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null)
 "
   done
   # A branch named for the issue whose every commit is already on main and that has no pull request, open or closed, is a
@@ -258,7 +258,7 @@ Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     # a change whose checks are still running leaves a red one nobody is on.
     # "release TOKEN fix PR [WHY]", written by analogy with the claim form, is the same release: "fix PR" is no reason.
     if [ "${4:-}" = fix ]; then rel_why=${6:-${CLAIM_RELEASE_REASON:-}}; else rel_why=${4:-${CLAIM_RELEASE_REASON:-}}; fi
-    rel_pr=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [.number, .head.sha, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' -v n="$issue" '{ k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1 "\t" $2; exit } }')
+    rel_pr=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.number, .head.sha, carries] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' -v n="$issue" '{ k = split($3, a, ","); for (i = 1; i <= k; i++) if (a[i] == n) { print $1 "\t" $2; exit } }')
     if [ -n "$rel_pr" ]; then
       rel_n=$(printf '%s' "$rel_pr" | cut -f1); rel_sha=$(printf '%s' "$rel_pr" | cut -f2)
       rel_pending=$(checks_pending "$(head_check_lines "$rel_sha")")

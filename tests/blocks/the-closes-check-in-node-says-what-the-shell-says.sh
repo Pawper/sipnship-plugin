@@ -36,6 +36,10 @@ EOF
     cn_both answered 'Closes #40\nFeedback: answered, the bed map says so now'
     cn_both empty-answer 'Closes #40\nFeedback: answered,  '
     cn_both none 'Part of #5'
+    cn_both blank 'Part of #5:   '
+    cn_both piece 'Part of #5: the dry bed warning'
+    cn_both piece-closed 'Part of #8: the dry bed warning'
+    cn_both piece-batch 'Closes #8\nPart of #8: the dry bed warning'
     cn_both plain 'Closes #5\r\n'
     cn_both words '  fixes   #5\nResolves #6 too'
     cn_both missing 'Closes #5\nLeftover: #11'
@@ -62,8 +66,9 @@ EOF
     [ "$cn_a" = "$cn_b" ] || printf 'differs:\n  node:  %s\n  shell: %s\n' "$cn_a" "$cn_b"
   done < "$cn/out"
   eq "each of the closes check's cases gives the same words and exit as the shell" "$cn_n" "$cn_same"
-  eq "and there were cases to compare" "20" "$cn_n"
+  eq "and there were cases to compare" "24" "$cn_n"
   eq "a change closing nothing fails in node too" "yes" "$(grep -q '^none .*closes no issue.* rc 1$' "$cn/out" && echo yes || echo no)"
+  eq "a first piece that says what is left passes with no Closes line, and a bare or closed Part of does not" "1 1 1 1" "$(grep '^piece ' "$cn/out" | head -n 1 | grep -c 'rc 0$') $(grep '^blank ' "$cn/out" | head -n 1 | grep -c 'closes no issue.*rc 1$') $(grep '^piece-closed ' "$cn/out" | head -n 1 | grep -c 'not an open issue.*rc 1$') $(grep '^piece-batch ' "$cn/out" | head -n 1 | grep -c 'rc 0$')"
   eq "and a commit's stray closing word is named" "yes" "$(grep -q '^stray .*closing word for #4.*#31.* rc 1$' "$cn/out" && echo yes || echo no)"
   eq "a change closing a user's report needs the line saying it answered it, with a reason" "1 0 1" "$(grep '^report ' "$cn/out" | head -n 1 | grep -c 'from a user of your app.*rc 1$') $(grep '^answered ' "$cn/out" | head -n 1 | grep -c 'from a user') $(grep '^empty-answer ' "$cn/out" | head -n 1 | grep -c 'rc 1$')"
   rm -rf "$cn"

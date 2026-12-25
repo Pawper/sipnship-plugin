@@ -86,7 +86,7 @@ batch_branch_name() {
 # The lines of a pull request body the batch must carry: each issue it
 # closes ("Closes #12", "Fixes #12", "Resolves #12", any case) and each spec
 # it names ("Spec: specs/004-dashboard"), one per line, in the order found;
-# then every line a check reads from the body (Deletes:, Mock:, Parity:,
+# each "Part of #12: what is left" line, whole (#6088); then every line a check reads from the body (Deletes:, Mock:, Parity:,
 # Twin:, Design:), whole, under a "From #NUMBER:" line when NUMBER is given.
 # The lines stay whole so every check reads the batch as any body; the
 # header says whose they are. A batch body without them failed spec-check
@@ -103,6 +103,7 @@ carried_refs() {
         out = "Closes " m; if (!(out in seen)) { seen[out] = 1; print out }
         line = substr(line, RSTART + RLENGTH)
       }
+      if (tolower($0) ~ /^[ \t]*part of #[0-9]+:[ \t]*[^ \t]/ && !seen[$0]++) print
       if (match($0, /[Ss]pec:[ \t]*[^ \t]+/)) {
         m = substr($0, RSTART, RLENGTH); sub(/^[Ss]pec:[ \t]*/, "", m)
         out = "Spec: " m; if (!(out in seen)) { seen[out] = 1; print out }

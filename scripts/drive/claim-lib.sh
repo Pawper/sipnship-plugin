@@ -8,6 +8,10 @@
 # that finds its own claim is not the lowest stands down. Every starter (the scheduled drive, the
 # wake, a Start now press) claims through claim.sh, so they all read the same line.
 
+# CLAIM_CARRIES_JQ: of a pull request, the issue numbers it carries, comma separated: those it closes, and those it
+# says "Part of #N: <what is still to build>" of, so nobody starts the rest while that first piece is still open (#6088).
+CLAIM_CARRIES_JQ='def carries: (.body // "") | [(scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]), (scan("(?i)(?:^|\n)[ \t]*part of #([0-9]+):[ \t]*[^ \t\r\n]") | .[0])] | join(",");'
+
 # claim_busy_reason ISSUE PULLS BRANCHES [PR_BRANCHES]
 # Why an issue already has work: an open pull request that closes it, or a branch named for it whose
 # work has not ended. PULLS are "NUMBER<TAB>CLOSES" lines (issue numbers comma separated), BRANCHES
@@ -219,7 +223,7 @@ branch_ready_holds() {
         case "$brh_c" in 0) ;; *) brh_own=yes ;; esac
       done
       [ -n "$brh_own" ] || continue
-      brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq '.[] | [.head.ref, .state, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r') || continue
+      brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null | tr -d '\r') || continue
       brh_live="$brh_live$brh_b
 "
       brh_prs="$brh_prs$brh_pr

@@ -4,9 +4,10 @@
 # issue's title or "What done looks like" lines, or names a leftover that is
 # itself already a leftover of something else. One change closes its issue;
 # anything it leaves undone becomes a new issue filed before the change
-# lands, named on a line of the body, written exactly: "Leftover: #M". Open
-# then always means not started or being worked; closed always means
-# landed. A change may close an issue only when it builds what the issue's
+# lands, named on a line of the body, written exactly: "Leftover: #M".
+# Closed always means the whole ask landed. A change that builds only a first
+# piece of an issue closes nothing: it says "Part of #N: <what is still to
+# build>" and #N stays open (#6088). A change may close an issue only when it builds what the issue's
 # "What done looks like" asks: naming the same ask again as a leftover is
 # not building less of it, it is building none of it (#2399). A leftover
 # whose own body already carries a "Leftover:" line is not the original ask
@@ -93,8 +94,10 @@ built_since_opened() {
 
 fail=0
 closes_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*\(closes\|fixes\|resolves\)[[:space:]]\+#\([0-9][0-9]*\).*/\2/Ip')
-if [ -z "$closes_list" ]; then
-  echo "This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If it does only part of what the issue asked, file a new issue for what is left, then add the line Leftover: #M. A body that says Part of or Refs and leaves its issue open is not allowed." >&2
+# "Part of #N: <what is still to build>": only a first piece is built, so #N stays open (#6088).
+parts_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*part of #\([0-9][0-9]*\):[[:space:]]*[^[:space:]].*/\1/Ip')
+if [ -z "$closes_list$parts_list" ]; then
+  echo "This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If only a first piece of the ask is built, leave the issue open and write this line instead: Part of #N: what is still to build. If the main ask is built and something small is left, file a new issue for it and add the line Leftover: #M. A Refs line, or a Part of line that does not say what is still to build, does not count." >&2
   fail=1
 fi
 
@@ -108,7 +111,7 @@ commit_messages() {
 }
 # A commit with a closing word for an issue the description does not close would close that issue when the
 # change lands, though the description says the change does not build all of it (#4118).
-if [ -n "$closes_list" ]; then
+if [ -n "$closes_list$parts_list" ]; then
   stray=$(commit_messages | tr -d '\r' | grep -oiE '\b(close[sd]?|fix(es|ed)?|resolve[sd]?)[: ]+#[0-9]+' | grep -oE '[0-9]+' | sort -un | while read -r sn; do
     printf '%s\n' "$closes_list" | grep -qx "$sn" || echo "$sn"
   done)
@@ -125,6 +128,18 @@ if ! printf '%s\n' "$body" | grep -qiE '^[[:space:]]*Feedback:[[:space:]]*answer
     esac
   done
 fi
+
+# A batch carries its members' lines, so one change's Part of may sit beside another's Closes: Closes wins.
+for n in $parts_list; do
+  ! printf '%s\n' "$closes_list" | grep -qx "$n" || continue
+  state=$(issue_state "$n")
+  if [ "$state" = unverified ]; then
+    echo "Part of #$n not checked here (no credential for a network call); CI checks it on the pull request."
+  elif [ "$state" != open ] && ! { [ "$state" = closed ] && built_since_opened "$n"; }; then
+    echo "Part of #$n: #$n is not an open issue (${state:-not found}). The line names the issue this change leaves open; name an open one, or write Closes #N for the issue this change builds." >&2
+    fail=1
+  fi
+done
 
 for n in $(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Leftover: *#\([0-9][0-9]*\).*/\1/p'); do
   state=$(issue_state "$n")

@@ -15,6 +15,12 @@ cl_t=$(printf '\t'); cl_us=$(printf '\037')
 eq "a change that says Part of and no Closes is one the check would fail" "201" "$(closes_missing "$(printf '201\tspec-bed-map\t\n202\tissue-5\t5\n203\tbatch-2026-11-21\t\n')")"
 eq "a body with a Closes line has one" "yes" "$(closes_has_line "$(printf 'Spec: specs/bed-map\nCloses #5\n')")"
 eq "a body that says Part of has none" "no" "$(closes_has_line "$(printf 'Part of #5\n')")"
+eq "a body that says what is left of its Part of passes with no Closes line" "yes" "$(closes_has_line "$(printf 'Part of #5: the dry bed warning\n')")"
+eq "and the plan says nothing of such a change" "" "$(closes_notes "$(printf 'pr\t203\tBed map\n')" "203${cl_us}issue-5${cl_us}a1${cl_us}${cl_us}${cl_us}" 203)"
+. "$root/templates/scripts/ci/queue/rules-batch.sh"
+eq "a batch carries a first piece's line whole, so it passes the check as its member did" "Part of #5: the dry bed warning" "$(carried_refs "$(printf 'Part of #5: the dry bed warning\nPart of #7\n')" 201)"
+. "$root/scripts/drive/claim-lib.sh"
+eq "a claim reads a first piece as carrying its issue" "1 1" "$(printf '%s' "$CLAIM_CARRIES_JQ" | grep -c 'part of') $(grep -c 'rel_pr=.*CLAIM_CARRIES_JQ' "$root/scripts/drive/claim.sh")"
 eq "the issue a change says it is part of is read" "5" "$(closes_part_of "$(printf 'Spec: specs/bed-map\nPart of #5\n')")"
 eq "every Part of line is read, in the body's own order" "5
 7" "$(closes_part_of_all "$(printf 'Spec: specs/bed-map\nPart of #5\nPart of #7\n')")"

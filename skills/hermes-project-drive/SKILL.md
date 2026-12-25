@@ -77,9 +77,9 @@ For each unit:
    delegate_task(
      goal="Build <feature>: <one-line summary>",
      context="Issue: #N. Touches: <files>. Spec: specs/NNN-name/. 
-              Rules: file leftover if anything undone. Tests per file.
+              Rules: small remainder, file a leftover; only a first piece built, do not close. Tests per file.
               Open PR with: sh scripts/pr-open.sh 'TITLE' .scratch/body.md
-              PR body must include: Closes #N, Spec: specs/<feature>"
+              PR body must include: Closes #N (first piece only: Part of #N: what is left), Spec: specs/<feature>"
    )
    ```
 

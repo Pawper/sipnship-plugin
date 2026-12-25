@@ -178,7 +178,7 @@ if [ -n "$over" ]; then
 fi
 # A held pull request whose question has been answered is said, so nobody reads the answer as the hold's release.
 held_answered=$(held_answered_lines "$pull_links")
-[ -z "$held_answered" ] || printf '%s\n' "$held_answered"; closes_notes "$facts" "$pr_list"  # a change the closes check would fail is said before the owner approves it (#2269)
+[ -z "$held_answered" ] || printf '%s\n' "$held_answered"; closes_notes "$facts" "$pr_list" "$(closes_part_prs "$pr_list")"  # a change the closes check would fail is said before the owner approves it (#2269)
 plan_stage "stale issues checked"
 units_per_round=$(setting "$settings" unitsPerRound)
 aside_after=$(setting "$settings" setAsideAfterReds)

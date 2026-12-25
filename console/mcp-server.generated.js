@@ -427,10 +427,10 @@ var RULE_TABLE = [
   stepRule({
     id: "one-change-closes-its-issue",
     locked: false,
-    words: "One change closes its issue only when it builds the whole ask; a small remainder is a leftover issue, and an issue whose main ask isn't built stays open or ready",
+    words: "One change closes its issue only when it builds the whole ask; a small remainder is a leftover issue, and an issue whose main ask isn't built stays open, its change saying Part of",
     script: "closes-check.sh",
     protects: "A board where open always means not started, being worked, or partly built, and closed always means landed, whole.",
-    catches: 'A pull request with no Closes line, a Leftover line naming an issue that is closed or missing, and a partly built issue named Closes without saying which lines of "What done looks like" it built.',
+    catches: 'A pull request with neither a Closes line nor a Part of line saying what is still to build, a Leftover line naming an issue that is closed or missing, and a partly built issue named Closes without saying which lines of "What done looks like" it built.',
     ifOff: "An issue can stay open with part of its work landed and the rest written down nowhere, or close before its main ask is built.",
     holds: "The closes check.",
     pill: "Closing issue",

@@ -5,9 +5,10 @@
 # and give one the issue it closes. Pure: text in, text out; closes-pass.sh runs
 # them over REST. Sourced by plan.sh and closes-pass.sh.
 
-# closes_has_line BODY: yes when a line of BODY reads Closes, Fixes or Resolves with an issue number, the check's own rule.
+# closes_has_line BODY: yes when a line of BODY reads Closes, Fixes or Resolves with an issue number, or
+# "Part of #N: <what is still to build>", the check's own rule.
 closes_has_line() {
-  if printf '%s\n' "$1" | tr -d '\r' | grep -Eiq '^[[:space:]]*(closes|fixes|resolves) +#[0-9]+'; then echo yes; else echo no; fi
+  if printf '%s\n' "$1" | tr -d '\r' | grep -Eiq '^[[:space:]]*((closes|fixes|resolves) +#[0-9]+|part of #[0-9]+:[[:space:]]*[^[:space:]])'; then echo yes; else echo no; fi
 }
 
 # closes_missing PULLS: PULLS are "NUMBER<TAB>BRANCH<TAB>CLOSES" lines (CLOSES the issue numbers the body closes, comma
@@ -71,12 +72,23 @@ closes_builder_words() {
   printf '“%s” is approved, but a check stopped it: it names no issue it closes. Your agent is on it, and nothing is needed from you.\n' "$1"
 }
 
-# closes_notes FACTS PR_LIST: one plain line for each open pull request the closes check would fail, so it is seen before
-# the owner approves it. PR_LIST are the plan's pull lines (unit separator between number, branch, head sha, labels, hold, closes).
+# closes_part_prs PR_LIST: the open pull requests that say "Part of #N: <what is still to build>", which pass the check
+# with no Closes line. Read over REST only when a pull request of PR_LIST closes nothing.
+closes_part_prs() {
+  [ -n "$(closes_missing "$(closes_rows "$1")")" ] || return 0
+  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | test("(?i)(^|\n)[ \t]*part of #[0-9]+:[ \t]*[^ \t\r\n]")) | .number' 2>/dev/null | tr -d '\r'
+}
+
+# closes_rows PR_LIST: the plan's pull lines as closes_missing reads them.
+closes_rows() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F"$(printf '\037')" 'NF { printf "%s\t%s\t%s\n", $1, $2, $6 }'
+}
+
+# closes_notes FACTS PR_LIST [PARTS]: one plain line for each open pull request the closes check would fail, so it is seen before
+# the owner approves it. PARTS are closes_part_prs' numbers, which pass. PR_LIST are the plan's pull lines (unit separator between number, branch, head sha, labels, hold, closes).
 closes_notes() {
-  cn_us=$(printf '\037')
-  cn_rows=$(printf '%s\n' "$2" | tr -d '\r' | awk -F"$cn_us" 'NF { printf "%s\t%s\t%s\n", $1, $2, $6 }')
-  for cn_n in $(closes_missing "$cn_rows"); do
+  for cn_n in $(closes_missing "$(closes_rows "$2")"); do
+    ! printf '%s\n' "${3:-}" | grep -qx "$cn_n" || continue
     cn_title=$(printf '%s\n' "$1" | awk -F'\t' -v n="$cn_n" '$1 == "pr" && $2 == n { print $3; exit }')
     printf 'closes: pull request #%s %swould fail the closes check: it names no issue it closes. Your agent gives it one; nothing is needed from you.\n' "$cn_n" "${cn_title:+“$cn_title” }"
   done

@@ -81,8 +81,11 @@ function main() {
   const fail = (s) => { err(s); failed = true; };
 
   const closes = body.flatMap((l) => /^\s*(?:closes|fixes|resolves)\s+#([0-9]+)/i.exec(l)?.[1] ?? []);
-  if (!closes.length) {
-    fail('This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If it does only part of what the issue asked, file a new issue for what is left, then add the line Leftover: #M. A body that says Part of or Refs and leaves its issue open is not allowed.');
+  // "Part of #N: <what is still to build>": only a first piece is built, so #N stays open (#6088).
+  const parts = body.flatMap((l) => /^\s*part of #([0-9]+):\s*\S/i.exec(l)?.[1] ?? []);
+
+  if (!closes.length && !parts.length) {
+    fail('This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If only a first piece of the ask is built, leave the issue open and write this line instead: Part of #N: what is still to build. If the main ask is built and something small is left, file a new issue for it and add the line Leftover: #M. A Refs line, or a Part of line that does not say what is still to build, does not count.');
   } else {
     // A commit with a closing word for an issue the description does not close would close it on landing (#4118).
     const said = commitMessages().match(/\b(close[sd]?|fix(es|ed)?|resolve[sd]?)[: ]+#[0-9]+/gi) ?? [];
@@ -96,6 +99,13 @@ function main() {
     for (const c of closes) {
       if (issueLabels(c).toLowerCase().split(',').includes('state:from-users')) fail(`#${c} is a report from a user of your app, which is never work by itself. If this change answers it, add a line to the body, written exactly so: Feedback: answered, <why>. If it does not, take the closing line out.`);
     }
+  }
+
+  // A batch carries its members' lines, so one change's Part of may sit beside another's Closes: Closes wins.
+  for (const n of parts.filter((x) => !closes.includes(x))) {
+    const state = issueState(n);
+    if (state === 'unverified') { out(`Part of #${n} not checked here (no credential for a network call); CI checks it on the pull request.`); continue; }
+    if (state !== 'open' && !(state === 'closed' && builtSinceOpened(n))) fail(`Part of #${n}: #${n} is not an open issue (${state || 'not found'}). The line names the issue this change leaves open; name an open one, or write Closes #N for the issue this change builds.`);
   }
 
   for (const n of body.flatMap((l) => leftoverOf(l) ?? [])) {
