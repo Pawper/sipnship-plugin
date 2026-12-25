@@ -43,4 +43,19 @@ RN_REPLY='{"code":"comment_refused"}
 500'
 rn_said=$(rn_run garden-token)
 eq "the service refuses: the note is not lost, and the watch says so" "1 1" "$(grep -c '^gh api -X POST repos/{owner}/{repo}/issues/5/comments' "$rn_d/log") $(printf '%s\n' "$rn_said" | grep -c 'The service did not take the log line')"
+# Two of her projects share one computer: each watch keeps its own runners' names (#5724).
+cat > "$rn_d/bin/powershell" <<'FAKEPS'
+#!/bin/sh
+case "$*" in
+  *actions.runner.maya-rooftop.*) printf 'garden-1\ngarden-2\n' ;;
+  *actions.runner.maya-seeds.*) printf 'seed-1\n' ;;
+esac
+FAKEPS
+chmod +x "$rn_d/bin/powershell"
+mkdir -p "$rn_d/shared"
+for rn_p in rooftop seeds; do
+  printf '#!/bin/sh\ncase "$*" in "repo view"*) echo maya/%s ;; esac\n' "$rn_p" > "$rn_d/bin/gh"
+  ( cd "$rn_d/repo" && PATH="$rn_d/bin:$PATH" WINDIR=x HOME="$rn_d/shared" SIPNSHIP_HOME="$rn_d/shared" SIPNSHIP_REPO_TOKEN= RN_LOG="$rn_d/log" sh scripts/ci/runner-watch.sh >/dev/null 2>&1 )
+done
+eq "two projects on one computer: each keeps only its own runners' names" "garden-1 garden-2 |seed-1 " "$(tr '\n' ' ' < "$rn_d/shared/runner-watch/maya-rooftop.names.tsv")|$(tr '\n' ' ' < "$rn_d/shared/runner-watch/maya-seeds.names.tsv")"
 mv "$rn_d" "$rn_d.done" 2>/dev/null || true

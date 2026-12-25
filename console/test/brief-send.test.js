@@ -260,3 +260,8 @@ test('a challenge in a reply is answered by the next brief, proving the files wi
     assert.strictEqual(third.proof, undefined, 'a challenge of another shape is dropped, and the old one with it');
   } finally { f.server.close(); }
 });
+
+test('each project reads its own names file, whatever the case of its name', () => {
+  assert.strictEqual(send.namesFile('Maya/Rooftop'), 'maya-rooftop.names.tsv');
+  assert.notStrictEqual(send.namesFile('maya/rooftop'), send.namesFile('maya/seeds'));
+});

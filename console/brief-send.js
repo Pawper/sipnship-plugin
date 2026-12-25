@@ -24,6 +24,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const tokens = require('./tokens');
+const { namesFile, runnerNames } = require('./runner-names');
 const sessions = require('./sessions');
 const questions = require('./questions');
 const refusals = require('./refusal-report');
@@ -169,20 +170,6 @@ function runnerSample(row, timingsText, extra = {}) {
   const names = runnerNames(extra.namesText);
   const antivirus = /^\s*(present|missing)\s*$/.exec(String(extra.antivirusText || ''));
   return { cores: n(f[1]), runners: n(f[2]), busy: Math.min(n(f[3]) || 0, n(f[2])), ...(at ? { at } : {}), ...(measures ? { measures } : {}), ...(timings.length ? { timings } : {}), ...(names.length ? { names } : {}), ...(antivirus ? { antivirus: antivirus[1] } : {}) };
-}
-
-/**
- * The runner watch's names file (one runner a line) as runners.names: only a
- * line that is a runner's name (lowercase letters, numbers and dashes), each
- * once, at most 20. Anything else is dropped, so no path or text rides along.
- */
-function runnerNames(text) {
-  const out = [];
-  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
-    const name = raw.trim();
-    if (/^[a-z][a-z0-9-]{1,30}[a-z0-9]$/.test(name) && !out.includes(name)) out.push(name);
-  }
-  return out.slice(0, 20);
 }
 
 /**
@@ -375,7 +362,7 @@ async function main() {
     let timingsText = '';
     try { timingsText = fs.readFileSync(path.join(path.dirname(machineFile), 'timings.tsv'), 'utf8'); } catch { /* no timings yet */ }
     const sibling = (file) => { try { return fs.readFileSync(path.join(path.dirname(machineFile), file), 'utf8'); } catch { return ''; } };
-    try { runners = runnerSample(fs.readFileSync(machineFile, 'utf8'), timingsText, { namesText: sibling('names.tsv'), antivirusText: sibling('antivirus.txt') }); } catch { /* no sample */ }
+    try { runners = runnerSample(fs.readFileSync(machineFile, 'utf8'), timingsText, { namesText: sibling(namesFile(arg('--repo'))), antivirusText: sibling('antivirus.txt') }); } catch { /* no sample */ }
   }
   // A sample's digest, kept after it is sent; with --if-changed, nothing more is read or sent when it is the same.
   let trees;
@@ -394,6 +381,6 @@ async function main() {
 
 // Exported before main runs: main reaches listen.js, which reads `base` from this
 // file's exports, and a script run directly would otherwise hand it an empty object.
-module.exports = { post, briefBody, runnerSample, runnerNames, timingsOf,ownerSteps, measuresOf, fit, failureLine, sendBrief, base, SEND_MAX_BYTES, TIMEOUT_MS };
+module.exports = { post, briefBody, runnerSample, runnerNames, namesFile, timingsOf,ownerSteps, measuresOf, fit, failureLine, sendBrief, base, SEND_MAX_BYTES, TIMEOUT_MS };
 
 if (require.main === module) main().catch(() => {}).finally(() => { process.exitCode = 0; });

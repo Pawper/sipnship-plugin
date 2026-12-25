@@ -256,8 +256,10 @@ if [ "$(pool_record_due "$last_pool" "$now")" = yes ]; then
   pool_record_keep "$dir/pool.tsv"
 fi
 
-# The runners here by name and the scan check's one word, for the brief.
-local_runner_names | sed '/^$/d' > "$dir/names.tsv" 2>/dev/null || true
+# The runners here by name and the scan check's one word, for the brief. The
+# names are this project's own file: one computer serves several projects, and
+# a shared list offered one project's runners to another (#5724).
+local_runner_names | sed '/^$/d' > "$dir/$(printf '%s' "$key" | tr '[:upper:]' '[:lower:]').names.tsv" 2>/dev/null || true
 sample_antivirus | sed '/^$/d' > "$dir/antivirus.txt" 2>/dev/null || true
 
 # The job timings the brief sends beside the machine line, one job a line:
