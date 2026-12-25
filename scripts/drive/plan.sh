@@ -118,7 +118,7 @@ batch_pr=$(open_batch_pr); [ -n "$batch_pr" ] && queue_state="batch $batch_pr"
 printf 'queue\t%s\n' "$queue_state" >> "$tmp"
 
 plan_stage "board read"
-snapshot=$(cat "$tmp")
+snapshot=$(cat "$tmp"); plan_open_threads  # and how many comments each open thread has, and which issues wait on the builder (issue-reads-lib.sh)
 # Every open pull request keeps moving (pr-read-lib.sh): its state, red count and busy flag are overlaid on the snapshot.
 read_open_pull_requests
 [ "$show_snapshot" = yes ] && { echo "snapshot:"; printf '%s\n' "$snapshot"; echo; }

@@ -32,6 +32,18 @@ without_issues() {
     NF && !($1 in skip)'
 }
 
+# held_through_issue PULL CLOSES WAITING LANDING
+# "yes" when the queue holds PULL through an issue it closes: one of CLOSES (comma separated) is in WAITING, the issues
+# waiting on the builder, and PULL is not in LANDING, the changes the builder pressed Land on (both space separated),
+# as the queue's own batch_member_hold_why reads it, with no hold label needed (#5901).
+held_through_issue() {
+  case " $4 " in *" $1 "*) echo no; return 0 ;; esac
+  for hti_i in $(printf '%s' "$2" | tr ',' ' '); do
+    case " $3 " in *" $hti_i "*) echo yes; return 0 ;; esac
+  done
+  echo no
+}
+
 # held_pull_numbers PULLS: the numbers of the pull requests held for the owner, one a line.
 held_pull_numbers() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$2 == "yes" && $1 != "" { print $1 }'

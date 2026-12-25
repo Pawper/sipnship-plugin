@@ -29,7 +29,7 @@ url=; for a in "$@"; do case "$a" in repos/*) url=$a ;; esac; done
 case "$url" in
   *"labels=drive"*) printf '7\tdrive,drive:auto\t1\n' ;;
   *"/issues/7/comments"*) printf '%s\tQueue ahead: #41 a41a41a41a41a41a41a41a41a41a41a41a41a41a before #42 #43\n' "$(date -u +%s)" ;;
-  *"/issues/39") [ -z "${AH_WAIT_FAIL:-}" ] || exit 1; echo "${AH_WAIT:-state:in-progress}" ;;
+  *"/issues/39") case "$*" in *labels*) [ -z "${AH_WAIT_FAIL:-}" ] || exit 1; echo "${AH_WAIT:-state:in-progress}" ;; *) echo open ;; esac ;;
   *"/pulls/41") if [ -n "${AH_LABELS:-}${AH_LINE:-}${AH_LCLOSES:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t%s\t%s\t%s\n' "${AH_LABELS:-}" "${AH_LINE:-false}" "${AH_LCLOSES:-}"; elif [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls?state=open"*) : ;;
@@ -54,6 +54,9 @@ eq "nothing is brought up ahead of a landing held by a label or its own hold lin
 eq "nor ahead of one held only because the issue it closes waits on the builder, or cannot be read" "" \
   "$(ah_look AH_LCLOSES=39 AH_WAIT=state:waiting-on-owner)$(ah_look AH_LCLOSES=39 'AH_WAIT=State: waiting-on-owner')$(ah_look AH_LCLOSES=39 AH_WAIT_FAIL=1)"
 eq "a landing whose issue does not wait is still anticipated" "1" "$(ah_look AH_LCLOSES=39 | grep -c '^bring-ahead 42:')"
+eq "a change held only because the issue it closes waits on the builder, or cannot be read, is not brought up (#5901)" "" \
+  "$(ah_look AH_CLOSES=39 AH_WAIT=state:waiting-on-owner)$(ah_look AH_CLOSES=39 AH_WAIT_FAIL=1)"
+eq "one whose issue does not wait still is" "1" "$(ah_look AH_CLOSES=39 | grep -c '^bring-ahead 42:')"
 eq "a change whose issue another agent has claimed is not named" "" \
   "$(cd "$ah_dir" && AH_HELD=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "a change closing no issue is not named while it is claimed itself" "" \

@@ -27,7 +27,7 @@ chmod +x "$pp_dir/bin/gh"
 pp_board() { : > "$pp_dir/calls"; (cd "$pp_dir" && PP_GQL="$pp_dir/gql" PP_CALLS="$pp_dir/calls" PATH="$pp_dir/bin:$PATH" SIPNSHIP_HOME="$pp_dir/home" sh -c '
   root=$1; here=$root/scripts/drive; . "$root/hooks/scripts/lib.sh"; . "$root/hooks/scripts/board-checks-lib.sh"
   for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib pr-read-lib; do . "$here/$f.sh"; done
-  service_plan_reads() { :; }; main_finished_checks() { :; }
+  service_plan_reads() { :; }; main_finished_checks() { :; }; PLAN_WAITING=${PP_WAIT:-}
   tab=$(printf "\t"); us=$(printf "\037")
   snapshot=$(for n in 41 42 43 44 45 46 47; do printf "pr\t%s\tChange %s\tgreen\tmergeable\tapp\n" "$n" "$n"; done)
   read_open_pull_requests >/dev/null 2>&1
@@ -43,6 +43,16 @@ eq "the draft is said once, as a draft" "held 46 47: green, a draft, so it waits
 eq "a paused change and a draft that also conflict are named on their group line, and neither is sent an agent to bring main in" "0 0" "$(printf '%s\n' "$pp_out" | grep -c "^merge-main 44") $(printf '%s\n' "$pp_out" | grep -c "^merge-main 47")"
 eq "every change has exactly one line" "1 1 1 1 1 1 1" "$(for n in 41 42 43 44 45 46 47; do printf '%s\n' "$pp_out" | grep -cE "^[a-z-]+ ([0-9 ]* )?$n([ :	]|$)" | tr '\n' ' '; done | sed 's/ $//')"
 eq "no call beyond the one list and the one graph read: nothing asked per change" "2" "$(grep -c "^api " "$pp_dir/calls")"
+# Held through its waiting issue (#5901): the plain change (43) and the conflicting one (45) carry no hold label, and
+# the issues they close (3 and 5) wait on the builder.
+pp_out=$(PP_WAIT='3 5 ' pp_board)
+eq "a change whose closing issue waits on the builder is in no landing and no merge-main goal, with no hold label on it" "" "$(pp_goal)"
+eq "...it is listed as held for the builder's read" "held 42 43 45: green, waiting for the builder's read" "$(printf '%s\n' "$pp_out" | grep '^held 42')"
+mkdir -p "$pp_dir/.scratch/queue"; printf '43\n' > "$pp_dir/.scratch/queue/rush.list"
+pp_out=$(PP_WAIT='3 5 ' pp_board)
+eq "...but one the builder pressed Land on is landed, as the queue lands it" "merge 43," "$(pp_goal)"
+rm -rf "$pp_dir/.scratch/queue"
+pp_out=$(pp_board)
 # The landing line the queue acts on, as plan.sh reads it: the paused, the held and the draft are never among the green changes it counts.
 pp_snap=$(for n in 41 42 43 44 45 46 47; do printf 'pr\t%s\tChange %s\tgreen\tmergeable\tapp\n' "$n" "$n"; done)
 eq "plan.sh counts for a drain only the green changes nobody left alone" "1" "$(grep -c '\$1 == "pr" \&\& \$4 == "green" \&\& \$5 == "mergeable" \&\& \$8 != "yes"' "$root/scripts/drive/plan.sh")"

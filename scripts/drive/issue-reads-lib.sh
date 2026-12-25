@@ -42,6 +42,15 @@ plan_gh_run() {
 # gh ARGS...: the plan's own gh; a kept read when one stands, else the real one (kept when it is such a read).
 if [ -n "$plan_gh_bin" ]; then
   gh() {
+    # One issue's comments, when they fit one page, are asked for the one way every script of a wake asks (#5877).
+    if ir_one_page "$@"; then
+      irp_n=$#
+      while [ "$irp_n" -gt 0 ]; do
+        irp_a=$1; shift; irp_n=$((irp_n - 1))
+        case "$irp_a" in --paginate) continue ;; "repos/{owner}/{repo}/issues/"*"/comments?per_page=100") irp_a="$irp_a&page=1" ;; esac
+        set -- "$@" "$irp_a"
+      done
+    fi
     issue_read_kept "$@" && return 0
     # Past the plan's late mark a read is not made: it is read as not known, as a failed call is, so a slow look still
     # publishes what it has inside its bound (#3876). A write always goes.
@@ -59,6 +68,38 @@ if [ -n "$plan_gh_bin" ]; then
     return "$ir_rc"
   }
 fi
+
+# plan_open_threads
+# One list of the open issues and pull requests, the one the owed-fix search reads just before in a wake, so it costs the
+# wake nothing more: COMMENT_COUNTS ("NUMBER<TAB>COUNT" a line, read by comments_page and ir_one_page) and PLAN_WAITING
+# (the numbers of the issues waiting on the builder, space separated, #5901). Both are empty when it cannot be read.
+plan_open_threads() {
+  pot=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | "\(.number)\t\(.comments)\t\(if .pull_request == null and ([.labels[].name | ascii_downcase | test("^state: ?waiting-on-owner$")] | any) then "waiting" else "" end)"' 2>/dev/null | tr -d '\r')
+  COMMENT_COUNTS=$pot
+  PLAN_WAITING=$(printf '%s\n' "$pot" | awk -F'\t' '$3 == "waiting" { printf "%s ", $1 }')
+}
+
+# ir_one_page ARGS...: success when ARGS are a plain read of one issue's comments, a hundred a page, that one page
+# answers: asked without --paginate, or with it where the issue is known to have at most 90 comments (room for those
+# posted since the count). A read of every page is never asked "only if it changed" (look-across-lib.sh), and the same
+# page named with and without its number is read twice in a wake, so the plan names it one way (#5877).
+ir_one_page() {
+  [ "${1:-}" = api ] || return 1
+  iop_u=""; iop_all=no
+  for iop_a in "$@"; do
+    case "$iop_a" in
+      -X|--method|-f|-F|--field|--raw-field|--input|--include|-i|-H|--header|--cache) return 1 ;;
+      --paginate) iop_all=yes ;;
+      "repos/{owner}/{repo}/issues/"*"/comments?per_page=100") iop_u=$iop_a ;;
+    esac
+  done
+  [ -n "$iop_u" ] || return 1
+  [ "$iop_all" = yes ] || return 0
+  iop_n=${iop_u#"repos/{owner}/{repo}/issues/"}; iop_n=${iop_n%%/*}
+  iop_c=$(printf '%s\n' "${COMMENT_COUNTS:-}" | awk -F'\t' -v n="$iop_n" '$1 == n { print $2; exit }')
+  case "$iop_c" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$iop_c" -le 90 ]
+}
 
 # ir_is_write ARGS...: success when ARGS write (a method other than GET, a field or an input without -X GET, a GraphQL
 # mutation); irf_u is left as the first repos/ path named.

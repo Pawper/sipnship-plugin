@@ -2,7 +2,8 @@
 # The changes a landing would leave behind main (specs/009-queue-requests, "The line for runners", rule 7). The
 # service names them in one line on the drive issue, "Queue ahead: #L SHA before #N #M"; this prints one line for
 # each still worth an agent, "bring-ahead N: WORDS" (the agent's brief), or nothing. Read-only, no model, REST only.
-# A change is left out when it closed, is a draft, is held, paused or blocked, comes from a fork, closes a red-main
+# A change is left out when it closed, is a draft, is held, paused or blocked, closes an issue that waits on the builder
+# (or one that cannot be read), comes from a fork, closes a red-main
 # issue (or those cannot be read), already holds the
 # commit, an agent was already sent for that commit ("Fix agent asked" naming it), or the claim an agent sent to it
 # would make is refused (claim.sh, on each issue it closes, else on the change itself). The whole landing is left out
@@ -47,9 +48,15 @@ ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
     fi
   fi
   [ "$ok" = yes ] || continue
-  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
   head=$(ahead_change_head "$change")
   [ -n "$head" ] || continue
+  # A change held through a waiting issue cannot land, so a push to it would spend a run for nothing (#5901).
+  waits=no
+  for i in $(printf '%s' "$change" | cut -f6 | tr ',' ' '); do
+    marks=$(gh api "repos/{owner}/{repo}/issues/$i" --jq '[.labels[]?.name] | join(",")' 2>/dev/null) && [ "$(ahead_waits "$marks")" = no ] || { waits=yes; break; }
+  done
+  [ "$waits" = no ] || continue
   held=$(gh api "repos/{owner}/{repo}/compare/$sha...$head?per_page=1" --jq .status 2>/dev/null | tr -d '\r')
   case "$held" in behind|diverged) ;; *) continue ;; esac
   notes=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | split("\n")[0]' 2>/dev/null | tr -d '\r')

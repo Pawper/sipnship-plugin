@@ -58,6 +58,8 @@ EOF_HEAD_JOBS
 
 read_open_pull_requests() {
   rest_lines=""; pr_shas=""; unread_prs=0
+  # The changes the builder pressed Land on, from the queue's own lists: a waiting issue does not hold one of those.
+  landing_asked=$({ cat .scratch/queue/rush.list; cut -f3 .scratch/queue/rush.asked; } 2>/dev/null | tr -d '\r' | tr '\n' ' ')
   # A design/spec/mocks change that says in its own title or body it is held for the owner's (or
   # builder's) read counts as held here too, the same wording reads_held() reads from an issue (#2598):
   # a synthetic "Queue: hold" line is reported so held_by() below needs no change.
@@ -172,6 +174,8 @@ read_open_pull_requests() {
       if [ "$hb" != yes ] && [ "$(words_hold_cleared "$p_num" "$p_closes")" = yes ]; then p_hold=""; fi ;;
     esac
     held_by "$p_labels" "$p_hold" >/dev/null; p_at=""; p_go=""; p_rw=""; p_why=""
+    # Held through its waiting issue, label or not: never landing, and no agent brings it up to date (#5901).
+    [ "$hb" = yes ] || [ -z "$p_closes" ] || [ -z "${PLAN_WAITING:-}" ] || hb=$(held_through_issue "$p_num" "$p_closes" "$PLAN_WAITING" "$landing_asked")
     if [ "$hb" = yes ]; then p_why=hold
     elif [ "$p_ci" != red ]; then
       case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_why=paused ;; esac

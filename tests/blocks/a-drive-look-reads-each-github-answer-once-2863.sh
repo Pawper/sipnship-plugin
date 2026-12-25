@@ -74,6 +74,16 @@ eq "an empty answer prints nothing, as gh does" "0 0" "$(la_gh one api 'repos/{o
 printf '#!/bin/sh\nprintf "HTTP/2.0 403 Forbidden\\r\\n\\r\\n"; echo "{\\"message\\":\\"rate limit\\"}"; echo "gh: rate limit (HTTP 403)" >&2; exit 1\n' > "$la_dir/refusing"; chmod +x "$la_dir/refusing"
 la_out=$(SIPNSHIP_HOME="$la_dir/home" SIPNSHIP_REAL_GH="$la_dir/refusing" SIPNSHIP_LOOK_CACHE="$la_dir/one" sh "$root/scripts/drive/look-gh/gh" api 'repos/{owner}/{repo}/pulls/99' 2>"$la_dir/err"; echo "rc=$?")
 eq "a refusal is handed on as gh said it, so a spent hour is never read as a missing issue" '{"message":"rate limit"}|rc=1|1' "$(printf '%s' "$la_out" | tr '\n' '|')|$(grep -c 'HTTP 403' "$la_dir/err")"
+# The plan names one issue's comments the way the rest of a wake does (#5877): one page where one page holds them.
+op_u='repos/{owner}/{repo}/issues/42/comments?per_page=100'
+op_said() { ( COMMENT_COUNTS=$(printf '42\t12\t\n43\t140\twaiting'); . "$root/scripts/drive/issue-reads-lib.sh"; plan_gh_run() { printf '%s\n' "$*"; }; gh "$@" ); }
+eq "a short thread asked for in every page is asked as its one page" "api $op_u&page=1 --jq .[]" "$(op_said api --paginate "$op_u" --jq '.[]')"
+eq "a plain read names its page the same way" "api $op_u&page=1" "$(op_said api "$op_u")"
+eq "a long thread, or one with no count, still reads every page" "api --paginate repos/{owner}/{repo}/issues/43/comments?per_page=100|api --paginate repos/{owner}/{repo}/issues/44/comments?per_page=100" \
+  "$(op_said api --paginate 'repos/{owner}/{repo}/issues/43/comments?per_page=100')|$(op_said api --paginate 'repos/{owner}/{repo}/issues/44/comments?per_page=100')"
+eq "a comment posted is sent as it is" "api -X POST $op_u -f body=Hello" "$(op_said api -X POST "$op_u" -f body=Hello)"
+eq "one list gives each thread's comment count and the issues waiting on the builder" "43 |140" \
+  "$( . "$root/scripts/drive/issue-reads-lib.sh"; . "$root/scripts/drive/comments-page-lib.sh"; gh() { printf '42\t12\t\n43\t140\twaiting\n'; }; plan_open_threads; printf '%s|' "$PLAN_WAITING"; printf '%s\n' "$COMMENT_COUNTS" | awk -F'\t' '$1 == 43 { print $2 }')"
 # One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
 # the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
 lk_dir=$(mktemp -d)
