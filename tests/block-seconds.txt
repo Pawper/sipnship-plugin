@@ -335,3 +335,4 @@
 0 every Hermes tool and hook is judged or refused or listed
 0 runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
 0 the drive picks one fit job and says when it leaves one for Claude
+2 a red main has its failed jobs run again once, by the queue, before anything is held for it (#6022)

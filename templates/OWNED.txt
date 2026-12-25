@@ -152,6 +152,7 @@ scripts/ci/queue/rules-cause.sh
 scripts/ci/machine-faults.txt
 scripts/ci/queue/rules-rerun.sh
 scripts/ci/queue/rerun.sh
+scripts/ci/queue/main-rerun.sh
 scripts/ci/queue/rules-serial.sh
 scripts/ci/queue/rules-keep.sh
 scripts/ci/queue/rules-kept-list.sh

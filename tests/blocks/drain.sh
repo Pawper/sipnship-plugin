@@ -89,7 +89,7 @@ eq "the one in conflict is said in the log with its reason" "1" "$(printf '%s\n'
 eq "and kept for the Queue tab" "53" "$(cut -f1 "$po_dir/passed.tsv")"
 eq "the Queue tab's row for it says why, and keeps its state" "53	Watering reminders	green	green, and not in this landing: it conflicts with main; its agent merges main in first" "$(passed_open_say "$(printf '53\tWatering reminders\tgreen\tgreen and waiting to merge\n56\tFrost alerts\twaiting\tstill running CI\n')" "$(cat "$po_dir/passed.tsv")" | sed -n 1p)"
 eq "other rows are as they were" "56	Frost alerts	waiting	still running CI" "$(passed_open_say "$(printf '53\tWatering reminders\tgreen\tgreen and waiting to merge\n56\tFrost alerts\twaiting\tstill running CI\n')" "$(cat "$po_dir/passed.tsv")" | sed -n 2p)"
-eq "the drain names what it leaves every round, and the publisher shows it" "1 1" "$(grep -c 'redmain_round; passed_round;' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'passed_open_say "\$open_tsv"' "$root/templates/scripts/ci/publish-state.sh")"
+eq "the drain names what it leaves every round, and the publisher shows it" "1 1" "$(grep -c 'drain_main_rerun; redmain_round; passed_round;' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'passed_open_say "\$open_tsv"' "$root/templates/scripts/ci/publish-state.sh")"
 # A round reads the kept reason of a pull request it already tried, from tried-why.tsv, so the round
 # after the one above (where #52 lands and #51 is still only tried, not yet attempted) says why #51
 # did not land last time instead of a placeholder (#2398).

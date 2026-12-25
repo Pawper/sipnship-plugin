@@ -17,7 +17,7 @@
 here=$(dirname "$0")
 . "$here/lib.sh"; . "$here/self-issue-lib.sh"; . "$here/publish-lib.sh"
 . "$here/batch-lib.sh"
-. "$here/gate-lib.sh"; [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh"; . "$here/queue/gate-last.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
+. "$here/gate-lib.sh"; [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh"; . "$here/queue/wait.sh"; . "$here/queue/passed.sh"; . "$here/queue/quiet-main.sh"; . "$here/queue/turn.sh"; . "$here/queue/gate-last.sh"; . "$here/queue/main-rerun.sh" # the hold's words, a batch's wait's words (turn_paused_say) and fields, the runs GitHub never started (functions only)
 mode=idle; open_file=""; print_only=no
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -201,7 +201,7 @@ if [ -n "$main_runs" ] && [ -n "$rr" ]; then
   main_idle=no; [ "${rr%%	*}" -gt 0 ] 2>/dev/null && [ "${rr#*	}" = 0 ] && main_idle=yes
   main_waiting=$(main_waiting_said "$(main_unassigned "$main_runs" "$now_epoch" "$main_idle")")
 fi
-main_waiting=$(printf '%s %s' "$main_waiting" "$(command -v main_covers_for >/dev/null && main_covers_for "$main_runs" "$here/gate.sh" "$flaky_dir" "$now_epoch" "$main_sha")" | sed 's/^ *//; s/ *$//') # the landings a waiting landing's run covers (#4002)
+main_waiting=$(printf "%s %s %s" "$main_waiting" "$(main_rerun_card "$main_sha")" "$(command -v main_covers_for >/dev/null && main_covers_for "$main_runs" "$here/gate.sh" "$flaky_dir" "$now_epoch" "$main_sha")" | sed 's/  */ /g; s/^ //; s/ $//') # what the queue did about a failed check of main (queue/main-rerun.sh, #6022), and the landings a waiting landing's run covers (#4002)
 deploy_line=""; [ -f .claude/deploy.json ] && [ -f "$here/deploy-gate.sh" ] && deploy_line=$(sh "$here/deploy-gate.sh" --last "$base" 2>/dev/null | head -n 1)
 
 # 4. Compose.

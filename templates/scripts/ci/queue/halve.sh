@@ -275,7 +275,7 @@ round_leftout() {
 # waits for the next round.
 redmain_round() {
   rm_issue=""; rm_fixes=""
-  if [ -z "${redmain_landed:-}" ] && [ -z "$(printf '%s' "$rush_now" | tr -d ' ')" ]; then
+  if [ -z "${redmain_landed:-}" ] && [ -z "${main_rerun_waiting:-}" ] && [ -z "$(printf '%s' "$rush_now" | tr -d ' ')" ]; then
     rm_issue=$(main_red_issue)
     [ -z "$rm_issue" ] || rm_fixes=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\t\((.body // "") | gsub("[\r\n]+"; " "))"' 2>/dev/null | redmain_fixes "$rm_issue")
   fi

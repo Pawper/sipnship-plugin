@@ -365,3 +365,4 @@ shell-2 one script of the working tree runs in the Linux beside Windows, from a 
 shell-7 a red main held by a claim the service keeps with no comment is not owed a fix agent, nor is one whose claims cannot be read (#5906)
 shell-7 a red main with a standing "Taken by" note is not owed a fix agent, nor is a red change while the service claims cannot be read (#5914)
 shell-5 a proposed unit is published on its area, or the look says it could not work one out (drive, #5584)
+shell-7 a red main has its failed jobs run again once, by the queue, before anything is held for it (#6022)
