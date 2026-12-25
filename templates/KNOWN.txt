@@ -11,6 +11,7 @@
 .claude/rules.txt 97650aad5485461563d8d50af81dba8e4b8dd059
 .claude/rules.txt b5f8cafd973e77bf9707a9f14bd27fc4ad4d59c0
 .claude/rules.txt c0e106d92ef883b4a14f1db575bf895841234d42
+.claude/rules.txt f96e33b300c0a2e834384023cdec77219eac5ff1
 .github/workflows/audit.yml 00ddf6c8379ebc42d1e07aba5e6dccb0a2ff58c6
 .github/workflows/audit.yml 09e76cc5d4aee9da6f924698a2b0ba041bbab3ef
 .github/workflows/audit.yml 0a8b1cb14cb71b18b0bd295f51ad982190d77f60
@@ -533,7 +534,9 @@ scripts/ci/client-env-check.sh cd03fc4c7be5190255753e229f35272b7e05d0c6
 scripts/ci/closed-state-audit.sh b6329c61c018a3a25dfc100c156b55d7e187f34d
 scripts/ci/closes-check-audit.sh 830f22e6d2d7b38f561aaab29293bcd336016a2b
 scripts/ci/closes-check-shell.sh 090cb7baad63750b25791293693df69ca954c536
+scripts/ci/closes-check-shell.sh 44de56338307a61152d66a16e93b0e2c2a9ea1f3
 scripts/ci/closes-check-shell.sh ca316a2ffb245fb78d373a1fa05ebd7d4d6d5d08
+scripts/ci/closes-check.mjs 59e70b3d09346dd783452a06e57198fc6e0866d0
 scripts/ci/closes-check.mjs 8dc699be4dfe6db05dc2efe4dc4f99e38e0d1dad
 scripts/ci/closes-check.mjs fd37ebb3ad346f12bb2f36c65268a1bee6805fec
 scripts/ci/closes-check.sh 015db8af1ba20172c01b56415fda9f53aab33ff5
@@ -1661,12 +1664,14 @@ scripts/ci/queue/rules-batch.sh 8fced827e0378afa7e9d304f471346dd67300680
 scripts/ci/queue/rules-batch.sh 94386316f757f1b31d1d722b6efac06f7be996ba
 scripts/ci/queue/rules-batch.sh a31d3fe468610454c7b888568b5d54e9db65575f
 scripts/ci/queue/rules-batch.sh ae46cd7b2b496931c244552def578316ec3274ea
+scripts/ci/queue/rules-batch.sh b18b60752812f2ae2fa0c52d93b30d635f57e12d
 scripts/ci/queue/rules-batch.sh b58c56ea293247a65bedcd013c005f4b399734d6
 scripts/ci/queue/rules-batch.sh b8b1d30ae0fb727e2e09c993f0cbf9fb96ef0cc5
 scripts/ci/queue/rules-batch.sh bc638232c8d649868102f925d5864637b842f5a0
 scripts/ci/queue/rules-batch.sh cc2f47a8894caddcbcb32e1edbd12f89ff272815
 scripts/ci/queue/rules-batch.sh dcfa964d7cbd5c369de41795b7ec71eede9baebd
 scripts/ci/queue/rules-batch.sh dfddb012febbc015ddc0ec4dbca89735f627b596
+scripts/ci/queue/rules-batch.sh e2cdcb622dfb519ba7142138cd24a57f1ee0b43e
 scripts/ci/queue/rules-cause.sh 7248123e5b24d97140a4dced6c6bfe38d6dd8dc3
 scripts/ci/queue/rules-cause.sh f9bd1c12b6afc9ad3ace36a515bb40ea25b6ff60
 scripts/ci/queue/rules-checkout.sh 06b95fff53011faf597d2e86616f4f494192c973
