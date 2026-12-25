@@ -177,6 +177,34 @@ part_unrun() {
   return 0
 }
 
+# A batch's parts may run on the project's Linux machine while main's own check runs them on Windows, so a test that
+# fails only on Windows passed its batch and turned main red hours later (#6187). The sign-off, already on a Windows
+# machine for every change, runs the test blocks whose own file the change adds or edits (a suite's
+# tests/blocks/*.sh, each run by its "section" name through that suite's tests/run.sh), and nothing else: never a
+# second full set. Only where scripts/ci/linux-parts.txt names a part, only on Windows. 1, with the block named in
+# other_why, when one fails. The blocks see no sign-in and none of the workflow's secrets.
+other_system_blocks() {
+  other_why=""
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
+  grep -q '^[^#[:space:]]' "$here/linux-parts.txt" 2>/dev/null || return 0
+  ob_files=$(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- '*tests/blocks/*.sh') || return 0
+  [ -n "$ob_files" ] || return 0
+  [ ! -f scripts/ci/gen-shipped-manifest.mjs ] || node scripts/ci/gen-shipped-manifest.mjs --current >/dev/null 2>&1 || :
+  while IFS= read -r ob_file; do
+    ob_top=${ob_file%tests/blocks/*}
+    [ -f "${ob_top}tests/run.sh" ] || continue
+    ob_name=$(sed -n "s/^section ['\"]\(.*\)['\"].*\$/\1/p" "$ob_file" | head -n 1 | tr -d '\r' | sed "s/'\"'\"'/'/g")
+    [ -n "$ob_name" ] || continue
+    say "Run on Windows, where main is checked: $ob_name"
+    (cd "./$ob_top" && env -u GH_TOKEN -u GH_REPO -u GH_PACKAGES_TOKEN -u SECRETS_JSON -u VARS_JSON -u JOB_PR -u JOB_SHA \
+      -u JOB_HEAD_REF -u JOB_BASE_REF -u JOB_LABELS -u JOB_PR_BODY -u JOB_CLASSES -u JOB_FULL -u JOB_PARTS \
+      SIPNSHIP_TEST_PLACE=usual sh tests/run.sh --block "$ob_name" </dev/null >&2) || { other_why=$ob_name; return 1; }
+  done <<EOF
+$ob_files
+EOF
+  return 0
+}
+
 # part_plan: in a run of one part ($one), once what the change needs
 # ($needed) is worked out on the merge. The sign-off reads every part's
 # result and ends the run with its word; a part this change does not need
@@ -191,6 +219,7 @@ part_plan() {
     pp_state=$(printf '%s\n' "$pp_word" | cut -f1)
     pp_code=1
     [ "$pp_state" != success ] || pp_code=0
+    if [ "$pp_code" = 0 ] && ! other_system_blocks; then verdict failure "Fails on Windows, where main is checked: $other_why" 1; fi
     [ "$pp_state" = success ] || part_unrun "$sha" "$(part_waiting "$needed" "$pp_states")"
     verdict "$pp_state" "$(printf '%s\n' "$pp_word" | cut -f2-)" "$pp_code"
   fi

@@ -243,6 +243,7 @@
 . "$root/tests/blocks/the-line-lease-is-looked-at-in-a-small-run-of-its-own.sh"
 . "$root/tests/blocks/an-off-line-says-so-and-why-5130.sh"
 . "$root/tests/blocks/one-part-a-run-and-the-sign-off-reads-them-all.sh"
+. "$root/tests/blocks/the-sign-off-runs-the-changed-test-blocks-on-windows-6187.sh"
 . "$root/tests/blocks/a-job-of-the-workflow-runs-here-as-github-runs-it.sh"
 . "$root/tests/blocks/a-change-to-the-rules-gets-a-full-run-and-every-caller-agrees.sh"
 . "$root/tests/blocks/a-change-on-a-branch-named-like-a-batch-is-no-batch.sh"
