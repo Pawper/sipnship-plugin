@@ -29,7 +29,11 @@ esac
 exit 0
 FAKE
 chmod +x "$ad_dir/bin/gh"
-ad_run() { : > "$ad_dir/log"; AD_DIR="$ad_dir" AD_LABELS="$1" AD_REPLY="$2" PRESS_MINUTES=999999999 PATH="$ad_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
+# Every run here is from the case's own folder, with the sample project's own
+# area list, so what this project's list holds never changes an answer.
+ad_areas() { mkdir -p "$1/.claude"; printf 'schedule src/schedule/\nqueue src/queue/\nseeds src/seeds/\ncompost src/compost/\n' > "$1/.claude/areas.txt"; }
+ad_areas "$ad_dir"
+ad_run() { : > "$ad_dir/log"; (cd "$ad_dir" && AD_DIR="$ad_dir" AD_LABELS="$1" AD_REPLY="$2" PRESS_MINUTES=999999999 PATH="$ad_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1); }
 eq "label on: the proposal is approved whole with no reply, by Auto Drive" "dispatch 214 Watering schedule skips the first bed
 dispatch 223 Seed packets
 approved by Auto Drive" "$(ad_run 'drive,drive:auto' '')"
@@ -59,7 +63,8 @@ exit 0
 FAKE
 chmod +x "$sr_dir/bin/gh"
 # The presses below are dated; how long a press stays good is its own block's case, so they never age here.
-sr_run() { printf '%s' "$1" > "$sr_dir/comments"; SR_DIR="$sr_dir" PRESS_MINUTES=999999999 PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
+ad_areas "$sr_dir"
+sr_run() { printf '%s' "$1" > "$sr_dir/comments"; (cd "$sr_dir" && SR_DIR="$sr_dir" PRESS_MINUTES=999999999 PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1); }
 sr_started='2026-11-04T01:30:00Z	maya-drive	Round started: 1 agent at work.\n\n- #214\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[214],"areas":["schedule"]}],"held":[]} -->
 '
 sr_proposed='2026-11-04T01:50:00Z	maya-drive	Proposed next round: 2 agents.\n\n- #226\n- #223, #240: both change the seed list\n\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[226],"areas":["queue"]},{"issues":[223,240],"whyTogether":"both change the seed list","areas":["seeds"]}],"held":[]} -->
@@ -91,7 +96,7 @@ eq "once that round is published as started, the request does not start it again
 sr_text='2026-11-04T01:40:00Z	maya-drive	Proposal for Tuesday\n1. merge 51\n2. dispatch 226 Land now and Land next\n3. dispatch 223 240 Seed list\nstop: proposal ready for approval
 '
 eq "a published round that repeats the numbered proposal keeps that proposal's numbers" "dispatch 223 240 Seed list
-approved by maya" "$(printf '%s' "$sr_text$sr_proposed" > "$sr_dir/comments"; printf '2026-11-04T02:00:00Z\tmaya\t3\n' >> "$sr_dir/comments"; sed -i 's/drive,drive:auto/drive/' "$sr_dir/bin/gh"; SR_DIR="$sr_dir" PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1)"
+approved by maya" "$(printf '%s' "$sr_text$sr_proposed" > "$sr_dir/comments"; printf '2026-11-04T02:00:00Z\tmaya\t3\n' >> "$sr_dir/comments"; sed -i 's/drive,drive:auto/drive/' "$sr_dir/bin/gh"; cd "$sr_dir" && SR_DIR="$sr_dir" PATH="$sr_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1)"
 # A press is about the work, not the proposal's comment (#2928): with Auto Drive off, the look the press wakes proposes the same work again, numbered and published, and still starts it.
 sr_again_num='2026-11-04T02:06:00Z	maya-drive	Proposal for Tuesday\n1. dispatch 226: Land now and Land next\n2. dispatch 223 240: Seed list\nstop: proposal ready for approval
 '
@@ -176,6 +181,7 @@ esac
 exit 0
 FAKE
 chmod +x "$dn_dir/bin/gh"
+ad_areas "$dn_dir"
 dn_run() { PATH="$dn_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
 printf 'dispatch 214 Watering schedule skips the first bed\ndispatch 223 Seed packets\n' > "$dn_dir/.scratch/drive/done.tsv"
 eq "every goal the reply named was already recorded done: the check that held it is named, not only the reply" "nothing: Auto Drive replied \"all\" and approved no goal; held: every goal it named was already recorded done in an earlier look, so none is derived again" "$(cd "$dn_dir" && dn_run)"
