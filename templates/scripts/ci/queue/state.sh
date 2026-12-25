@@ -237,6 +237,7 @@ ci_dispatch() {
     # (#3117: two full checks a minute apart, for one commit, held every
     # green change behind a stale red-main issue for over an hour).
     [ "$1" != "$base" ] || { [ -z "${flaky_dir:-}" ] || { mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$flaky_dir/main-dispatched" 2>/dev/null || true; }; }
+  elif [ "$1" = "$base" ] && ! grep -v '^[[:space:]]*#' .github/workflows/ci.yml 2>/dev/null | grep -q workflow_dispatch && grep -q '^  push:' .github/workflows/ci.yml 2>/dev/null; then say "ci.yml has no workflow_dispatch trigger, so nothing was started on $1; its own push run checks it."
   else
     say "Could not start CI on $1; start it from the Actions page."
   fi

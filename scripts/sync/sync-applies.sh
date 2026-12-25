@@ -186,7 +186,19 @@ applies_runner_watch() {
   [ -f "$rw_wf" ] && [ ! -f "$tpl/$rw_wf" ] || return 0
   if [ "$force" = yes ] || [ "$(known_match "$known" "$rw_wf" "$(cat "$rw_wf")" "$runs_on" "$run_shell")" = yes ]; then
     remove="${remove:+$remove }$rw_wf"
-    echo "  watch:    $rw_wf goes: the nightly audit and the session brief now say when a runner is offline or a run sits queued, from this project's own runners. Removed with --apply"
+    # The audit says it only once its copy here is the current one.
+    rw_old=""
+    for rw_f in .github/workflows/audit.yml scripts/ci/nightly-audit.sh scripts/ci/nightly-audit-runners.sh; do
+      case " ${missing:-} " in *" $rw_f "*) continue ;; esac
+      if [ ! -f "$rw_f" ]; then rw_old="$rw_old $rw_f"; continue; fi
+      case " ${own:-} " in *" $rw_f "*) rw_old="$rw_old $rw_f"; continue ;; esac
+      [ "$force" = yes ] || case " ${edited:-} " in *" $rw_f "*) rw_old="$rw_old $rw_f" ;; esac
+    done
+    if [ -z "$rw_old" ]; then
+      echo "  watch:    $rw_wf goes: the nightly audit and the session brief now say when a runner is offline or a run sits queued, from this project's own runners. Removed with --apply"
+    else
+      echo "  watch:    $rw_wf goes. The session brief says when a runner is offline or a run sits queued; the nightly audit does not here yet, since these are not the current copies:$rw_old. Removed with --apply"
+    fi
   else
     echo "  watch:    $rw_wf is edited here and no longer in the templates; on a hosted runner it fails at every schedule once hosted minutes are used up. Remove it, or pass --force"
   fi

@@ -5,6 +5,10 @@ name: CI
 on:
   pull_request:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 defaults:
   run:
     shell: bash
@@ -12,6 +16,8 @@ defaults:
 jobs:
   checks:
     runs-on: [self-hosted, windows]
+    env:
+      BASE: HEAD^1
     steps:
       - uses: actions/checkout@v4
         with:

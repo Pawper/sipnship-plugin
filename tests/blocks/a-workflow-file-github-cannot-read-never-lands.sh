@@ -221,6 +221,16 @@ jobs:
     secrets: inherit
 EOF
 )"
+# What GitHub reads and every run would then fail on.
+wf_job() { printf 'on: push\npermissions:\n  contents: read\njobs:\n  plan:\n    runs-on: x\n    steps:\n      - run: echo seeds\n  water:\n    runs-on: x\n    steps:\n'; cat; }
+eq "a job reading a job it does not need is refused" "1 reads.yml:9" "$(printf '      - run: echo ${{ needs.plan.result }}\n' | wf_job | wf reads.yml)"
+eq "one reading a step it does not have is refused" "1 step.yml:9" "$(printf '      - run: echo ${{ steps.pick.outputs.bed }}\n' | wf_job | wf step.yml)"
+eq "a repository script with no checkout is refused, at the step" "1 bare.yml:12" "$(printf '      - run: sh scripts/water.sh\n' | wf_job | wf bare.yml)"
+eq "after a checkout it passes, and a script tested for or only echoed passes without one" "0 |0 " "$(printf '      - uses: actions/checkout@v4\n      - run: sh scripts/water.sh\n' | wf_job | wf out.yml)|$(printf '      - run: |\n          if [ -f scripts/water.sh ]; then sh scripts/water.sh; fi\n          echo "then: sh scripts/more.sh"\n' | wf_job | wf soft.yml)"
+eq "a cancel without the grant is refused" "1 grant.yml:13" "$(printf '      - uses: actions/checkout@v4\n      - run: sh scripts/ci/failure-report.sh cancel\n' | wf_job | wf grant.yml)"
+mkdir -p "$wf_dir/.github/workflows"
+printf '      - uses: actions/checkout@v4\n      - run: sh scripts/gone.sh\n' | wf_job > "$wf_dir/.github/workflows/gone.yml"
+eq "a script that is not in the repository is refused" "1" "$(cd "$wf_dir" && node "$wf_chk" 2>&1 | grep -c 'gone.yml:13: .*which is not in this repository')"
 eq "every workflow here and every one the plugin ships passes, with no argument" "0" "$(cd "$root/.." && node "$wf_chk" >/dev/null 2>&1; echo $?)"
 eq "the checks job runs it, here and in the template, and the quick checks read it from there" "1 1" "$(grep -c 'workflows-check.mjs' "$root/../.github/workflows/ci.yml") $(grep -c 'workflows-check.mjs' "$root/templates/.github/workflows/ci.yml")"
 

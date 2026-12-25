@@ -5,6 +5,8 @@
 // job in it. A check that reads lines of text cannot see that (a plain value holding a colon and a space once passed
 // every check and stopped the drive's wake for 21 hours). Node only, no package: a small reader for the part of YAML
 // workflow files use (mappings, lists, quoted and plain values, block text, flow lists, anchors and aliases).
+// It also fails on what GitHub reads but every run would then fail on: a job reading needs or steps it does not have,
+// a repository script run with no checkout or that is not there, and a call its job's permissions refuse.
 // Usage: node scripts/ci/workflows-check.mjs [FILE...]   (no file: every workflow here and every one the plugin ships)
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 
@@ -248,8 +250,70 @@ function tooLong(node, line, out, key) {
   return out;
 }
 
-/** What GitHub refuses in a workflow that is valid YAML: a list of { line, msg }. */
-export function problems(root) {
+/** A node's value; a flow list or map ([ ], { }) holds its values bare. */
+const raw = (n) => (n && typeof n === "object" && "line" in n ? n.v : n);
+
+/** Every text under a node. */
+function texts(v, out = []) {
+  if (typeof v === "string") out.push(v);
+  else if (v instanceof Map) for (const [k, n] of v) { if (k === "if" && typeof raw(n) === "string") out.push(`\${{ ${raw(n)} }}`); texts(raw(n), out); }
+  else if (Array.isArray(v)) for (const n of v) texts(raw(n), out);
+  return out;
+}
+const names = (text, re) => [...new Set([...text.matchAll(re)].map((m) => m[1]))];
+const SCRIPT = /(?:^|[\s;&|(])(?:sh|bash|node|\.)[ \t]+(?:\.\/)?((?:scripts|status)\/[\w./-]*\w)/gm;
+// Calls that need a grant beyond reading the code: [what the step runs, scope, level].
+const GRANTS = [
+  [/failure-report\.sh"? cancel/, "actions", "write"],
+  [/signoff-line\.sh/, "statuses", "write"],
+  [/report-(?:red|green)\.sh(?![^\n]*\|\| true)/, "issues", "write"],
+];
+
+/** Whether a permissions node grants scope:level; null when nothing is declared, which cannot be judged. */
+function grants(node, scope, level) {
+  if (!node) return null;
+  const v = node.v instanceof Map ? raw(node.v.get(scope)) : node.v;
+  return v === "write" || v === "write-all" || (level === "read" && (v === "read" || v === "read-all"));
+}
+
+/** What a job's runs would fail on: a list of { line, msg }. `exists(path)`, when given, says a script is in the tree. */
+function wouldFail(top, name, job, exists) {
+  const out = [], j = job.v, bad = (line, msg) => out.push({ line, msg });
+  const steps = Array.isArray(j.get("steps")?.v) ? j.get("steps").v.filter((s) => s.v instanceof Map) : [];
+  const need = j.get("needs")?.v;
+  const needs = new Set(Array.isArray(need) ? need.map(raw) : [need]);
+  const ids = new Set(steps.map((s) => s.v.get("id")?.v));
+  const read = texts(j).join("\n").match(/\$\{\{[\s\S]*?\}\}/g)?.join("\n") ?? "";
+  for (const x of names(read, /(?<![\w.])needs\.([A-Za-z_][\w-]*)/g)) if (!needs.has(x)) bad(job.line, `the job "${name}" reads needs.${x}, but does not list "${x}" under "needs:"`);
+  for (const x of names(read, /(?<![\w.])steps\.([A-Za-z_][\w-]*)\./g)) if (!ids.has(x)) bad(job.line, `the job "${name}" reads steps.${x}, but no step of it has "id: ${x}"`);
+  let checkedOut = false, elsewhere = !!(j.get("defaults") || top.get("defaults")?.v?.get?.("run")?.v?.get?.("working-directory"));
+  for (const s of steps) {
+    const uses = s.v.get("uses")?.v, run = s.v.get("run")?.v;
+    if (typeof uses === "string" && uses.startsWith("actions/checkout")) {
+      checkedOut = true;
+      const w = s.v.get("with")?.v;
+      if (w instanceof Map && ["path", "repository", "ref"].some((k) => w.has(k))) elsewhere = true;
+    }
+    if (typeof run !== "string") continue;
+    const code = run.split("\n").filter((l) => !/^\s*(#|echo\s)/.test(l)).join("\n");
+    if (/\bgit\s+(clone|init|fetch)\b/.test(code)) checkedOut = true;
+    const moved = s.v.has("working-directory") || /(^|[;&|]\s*)(cd|pushd)\s/m.test(code);
+    for (const f of moved ? [] : names(code, SCRIPT)) {
+      if (code.includes(`-f ${f}`) || code.includes(`-f "${f}"`)) continue;
+      if (!checkedOut) bad(s.line, `the job "${name}" runs ${f} with no actions/checkout step before it`);
+      else if (!elsewhere && exists && !exists(f)) bad(s.line, `the job "${name}" runs ${f}, which is not in this repository`);
+    }
+    const env = [s.v.get("env"), j.get("env"), top.get("env")].map((e) => e?.v?.get?.("GH_TOKEN")?.v).find(Boolean);
+    if (env && /secrets\.|steps\./.test(env)) continue;
+    for (const [re, scope, level] of GRANTS) {
+      if (re.test(code) && grants(j.get("permissions") ?? top.get("permissions"), scope, level) === false) bad(s.line, `the job "${name}" needs "${scope}: ${level}" under "permissions:" for this step`);
+    }
+  }
+  return out;
+}
+
+/** What GitHub refuses in a workflow that is valid YAML, and what its runs would fail on: a list of { line, msg }. */
+export function problems(root, exists) {
   const out = tooLong(root, root.line, []), bad = (line, msg) => out.push({ line, msg });
   if (!(root.v instanceof Map)) return [{ line: root.line, msg: "a workflow is a set of 'key: value' lines at the top, and this is not" }];
   const top = root.v, keys = (m, ok, what) => { for (const [k, n] of m) if (!ok.includes(k)) bad(n.line, `"${k}:" is not a key a ${what} can have here; is it indented wrongly?`); };
@@ -263,6 +327,7 @@ export function problems(root) {
     if (!(job.v instanceof Map)) { bad(job.line, `"${name}:" under "jobs:" is not a job (a job is a set of 'key: value' lines); is it at the wrong depth?`); continue; }
     const j = job.v;
     keys(j, JOB, "job");
+    out.push(...wouldFail(top, name, job, exists));
     if (!j.has("runs-on") && !j.has("uses")) bad(job.line, `the job "${name}" has neither "runs-on:" nor "uses:"`);
     const need = j.get("needs");
     if (need) for (const x of Array.isArray(need.v) ? need.v.map((e) => e.v) : [need.v]) if (typeof x === "string" && !jobs.v.has(x)) bad(need.line, `"needs:" in the job "${name}" names "${x}", which is no job`);
@@ -280,11 +345,11 @@ export function problems(root) {
 }
 
 /** Every refusal in one file's text, as { line, msg }. */
-export function check(text) {
+export function check(text, exists) {
   if (text.trim() === "") return [{ line: 1, msg: "the file is empty" }];
   let root;
   try { root = parse(text); } catch (e) { if (e.line) return [{ line: e.line, msg: e.message }]; throw e; }
-  return problems(root);
+  return problems(root, exists);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())) {
@@ -294,7 +359,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "
   let bad = 0;
   for (const f of files) {
     if (!existsSync(f)) continue;
-    for (const p of check(readFileSync(f, "utf8"))) { bad++; console.error(`${f}:${p.line}: ${p.msg}`); }
+    // A workflow's scripts are looked for beside its .github folder: here, or in the plugin's templates.
+    const root = /^(.*?)\.github\/workflows\//.exec(f.replace(/\\/g, "/"));
+    for (const p of check(readFileSync(f, "utf8"), root && ((s) => existsSync(root[1] + s)))) { bad++; console.error(`${f}:${p.line}: ${p.msg}`); }
   }
   if (bad) { console.error(`${bad} problem(s): GitHub would refuse a workflow file like this and run nothing from it.`); process.exit(1); }
   console.log(`${files.length} workflow files read; each one is valid.`);

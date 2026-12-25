@@ -12,7 +12,8 @@
 #   ... --apply --no-commit   write and stage, leaving the commit to the agent
 #   ... --take-plugin-copy PATH   this project's change three-way merged onto the plugin's copy of one file
 # A path in .claude/project-owned.txt (one per line) is the project's from
-# then on: listed, never compared or written. A generator that outgrew the
+# then on: listed, never compared or written; a step name in
+# .claude/declined-steps.txt is never carried. A generator that outgrew the
 # template (scripts/design/generate.mjs with blocks of its own) goes there.
 #
 # What it does with each kind of file:
@@ -48,7 +49,7 @@
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-family.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
 apply=no; force=no; only=""; no_commit=no; take=""
@@ -189,33 +190,6 @@ $p
   done
   [ -z "$kept_family" ] || newfiles=$(family_drop "$newfiles" "$kept_family")
 fi
-# A filled workflow (ci.yml, or a plugin workflow edited here) is not kept
-# whole: a named template step its copy lacks is carried in, by step name.
-# A project synced to 0.24.0 kept its edited ci.yml and never got the mock
-# check's step.
-carry=""
-for p in .github/workflows/ci.yml $edited; do
-  case "$p" in .github/workflows/*.yml) ;; *) continue ;; esac
-  [ -f "$p" ] && [ -f "$tpl/$p" ] || continue
-  [ -n "$only" ] && [ "$p" = .github/workflows/ci.yml ] && continue
-  [ "$force" = yes ] && [ "$p" != .github/workflows/ci.yml ] && continue
-  case "
-$project_owned
-" in *"
-$p
-"*) continue ;; esac
-  c_tpl=$(filled_text "$(cat "$tpl/$p")" "$runs_on" "$run_shell")
-  c_steps=$(missing_steps "$c_tpl" "$(cat "$p")")
-  [ -n "$c_steps" ] || continue
-  printf '%s\n' "$c_steps" | grep -qv '	placeholder$' && carry="$carry $p"
-  printf '%s\n' "$c_steps" | while IFS="	" read -r c_j c_n c_ph; do
-    if [ -n "$c_ph" ]; then
-      echo "  step:     $p job $c_j lacks the template's step \"$c_n\"; placeholder, not carried"
-      continue
-    fi
-    echo "  step:     $p job $c_j lacks the template's step \"$c_n\"; carried in with --apply, the rest of the file kept"
-  done
-done
 # Two more things that do not apply to every project: the Deploy workflow
 # on the guard path, and the retired hosted runner watch. Both read and set
 # the lists above; sync-applies.sh says why each goes.
@@ -276,6 +250,7 @@ $d
   dep_todo=$dep_next
 done
 willwrite=" $changed $missing $defaults $newfiles "
+report_steps
 # refusal_of PATH: why a workflow cannot be written here, or nothing. The
 # dry run and --apply both ask, so what one says the other does.
 refusal_of() {
@@ -350,55 +325,16 @@ if [ -z "$only" ] && [ -f .github/workflows/ci.yml ]; then
   fi
   [ -n "$jobs" ] && echo "  ci.yml is yours; the template has jobs it lacks: $(printf '%s' "$jobs" | tr '\n' ' ') (copy them from $tpl/.github/workflows/ci.yml and add each to CI passed)"
 fi
-# A release workflow that builds on every merge (workflow_run of CI) is
-# the project's own file; say so, and how to make it follow Deploy.
-for wf_f in .github/workflows/*.yml; do
-  [ -z "$only" ] && [ -f "$wf_f" ] || continue
-  if [ "$(per_merge_release "$(cat "$wf_f")")" = yes ]; then
-    echo "  $wf_f builds a release on every merge to main (it starts on workflow_run of CI). Make it follow Deploy instead: workflow_run of Deploy plus workflow_dispatch, and list it under \"releases\" in .claude/deploy.json. How: $tpl/scripts/ci/QUEUE.md, \"Release channels follow Deploy\""
-  fi
-done
+report_workflows
 for f in .gitattributes .gitignore; do
   [ -z "$only" ] && [ -f "$f" ] || continue
   lines=$(missing_lines "$(cat "$tpl/$f")" "$(cat "$f")")
   if [ -n "$lines" ]; then echo "  $f is yours; the template has lines it lacks: $(printf '%s' "$lines" | tr '\n' ';' | sed 's/;$//; s/;/; /g')"; fi
 done
 
-# Numbering: a migration glob that matches no file, while a common folder
-# holds migrations, makes next-number answer 0001 and the gate refuse real
-# ones. Say which line to write.
-if [ -f .claude/numbering.txt ] && [ -f "$tpl/scripts/ci/numbering-lib.sh" ]; then
-  . "$tpl/scripts/ci/numbering-lib.sh"
-  mg=$(numbering_glob "$(cat .claude/numbering.txt)" migration)
-  if [ -n "$mg" ]; then
-    tracked=$(git ls-files 2>/dev/null)
-    set -f; hit=$(printf '%s\n' "$tracked" | while IFS= read -r f; do case "$f" in $mg) echo y; break ;; esac; done); set +f
-    guess=$(migration_glob_guess "$tracked")
-    if [ -z "$hit" ] && [ -n "$guess" ] && [ "$guess" != "$mg" ]; then
-      echo "  numbering: .claude/numbering.txt says migrations are \"$mg\", which matches no file; they are in \"$guess\". Change the line to: migration $guess"
-    fi
-  fi
-fi
+report_numbering_deploys
 
-# Deploys: a project that deploys to Vercel with no guard builds every
-# branch; one with a hand-written guard may diff HEAD^..HEAD, which drops
-# the changes a skipped build held. Offer the setup either way.
-if [ -f "$tpl/scripts/ci/deploy-lib.sh" ]; then
-  . "$tpl/scripts/ci/deploy-lib.sh"
-  vj=$(git ls-files 'vercel.json' '*/vercel.json' 2>/dev/null | head -n 1)
-  vercel=no
-  { [ -n "$vj" ] || [ -d .vercel ] || grep -q '"vercel"\|"next"' package.json */package.json 2>/dev/null; } && vercel=yes
-  if [ "$vercel" = yes ] && [ ! -f .claude/deploy.json ]; then
-    kind=none; [ -n "$vj" ] && kind=$(guard_kind "$(cat "$vj")")
-    app=.; [ -n "$vj" ] && app=$(dirname "$vj")
-    case "$kind" in
-      handwritten) echo "  deploys:  $vj has a hand-written guard$(grep -q 'HEAD^' "$vj" && printf ' that diffs HEAD^..HEAD: when a push ends in a docs-only commit, the app changes before it are skipped and never deploy'); replace it with the plugin's guard, the same kind of setup done right: $self --apply --only deploy, then sh scripts/deploy-setup.sh guard $app. Whether it is already merged makes no difference; the setup rewrites vercel.json either way" ;;
-      none) echo "  deploys:  this project deploys to Vercel with nothing keeping build CPU down; every branch builds. Run: $self --apply --only deploy, then sh scripts/deploy-setup.sh \"\" $app" ;;
-    esac
-  fi
-fi
-
-work=$(printf '%s%s%s%s%s' "$changed" "$missing" "$defaults" "$newfiles" "$carry" | tr -d ' ')
+work=$(printf '%s%s%s%s%s' "$changed" "$missing" "$defaults" "$newfiles" "$carry$page" | tr -d ' ')
 if [ -z "$work" ]; then echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."; exit 0; fi
 # A project that still passes --deploy (gone in 0.16.0) wanted a deploy
 # after every landing: intervalMinutes 0 is that, unless another pull
@@ -410,35 +346,7 @@ fi
 if [ -f .claude/deploy.json ] && grep -q '"releases"' .claude/deploy.json && ! grep -q '"releaseOn"' .claude/deploy.json && grep -qE '"intervalMinutes"[[:space:]]*:[[:space:]]*0[^0-9]' .claude/deploy.json; then
   echo "  releases: .claude/deploy.json lists release workflows with intervalMinutes 0 and no releaseOn, so the queue starts them after every landing that ships. To hold them until asked, add \"releaseOn\": \"ask\" and start them with merge-queue.sh --release."
 fi
-# The queue's published state (spec 001) is on when the project says so.
-if [ -f scripts/ci/merge-queue.sh ] && [ -f "$tpl/scripts/ci/publish-state.sh" ] && command -v gh >/dev/null 2>&1; then
-  qps=$(gh api "repos/{owner}/{repo}/actions/variables/QUEUE_PUBLISH_STATE" --jq .value 2>/dev/null) || qps=""
-  [ "$qps" = issue ] || echo "  publish:  the merge queue can keep a \"Merge queue\" issue current with what it is doing, for anyone who can see the repository: gh variable set QUEUE_PUBLISH_STATE --body issue, then pin the issue it creates. sh scripts/ci/publish-state.sh --print shows the body first."
-fi
-# A project with its own runners spends no hosted minutes by default: the
-# scheduled drain runs on them (QUEUE_RUNS_ON, set here with --apply), and
-# the runner watch is a task on their machine, not a hosted job.
-case "$runs_on" in
-  *self-hosted*)
-    if command -v gh >/dev/null 2>&1; then
-      qro=$(gh api "repos/{owner}/{repo}/actions/variables/QUEUE_RUNS_ON" --jq .value 2>/dev/null) || qro=""
-      q_label=$(printf '%s' "$runs_on" | tr -d '[]' | tr ',' '\n' | sed 's/^[ \t]*//; s/[ \t]*$//' | grep -vix 'self-hosted' | head -n 1)
-      case "$qro" in
-        ''|ubuntu*|windows-latest|macos*)
-          if [ "$apply" = yes ] && [ -n "$q_label" ] && gh variable set QUEUE_RUNS_ON --body "$q_label" >/dev/null 2>&1; then
-            echo "  queue:    the scheduled drain now runs on this project's runners (QUEUE_RUNS_ON=$q_label)$([ -n "$qro" ] && echo '; it ran hosted before, a billed minute every run in a private repository')."
-          else
-            echo "  queue:    the scheduled drain runs on ${qro:-any self-hosted Windows runner, since QUEUE_RUNS_ON is unset} though this project's runners are ${q_label:-labeled otherwise}; run with --apply to set QUEUE_RUNS_ON=${q_label:-<label>}, or: gh variable set QUEUE_RUNS_ON --body ${q_label:-<label>}"
-          fi ;;
-      esac
-      if [ -f .github/workflows/runner-watch.yml ] && [ -f "$tpl/scripts/ci/runner-watch-install.ps1" ]; then
-        echo "  watch:    the runner watch runs on the runners' machine now, not hosted. Once, on that machine: powershell -ExecutionPolicy Bypass -File scripts\\ci\\runner-watch-install.ps1 (cron elsewhere)."
-      fi
-    fi ;;
-esac
-if command -v gh >/dev/null 2>&1 && gh api "repos/{owner}/{repo}/actions/variables/DEPLOY_JOBS_ON" >/dev/null 2>&1; then
-  echo "  deploy:   the repository variable DEPLOY_JOBS_ON is no longer read; Deploy's plan runs where ci.yml's jobs run. Remove it: gh variable delete DEPLOY_JOBS_ON"
-fi
+report_variables
 if [ "$apply" = no ]; then echo "Nothing was changed. To write these on a branch: $self --apply${only:+ --only $(printf '%s' "$only" | tr ' ' ',')}"; exit 0; fi
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "The working tree has uncommitted changes; commit or move them aside first." >&2; exit 1; }
@@ -460,7 +368,7 @@ esac
 written=""; w_exec=""
 if [ -n "$remove" ]; then for r in $remove; do git rm -q -- "$r"; echo "  removed:  $r"; done; fi
 for p in $carry; do
-  c_text=$(carry_steps "$(filled_text "$(cat "$tpl/$p")" "$runs_on" "$run_shell")" "$(cat "$p")")
+  c_text=$(carry_steps "$(step_template "$p")" "$(cat "$p")" "$(skipped_of "$p")")
   printf '%s\n' "$c_text" > "$p"
   echo "  carried:  the template's new steps into $p; the rest of it kept"
   written="$written $p"
@@ -500,7 +408,7 @@ for p in $changed $missing $defaults $newfiles; do
   written="$written $p"
 done
 [ -z "$w_exec" ] || chmod +x $w_exec 2>/dev/null || true
-[ -n "$(printf '%s' "$written$remove" | tr -d ' ')" ] || { echo "Nothing written: every differing file was edited here or refused above."; git checkout -q -; exit 0; }
+[ -n "$(printf '%s' "$written$remove$page" | tr -d ' ')" ] || { echo "Nothing written: every differing file was edited here or refused above."; git checkout -q -; exit 0; }
 # Scripts must stay LF: a repository that checks out CRLF breaks every
 # shell script it copies. Pin the types the sync writes, once.
 lf_add=""
@@ -519,6 +427,7 @@ if [ -n "$lf_add" ]; then
   echo "  pinned:   $lf_add to LF in .gitattributes, since this repository checks out CRLF"
 fi
 [ -z "$written" ] || git add -- $written
+build_rules_page
 # What was kept is proved before anything is committed: each kept file's
 # own smoke check is run, and a failure (a word of complaint, or nothing
 # said at all) stops the sync with the writes staged, never committed.

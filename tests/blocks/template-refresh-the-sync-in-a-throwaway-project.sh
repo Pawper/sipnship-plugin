@@ -26,6 +26,8 @@ eq "the next job is untouched" "Report once for every job" "$(printf '%s\n' "$cs
 eq "carrying into a complete copy changes nothing" "same" "$([ "$(carry_steps "$cs_tpl" "$cs_tpl")" = "$cs_tpl" ] && echo same || echo differs)"
 ss_d=$(ss_new)
 cp "$fixtures_sync/ci-lacks-steps.yml" "$ss_d/.github/workflows/ci.yml"
+mkdir -p "$ss_d/scripts/ci"
+for gf in pr-text.sh check-log.sh mock-check.sh; do cp "$root/templates/scripts/ci/$gf" "$ss_d/scripts/ci/$gf"; done
 git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
 ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
 eq "the dry run names the step ci.yml lacks" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'step:     .github/workflows/ci.yml job checks lacks the template.s step "Fail when a screen changes and its mock does not"')"
@@ -45,6 +47,101 @@ ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
 eq "the dry run says the placeholder is not carried" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'step:     .github/workflows/ci.yml job full lacks the template.s step "Run everything"; placeholder, not carried')"
 (cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit >/dev/null 2>&1)
 eq "and --apply leaves it out of ci.yml" "0" "$(grep -c 'Run everything\|replace with' "$ss_d/.github/workflows/ci.yml")"
+# A step is carried only where its job has what it needs; one that would fail
+# there is said with what is missing, and provides no id to a later one.
+hs_t='jobs:
+  checks:
+    permissions:
+      actions: write
+    env:
+      BASE: x
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        name: Pick the beds
+        run: sh scripts/beds.sh "$BASE"
+      - name: Water the picked beds
+        if: needs.plan.outputs.beds != '"''"'
+        run: echo ${{ steps.pick.outputs.bed }}
+      - name: Stop the hose
+        run: sh scripts/ci/failure-report.sh cancel'
+hs_p='jobs:
+  checks:
+    steps:
+      - name: Our own lint
+        run: echo ours'
+hs_d=$(mktemp -d)
+hs_out=$(cd "$hs_d" && held_steps "$hs_t" "$hs_p")
+eq "a step running a script lacks the script, a checkout and its env" "1" "$(printf '%s\n' "$hs_out" | grep -c 'Pick the beds.*the script scripts/beds.sh; an actions/checkout step; "BASE" under env')"
+eq "one reading another job and an uncarried step's id lacks both" "1" "$(printf '%s\n' "$hs_out" | grep -c 'Water the picked beds.*a job called plan; a step with id pick')"
+eq "one that cancels the run lacks the grant" "1" "$(printf '%s\n' "$hs_out" | grep -c 'Stop the hose.*"actions: write" under permissions')"
+hs_ok='permissions:
+  actions: write
+jobs:
+  plan:
+    outputs:
+      beds: x
+  checks:
+    needs: [plan]
+    env:
+      BASE: x
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2'
+mkdir -p "$hs_d/scripts/ci"; : > "$hs_d/scripts/beds.sh"
+eq "a job that has it all holds nothing back, a script being written counted" "" "$(cd "$hs_d" && held_steps "$hs_t" "$hs_ok" scripts/ci/failure-report.sh)"
+eq "a declined step is not asked, and gives no id to the next" "1" "$(cd "$hs_d" && held_steps "$hs_t" "$hs_ok" scripts/ci/failure-report.sh 'Pick the beds' | grep -c 'Water the picked beds.*a step with id pick')"
+eq "a skipped step is not carried, and the one after it still is" "0 1" "$(o=$(carry_steps "$hs_t" "$hs_p" "$(printf 'checks\tPick the beds')"); echo "$(printf '%s\n' "$o" | grep -c 'name: Pick the beds') $(printf '%s\n' "$o" | grep -c 'name: Water the picked beds')")"
+eq "a step under one name with another body is named as kept" "$(printf 'checks\tPick the beds')" "$(kept_bodies "$hs_t" 'jobs:
+  checks:
+    steps:
+      - name: Pick the beds
+        run: echo mine')"
+eq "and the same body, comments aside, is not" "" "$(kept_bodies "$hs_t" "$(printf '%s\n' "$hs_t" | sed 's/^      - name: Stop the hose/      # a note\n&/')")"
+rm -rf "$hs_d"
+
+# The report for a project's own files: a declined step stays declined, the
+# kept body and the unnamed step are said, and a retired file is named for the
+# delete check. The setup step matches a manual of the project's own.
+ss_d=$(ss_new)
+mkdir -p "$ss_d/.claude" "$ss_d/scripts/ci"
+cp "$fixtures_sync/ci-lacks-steps.yml" "$ss_d/.github/workflows/ci.yml"
+printf '      - name: Fail when a setup file changed without docs/setup.md\n        run: echo ours\n' > "$ss_d/step"
+sed -i "/name: Our own lint/{
+h
+r $ss_d/step
+}" "$ss_d/.github/workflows/ci.yml"
+rm -f "$ss_d/step"
+printf 'manual docs/setup.md\n' > "$ss_d/scripts/ci/setup-paths.txt"
+printf 'Fail when a screen changes and its mock does not\n' > "$ss_d/.claude/declined-steps.txt"
+for gf in step-names-check.sh delete-check.sh; do cp "$root/templates/scripts/ci/$gf" "$ss_d/scripts/ci/$gf"; done
+cp "$fixtures_sync/runner-watch-retired.yml" "$ss_d/.github/workflows/runner-watch.yml"
+printf 'on: push\njobs:\n  water:\n    runs-on: [self-hosted, windows]\n    steps:\n      - run: echo beds\n' > "$ss_d/.github/workflows/water.yml"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
+eq "a declined step is not offered" "0 1" "$(printf '%s\n' "$ss_dry" | grep -c 'template.s step "Fail when a screen changes and its mock does not"') $(printf '%s\n' "$ss_dry" | grep -c '1 template step(s) declined')"
+eq "the setup step under the project's own manual counts as there" "0" "$(printf '%s\n' "$ss_dry" | grep -c 'lacks the template.s step "Fail when a setup file changed')"
+eq "a step that would fail there is not carried, and says what it needs" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'step "Report once for every job"\|step "Fail when a text file has CRLF endings"; not carried.*line-endings.sh')"
+eq "the project's unnamed script step is warned of" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'warning:  .github/workflows/water.yml:6:')"
+eq "a retired file comes with the line the delete check asks for" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'Deletes: .github/workflows/runner-watch.yml')"
+eq "the queue's start of CI is said only where the queue is" "0" "$(printf '%s\n' "$ss_dry" | grep -c 'no workflow_dispatch trigger')"
+(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit >/dev/null 2>&1)
+eq "and --apply carries neither the declined step nor the renamed one" "0 1" "$(grep -c 'its mock does not' "$ss_d/.github/workflows/ci.yml") $(grep -c 'name: Fail when a setup file changed' "$ss_d/.github/workflows/ci.yml")"
+rm -rf "$ss_d"
+
+# The rules step comes with its page.
+ss_d=$(ss_new)
+mkdir -p "$ss_d/.claude" "$ss_d/scripts/ci"
+printf 'jobs:\n  checks:\n    runs-on: [self-hosted, windows]\n    steps:\n      - uses: actions/checkout@v4\n      - name: Fail when the table of what enforces each rule is stale\n        run: sh scripts/rules.sh check\n' > "$ss_d/.github/workflows/ci.yml"
+cp "$root/templates/scripts/rules.sh" "$ss_d/scripts/rules.sh"; cp "$root/templates/.claude/rules.txt" "$ss_d/.claude/rules.txt"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit >/dev/null 2>&1)
+eq "--apply builds and stages the rules page, and the check passes" "A 0" "$(git -C "$ss_d" status --porcelain -- docs/enforcement.md | cut -c1) $(cd "$ss_d" && sh scripts/rules.sh check >/dev/null 2>&1; echo $?)"
+rm -rf "$ss_d"
+
 # A filled workflow must read back as a released version, whatever the
 # project's runner and shell: the fill leaves comments alone, the
 # templates hold no literal line a fill could produce, and a workflow an
@@ -64,6 +161,8 @@ eq "a comment that names the placeholders is not filled" "# RUNS_ON and RUN_SHEL
     shell: bash" "$(filled_text "$(printf '# RUNS_ON and RUN_SHELL here\n    runs-on: RUNS_ON\n    shell: RUN_SHELL')" '[self-hosted]' bash)"
 km_old=$(fill_placeholder "$(fill_placeholder "$(cat "$root/templates/.github/workflows/audit.yml")" RUNS_ON '[self-hosted, windows]')" RUN_SHELL bash)
 eq "a workflow an earlier sync filled, comments included, still matches" "yes" "$(known_match "$km_known" .github/workflows/audit.yml "$km_old" '[self-hosted, windows]' bash)"
+km_host=$(filled_text "$(cat "$root/templates/.github/workflows/audit.yml")" ubuntu-latest bash)
+eq "a workflow filled for a hosted runner is the plugin's in a project that moved to its own" "yes no" "$(known_match "$km_known" .github/workflows/audit.yml "$km_host" '[self-hosted, windows]' bash) $(known_match "$km_known" .github/workflows/audit.yml "$(filled_text "$(cat "$root/templates/.github/workflows/audit.yml")" '[self-hosted, garden]' bash)" '[self-hosted, windows]' bash)"
 eq "but a changed one does not" "no" "$(known_match "$km_known" .github/workflows/audit.yml "$(printf '%s\n      - run: echo mine\n' "$km_old")" '[self-hosted, windows]' bash)"
 # On the guard path Deploy has nothing to do, and its scheduled plan still
 # starts on a hosted machine: deploy.yml is neither offered nor kept.

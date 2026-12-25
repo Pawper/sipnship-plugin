@@ -24,6 +24,17 @@ known_match() {
   km_in "$1" "$2 $km_b" && { echo yes; return 0; }
   km_c=$(norm_hash "$(unfill_text "$(unfill_comments "$(unfill_comments "$3" RUNS_ON "$4")" RUN_SHELL "$5")" "$4" "$5")")
   km_in "$1" "$2 $km_c" && { echo yes; return 0; }
+  # A workflow filled for a GitHub-hosted runner, in a project whose jobs
+  # now run elsewhere, is still the plugin's. Only a hosted label is read
+  # from the file: a runner the project chose itself stays its edit.
+  case "$2" in
+    .github/workflows/*)
+      km_r=$(ci_runs_on "$3")
+      case "$km_r" in
+        ubuntu-*|windows-latest|windows-20*|macos-*)
+          [ "$km_r" = "$4" ] || [ "$(known_match "$1" "$2" "$3" "$km_r" "$(ci_shell "$3")")" != yes ] || { echo yes; return 0; } ;;
+      esac ;;
+  esac
   echo no
 }
 # km_in LIST LINE: whether LINE is one whole line of LIST, as grep -x says.
