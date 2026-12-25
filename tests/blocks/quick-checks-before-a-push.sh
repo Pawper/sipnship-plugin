@@ -40,6 +40,11 @@ qc_size=$(qc_push size)
 eq "a file grown past its limit refuses the push" "rc=2" "$(printf '%s\n' "$qc_size" | head -n 1)"
 eq "the refusal carries the size check's own words" "1" "$(printf '%s\n' "$qc_size" | grep -c 'lib/watering.ts has 50 lines, over the limit of 40')"
 eq "and names the CI step that would fail" "1" "$(printf '%s\n' "$qc_size" | grep -c '^Failed: Fail when a change grows a source file past its size limit')"
+# While the push waits, the steps' words are kept in a file as they are said, so a person can see which step is still running.
+(cd "$qc" && git checkout -q size) >/dev/null 2>&1
+qc_here=$(cd "$qc" && { pwd -W 2>/dev/null || pwd; })
+printf '{"command":"git push -u origin size","cwd":"%s"}' "$qc_here" | CLAUDE_PROJECT_DIR=$qc_here CHECKS_LOCAL_OFFLINE=1 node "$root/hooks/node/run.js" pre-bash >/dev/null 2>&1
+eq "the steps' words are kept live in a file under .scratch/hooks" "1" "$(grep -c 'lib/watering.ts has 50 lines' "$qc/.scratch/hooks/push-checks.txt" 2>/dev/null)"
 qc_budget=$(cd "$qc" && git checkout -q size && CHECKS_LOCAL_SECONDS=1 CHECKS_LOCAL_OFFLINE=1 sh scripts/ci/checks-local.sh 2>&1)
 eq "the size check runs first and never under the time budget: it still refuses at a budget of 1" "Failed: Fail when a change grows" "$(printf '%s\n' "$qc_budget" | head -n 1 | cut -c1-32)"
 eq "and in its own words, with no timeout beside it" "1 0" "$(printf '%s\n' "$qc_budget" | grep -c 'lib/watering.ts has 50 lines, over the limit of 40') $(printf '%s\n' "$qc_budget" | grep -c 'still running after')"

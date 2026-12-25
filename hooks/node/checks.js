@@ -11,7 +11,7 @@ const { jsonField, shellValue, splitCommands, words } = require('./text');
 const R = require('./reasons');
 const DP = require('./direct-post');
 const { budgetRead, budgetLine, budgetLow } = require('./budget');
-const { ruleOn, ruleOffNote } = require('./logs');
+const { ruleOn, ruleOffNote, scratchDir } = require('./logs');
 
 // gate(ctx, id): for a check that has found something to refuse: true when the
 // rule is on; when it is off, notes that the call went through and says no.
@@ -230,11 +230,21 @@ function localChecks(ctx) {
   if (branch === '' || branch === 'main' || branch === 'master') return null;
   const bound = pushBound();
   // timeout ends the script with everything it started; spawnSync's own limit stands behind it.
-  const run = 't=; ! command -v timeout >/dev/null 2>&1 || t="timeout -k 5 ' + bound + '"; $t sh scripts/ci/checks-local.sh 2>&1';
-  const r = spawnSync('sh', ['-c', run], { cwd: top, encoding: 'utf8', windowsHide: true, timeout: (bound + 10) * 1000 });
+  // The steps' words go to .scratch/hooks/push-checks.txt as they are said, so while the push waits, anything that reads
+  // the file (a second terminal, the console) sees which step is still running ("Still running after 30 s ..."); the
+  // guard's own output is read only once it ends. Each push starts the file afresh; it holds the last run.
+  let live = '';
+  const scratch = scratchDir();
+  if (scratch) {
+    try { fs.mkdirSync(path.join(scratch, 'hooks'), { recursive: true }); live = path.join(scratch, 'hooks', 'push-checks.txt'); fs.writeFileSync(live, ''); } catch (e) { live = ''; }
+  }
+  const run = 't=; ! command -v timeout >/dev/null 2>&1 || t="timeout -k 5 ' + bound + '"; $t sh scripts/ci/checks-local.sh' + (live ? ' >"$1" 2>&1' : ' 2>&1');
+  const r = spawnSync('sh', ['-c', run, 'sh', live], { cwd: top, encoding: 'utf8', windowsHide: true, timeout: (bound + 10) * 1000 });
   if (r.status === 0) return null;
   if (!gate(ctx, 'quick-checks')) return null;
-  const out = shellValue((r.stdout || '').replace(/\r/g, ''));
+  let said = r.stdout || '';
+  if (live) { try { said = fs.readFileSync(live, 'utf8'); } catch (e) { /* what the shell said */ } }
+  const out = shellValue(said.replace(/\r/g, ''));
   if (r.status === 124 || r.status === 137 || (r.error && r.error.code === 'ETIMEDOUT')) {
     return 'Blocked the push because its quick checks did not end by themselves inside the time the push guard has (' + bound + ' s), so this change was not checked. Run sh scripts/ci/checks-local.sh by hand to see which step does not end, then push again.' + (out ? '\n' + out : '');
   }
