@@ -89,6 +89,7 @@
 . "$root/tests/blocks/a-green-pull-request-starts-the-drain.sh"
 . "$root/tests/blocks/a-scheduled-run-with-nothing-to-do-ends-green-and-quiet.sh"
 . "$root/tests/blocks/the-queue-holds-no-machine-while-a-batch-is-in-its-run.sh"
+. "$root/tests/blocks/a-batch-that-failed-where-no-change-reaches-is-tried-once-more-6126.sh"
 . "$root/tests/blocks/a-landing-a-drain-starts-never-ends-without-a-word-and-a.sh"
 . "$root/tests/blocks/the-queue-signs-in-as-its-own-app-or-with-the-workflow-token.sh"
 . "$root/tests/blocks/the-drain-reads-with-its-own-token-and-merges-with-the-queue.sh"
@@ -363,3 +364,4 @@
 . "$root/tests/blocks/an-unconnected-project-sends-nothing-from-the-audit-or-the-rules-sync-6057.sh"
 . "$root/tests/blocks/a-question-about-a-change-that-has-landed-is-over-6102.sh"
 . "$root/tests/blocks/a-slow-read-never-leaves-a-look-with-nothing-started-6010.sh"
+. "$root/tests/blocks/a-batch-the-line-failed-for-a-timed-out-test-waits-for-its-second-run-6126.sh"

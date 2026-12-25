@@ -27,7 +27,7 @@ machine_fault_file() {
 # machine_fault_ere: the list's patterns as one expression, for the grep that picks a log's lines. The list's
 # "strip" and "ignore" lines are not faults, and are left out.
 machine_fault_ere() {
-  awk -F'\t' '/^#/ || NF < 2 || $1 == "strip" || $1 == "ignore" { next } { printf "%s%s", sep, $2; sep = "|" }' "$(machine_fault_file)"
+  awk -F'\t' '/^#/ || NF < 2 || $1 == "strip" || $1 == "ignore" || $1 ~ /^a test that ran out of time/ { next } { printf "%s%s", sep, $2; sep = "|" }' "$(machine_fault_file)"
   printf 'x^'
 }
 
@@ -57,7 +57,7 @@ outside_cause() {
       while ((getline line < faults) > 0) {
         if (line ~ /^#/ || line == "") continue
         i = index(line, "\t")
-        if (i > 0 && substr(line, 1, i - 1) != "strip" && substr(line, 1, i - 1) != "ignore") { nf++; flabel[nf] = substr(line, 1, i - 1); fpat[nf] = tolower(substr(line, i + 1)) }
+        if (i > 0 && substr(line, 1, i - 1) != "strip" && substr(line, 1, i - 1) != "ignore" && substr(line, 1, i - 1) !~ /^a test that ran out of time/) { nf++; flabel[nf] = substr(line, 1, i - 1); fpat[nf] = tolower(substr(line, i + 1)) }
       }
     }
     NF == 0 || $1 == sum { next }

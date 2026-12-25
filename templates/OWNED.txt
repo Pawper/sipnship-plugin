@@ -179,6 +179,7 @@ scripts/ci/queue/wait.sh
 scripts/ci/queue/wake-batch.sh
 scripts/ci/queue/halving.sh
 scripts/ci/queue/gather-time.sh
+scripts/ci/queue/batch-land.sh
 scripts/ci/queue/passed.sh
 scripts/ci/queue/attention.sh
 scripts/ci/queue/budget.sh

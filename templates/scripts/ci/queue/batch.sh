@@ -7,7 +7,7 @@
 
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
-. "$here/queue/gather.sh"
+. "$here/queue/gather.sh"; . "$here/queue/batch-land.sh"
 . "$here/queue/checkout.sh"; . "$here/queue/open-batches.sh"; . "$here/queue/wake-batch.sh" # a look at the open batches before cutting and opening (#3908)
 
 # close_pr and cancel_branch_runs (an earlier batch superseded, a red batch closed, its run) live in queue/old-batch.sh.
@@ -297,20 +297,10 @@ batch_cancel_tries=0
 if batch_first_wait; then batch_ok=yes
 else batch_time_up_leave || true # the run's time up with checks still going: the batch stays open, the next run lands it (#3997)
   # A job cancelled before a runner took it, or stopped to make room, fails the required check without anything
-  # being wrong: re-run the failed and cancelled jobs and wait again, up to QUEUE_CANCEL_RETRIES times (default 2,
-  # batch_cancel_step), rather than close a good batch after only one more try than it needed. A job cancelled after
-  # one of its own steps failed already reads as the failure it is (check_lines, job_real_outcome), so a real
-  # failure that cancelled its siblings is never re-run here, and the loop never runs for one.
-  while [ "$batch_ok" != yes ]; do
-    bc_roll=$(rest_rollup_named "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")
-    [ -z "${bw_line:-}" ] && batch_rerun_wanted "$bc_roll" || break # a stopped run, or a red part that judged nothing (#3635); never the line's red
-    batch_cancel_tries=$((batch_cancel_tries + 1))
-    run=$(latest_run "$branch"); run_id=${run%%	*}
-    [ -n "$run_id" ] && gh_write run rerun "$run_id" --failed >/dev/null 2>&1 || break
-    echo "A part of the batch's checks was stopped or could not judge the change, with nothing wrong found (try $batch_cancel_tries of ${QUEUE_CANCEL_RETRIES:-2}); re-ran them and waiting again."
-    sleep 30
-    if batch_again_wait; then batch_ok=yes; else batch_time_up_leave || true; fi # time up here too: left open (#3997)
-  done
+  # being wrong: started again up to QUEUE_CANCEL_RETRIES times (default 2). A job cancelled after one of its own steps
+  # failed already reads as that failure (check_lines, job_real_outcome). Then a failure no member reaches is given one
+  # second try (queue/batch-land.sh).
+  batch_try_again
 fi
 printf '%s\n' "$(( $(date +%s) - bt_run_begin ))" > "$flaky_dir/batch-run.seconds" 2>/dev/null || true
 if [ "$batch_ok" != yes ]; then
@@ -323,13 +313,13 @@ if [ "$batch_ok" != yes ]; then
     [ "$(prove_once_on "$rules")" != yes ] || because="dropped from batch"; for pr in $dropped; do serial_one "$pr"; done
     exit 0
   fi
-  ! command -v turn_red_heir >/dev/null 2>&1 || turn_red_heir "$batch_pr" "$(printf '%s' "$carried" | cut -f1)"; close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$batch_sha")" "${bw_up:+${wait_minutes:-30}}")}"
+  ! command -v turn_red_heir >/dev/null 2>&1 || turn_red_heir "$batch_pr" "$(printf '%s' "$carried" | cut -f1)"; close_pr "$batch_pr" "${bpo_said:-$(batch_closed_say "$(check_lines "$batch_sha" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$batch_sha")" "${bw_up:+${wait_minutes:-30}}")}$(batch_second_said "$batch_pr")"
   batch_red "$branch" "$carried" "$dropped"
 fi
 wait_quiet_main batch; batch_members_open "$batch_pr" "$carried" || { batch_closed_lines "$carried" "${bmo_out:-}" "${bmo_why:-}"; batch_closed_untried "$carried" "${bmo_out:-}" >> "$flaky_dir/untried" 2>/dev/null || true; exit 0; }
 merged_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$batch_pr/merge" -f merge_method=merge --jq .sha 2>"$gh_err") || { rate_stop; echo "GitHub refused the batch merge: $(head -n 1 "$gh_err" 2>/dev/null). Nothing merged; run the batch again."; exit 1; }
 echo "batch PR #$batch_pr merged into $base with a merge commit"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$merged_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi
-batch_moment landed; ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "$batch_sha" "$batch_pr" # named when "CI passed" came late (#4869)
+batch_moment landed; batch_flake_record "$batch_pr"; ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "$batch_sha" "$batch_pr" # named when "CI passed" came late (#4869)
 # GitHub can show a carried pull request as "closed, not merged", which
 # reads as abandoned. Say on each where it went.
 for pr in $(printf '%s' "$carried" | cut -f1); do

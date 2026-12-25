@@ -92,8 +92,11 @@ A part of this batch's run was stopped with nothing wrong found (try $((obr_trie
     stopped)
       close_pr "$1" "The batch's checks were stopped before they finished, even after $obr_tries re-run(s), and no check ever failed: nothing was wrong with it. Closed so the next batch starts clean; its members are tried again, not halved."
       settled="$settled $1"; return 0 ;;
+    *) # a failure no member reaches is tried once more before the batch is closed (queue/batch-land.sh)
+      if command -v line_again >/dev/null 2>&1 && line_again "$1" "$3" >&2; then members="$members $2 $1"; in_run="$in_run $1"; return 0; fi # the line runs it again (queue/line-batch.sh)
+      if command -v batch_second_try >/dev/null 2>&1 && batch_second_try "$1" "$obr_ref" "$2"; then members="$members $2 $1"; in_run="$in_run $1"; return 0; fi ;;
   esac
-  ! command -v turn_red_heir >/dev/null 2>&1 || turn_red_heir "$1" "$2"; close_pr "$1" "$(batch_closed_say "$obr_lines" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$3")")"
+  ! command -v turn_red_heir >/dev/null 2>&1 || turn_red_heir "$1" "$2"; close_pr "$1" "$(batch_closed_say "$obr_lines" "${QUEUE_SUMMARY_CHECK:-CI passed}" "$(line_statuses "$3")")$(! command -v batch_second_said >/dev/null 2>&1 || batch_second_said "$1")"
   settled="$settled $1 $2"
   obr_carried=$(for obr_m in $2; do printf '%s\t%s\n' "$obr_m" "$(gh api "repos/{owner}/{repo}/pulls/$obr_m" --jq .title 2>/dev/null | tr -d '\r\t')"; done)
   say "round $round: batch #$1 went red; finding the change that broke it."
@@ -164,6 +167,7 @@ old_batch_land_for() {
   ! command -v wait_quiet_main >/dev/null 2>&1 || wait_quiet_main batch >&2
   olf_rc=0; olf_sha=$(old_batch_land "$1" "$2" "$3") || olf_rc=$?
   [ "$olf_rc" -eq 0 ] || return "$olf_rc"
+  ! command -v batch_flake_record >/dev/null 2>&1 || batch_flake_record "$1" >&2
   olf_began=$(printf '%s\n' "$olf_note" | sed -n '/^<!-- merge-queue:started /{s/[^0-9]//gp;q;}')
   case "$olf_began" in ''|*[!0-9]*) ;; *) printf '%s\n' "$(( $(date +%s) - olf_began ))" > "$flaky_dir/batch-run.seconds" 2>/dev/null || true ;; esac
   olf_gathered=$(printf '%s\n' "$olf_note" | sed -n '/^<!-- merge-queue:gathered /{s/[^0-9]//gp;q;}')

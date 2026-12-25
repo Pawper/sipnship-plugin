@@ -10,3 +10,6 @@ a machine with no room for temporary files	no space left on device|os error 28|e
 strip	^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][Tt][0-9:.]*[Zz] ?
 ignore	^ok( |$)
 ignore	^[ ]*(✓|✔|√)
+# A test that ran out of time: the line sends its part once more, and a batch waits for that second result. The queue's
+# own cause reading leaves this one line out (rules-cause.sh), so a test that really hangs is never run again twice.
+a test that ran out of time on a busy machine	Test timed out in [0-9]+ ?ms

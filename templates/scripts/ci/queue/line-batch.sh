@@ -109,11 +109,14 @@ line_batch_wait() {
     lbw_states=$(gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | [.state, (.description // "")] | @tsv' 2>/dev/null) || lbw_states=""
     case "$(line_status_word "$lbw_states")" in
       green) say "SipNShip's line checked this batch, and every check passed."; return 0 ;;
-      red) say "SipNShip's line checked this batch, and a check failed."
-        # The closing note names what the line said; the batch's own run passed (it handed over), so its checks name nothing.
-        lbw_why=$(printf '%s\n' "$lbw_states" | tr -d '\r' | awk -F'\t' 'NF { print $2; exit }')
-        bpo_said="The batch failed in SipNShip's line${lbw_why:+: ${lbw_why#Failed: }}. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched."
-        return 1 ;;
+      red)
+        if [ -z "${batch_pr:-}" ] || ! line_again "$batch_pr" "$1"; then
+          say "SipNShip's line checked this batch, and a check failed."
+          # The closing note names what the line said; the batch's own run passed (it handed over), so its checks name nothing.
+          lbw_why=$(printf '%s\n' "$lbw_states" | tr -d '\r' | awk -F'\t' 'NF { print $2; exit }')
+          bpo_said="The batch failed in SipNShip's line${lbw_why:+: ${lbw_why#Failed: }}. Nothing merged; closed so the next batch starts clean. The member pull requests are untouched.$(! command -v batch_second_said >/dev/null 2>&1 || batch_second_said "${batch_pr:-}")"
+          return 1
+        fi ;;
       refused)
         say "SipNShip's line cannot check this batch yet: it needs a kind of check the line does not start yet. The batch stays open, and none of its changes is set aside for it."
         return 3 ;;
@@ -150,4 +153,64 @@ batch_line_take() {
   bw_line=yes; bw_code=0
   line_batch_wait "$batch_sha" || bw_code=$?
   return 0
+}
+
+# The line sends a part that failed for a machine's fault (scripts/ci/machine-faults.txt, a test that ran out of time
+# among them) once more, with the parts it held, on the same commit. The batch waits for that second result (#6126).
+
+# line_history SHA: every word on a head, newest first, "CONTEXT<TAB>STATE<TAB>DESCRIPTION<TAB>ADDRESS".
+line_history() { gh api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --jq '.[] | [.context, .state, (.description // ""), (.target_url // "")] | @tsv' 2>/dev/null | tr -d '\r'; }
+
+# line_red_runs HISTORY: the runs "CI passed" said a failed check in, newest first, each once. Pure.
+line_red_runs() { printf '%s\n' "$1" | awk -F'\t' '$1 == "CI passed" && $2 == "failure" && $3 ~ /^Failed:/ { u = $4; sub(/#.*/, "", u); if (u != "" && !(u in s)) { s[u] = 1; print u } }'; }
+
+# line_faults HISTORY: 0 only when every failed job of every failed part says a fault of the list; prints the first
+# fault's words, then a "Second try test:" line for each failed test. 1 for any other failure, or one not read.
+line_faults() {
+  lf_runs=$(printf '%s\n' "$1" | awk -F'\t' '$1 ~ /^CI part: / && !($1 in s) { s[$1] = 1; if ($2 == "failure") { u = $4; sub(/.*\/runs\//, "", u); sub(/[^0-9].*/, "", u); print (u == "" ? "none" : u) } }')
+  [ -n "$lf_runs" ] || return 1
+  lf_label=""; lf_tests=""
+  for lf_run in $lf_runs; do
+    lf_jobs=$(gh api "repos/{owner}/{repo}/actions/runs/$lf_run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .id' 2>/dev/null | tr -d '\r')
+    [ -n "$lf_jobs" ] || return 1
+    for lf_job in $lf_jobs; do
+      lf_log=$(gh api "repos/{owner}/{repo}/actions/jobs/$lf_job/logs" 2>/dev/null | machine_fault_clean)
+      lf_said=$(awk -F'\t' '/^#/ || NF < 2 || $1 == "strip" || $1 == "ignore" { next } { print }' "$(machine_fault_file)" | tr -d '\r' | while IFS='	' read -r lf_l lf_re; do
+        if printf '%s\n' "$lf_log" | grep -qiE -- "$lf_re"; then echo "$lf_l"; break; fi
+      done)
+      [ -n "$lf_said" ] || return 1
+      lf_label=${lf_label:-$lf_said}
+      ! command -v failed_tests_from_log >/dev/null 2>&1 || lf_tests="$lf_tests$(failed_tests_from_log "$lf_log")
+"
+    done
+  done
+  printf '%s\n' "$lf_label"
+  printf '%s' "$lf_tests" | grep . | head -n 5 | sed 's/^/Second try test: /'
+}
+
+# line_again BP SHA: batch BP's head is red on the line. 0 while its one second run is to be waited for (noted on the
+# batch the first time); 1 when it closes now: no fault of the list, the second run failed too, none came within the
+# queue's own wait, or the note could not be posted.
+line_again() {
+  [ "${QUEUE_SECOND_TRY:-on}" != off ] && command -v batch_second_note >/dev/null 2>&1 && command -v machine_fault_clean >/dev/null 2>&1 || return 1
+  la_h=$(line_history "$2") || return 1
+  la_runs=$(line_red_runs "$la_h"); la_now=$(printf '%s\n' "$la_runs" | head -n 1)
+  [ -n "$la_now" ] || return 1
+  la_note=$(batch_second_note "$1")
+  if [ -n "$la_note" ]; then
+    la_first=$(printf '%s\n' "$la_note" | sed -n 's/^<!-- merge-queue:second-try \(.*\) -->$/\1/p' | head -n 1)
+    la_since=$(printf '%s\n' "$la_note" | sed -n 's/^<!-- merge-queue:line-again \([0-9]*\) -->$/\1/p' | head -n 1)
+    [ "$la_now" = "$la_first" ] && [ -n "$la_since" ] && [ $(($(date +%s) - la_since)) -le $((${wait_minutes:-30} * 60)) ]
+    return
+  fi
+  [ "$la_runs" = "$la_now" ] || return 1 # a second failed result on this head is never waited past
+  la_got=$(line_faults "$la_h") || return 1
+  la_why=$(printf '%s\n' "$la_got" | head -n 1)
+  queue_note_post "$1" "<!-- merge-queue:second-try $la_now -->
+<!-- merge-queue:line-again $(date +%s) -->
+The checks failed because of $la_why. SipNShip's line is running the failed parts once more on the same commit: if they pass the batch lands, and if they fail again it is closed.
+
+First run: $la_now
+$(printf '%s\n' "$la_got" | sed 1d)" >/dev/null 2>&1 || return 1
+  say "Batch #$1 failed for $la_why; waiting for the line to run the failed parts once more."
 }

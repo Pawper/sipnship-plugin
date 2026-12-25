@@ -7,11 +7,11 @@ bl_members() { printf -- '- #40 Water the beds\n- #42 Shade the seedlings\n' > "
 
 # batch.sh's own wait, first and after a stopped part is started again, from its first line to the end of its if.
 bl_wait=$(awk '/^batch_cancel_tries=0$/ { f = 1 } f { print } f && /^fi$/ { exit }' "$bo_b")
-eq "batch.sh's wait was found in the queue's own script" "yes" "$(printf '%s\n' "$bl_wait" | grep -q 'batch_again_wait' && echo yes)"
+eq "batch.sh's wait was found in the queue's own script" "yes" "$(printf '%s\n' "$bl_wait" | grep -q 'batch_try_again' && echo yes)"
 # bl_wait_run CODES WHYS: the wait's lines, each wait_for_run answering the next of CODES (with w_why the next of WHYS,
 # "-" for none); a stopped part is started again once. What follows the wait in batch.sh would close the batch.
 bl_wait_run() {
-  bo_run "bl_codes='$1'; bl_whys='$2'; . \"\$bo_q/rescue.sh\"
+  bo_run "bl_codes='$1'; bl_whys='$2'; . \"\$bo_q/rescue.sh\"; . \"\$bo_q/batch-land.sh\"
     wait_for_run() { bl_i=\$((\${bl_i:-0} + 1)); w_why=\$(printf '%s\n' \$bl_whys | sed -n \"\${bl_i}p\" | sed 's/^-\$//'); return \$(printf '%s\n' \$bl_codes | sed -n \"\${bl_i}p\"); }
     wait_required() { return 0; }; batch_proof_or_hold() { return 0; }; check_lines() { :; }; rest_rollup_named() { echo cancelled; }
     batch_rerun_wanted() { [ \"\${bl_i:-0}\" -lt 2 ]; }; latest_run() { printf '501\tin_progress\n'; }; sleep() { :; }

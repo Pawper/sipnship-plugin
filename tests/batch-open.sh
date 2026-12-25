@@ -155,7 +155,7 @@ bo_reset; printf 'failed\n' > "$bo_dir/required"
 eq "a batch whose required check failed is not left: the run goes on to close it" "went-on|rc=0" "$(bo_run "carried=\"\$bo_two\"; batch_pr=900; batch_sha=abc; bw_up=yes; batch_time_up_leave || true; echo went-on" | tr '\n' '|' | sed 's/|$//')"
 bo_reset
 eq "a wait that ended some other way is not a time-up" "went-on|rc=0" "$(bo_run "carried=\"\$bo_two\"; batch_pr=900; batch_sha=abc; bw_up=''; batch_time_up_leave || true; echo went-on" | tr '\n' '|' | sed 's/|$//')"
-eq "the wait says the run's own time was up (3) and the batch step leaves it open" "2 2" "$(grep -c 'bw_up=yes' "$bo_q/rescue.sh" | tr -d ' ') $(grep -c 'batch_time_up_leave' "$bo_b")"
+eq "the wait says the run's own time was up (3) and the batch step leaves it open" "2 2" "$(grep -c 'bw_up=yes' "$bo_q/rescue.sh" | tr -d ' ') $(cat "$bo_b" "$bo_q/batch-land.sh" | grep -c 'batch_time_up_leave')"
 # A stop for a batch is no failed try.
 eq "a change that only waited for a batch gains no try; one that did not land for its own reason does" "40	1	2" "$( (. "$root/templates/scripts/ci/queue/passed.sh"; tries_merge "$(printf '40\t1\t2\n')" "$(printf '40\tanother batch opened while this one was being built; it is tried again once that one lands\n41\tits batch'"'"'s checks were still running when this run'"'"'s time was up; the next run lands it when they pass\n')" 120; ) | awk -F'\t' '$1 == 40')"
 eq "and a stop's words for a change never put it in tries at all" "0" "$( (. "$root/templates/scripts/ci/queue/passed.sh"; tries_merge '' "$(printf '41\tits batch'"'"'s checks were still running when this run'"'"'s time was up\n')" 60) | grep -c . || true)"

@@ -88,14 +88,14 @@ eq "a green run that really ran its checks is left green, and only the run is re
 checks${lb_tab}completed${lb_tab}success" on)"
 eq "a run that ended any other way is left as it was, with nothing read" "3 no|" "$(lb_take 3 pull_request "$lb_skipped" on)"
 
-# The real lines of the batch's wait (rescue.sh) and its re-run loop (batch.sh), under sh -e.
+# The real lines of the batch's wait (rescue.sh) and its re-run loop (batch-land.sh), under sh -e.
 lb_rest() {
   sh -e -c '. "$1"; wait_required() { echo required; }; batch_proof_or_hold() { echo proof; }; bw_code=$2; bw_line=$3; batch_sha=c50; if batch_wait_rest; then echo green; else echo not; fi' sh "$root/templates/scripts/ci/queue/rescue.sh" "$1" "$2" 2>&1 | tr '\n' ' ' | sed 's/ $//'
 }
 eq "the line's pass is the batch's required check: it is not read again from the skipped run" "green" "$(lb_rest 0 yes)"
 eq "without the line the required check and the proof are read as before" "required proof green" "$(lb_rest 0 "")"
 eq "the line's failure is the batch's failure" "not" "$(lb_rest 1 yes)"
-lb_loop=$(grep -F "never the line's red" "$root/templates/scripts/ci/queue/batch.sh")
+lb_loop=$(grep -F "never the line's red" "$root/templates/scripts/ci/queue/batch-land.sh")
 eq "the batch's re-run loop has its line for the line's red" "1" "$(printf '%s\n' "$lb_loop" | grep -c .)"
 lb_retry() {
   sh -e -c 'batch_rerun_wanted() { return 0; }; bc_roll=red; bw_line=$1; while :; do eval "$2"; echo "run again"; break; done; echo done' sh "$1" "$lb_loop" 2>&1 | tr '\n' ' ' | sed 's/ $//'
@@ -103,5 +103,5 @@ lb_retry() {
 eq "a batch the line found red is never re-run by the queue: its own run would only skip its checks again" "done" "$(lb_retry yes)"
 eq "a stopped run of the batch's own is re-run as before" "run again done" "$(lb_retry "")"
 eq "the rescue loads it only from the queue's own folder" "1" "$(grep -c '^\[ -z "\${here:-}" \] || \[ ! -f "\$here/queue/line-batch.sh" \] || \. "\$here/queue/line-batch.sh"$' "$root/templates/scripts/ci/queue/rescue.sh")"
-eq "the repository's copies are the template's" "same same same" "$(for f in line-batch.sh rescue.sh batch.sh; do if [ ! -f "$root/../scripts/ci/queue/$f" ] || cmp -s "$root/templates/scripts/ci/queue/$f" "$root/../scripts/ci/queue/$f"; then printf 'same '; fi; done | sed 's/ $//')"
+eq "the repository's copies are the template's" "same same same same" "$(for f in line-batch.sh rescue.sh batch.sh batch-land.sh; do if [ ! -f "$root/../scripts/ci/queue/$f" ] || cmp -s "$root/templates/scripts/ci/queue/$f" "$root/../scripts/ci/queue/$f"; then printf 'same '; fi; done | sed 's/ $//')"
 mv "$ll_dir" "$ll_dir.done"
