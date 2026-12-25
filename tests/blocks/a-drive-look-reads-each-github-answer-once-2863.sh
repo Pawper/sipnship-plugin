@@ -87,11 +87,41 @@ eq "...a red change's comments are read once by the fix-owed look, not once a qu
 eq "a set drive token is the look's sign-in, and an unset one leaves the builder's" "tok|" "$(printf '#!/bin/sh\nprintf "%%s" "${GH_TOKEN:-}"\n' > "$lc_dir/tokgh"; chmod +x "$lc_dir/tokgh"; SIPNSHIP_DRIVE_TOKEN=tok SIPNSHIP_REAL_GH="$lc_dir/tokgh" sh "$root/scripts/drive/look-gh/gh" auth status; printf '|'; (unset SIPNSHIP_DRIVE_TOKEN GH_TOKEN; SIPNSHIP_REAL_GH="$lc_dir/tokgh" sh "$root/scripts/drive/look-gh/gh" auth status))"
 . "$root/scripts/drive/look-kept-lib.sh"
 eq "a kept answer is handed back only while the project has not moved, and not for long" "yes no no no" "$(printf 'a|b\t1000\nrows\n' > "$lc_dir/kept"; printf '%s %s %s %s' "$(look_kept_fresh "$lc_dir/kept" 'a|b' 1100)" "$(look_kept_fresh "$lc_dir/kept" 'a|c' 1100)" "$(look_kept_fresh "$lc_dir/kept" 'a|b' 9000)" "$(look_kept_fresh "$lc_dir/kept" '' 1100)")"
-eq "a list asked since the same number of hours ago is the same request a look later" "yes" "$(k1=$(look_kept_key 1796000000 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-28T08:00:00Z&per_page=100'); s=$(date -u -d '2026-11-28T08:00:00Z' +%s); k2=$(look_kept_key 1796001200 api "repos/{owner}/{repo}/issues/comments?since=$(date -u -d "@$((s + 1200))" +%Y-%m-%dT%H:%M:%SZ)&per_page=100"); [ "$k1" = "$k2" ] && echo yes)"
+eq "a list asked since the same number of hours ago is the same request a look later" "yes" "$(k1=$(look_kept_key 1796000000 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-28T08:00:07Z&per_page=100'); s=$(date -u -d '2026-11-28T08:00:07Z' +%s); k2=$(look_kept_key 1796001200 api "repos/{owner}/{repo}/issues/comments?since=$(date -u -d "@$((s + 1200))" +%Y-%m-%dT%H:%M:%SZ)&per_page=100"); [ "$k1" = "$k2" ] && echo yes)"
 # recent_since starts its window at the top of an hour, so its age is some minutes past the window: either side of the half hour and of the hour it is still the same request.
 eq "a window from the start of its hour is the same request past the half hour and into the next hour" "yes" "$(a=$(look_kept_key 1795998540 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-29T08:00:00Z&per_page=100'); b=$(look_kept_key 1795998660 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-29T08:00:00Z&per_page=100'); c=$(look_kept_key 1796000460 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-29T09:00:00Z&per_page=100'); [ "$a" = "$b" ] && [ "$a" = "$c" ] && echo yes || echo "no: $a $b $c")"
 eq "the sighting notes' read is the same request whatever time it reads from (#5702)" "yes" "$(k1=$(look_kept_key 1796000000 api 'repos/{owner}/{repo}/issues/comments?since=2026-10-01T08:00:00Z&sort=updated&direction=desc&per_page=100'); k2=$(look_kept_key 1796001200 api 'repos/{owner}/{repo}/issues/comments?since=2026-11-30T07:00:00Z&sort=updated&direction=desc&per_page=100'); [ "$k1" = "$k2" ] && echo yes)"
 eq "a read a script asks to cache itself is the same request as the one without (#5993)" "yes" "$([ "$(look_key api --cache 60s 'repos/{owner}/{repo}/issues?state=open&per_page=100' --jq .x)" = "$(look_key api 'repos/{owner}/{repo}/issues?state=open&per_page=100')" ] && echo yes || echo no)"
+# A window cut to the hour (recent_since) is the same request on both sides of a half hour and of an hour (#6015).
+lk_win() { date -u -d "@$(( ($1 - 86400) / 3600 * 3600 ))" +%Y-%m-%dT%H:%M:%SZ; }
+lk_k() { look_kept_key "$1" api "repos/{owner}/{repo}/issues/comments?since=$(lk_win "$1")&per_page=100"; }
+lk_h=1795996800
+eq "a window cut to the hour is the same request just before and just after a half hour, and an hour" "yes yes yes" "$([ "$(lk_k $((lk_h + 1790)))" = "$(lk_k $((lk_h + 1810)))" ] && echo yes || echo no) $([ "$(lk_k $((lk_h + 3590)))" = "$(lk_k $((lk_h + 3610)))" ] && echo yes || echo no) $([ "$(lk_k $((lk_h + 10)))" = "$(lk_k $((lk_h + 3500)))" ] && echo yes || echo no)"
+eq "...and a longer window is still another request" "no" "$([ "$(lk_k $((lk_h + 10)))" = "$(look_kept_key $((lk_h + 10)) api "repos/{owner}/{repo}/issues/comments?since=$(lk_win $((lk_h + 10 - 7200)))&per_page=100")" ] && echo yes || echo no)"
+# Two scripts of one look asking the same request at once: one real call, counted once (#6015).
+pr_dir=$(mktemp -d); mkdir -p "$pr_dir/cache"
+cat > "$pr_dir/gh" <<'FAKE'
+#!/bin/sh
+# A slow gh with gh's own cache: the answer is kept only when the call ends.
+if [ -f "$XDG_CACHE_HOME/answer" ]; then echo cached >> "$PR_LOG"; cat "$XDG_CACHE_HOME/answer"; exit 0; fi
+echo call >> "$PR_LOG"; sleep 2; mkdir -p "$XDG_CACHE_HOME"; echo rows > "$XDG_CACHE_HOME/answer"; echo rows
+FAKE
+chmod +x "$pr_dir/gh"
+pr_gh() { LOOK_HOLD_SAY=1 PR_LOG="$pr_dir/log" SIPNSHIP_HOME="$pr_dir/home" LOOK_ACROSS=off SIPNSHIP_REAL_GH="$pr_dir/gh" SIPNSHIP_LOOK_CACHE="$pr_dir/cache" SIPNSHIP_LOOK_BUDGET_LIB="$root/hooks/scripts/budget-rest-lib.sh" SIPNSHIP_BUDGET_LOG="$pr_dir/budget" sh "$root/scripts/drive/look-gh/gh" "$@"; }
+: > "$pr_dir/log"; : > "$pr_dir/budget"
+for pr_i in 1 2 3 4; do ( pr_gh api 'repos/{owner}/{repo}/issues/7/comments?per_page=100' --jq ".[$pr_i]" > "$pr_dir/out$pr_i" 2>/dev/null ) & done; wait
+eq "four reads of one request at once are one real call, counted once, and each is answered" "1 3 1 4" "$(grep -c '^call$' "$pr_dir/log") $(grep -c '^cached$' "$pr_dir/log") $(grep -c "${pr_tab:-	}drive\$" "$pr_dir/budget") $(cat "$pr_dir"/out[1-4] | grep -c '^rows$')"
+eq "...and nothing is left held" "0" "$(find "$pr_dir/cache" -name '*.hold' | wc -l | tr -d ' ')"
+eq "...and the ones that waited are noted for the look to say" "yes" "$(grep -q 'a read waited [0-9]*s for another script of this look' "$pr_dir/cache/waited" 2>/dev/null && echo yes || echo no)"
+# A hold left by a holder that was stopped: an old one is taken over at once, one with no time inside after one wait.
+pr_left() { pr_seen=$(find "$pr_dir/cache" -name 'seen-*' ! -name '*.hold' | head -n 1); rm -f "$pr_seen" "$pr_dir/cache"/b-*/answer; if [ -n "$1" ]; then echo "$1" > "$pr_seen.hold"; else : > "$pr_seen.hold"; fi; : > "$pr_dir/log"; : > "$pr_dir/budget"; }
+pr_timed() { pr_s=$(date +%s); pr_gh api 'repos/{owner}/{repo}/issues/7/comments?per_page=100' > "$pr_dir/out1" 2>/dev/null; pr_e=$(date +%s); printf '%s %s %s %s' "$([ $((pr_e - pr_s)) -le "$1" ] && echo quick || echo "slow: $((pr_e - pr_s))s")" "$(grep -c '^call$' "$pr_dir/log")" "$(grep -c "drive\$" "$pr_dir/budget")" "$(find "$pr_dir/cache" -name '*.hold*' | wc -l | tr -d ' ')"; }
+sed -i 's/sleep 2; //' "$pr_dir/gh"
+pr_left "$(( $(date +%s) - 1000 ))"
+eq "a hold left by a holder that was stopped costs the next read no wait (under two seconds), one call, and is gone afterwards" "quick 1 1 0" "$(pr_timed 2)"
+pr_left ""
+eq "...and one with no time inside costs the one wait, then is taken over and gone" "quick 1 1 0" "$(LOOK_HOLD_WAIT=1; export LOOK_HOLD_WAIT; pr_timed 4)"
+rm -rf "$pr_dir"
 # The same pass is noted once a day: the second says nothing new (#5668).
 wp_dir=$(mktemp -d); mkdir -p "$wp_dir/bin" "$wp_dir/proj"; : > "$wp_dir/log"; cp "$fx/look-count/gh" "$wp_dir/bin/gh"; chmod +x "$wp_dir/bin/gh"
 wp() ( cd "$wp_dir/proj" && HOME="$wp_dir" SIPNSHIP_HOME="$wp_dir/.sipnship" LOOK_LOG="$wp_dir/log" LOOK_FIXTURES="$fx/look-count" PATH="$wp_dir/bin:$PATH" sh "$root/scripts/drive/wake-passed.sh" "$1" garden-laptop 2>/dev/null )

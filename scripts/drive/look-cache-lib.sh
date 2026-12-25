@@ -166,6 +166,7 @@ look_count_call() {
 # (an agent it starts, the next look) reads an answer it kept.
 look_cache_end() {
   [ -n "${SIPNSHIP_LOOK_CACHE:-}" ] || return 0
+  [ ! -s "$SIPNSHIP_LOOK_CACHE/waited" ] || sed 's/^/look: /' "$SIPNSHIP_LOOK_CACHE/waited" >&2 # reads that waited on another script's same read (look-gh/gh, #6015)
   case "$SIPNSHIP_LOOK_CACHE" in */look-cache/*) rm -rf "$SIPNSHIP_LOOK_CACHE" 2>/dev/null ;; esac
   return 0
 }

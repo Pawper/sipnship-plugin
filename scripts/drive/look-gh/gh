@@ -33,11 +33,62 @@ lg_read() {
   # Counted only the first time this request's key is seen in the running
   # look (#3186): a repeat gh answers from its own cached response, within
   # this same bucket, costs nothing against the hour and is not counted.
+  # Scripts of one look can run at once (the holder reads, claim-holders-lib.sh), so the first to ask a request holds it
+  # until its answer is kept: a second one asking the same request meanwhile waits, then is answered from the folder and
+  # not counted. Without that, both could be counted and one answered from the folder, or one counted and both made, and
+  # the look's count was wrong on some runs (#6015). The hold is a file with the time it was taken inside,
+  # made with the shell's own no-overwrite (set -C), which only one asker can win. Never a folder: on a Linux whose mkdir
+  # is the Rust one (uutils 0.10, Ubuntu's own), mkdir of a folder another made in the same instant also says it made
+  # it, so every asker held it and every one called.
+  # A hold can be left behind: a step of the look cut off for time is stopped while it holds. Which way each case falls:
+  #  - a hold older than LOOK_HOLD_SECONDS (120, longer than any one read) has no holder: the next asker takes it over at
+  #    once, so it costs no wait;
+  #  - a younger hold, or one with no time inside (its holder stopped between making it and writing the time), is waited
+  #    for LOOK_HOLD_WAIT seconds (60), then taken over by the one that waited, so it costs that one wait and no more:
+  #    whoever asks next finds the answer kept, or a live hold;
+  #  - two askers taking over the same hold at the same instant: one gets it, the other reads without a hold and is
+  #    counted too (one call too many, for a hold already left behind; never a wait and never a read lost).
+  # The age is looked at on the first try and every tenth, not every tenth of a second: a look is short of processes.
+  # A read that waited LOOK_HOLD_SAY seconds (3) or more is noted in the look's folder, and the look says it as it ends
+  # (look_cache_end), so a slow look shows where it waited.
+  mkdir -p "$(dirname "$lg_seen")" 2>/dev/null
+  lg_hold="$lg_seen.hold"; lg_held=no; lg_try=0; lg_t0=""; lg_now=""
+  [ -f "$lg_seen" ] || lg_now=$(date +%s)
+  while [ ! -f "$lg_seen" ]; do
+    if lg_take; then lg_held=yes; break; fi
+    lg_try=$((lg_try + 1))
+    if [ $((lg_try % 10)) -eq 1 ]; then
+      lg_now=$(date +%s); [ -n "$lg_t0" ] || lg_t0=$lg_now
+      lg_at=$(cat "$lg_hold" 2>/dev/null); case "$lg_at" in ''|*[!0-9]*) lg_at=$lg_now ;; esac
+      if [ $((lg_now - lg_at)) -ge "${LOOK_HOLD_SECONDS:-120}" ] || [ $((lg_now - lg_t0)) -ge "${LOOK_HOLD_WAIT:-60}" ]; then
+        mv "$lg_hold" "$lg_hold.$$" 2>/dev/null && rm -f "$lg_hold.$$" 2>/dev/null
+        [ -f "$lg_seen" ] || ! lg_take || lg_held=yes
+        break
+      fi
+    fi
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  if [ "$lg_try" -gt 10 ]; then
+    lg_w=$(( $(date +%s) - lg_t0 ))
+    [ "$lg_w" -lt "${LOOK_HOLD_SAY:-3}" ] || printf 'a read waited %ss for another script of this look making the same read: %s\n' "$lg_w" "$lg_path" >> "$SIPNSHIP_LOOK_CACHE/waited" 2>/dev/null
+  fi
   if [ ! -f "$lg_seen" ]; then
     look_count_call
-    mkdir -p "$(dirname "$lg_seen")" 2>/dev/null && : > "$lg_seen" 2>/dev/null
+    XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"; lg_rc=$?
+    : > "$lg_seen" 2>/dev/null
+    [ "$lg_held" = no ] || rm -f "$lg_hold" 2>/dev/null
+    return "$lg_rc"
   fi
+  [ "$lg_held" = no ] || rm -f "$lg_hold" 2>/dev/null
   XDG_CACHE_HOME="$SIPNSHIP_LOOK_CACHE/b-$lg_bucket" "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"
+}
+# lg_take: takes the hold ($lg_hold) with the time ($lg_now) inside; fails when another has it. The same exclusive make
+# as hooks/scripts/lock-lib.sh (which says why never mkdir), written out here because that one starts a subshell and a
+# date for every try, and a look is short of processes: this starts none.
+lg_take() {
+  set -C; lg_took=no
+  if { printf '%s\n' "$lg_now" > "$lg_hold"; } 2>/dev/null; then lg_took=yes; fi
+  set +C; [ "$lg_took" = yes ]
 }
 # lg_kept ARGS...: a read handed back from the look before while the project has not moved (look-kept-lib.sh),
 # else made (and counted) and kept for the next look. A look that has written neither keeps nor hands back.

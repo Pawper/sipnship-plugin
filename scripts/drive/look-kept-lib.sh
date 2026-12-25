@@ -38,6 +38,8 @@ look_kept_key() {
   case "$lk_all" in *'issues/comments?since='*'sort=updated&direction=desc'*) lk_all=$(printf '%s' "$lk_all" | sed 's/since=[0-9][0-9T:-]*Z/since=kept/') ;; esac
   lk_since=$(printf '%s' "$lk_all" | sed -n 's/.*since=\([0-9][0-9T:-]*Z\).*/\1/p' | head -n 1)
   if [ -n "$lk_since" ]; then
+    # Whole hours, rounded down: a window cut to the hour (taken-lib.sh's recent_since) is then the same request all hour and
+    # into the next, never changing name at a half hour (#6015).
     lk_at=$(date -u -d "$lk_since" +%s 2>/dev/null) && lk_all=$(printf '%s' "$lk_all" | sed "s/since=$lk_since/since=$(( (lk_now - lk_at) / 3600 ))h/")
   fi
   printf '%s' "$lk_all" | cksum | cut -d' ' -f1
