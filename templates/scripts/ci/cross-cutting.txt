@@ -1,0 +1,11 @@
+# The tests that read other files as data: a workflow, a list the code keeps,
+# every screen at once. A change can break one without touching it, and a
+# change's own run leaves its tests to the batch, so scripts/ci/cross-cutting.sh
+# runs the ones listed here on the change itself, in the checks job and at the
+# push.
+#
+# One line each: GLOBS, a tab, then the test file. GLOBS are paths separated by
+# "|" (a "*" also matches a slash). Keep this list short and fast. A test of its
+# own file belongs in its package's suite, not here. For example:
+#
+# .github/workflows/ci.yml	test/every-step-has-a-name.test.ts

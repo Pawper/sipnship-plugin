@@ -25,6 +25,7 @@ scripts/ci/box.sh
 .github/workflows/hermes-proof.yml
 scripts/ci/part-step.sh
 scripts/ci/loop-tail-check.sh
+scripts/ci/cross-cutting.sh
 scripts/ci/failure-report.sh
 scripts/ci/check-log.sh
 scripts/ci/pr-text.sh
@@ -88,6 +89,7 @@ default scripts/ci/linux-parts.txt
 default scripts/ci/setup-paths.txt
 default scripts/ci/shared-paths.txt
 default scripts/ci/hotspots.txt
+default scripts/ci/cross-cutting.txt
 default scripts/ci/task-files.txt
 feature queue
 scripts/ci/merge-queue.sh

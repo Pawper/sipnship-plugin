@@ -318,6 +318,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci/check-log.sh sh scripts/ci/hotspots-check.sh "$BASE" "${{ github.sha }}" "${{ github.event.pull_request.number }}"
+      - name: Fail when a change breaks a test that reads every screen, field or rule at once
+        # The tests that read a file as data (scripts/ci/cross-cutting.txt:
+        # changed paths, then the test file), on the change itself, so one that
+        # breaks them is red here and at the push, not first on the batch.
+        if: github.event_name == 'pull_request' && hashFiles('scripts/ci/cross-cutting.txt') != ''
+        run: sh scripts/ci/check-log.sh sh scripts/ci/cross-cutting.sh "$BASE" "${{ github.sha }}"
       - name: Fail when a file is deleted without a stated reason
         # Never delete; move aside. A pull request that must delete says why
         # in its body: "Deletes: <reason>".

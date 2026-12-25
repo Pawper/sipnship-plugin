@@ -22,4 +22,24 @@ dh_dir=$(mktemp -d)
 dh_out=$(cd "$dh_dir" && sh scripts/ci/deploy-here.sh 2>&1; echo "rc=$?")
 eq "deploy-here says plainly when the project names no Cloudflare target, and exits 1" "1 1" "$(printf '%s\n' "$dh_out" | grep -c 'does not name a Cloudflare target') $(printf '%s\n' "$dh_out" | grep -c '^rc=1')"
 eq "the plugin's listener runs the shipped deploy-here" "1" "$(grep -c "scripts/ci/deploy-here.sh" "$root/console/listen-kinds.js")"
+# #6100: the tests that read a changed file as data run on the change itself, in a synced project too.
+eq "the step's script ships as this project runs it, with an empty list the project then owns" "same 1 1 0" "$(if [ ! -f "$root/../scripts/ci/cross-cutting.sh" ] || cmp -s "$ship_dir/cross-cutting.sh" "$root/../scripts/ci/cross-cutting.sh"; then printf same; fi) $(grep -cx 'scripts/ci/cross-cutting.sh' "$root/templates/OWNED.txt") $(grep -cx 'default scripts/ci/cross-cutting.txt' "$root/templates/OWNED.txt") $(grep -vc '^#\|^$' "$ship_dir/cross-cutting.txt")"
+eq "the template's checks job runs it" "1" "$(grep -c 'cross-cutting.sh "$BASE"' "$root/templates/.github/workflows/ci.yml")"
+cc_dir=$(mktemp -d)
+cc_run() { (cd "$cc_dir" && GITHUB_ACTIONS= sh "$ship_dir/cross-cutting.sh" 2>&1; echo "rc=$?"); }
+cc_save() { (cd "$cc_dir" && git -c core.autocrlf=false add -A && git -c user.email=a@b -c user.name=n commit -qm "$1"); }
+mkdir -p "$cc_dir/scripts/ci" "$cc_dir/app/beds/deep" "$cc_dir/test" && (cd "$cc_dir" && git init -q .)
+printf 'app/*\ttest/names.test.js\nflows.yml\tscripts/ci/flows-check.sh\n' > "$cc_dir/scripts/ci/cross-cutting.txt"
+printf "const { test } = require('node:test');\nconst fs = require('node:fs');\ntest('every bed has water', () => { if (fs.readFileSync('app/beds/deep/list.txt', 'utf8').includes('dry')) throw new Error('a dry bed'); });\n" > "$cc_dir/test/names.test.js"
+printf '#!/bin/sh\n! grep -q unnamed flows.yml\n' > "$cc_dir/scripts/ci/flows-check.sh"
+echo water > "$cc_dir/app/beds/deep/list.txt"; echo named > "$cc_dir/flows.yml"; cc_save one
+echo dry > "$cc_dir/app/beds/deep/list.txt"; cc_save two
+cc_out=$(cc_run)
+eq "a change deep under a listed folder runs its node test, which fails on the change and is named" "1 1 rc=1" "$(printf '%s\n' "$cc_out" | grep -c '^cross-cutting: node --test test/names.test.js') $(printf '%s\n' "$cc_out" | grep -c '^Failed: .*test/names.test.js') $(printf '%s\n' "$cc_out" | tail -n 1)"
+echo unnamed > "$cc_dir/flows.yml"; cc_save three
+cc_out=$(cc_run)
+eq "a listed shell check runs for the file it reads, and only that one" "1 0 rc=1" "$(printf '%s\n' "$cc_out" | grep -c '^cross-cutting: sh scripts/ci/flows-check.sh') $(printf '%s\n' "$cc_out" | grep -c 'node --test') $(printf '%s\n' "$cc_out" | tail -n 1)"
+echo note > "$cc_dir/readme.txt"; cc_save four
+eq "a change no line names runs nothing" "rc=0" "$(cc_run | tail -n 1)"
+mv "$cc_dir" "$cc_dir.done" 2>/dev/null || true
 block_end
