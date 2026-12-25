@@ -22,10 +22,11 @@ printf 'plugin/tests/run.sh\n' > "$dp_dir/run.files"
 dp_run=$(rules='!touched-blocks'; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/run.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
 eq "a change to the runner keeps every part" "queue-console console-only shell-2 packages " "$(dp_names "$dp_run")"
 # Dealing over fewer jobs: the chosen blocks go to as few jobs as their measured seconds need.
+# The blocks that always run are dealt too and grow with the suite, so "a few short blocks" asks with seconds to spare.
 printf 'plugin/tests/blocks/json-field.sh\nplugin/tests/blocks/daemon-stop-reason.sh\n' > "$dp_dir/two.files"
 printf '5 json_field\n5 daemon_stop_reason\n' > "$dp_dir/secs.txt"
 dp_jobs="queue-console=queue,console;shell-2=shell-2;shell-3=shell-3;shell-5=shell-5;"
-dp_deal=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" --target 300 2> /dev/null)
+dp_deal=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" --target 100000 2> /dev/null)
 eq "a few short blocks go to one job, however many parts held them" "1" "$(printf '%s\n' "$dp_deal" | cut -f1 | sort -u | grep -c .)"
 eq "and every chosen block is dealt" "yes" "$(dp_yes [ "$(printf '%s\n' "$dp_deal" | grep -c .)" -ge 1 ])"
 dp_two=$(BLOCK_SECONDS="$dp_dir/secs.txt" node "$dp_tool" deal --file "$dp_dir/two.files" --jobs "$dp_jobs" --target 5 2> /dev/null | cut -f1 | sort -u | grep -c .)

@@ -65,6 +65,37 @@ second_try_note() {
   printf '%s\n' "$3" | sed -n 's/^..*$/Second try test: &/p'
 }
 
+# batch_member_files MEMBERS: the files the members' pull requests change (old names too), one a line; 1 when one cannot be read.
+batch_member_files() {
+  bmf_all=""
+  for bmf_m in $1; do
+    bmf_f=$(gh api "repos/{owner}/{repo}/pulls/$bmf_m/files?per_page=100" --paginate --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null | tr -d '\r') && [ -n "$bmf_f" ] || return 1
+    bmf_all="$bmf_all$bmf_f
+"
+  done
+  printf '%s' "$bmf_all"
+}
+
+# batch_line_jobs HISTORY: the failed jobs of the parts the line ran for a head, in second_try_choice's words: one
+# "name<TAB>failed step<TAB>id" a line, the name as GitHub's own runs write it ("app", else "tests (PART)"). The line runs
+# a part as one step, so the step is read from the run's own words: "Part NAME ended with exit code 1: a test failed"
+# with a failed test named; empty for anything else, which closes the batch. A failed part with no run or no
+# failed job to read is a line "unread" with no step, which second_try_choice never accepts (#6137).
+batch_line_jobs() {
+  printf '%s\n' "$1" | awk -F'\t' '$1 ~ /^CI part: / && !($1 in s) { s[$1] = 1; if ($2 == "failure") { u = $4; sub(/.*\/runs\//, "", u); sub(/[^0-9].*/, "", u); print substr($1, 10) "\t" u } }' | while IFS='	' read -r blj_part blj_run; do
+    blj_ids=""
+    [ -z "$blj_run" ] || blj_ids=$(gh api "repos/{owner}/{repo}/actions/runs/$blj_run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .id' 2>/dev/null | tr -d '\r')
+    [ -n "$blj_ids" ] || { printf 'unread\t\t0\n'; continue; }
+    blj_name="tests ($blj_part)"; [ "$blj_part" != app ] || blj_name=app
+    for blj_id in $blj_ids; do
+      blj_log=$(gh api "repos/{owner}/{repo}/actions/jobs/$blj_id/logs" 2>/dev/null | tr -d '\r' | sed 's/^[0-9-]*T[0-9:.]*Z //')
+      blj_step=""
+      if printf '%s\n' "$blj_log" | grep -q "^Part $blj_part ended with exit code 1: a test failed" && [ -n "$(failed_tests_from_log "$blj_log")" ]; then blj_step="the $blj_part part"; fi
+      printf '%s\t%s\t%s\n' "$blj_name" "$blj_step" "$blj_id"
+    done
+  done
+}
+
 # batch_second_try BP BRANCH MEMBERS: run the failed jobs of batch BP's run again, once: only its first attempt, and
 # only when second_try_choice says so. 0 when they were started; 1 otherwise, and the batch is closed as before.
 batch_second_try() {
@@ -74,13 +105,8 @@ batch_second_try() {
   bst_got=$(gh api "repos/{owner}/{repo}/actions/runs/$bst_id" --jq '"\(.run_attempt) \(.html_url)"' 2>/dev/null | tr -d '\r') || return 1
   case "$bst_got" in "1 "*) ;; *) return 1 ;; esac
   bst_jobs=$(gh api "repos/{owner}/{repo}/actions/runs/$bst_id/jobs?per_page=100" --jq '.jobs[] | ([.steps[]? | select(.conclusion == "failure") | .name][0] // "") as $s | select(.conclusion == "failure" or .conclusion == "timed_out" or (.conclusion == "cancelled" and $s != "")) | [.name, $s, (.id | tostring)] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" '$1 != sum') || return 1
-  bst_files=""
-  for bst_m in $3; do
-    bst_f=$(gh api "repos/{owner}/{repo}/pulls/$bst_m/files?per_page=100" --paginate --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null | tr -d '\r') && [ -n "$bst_f" ] || return 1
-    bst_files="$bst_files$bst_f
-"
-  done
-  [ "$(second_try_choice "$bst_jobs" "$(printf '%s' "$bst_files")" "$rules")" = yes ] || return 1
+  bst_files=$(batch_member_files "$3") || return 1
+  [ "$(second_try_choice "$bst_jobs" "$bst_files" "$rules")" = yes ] || return 1
   # The failed tests are read before the jobs run again, from the logs of this attempt.
   bst_tests=$(printf '%s\n' "$bst_jobs" | cut -f3 | while read -r bst_j; do
     failed_tests_from_log "$(gh api "repos/{owner}/{repo}/actions/jobs/$bst_j/logs" 2>/dev/null | sed 's/^[0-9-]*T[0-9:.]*Z //')"

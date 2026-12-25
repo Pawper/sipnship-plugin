@@ -188,6 +188,23 @@ line_faults() {
   printf '%s' "$lf_tests" | grep . | head -n 5 | sed 's/^/Second try test: /'
 }
 
+# line_reach HISTORY: 0 when every failed job of the line's failed parts is a test none of the batch's changes reach
+# (second_try_choice, the same rule a batch GitHub runs gets, #6126), and the line has been told to send them again:
+# the batch's pull request is labelled queue:line-again, which the line reads (#6137). Prints the words for the note,
+# then a "Second try test:" line for each failed test. 1 for anything else, or when the label cannot be set.
+line_reach() {
+  command -v second_try_choice >/dev/null 2>&1 && command -v batch_line_jobs >/dev/null 2>&1 && [ -n "${batch_pr:-}" ] || return 1
+  lr_jobs=$(batch_line_jobs "$1"); [ -n "$lr_jobs" ] || return 1
+  lr_files=$(batch_member_files "$(printf '%s' "${carried:-}" | cut -f1)") || return 1
+  [ "$(second_try_choice "$lr_jobs" "$lr_files" "${rules:-}")" = yes ] || return 1
+  lr_tests=$(printf '%s\n' "$lr_jobs" | cut -f3 | while read -r lr_j; do
+    failed_tests_from_log "$(gh api "repos/{owner}/{repo}/actions/jobs/$lr_j/logs" 2>/dev/null | sed 's/^[0-9-]*T[0-9:.]*Z //')"
+  done | head -n 5)
+  gh_write api -X POST "repos/{owner}/{repo}/issues/$batch_pr/labels" -f "labels[]=queue:line-again" >/dev/null 2>&1 || return 1
+  printf 'only in %s, which none of the changes in this batch reach\n' "$(printf '%s\n' "$lr_jobs" | cut -f1 | paste -sd, - | sed 's/,/, /g')"
+  printf '%s\n' "$lr_tests" | sed -n 's/^..*$/Second try test: &/p'
+}
+
 # line_again BP SHA: batch BP's head is red on the line. 0 while its one second run is to be waited for (noted on the
 # batch the first time); 1 when it closes now: no fault of the list, the second run failed too, none came within the
 # queue's own wait, or the note could not be posted.
@@ -204,13 +221,14 @@ line_again() {
     return
   fi
   [ "$la_runs" = "$la_now" ] || return 1 # a second failed result on this head is never waited past
-  la_got=$(line_faults "$la_h") || return 1
-  la_why=$(printf '%s\n' "$la_got" | head -n 1)
+  if la_got=$(line_faults "$la_h"); then la_why="because of $(printf '%s\n' "$la_got" | head -n 1)"
+  elif la_got=$(line_reach "$la_h"); then la_why=$(printf '%s\n' "$la_got" | head -n 1)
+  else return 1; fi
   queue_note_post "$1" "<!-- merge-queue:second-try $la_now -->
 <!-- merge-queue:line-again $(date +%s) -->
-The checks failed because of $la_why. SipNShip's line is running the failed parts once more on the same commit: if they pass the batch lands, and if they fail again it is closed.
+The checks failed $la_why. SipNShip's line is running the failed parts once more on the same commit: if they pass the batch lands, and if they fail again it is closed.
 
 First run: $la_now
 $(printf '%s\n' "$la_got" | sed 1d)" >/dev/null 2>&1 || return 1
-  say "Batch #$1 failed for $la_why; waiting for the line to run the failed parts once more."
+  say "Batch #$1 failed $la_why; waiting for the line to run the failed parts once more."
 }
