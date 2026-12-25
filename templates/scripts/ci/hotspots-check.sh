@@ -5,6 +5,7 @@
 # limits and the shrink-only list are scripts/ci/hotspots.txt; without the
 # file this check always passes.
 # Usage: sh scripts/ci/hotspots-check.sh BASE HEAD [PR_NUMBER]
+# The comment is posted only inside GitHub Actions; run by hand it reads and posts nothing.
 # HOTSPOTS_OTHERS names a file of "NUMBER<TAB>PATH" lines standing in for
 # the other open pull requests (the tests use it); otherwise they are read
 # over REST when a pull request number is given and gh is there.

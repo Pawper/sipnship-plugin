@@ -186,7 +186,7 @@ export function main(argv) {
   for (const l of all) if (l.startsWith('warn\t')) console.log('::warning::' + l.slice(5));
 
   // One comment, kept current, when there is anything to say.
-  if (pr && process.env.GH_TOKEN) {
+  if (pr && process.env.GH_TOKEN && process.env.GITHUB_ACTIONS === 'true') {
     const marker = '<!-- hotspots -->';
     const text = all.map((l) => '- ' + l.slice(l.indexOf('\t') + 1)).join('\n');
     const found = run('gh', ['api', `repos/{owner}/{repo}/issues/${pr}/comments?per_page=100`, '--jq', `.[] | select(.body | startswith("${marker}")) | .id`]);

@@ -348,7 +348,7 @@ if [ -z "$only" ] && [ -f .github/workflows/ci.yml ]; then
   if ! grep -q 'pull-requests: read' .github/workflows/ci.yml; then
     echo "  ci.yml is yours and cannot read pull requests: add \"pull-requests: read\" under permissions so checks read the live body (a re-run keeps the old one). How: $plugin/CI-MIGRATION.md, section 0.10.1"
   fi
-  [ -n "$jobs" ] && echo "  ci.yml is yours; the template has jobs it lacks: $(printf '%s' "$jobs" | tr '\n' ' ')(copy them from $tpl/.github/workflows/ci.yml and add each to CI passed)"
+  [ -n "$jobs" ] && echo "  ci.yml is yours; the template has jobs it lacks: $(printf '%s' "$jobs" | tr '\n' ' ') (copy them from $tpl/.github/workflows/ci.yml and add each to CI passed)"
 fi
 # A release workflow that builds on every merge (workflow_run of CI) is
 # the project's own file; say so, and how to make it follow Deploy.
@@ -535,9 +535,6 @@ fi
 # New state labels arrive with labels.sh; state.sh fails until they exist.
 case " $written " in
   *" scripts/labels.sh "*)
-    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 && sh scripts/labels.sh >/dev/null 2>&1; then
-      echo "Labels are current: scripts/labels.sh ran, so any new state label exists before scripts/state.sh needs it."
-    else
-      echo "Run sh scripts/labels.sh once gh is signed in, so any new state label exists before scripts/state.sh needs it."
-    fi ;;
+    # The sync writes nothing to GitHub: labels.sh creates and rewrites labels there, so it is named, not run.
+    echo "Labels on GitHub were not changed by this sync. Once gh is signed in, run sh scripts/labels.sh: it creates any missing label and rewrites the colour and description of those that exist, so any new state label exists before scripts/state.sh needs it." ;;
 esac

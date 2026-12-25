@@ -44,7 +44,7 @@ all=$(printf '%s\n%s\n' "$results" "$overlaps" | awk 'NF')
 printf '%s\n' "$all" | awk -F'\t' '$1 == "warn" { print "::warning::" $2 }'
 
 # One comment, kept current, when there is anything to say.
-if [ -n "$pr" ] && [ -n "$GH_TOKEN" ] && command -v gh >/dev/null 2>&1; then
+if [ -n "$pr" ] && [ -n "$GH_TOKEN" ] && [ "$GITHUB_ACTIONS" = true ] && command -v gh >/dev/null 2>&1; then
   marker='<!-- hotspots -->'
   text=$(printf '%s\n' "$all" | awk -F'\t' '{ print "- " $2 }')
   old=$(gh api "repos/{owner}/{repo}/issues/$pr/comments?per_page=100" --jq ".[] | select(.body | startswith(\"$marker\")) | .id" 2>/dev/null | head -n 1)
