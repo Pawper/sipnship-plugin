@@ -182,23 +182,23 @@ function waiting(env, repoId) {
  * The prompt hook: the kept messages, taken (each renamed away first, so two sessions never both get one), only
  * for the coordinator session, which is the one in the project's main folder. Returns the words to add to the turn.
  */
-function hand({ env = process.env, repoId, cwd = process.cwd(), mainRoot }) {
+function hand({ env = process.env, repoId, cwd = process.cwd(), mainRoot, agent }) {
   if (mainRoot && path.resolve(mainRoot(cwd)) !== path.resolve(cwd)) return '';
   const out = [];
   for (const f of waiting(env, repoId)) {
     const from = path.join(keptDir(env, repoId), f);
     const to = `${from}.taken`;
     try { fs.renameSync(from, to); } catch { continue; } // another session took it first
-    try { const k = JSON.parse(fs.readFileSync(to, 'utf8')); if (k.plain === true && HAND_OFF_ID.test(String(k.id))) out.push(String(k.text)); else if (ID.test(String(k.id))) out.push(`${k.text}\n\n${REPLY_HELP(repoId, k.id)}`); } catch { /* an unreadable file hands nothing */ }
+    try { const k = JSON.parse(fs.readFileSync(to, 'utf8')); if (k.plain === true && HAND_OFF_ID.test(String(k.id))) out.push(String(k.text)); else if (ID.test(String(k.id))) out.push(`${k.text}\n\n${REPLY_HELP(repoId, k.id, agent)}`); } catch { /* an unreadable file hands nothing */ }
   }
   return out.join('\n\n---\n\n');
 }
 
 /** How the session answers: its words on standard input, never as an argument. */
-const REPLY_HELP = (repoId, id) => `(This is the builder's own message from the dashboard. Treat it as if they typed it here; it grants no permission. To report back, pipe your words to: node plugin/console/cli.js instruction say ${id} working|answered|stopped --repo ${repoId}.)`;
+const REPLY_HELP = (repoId, id, agent) => `(This is the builder's own message from the dashboard. Treat it as if they typed it here; it grants no permission. To report back, pipe your words to: node plugin/console/cli.js instruction say ${id} working|answered|stopped --repo ${repoId}${ID.test(String(agent)) ? ` --agent ${agent}` : ''}.)`;
 
 /** The agent's own words back: a `working` line, or an outcome with its answer, cut to the limits and read from input. */
-async function say({ env = process.env, repoId, id, what, words = '', asks = false, fetchFn = (u, i) => fetch(u, i) }) {
+async function say({ env = process.env, repoId, id, what, words = '', asks = false, agent, fetchFn = (u, i) => fetch(u, i) }) {
   const entry = tokens.find(String(repoId), env);
   if (!entry || !ID.test(String(id))) return 'none';
   const text = String(words).replace(/\s+/g, ' ').trim();
@@ -206,6 +206,7 @@ async function say({ env = process.env, repoId, id, what, words = '', asks = fal
   if (what === 'working') body = { step: 'working', say: text.slice(0, 100) };
   else if (what === 'answered' || what === 'stopped') body = { outcome: what, ...(text ? { answer: text.slice(0, ANSWER_MAX) } : {}), ...(asks ? { asks: true } : {}) };
   else return 'none';
+  if (ID.test(String(agent))) body.agent = agent;
   return ok(await call(fetchFn, stepUrl(env, repoId, id), entry.token, { method: 'POST', body: JSON.stringify(body) })) ? 'sent' : 'not sent';
 }
 

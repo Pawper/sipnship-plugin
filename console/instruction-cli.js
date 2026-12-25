@@ -31,13 +31,13 @@ async function run({ rest, env = process.env, out = process.stdout, input = read
     const where = typeof given.cwd === 'string' && given.cwd ? given.cwd : here;
     const entry = repoOf(where, env);
     if (!entry) return;
-    const added = instructions.hand({ env, repoId: entry.repoId, cwd: where, mainRoot: require('./wake').mainRoot });
+    const added = instructions.hand({ env, repoId: entry.repoId, cwd: where, mainRoot: require('./wake').mainRoot, agent: given.session_id });
     if (added) out.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: added } })}\n`);
     return;
   }
   if (rest[0] === 'say') {
     const entry = repoOf(here, env) || tokens.find(value('--repo'), env);
-    const said = entry ? await instructions.say({ env, repoId: entry.repoId, id: rest[1], what: rest[2], words: input(), asks: rest.includes('--asks') }) : 'none';
+    const said = entry ? await instructions.say({ env, repoId: entry.repoId, id: rest[1], what: rest[2], words: input(), asks: rest.includes('--asks'), agent: value('--agent') }) : 'none';
     out.write(said === 'sent' ? 'Told the dashboard.\n' : 'The dashboard was not told.\n');
   }
 }

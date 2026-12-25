@@ -147,3 +147,15 @@ test('the agent\'s words go up as data, cut to the limits', async () => {
   assert.strictEqual(s.calls[1].body.asks, true);
   assert.strictEqual(await instructions.say({ env, repoId: REPO, id: 'a1b2-c3', what: 'granted', words: 'x', fetchFn: s.fetch }), 'none');
 });
+
+test('the session that takes an instruction is named in the reply words, and in what it says back', async () => {
+  const env = connected();
+  const s = service();
+  await look(env, s);
+  const main = home();
+  const said = instructions.hand({ env, repoId: REPO, cwd: main, mainRoot: () => main, agent: 'a5e249f1-3c7b-4d2e-9a10-5b6c7d8e9f00' });
+  assert.match(said, /--agent a5e249f1-3c7b-4d2e-9a10-5b6c7d8e9f00\./);
+  const sent = [];
+  await instructions.say({ env, repoId: REPO, id: 'i1', what: 'working', words: 'holding the planting calendar', agent: 'a5e249f1-3c7b-4d2e-9a10-5b6c7d8e9f00', fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return { ok: true, status: 204 }; } });
+  assert.deepStrictEqual(sent[0], { step: 'working', say: 'holding the planting calendar', agent: 'a5e249f1-3c7b-4d2e-9a10-5b6c7d8e9f00' });
+});
