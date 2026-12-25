@@ -246,6 +246,7 @@ ir_pub_run() { (ir_el=$1; ir_rc=$2; ir_pub=$(mktemp -d); mkdir -p "$ir_pub/h"; p
   printf '%s|%s' "$(cat "$ir_lim")" "$ir_o"); }
 eq "eight seconds left and the publish stopped: given three, and it says the round was not published" "3|not published: the publish did not finish in the 3 seconds the look had left, so this round was not published" "$(ir_pub_run 142 124)"
 eq "a hundred seconds left: given ninety-five, and it publishes" "95|published: the round is on the Work tab" "$(ir_pub_run 50 0)"
+eq "a plan that ran to 147 of 150 seconds with the look's grace of 25 still gives the publish 23 (#6136)" "23|published: the round is on the Work tab" "$(PLAN_PUBLISH_GRACE=25; ir_pub_run 147 0)"
 eq "the late marker is this plan's own, so a slower plan in the same folder never makes another late" "no" "$( (cd "$ir_t" && sh -c '. "$1/scripts/drive/issue-reads-lib.sh"; ir_dir=$2; : > "$ir_dir/late.999999"; issue_reads_late' sh "$root" "$ir_t/kept") )"
 eq "the summary check reads every page" "1" "$(grep -c 'gh api --paginate .*issues/$drive_issue/comments' "$root/scripts/drive/round-notes-lib.sh")"
 

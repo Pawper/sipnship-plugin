@@ -11,7 +11,7 @@ eq "a plan that ended in time with no line at all gets the standing one" "not pu
 eq "an empty plan file with the bound reached says the bound, not that it proposed nothing (#3541)" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line '' 124 180)"
 eq "a plan stopped before it could publish says the bound, whatever stage line it reached" "not published: the plan did not finish in 180 seconds, so the Work tab still shows the last round it was given." "$(plan_published_line 'read the board: 60 issues, 30 pull requests
 stage: board read' 124 180)"
-eq "a plan's soft deadline is ten seconds before its late mark on a long bound, or half of a short one (#3714, #3876)" "100 30" "$(PLAN_SECONDS=150 plan_soft_deadline) $(PLAN_SECONDS=60 plan_soft_deadline)"
+eq "a plan's soft deadline is ten seconds before its late mark on a long bound, or half of a short one (#3714, #3876)" "80 30" "$(PLAN_SECONDS=150 plan_soft_deadline) $(PLAN_SECONDS=60 plan_soft_deadline)"
 eq "a plan run with no bound has no soft deadline" "" "$(env -u PLAN_SECONDS -u PLAN_SOFT_SECONDS sh -c '. "$1"; plan_soft_deadline' x "$root/scripts/drive/plan-bound-lib.sh")"
 eq "PLAN_SOFT_SECONDS sets the soft deadline itself" "40" "$(PLAN_SECONDS=150 PLAN_SOFT_SECONDS=40 plan_soft_deadline)"
 eq "before the deadline the plan is not short of time" "no" "$(plan_time_short 74 75)"
@@ -62,9 +62,9 @@ eq "the open pull requests not read: no start, and the sized line says the work 
 po_wt2=$(mktemp -d); mkdir -p "$po_wt2/bin"; cp "$po_wt/bin/gh" "$po_wt2/bin/"; cp "$po_wt/facts.tsv" "$po_wt2/"  # a fresh folder: no read of #12 kept from the looks above
 po_out4=$(cd "$po_wt2" && PATH="$po_wt2/bin:$PATH" PO_FAIL='issues/12/comments' RUSH_ISSUES=12 PLAN_SECONDS=150 PLAN_SOFT_SECONDS=100000 PLAN_LATE_SECONDS=100000 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$po_wt/facts.tsv" 2>/dev/null)
 eq "an issue asked for whose notes could not be read is held, the others still start" "0 1 yes" "$(printf '%s\n' "$po_out4" | grep -c '^[0-9]*\. *dispatch 12') $(printf '%s\n' "$po_out4" | grep -c '^hold 12.*could not be read this look') $(printf '%s\n' "$po_out4" | grep -q '^[0-9]*\. *dispatch 1[13]' && echo yes)"
-# #3876: a look that was given 150 seconds stops reading forty seconds before its end and publishes what it has, saying what it
+# #3876, #6136: a look that was given 150 seconds stops reading a minute before its end and publishes what it has, saying what it
 # left; a plan run by hand with no bound never does.
-eq "late at 110 of 150 seconds, not before, and never with no bound" "no yes no yes" "$(PLAN_SECONDS=150 plan_late_now 109) $(PLAN_SECONDS=150 plan_late_now 110) $(PLAN_SECONDS= plan_late_now 9999) $(PLAN_SECONDS= PLAN_LATE_SECONDS=5 plan_late_now 5)"
+eq "late at 90 of 150 seconds, not before, and never with no bound" "no yes no yes" "$(PLAN_SECONDS=150 plan_late_now 89) $(PLAN_SECONDS=150 plan_late_now 90) $(PLAN_SECONDS= plan_late_now 9999) $(PLAN_SECONDS= PLAN_LATE_SECONDS=5 plan_late_now 5)"
 eq "the late line says what was not read, as a note the round file carries" "note: this look ran short of time, so it stopped reading GitHub partway and did not check whether finished changes are waiting to land, a release is due, or whether landed work has gone live" "$(plan_late_note)"
 eq "the plan skips those reads when late and adds that line" "2 1 1" "$(grep -c '\[ "\$plan_late" = no \]; then' "$root/scripts/drive/plan.sh") $(grep -c 'add_release "\$round" "\$(plan_late_note)"' "$root/scripts/drive/plan.sh") $(grep -c '\[ "\$plan_late" = yes \] || round=\$(add_deploy' "$root/scripts/drive/plan.sh")"
 pk_f=$(mktemp); : > "$pk_f"
@@ -138,3 +138,14 @@ pb_slow_read() { sleep 2; echo read; }
 eq "a hold read inside the soft deadline runs" "read" "$(PLAN_SECONDS=200 PLAN_T0=$(date +%s) SECONDS=10 plan_hold_read pb_slow_read)"
 eq "a slow stand-in past the soft deadline is not started, and the look is late" "|yes" "$(PLAN_SECONDS=200 PLAN_T0=$(( $(date +%s) - 150 )) SECONDS=150 plan_hold_read pb_slow_read)|$(PLAN_SECONDS=200 PLAN_T0=$(( $(date +%s) - 150 )) SECONDS=150 plan_is_late_by_soft)"
 eq "with no bound a hold read always runs" "read" "$(PLAN_SECONDS= plan_hold_read pb_slow_read)"
+# #6136: a slow look keeps room to publish the round it planned, and a look that could not publish one says so.
+eq "the reads stop up to twenty seconds earlier for the publish on a long bound, and no earlier on a short one" "90 60 70 20 |" "$(PLAN_SECONDS=150 plan_late_at) $(PLAN_SECONDS=100 plan_late_at) $(PLAN_SECONDS=120 plan_late_at | awk '{ print $1 + 10 }') $(PLAN_SECONDS=60 plan_late_at) $(PLAN_SECONDS=40 plan_late_at)|"
+eq "the grace is what the look allows past the plan's bound less five, never under none" "25 0 0" "$(plan_publish_grace 180 150) $(plan_publish_grace 152 150) $(plan_publish_grace 2 2)"
+pn_plan="proposal for Friday 2026-12-25, the owner's local day:
+1. dispatch 12
+not published: the publish did not finish in the 1 seconds the look had left, so this round was not published"
+eq "a round made and not published, with none standing, is said so in the closing reason" "the plan was made but not published (the publish did not finish in the 1 seconds the look had left, so this round was not published), and no earlier round stands, so nothing starts" "$(plan_unpublished_why "$pn_plan" "no proposal on issue 9 yet")"
+eq "a published round, a plan never made, and a look stopped for another reason keep their own words" "no proposal on issue 9 yet|no proposal on issue 9 yet|nothing approved" "$(plan_unpublished_why "$(printf '%s\n' "$pn_plan" | sed 's/^not published:.*/published: the round is on the Work tab/')" "no proposal on issue 9 yet")|$(plan_unpublished_why 'not published: the plan did not finish in 180 seconds' "no proposal on issue 9 yet")|$(plan_unpublished_why "$pn_plan" "nothing approved")"
+printf '#!/bin/sh\necho "proposal for Friday:"\necho "1. dispatch 7"\necho "not published: the board said no"\n' > "$pu_dir/plan.sh"
+printf '#!/bin/sh\necho "nothing: no proposal on issue 9 yet"\n' > "$pu_dir/appr.sh"
+eq "the whole look closes on that line" "nothing: the plan was made but not published (the board said no), and no earlier round stands, so nothing starts" "$(pu_run_approved)"

@@ -102,6 +102,7 @@ if [ -z "${PLAN_SECONDS:-}" ]; then
   PLAN_SECONDS=$((wc_plan_secs - 30)); [ "$PLAN_SECONDS" -gt 0 ] || PLAN_SECONDS=$wc_plan_secs
   export PLAN_SECONDS
 fi
+PLAN_PUBLISH_GRACE=$(plan_publish_grace "$wc_plan_secs" "$PLAN_SECONDS"); export PLAN_PUBLISH_GRACE  # room for the publish past the plan's own bound (#6136)
 # The plan keeps the step it is in in this file, so a plan stopped at its bound names the step that spent the time (#3641, #3645).
 PLAN_CHECKOUT_SAID=$wc_sync; export PLAN_CHECKOUT_SAID  # a copy that cannot catch up is said on the Work tab too (#5185)
 PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
@@ -259,6 +260,7 @@ why=$(printf '%s' "$d" | cut -f2)
 # A plan that could not read the board is the cause of a look that starts nothing, and the last line says it (#5975).
 wc_unread=$(board_unread_of "$(cat .scratch/drive/plan.txt 2>/dev/null)")
 [ "$kind" = start ] || [ -z "$wc_unread" ] || why="the board could not be read: $wc_unread"
+[ "$kind" = start ] || why=$(plan_unpublished_why "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$why")
 if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
 # A round proposed again and again without starting is named as a stall, carrying the wake's own reason, once
 # three wakes running have found the same round and started nothing (specs/023-drive-on-work, "A round

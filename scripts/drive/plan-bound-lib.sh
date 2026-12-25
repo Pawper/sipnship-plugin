@@ -169,7 +169,7 @@ plan_bound_run() {
 plan_bound_self() {
   [ -z "${PLAN_BOUNDED:-}" ] || return 0
   command -v timeout >/dev/null 2>&1 || return 0
-  PLAN_BOUNDED=1 timeout -k 10 "${PLAN_SECONDS:-600}" sh "$@"; pbself_rc=$?
+  PLAN_BOUNDED=1 timeout -k 10 "$(( ${PLAN_SECONDS:-600} + ${PLAN_PUBLISH_GRACE:-0} ))" sh "$@"; pbself_rc=$?
   if [ "$(plan_bound_stopped "$pbself_rc")" = yes ]; then
     pbself_stage=$(plan_bound_stage_of "${PLAN_STAGE_FILE:-}")
     echo "plan did not finish in ${PLAN_SECONDS:-600} seconds and was stopped${pbself_stage:+ in the step \"$pbself_stage\"}; the round has nothing to propose until it does."
@@ -190,7 +190,7 @@ plan_bound_stopped() {
 # plan_soft_deadline
 # The second of the plan's own clock after which it reads no more issues' comments (plan-ready-lib.sh), leaving the
 # rest of the bound to what follows (#3714): PLAN_SOFT_SECONDS when set, else ten seconds before the late mark
-# (plan_late_at, forty seconds before the bound the look gave it, PLAN_SECONDS), or half that bound when it is short;
+# (plan_late_at, before the bound the look gave it, PLAN_SECONDS), or half that bound when it is short;
 # else none, so a plan run by hand with no bound has no deadline. Every ready issue is placed either way (#3955).
 plan_soft_deadline() {
   case "${PLAN_SOFT_SECONDS:-}" in ''|*[!0-9]*) ;; *) echo "$PLAN_SOFT_SECONDS"; return 0 ;; esac
@@ -219,7 +219,7 @@ plan_time_short() {
 }
 
 # plan_late_now SECONDS_RUN
-# "yes" once the plan has run to its late mark: PLAN_LATE_SECONDS when set, else forty seconds before the bound the look
+# "yes" once the plan has run to its late mark (plan_late_at): PLAN_LATE_SECONDS when set, else ahead of the bound the look
 # gave it (PLAN_SECONDS), else never (a plan run by hand with no bound). Past it the plan reads nothing more (whether
 # green work waits for a drain, a release, a deploy) and publishes what it has, so a slow look still publishes (#3876).
 plan_late_now() {
@@ -246,9 +246,31 @@ plan_time_left() {
 }
 
 # plan_late_at: the late mark in seconds of the plan's run, or nothing with no bound. Past it the plan's gh makes no more
-# reads (issue-reads-lib.sh) and reads them as not known, so a slow look publishes inside its bound.
+# reads (issue-reads-lib.sh) and reads them as not known, so a slow look publishes inside its bound. Forty seconds are
+# left for the work after the reads and, on a bound over 100 seconds, up to twenty more as the publish's floor (#6136).
 plan_late_at() {
-  case "${PLAN_LATE_SECONDS:-}" in ''|*[!0-9]*) case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) ;; *) [ "$PLAN_SECONDS" -le 40 ] || echo $((PLAN_SECONDS - 40)) ;; esac ;; *) echo "$PLAN_LATE_SECONDS" ;; esac
+  case "${PLAN_LATE_SECONDS:-}" in ''|*[!0-9]*) ;; *) echo "$PLAN_LATE_SECONDS"; return 0 ;; esac
+  case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$PLAN_SECONDS" -gt 40 ] || return 0
+  pla_floor=$((PLAN_SECONDS - 100)); [ "$pla_floor" -ge 0 ] || pla_floor=0; [ "$pla_floor" -le 20 ] || pla_floor=20
+  echo $((PLAN_SECONDS - 40 - pla_floor))
+}
+
+# plan_publish_grace LOOK_SECONDS PLAN_SECONDS
+# The seconds a plan may run past its own bound to finish publishing: what the look allows beyond that bound, less
+# five for the plan to end in, or none (#6136).
+plan_publish_grace() {
+  ppg=$(( ${1:-0} - ${2:-0} - 5 )); [ "$ppg" -ge 0 ] || ppg=0; echo "$ppg"
+}
+
+# plan_unpublished_why PLAN_TEXT WHY
+# The reason a look that starts nothing gives. When the plan was made, was not published and no earlier round stands,
+# "no proposal yet" alone would hide the first two, so the line says them; any other reason is left as it is (#6136).
+plan_unpublished_why() {
+  case "$2" in "no proposal on issue "*) ;; *) printf '%s\n' "$2"; return 0 ;; esac
+  puw=$(printf '%s\n' "$1" | tr -d '\r' | sed -n 's/^not published: //p' | tail -n 1)
+  case "$1" in *"proposal for "*) ;; *) puw="" ;; esac
+  if [ -n "$puw" ]; then printf 'the plan was made but not published (%s), and no earlier round stands, so nothing starts\n' "$puw"; else printf '%s\n' "$2"; fi
 }
 
 # plan_late_note: the plain line a late plan adds, saying what it did not read.
