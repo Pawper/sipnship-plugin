@@ -26,12 +26,15 @@ cli="$here/../../console/cli.js"
 
 if [ "$(json_field "$input" hook_event_name)" = Stop ]; then
   touch "$sn_home/wake/seen" 2>/dev/null
+  # An instruction from the dashboard may be waiting (specs/040-instructions): ask, out of the way.
+  ( node "$cli" instruction look --root "$root" ) </dev/null >/dev/null 2>&1 &
   heard=$(find "$sn_home/wake/alive" -mmin -2 2>/dev/null)
   [ -n "$heard" ] && exit 0
   ( node "$cli" wake start --root "$root" ) </dev/null >/dev/null 2>&1 &
   exit 0
 fi
 
+( node "$cli" instruction look --root "$root" ) </dev/null >/dev/null 2>&1 &
 said=$(node "$cli" wake start --root "$root" </dev/null 2>/dev/null | head -n 1)
 [ -n "$said" ] && printf '%s\n' "$said"
 exit 0

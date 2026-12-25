@@ -28,6 +28,7 @@ const { stepFor: hermesStep } = require('../scripts/drive/hermes-turn.js');
 const wakeHeld = require('./wake-held');
 const { lockPath, lockedBy, takeOverLost } = require('./wake-lock');
 const older = require('./older-copy');
+const instructions = require('./instructions');
 const { versionOf } = require('./plugin-versions');
 
 const BEAT_MS = 30000;
@@ -294,6 +295,9 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     return true;
   };
 
+  // An instruction from the dashboard (specs/040-instructions): the word only says to read this machine's own approved ones.
+  const askInstructions = (why) => instructions.ask({ env, repoId, fetchFn, why, note, idle: () => !sessionsAlive(env, now()), wake: () => looks.wake('look') });
+
   const connect = () => {
     again = null;
     if (ended) return;
@@ -304,9 +308,12 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     s.onopen = () => {
       opened = true; open = true; tries = 0; note('connected'); say({ beat: true });
       if (lost) { say(lost); lost = null; looks.wake(); }
+      askInstructions('connected');
     };
     s.onmessage = (ev) => {
-      const word = readWord(typeof ev.data === 'string' ? ev.data : String(ev.data), repoId);
+      const text = typeof ev.data === 'string' ? ev.data : String(ev.data);
+      if (instructions.readWaiting(text, repoId)) { askInstructions('told'); return; }
+      const word = readWord(text, repoId);
       if (!word) return;
       note(`${word === LOOK ? 'look' : 'wake'} received, for ${repoId}, asked ${new Date(now()).toISOString()}`);
       looks.wake(word === LOOK ? 'look' : 'wake');
@@ -355,6 +362,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     touchAlive(env, now());
     say({ beat: true });
     looks.retry();
+    if (open && beats % 4 === 3) askInstructions('looked');
     // Held by the listener alone (no session), the connection looks on the usual beat, as a timed drive would.
     if (++beats % LOOK_EVERY === 0 && !sessionsAlive(env, now()) && listenerAlive(env, now())) looks.wake();
     if (beats % CHECK_EVERY === 0) { await refusedNow(); if (!ended) checkRelease(); }

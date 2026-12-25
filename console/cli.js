@@ -31,7 +31,8 @@ function usage() {
   sipnship deploy-key [--repo OWNER/NAME] [--host cloudflare|vercel] [--terminal]   open a page on this machine that takes the hosting key once and sets the deploy secrets (--terminal: a hidden prompt instead, for a machine with no screen)
   sipnship listen [on|off|status]  carry out what you approve on the dashboard (off until turned on here)
   sipnship join-all [on --folder PATH ...|folders --folder PATH ...|off|status|join OWNER/NAME|undo OWNER/NAME]   join the projects you added to SipNShip that are in those folders, and fetch new ones (off until turned on here)
-  sipnship wake [status]          whether a press on the dashboard starts your drive on this machine now (it listens while a session or your timed drive runs)
+  sipnship instruction say ID working|answered|stopped [--asks]   tell the dashboard what you are doing, or your answer, for an instruction it sent (your words on standard input)
+  sipnship wake [status]         whether a press on the dashboard starts your drive on this machine now (it listens while a session or your timed drive runs)
   sipnship ask add-runner [NAME | --count N] | remove-runner NAME | migrate [PR] | deploy | scan-skip | scan-again | record-antivirus
   sipnship land-next N ["reason"]   land this green pull request next, pausing nothing
   sipnship land-now N ["reason"]    land this pull request now, before anything else
@@ -129,6 +130,11 @@ async function main() {
     if (rest[0] === 'start') w.start({ cwd: value('--root') || process.cwd() });
     else if (rest[0] === 'run') await w.run({ repoId: Number(value('--repo')), root: value('--root') || process.cwd() });
     else process.exitCode = w.status();
+    return;
+  }
+  if (args.command === 'instruction') {
+    // look: asks what waits; hand: the prompt hook's call (prints the turn's added words as JSON); say ID WHAT: the agent's words, from standard input.
+    await require('./instruction-cli').run({ rest: process.argv.slice(3) });
     return;
   }
   if (args.command === 'setup') {

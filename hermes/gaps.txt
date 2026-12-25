@@ -6,6 +6,7 @@
 SessionStart | session-brief.sh | a round reads the board itself at its start (the hermes-project-drive skill), and its instructions file carries the rules; Hermes has no session-start moment the plugin can use
 SessionStart | session-sample.sh | measurement only, no rule rests on it; a round's record (SIPNSHIP_FENCE_RECORD) counts every call instead
 SessionStart | wake-start.sh | keeps the dashboard connection open for a Claude session; SipNShip starts a Hermes round itself, so nothing waits on this
+UserPromptSubmit | instruction-hand.sh | hands an instruction sent from the dashboard to a Claude coordinator session; a Hermes round is handed none, and no rule rests on it
 Stop | require-clean-worktree.sh | a coordinator's own end has no Hermes moment; a helper's end does (subagent_stop), and the merge queue refuses a change whose folder is not clean
 Stop | watch-resolution.sh | notes what an agent did after a refusal for the console feed; the refusal itself is held, and the feed has no Hermes source yet
 Stop | session-sample.sh | measurement only, no rule rests on it
