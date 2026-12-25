@@ -42,7 +42,7 @@ look_kept_key() {
     # into the next, never changing name at a half hour (#6015).
     lk_at=$(date -u -d "$lk_since" +%s 2>/dev/null) && lk_all=$(printf '%s' "$lk_all" | sed "s/since=$lk_since/since=$(( (lk_now - lk_at) / 3600 ))h/")
   fi
-  printf '%s' "$lk_all" | cksum | cut -d' ' -f1
+  lk_sum=$(printf '%s' "$lk_all" | cksum); echo "${lk_sum%% *}"
 }
 
 # look_kept_fresh FILE FP NOW: "yes" when FILE's first line ("FP<TAB>EPOCH") names this fingerprint and is recent.

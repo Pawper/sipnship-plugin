@@ -33,7 +33,8 @@ look_tagged_call() {
   if [ -f "$ltc_seen" ]; then XDG_CACHE_HOME="$ltc_bucket" "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s"; return $?; fi
   ltc_tmp="$SIPNSHIP_LOOK_CACHE/tagged-$$"; mkdir -p "$ltc_tmp" 2>/dev/null || { look_count_call; "$real" "$@"; return $?; }
   XDG_CACHE_HOME="$ltc_tmp" "$real" "$@" --cache "${LOOK_CACHE_SECONDS:-900}s" > "$ltc_tmp/out"; ltc_rc=$?
-  case "$(head -n 1 "$ltc_tmp/out" 2>/dev/null)" in
+  ltc_first=""; IFS= read -r ltc_first < "$ltc_tmp/out" || :
+  case "$ltc_first" in
     HTTP/*' 304'*) ;;
     *) look_count_call
        if [ "$ltc_rc" -eq 0 ]; then mkdir -p "$ltc_bucket" 2>/dev/null; cat "$ltc_tmp/out"; rm -f "$ltc_tmp/out"; cp -R "$ltc_tmp/." "$ltc_bucket/" 2>/dev/null; : > "$ltc_seen" 2>/dev/null; rm -rf "$ltc_tmp"; return 0; fi ;;

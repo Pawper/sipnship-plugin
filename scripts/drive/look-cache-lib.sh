@@ -39,7 +39,7 @@ look_read() {
     esac
     shift
   done
-  lr_method=$(printf '%s' "$lr_method" | tr '[:lower:]' '[:upper:]')
+  [ -z "$lr_method" ] || lr_method=$(printf '%s' "$lr_method" | tr '[:lower:]' '[:upper:]')
   case "$lr_path" in ''|graphql|/graphql|rate_limit|/rate_limit) echo no; return 0 ;; esac
   if [ -n "$lr_method" ]; then [ "$lr_method" = GET ] && echo yes || echo no; return 0; fi
   [ "$lr_fields" = no ] && echo yes || echo no
@@ -76,7 +76,7 @@ look_key() {
     case "$lk_a" in --jq|-q|-H|--header|--cache) lk_skip=yes; continue ;; --include) continue ;; esac
     lk_out="$lk_out$lk_a "
   done
-  printf '%s' "$lk_out" | cksum | cut -d' ' -f1
+  lk_sum=$(printf '%s' "$lk_out" | cksum); echo "${lk_sum%% *}"
 }
 
 # look_bucket PATH: the part of the cache a request's answer is kept in, by
@@ -86,12 +86,14 @@ look_key() {
 # kind of endpoint (commits, actions, git) and other for the rest.
 look_bucket() {
   lb_p=${1#/}
-  case "$lb_p" in repos/*/*/*) lb_p=$(printf '%s' "$lb_p" | cut -d/ -f4-) ;; esac
-  lb_n=$(printf '%s' "$lb_p" | sed -nE 's#^(issues|pulls)/([0-9]+)([/?].*)?$#\2#p')
-  if [ -n "$lb_n" ]; then echo "issue-$lb_n"; return 0; fi
+  case "$lb_p" in repos/*/*/*) lb_p=${lb_p#*/}; lb_p=${lb_p#*/}; lb_p=${lb_p#*/} ;; esac
+  case "$lb_p" in issues/[0-9]*|pulls/[0-9]*)
+      lb_n=${lb_p#*/}; lb_rest=${lb_n#"${lb_n%%[!0-9]*}"}; lb_n=${lb_n%%[!0-9]*}
+      case "$lb_rest" in ''|/*|\?*) echo "issue-$lb_n"; return 0 ;; esac ;;
+  esac
   case "$lb_p" in
     issues|issues\?*|issues/comments*|pulls|pulls\?*) echo lists ;;
-    commits/*|actions/*|git/*) echo "$(printf '%s' "$lb_p" | cut -d/ -f1)" ;;
+    commits/*|actions/*|git/*) echo "${lb_p%%/*}" ;;
     *) echo other ;;
   esac
 }
@@ -202,7 +204,7 @@ cond_cache_dir() {
 # after gh's own --jq already ran on it, so two different --jq reads of the
 # same request keep their own slot, each the shape its own caller wants.
 cond_key() {
-  printf '%s' "$PWD $*" | cksum | cut -d' ' -f1
+  ck_sum=$(printf '%s' "$PWD $*" | cksum); echo "${ck_sum%% *}"
 }
 
 # cond_get ARGS...: runs `gh ARGS...` (a GET; the caller's own --jq and all)
@@ -231,25 +233,27 @@ cond_key() {
 cond_get() {
   command -v gh >/dev/null 2>&1 || return 1
   cg_dir=$(cond_cache_dir)
-  mkdir -p "$cg_dir" 2>/dev/null || { gh "$@"; return $?; }
+  [ -d "$cg_dir" ] || mkdir -p "$cg_dir" 2>/dev/null || { gh "$@"; return $?; }
   cg_key=$(cond_key "$@")
   cg_etag_f="$cg_dir/$cg_key.etag"; cg_body_f="$cg_dir/$cg_key.body"
-  cg_etag=""; [ -f "$cg_etag_f" ] && cg_etag=$(cat "$cg_etag_f" 2>/dev/null)
+  cg_etag=""; [ ! -f "$cg_etag_f" ] || IFS= read -r cg_etag < "$cg_etag_f" || :  # kept with no newline
   cg_tmp=$(mktemp 2>/dev/null) || { gh "$@"; return $?; }
   [ -f "$cg_body_f" ] || cg_etag=""
-  if [ -n "$cg_etag" ]; then gh "$@" --include -H "If-None-Match: $cg_etag" > "$cg_tmp" 2>"$cg_tmp.err"
-  else gh "$@" --include > "$cg_tmp" 2>"$cg_tmp.err"
-  fi
+  if [ -n "$cg_etag" ]; then gh "$@" --include -H "If-None-Match: $cg_etag" > "$cg_tmp" 2>"$cg_tmp.err"; else gh "$@" --include > "$cg_tmp" 2>"$cg_tmp.err"; fi
   cg_rc=$?
-  cg_first=$(head -n 1 "$cg_tmp" 2>/dev/null)
+  cg_first=""; IFS= read -r cg_first < "$cg_tmp" || :
   case "$cg_first" in
     HTTP/*)
-      cg_status=$(printf '%s' "$cg_first" | awk '{ print $2 }')
+      cg_status=${cg_first#* }
+      case "$cg_status" in [0-9][0-9][0-9]*) cg_status=${cg_status%"${cg_status#???}"} ;; *) cg_status="" ;; esac  # no program for it (#6095)
       if [ "$cg_status" = 304 ] && [ -f "$cg_body_f" ]; then cat "$cg_body_f"; rm -f "$cg_tmp" "$cg_tmp.err"; return 0; fi
-      cg_new_etag=$(awk 'BEGIN { IGNORECASE = 1 } /^[Ee]tag:/ { sub(/^[Ee]tag:[ \t]*/, ""); print; exit } /^\r?$/ { exit }' "$cg_tmp" | tr -d '\r\n')
-      cg_body=$(awk 'f { print } /^\r?$/ { f = 1 }' "$cg_tmp") ;;
-    *)
-      cg_status=$([ "$cg_rc" -eq 0 ] && echo 200 || echo "")
+      # One pass: the tag on the first line (empty with none), the body after it.
+      cg_out=$(awk 'f { print; next } /^[Ee]tag:/ && e == "" { sub(/^[Ee]tag:[ \t]*/, ""); gsub(/\r/, ""); e = $0; next }
+        /^\r?$/ { f = 1; print e } END { if (!f) print e }' "$cg_tmp")
+      cg_nl='
+'; cg_new_etag=${cg_out%%"$cg_nl"*}
+      case "$cg_out" in *"$cg_nl"*) cg_body=${cg_out#*"$cg_nl"} ;; *) cg_body="" ;; esac ;;
+    *) cg_status=""; [ "$cg_rc" -ne 0 ] || cg_status=200
       cg_new_etag=""; cg_body=$(cat "$cg_tmp") ;;
   esac
   case "$cg_status" in
