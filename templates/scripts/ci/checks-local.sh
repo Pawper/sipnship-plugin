@@ -177,6 +177,10 @@ fi
 
 n=0; later=0; skipped=""; left=""; quick_env=""
 pids=""
+# Before a push, where the tree holds the door to the machine's Linux, the steps are tried there first (checks-local-lib.sh).
+door=; [ "$mode" != local ] || [ -n "${GITHUB_ACTIONS:-}" ] || [ ! -f plugin/tests/linux-door-checks.sh ] || door=plugin/tests/linux-door.sh
+linux_steps=""
+[ -z "$door" ] || . ./plugin/tests/linux-door-checks.sh
 run_step() {
   rs_n=$1; rs_name=$2; rs_cmds=$3
   printf '%s\n' "$rs_name" > "$tmp/$rs_n.name"
@@ -220,7 +224,8 @@ launch() {
   - $name ($why)"
   elif [ "$mode" = local ] && [ "$ord" = 1 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then checks_later
   else
-    n=$((n + 1)); run_step "$n" "$name" "$cmds"; date +%s > "$tmp/$n.t0"
+    n=$((n + 1))
+    if [ -n "$door" ] && checks_for_linux; then checks_hold_for_linux; else run_step "$n" "$name" "$cmds"; fi; date +%s > "$tmp/$n.t0"
     if [ "$mode" = local ] && fp=$(checks_inputs "$name" "$cmds" "$reads" "$nbody") && [ -n "$fp" ]; then printf '%s\n' "$fp" > "$tmp/$n.fp"; fi
     case "$mode$cmds" in local*hotspots-check.sh*)
       # Waited for outside the budget; a failure ends the run in its own words.
@@ -272,6 +277,7 @@ $steps
 EOF
 launch
 [ "$mode" != list ] || exit 0
+[ -z "$door" ] || checks_in_linux
 if [ "$mode" = ci ]; then
   # Every step is waited for, however long it takes, and kept for its own step.
   for p in $pids; do wait "$p" 2>/dev/null; done

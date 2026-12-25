@@ -85,12 +85,16 @@ door_try() {
   cp "$dt_root/tests/linux-door-inner.sh" "$dt_dir/inner.sh" || return 1
   printf '%s\n' "$DOOR_PATH_LINES" > "$dt_dir/path.sh" || return 1
   dt_secs=$(( 120 + 120 * dt_count )); [ "$dt_secs" -gt 1800 ] && dt_secs=1800
+  [ -z "${DOOR_SECONDS:-}" ] || dt_secs=$DOOR_SECONDS
+  # DOOR_HISTORY=yes: the copy gets the repository's own history, refs and index, not one made-up commit.
+  [ "${DOOR_HISTORY:-}" != yes ] || door_history "$dt_top" "$dt_dir" || return 1
   ( cd "$dt_dir" && MSYS_NO_PATHCONV=1 timeout -k 5 "$dt_secs" wsl.exe -d "$SIPNSHIP_DOOR_DISTRO" -- \
       sh ./inner.sh ./copy.tar ./names "$dt_rel" ) </dev/null > "$dt_dir/out" 2>/dev/null
   tr -d '\r' < "$dt_dir/out" | awk -v dir="$dt_dir" '
     /^@@door-begin [0-9]+$/ { n = $2; out = dir "/" n ".log"; printf "" > out; have = 0; next }
-    /^@@door-end [0-9]+ [0-9]+$/ {
+    /^@@door-end [0-9]+ [0-9]+( [0-9]+)?$/ {
       if (have && prev != "") print prev > out
+      if (NF > 3) { print $4 > (dir "/" $2 ".secs"); close(dir "/" $2 ".secs") }
       print $3 > (dir "/" $2 ".rc"); close(dir "/" $2 ".rc"); close(out); out = ""; have = 0; next }
     out != "" { if (have) print prev > out; prev = $0; have = 1 }'
   ls "$dt_dir"/*.rc >/dev/null 2>&1
