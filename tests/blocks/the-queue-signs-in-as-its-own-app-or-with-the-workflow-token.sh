@@ -185,6 +185,11 @@ awk '/^      - name: Sign in as the queue$/ { s = 1; next } s && /^        run: 
 si_run() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out SI_MAIN="$1" SI_APP="$2" QUEUE_TOKEN="$3" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^token=//p' "$si_dir/out"; }
 eq "a landing signs in as SipNShip's own app first, whatever else the project has" "main" "$(si_run main app pasted)"
 eq "without it, the project's own queue App, then QUEUE_TOKEN, then nothing" "app|pasted|" "$(si_run '' app pasted)|$(si_run '' '' pasted)|$(si_run '' '' '')"
+# With no queue identity at all the drain lands nothing and says what to set, unless the project opts in (#6026).
+si_stop() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out LAND_WITH_OWN_TOKEN="$1" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^stop=//p' "$si_dir/out"; }
+eq "no queue identity: the drain stops, and a project that opts in lands with the workflow's token" "yes|" "$(si_stop '')|$(si_stop yes)"
+eq "a sign-in with a token sets no stop" "" "$(: > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out SI_MAIN=main sh -e step.sh >/dev/null 2>&1 ); sed -n "s/^stop=//p" "$si_dir/out")"
+eq "the drain and the keeping step wait on that stop" "2" "$(grep -c "steps.app.outputs.stop != 'yes'" "$root/templates/.github/workflows/queue-drain.yml")"
 # A token for each thing the queue does (#5294): the helper says what it wants and takes only that back.
 pu_dir="$ap_dir/purpose"; mkdir -p "$pu_dir/bin"
 printf '#!/bin/sh\ncat >/dev/null\nprintf "%%s\\n" "$*" >> "$PU_DIR/log"\nprintf "%%s\\n" "$PU_BODY"\n' > "$pu_dir/bin/curl"; chmod +x "$pu_dir/bin/curl"

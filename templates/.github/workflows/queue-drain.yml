@@ -213,6 +213,7 @@ jobs:
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          LAND_WITH_OWN_TOKEN: ${{ vars.QUEUE_LAND_WITH_WORKFLOW_TOKEN }}
         run: |
           t=$(sh scripts/ci/queue-landing-token.sh) || t=""
           [ -n "$t" ] || t=$(sh scripts/ci/queue-app-token.sh) || t=""
@@ -222,8 +223,12 @@ jobs:
             echo "token=$t" >> "$GITHUB_OUTPUT"
             git config --local --unset-all http.https://github.com/.extraheader || true
             git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$t" | base64 | tr -d '\n')"
+          elif [ "$LAND_WITH_OWN_TOKEN" = "yes" ]; then
+            echo "No queue App and no QUEUE_TOKEN: QUEUE_LAND_WITH_WORKFLOW_TOKEN is yes, so the drain lands with the workflow's own token and starts CI itself."
           else
-            echo "No queue App and no QUEUE_TOKEN: the drain lands with the workflow's own token and starts CI itself."
+            echo "stop=yes" >> "$GITHUB_OUTPUT"
+            echo "::warning title=The drain landed nothing::No queue identity is set. Connect the project to SipNShip, or run npx sipnship queue-identity, or set the secret QUEUE_TOKEN. To land with the workflow's own token instead, set the repository variable QUEUE_LAND_WITH_WORKFLOW_TOKEN to yes."
+            echo "The drain landed nothing: no queue identity is set (no SipNShip sign-in, queue App or QUEUE_TOKEN). Set one, or set the variable QUEUE_LAND_WITH_WORKFLOW_TOKEN to yes to land with the workflow's own token."
           fi
       # The runner line (spec 009, "The line for runners"): when SipNShip has not renewed its hold on the order of the
       # checks in time, the switch goes off and every change the switch left without its checks gets its own run once
@@ -264,7 +269,7 @@ jobs:
             echo "::warning title=The rebuild runs on a hosted runner::scripts/ci/generated-paths.txt names a rebuild, and this drain runs on a hosted $RUNNER_OS runner. If the rebuild needs your machine (a JDK, Windows), set the repository variable QUEUE_RUNS_ON to that runner's label."
           fi
       - name: Drain the queue
-        if: steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'
+        if: steps.app.outputs.stop != 'yes' && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
           QUEUE_MERGE_TOKEN: ${{ steps.app.outputs.token }}
@@ -285,7 +290,7 @@ jobs:
       # requests' checks while nothing waits green and no batch runs, and a
       # kept machine free for ten minutes takes a waiting job (#2906).
       - name: Let the kept machines follow the need
-        if: steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip == 'yes'
+        if: steps.app.outputs.stop != 'yes' && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip == 'yes'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
