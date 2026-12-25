@@ -2035,6 +2035,86 @@ async function callSetup(args, c = {}) {
   return answer.ok ? { content: [{ type: "text", text: answer.text }], structuredContent: answer.reading } : { isError: true, content: [{ type: "text", text: answer.text }] };
 }
 
+// packages/core/src/system-changes.ts
+var PART_KINDS = {
+  "Your app": "The app your people use, as it is running now.",
+  Hosting: "Where your app runs so people can reach it.",
+  Database: "Where your app keeps what people save.",
+  "Sign-in": "How people prove who they are to your app.",
+  Payments: "A service that takes money from people for you.",
+  "Model provider": "A service that answers with a model, when your app asks.",
+  "Code home": "Where your code and its history live.",
+  Checks: "The tests and rules every change must pass before it lands.",
+  "Merge queue": "What lands the changes that passed, a batch at a time.",
+  "Build machine": "A computer that builds and checks your changes.",
+  Watcher: "The part that keeps this picture current by reading your project.",
+  "Other service": "Anything else your app calls that has none of the other kinds."
+};
+var SYSTEM_CHANGES_WORDS = {
+  shape: 'write it as "Adds Name (Kind): why it is there. Talks to: Name, Name."',
+  kind: `name one of these kinds in brackets: ${Object.keys(PART_KINDS).join(", ")}`,
+  both: "it says the system is unchanged and also lists changes; keep one",
+  where: 'a heading in this list reads "Decision N, choice M"'
+};
+var KINDS3 = new Map(Object.keys(PART_KINDS).map((k) => [k.toLowerCase(), k]));
+
+// packages/core/src/system-proposal.ts
+function kindOfPart(p) {
+  if (p.of) return p.of;
+  const by = { github: "Code home", service: "Watcher", checks: "Checks", queue: "Merge queue", hosting: "Hosting", app: "Your app" };
+  if (by[p.key]) return by[p.key];
+  return /^(machine|unconnected|hosted|place-)/.test(p.key) ? "Build machine" : "Other service";
+}
+
+// packages/core/src/system-say.ts
+var ACT = { adds: "Adds", changes: "Changes", removes: "Removes" };
+function partLines(p, names) {
+  const talks = p.talks.map((t) => `${names.get(t.to) ?? t.to} (${t.what})`);
+  return [
+    `${p.name} (${kindOfPart(p)}, ${p.turn.words}): ${p.say}`,
+    ...p.why ? [`  Why it is there: ${p.why}`] : [],
+    ...p.facts.map((f) => `  ${f.label}: ${f.value}`),
+    ...talks.length ? [`  Talks to: ${talks.join(", ")}`] : [],
+    ...(p.moreAdvice ?? []).map((m) => `  More for this part: ${m}`)
+  ];
+}
+var changeLine = (c) => `    ${ACT[c.act]} ${c.name} (${c.kind}): ${c.why}${c.talksTo?.length ? ` Talks to: ${c.talksTo.join(", ")}.` : ""}`;
+function proposalLines(p) {
+  return [
+    `Proposed by ${p.title} (${p.url}), not built yet.`,
+    ...p.views.flatMap((v) => [`  ${v.title}${v.recommended ? " (recommended)" : ""}${v.question ? `, for: ${v.question}` : ""}`, ...v.changes.map(changeLine)]),
+    ...p.unread.map((u) => `  Not read: "${u.line}": ${u.say}.`)
+  ];
+}
+function systemLinesSay(r) {
+  const names = new Map(r.parts.map((p) => [p.key, p.name]));
+  return [
+    ...r.say ? [r.say] : [],
+    ...r.parts.flatMap((p) => partLines(p, names)),
+    ...(r.proposals ?? []).flatMap(proposalLines)
+  ];
+}
+async function readSystem(fetchFn, base, repo, token) {
+  const r = await call(fetchFn, base, repo, token, "GET", "system");
+  if (!r.ok) return r;
+  const reading = r.body;
+  if (!reading?.parts?.length) return { ok: false, text: "Your system is not shown yet. It appears here once SipNShip has read this project." };
+  return { ok: true, reading, text: systemLinesSay(reading).join("\n") };
+}
+
+// packages/mcp/src/system.ts
+var systemTool = {
+  name: "system",
+  description: "The parts of this project and how they connect, how each stands now and whose turn it is, why each is there, and what each held change's spec says it would add, change or remove, in the words the System tab uses. Read-only.",
+  inputSchema: { type: "object", properties: { repo: { type: "string", description: "The repository, as owner/name." } }, required: ["repo"], additionalProperties: false }
+};
+async function callSystem(args, c = {}) {
+  const repo = typeof args.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(args.repo.trim()) ? args.repo.trim() : void 0;
+  if (!repo) return { isError: true, content: [{ type: "text", text: "Say which repository, as owner/name." }] };
+  const a = await readSystem(c.fetchFn ?? ((u, i) => fetch(u, i)), c.base ?? "https://sipnship.dev", repo, c.token);
+  return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: a.reading } : { isError: true, content: [{ type: "text", text: a.text }] };
+}
+
 // packages/core/src/work-coordinator-say.ts
 var OPEN_WORDS = { open: "Open its session", resume: "Resume it with" };
 function openSay(a) {
@@ -2125,7 +2205,7 @@ async function callWork(args, c = {}) {
 // packages/mcp/src/server.ts
 var SERVER_INFO = { name: "sipnship", version: "0.0.0" };
 var PROTOCOL_VERSION = "2024-11-05";
-var TOOLS = [setupTool, placesTool, liveTool, liveFixedTool, asksTool, answerAskTool, designFlowTool, queueRequestTool, requestsTool, workTool, boardTool, feedbackTool, aroundTool, foundTool];
+var TOOLS = [setupTool, placesTool, liveTool, liveFixedTool, asksTool, answerAskTool, designFlowTool, queueRequestTool, requestsTool, workTool, boardTool, feedbackTool, aroundTool, foundTool, systemTool];
 var reply = (id, result) => ({ jsonrpc: "2.0", id, result });
 var refuse = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 function tokenFor(repo, env = process.env) {
@@ -2149,11 +2229,11 @@ async function handle(m, c = {}) {
       return reply(id, { tools: TOOLS });
     case "tools/call": {
       const name = m.params?.name;
-      if (!m.params || !TOOLS.some((t) => t.name === name)) return refuse(id, -32602, "That tool is not here. The tools are setup, places, live, live_fixed, asks, answer_ask, design_flow, queue_request, requests, work, board, feedback, around and found.");
+      if (!m.params || !TOOLS.some((t) => t.name === name)) return refuse(id, -32602, "That tool is not here. The tools are setup, places, live, live_fixed, asks, answer_ask, design_flow, queue_request, requests, work, board, feedback, around, found and system.");
       const args = m.params.arguments ?? {};
       const repo = typeof args.repo === "string" ? args.repo.trim() : "";
       const token = c.token ?? (repo && c.tokenFor ? c.tokenFor(repo) : void 0);
-      const run = name === placesTool.name ? callPlaces : name === liveTool.name ? callLive : name === liveFixedTool.name ? callLiveFixed : name === asksTool.name ? callAsks : name === answerAskTool.name ? callAnswerAsk : name === designFlowTool.name ? callDesignFlow : name === queueRequestTool.name ? callQueueRequest : name === requestsTool.name ? callRequests : name === workTool.name ? callWork : name === boardTool.name ? callBoard : name === feedbackTool.name ? callFeedback : name === aroundTool.name ? callAround : name === foundTool.name ? callFound : callSetup;
+      const run = name === placesTool.name ? callPlaces : name === liveTool.name ? callLive : name === liveFixedTool.name ? callLiveFixed : name === asksTool.name ? callAsks : name === answerAskTool.name ? callAnswerAsk : name === designFlowTool.name ? callDesignFlow : name === queueRequestTool.name ? callQueueRequest : name === requestsTool.name ? callRequests : name === workTool.name ? callWork : name === boardTool.name ? callBoard : name === feedbackTool.name ? callFeedback : name === aroundTool.name ? callAround : name === foundTool.name ? callFound : name === systemTool.name ? callSystem : callSetup;
       return reply(id, await run(args, { ...c, token }));
     }
     default:
