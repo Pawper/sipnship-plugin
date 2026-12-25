@@ -68,7 +68,8 @@ published_units() {
 }
 
 # only_standing ROUND STARTED EVER: succeeds when every unit line of ROUND is one already published as started and
-# carries its pr:, so publishing it starts nothing: an update (#5814).
+# is one already published, and at least one carries a pr:, so publishing it starts nothing: an update (#5814). A unit
+# still running with no pr yet may stand beside the one given its pr (#6174).
 only_standing() {
   os_units=$(printf '%s\n' "$1" | tr -d '\r' | grep -E '^[[:blank:]]*unit:')
   [ -n "$os_units" ] || return 1
@@ -76,12 +77,12 @@ only_standing() {
 $2" awk '
     BEGIN { m = split(ENVIRON["OS_EVER"], rows, "\n") }
     {
-      if ($0 !~ /\|[ \t]*pr:[ \t]*#?[0-9]/) { bad = 1; exit }
+      if ($0 ~ /\|[ \t]*pr:[ \t]*#?[0-9]/) withpr = 1
       s = $0; sub(/^[^:]*:/, "", s); sub(/\|.*/, "", s); gsub(/[#,]/, " ", s); n = split(s, x, " "); found = 0
       for (k = 1; k <= m && !found; k++) { all = (n > 0); for (i = 1; i <= n; i++) if (index(" " rows[k] " ", " " x[i] " ") == 0) all = 0; if (all) found = 1 }
       if (!found) { bad = 1; exit }
     }
-    END { exit bad ? 1 : 0 }'
+    END { exit (bad || !withpr) ? 1 : 0 }'
 }
 
 # look_version_of COMMENT: the plugin version a round comment's look ran as ("<!-- sipnship-plugin 0.43.305 -->"), or nothing

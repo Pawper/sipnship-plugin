@@ -116,6 +116,13 @@ eq "a started unit is given its pull request though another running unit shares 
 : > "$pr_dir/log"
 pr_added=$(pr_run "$pr_dir/addpr.txt"; echo "rc=$?")
 eq "and it is published as an update: posted, no state touched" "1 0 1" "$(grep -c 'POST repos/{owner}/{repo}/issues/99/comments' "$pr_dir/log" | tr '\n' ' ')$(grep -c 'labels -f' "$pr_dir/log" | tr '\n' ' ')$(printf '%s\n' "$pr_added" | grep -c 'rc=0')"
+# The whole round published again, one unit with its pr: added and another still running without one (#6174).
+printf 'status: started\nunit: 214 | areas: seeds | pr: 570\nunit: 228 | areas: watering\n' > "$pr_dir/addpr2.txt"
+printf '<!-- sipnship-proposal {"status":"started","units":[{"issues":[228],"areas":["watering"]},{"issues":[214],"areas":["seeds"]}],"held":[]} -->\n' > "$pr_dir/comments"
+: > "$pr_dir/log"
+pr_added2=$(pr_run "$pr_dir/addpr2.txt"; echo "rc=$?")
+eq "the round again with one unit's pr added and another unit still running is an update" "1 0 1" "$(grep -c 'POST repos/{owner}/{repo}/issues/99/comments' "$pr_dir/log" | tr '\n' ' ')$(grep -c 'labels -f' "$pr_dir/log" | tr '\n' ' ')$(printf '%s\n' "$pr_added2" | grep -c 'rc=0')"
+printf '<!-- sipnship-proposal {"status":"started","units":[{"issues":[228],"areas":["watering"]},{"issues":[214],"areas":["watering"],"listed":true}],"held":[]} -->\n' > "$pr_dir/comments"
 printf 'status: started\nunit: 230 | areas: watering\n' > "$pr_dir/newshare.txt"
 eq "a new unit that shares an area with a running one is still refused" "1 1" "$(pr_run --dry-run "$pr_dir/newshare.txt" > "$pr_dir/newshare.out"; echo $?) $(grep -c 'which the running unit' "$pr_dir/newshare.out")"
 printf 'status: started\nunit: 230 | areas: watering | pr: 571\n' > "$pr_dir/newpr.txt"
