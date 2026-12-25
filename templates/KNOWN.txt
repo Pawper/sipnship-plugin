@@ -541,6 +541,8 @@ scripts/ci/closes-check.sh 72967c7bc5614f603307f6987fce70e89ce6c5a4
 scripts/ci/closes-check.sh a779503411e34e106cd42434b7c095c3d641926d
 scripts/ci/closes-check.sh bcf17e9141bf7a2e3abddd457702ae2dfe2740f1
 scripts/ci/closes-check.sh c4810d5369ef3c708b8e4f6d3d45ece9df22da98
+scripts/ci/cross-cutting.sh 5ae863a99eaa4397c1806bda19676810967040a2
+scripts/ci/cross-cutting.sh 93beb5a4798c867b81ad17b32be4cab63f40aac4
 scripts/ci/delete-check.sh 1c178aca4caf68a99969bc7da7c9a84ddf7e0cad
 scripts/ci/delete-check.sh de832e14b50d2c16ca2639ba95b67d54fec6ad7c
 scripts/ci/deploy-gate.sh 2f4f9d68d4057094a6f8ed81d69ef169a8b3a1e8
@@ -671,6 +673,7 @@ scripts/ci/gate.sh 0607f765dfb34d66accf90f57badbe3df99f382b
 scripts/ci/gate.sh 07ec685b7be3dfc8b383cfc9616e1e32676a661e
 scripts/ci/gate.sh 0f6cc57889d8aab447dede74fc4da74acbbc677d
 scripts/ci/gate.sh 2308500ed6444244a351abe0dc9fcf706e1c293a
+scripts/ci/gate.sh 23fb49126c4b5016dbd7ac2b7809a329ea5a7e6c
 scripts/ci/gate.sh 24ac66e08d6c3a679048319c2facb6b91e1d0989
 scripts/ci/gate.sh 3825ed82baf9ae732c940346d358837818d3d3e3
 scripts/ci/gate.sh 4334700dae4d3e4cf8f00fab3b4c856ecc26cc27
@@ -685,6 +688,7 @@ scripts/ci/gate.sh ba20a55709622cce3ab6b71ce93e43f398294818
 scripts/ci/gate.sh c196d36f187a7208d9ecc9fb26345d8df724a77a
 scripts/ci/gate.sh c97afddc31be599f035ede1d894576b016db21b1
 scripts/ci/gate.sh c9af57dcd810b28c7a1c77749ab41e0e38d2fed1
+scripts/ci/gate.sh cc1e264ee0cac5813715f67ada9ae0619ffff4a9
 scripts/ci/gate.sh cccdd1dfb6dcd9c9d8f18b95c85ddea8d1d396be
 scripts/ci/gate.sh d56e885bd6eb1e2f8ee9d9b3820180e897cc6306
 scripts/ci/gate.sh d923fb458576efe7c408d00513c65bc60cc9fcb4
