@@ -330,20 +330,16 @@ $sc_manual
 # nothing when the change is only shared code, touches none, or the list
 # is empty.
 shared_mix_reason() {
-  set -f
-  sm_shared=""; sm_other=0
-  sm_out=$(printf '%s\n' "$1" | tr -d '\r' | tr '\\' '/' | while IFS= read -r sm_p; do
-    [ -n "$sm_p" ] || continue
+  sm_pats=$(printf '%s\n' "$2" | tr -d '\r' | sed -e 's/#.*//' -e '/^[ \t]*$/d')
+  [ -n "$sm_pats" ] || return 0 # an empty list returns at once; no program per path
+  set -f; sm_shared=""; sm_other=0; sm_oldifs=$IFS; IFS='
+'
+  for sm_p in $(printf '%s\n' "$1" | tr -d '\r' | tr '\\' '/'); do
     sm_hit=no
-    printf '%s\n' "$2" | tr -d '\r' > /dev/null
-    for sm_pat in $(printf '%s\n' "$2" | tr -d '\r' | sed 's/#.*//' | sed '/^[ \t]*$/d'); do
-      case "$sm_p" in $sm_pat) sm_hit=yes; break ;; esac
-    done
-    printf '%s\t%s\n' "$sm_hit" "$sm_p"
-  done)
-  set +f
-  sm_shared=$(printf '%s\n' "$sm_out" | awk -F'\t' '$1 == "yes" { print $2; exit }')
-  sm_other=$(printf '%s\n' "$sm_out" | awk -F'\t' '$1 == "no" { n++ } END { print n + 0 }')
+    for sm_pat in $sm_pats; do case "$sm_p" in $sm_pat) sm_hit=yes; break ;; esac; done
+    if [ "$sm_hit" = yes ]; then [ -n "$sm_shared" ] || sm_shared=$sm_p; else sm_other=$((sm_other + 1)); fi
+  done
+  IFS=$sm_oldifs; set +f
   if [ -n "$sm_shared" ] && [ "$sm_other" -gt 0 ]; then printf '%s\n' "$sm_shared"; fi
   return 0
 }
