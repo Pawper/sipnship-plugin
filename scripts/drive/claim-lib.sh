@@ -204,7 +204,9 @@ claim_held_lines() {
 # the caller. A branch is read the way the claim reads it: with no commit of its own it is a leftover, and one whose pull
 # requests have all ended is free; both are left out. One REST read per branch left, none for an issue without one.
 branch_ready_holds() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { print $2 "\t" $3 }' | while IFS='	' read -r brh_n brh_title; do
+  # Only a Ready issue some branch is named for is read further: one pass over the board's lines and the branch names, not a few
+  # processes for each of the issues that have none (#5993).
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v refs="$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##')" 'BEGIN { m = split(refs, r, "\n") } $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { n = $2; for (i = 1; i <= m; i++) if (r[i] == "issue-" n || index(r[i], "issue-" n "-") == 1 || r[i] == "fix-" n) { print n "\t" $3; break } }' | while IFS='	' read -r brh_n brh_title; do
     [ -n "$brh_n" ] || continue
     brh_bs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | awk -v n="$brh_n" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n' | sort -u)
     [ -n "$brh_bs" ] || continue

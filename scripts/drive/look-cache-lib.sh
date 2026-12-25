@@ -67,11 +67,13 @@ look_path() {
 # custom -H/--header (cond_get's own extra flags, which answer the real gh
 # gives from the same cache whatever they add, confirmed against it, #3203):
 # a look's own counting never doubles what cond_get already shares.
+# A caller's own --cache DURATION is left out too: the look's cache is the one that counts, so a read made with it and the same
+# read made without it are one request (#5993).
 look_key() {
   lk_out=""; lk_skip=no
   for lk_a in "$@"; do
     if [ "$lk_skip" = yes ]; then lk_skip=no; continue; fi
-    case "$lk_a" in --jq|-q|-H|--header) lk_skip=yes; continue ;; --include) continue ;; esac
+    case "$lk_a" in --jq|-q|-H|--header|--cache) lk_skip=yes; continue ;; --include) continue ;; esac
     lk_out="$lk_out$lk_a "
   done
   printf '%s' "$lk_out" | cksum | cut -d' ' -f1
