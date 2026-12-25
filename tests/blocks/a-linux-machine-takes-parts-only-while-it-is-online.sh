@@ -93,3 +93,14 @@ lm_sync=$(
   echo "$a $b $c $d $e $f $g"
 )
 eq "the sync writes the project's own runner and shell into the expression, leaves no placeholder, and reads it back to the template" "1 1 1 1 0 yes yes" "$lm_sync"
+
+# Main's own check leaves one machine for the queue (#6128): six of the garden's Windows machines online, one of them
+# off, two Linux build machines and the two machines kept for one job each.
+ls_rows='g1\tonline\ttrue\tself-hosted,Windows\ng2\tonline\tfalse\tself-hosted,Windows,kept\ng3\tonline\ttrue\tself-hosted,Windows,pr\ng4\toffline\tfalse\tself-hosted,Windows\ng7\tonline\tfalse\tself-hosted,Linux,linux-build\nsignoff\tonline\tfalse\tsignoff\n'
+ls_dir=$(mktemp -d); printf '#!/bin/sh\n[ "${LM_GH_FAILS:-}" = yes ] && exit 1\nprintf "%%b" "${LM_RUNNERS:-}"\n' > "$ls_dir/gh"; chmod +x "$ls_dir/gh"
+ls_share() { PATH="$ls_dir:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=maya/garden sh "$lm" share; }
+eq "main's check gets one machine fewer than are online, never none, and no number when they cannot be read" "2 1 |" \
+  "$(LM_RUNNERS=$ls_rows ls_share) $(LM_RUNNERS='g1\tonline\tfalse\tself-hosted,windows\n' ls_share) $(LM_GH_FAILS=yes ls_share)|"
+eq "the gate says that number and the tests job keeps to it, a change's own run untouched" "1 1 1" \
+  "$(grep -c 'win_max: ${{ steps.linux.outputs.win_max }}' "$lm_ci") $(grep -c 'sh scripts/ci/linux-machine.sh share' "$lm_ci") $(grep -cF "max-parallel: \${{ fromJSON(needs.gate.outputs.win_max || '256') }}" "$lm_ci")"
+rm -rf "$ls_dir"

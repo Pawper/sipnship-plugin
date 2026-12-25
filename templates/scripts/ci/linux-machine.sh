@@ -2,6 +2,8 @@
 # Which test parts run on the project's Linux build machine, decided when a run starts, never fixed in the
 # workflow. A project with no such machine is untouched: the list of parts is empty, or the machine is not
 # online and idle, and every part runs where it always ran.
+#   sh scripts/ci/linux-machine.sh share              how many parts main's check may run at once on the project's own machines:
+#       one fewer than are online, so the queue's own job is never left waiting behind it; nothing when unread
 #   sh scripts/ci/linux-machine.sh online            yes when a runner with the Linux label is online and idle
 #   sh scripts/ci/linux-machine.sh split PARTS_JSON   two lines, win=[...] and linux=[...]: the matrix's parts
 #       split by scripts/ci/linux-parts.txt, all of them to win when no Linux machine is online
@@ -48,7 +50,22 @@ online() {
   done
 }
 
+# share: the online machines the parts that stay off Linux run on (labels self-hosted and, on a Windows or Linux
+# runner of the project's own, not the Linux build label), less one, never under 1. Nothing when they cannot be read.
+share() {
+  [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || return 0
+  repo=${GITHUB_REPOSITORY:-}
+  [ -n "$repo" ] || repo='{owner}/{repo}'
+  rows=$(timeout 20 gh api "repos/$repo/actions/runners?per_page=100" \
+    --jq '.runners[] | [.name, .status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null) || return 0
+  printf '%s\n' "$rows" | tr -d '\r' | awk -F '\t' -v l="$label" '
+    { have = "," tolower($4) "," }
+    $2 == "online" && index(have, ",self-hosted,") && !index(have, "," tolower(l) ",") { n++ }
+    END { if (n) print (n > 1 ? n - 1 : 1) }'
+}
+
 case "$1" in
+  share) share ;;
   online) online ;;
   split)
     parts=${2:-[]}
@@ -76,5 +93,5 @@ case "$1" in
     on=${LINUX_ONLINE:-}
     [ -n "$on" ] || on=$(online)
     [ "$on" = yes ] && echo linux || echo windows ;;
-  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME | door [NAME]" >&2; exit 2 ;;
+  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME | door [NAME] | share" >&2; exit 2 ;;
 esac

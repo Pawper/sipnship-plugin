@@ -137,6 +137,7 @@ jobs:
       parts: ${{ steps.decide.outputs.parts }}
       win_parts: ${{ steps.linux.outputs.win }}
       linux_parts: ${{ steps.linux.outputs.linux }}
+      win_max: ${{ steps.linux.outputs.win_max }}
     steps:
       - uses: actions/checkout@v4
       - id: decide
@@ -185,6 +186,8 @@ jobs:
           # for up to a minute and a half before giving the parts to Windows, so one busy moment does not fill them.
           LINUX_IDLE_WAIT: '90'
         run: |
+          # One machine fewer than are online runs this check at once, so the queue's own job always has one (#6128).
+          [ ! -f scripts/ci/linux-machine.sh ] || echo "win_max=$(sh scripts/ci/linux-machine.sh share)" >> "$GITHUB_OUTPUT"
           if [ -f scripts/ci/linux-machine.sh ] && split=$(sh scripts/ci/linux-machine.sh split "$PARTS") && [ -n "$split" ]; then
             echo "$split" >> "$GITHUB_OUTPUT"
             echo "$split"
@@ -535,6 +538,8 @@ jobs:
     if: ${{ !cancelled() && (needs.classify.outputs.win_parts || needs.gate.outputs.win_parts || '[]') != '[]' }}
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
+      # Main's own check only: a change's run has no such output and keeps every machine (#6128).
+      max-parallel: ${{ fromJSON(needs.gate.outputs.win_max || '256') }}
       matrix:
         part: ${{ fromJSON(needs.classify.outputs.win_parts || needs.gate.outputs.win_parts || '[]') }}
     name: tests
