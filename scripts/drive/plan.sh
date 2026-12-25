@@ -54,7 +54,7 @@ here=$(dirname "$0")
 . "$here/red-batch-lib.sh"
 . "$here/dropped-lib.sh"
 . "$here/comments-page-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
-. "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"
+. "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"; . "$here/fix-head-lib.sh"
 . "$here/open-change-lib.sh"  # work an open change already covers is owed no agent
 . "$here/plan-ready-lib.sh"  # every ready issue placed by one program (#3955)
 
@@ -274,7 +274,7 @@ round=$(quiet_declined_goals "$round" "$facts" .scratch/drive/declined.tsv); ext
 [ -z "$extra" ] || round=$(add_owner_goals "$round" "$extra" "$facts" .scratch/drive/ask-fix.txt)  # an ask-fix the drive already tried stays a hold (ask-fix-seen.sh)
 round=$(say_every_pr "$round" "$snapshot")  # every open pull request has a line, whatever its checks say
 plan_stage "landing, release and deploy read"
-round=$(lead_red_main "$round")  # a red main's goal is the first numbered line (rank-lib.sh)
+round=$(drop_moved_fixes "$(lead_red_main "$round")" busy)  # a red main's goal is the first numbered line (rank-lib.sh); a fix only for the head of now (#5980)
 number_proposal "$round"; [ "${PLAN_PUBLISH:-yes}" = no ] || plan_goals_keep "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
 # Auto Drive, from the drive issue's label drive:auto: one REST call. On is a
 # standing approval; off, the proposal is posted and waits for a reply.

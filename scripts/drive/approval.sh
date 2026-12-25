@@ -45,7 +45,7 @@ here=$(dirname "$0")
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/comments-page-lib.sh"; . "$here/idle-lib.sh"; . "$here/press-lib.sh"
-. "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/claim-holders-lib.sh"; . "$here/approval-time-lib.sh"; . "$here/fit-lib.sh"
+. "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/claim-holders-lib.sh"; . "$here/approval-time-lib.sh"; . "$here/fit-lib.sh"; . "$here/running-files-lib.sh"; . "$here/fix-head-lib.sh"
 
 . "$here/gh-limit-lib.sh"
 gh_out=$(gh_signed_out_why); [ -z "$gh_out" ] || { echo "nothing: $gh_out"; exit 0; }
@@ -286,7 +286,7 @@ elif [ -n "$started_by" ]; then fit_pressed; fi  # a pressed start waits for no 
 [ -z "$left_out" ] || approved=$(printf '%s\n%s\n' "$approved" "$left_out")
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
-ap_stage "fitted"; if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
+ap_stage "fitted"; approved=$(drop_moved_fixes "$approved" held); if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
   approved=$(hold_no_worktree "$approved" "$(sh "$here/worktree-access.sh")")
 fi
 ap_stage "worktree checked"; approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)

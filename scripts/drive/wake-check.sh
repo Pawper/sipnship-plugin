@@ -23,6 +23,7 @@ here=$(dirname "$0")
 # when one runs out of time (plan-bound-lib.sh, #3541).
 . "$here/plan-bound-lib.sh"
 . "$here/look-steps-lib.sh"  # every other step bounded and timed (#5378)
+. "$here/short-looks-lib.sh"  # a look after one cut short carries on, and cut looks are said (#5923)
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
@@ -105,11 +106,15 @@ fi
 PLAN_CHECKOUT_SAID=$wc_sync; export PLAN_CHECKOUT_SAID  # a copy that cannot catch up is said on the Work tab too (#5185)
 PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
 echo "planning the round (allowed $wc_plan_secs seconds); its own step is in plan-stage.txt" > .scratch/drive/wake-step.txt 2>/dev/null  # a look cut off from outside leaves the step it was in on disk (#5369)
-wc_at=$(date +%s); plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?; look_mark "the plan" "$wc_at"
+wc_catch=$(short_looks_catch_up)
+if [ "$wc_catch" = yes ]; then  # the last look's approval was cut: this one does not plan, and reads the approval of the round already proposed
+  : > .scratch/drive/plan.txt; wc_plan_rc=124
+  echo "carrying on: the last look ran out of time reading the approval, so this one does not plan again and gives the approval that time"
+else wc_at=$(date +%s); plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?; look_mark "the plan" "$wc_at"; fi
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
 wc_plan_stage=$(plan_bound_stage_of "$PLAN_STAGE_FILE")
-plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs" "$wc_plan_stage"
+[ "$wc_catch" = yes ] || plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs" "$wc_plan_stage"
 # A finished plan is kept; one stopped for time is replaced by the last finished one, so the approval and the
 # owed requests below are still read against a plan (#3722), and a look never ends with nothing but the stop.
 # With no finished plan to stand in, the plan proposed nothing, so the requests it would have turned into
@@ -118,7 +123,7 @@ wc_unfinished=no
 if [ "$(plan_bound_stopped "$wc_plan_rc")" = yes ] && ! grep -q '^published:' .scratch/drive/plan.txt 2>/dev/null; then
   if [ -s .scratch/drive/plan-last.txt ]; then
     wc_last_age=$(( $(date +%s) - $(stat -c %Y .scratch/drive/plan-last.txt 2>/dev/null || date +%s) ))
-    plan_last_line "$wc_last_age"
+    [ "$wc_catch" = yes ] || plan_last_line "$wc_last_age"
     cp .scratch/drive/plan-last.txt .scratch/drive/plan.txt 2>/dev/null || true
   else
     wc_unfinished=yes
@@ -195,10 +200,14 @@ fi
 # Bounded the same way as the plan (#3541), so the other step that reads the drive issue can never be what
 # leaves a tick with no line either. WAKE_APPROVAL_SECONDS sets the share it may take.
 wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
+[ "$wc_catch" != yes ] || { wc_appr_secs=${WAKE_CATCHUP_SECONDS:-240}; APPROVAL_SECONDS=$((wc_appr_secs > 60 ? wc_appr_secs - 40 : wc_appr_secs)); export APPROVAL_SECONDS; }
 echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
 wc_at=$(date +%s); plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?; look_mark "the approval" "$wc_at"
 out=$(cat .scratch/drive/approval.txt 2>/dev/null)
 release_beside_end
+wc_appr_cut=$(plan_bound_stopped "$wc_appr_rc"); case "$out" in *"ran out of time after "*) wc_appr_cut=yes ;; esac
+wc_plan_cut=no; [ "$wc_catch" = yes ] || { wc_plan_cut=$(plan_bound_stopped "$wc_plan_rc"); [ "$wc_unfinished" != yes ] || wc_plan_cut=yes; }
+short_looks_record "$wc_appr_cut" "$wc_plan_cut" "$wc_catch"
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true  # nothing started this look, so nothing is asked about after it
   echo "nothing: the approval did not finish in $wc_appr_secs seconds, so no goal is started this look"

@@ -353,3 +353,4 @@
 . "$root/tests/blocks/one-script-of-the-tree-runs-in-the-linux-beside-windows-5578.sh"
 . "$root/tests/blocks/a-red-main-held-by-a-claim-with-no-comment-is-not-owed-a-fix-agent-5906.sh"
 . "$root/tests/blocks/a-proposed-unit-is-published-on-its-area-or-says-why-not-5584.sh"
+. "$root/tests/blocks/a-fix-and-a-start-wait-for-what-is-true-now-5980-5928-5923.sh"

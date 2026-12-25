@@ -177,7 +177,8 @@ approve_fit() {
     af_who="#$(printf '%s' "$af_nums" | sed 's/ /, #/g')"
     af_c=""; [ "$af_first" = yes ] || af_c=$(change_clash "$af_list" "$3" "$5" "$(printf '%s\t%s\t%s' "$af_nums" "$af_ar" "$af_files")")
     if [ -n "$af_c" ]; then
-      af_held="${af_held}held: dispatch $af_who waits for a change that has not landed yet (open pull request #$(printf '%s' "$af_c" | cut -f2), $(printf '%s' "$af_c" | cut -f4))
+      af_pr=$(printf '%s' "$af_c" | cut -f2); af_in="open pull request #$af_pr"; [ "$af_pr" != - ] || af_in="work in progress with no pull request yet, #$(printf '%s' "$af_c" | cut -f3 | sed 's/ /, #/g')"
+      af_held="${af_held}held: dispatch $af_who waits for a change that has not landed yet ($af_in, $(printf '%s' "$af_c" | cut -f4))
 "; continue
     fi
     if [ -n "$af_list" ] && [ -n "$af_entry" ]; then
@@ -291,7 +292,7 @@ fit_dispatches() {
   printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
   claimed_dispatches  # an issue another starter holds is left out of its unit alone (#5522)
   printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
-  ap_changes=$(change_files "$(round_changes "$comments" "$open_prs" "$pull_lines")")
+  ap_changes=$(change_files "$(round_changes "$comments" "$open_prs" "$pull_lines")"; unlanded_changes "$comments" "$inprog" "$pull_lines" "$ap_branches")  # work with no pull request yet keeps its files too (#5928)
   ap_add=""; [ ! -f .claude/add-only.txt ] || ap_add=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r')
   approved=$(approve_fit "$approved" "$ap_list" "$ap_add" "$ap_proposed" "$ap_changes" "$ap_running" "$(apart_lines "$comments")")
 }

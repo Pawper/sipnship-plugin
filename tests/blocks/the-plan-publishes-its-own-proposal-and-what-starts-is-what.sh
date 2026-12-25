@@ -141,8 +141,8 @@ case "$*" in
 esac
 exit 0
 FAKE
-chmod +x "$pa_dir/bin/gh"
-pa_run() { printf '%s\n' "$1" > "$pa_dir/comments"; PA_DIR="$pa_dir" WORKTREE_ACCESS_CHECK=off PATH="$pa_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1; }
+chmod +x "$pa_dir/bin/gh"; mkdir -p "$pa_dir/.claude"; printf '%s\n' "$pp_areas" > "$pa_dir/.claude/areas.txt"  # in the sample project: a round naming other areas is read past (#5850)
+pa_run() { printf '%s\n' "$1" > "$pa_dir/comments"; (cd "$pa_dir" && PA_DIR="$pa_dir" WORKTREE_ACCESS_CHECK=off PATH="$pa_dir/bin:$PATH" sh "$root/scripts/drive/approval.sh" 2>&1); }
 pa_marker='2026-11-20T21:10:00Z	maya-drive	Proposed next round: 2 agents.\n<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[212,214],"whyTogether":"both change the frost alerts area","areas":["frost"]},{"issues":[217],"areas":["compost"]}],"looked":"2026-11-20T21:10:00Z","held":[]} -->'
 eq "a numbered proposal written after the published round starts the published units, and keeps its other goals" "drain 41 42
 dispatch 212 214

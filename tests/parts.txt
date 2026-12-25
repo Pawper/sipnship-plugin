@@ -349,6 +349,7 @@ shell-1 a direct gh comment or issue by an agent is refused where SipNShip posts
 shell-5 a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
 shell-1 an agent that built nothing names the next piece, and a start fault is started again (drive)
 shell-5 the drive starts only what fits beside open work
+shell-5 a fix and a start wait for what is true now (drive, #5980, #5928, #5923)
 shell-3 a batch takes a change that turned green before its cut (#5459)
 queue the drive leaves done work alone and approves every goal
 shell-2 a press starts the round shown, an issue nothing was built on waits, and the look is bounded (drive, #3564, #5212, #5231, #5378)
