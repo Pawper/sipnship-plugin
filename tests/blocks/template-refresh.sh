@@ -59,7 +59,7 @@ for hk in state-label board-sync audit; do
   eq "$hk runs where the project's CI runs" "0" "$(grep -v '^#' "$root/templates/.github/workflows/$hk.yml" | grep -c 'ubuntu-latest')"
 done
 eq "Deploy's plan and Vercel deploy follow ci.yml's runner and shell" "0" "$(grep -c 'DEPLOY_JOBS_ON ||' "$root/templates/.github/workflows/deploy.yml")"
-eq "no bare bash where Deploy follows ci.yml" "0" "$(awk '/^  plan:$/{j=1} /^  build-on-runner:$/{j=0} /^  build-on-vercel:$/{j=1} j && /shell: bash$/{n++} END{print n+0}' "$root/templates/.github/workflows/deploy.yml")"
+eq "no bare bash where Deploy follows ci.yml" "0" "$(awk '/^  deploy:$/{j=1} /^  build-on-runner:$/{j=0} /^  build-on-vercel:$/{j=1} j && /shell: bash$/{n++} END{print n+0}' "$root/templates/.github/workflows/deploy.yml")"
 eq "a Windows QUEUE_RUNS_ON gets Git's bash" "1" "$(grep -c 'PROGRA~1\\Git\\bin\\bash.exe' "$root/templates/.github/workflows/queue-drain.yml")"
 eq "the bootstrap writes QUEUE_RUNS_ON as one plain label, never a list written as text (#2778)" "1 1" "$(grep -c 'one plain label of the project.s runners' "$root/skills/project-bootstrap/SKILL.md") $(grep -c 'never a list written as text' "$root/skills/project-bootstrap/SKILL.md")"
 eq "both drain jobs share one list of steps" "1 1" "$(grep -c 'steps: &drain-steps' "$root/templates/.github/workflows/queue-drain.yml") $(grep -c 'steps: \*drain-steps' "$root/templates/.github/workflows/queue-drain.yml")"

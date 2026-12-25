@@ -24,6 +24,7 @@ full | Runs every test on main after a quiet hour, to be sure that what already 
 report-red | Opens a note for the owner when the full tests on main fail, so a broken main is seen.
 report-green | Closes that note when the full tests on main pass again.
 plan | Decides whether what landed needs to go live, and by which road, before anything is put out.
+deploy | Puts what landed on main live, or finds there is nothing to put out.
 deploy-cloudflare | Puts what landed on main live for the people who use the app.
 build-on-runner | Builds what landed on one of your own machines, so it can go live without a paid build.
 build-on-vercel | Builds what landed on the host that serves the app, then puts it live.
