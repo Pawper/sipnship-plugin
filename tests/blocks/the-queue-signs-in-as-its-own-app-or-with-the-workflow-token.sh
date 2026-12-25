@@ -171,20 +171,31 @@ eq "a wait on main's run is bounded by minutes, and past the bound the change is
 eq "the wait line names the run it waits on" "1" "$(grep -c 'main.s own check is \$ms_word\${ms_run:+ (run \$ms_run)}' "$root/templates/scripts/ci/queue/serial.sh")"
 printf 'refusing to allow an integration to create or update workflow without workflows permission\n' > "$ap_dir/err"
 eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
-eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
+eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
 eq "a dispatched run always runs the gate (the proof the check counts rests on this)" "run" "$(sed -n '/workflow_dispatch/p' "$root/templates/scripts/ci/gate-lib.sh" | grep -q 'echo run' && echo run)"
 eq "the batch and serial merges start CI after a landing (old-batch.sh's own dispatch, queue/old-batch.sh, is shared by the drain's settling and batch.sh's landing an earlier green batch instead of closing it, #3576)" "1 1 1 1" "$(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$branch"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/old-batch.sh")"
 eq "the audit and Deploy sign in as the queue App and fall back to their old tokens" "1 1" "$(grep -c 'steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN' "$root/templates/.github/workflows/audit.yml") $(grep -c 'steps.app.outputs.token || secrets.ADMIN_TOKEN' "$root/templates/.github/workflows/deploy.yml")"
 # The drain's own sign-in step, run as the workflow writes it, with each way stubbed: SipNShip's own app first,
 # then the project's queue App, then QUEUE_TOKEN, then none (the workflow's own token).
-si_dir="$ap_dir/signin"; mkdir -p "$si_dir/scripts/ci" "$si_dir/bin"
-printf '#!/bin/sh\nexit 0\n' > "$si_dir/bin/git"; chmod +x "$si_dir/bin/git"
+# The folder is named from the root of the disk: the step runs from inside it, where a relative name on PATH finds
+# no stand-in git, and the real one writes the fake sign-in into the enclosing repository (#5892).
+si_dir="$ap_dir/signin"; mkdir -p "$si_dir/scripts/ci" "$si_dir/bin"; si_dir=$(cd "$si_dir" && pwd)
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/git.log"\n' "$si_dir" > "$si_dir/bin/git"; chmod +x "$si_dir/bin/git"
 printf '[ -z "$SI_MAIN" ] || echo "$SI_MAIN"\n' > "$si_dir/scripts/ci/queue-landing-token.sh"
 printf '[ -z "$SI_APP" ] || echo "$SI_APP"\n' > "$si_dir/scripts/ci/queue-app-token.sh"
 awk '/^      - name: Sign in as the queue$/ { s = 1; next } s && /^        run: \|/ { r = 1; next } r && !/^          / { exit } r' "$root/templates/.github/workflows/queue-drain.yml" | sed 's/^          //' > "$si_dir/step.sh"
 si_run() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out SI_MAIN="$1" SI_APP="$2" QUEUE_TOKEN="$3" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^token=//p' "$si_dir/out"; }
 eq "a landing signs in as SipNShip's own app first, whatever else the project has" "main" "$(si_run main app pasted)"
 eq "without it, the project's own queue App, then QUEUE_TOKEN, then nothing" "app|pasted|" "$(si_run '' app pasted)|$(si_run '' '' pasted)|$(si_run '' '' '')"
+eq "every sign-in header is written through the stand-in git, never the real one" "3" "$(grep -c '^config --local http.https://github.com/.extraheader AUTHORIZATION' "$si_dir/git.log")"
+# The suite's own check names a setting a test left behind (tried on a repository of its own).
+os_repo=$(mktemp -d); git -C "$os_repo" init -q
+os_before=$(own_settings "$os_repo")
+git -C "$os_repo" config --local branch.beds.remote origin
+eq "a branch entry is not a test's write" "" "$(own_settings_changed "$os_before" "$(own_settings "$os_repo")")"
+git -C "$os_repo" config --local http.https://github.com/.extraheader "AUTHORIZATION: basic not-a-real-value"
+eq "a sign-in left in the settings is named, without its value" "http.https://github.com/.extraheader" "$(own_settings_changed "$os_before" "$(own_settings "$os_repo")")"
+rm -rf "$os_repo"
 # With no queue identity at all the drain lands nothing and says what to set, unless the project opts in (#6026).
 si_stop() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out LAND_WITH_OWN_TOKEN="$1" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^stop=//p' "$si_dir/out"; }
 eq "no queue identity: the drain stops, and a project that opts in lands with the workflow's token" "yes|" "$(si_stop '')|$(si_stop yes)"

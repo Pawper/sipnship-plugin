@@ -45,6 +45,7 @@ root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/tests/set-up-lib.sh"
 . "$root/tests/linux-door.sh"
 . "$root/tests/no-service-lib.sh"
+. "$root/tests/own-settings-lib.sh"
 # Sourced again by their blocks; here too, so each part has them.
 . "$root/templates/scripts/ci/batch-lib.sh"
 . "$root/templates/scripts/ci/run-lib.sh"
@@ -150,6 +151,8 @@ queue_picture() {
   ls -l --time-style=+%s "$qp_d" 2>/dev/null | awk 'NR > 1 { print $5, $6, $7 }' | cksum
 }
 queue_picture_before=$(queue_picture)
+# Nor into the git settings of the repository it runs from (tests/own-settings-lib.sh).
+settings_before=$(own_settings "$root")
 # The root sits inside the project's own checkout; a folder a test makes there
 # must not find that checkout as its parent repository.
 GIT_CEILING_DIRECTORIES=$SUITE_TMP_ROOT
@@ -324,6 +327,7 @@ eq() {
 . "$root/tests/blocks.list"
 # --- end of blocks: the summary, kept in every part.
 eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
+eq "no test changed the git settings of the repository the suite runs from" "" "$(own_settings_changed "$settings_before" "$(own_settings "$root")")"
 eq "no test tried to send anything to the service" "" "$(cat "$SUITE_TMP_ROOT/.sent" 2>/dev/null)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
 block_end
