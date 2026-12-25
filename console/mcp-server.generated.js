@@ -604,6 +604,22 @@ var RULE_TABLE = [
     test: /card.?kind|one card|one row|one home/i
   },
   {
+    id: "own-agent-boundary",
+    group: "own",
+    locked: false,
+    words: "An agent is named in its own adapter only",
+    script: "agent-boundary-check.sh",
+    check: "ci",
+    protects: "SipNShip working with any coding agent: the rest of the product asks the shared connection, never one agent by name.",
+    catches: "A change that adds one agent's name, file or environment variable to a source file that is not that agent's home.",
+    ifOff: 'Claude Code, Hermes and the rest can spread through the product again as the shape of "an agent".',
+    holds: "The agent-boundary check.",
+    pill: "Agent boundary",
+    noun: ["file naming an agent outside its home", "files naming an agent outside their home"],
+    said: "A file names an agent outside its home.",
+    test: /agent.?boundary|names an agent|own adapter/i
+  },
+  {
     id: "own-decisions",
     group: "own",
     locked: false,
