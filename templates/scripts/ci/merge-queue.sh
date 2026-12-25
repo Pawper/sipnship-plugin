@@ -335,8 +335,8 @@ if [ "$mode" = drain ]; then
   # First the steps agents held until another pull request landed: merge
   # main in where that was the step, or name the waiting session. A merge
   # here is this drain's end's one re-merge, so nothing is unstuck after it.
-  queue_step="taking held steps"
-  [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] && say "Past the $drain_minutes-minute budget: the held steps, the unsticking and the re-read of failures are left to the next drain." || held_steps
+  queue_step="taking held steps"; [ "$(drain_tail_left "$d_start" "$(date +%s)" "$drain_minutes" "$d_begin")" = no ] || d_start=0 # as past the budget
+  [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] && say "Past the $drain_minutes-minute budget, or landed with a drain waiting behind: the held steps, the unsticking and the re-read of failures are left to the next drain." || held_steps
   queue_step="unsticking one pull request"
   [ "$held_merged" = yes ] || [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] || unstick_skipped_in_run || unstick_one
   # Re-read each one before calling it a failure: a pull request red

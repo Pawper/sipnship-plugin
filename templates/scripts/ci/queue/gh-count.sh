@@ -34,7 +34,10 @@ case "$qg_until" in ''|*[!0-9]*) ;; *)
     echo "GitHub has refused this hour's calls; your drive is waiting until ${qg_at:-its reset} (in $(( (qg_until - qg_now + 59) / 60 )) min) before it calls again." >&2
     exit 1
   fi ;; esac
-printf 'x\n' >> "__TICKS__" 2>/dev/null
+# One line a call, naming it: the path or the command, without the repository and the query, for the lap lines (#6172).
+qg_what="$1 ${2:-}"
+if [ "$1" = api ]; then for qg_a in "$@"; do case "$qg_a" in repos/*|graphql|search/*) qg_what=${qg_a%%\?*}; qg_what=${qg_what#"repos/{owner}/{repo}/"}; break ;; esac; done; fi
+printf '%s\n' "$qg_what" >> "__TICKS__" 2>/dev/null
 qg_count() { mkdir -p "$(dirname "$qg_log")" 2>/dev/null && printf 'C\t%s\t__NAME__\n' "$qg_now" >> "$qg_log" 2>/dev/null; }
 # A conditional read GitHub answers 304 spends nothing, so it is counted only once its answer is known (#4021).
 qg_out=""

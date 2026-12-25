@@ -41,6 +41,7 @@ gather_lap() {
   # The machine's count, not the step's alone: other work on the machine starts processes too.
   [ -z "$gl_p0" ] || [ -z "${gl_p:-}" ] || [ "$gl_p" -le "$gl_p0" ] || gl_more="${gl_more:+$gl_more, }$((gl_p - gl_p0)) processes started on the machine"
   say "  timing: $1 took $((gl_now - ${gl_t:-$gl_now}))s${gl_more:+ ($gl_more)}"
+  if [ -n "$gl_c0" ] && [ -n "${gl_c:-}" ] && [ $((gl_c - gl_c0)) -ge "${QUEUE_LAP_NAMES_FROM:-12}" ]; then say "  timing:   mostly $(gather_lap_names "$gl_c0")"; fi
   gl_t=$gl_now
 }
 
@@ -54,4 +55,13 @@ pr_rollup_kept() {
   prk_r=$(pr_rollup "$2")
   if [ "$prk_r" = green ]; then printf '%s\n' "$2" >> "$prk_f" 2>/dev/null || true; fi
   printf '%s\n' "$prk_r"
+}
+
+# gather_lap_names SKIP: the eight calls made most often after the first SKIP ticks, numbers and commits written as N,
+# so the calls one lap repeats can be read from a run's log (#6172).
+gather_lap_names() {
+  awk -v skip="$1" 'NR > skip { k = $0; gsub(/[0-9a-f]{40}/, "N", k); gsub(/\/[0-9]+/, "/N", k); n[k]++ }
+    END { for (i = 0; i < 8; i++) { best = ""; for (k in n) if (best == "" || n[k] > n[best] || (n[k] == n[best] && k < best)) best = k
+        if (best == "") break
+        printf "%s%d %s", (i ? ", " : ""), n[best], best; delete n[best] } }' "$QUEUE_GH_TICKS" 2>/dev/null
 }
