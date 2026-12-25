@@ -97,10 +97,14 @@ case "$1" in
   landings)
     # One page of a hundred commits at a time, newest first, and no page past
     # the one that holds the nearest commit a finished run proved (that commit
-    # is the cut). The finished runs are read once, after the first page; only
-    # a run of a commit already read has its jobs read, each at most once, ten
-    # in all. So a stretch of one page is three reads (the commits, the runs,
-    # the jobs of the run that proved main), and each further page is one more.
+    # is the cut). The finished runs are read once, after the first page: a
+    # hundred to a call, ten pages at most, until ten that are main's own are
+    # held, fifty kept. A run the line started for one change is told by its
+    # title, as in runs_tsv, and takes no place among them, however many there
+    # are (#6112). Only a run of a commit already read has its jobs read, each
+    # at most once. So a stretch of one page is three reads (the commits, the
+    # runs, the jobs of the run that proved main), and each further page is one
+    # more.
     # A stretch with no proven commit in its first thousand commits, or a read
     # that fails, names nothing, never a short list.
     [ "$cover_lib" = yes ] || exit 0
@@ -110,7 +114,16 @@ case "$1" in
       [ -n "$lg_p" ] || break
       if [ -z "$lg_c" ]; then lg_c=$lg_p; else lg_c=$(printf '%s\n%s' "$lg_c" "$lg_p"); fi
       if [ "$lg_page" -eq 1 ]; then
-        lg_runs=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | [.id, .head_sha] | @tsv' 2>/dev/null | tr -d '\r')
+        lg_rp=1; lg_n=0
+        while [ "$lg_rp" -le 10 ] && [ "$lg_n" -lt 10 ]; do
+          lg_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=success&per_page=100&page=$lg_rp" \
+            --jq '.workflow_runs[] | [.id, .head_sha, (if ((.display_title // "") | test("^dispatched \\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
+          [ -n "$lg_rows" ] || break
+          lg_runs=$(printf '%s\n%s\n' "$lg_runs" "$lg_rows" | awk -F '\t' 'NF && $3 != "line" && n++ < 50')
+          lg_n=$(printf '%s\n' "$lg_runs" | grep -c .)
+          [ "$(printf '%s\n' "$lg_rows" | grep -c .)" -ge 100 ] || break
+          lg_rp=$((lg_rp + 1))
+        done
         [ -n "$lg_runs" ] || break
       fi
       # The runs of this page's commits, the commit nearest the head first.
@@ -123,7 +136,7 @@ case "$1" in
         case "$lg_ran" in ''|*[!0-9]*) lg_ran=0 ;; esac
         if [ "$lg_ran" -gt 0 ]; then lg_from=${lg_row#*:}; break; fi
       done
-      # The runs read are the ten the first page named, and a later page can name no other: once every one has had its jobs read, the
+      # The runs held are those read with the first page, and a later page of commits can name no other: once every one has had its jobs read, the
       # rest of the thousand commits cannot hold a proven one, and reading them found nothing every time on a line that runs main's checks (#5431).
       [ -n "$lg_from" ] || [ -z "$(printf '%s\n' "$lg_runs" | awk -F '\t' -v seen="$lg_seen " 'NF && !index(seen, " " $1 " ")' | head -n 1)" ] && break
       lg_page=$((lg_page + 1))

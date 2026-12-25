@@ -26,7 +26,9 @@ case "$*" in
   *"issues?labels="*) true ;;
   *"runs?branch=main&status=queued&per_page=10"*) cat "$d/main-queued" 2>/dev/null || true ;;
   *"status=completed"*) cat "$d/runs-completed" 2>/dev/null || true ;;
-  *"status="*) fx runs; st=$(printf '%s' "$*" | sed -n 's/.*status=\([a-z_]*\).*/\1/p'); fx "runs-$st"; case "$*" in *event=workflow_dispatch*) st="$st-dispatch-only" ;; esac; cat "$d/runs-$st" 2>/dev/null || true ;;
+  *"status="*) fx runs; st=$(printf '%s' "$*" | sed -n 's/.*status=\([a-z_]*\).*/\1/p'); fx "runs-$st"; case "$*" in *event=workflow_dispatch*) st="$st-dispatch-only" ;; esac
+    n=$(printf '%s' "$*" | sed -n 's/.*per_page=\([0-9]*\).*/\1/p'); pg=$(printf '%s' "$*" | sed -n 's/.*&page=\([0-9]*\).*/\1/p'); n=${n:-30}; pg=${pg:-1}
+    sed -n "$(( (pg - 1) * n + 1 )),$(( pg * n ))p" "$d/runs-$st" 2>/dev/null || true ;;
   *) exit 1 ;;
 esac
 GCGH
@@ -242,6 +244,19 @@ eq "a newer green run outside the range costs no read of its jobs" "0" "$(grep -
 gc_reset; printf '910\tsha0green\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-910"
 { printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nsha0green\tProve the sprout tray (#400) [serial: drain]\t\n'; awk 'BEGIN { for (i = 1; i <= 250; i++) printf "shao%d\tAn older commit %d\t\n", i, i }'; } > "$gc_dir/commits"
 eq "a proven commit on the first page costs three reads, not a page more" "Seed the sprout tray reminders 3 1" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof) $(wc -l < "$gc_dir/calls" | tr -d ' ') $(grep -c 'commits?sha=' "$gc_dir/calls")"
+# One-change runs the line started (told by their title: the third column says "line") are never main's check, however many finished after the proven
+# commit (#6112): they take no place among the runs looked through and cost no jobs read.
+gc_reset; printf '3\n' > "$gc_dir/jobs-910"
+printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nsha0green\tProve the sprout tray (#400) [serial: drain]\t\n' > "$gc_dir/commits"
+for gc_i in 961 962 963 964 965 966 967 968 969 970 971 972; do printf '0\n' > "$gc_dir/jobs-$gc_i"; done
+awk 'BEGIN { for (i = 1; i <= 12; i++) printf "%d\tsha3\tline\n", 960 + i; printf "910\tsha0green\tmain\n" }' > "$gc_dir/runs-success"
+eq "twelve one-change runs after the proven commit do not hide it" "Seed the sprout tray reminders" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof | paste -sd '|' -)"
+eq "and none of them costs a read of its jobs" "1" "$(grep -c '/jobs' "$gc_dir/calls")"
+awk 'BEGIN { for (i = 1; i <= 230; i++) printf "%d\tsha3\tline\n", 2000 + i; printf "910\tsha0green\tmain\n" }' > "$gc_dir/runs-success"; : > "$gc_dir/calls"
+eq "more than two pages of one-change runs do not hide it either" "Seed the sprout tray reminders 3" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof) $(grep -c 'status=success' "$gc_dir/calls")"
+# Runs a title does not tell apart (a workflow with no run name, or an hourly run that skipped its tests) are read and passed over, more than ten of them too.
+awk 'BEGIN { for (i = 1; i <= 12; i++) printf "%d\tsha3\tmain\n", 960 + i; printf "910\tsha0green\tmain\n" }' > "$gc_dir/runs-success"
+eq "twelve runs that ran no tests after the proven commit do not hide it" "Seed the sprout tray reminders" "$(PATH="$gc_dir/bin:$PATH" GT_DIR="$gc_dir" sh "$gc_gate" landings sha3roof | paste -sd '|' -)"
 # Two proven commits in the range, the older one's run listed first (it finished later): the nearest commit is the cut.
 gc_reset; printf '951\tshaA\n910\tshaB\n' > "$gc_dir/runs-success"; printf '3\n' > "$gc_dir/jobs-951"; printf '3\n' > "$gc_dir/jobs-910"
 printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nshaB\tProve the sprout tray (#400) [serial: drain]\t\nshaM\tWater the herb bed (#398) [serial: drain]\t\nshaA\tAn older landing (#399) [serial: drain]\t\n' > "$gc_dir/commits"
