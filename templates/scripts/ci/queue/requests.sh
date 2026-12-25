@@ -188,8 +188,8 @@ requests_tick_body() {
     if [ "${rq_state%%	*}" != open ]; then requests_answer "$rq_id" "$rq_kind" "$rq_pr" "$(requests_closed "$rq_kind" "$rq_sha")"; continue; fi
     case "$rq_kind" in
       hold)
-        gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/labels" -f "labels[]=queue:hold" >/dev/null 2>&1 && requests_answer "$rq_id" hold "$rq_pr" held ;;
-      pause|resume) requests_pause "$rq_id" "$rq_kind" "$rq_pr" ;;
+        gh_write api -X POST "repos/{owner}/{repo}/issues/$rq_pr/labels" -f "labels[]=queue:hold" >/dev/null 2>&1 && { requests_answer "$rq_id" hold "$rq_pr" held; ! command -v record_by >/dev/null 2>&1 || record_by hold.by "$rq_pr" "$rq_by	$rq_why"; } ;;
+      pause|resume) requests_pause "$rq_id" "$rq_kind" "$rq_pr" "$rq_by" ;;
       release)
         # The one release: the hold comes off wherever it is written, its labels and the "Queue: hold" line in
         # its own text, and "released" is said only when none is left (#2514).
@@ -203,6 +203,7 @@ requests_tick_body() {
         [ -n "$rq_now" ] || continue
         rq_out=$(release_outcome "${rq_now%%$(printf '\001')*}" "${rq_now#*$(printf '\001')}")
         if [ "$rq_out" = released ]; then
+          ! command -v record_by >/dev/null 2>&1 || record_by hold.by "$rq_pr"
           queue_note_post "$rq_pr" "$(release_note "$rq_by")" >/dev/null 2>&1 || true
         fi
         requests_answer "$rq_id" release "$rq_pr" "$rq_out" ;;

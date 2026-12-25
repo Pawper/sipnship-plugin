@@ -122,9 +122,11 @@ drain_drop_waiting() {
         if grep -qx "$dh_n" "$flaky_dir/paused.now" 2>/dev/null; then dh_paused="$dh_paused $dh_n"; else dh_held="$dh_held $dh_n"; fi
       done
       if [ -n "$dh_held" ]; then
-        if command -v held_names >/dev/null 2>&1; then say "round $round: held, not merged:$(held_names "$dh_held" "${held_pairs:-}")"; else say "round $round: held, not merged:$(printf ' #%s' $dh_held)"; fi
+        if command -v held_each >/dev/null 2>&1; then record_keep hold.by "$dh_held"; say "round $round: held, not merged:$(held_each "$dh_held" "${held_pairs:-}")"; else say "round $round: held, not merged:$(printf ' #%s' $dh_held)"; fi
       fi
-      [ -z "$dh_paused" ] || say "round $round: paused, not merged:$(printf ' #%s' $dh_paused)"
+      if [ -n "$dh_paused" ]; then
+        if command -v paused_names >/dev/null 2>&1; then record_keep pause.by "$dh_paused"; say "round $round: paused on purpose, not merged:$(paused_names "$dh_paused")"; else say "round $round: paused, not merged:$(printf ' #%s' $dh_paused)"; fi
+      fi
     fi
     last_held=$held
     listed=$(drop_members "$listed" "$held")

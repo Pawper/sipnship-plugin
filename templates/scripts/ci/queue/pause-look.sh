@@ -45,7 +45,7 @@ requests_pause_look() {
   [ -n "$rpl_rows" ] || return 0
   while IFS="$tab" read -r rpl_pr rpl_id rpl_by; do
     [ -n "$rpl_pr" ] || continue
-    requests_pause "$rpl_id" pause "$rpl_pr"
+    requests_pause "$rpl_id" pause "$rpl_pr" "$rpl_by"
     rpl_out="$rpl_out${rpl_out:+ }$rpl_pr"
   done <<EOF
 $rpl_rows

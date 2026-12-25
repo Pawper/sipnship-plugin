@@ -41,7 +41,59 @@ held_phrase() {
   if [ "$1" = "${PAUSED_WHY:-}" ]; then echo "paused on purpose"; else printf '%s\n' "$1"; fi
 }
 
-# requests_pause ID KIND PR: honour a pause or a resume on an open change.
+# The label alone says nothing of who put a pause or a hold on, so the queue keeps it from the request it honoured:
+# $flaky_dir/pause.by is "PR<TAB>who" a line, $flaky_dir/hold.by "PR<TAB>who<TAB>why". A change with no record (put on
+# by hand, or by another machine's drain) is named without a person.
+
+# record_by FILE PR [FIELDS]: the line for PR replaced by "PR<TAB>FIELDS"; with no FIELDS it is taken out. Never fatal.
+record_by() {
+  [ -n "${flaky_dir:-}" ] || return 0
+  { awk -F'\t' -v n="$2" '$1 != n' "$flaky_dir/$1" 2>/dev/null || true; [ -z "${3:-}" ] || printf '%s\t%s\n' "$2" "$3"; } > "$flaky_dir/$1.new" 2>/dev/null &&
+    mv "$flaky_dir/$1.new" "$flaky_dir/$1" 2>/dev/null || true
+  return 0
+}
+
+# record_keep FILE NUMBERS: only the records of the changes in NUMBERS stay, so a label taken off by hand takes its
+# record with it and a later one is never told as the old request's.
+record_keep() {
+  [ -s "${flaky_dir:-.}/$1" ] || return 0
+  awk -F'\t' -v k=" $(printf '%s' "$2" | tr '\n' ' ') " 'index(k, " " $1 " ")' "$flaky_dir/$1" > "$flaky_dir/$1.new" 2>/dev/null &&
+    mv "$flaky_dir/$1.new" "$flaky_dir/$1" 2>/dev/null || true
+  return 0
+}
+
+# paused_names NUMBERS: the paused changes as the log names them, " #N" each, with who paused it when that is known.
+paused_names() {
+  for pn_n in $1; do
+    pn_by=$(awk -F'\t' -v n="$pn_n" '$1 == n { print $2; exit }' "${flaky_dir:-.}/pause.by" 2>/dev/null || true)
+    if [ -n "$pn_by" ]; then printf ' #%s (paused by %s)' "$pn_n" "$pn_by"; else printf ' #%s' "$pn_n"; fi
+  done
+}
+
+# hold_words PR: a held change's hold in its card's words: a wait is "waiting its turn", a hold a request placed
+# names who asked, and one nobody can be traced to is held for a read.
+hold_words() {
+  hw_by=$(awk -F'\t' -v n="$1" '$1 == n { print $2; exit }' "${flaky_dir:-.}/hold.by" 2>/dev/null || true)
+  hw_why=$(awk -F'\t' -v n="$1" '$1 == n { print $3; exit }' "${flaky_dir:-.}/hold.by" 2>/dev/null || true)
+  case "$hw_why" in
+    "Held to wait its turn"* | "Waiting its turn"*) echo "waiting its turn" ;;
+    "Held for you to read"*) echo "held for you to read" ;;
+    *) if [ -n "$hw_by" ]; then echo "held at $hw_by's request"; else echo "held for you to read"; fi ;;
+  esac
+}
+
+# held_each NUMBERS PAIRS: the held changes as the log names them, " #N (why)" each; one held through its issue says so
+# (waiting-hold-lib.sh's held_names), every other one says its hold (hold_words).
+held_each() {
+  for he_n in $1; do
+    he_one=" #$he_n"
+    ! command -v held_names >/dev/null 2>&1 || he_one=$(held_names "$he_n" "$2")
+    if [ "$he_one" = " #$he_n" ]; then he_one=" #$he_n ($(hold_words "$he_n"))"; fi
+    printf '%s' "$he_one"
+  done
+}
+
+# requests_pause ID KIND PR [WHO]: honour a pause or a resume on an open change.
 # Writes nothing but the label; the answer is the labels read back.
 requests_pause() {
   case "$2" in
@@ -52,6 +104,10 @@ requests_pause() {
   rp_labels=$(gh api "repos/{owner}/{repo}/issues/$3/labels" --jq '[.[].name] | join(",")' 2>/dev/null) || return 0
   rp_out=$(pause_outcome "$2" "$(printf '%s' "$rp_labels" | tr -d '\r' | tr ',' '\n')")
   [ -z "$rp_out" ] || requests_answer "$1" "$2" "$3" "$rp_out"
+  case "$rp_out" in
+    paused) record_by pause.by "$3" "${4:-}" ;;
+    resumed) record_by pause.by "$3" ;;
+  esac
   # Its checks, stopped for a rush while it was paused (and not started again after the rush, rush_resume_one),
   # start now that it is resumed.
   if [ "$rp_out" = resumed ]; then pause_restart "$3" || true; fi

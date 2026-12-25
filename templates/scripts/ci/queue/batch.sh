@@ -105,7 +105,7 @@ if [ -n "$pairs" ]; then
     case " $group " in *" $pr "*) continue ;; esac
     with=$(printf '%s\n' "$pairs" | awk -v p="$pr" -v g=" $group " '$1 == p && index(g, " " $2 " ") { print $2; exit } $2 == p && index(g, " " $1 " ") { print $1; exit }')
     files=$(gitb -C "$wt" merge-tree --write-tree --name-only "refs/queue/pr-$pr" "refs/queue/pr-$with" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d')
-    batch_line "$pr" "left for later" "conflicts with #$with, which goes in this batch"
+    batch_line "$pr" "left for later" "clashes with #$with, which goes in this batch"
     # The record names the files, the other change by its title, and why.
     printf '%s\t%s\t%s\t%s\t%s\n' "$pr" "$with" "$(pr_field "$with" 3 | tr '\t' ' ')" "$(printf '%s' "$files" | tr '\n' ' ' | sed 's/ *$//')" "conflicts with #$with, which goes in this batch" >> "$flaky_dir/clashes" 2>/dev/null || true
     notify_conflict "$pr" "$files" "$with"

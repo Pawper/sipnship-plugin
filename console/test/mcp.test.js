@@ -24,7 +24,7 @@ test('it lists every tool packages/mcp lists and answers ping', async () => {
   const init = await handle({ jsonrpc: '2.0', id: 1, method: 'initialize' });
   assert.equal(init.result.serverInfo.name, 'sipnship');
   const list = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['setup', 'places', 'live', 'live_fixed', 'asks', 'answer_ask', 'design_flow', 'queue_request', 'requests', 'work', 'board', 'feedback', 'around', 'found', 'system']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['setup', 'places', 'live', 'live_fixed', 'asks', 'answer_ask', 'design_flow', 'queue_request', 'requests', 'focus', 'work', 'board', 'feedback', 'around', 'found', 'system']);
   assert.deepEqual((await handle({ jsonrpc: '2.0', id: 3, method: 'ping' })).result, {});
   assert.equal(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), undefined);
 });

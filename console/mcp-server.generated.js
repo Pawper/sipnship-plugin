@@ -132,8 +132,8 @@ async function addFound(fetchFn, base, repo, token, a) {
   if (!r.ok) return r;
   const link = r.body;
   const said = `${a.from.kind} ${a.from.name} ${a.link} ${a.to.kind} ${a.to.name}`;
-  const text4 = link.source === "fact" ? `Kept as a fact: ${said}. SipNShip read ${a.where} and it says so.` : `Kept as a guess: ${said}. SipNShip has not read ${a.where} saying so, and nothing that acts will use it.`;
-  return { ok: true, link, text: text4 };
+  const text5 = link.source === "fact" ? `Kept as a fact: ${said}. SipNShip read ${a.where} and it says so.` : `Kept as a guess: ${said}. SipNShip has not read ${a.where} saying so, and nothing that acts will use it.`;
+  return { ok: true, link, text: text5 };
 }
 
 // packages/mcp/src/around.ts
@@ -1241,7 +1241,7 @@ var ASK_SAY_WORDS = {
   changesWith: (issue) => `To ask for changes: npx sipnship answer ${issue} 2 --reason "what should change"`,
   holdOff: "The hold is off.",
   holdOn: "The hold is still on.",
-  answered: (text4) => `Your answer is on the issue: ${text4.replace(/[.!\s]+$/, "")}.`,
+  answered: (text5) => `Your answer is on the issue: ${text5.replace(/[.!\s]+$/, "")}.`,
   unreachable: "SipNShip could not be reached. Nothing was answered; try again when it is back, or answer on the issue on GitHub.",
   agentToken: "Only a signed-in person with write access can answer. An agent's machine token cannot; ask the builder.",
   refused: "SipNShip could not answer that.",
@@ -1314,8 +1314,8 @@ async function answerAsk(fetchFn, base, repo, token, issue, choice, reason, draf
   const pressed = r.body;
   const released = pressed?.released;
   const hold = released === true ? [ASK_SAY_WORDS.holdOff] : released === false && k === 1 || pressed?.action === "let-it-land" && !pressed.actionRan ? [ASK_SAY_WORDS.holdOn] : [];
-  const text4 = [ASK_SAY_WORDS.answered(String(pressed?.text ?? `choice ${k}`)), ...pressed?.say ? [pressed.say] : [], ...hold].join(" ");
-  return { ok: true, text: text4, pressed };
+  const text5 = [ASK_SAY_WORDS.answered(String(pressed?.text ?? `choice ${k}`)), ...pressed?.say ? [pressed.say] : [], ...hold].join(" ");
+  return { ok: true, text: text5, pressed };
 }
 async function keepDecision(fetchFn, base, repo, token, on, choice, decision, o) {
   if (!Number.isInteger(decision) || decision < 1 || decision > 99) return { ok: false, text: ASK_SAY_WORDS.badChoice };
@@ -1380,10 +1380,10 @@ function sizeName(width) {
   return width <= 500 ? "Phone" : width <= 900 ? "Tablet" : width <= 1280 ? "Laptop" : "Desktop";
 }
 var make = (width, from, own) => ({ width, name: sizeName(width), words: `${sizeName(width)}, ${width} wide`, from, ...own ? { own: true } : {} });
-function mediaWidths(text4) {
+function mediaWidths(text5) {
   const found = /* @__PURE__ */ new Set();
   const px = (n, unit) => Math.round(unit === "px" ? Number(n) : Number(n) * 16);
-  for (const m of text4.matchAll(/@media[^{]*\{/gi)) {
+  for (const m of text5.matchAll(/@media[^{]*\{/gi)) {
     const query = m[0];
     for (const w of query.matchAll(/\(\s*(?:min|max)-width\s*:\s*([0-9]*\.?[0-9]+)\s*(px|em|rem)\s*\)/gi)) found.add(px(w[1], w[2].toLowerCase()));
     for (const w of query.matchAll(/\(\s*width\s*[<>]=?\s*([0-9]*\.?[0-9]+)\s*(px|em|rem)\s*\)/gi)) found.add(px(w[1], w[2].toLowerCase()));
@@ -1611,8 +1611,8 @@ var KEYS = [
   /\b(?:token|secret|password|passwd|api[_-]?key)\s*[:=]\s*\S{8,}/gi
 ];
 var FENCED = /```[\s\S]*?```/g;
-function scrub(text4) {
-  let out = text4.replace(FENCED, "[file contents left out]");
+function scrub(text5) {
+  let out = text5.replace(FENCED, "[file contents left out]");
   for (const k of KEYS) out = out.replace(k, "[key left out]");
   return out.replace(HOME_PATH, "[path left out]");
 }
@@ -1684,6 +1684,39 @@ async function callFeedback(args, c = {}) {
   const s = (v) => typeof v === "string" ? v : void 0;
   const a = await sendFeedbackWords(c.fetchFn ?? ((u, i) => fetch(u, i)), c.base ?? "https://sipnship.dev", repo, c.token, { words: s(args.words), version: s(args.version), failed: s(args.failed), withProject: args.with_project === true, dryRun: args.dry_run === true });
   return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { sent: a.sent } } : { isError: true, content: [{ type: "text", text: a.text }] };
+}
+
+// packages/core/src/focus.ts
+var FOCUS_ITEMS_MAX = 50;
+function readFocusAsk(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const b = raw;
+  if (b.off === true) return b.items === void 0 ? { off: true } : void 0;
+  if (!Array.isArray(b.items) || !b.items.length || b.items.length > FOCUS_ITEMS_MAX) return void 0;
+  return b.items.every((n) => Number.isInteger(n) && n > 0) ? { off: false, items: [...new Set(b.items)] } : void 0;
+}
+
+// packages/core/src/focus-say.ts
+async function sayFocus(fetchFn, base, repo, token, via, ask2) {
+  const r = ask2 ? await call(fetchFn, base, repo, token, "POST", "focus", { ...ask2.off ? { off: true } : { items: ask2.items }, via }) : await call(fetchFn, base, repo, token, "GET", "focus");
+  return r.ok ? { ok: true, text: String(r.body?.say ?? "") } : r;
+}
+
+// packages/mcp/src/focus.ts
+var focusTool = {
+  name: "focus",
+  description: "What matters now on this project. With only the repository, says what is in focus. With numbers, puts those changes or issues in focus (added to any already there). With off: true, ends it. The queue does not pause other changes by itself yet; use queue_request's pause for that.",
+  inputSchema: { type: "object", properties: { repo: { type: "string", description: "The repository, as owner/name." }, numbers: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: FOCUS_ITEMS_MAX, description: "Changes or issues to put first." }, off: { type: "boolean", description: "End the focus." } }, required: ["repo"], additionalProperties: false }
+};
+var text3 = (t, isError = false) => ({ ...isError ? { isError: true } : {}, content: [{ type: "text", text: t }] });
+async function callFocus(args, c = {}) {
+  const repo = typeof args.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(args.repo.trim()) ? args.repo.trim() : void 0;
+  if (!repo) return text3("Say which repository, as owner/name.", true);
+  const asked = args.numbers !== void 0 || args.off === true;
+  const ask2 = asked ? readFocusAsk({ ...args.off === true ? { off: true } : {}, ...args.numbers === void 0 ? {} : { items: args.numbers } }) : void 0;
+  if (asked && !ask2) return text3("Say the numbers to focus on, or off: true to end the focus, not both.", true);
+  const r = await sayFocus(c.fetchFn ?? ((u, i) => fetch(u, i)), c.base ?? "https://sipnship.dev", repo, c.token, "mcp", ask2);
+  return text3(r.text, !r.ok);
 }
 
 // packages/core/src/rush-levels.ts
@@ -1783,24 +1816,24 @@ var requestsTool = {
   description: "What is waiting on the queue and on Work, and how each request from the last day was answered, in the words the dashboard shows. Read-only.",
   inputSchema: { type: "object", properties: repoProp4, required: ["repo"], additionalProperties: false }
 };
-var text3 = (t, isError = false) => ({ ...isError ? { isError: true } : {}, content: [{ type: "text", text: t }] });
+var text4 = (t, isError = false) => ({ ...isError ? { isError: true } : {}, content: [{ type: "text", text: t }] });
 var fx4 = (c) => ({ f: c.fetchFn ?? ((u, i) => fetch(u, i)), base: c.base ?? "https://sipnship.dev" });
 var repoOf4 = (a) => typeof a.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(a.repo.trim()) ? a.repo.trim() : void 0;
 var NO_REPO4 = "Say which repository, as owner/name.";
 async function callQueueRequest(args, c = {}) {
   const repo = repoOf4(args);
-  if (!repo) return text3(NO_REPO4, true);
-  if (typeof args.kind !== "string" || !REQUEST_KINDS.includes(args.kind)) return text3(`Say what to ask: ${REQUEST_KIND_WORDS}.`, true);
+  if (!repo) return text4(NO_REPO4, true);
+  if (typeof args.kind !== "string" || !REQUEST_KINDS.includes(args.kind)) return text4(`Say what to ask: ${REQUEST_KIND_WORDS}.`, true);
   const { f, base } = fx4(c);
   const r = await makeRequest(f, base, repo, c.token, "mcp", { kind: args.kind, pr: typeof args.number === "number" ? args.number : void 0, reason: typeof args.reason === "string" ? args.reason : void 0, resume: args.resume === true, ...args.holdKind === void 0 ? {} : { holdKind: args.holdKind } });
-  return text3(r.text, !r.ok);
+  return text4(r.text, !r.ok);
 }
 async function callRequests(args, c = {}) {
   const repo = repoOf4(args);
-  if (!repo) return text3(NO_REPO4, true);
+  if (!repo) return text4(NO_REPO4, true);
   const { f, base } = fx4(c);
   const a = await readRequests(f, base, repo, c.token);
-  return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { requests: a.requests } } : text3(a.text, true);
+  return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { requests: a.requests } } : text4(a.text, true);
 }
 
 // packages/core/src/organization.ts
@@ -2205,7 +2238,7 @@ async function callWork(args, c = {}) {
 // packages/mcp/src/server.ts
 var SERVER_INFO = { name: "sipnship", version: "0.0.0" };
 var PROTOCOL_VERSION = "2024-11-05";
-var TOOLS = [setupTool, placesTool, liveTool, liveFixedTool, asksTool, answerAskTool, designFlowTool, queueRequestTool, requestsTool, workTool, boardTool, feedbackTool, aroundTool, foundTool, systemTool];
+var TOOLS = [setupTool, placesTool, liveTool, liveFixedTool, asksTool, answerAskTool, designFlowTool, queueRequestTool, requestsTool, focusTool, workTool, boardTool, feedbackTool, aroundTool, foundTool, systemTool];
 var reply = (id, result) => ({ jsonrpc: "2.0", id, result });
 var refuse = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 function tokenFor(repo, env = process.env) {
@@ -2229,11 +2262,11 @@ async function handle(m, c = {}) {
       return reply(id, { tools: TOOLS });
     case "tools/call": {
       const name = m.params?.name;
-      if (!m.params || !TOOLS.some((t) => t.name === name)) return refuse(id, -32602, "That tool is not here. The tools are setup, places, live, live_fixed, asks, answer_ask, design_flow, queue_request, requests, work, board, feedback, around, found and system.");
+      if (!m.params || !TOOLS.some((t) => t.name === name)) return refuse(id, -32602, "That tool is not here. The tools are setup, places, live, live_fixed, asks, answer_ask, design_flow, queue_request, requests, focus, work, board, feedback, around, found and system.");
       const args = m.params.arguments ?? {};
       const repo = typeof args.repo === "string" ? args.repo.trim() : "";
       const token = c.token ?? (repo && c.tokenFor ? c.tokenFor(repo) : void 0);
-      const run = name === placesTool.name ? callPlaces : name === liveTool.name ? callLive : name === liveFixedTool.name ? callLiveFixed : name === asksTool.name ? callAsks : name === answerAskTool.name ? callAnswerAsk : name === designFlowTool.name ? callDesignFlow : name === queueRequestTool.name ? callQueueRequest : name === requestsTool.name ? callRequests : name === workTool.name ? callWork : name === boardTool.name ? callBoard : name === feedbackTool.name ? callFeedback : name === aroundTool.name ? callAround : name === foundTool.name ? callFound : name === systemTool.name ? callSystem : callSetup;
+      const run = name === placesTool.name ? callPlaces : name === liveTool.name ? callLive : name === liveFixedTool.name ? callLiveFixed : name === asksTool.name ? callAsks : name === answerAskTool.name ? callAnswerAsk : name === designFlowTool.name ? callDesignFlow : name === queueRequestTool.name ? callQueueRequest : name === requestsTool.name ? callRequests : name === focusTool.name ? callFocus : name === workTool.name ? callWork : name === boardTool.name ? callBoard : name === feedbackTool.name ? callFeedback : name === aroundTool.name ? callAround : name === foundTool.name ? callFound : name === systemTool.name ? callSystem : callSetup;
       return reply(id, await run(args, { ...c, token }));
     }
     default:

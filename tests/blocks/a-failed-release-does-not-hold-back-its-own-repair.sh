@@ -52,6 +52,6 @@ eq "a later failure on a Ready issue only comments" "0 yes" "$(printf '%s\n' "$r
 # The queue's log names the reason for a change held through its issue.
 rr_f=$( ( . "$rr_lib"; held_names "4622 4630" "$(printf '4622\t4620\n')" ) )
 eq "the queue's log names the issue a held change waits on" " #4622 (its issue #4620 is waiting on you) #4630" "$rr_f"
-eq "and the round uses it" "yes" "$(grep -q 'held_names "$dh_held"' "$rr_held" && echo yes)"
+eq "and the round uses it" "yes" "$(grep -q 'held_each "$dh_held"' "$rr_held" && echo yes)"
 rm -rf "$rr_dir"
 fi

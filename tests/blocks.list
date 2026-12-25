@@ -250,6 +250,7 @@
 . "$root/tests/blocks/a-held-change-is-freed-when-what-failed-passes-again.sh"
 . "$root/tests/blocks/two-changes-that-each-add-a-line-to-a-joined-list-never-clash.sh"
 . "$root/tests/blocks/a-pause-is-seen-before-anything-lands.sh"
+. "$root/tests/blocks/the-queues-log-names-a-hold-as-the-card-does.sh"
 . "$root/tests/blocks/a-change-whose-sign-off-handed-over-lands-on-the-line-result.sh"
 . "$root/tests/blocks/the-line-places-a-part-on-the-kind-of-machine-that-can-run-it.sh"
 . "$root/tests/blocks/a-batch-never-carries-a-change-held-for-a-read.sh"
