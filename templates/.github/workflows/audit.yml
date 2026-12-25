@@ -29,6 +29,11 @@ permissions:
 jobs:
   audit:
     runs-on: RUNS_ON
+    # This runs whether or not the project is connected to SipNShip: one that is not asks for no identity token
+    # and sends nothing to the service (scripts/ci/service-auth.sh).
+    env:
+      SIPNSHIP_CONNECTED: ${{ vars.SIPNSHIP_CONNECTED }}
+      SIPNSHIP_CONNECTED_CHECK: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +48,7 @@ jobs:
         id: app
         shell: RUN_SHELL
         env:
+          GH_TOKEN: ${{ github.token }}
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           GH_REPO: ${{ github.repository }}

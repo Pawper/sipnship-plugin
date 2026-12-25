@@ -28,6 +28,11 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'rules:sync' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
+    # A project that is not connected to SipNShip asks for no identity token and sends nothing to the service
+    # (scripts/ci/service-auth.sh). A run the app itself started is from a connected one.
+    env:
+      SIPNSHIP_CONNECTED: ${{ github.event.sender.login == 'sipnship[bot]' && 'yes' || vars.SIPNSHIP_CONNECTED }}
+      SIPNSHIP_CONNECTED_CHECK: "1"
     defaults:
       run:
         shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
@@ -41,6 +46,7 @@ jobs:
       - name: Sign in as the queue
         id: app
         env:
+          GH_TOKEN: ${{ github.token }}
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}

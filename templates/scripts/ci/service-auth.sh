@@ -11,10 +11,25 @@
 #   2. On a machine, the token `npx sipnship connect --repo` kept in
 #      ~/.sipnship/tokens.json (or $SIPNSHIP_HOME).
 #   SIPNSHIP_REPO_TOKEN and SIPNSHIP_REPO_ID, when set, win: a local override.
+#
+# A workflow that runs in every project, connected or not, sets
+# SIPNSHIP_CONNECTED_CHECK: road 1 is then taken only where the project shows
+# it is connected, so one that is not asks for no token and sends nothing.
 SERVICE_AUDIENCE="https://sipnship.dev"
+# Yes when the repository variable SIPNSHIP_CONNECTED says so ("no" says the opposite), else when SipNShip's own
+# app has opened an issue or a pull request here: one read of GitHub, nothing sent to the service. A read that
+# fails or finds nothing is "not connected", and is asked again at the next sign-in.
+service_project_connected() {
+  case "${SIPNSHIP_CONNECTED:-}" in yes) return 0 ;; no) return 1 ;; esac
+  [ -n "${SIPNSHIP_CONNECTED_CHECK:-}" ] || return 0
+  sc_repo=${GITHUB_REPOSITORY:-'{owner}/{repo}'}
+  sc_first=$(gh api "repos/$sc_repo/issues?creator=sipnship%5Bbot%5D&state=all&per_page=1" --jq '.[0].number' 2>/dev/null | tr -d '\r')
+  case "$sc_first" in ''|*[!0-9]*) return 1 ;; esac
+  SIPNSHIP_CONNECTED=yes; export SIPNSHIP_CONNECTED
+}
 service_sign_in() {
   sv_token=${SIPNSHIP_REPO_TOKEN:-}; sv_id=${SIPNSHIP_REPO_ID:-}
-  if [ -z "$sv_token" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] && command -v curl >/dev/null 2>&1; then
+  if [ -z "$sv_token" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] && command -v curl >/dev/null 2>&1 && service_project_connected; then
     sv_token=$(printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" | curl -s --max-time 5 -H @- "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=$SERVICE_AUDIENCE" 2>/dev/null | sed -n 's/.*"value":"\([^"]*\)".*/\1/p' | head -n 1)
     [ -n "$sv_id" ] || sv_id=${GITHUB_REPOSITORY_ID:-}
   fi

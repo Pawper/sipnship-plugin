@@ -277,6 +277,8 @@ With no drain running, the request starts one. The service leaves the request's 
 
 A drain in a workflow signs in to the service with GitHub's identity token (`service-auth.sh`), and reads and answers requests with it, as a connected machine does with its own.
 
+The nightly audit and the rules sync run in every project, so they sign in only where the project shows it is connected: SipNShip's app has opened an issue or a pull request in the repository, or started the rules sync's run. The repository variable `SIPNSHIP_CONNECTED` (`yes` or `no`) says so outright. Otherwise they ask for no identity token and send nothing to the service.
+
 ## A batch goes first (#3893)
 
 GitHub gives a free machine to whichever job has waited longest, so a batch's last parts once waited behind eleven changes' own checks until the queue closed it at its limit. The owner's order: behind what is on the machines, a batch goes ahead of ordinary changes, but only of one none of whose jobs has entered a machine. So while a batch is in its run, every other change's own check run in which no job has started (`queued`) is stopped and remembered for that batch, and started again when it lands or is closed (`queue/turn.sh`). It is the rush's own pause: the same row, a ref `refs/queue/paused-<change>-<run>-<time>-for-<batch>-batch` that the next run reads back if this one ends early, left out of the drain's retry, shown on the Queue tab as waiting its turn while a batch runs its check, with its time limit, never failed; the log says "kept waiting for batch #N: #M (run R)" and "started again after batch #N: #M (run R)".
