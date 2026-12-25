@@ -196,6 +196,7 @@ plan_ready() {
   while IFS="$pr_tab" read -r pr_num pr_must <&3; do
     plan_ready_read "$pr_dir" "$pr_num" "$pr_must"
   done 3< "$pr_dir/list"
+  ! command -v held_over_ready >/dev/null 2>&1 || held_over_ready "$pr_dir"  # a question about a change that has landed or closed holds nothing (held-over-lib.sh, #6102)
   : > "$pr_dir/moved"  # what main changed lately, read only when a note says an agent built nothing
   ! grep -qs '<built-at ' "$pr_dir"/[0-9]* || gitb log -n 500 --name-only --format='@@ %ct' origin/main > "$pr_dir/moved" 2>/dev/null || :
   printf '%s\n' "$mocks_text" > "$pr_dir/mocks"; printf '%s\n' "$past" > "$pr_dir/past"; printf '%s\n' "$areas_text" > "$pr_dir/areas"

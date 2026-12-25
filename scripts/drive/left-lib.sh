@@ -45,7 +45,7 @@ LEFT_AWK='
       for (j = 1; j <= m; j++) {
         pos = k + j / 10000
         if (ln[j] ~ /Builder answer:[ *_]* #[0-9]+ choice [0-9]/) a = pos
-        else if (ln[j] ~ /Recommended\./) q = pos
+        else if (ln[j] ~ /Recommended\.|<!-- sipnship-held-ask #[0-9]+ -->/) q = pos  # the ask about a held change is one by its mark (#6102)
         else if (ln[j] ~ /([Nn]othing (is|was) (being )?asked|[Ww]ithdr[ae]w|[Bb]ack to [Rr]eady|[Rr]eturned to [Rr]eady|left by mistake|(do|does|did) not stand|Read your answer|I read your answer|Read the answer)/) a = pos
       }
     }

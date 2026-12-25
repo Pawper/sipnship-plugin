@@ -389,7 +389,7 @@ eq "the plan holds every issue of a unit whose pull request is open, one unnumbe
 hold	302	Tint the beds	Its pull request (#531) is still open and its unit is running; no agent is started on it
 hold	303		Its pull request (#531) is still open and its unit is running; no agent is started on it" "$(started_pr_holds "$sr_comments" "$(printf '531\n')" "$(printf '301\tWater the beds\n302\tTint the beds\n')")"
 eq "a unit whose pull request is not open holds nothing" "" "$(started_pr_holds "$sr_comments" "$(printf '540\n')" '')"
-eq "plan.sh reads the started round and holds those issues out of dispatch" "1 1" "$(grep -c 'read_drive_comments "$drive_line"' "$root/scripts/drive/plan.sh") $(grep -c 'started_ready_holds "$drive_comments"' "$root/scripts/drive/plan.sh")"
+eq "plan.sh reads the started round and holds those issues out of dispatch" "1 1" "$(grep -c 'read_drive_comments "$drive_line"' "$root/scripts/drive/plan.sh") $(grep -c 'started_ready_holds "$drive_comments"' "$root/scripts/drive/plan-reasons-lib.sh")"
 # A set-aside already done is not proposed again (#2029): the pull request's issue is blocked and names the cause after its last red run.
 . "$root/scripts/drive/set-aside-lib.sh"
 sa_round=$(printf 'merge 40\nset-aside 2018\tHarvest chart\t(red 2 times)\nset-aside 2019\tSeed packets\t(red 3 times)\nstop: round ready\n')
@@ -486,7 +486,7 @@ defer 2 unit(s): the limit of 1 agent a round is reached (#302, #303)"
 eq "the defer line says held issues took no slot, and still ends in its issue list" "dispatch 305${hr_t}Seed order
 defer 2 unit(s): the limit of 1 agent a round is reached; the 1 issue held since the last round takes no slot (#302, #303)" "$(defer_note "$hr_plan" 1)"
 eq "the defer line is unchanged when nothing was held" "$hr_plan" "$(defer_note "$hr_plan" 0)"
-eq "plan.sh keeps the last round's holds out of the slots and says so" "1 1" "$(grep -c 'published_holds "$drive_comments"' "$root/scripts/drive/plan.sh") $(grep -c 'defer_note "$round"' "$root/scripts/drive/plan.sh")"
+eq "plan.sh keeps the last round's holds out of the slots and says so" "1 1" "$(grep -c 'published_holds "$drive_comments"' "$root/scripts/drive/plan-reasons-lib.sh") $(grep -c 'defer_note "$round"' "$root/scripts/drive/plan.sh")"
 # A landed round is no running round, and a reason is written and read back whole (#2104).
 . "$root/scripts/drive/round-state-lib.sh"; . "$root/scripts/drive/held-running-lib.sh"; . "$root/scripts/drive/areas-lib.sh"
 hl_run="2026-11-20T23:43:00Z${hr_t}sipnship[bot]${hr_t}"'<!-- sipnship-proposal {"status":"proposed","units":[],"held":[{"issues":[301],"waitsOn":[],"areas":[],"why":"Waits on the running round (#1434) to land"},{"issues":[303],"waitsOn":[],"areas":[],"pr":9,"why":"Waits on the seed order"}]} -->'

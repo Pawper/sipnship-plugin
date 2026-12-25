@@ -25,7 +25,7 @@ al_facts=$(printf 'issue\t70\tShow the frost alert history\tstate:ready\tx\tAfte
 eq "a follow-up that says it comes after the change for an open issue is live waits for it" "hold${al_t}70${al_t}Show the frost alert history${al_t}Waits for \"Send frost alerts\" to land (after: 60)" "$(hold_reasons "$al_facts")"
 eq "a change's own leftover waits for that change" "hold${al_t}71${al_t}Tint the beds${al_t}Waits for the change it is left over from to land (pull request #80) (after: 60)" "$(leftover_holds "$al_facts" "$(printf '71\t80\t60\n')")"
 eq "a leftover that is not Ready is left to its own lines" "" "$(leftover_holds "$al_facts" "$(printf '60\t80\t59\n')")"
-eq "plan.sh reads the open changes' leftovers" "1" "$(grep -c 'leftover_ready_holds' "$root/scripts/drive/plan.sh")"
+eq "plan.sh reads the open changes' leftovers" "1" "$(grep -c 'leftover_ready_holds' "$root/scripts/drive/plan-reasons-lib.sh")"
 
 # A release is the release script's: the approval starts no agent on it.
 al_dir=$(mktemp -d); mkdir -p "$al_dir/bin"

@@ -149,7 +149,7 @@ sl_rf=$(printf 'issue\t1120\tRooftop watering plan\tstate:ready\t%s\tbody\nissue
 eq "a Ready issue only a held draft refers to holds nothing back" "" "$(carried_holds "$sl_rf" "$sl_rp" | sed -n 1p)"
 eq "one referred to by a draft that is not held is not held" "0" "$(carried_holds "$sl_rf" "$sl_rp" | grep -c '	1121	')"
 eq "plan.sh reads the refers-to numbers" "1" "$(grep -c 'refs?|references|spec for' "$root/scripts/drive/pr-read-lib.sh")"
-eq "plan.sh adds the carried issues to its hold lines" "1" "$(grep -c 'carried_holds "\$facts" "\$pull_links"' "$root/scripts/drive/plan.sh")"
+eq "plan.sh adds the carried issues to its hold lines" "1" "$(grep -c 'carried_holds "\$facts" "\$pull_links"' "$root/scripts/drive/plan-reasons-lib.sh")"
 # A held change the builder answered or sent back is the agent's turn: no hold line, so the plan starts an agent on it (#3460).
 . "$root/scripts/drive/left-lib.sh"
 eq "a sent-back issue is not carried as held for a read" "0" "$(carried_holds "$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\n')" "$sl_open" " 1106 " | grep -c '	1106	')"
@@ -159,4 +159,4 @@ printf '#!/bin/sh\ncase "$*" in *issues/1106/comments*) echo "Which? Recommended
 sb_facts=$(printf 'issue\t1106\tReview drawer\tstate:ready\tx\tbody\nissue\t1107\tFrost alerts\tstate:ready\tx\tbody\n')
 sb_pulls=$(printf '1204\tyes\t1106\n1205\tyes\t1107\n')
 eq "only the issue whose newest comment is the builder's answer is sent back" "1106" "$(PATH="$sb_dir/bin:$PATH"; sent_back_issues "$sb_facts" "$sb_pulls" | tr -d ' ')"
-eq "plan.sh frees a sent-back issue from the design and carried holds" "1 1" "$(grep -c 'carried_holds "\$facts" "\$pull_links" "\$sent_back"' "$root/scripts/drive/plan.sh") $(grep -cF 'among(ENVIRON["PR_SENT_BACK"], num)' "$root/scripts/drive/plan-ready-lib.sh")"
+eq "plan.sh frees a sent-back issue from the design and carried holds" "1 1" "$(grep -c 'carried_holds "\$facts" "\$pull_links" "\$sent_back"' "$root/scripts/drive/plan-reasons-lib.sh") $(grep -cF 'among(ENVIRON["PR_SENT_BACK"], num)' "$root/scripts/drive/plan-ready-lib.sh")"

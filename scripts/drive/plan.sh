@@ -55,8 +55,8 @@ here=$(dirname "$0")
 . "$here/dropped-lib.sh"
 . "$here/comments-page-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 . "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"; . "$here/fix-head-lib.sh"
-. "$here/open-change-lib.sh"  # work an open change already covers is owed no agent
-. "$here/plan-ready-lib.sh"  # every ready issue placed by one program (#3955)
+. "$here/open-change-lib.sh"; . "$here/held-over-lib.sh"  # work an open change already covers is owed no agent; a question whose change is over is withdrawn
+. "$here/plan-ready-lib.sh"; . "$here/plan-reasons-lib.sh"  # every ready issue placed by one program (#3955), with what holds each back
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
 # names it on its error stream, and reads what that call would have told as not known, as for any failed call. A read
@@ -171,6 +171,11 @@ if [ -n "$stale" ]; then
   if [ "${PLAN_PUBLISH:-yes}" = no ]; then echo "stale: this is a dry run, so none of that is written; a real look would set it right."; else stale_apply "$stale" "$facts"; fi  # a dry run changes no issue (#5569)
   facts=$(stale_facts "$facts" "$stale"); snapshot=$(stale_snapshot "$snapshot" "$stale")
 fi
+# A question about a change that has since landed or closed is over: withdrawn here, and its issue is Ready again (held-over-lib.sh, #6102).
+over=$(plan_hold_read held_over_waiting "$facts")
+if [ -n "$over" ]; then
+  held_over_apply "$over"; facts=$(stale_facts "$facts" "$over"); snapshot=$(stale_snapshot "$snapshot" "$over"); extra=$(held_over_drop "$extra" "$over")
+fi
 # A held pull request whose question has been answered is said, so nobody reads the answer as the hold's release.
 held_answered=$(held_answered_lines "$pull_links")
 [ -z "$held_answered" ] || printf '%s\n' "$held_answered"; closes_notes "$facts" "$pr_list"  # a change the closes check would fail is said before the owner approves it (#2269)
@@ -193,32 +198,7 @@ past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/d
 asked=$(asked_cancelled "$drive_comments" "$(asked_kept "$drive_comments" .scratch/drive/asked.tsv)"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_issues "$pull_links" | tr "
 " " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); plan_soft=$(plan_soft_deadline); left_reads=0; plan_left_until=$(( $(plan_elapsed) + ${PLAN_LEFT_SECONDS:-90} ))
-# A ready issue that says it comes after another open one is held, naming what it waits on, read afresh each run.
-reasons=$(hold_reasons "$facts" "$held_only")
-# An open pull request that already closes a Ready issue means no agent is started on it again, held or batched (stale-lib.sh).
-sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n' "$reasons" "$(carried_holds "$facts" "$pull_links" "$sent_back")" | sed '/^$/d')
-# A started unit counts as running while its pull request is open, whatever State its issues show: none of its Ready issues is proposed for dispatch (one hold line each).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$facts" "$snapshot")" | sed '/^$/d')
-. "$here/paused-lib.sh"; reasons=$(printf '%s\n%s\n' "$(paused_ready_holds "$facts")" "$reasons" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a paused issue is in no round, and says why (#3663, #3794)
-# An issue a plain "Taken by" note holds is in no round, and the hold says why (claim-lib.sh, #5202).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read taken_ready_holds "$facts")" | sed '/^$/d')
-# A Ready issue another starter holds a live claim on is left out alone, so the rest of its group still starts (claimed-lib.sh, #5522).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read claimed_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
-# An issue the release script filed is the script's to build: held, never dispatched to an agent (release-lib.sh, #5775).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(release_issue_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
-# An issue whose text says "Not before <date>" is held until that day on the owner's clock (plan-holds-lib.sh, #5310).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read not_before_ready_holds "$facts")" | sed '/^$/d'); reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read leftover_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a follow-up waits for the change it is left over from (#5865)
-# An issue built and only waiting to be seen live is held with that reason until a later line says it was seen or failed (plan-holds-lib.sh, #5323).
-PLAN_SIGHTING_CACHE=.scratch/drive/sighting-marks.tsv; reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read sighting_ready_holds "$facts")" | sed '/^$/d')
-# A dispatch the approval would drop as already done is held until its issue changes, so it takes no place in the round and holds nothing behind it (plan-holds-lib.sh, #5272).
-reasons=$(printf '%s\n%s\n' "$reasons" "$(done_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
-# A Ready issue whose branch already exists with work and no open pull request is one the claim would refuse: held, never proposed (claim-lib.sh, #5181).
-branch_names=$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null); reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read branch_ready_holds "$(branched_facts "$facts" "$branch_names")" "$branch_names")" | sed '/^$/d')
-# The holds the drive published in its last round, with their reasons still true, take no slot again (held-round-lib.sh): the slots go to the next ready unit.
-published=$(published_holds "$drive_comments" "$facts" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(plan_running "$drive_comments" "$snapshot" "$pr_list" "$pull_links")" "$asked")
-published=$(printf '%s\n' "$published" | awk -F'\t' -v r="$reasons" 'BEGIN { n = split(r, a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); if (f[1] == "hold") seen[f[2]] = 1 } } NF && !($2 in seen)')  # an issue a hold line already names is not held twice
-reasons=$(printf '%s\n%s\n' "$reasons" "$published" | sed '/^$/d')
-published_count=$(printf '%s\n' "$published" | sed '/^$/d' | cut -f2 | sort -u | wc -l | tr -d ' ')
+plan_ready_hold_reasons  # what holds each ready issue back, and why (plan-reasons-lib.sh)
 plan_owner_asks=" $(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $5 == "yes" { printf "%s ", $2 }')"; plan_reasons0=$reasons; plan_first="$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments")"  # read once, not once an issue; the issues asked for first lead a short look and are never cut (#3876)
 plan_ready "$facts"  # one program over the whole board, however many issues are ready (plan-ready-lib.sh, #3955)
 # A paused change sent back with findings is work that can move; one mended and pushed is told to whoever paused it (#5160).

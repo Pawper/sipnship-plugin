@@ -97,7 +97,7 @@ eq "a unit whose claim has expired or ended (none live) is still dead, and a cla
 # #5775: a release issue the script owns is never a dispatch.
 . "$root/scripts/drive/release-lib.sh"
 eq "an open release issue is held for the release script, any State; other issues are not" "hold${wk_tab}5800${wk_tab}Release the plugin as 1.2.3${wk_tab}the release script prepares this release itself, so no agent is sent" "$(release_issue_holds "$(printf 'issue\t5800\tRelease the plugin as 1.2.3\tstate: ready\tx\nissue\t5801\tWater the rooftop beds\tstate: ready\tx\n')")"
-eq "plan.sh adds the release issue holds to its reasons" "1" "$(grep -c 'release_issue_holds' "$root/scripts/drive/plan.sh")"
+eq "plan.sh adds the release issue holds to its reasons" "1" "$(grep -c 'release_issue_holds' "$root/scripts/drive/plan-reasons-lib.sh")"
 eq "releasing the dead units keeps a claimed one in progress and drops the rest" "$(printf '303\n400')" "$(idle_claimed() { echo "303 "; }; release_dead_units "$dr_units" "301 302 303" "$(printf '301\n302\n303\n400\n')" 2>/dev/null)"
 eq "approval.sh releases dead units through the claim check" "1" "$(grep -c 'release_dead_units' "$root/scripts/drive/approval.sh")"
 # #2513: a round proposed with nothing started, two looks running, is not made to wait the usual

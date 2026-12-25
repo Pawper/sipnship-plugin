@@ -69,4 +69,4 @@ gr_names=$(printf 'refs/heads/issue-218\norigin/issue-219-seed-list\nfix-220\nma
 eq "only the issues a branch is named for are kept: issue-N, issue-N-more and fix-N, local or from origin" "218 219 220" "$(branched_facts "$gr_facts" "$gr_names" | cut -f2 | tr '\n' ' ' | sed 's/ $//')"
 eq "with no such branch, none is" "" "$(branched_facts "$gr_facts" "main")"
 eq "the holds are the same over the kept issues as over the whole board" "$(gr_holds)" "$(gr_facts=$(branched_facts "$gr_facts" "$gr_refs"); gr_holds)"
-eq "the plan reads the holds of those issues" "1" "$(grep -c 'branch_ready_holds "\$(branched_facts "\$facts" "\$branch_names")" "\$branch_names"' "$root/scripts/drive/plan.sh")"
+eq "the plan reads the holds of those issues" "1" "$(grep -c 'branch_ready_holds "\$(branched_facts "\$facts" "\$branch_names")" "\$branch_names"' "$root/scripts/drive/plan-reasons-lib.sh")"

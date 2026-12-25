@@ -43,3 +43,5 @@
 180 a release cut off halfway is finished on the next look
 120 a Hermes change new test is shown failing in a sandbox on the runner
 60 a filing that timed out is looked for twice before it is filed again
+# a question about a change that is over: the whole plan run twice, 48 to 64 s on 2026-12-25.
+120 a question about a change that has landed or closed is over (drive, #6102)

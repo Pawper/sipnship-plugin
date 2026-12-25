@@ -53,7 +53,7 @@ ap_begin; ap_cutoff=$(carry_cutoff)  # the check's own clock and the oldest prop
 
 rm -f .scratch/drive/reply-answer.txt 2>/dev/null
 drive_line=$(drive_issue_line)
-auto=$(auto_drive_state "$drive_line")
+auto=$(auto_drive_state "$drive_line"); ap_cut_gate  # a read cut for time is said by name, never read as nothing there (approval-time-lib.sh, #6010)
 [ "$auto" != failed ] || { gh_why=$(gh_limit_why); echo "nothing: the lookup of the drive issue failed, so no reply could be read; ${gh_why:-try again}"; exit 0; }
 [ "$auto" != none ] || { echo "nothing: no open issue labeled drive"; exit 0; }
 issue=${auto#* }; auto=${auto%% *}
@@ -69,7 +69,7 @@ for page in $(comment_pages "$count"); do
 done
 comments=$(without_bare_path_comments "$(printf '%s\n' "$comments" | sed '/^$/d')")  # a body that is only a file name is no reply
 comments=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$comments")  # a sample round a test run posted is read past (#5850)
-[ -n "$comments" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }
+ap_cut_gate; [ -n "$comments" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }
 ap_stage "comments read"
 proposal=""; proposal_at=""; reply=""; reply_by=""
 # Walk the comments in order; keep the last proposal and the last reply after it.
@@ -244,7 +244,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # it to 0 once a round has been proposed with nothing started two looks running, so a unit with no
   # real evidence is freed at once rather than making a third identical "held:" line (#2513).
   # A unit with an open pull request is never one that left nothing, however long its checks wait in line (#3740): the pull lines are evidence too.
-  ap_branches=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/issue-" --jq '.[].ref' 2>/dev/null)
+  ap_branches=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/issue-" --jq '.[].ref' 2>/dev/null); ap_cut_gate "$approved"  # before anything is freed or settled on what was read
   ap_stage "running work read"; ap_now=$(date -u +%s); ap_started=$(started_at "$comments")
   dead=$(dead_round_issues "$ap_now" "$ap_started" "$ap_branches" "$(started_units "$comments")" "${DEAD_ROUND_MINUTES:-20}" "$pull_lines")
   [ -z "$dead" ] || inprog=$(release_dead_units "$(started_units "$comments")" "$dead" "$inprog")  # a claimed unit is kept (#5624)
@@ -286,7 +286,7 @@ elif [ -n "$started_by" ]; then fit_pressed; fi  # a pressed start waits for no 
 [ -z "$left_out" ] || approved=$(printf '%s\n%s\n' "$approved" "$left_out")
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
-ap_stage "fitted"; approved=$(drop_moved_fixes "$approved" held); if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
+ap_stage "fitted"; ap_cut_gate "$approved"; approved=$(drop_moved_fixes "$approved" held); if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
   approved=$(hold_no_worktree "$approved" "$(sh "$here/worktree-access.sh")")
 fi
 ap_stage "worktree checked"; approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)

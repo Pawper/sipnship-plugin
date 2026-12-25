@@ -202,6 +202,7 @@ fi
 wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
 [ "$wc_catch" != yes ] || { wc_appr_secs=${WAKE_CATCHUP_SECONDS:-240}; APPROVAL_SECONDS=$((wc_appr_secs > 60 ? wc_appr_secs - 40 : wc_appr_secs)); export APPROVAL_SECONDS; }
 echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
+rm -f .scratch/drive/approval-steps.txt 2>/dev/null
 wc_at=$(date +%s); plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?; look_mark "the approval" "$wc_at"
 out=$(cat .scratch/drive/approval.txt 2>/dev/null)
 release_beside_end
@@ -210,7 +211,8 @@ wc_plan_cut=no; [ "$wc_catch" = yes ] || { wc_plan_cut=$(plan_bound_stopped "$wc
 short_looks_record "$wc_appr_cut" "$wc_plan_cut" "$wc_catch"
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
   : > .scratch/drive/started-goals.txt 2>/dev/null || true  # nothing started this look, so nothing is asked about after it
-  echo "nothing: the approval did not finish in $wc_appr_secs seconds, so no goal is started this look"
+  wc_step=$(sed -n 's/^approval: step \(.*\), [0-9]*s in$/\1/p' .scratch/drive/approval-steps.txt 2>/dev/null | tail -n 1)
+  echo "nothing: the approval did not finish in $wc_appr_secs seconds${wc_step:+ (the last step it finished was \"$wc_step\")}, so no goal is started this look"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=the approval did not finish in $wc_appr_secs seconds" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi

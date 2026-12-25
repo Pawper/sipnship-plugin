@@ -2,7 +2,7 @@
 # What the approval check says of its own time, and the units it carries from look to look (#5840). Sourced by approval.sh.
 
 # ap_begin: the check's clock starts; the steps of the last check are forgotten.
-ap_begin() { ap_t0=$(date +%s); rm -f .scratch/drive/approval-steps.txt 2>/dev/null; }
+ap_begin() { ap_t0=$(date +%s); rm -f .scratch/drive/approval-steps.txt 2>/dev/null; ap_bound_reads; }
 
 # ap_stage NAME: say the step just finished and the seconds so far, in .scratch/drive/approval-steps.txt (and on stderr with
 # APPROVAL_SHOW set, so no caller that reads both streams sees them). Past APPROVAL_SECONDS the check ends with the step and
@@ -37,3 +37,60 @@ carry_awk='
     delete pg; for (g in npg) pg[g] = npg[g]
     if (carried != "") { goals = goals carried; named = dispatched(goals) }
   }'
+
+# A slow read never leaves a look with nothing said, and never reads as "nothing there" (#6010). Each GitHub read
+# of the check has its own limit, as the plan's have (APPROVAL_READ_SECONDS, 20; 30 for one of many pages; never
+# past the check's own limit, though never under 5). A read cut there is noted by name in
+# .scratch/drive/approval-cut.txt, and ap_cut_gate holds what depended on knowing it. A write is never cut.
+AP_CUT_FILE=.scratch/drive/approval-cut.txt
+
+# ap_read_name ARGS...: what a cut read was reading, in plain words.
+ap_read_name() {
+  case " $* " in
+    *" api user "*) echo "who you are signed in as" ;;
+    *labels=drive*) echo "the drive issue" ;;
+    */comments*) arn="$*"; arn=${arn#*/issues/}; echo "the comments on #${arn%%/*}" ;;
+    *labels=state:in-progress*) echo "the list of work in progress" ;;
+    */pulls*) echo "the open changes" ;;
+    *matching-refs*) echo "the branches" ;;
+    *) echo "an answer from GitHub" ;;
+  esac
+}
+
+# ap_bound_reads: from here on this shell's own gh reads are bounded. With no gh on the path, or no timeout, gh is left as it is.
+ap_bound_reads() {
+  mkdir -p .scratch/drive 2>/dev/null; rm -f "$AP_CUT_FILE" 2>/dev/null
+  ap_gh_bin=$(command -v gh 2>/dev/null)
+  case "$ap_gh_bin" in */*) ;; *) return 0 ;; esac
+  command -v timeout >/dev/null 2>&1 || return 0
+  gh() {
+    case " $* " in *" -f "*|*" -F "*|*" --field "*|*" --raw-field "*|*" --input "*|*" -X POST "*|*" -X PATCH "*|*" -X PUT "*|*" -X DELETE "*) "$ap_gh_bin" "$@"; return $? ;; esac
+    [ "${1:-}" = api ] || { "$ap_gh_bin" "$@"; return $?; }
+    apg_t=${APPROVAL_READ_SECONDS:-20}; case " $* " in *" --paginate "*) [ "$apg_t" -ge 30 ] || apg_t=30 ;; esac
+    apg_left=$(( ${APPROVAL_SECONDS:-90} - $(date +%s) + ap_t0 )); [ "$apg_left" -ge 5 ] || apg_left=5; [ "$apg_t" -le "$apg_left" ] || apg_t=$apg_left
+    timeout -k 5 "$apg_t" "$ap_gh_bin" "$@"; apg_rc=$?
+    case "$apg_rc" in 124|137) ap_read_name "$@" >> "$AP_CUT_FILE" 2>/dev/null ;; esac
+    return "$apg_rc"
+  }
+}
+
+# ap_cut_reads: the reads cut so far, "A, B"; nothing when none. Under Auto Drive who is signed in decides
+# nothing (approval.sh's $auto), so that one is not counted.
+ap_cut_reads() {
+  [ -s "$AP_CUT_FILE" ] || return 0
+  awk -v auto="${auto:-}" '!(auto ~ /^on/ && $0 == "who you are signed in as") && !seen[$0]++ { out = out (out == "" ? "" : ", ") $0 } END { if (out != "") print out }' "$AP_CUT_FILE"
+}
+
+# ap_cut_gate [APPROVED]: with no read cut, nothing. With no APPROVED (before the goals are read) the check ends
+# saying which read was slow. With APPROVED, its goals that start an agent are held, since what is running could
+# not be read; the others still go, and the check ends there. Reads $reply_by.
+ap_cut_gate() {
+  apc_what=$(ap_cut_reads); [ -n "$apc_what" ] || return 0
+  apc_why="GitHub did not answer in time when the approval read $apc_what, so no new work is started this look; the proposal stays approved and the next look reads it again"
+  [ $# -gt 0 ] || { echo "nothing: $apc_why"; exit 0; }
+  printf '%s\n' "$1" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) ' || return 0
+  apc_rest=$(printf '%s\n' "$1" | grep -vE '^(dispatch|merge-main|fix|start-next|start-now) ')
+  if [ -z "$(printf '%s\n' "$apc_rest" | grep -v '^held: ')" ]; then echo "nothing: $apc_why"; exit 0; fi
+  printf '%s\nheld: %s\napproved by %s\n' "$apc_rest" "$apc_why" "${reply_by:-}"
+  exit 0
+}
