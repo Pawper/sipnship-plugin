@@ -196,7 +196,7 @@ function keepAnswer(root, kind, status, text, now = Date.now()) {
 }
 
 /** The coding agent this look runs, in its own name: the row and the notice on Work say it by this name. */
-const AGENT_NAME = 'Claude Code';
+const AGENT_NAME = require('./claude-code').NAME;
 
 /** A look that found the agent signed out is tried again no sooner than this, so it never loops (#3466). */
 const SIGNED_OUT_RETRY_MS = 10 * 60000;

@@ -6,9 +6,9 @@
 // few words, never a transcript: cut to twelve words here, before sending.
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const claudeCode = require('./claude-code'), { logFolder } = claudeCode;
 const touches = require('./session-touches'), sessionHost = require('./session-host'), sessionTokens = require('./session-tokens');
 
 const WORDS_MAX = 12;
@@ -16,7 +16,7 @@ const SESSIONS_MAX = 20;
 const RECENT_MS = 2 * 60 * 60 * 1000;
 const LOCAL_PREFIXES = ['ollama/', 'lmstudio/', 'local/'];
 /** The runtime whose logs this file reads. */
-const RUNTIME = 'Claude Code';
+const RUNTIME = claudeCode.NAME;
 /** The kinds of work a session can be sorted under (specs/011-agent-plans). */
 const CATEGORIES = ['building', 'fixing-check', 'merging-main', 'rerunning', 'restarting-queue', 'writing-spec', 'releasing-plugin'];
 
@@ -219,11 +219,6 @@ function readSession(logText, name, { localModels = [] } = {}) {
   return s;
 }
 
-/** The runtime's folder name for a working directory: every non-alphanumeric becomes a dash. */
-function logFolder(cwd) {
-  return String(cwd).replace(/[^A-Za-z0-9]/g, '-');
-}
-
 /** The repository's worktree folders, from git; empty when git is not there. */
 function worktreesOf(root) {
   try {
@@ -330,7 +325,7 @@ const ENDED_SLACK_MS = 10 * 1000;
 function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(), endedFile, hostFile, signIn, hermesDb } = {}) {
   // How this machine's agent signed in, said once for every session of a hosted model: a plan, a key or not known.
   const billing = signIn || require('./billing').claudeSignIn();
-  const dir = logsDir || path.join(os.homedir(), '.claude', 'projects');
+  const dir = logsDir || claudeCode.logsDir();
   const trees = worktrees || worktreesOf(root);
   const ended = endedAgents(endedFile || path.join(require('./tokens').home(), 'brief-send', 'agents-ended.tsv')); const hosts = sessionHost.hostSessions(hostFile || path.join(require('./tokens').home(), 'brief-send', 'host-sessions.tsv'));
   const out = [];

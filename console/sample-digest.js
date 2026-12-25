@@ -11,10 +11,10 @@
 // and whether it has ended; never the line itself, only its hash, is kept.
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const sessions = require('./sessions');
+const claudeCode = require('./claude-code');
 
 const TAIL_BYTES = 64 * 1024;
 /** The most tails read in one check, so a runtime rewriting every log's date at once costs a bounded read. */
@@ -60,7 +60,7 @@ function tailOf(file, size) {
 
 /** The digest of what the sessions in these worktrees last said and whether each ended. */
 function digest({ worktrees = [], logsDir, endedFile, now = Date.now() } = {}) {
-  const dir = logsDir || path.join(os.homedir(), '.claude', 'projects');
+  const dir = logsDir || claudeCode.logsDir();
   const ended = sessions.endedAgents(endedFile || path.join(require('./tokens').home(), 'brief-send', 'agents-ended.tsv'));
   const logs = [];
   const seen = new Set();

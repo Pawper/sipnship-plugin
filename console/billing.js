@@ -27,7 +27,7 @@ function planNameOf(type) {
 function claudeSignIn({ env = process.env, home = os.homedir() } = {}) {
   if (env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN) return { billing: 'key' };
   try {
-    const j = JSON.parse(fs.readFileSync(path.join(home, '.claude', '.credentials.json'), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(require('./claude-code').credentialsFile(home), 'utf8'));
     const oauth = j && j.claudeAiOauth;
     if (oauth && typeof oauth === 'object') {
       const planName = planNameOf(oauth.subscriptionType);

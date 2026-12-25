@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { SETTINGS_FILE, settingsPath, mergeSettings } = require('./claude-code');
 
 const COMMAND = 'node console/cli.js permissions';
 const WHY = `The agent is not allowed to grant itself permissions, so this is the one setup step that is yours. When this project is connected to SipNShip, use the dashboard's Choose handle; without the service, run it yourself in a terminal: ${COMMAND}`;
@@ -31,17 +32,6 @@ const RULES = [
     'Bash(sh scripts/ci/design-check.sh:*)', 'Bash(sh status/build.sh:*)', 'Bash(sh status/check.sh:*)',
     'Bash(node scripts/design/generate.mjs:*)'] },
 ];
-
-// mergeSettings(existing, allow): the settings with every rule in allow
-// added once to permissions.allow; every other key and rule is kept.
-function mergeSettings(existing, allow) {
-  const out = existing && typeof existing === 'object' ? JSON.parse(JSON.stringify(existing)) : {};
-  if (!out.permissions || typeof out.permissions !== 'object') out.permissions = {};
-  const list = Array.isArray(out.permissions.allow) ? out.permissions.allow : [];
-  for (const r of allow) if (!list.includes(r)) list.push(r);
-  out.permissions.allow = list;
-  return out;
-}
 
 // answer(rule, typed): yes or no for what the person typed; Enter takes the default.
 function answer(rule, typed) {
@@ -70,22 +60,22 @@ async function run(root, io = { stdin: process.stdin, stdout: process.stdout, st
   rl.close();
   const entries = RULES.filter((r) => chosen.includes(r)).flatMap((r) => r.allow);
   if (!chosen.length) { out('Nothing chosen, so nothing was written.'); return 0; }
-  const file = path.join(root, '.claude', 'settings.json');
+  const file = settingsPath(root);
   let existing = {};
   if (fs.existsSync(file)) {
     try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
-      io.stderr.write('.claude/settings.json could not be read, so it was left as it is.\n');
+      io.stderr.write(`${SETTINGS_FILE} could not be read, so it was left as it is.\n`);
       return 1;
     }
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(mergeSettings(existing, entries), null, 2) + '\n');
-  out('Wrote .claude/settings.json.');
+  out(`Wrote ${SETTINGS_FILE}.`);
   const title = "Allow the agent the project's own commands";
   try {
     const git = (...a) => execFileSync('git', a, { cwd: root, stdio: 'inherit' });
     git('switch', '-c', 'allow-agent-commands');
-    git('add', '.claude/settings.json');
+    git('add', SETTINGS_FILE);
     git('commit', '-m', title);
     git('push', '-u', 'origin', 'allow-agent-commands');
     const body = path.join(root, '.scratch', 'permissions-body.md');

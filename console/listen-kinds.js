@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const permissions = require('./permissions');
+const claudeCode = require('./claude-code');
 const { PERMISSION_IDS, SCAN_FOLDERS } = require('./request-rules');
 
 const PROMPT_WAIT_MS = 10 * 60000;
@@ -158,15 +159,15 @@ async function grantPermissions(ctx, param) {
   if (git(['worktree', 'add', '-b', branch, dir, 'origin/main'], ctx.root).status !== 0) return { outcome: 'failed', facts: {} };
   const ids = param.split(',').filter((i) => PERMISSION_IDS.includes(i));
   const allow = permissions.RULES.filter((r) => ids.includes(r.id)).flatMap((r) => r.allow);
-  const file = path.join(dir, '.claude', 'settings.json');
+  const file = claudeCode.settingsPath(dir);
   let existing = {};
   try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(permissions.mergeSettings(existing, allow), null, 2) + '\n');
+  fs.writeFileSync(file, JSON.stringify(claudeCode.mergeSettings(existing, allow), null, 2) + '\n');
   const body = path.join(dir, '.scratch', 'permissions-body.md');
   fs.mkdirSync(path.dirname(body), { recursive: true });
   fs.writeFileSync(body, 'Lets the agent run the commands chosen in the permissions step, so it no longer stops at them.\n');
-  for (const args of [['add', '.claude/settings.json'], ['commit', '-m', PR_TITLE], ['push', '-u', 'origin', branch]]) {
+  for (const args of [['add', claudeCode.SETTINGS_FILE], ['commit', '-m', PR_TITLE], ['push', '-u', 'origin', branch]]) {
     if (git(args).status !== 0) return { outcome: 'failed', facts: {} };
   }
   const pr = ctx.exec('sh', ['scripts/pr-open.sh', PR_TITLE, body], { cwd: dir, timeoutMs: 120000 });
