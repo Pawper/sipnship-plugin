@@ -356,3 +356,4 @@
 . "$root/tests/blocks/a-proposed-unit-is-published-on-its-area-or-says-why-not-5584.sh"
 . "$root/tests/blocks/a-fix-and-a-start-wait-for-what-is-true-now-5980-5928-5923.sh"
 . "$root/tests/blocks/a-red-main-has-its-failed-jobs-run-again-once-before-it-holds-anything-6022.sh"
+. "$root/tests/blocks/a-failed-board-read-says-what-failed-5975.sh"

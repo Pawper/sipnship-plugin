@@ -254,6 +254,9 @@ printf '%s\n' "$out" | tr -d '\r' | sed 's/^[0-9]*\. //' | awk -F'\t' '$1 ~ /^di
 look_slow_line "$(cat "$LOOK_TIMES" 2>/dev/null)" "$(( $(date +%s) - LOOK_T0 ))"  # where a slow look spent its time (#5378)
 kind=$(printf '%s' "$d" | cut -f1)
 why=$(printf '%s' "$d" | cut -f2)
+# A plan that could not read the board is the cause of a look that starts nothing, and the last line says it (#5975).
+wc_unread=$(board_unread_of "$(cat .scratch/drive/plan.txt 2>/dev/null)")
+[ "$kind" = start ] || [ -z "$wc_unread" ] || why="the board could not be read: $wc_unread"
 if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
 # A round proposed again and again without starting is named as a stall, carrying the wake's own reason, once
 # three wakes running have found the same round and started nothing (specs/023-drive-on-work, "A round

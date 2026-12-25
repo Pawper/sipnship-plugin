@@ -43,30 +43,53 @@ drive_lookup_why() {
   else echo "the drive issue could not be looked up (it may well be open); try again"; fi
 }
 
+# gh_call_fault TEXT: what a failed call's own words say went wrong on the way to GitHub, or nothing (#5975).
+gh_call_fault() {
+  case $(printf '%s' "$1" | tr 'A-Z' 'a-z') in
+    *timeout*|*"timed out"*|*"deadline exceeded"*) echo "GitHub did not answer in time (timed out)" ;;
+    *"error connecting to"*|*"could not resolve host"*|*"no such host"*|*"dial tcp"*|*"connection refused"*|*"connection reset"*|*"unexpected eof"*) echo "GitHub could not be reached" ;;
+  esac
+}
+
+# board_unread_cause ERRTEXT RC: why a board read that was not refused for the rate limit gave nothing (#5975). It
+# says "not signed in" only when the sign-in check itself fails.
+board_unread_cause() {
+  case "${2:-}" in 124|137) echo "the board read ran out of time (timed out)"; return 0 ;; esac
+  bu_why=$(gh_call_fault "${1:-}"); [ -z "$bu_why" ] || { echo "$bu_why"; return 0; }
+  bu_why=$(gh_signed_out_why); [ -z "$bu_why" ] || { echo "$bu_why"; return 0; }
+  bu_said=$(printf '%s\n' "${1:-}" | tr -d '\r' | grep -v "^this token" | sed '/^[[:space:]]*$/d' | head -n 1 | cut -c1-160)
+  if [ -n "$bu_said" ]; then echo "the board read was refused or failed, saying: $bu_said"
+  else echo "the board read came back empty, as a read cut short does, though gh is signed in"; fi
+}
+
 # gh_signed_out_why: why a script that needs gh cannot go on, or nothing when it is signed in. A refusal for the rate
 # limit reads as a failed sign-in, so it is told apart here (#5484).
 gh_signed_out_why() {
   command -v gh >/dev/null 2>&1 || { echo "gh is not available or not signed in"; return 0; }
   gs_said=$(gh auth status 2>&1) && return 0
-  gs_why=$(gh_limit_why "$gs_said"); echo "${gs_why:-gh is not available or not signed in}"
+  gs_why=$(gh_limit_why "$gs_said"); [ -n "$gs_why" ] || gs_why=$(gh_call_fault "$gs_said"); echo "${gs_why:-gh is not available or not signed in}"
 }
 
 # plan_board_unread ERRTEXT: what the plan prints when the board read gave nothing, by why. ERRTEXT is what the read
-# said; token_refusal is board-checks-lib.sh's, which the plan has sourced.
+# said, RC the code it ended with; token_refusal is board-checks-lib.sh's, which the plan has sourced. The cause in a
+# few words is left in pb_cause for the plan's "not published:" line, which the look's last line carries (#5975).
 plan_board_unread() {
   pb_why=$(gh_limit_why "$1")  # with the time it lifts (#5484)
+  pb_cause="GitHub refused it for its rate limit"
   if [ "$(gh_refusal "$1")" = yes ]; then
     [ -z "$pb_why" ] || echo "$pb_why"
     echo "GitHub refused the board read for its rate limit (GraphQL's secondary limit; REST may still be fine); try the round again in a few minutes, and keep one queue and one drive at a time."
     echo "stop: rate-limited"
   elif [ "$(token_refusal "$1")" = yes ]; then
+    pb_cause="GitHub refused it for this token's permissions"
     echo "GitHub refused the board read for this token's permissions ($(printf '%s\n' "$1" | tr -d '\r' | head -n 1 | cut -c1-160)); gh is signed in, but the token cannot read what the round needs. Give it Actions, Administration (read, to list runners), Commit statuses, Contents, Issues, Pull requests and Workflows."
     echo "stop: token permissions"
   elif [ -n "$pb_why" ]; then
     echo "$pb_why"
     echo "stop: rate-limited"
   else
-    echo "gh is not available or not signed in; the round cannot read the project."
+    pb_cause=$(board_unread_cause "$1" "${2:-}")
+    echo "$pb_cause; the round cannot read the project."
     echo "stop: unavailable"
   fi
 }

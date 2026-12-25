@@ -91,11 +91,11 @@ fi
 if [ -n "$facts_file" ] && [ -f "$facts_file" ]; then
   facts=$(cat "$facts_file")
 else
-  facts=$(sh "$here/../../hooks/scripts/board-now.sh" 2>"${TMPDIR:-/tmp}/board-now.$$.err") || facts=""
+  facts=$(sh "$here/../../hooks/scripts/board-now.sh" 2>"${TMPDIR:-/tmp}/board-now.$$.err") || { board_rc=$?; facts=""; }
 fi
 if [ -z "$facts" ]; then
-  . "$here/gh-limit-lib.sh"; plan_board_unread "$(cat "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null)"; 
-  echo "not published: the board could not be read, so the Work tab still shows the last round it was given."; rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
+  . "$here/gh-limit-lib.sh"; plan_board_unread "$(cat "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null)" "${board_rc:-0}"
+  echo "not published: the board could not be read ($pb_cause), so the Work tab still shows the last round it was given."; rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
   exit 0
 fi
 grep -q "can't read check results" "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null && plan_say "this token can't read check results; the checks are read from the Actions runs and commit statuses instead"

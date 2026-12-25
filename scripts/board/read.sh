@@ -16,6 +16,7 @@
 here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/board-lib.sh"
+. "$here/../drive/gh-limit-lib.sh"
 
 size=8; all=no
 while [ $# -gt 0 ]; do
@@ -25,10 +26,10 @@ done
 
 dir=.scratch/board
 mkdir -p "$dir/items"
-facts=$(sh "$here/../../hooks/scripts/board-now.sh" 2>"$dir/facts.err") || facts=""
+facts=$(sh "$here/../../hooks/scripts/board-now.sh" 2>"$dir/facts.err") || { rc=$?; facts=""; }
 if [ -z "$facts" ]; then
   if [ "$(gh_refusal "$(cat "$dir/facts.err" 2>/dev/null)")" = yes ]; then echo "GitHub refused the board read for its rate limit (GraphQL's secondary limit); try again in a few minutes."; exit 1; fi
-  echo "gh is not available or not signed in; the board cannot be read."; exit 0
+  echo "$(board_unread_cause "$(cat "$dir/facts.err" 2>/dev/null)" "${rc:-0}"); the board cannot be read."; exit 0
 fi
 printf '%s\n' "$facts" > "$dir/facts.tsv"
 

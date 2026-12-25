@@ -29,6 +29,12 @@ wake_decision() {
     }'
 }
 
+# board_unread_of PLAN
+# Why the plan could not read the board, from its "not published:" line; nothing when it read it (#5975).
+board_unread_of() {
+  printf '%s\n' "$1" | tr -d '\r' | sed -n 's/^not published: the board could not be read (\(.*\)), so the Work tab.*$/\1/p' | tail -n 1
+}
+
 # plan_is_partial PLAN
 # yes when the plan says it ran short of time and planned only part of the board (plan_late_note, which the plan
 # prints when it stopped reading). A partial plan keeps the whole round proposed earlier on the drive issue, so a
