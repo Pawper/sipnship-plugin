@@ -14,7 +14,8 @@ case "$*" in
   *pulls/*)
     [ "${DR_PR_FAIL:-0}" = 1 ] && exit 1
     case "$*" in *pulls/8*) h=$DR_HEAD8 ;; *pulls/9*) h=$DR_HEAD9 ;; *pulls/10*) h=$DR_HEAD10 ;; *) h=$DR_HEAD ;; esac
-    printf '%s\n%s\no/r\nmain\nchange\n%s\nRaised beds\nCloses #1\n' "$h" "${DR_HEAD_REPO:-o/r}" "${DR_LABELS:-}"; exit 0 ;;
+    printf '%s\n%s\no/r\nmain\n%s\n%s\nRaised beds\nCloses #1\n' "$h" "${DR_HEAD_REPO:-o/r}" "${DR_HEAD_REF:-change}" "${DR_LABELS:-}"; exit 0 ;;
+  *check-runs*) n=$(cat "$DR_LOG.n" 2>/dev/null || echo 0); echo $((n + 1)) > "$DR_LOG.n"; if [ "$n" = 0 ]; then printf '%b' "${DR_OWN_RUN:-}"; else printf '%b' "${DR_OWN_AFTER:-${DR_OWN_RUN:-}}"; fi; exit 0 ;;
   *statuses/*)
     [ "${DR_STATUS_FAIL:-0}" = 1 ] && exit 1
     st=""; ds=""
@@ -152,6 +153,7 @@ dr_run() {
     cd "$dr_dir/repo"
     export PATH="$dr_dir/bin:$PATH" DR_LOG="$dr_dir/log" DR_HEAD="$dr_head" DR_HEAD8="$dr_head8" DR_HEAD9="$dr_head9" DR_HEAD10="$dr_main" DR_PARENTS="$dr_dir/parents" DR_JOBS="$dr_dir/jobs"
     : > "$dr_dir/jobs"
+    rm -f "$dr_dir/log.n"
     dr_args=""
     while [ "$#" -gt 0 ] && [ "$1" != -- ]; do dr_args="$dr_args$1
 "; shift; done
@@ -192,6 +194,15 @@ eq "a change from a fork is refused before anything of it runs" "1|failure This 
 # "needed": the trusted copy names the parts, so nothing asked for is missing.
 eq "needed runs the quick checks and every test part the change calls for" "0|pending Running the checks this change needs;success Passed: checks beds;" "$(dr_run 7 needed -- 'DR_MATRIX=["beds"]')"
 eq "needed with no test parts runs the quick checks" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed)"
+eq "a batch whose own full run passed on its head gets the true word, whatever waited there before" "0|success Proven by this batch's own full run.;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 'DR_OWN_RUN=classify\tsuccess\nchecks\tsuccess\nCI passed\tsuccess\n')"
+eq "an earlier pending word on a batch head is replaced by success once its own run passed" "0|success Proven by this batch's own full run.;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 'DR_OWN_RUN=classify\tsuccess\nchecks\tsuccess\nCI passed\tsuccess\n' DR_EARLIER=pending)"
+eq "a batch whose own run passes only after the line began never ends errored: the line's error becomes success" "0|pending Running the checks this change needs;success Proven by this batch's own full run.;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 DR_CLASSIFY=fail DR_OWN_AFTER='classify\tsuccess\nchecks\tsuccess\nCI passed\tsuccess\n')"
+eq "classify and checks passed but the gate is still running: unproven, the line checks as before" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 'DR_OWN_RUN=classify\tsuccess\nchecks\tsuccess\ntests\t\nCI passed\t\n')"
+eq "classify and checks passed but the gate failed: unproven, and the line's own error is never turned into success" "1|pending Running the checks this change needs;error Could not work out what this change needs; run it again.;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 DR_CLASSIFY=fail 'DR_OWN_RUN=classify\tsuccess\nchecks\tsuccess\nCI passed\tfailure\n')"
+eq "classify and checks passed, the gate absent: unproven" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 'DR_OWN_RUN=classify\tsuccess\nchecks\tsuccess\n')"
+eq "the gate's success with the line's hand-over (classify and checks skipped) is not a proof either" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 'DR_OWN_RUN=classify\tskipped\nchecks\tskipped\nCI passed\tsuccess\n')"
+eq "a batch whose own run skipped its checks is checked by the line as before" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed -- DR_HEAD_REF=batch-2026-12-24-135905 'DR_OWN_RUN=classify\tskipped\nchecks\tskipped\n')"
+eq "a change that is no batch is checked by the line whatever its own run did" "0|pending Running the checks this change needs;success Passed: checks;" "$(dr_run 7 needed -- 'DR_OWN_RUN=classify\tsuccess\nchecks\tsuccess\nCI passed\tsuccess\n')"
 eq "needed is still refused for a change from a fork" "1|failure This change comes from another copy of the project, so only its own push checks it.;" "$(dr_run 7 needed -- DR_HEAD_REPO=someone/r)"
 eq "needed still fails a change that conflicts with main" "1|pending Running the checks this change needs;failure This change conflicts with main; bring it up to date first.;" "$(dr_run 8 needed)"
 eq "needed on a full run of the app carries the quick checks, its test parts, the app's build and the screens" "0|pending Running the checks this change needs;success Passed: checks beds app screens;" "$(dr_run 7 needed -- DR_FULL=yes DR_CLASSES=app 'DR_MATRIX=["beds"]')"

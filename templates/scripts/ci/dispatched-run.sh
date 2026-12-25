@@ -113,10 +113,20 @@ post() {
   fi
 }
 
+# own_run_proved: true for a batch whose own run on this very commit ran its classify and checks jobs and passed them, and whose own
+# gate, the check run named "CI passed" (the job that reads every part), is a success: nothing weaker proves it, since tests, app and
+# screens may still be running or failed behind two early jobs. That one full run is the batch's result, so whatever the line would say over it (an error, or a status an earlier writer left
+# waiting) is replaced by that truth, never left standing (#5948).
+own_run_proved() {
+  case "$head_ref" in batch-*) ;; *) return 1 ;; esac
+  gh api "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)\t\(.conclusion // "")"' 2>/dev/null | tr -d '\r' | awk -F'\t' '$2 == "success" && $1 == "classify" { c = 1 } $2 == "success" && $1 == "checks" { k = 1 } $2 == "success" && $1 == "CI passed" { g = 1 } END { exit !(c && k && g) }'
+}
+
 # verdict STATE DESCRIPTION CODE: the last word on the head (with the count
 # of parts, in the quick checks' run of one part). Exits CODE, or 1 when the
 # status could not be posted.
 verdict() {
+  if [ "$1" = error ] && own_run_proved; then set -- success "Proven by this batch's own full run." 0; fi
   if post "$1" "$2$inall"; then : > "$state/decided"; else say "Could not post \"$context\" on $sha."; exit 1; fi
   say "$2"
   exit "$3"
@@ -144,6 +154,8 @@ if [ -n "$want_head" ] && [ "$want_head" != "$sha" ]; then
   say "This commit is no longer the change's newest; its newer commit is checked on its own."; exit 0
 fi
 [ "$head_repo" = "$base_repo" ] || verdict failure "This change comes from another copy of the project, so only its own push checks it." 1
+# Its one full run is the result: the status is made true (success), not left as an earlier writer's waiting or error word.
+if own_run_proved; then verdict success "Proven by this batch's own full run." 0; fi
 
 # A parts list of only spaces or tabs names nothing.
 set -f
