@@ -11,7 +11,9 @@ shift 2; [ "$1" = -- ] && shift
 [ "$1 $2" = "sh -s" ] && { cat >/dev/null; printf '/usr/bin/git\n/usr/bin/tar\n/usr/bin/mktemp\n/usr/bin/node\n'; exit 0; }
 exec "$@"
 CLEOF
-chmod +x "$cl_bin/uname" "$cl_bin/wsl.exe"
+# The door's inner script turns the repository's Windows path into a Linux one there; this machine's sh reads it as it is.
+printf '#!/bin/sh\nprintf "%%s\\n" "$2"\n' > "$cl_bin/wslpath"
+chmod +x "$cl_bin/uname" "$cl_bin/wsl.exe" "$cl_bin/wslpath"
 cp "$root/tests/linux-door.sh" "$root/tests/linux-door-inner.sh" "$root/tests/linux-door-checks.sh" "$cl_r/plugin/tests/"
 cp "$root/templates/scripts/ci/checks-local.sh" "$root/templates/scripts/ci/checks-local-lib.sh" "$cl_r/scripts/ci/"
 {
@@ -45,7 +47,7 @@ eq "the run says how many passed there" "1" "$(printf '%s\n' "$cl_out" | grep -c
 # script too) is used, and a check that could pass there only by having checked nothing is still run here.
 ip_d=$(mktemp -d); ip_bin=$ip_d/bin; ip_r=$ip_d/repo; ip_p=$ip_d/installed
 mkdir -p "$ip_bin" "$ip_r/scripts/ci" "$ip_r/.github/workflows" "$ip_p/tests" "$ip_p/hooks"
-cp "$cl_bin/uname" "$cl_bin/wsl.exe" "$cl_bin/gh" "$ip_bin/"
+cp "$cl_bin/uname" "$cl_bin/wsl.exe" "$cl_bin/wslpath" "$cl_bin/gh" "$ip_bin/"
 cp "$root/tests/linux-door.sh" "$root/tests/linux-door-inner.sh" "$root/tests/linux-door-checks.sh" "$ip_p/tests/"
 printf '{"hooks":{"PreToolUse":[{"id":"pre-bash","timeout": 700}]}}\n' > "$ip_p/hooks/hooks.json"
 cp "$root/templates/scripts/ci/checks-local.sh" "$root/templates/scripts/ci/checks-local-lib.sh" "$ip_r/scripts/ci/"
