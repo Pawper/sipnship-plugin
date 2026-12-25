@@ -35,6 +35,17 @@
 # Actions runs and commit statuses (board-checks-lib.sh), so the board never
 # fails for one refused field; a line on stderr says so.
 command -v gh >/dev/null 2>&1 || exit 1
+# A read made in the last BOARD_NOW_TTL seconds (default 30) is answered from the copy kept in .scratch/board, so a
+# coordinator that looks again at once (the brief, the plan, the reader, each on its own) spends one call, not several
+# (#4237). BOARD_NOW_TTL=0 always reads fresh. Only a whole, successful read is kept; the copy never leaves the checkout.
+bn_ttl=${BOARD_NOW_TTL:-30}
+bn_top=$(git rev-parse --show-toplevel 2>/dev/null) || bn_top=""
+bn_keep=""
+if [ -n "$bn_top" ] && [ "$bn_ttl" -gt 0 ] 2>/dev/null; then
+  bn_keep="$bn_top/.scratch/board/now.cache"
+  bn_age=$(( $(date +%s) - $(date -r "$bn_keep" +%s 2>/dev/null || echo 0) ))
+  if [ -s "$bn_keep" ] && [ "$bn_age" -ge 0 ] && [ "$bn_age" -lt "$bn_ttl" ]; then cat "$bn_keep"; exit 0; fi
+fi
 here_bn=$(dirname "$0")
 . "$here_bn/board-checks-lib.sh"
 . "$here_bn/../../scripts/drive/hold-reasons-lib.sh"; . "$here_bn/../../scripts/drive/held-running-lib.sh"
@@ -81,13 +92,22 @@ board_read() {
   board_body_facts "$br_raw"
 }
 
+# bn_save OUT: keeps a whole read for the next look within the window.
+bn_save() {
+  [ -n "$bn_keep" ] && [ -n "$1" ] || return 0
+  { mkdir -p "$(dirname "$bn_keep")" && printf '%s\n' "$1" > "$bn_keep.$$" && mv "$bn_keep.$$" "$bn_keep"; } 2>/dev/null || true
+}
+
 bn_err=$(mktemp); trap 'rm -f "$bn_err"' EXIT
 if bn_out=$(board_read 'statusCheckRollup{state}' 2>"$bn_err"); then
   printf '%s\n' "$bn_out"
+  bn_save "$bn_out"
 elif [ "$(token_refusal "$(cat "$bn_err")")" = yes ]; then
   echo "this token can't read check results; the checks are read from the Actions runs and commit statuses instead" >&2
   bn_out=$(board_read 'oid' 2>"$bn_err") || { cat "$bn_err" >&2; exit 1; }
-  pr_rollups "$bn_out"
+  bn_out=$(pr_rollups "$bn_out")
+  printf '%s\n' "$bn_out"
+  bn_save "$bn_out"
 else
   cat "$bn_err" >&2
   exit 1

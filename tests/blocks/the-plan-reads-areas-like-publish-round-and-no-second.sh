@@ -232,3 +232,11 @@ eq "a hundred seconds left: given ninety-five, and it publishes" "95|published: 
 eq "the late marker is this plan's own, so a slower plan in the same folder never makes another late" "no" "$( (cd "$ir_t" && sh -c '. "$1/scripts/drive/issue-reads-lib.sh"; ir_dir=$2; : > "$ir_dir/late.999999"; issue_reads_late' sh "$root" "$ir_t/kept") )"
 eq "the summary check reads every page" "1" "$(grep -c 'gh api --paginate .*issues/$drive_issue/comments' "$root/scripts/drive/round-notes-lib.sh")"
 
+# Two looks at the board close together spend one call (#4237); BOARD_NOW_TTL=0 reads fresh.
+bc_dir=$(mktemp -d); mkdir -p "$bc_dir/bin" "$bc_dir/repo"; git -C "$bc_dir/repo" init -q 2>/dev/null
+printf '#!/bin/sh\necho x >> "%s/calls"\nprintf "total\t0\n"\n' "$bc_dir" > "$bc_dir/bin/gh"; chmod +x "$bc_dir/bin/gh"
+(cd "$bc_dir/repo" && PATH="$bc_dir/bin:$PATH" sh "$root/hooks/scripts/board-now.sh" >/dev/null 2>&1; PATH="$bc_dir/bin:$PATH" sh "$root/hooks/scripts/board-now.sh" >/dev/null 2>&1)
+eq "a second look within the window is answered from the first" "1" "$(wc -l < "$bc_dir/calls" | tr -d ' ')"
+(cd "$bc_dir/repo" && BOARD_NOW_TTL=0 PATH="$bc_dir/bin:$PATH" sh "$root/hooks/scripts/board-now.sh" >/dev/null 2>&1)
+eq "a ttl of zero reads fresh" "2" "$(wc -l < "$bc_dir/calls" | tr -d ' ')"
+rm -rf "$bc_dir"
