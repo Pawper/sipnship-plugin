@@ -359,6 +359,7 @@
 . "$root/tests/blocks/a-red-main-has-its-failed-jobs-run-again-once-before-it-holds-anything-6022.sh"
 . "$root/tests/blocks/a-failed-board-read-says-what-failed-5975.sh"
 . "$root/tests/blocks/a-wait-named-by-a-note-holds-and-only-a-true-count-is-printed-5869.sh"
+. "$root/tests/blocks/a-batch-asks-for-its-run-while-its-picture-is-still-going.sh"
 . "$root/tests/blocks/an-unconnected-project-sends-nothing-from-the-audit-or-the-rules-sync-6057.sh"
 . "$root/tests/blocks/a-question-about-a-change-that-has-landed-is-over-6102.sh"
 . "$root/tests/blocks/a-slow-read-never-leaves-a-look-with-nothing-started-6010.sh"

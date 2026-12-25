@@ -134,17 +134,17 @@ batch_moment cut; requests_waiting "$prs"; b_lap "telling SipNShip the batch is 
 # each later pass is the changes that finished their quick checks meanwhile. A halving's halves are fixed sets.
 gather_todo=$prs; gather_have=""; gather_first=""
 while [ -n "$gather_todo" ]; do
-gather_have="$gather_have $gather_todo"
+gather_have="$gather_have $gather_todo"; batch_prefetch "$gather_todo"
 for pr in $gather_todo; do
   if batch_assembly_over; then batch_assembly_say "$pr" "$gather_todo"; batch_line "$pr" "waiting" "the batch has taken its time to put together; it opens now with what it has and this goes in the next one"; continue; fi; printf 'building %s %s %s %s\n' "$b_merged" "$b_total" "$pr" "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
   hw=$(pr_held "$pr"); [ -n "$hw" ] || hw=$(batch_member_hold_why "$pr"); case " ${QUEUE_HELD_OK:-} " in *" $pr "*) hw="" ;; esac; b_lap "#$pr: reading whether it is held"; : # a by-hand --serial with a reason (#3863)
   if [ -n "$hw" ]; then batch_out "$pr" "left out" "$hw"; continue; fi
   # Read fresh, not from the cache: a pull request merged or closed since
   # the list was made has nothing left to merge.
-  b_lap "#$pr: reading its labels"; pst=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.state) \(.merged)"' 2>/dev/null || true)
+  b_lap "#$pr: reading its labels"; pst=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.state) \(.merged) \(.head.sha)"' 2>/dev/null | tr -d '\r' || true)
   case "$pst" in
-    "closed true") batch_out "$pr" "skipped" "already merged"; continue ;;
-    closed*) batch_out "$pr" "skipped" "closed"; continue ;;
+    "closed true"*) batch_out "$pr" "skipped" "already merged"; continue ;;
+    closed*) batch_out "$pr" "skipped" "closed"; continue ;; "open "*" $(pr_field "$pr" 2)"|"open "*" null") ;; "open "*" "*) batch_out "$pr" "left for later" "it was pushed to after the list was read; the next round takes its new head"; continue ;;
   esac
   why=$(folder_blocks "$pr"); [ -n "$why" ] || why=$(migration_blocks "$pr"); [ -n "$why" ] || why=$(release_blocks "$pr" "$wt"); [ -n "$why" ] || why=$(ahead_blocks "$pr" "$wt"); [ -n "$why" ] || [ "$b_total" -le 1 ] || why=$(runs_on_blocks "$pr" "$wt"); [ -n "$why" ] || why=$(behind_main_blocks "$pr" "$wt") # QUEUE.md, "A change that moves runs-on" (#2937)
   if [ -n "$why" ]; then batch_out "$pr" "refused" "$why"; continue; fi

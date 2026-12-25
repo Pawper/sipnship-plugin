@@ -312,6 +312,7 @@ queue a helper's tests run in a sandbox where the machine has one
 shell-3 a claim reads its own comment before it says who holds the issue (drive, #4861)
 shell-3 a comment the service posts is read by the look that posted it (drive, #4865)
 shell-7 a change another batch has already landed is never put in a new batch (#4845)
+shell-7 a batch asks for its full run while its picture is still being sent, and a refused landing note is tried again (#6119)
 shell-7 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
 shell-2 an older look leaves the round a newer look proposed as it stands (drive, #4217)
 shell-6 a start the builder asked for and was answered not started still leads the next round (drive, #4130)

@@ -38,6 +38,7 @@ folder_blocks() {
 fetch_pr_head() {
   fph_dir=${2:-.}
   fph_want=$(pr_field "$1" 2)
+  [ -z "$fph_want" ] || [ "$(git -C "$fph_dir" rev-parse -q --verify "refs/queue/pr-$1" 2>/dev/null)" != "$fph_want" ] || { printf '%s\n' "$fph_want"; return 0; } # already here (#6119)
   gitb -C "$fph_dir" fetch -q origin "+refs/pull/$1/head:refs/queue/pr-$1" 2>/dev/null || true
   fph_got=$(git -C "$fph_dir" rev-parse -q --verify "refs/queue/pr-$1" 2>/dev/null || true)
   if [ -n "$fph_want" ] && [ "$fph_got" != "$fph_want" ]; then

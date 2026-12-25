@@ -38,10 +38,19 @@ g6_b() ( flaky_dir=$g6_d/q; say() { echo "$*" >> "$g6_d/said"; }; publish_now() 
 g6_two() { batch_publish; batch_publish; }
 eq "a picture that took as long as the wait between pictures is not sent again for the next member" "1" "$(G6_SLOW=2 QUEUE_BATCH_PUBLISH_SECONDS=2 QUEUE_BATCH_PICTURE_SECONDS=30 g6_b g6_two; grep -c . "$g6_d/pub")"
 : > "$g6_d/pub"
-g6_stages() { batch_moment building; bp_last=0; batch_moment cut; batch_moment testing; }
-eq "a picture while members join and the one at the cut are cut off at a minute; a later change of stage never is" "60 60 none" "$(turn_now() { :; }; g6_b g6_stages; tr '\n' ' ' < "$g6_d/pub" | sed 's/ $//')"
+g6_stages() { batch_moment building; wait; bp_last=0; batch_moment cut; wait; batch_moment testing; }
+eq "a picture while members join and the one at the cut are cut off at five minutes, beside the batch; a later change of stage never is" "300 300 none" "$(turn_now() { :; }; g6_b g6_stages; tr '\n' ' ' < "$g6_d/pub" | sed 's/ $//')"
 : > "$g6_d/said"; : > "$g6_d/q/publish.pending"
-eq "a picture cut off is said, and marked so the next look sends it" "1 yes" "$(G6_SLOW=1 QUEUE_BATCH_PICTURE_SECONDS=1 g6_b batch_publish; printf '%s %s' "$(grep -c 'was cut off after' "$g6_d/said")" "$([ -s "$g6_d/q/publish.pending" ] && echo yes || echo no)")"
-g6_lap() { bt=$(date +%s); b_told=7; b_lap "#12: recording it in the batch"; b_lap "the next step"; }
+g6_cut() { batch_publish; wait; }
+eq "a picture cut off is said, and marked so the next look sends it" "1 yes" "$(G6_SLOW=1 QUEUE_BATCH_PICTURE_SECONDS=1 g6_b g6_cut; printf '%s %s' "$(grep -c 'was cut off after' "$g6_d/said")" "$([ -s "$g6_d/q/publish.pending" ] && echo yes || echo no)")"
+# The batch never waits for its picture, and every other publish waits for the one still going (#6119).
+g6_held() ( flaky_dir=$g6_d/q; say() { :; }; publish_now() { g6_w=0; while [ ! -e "$g6_d/go" ] && [ "$g6_w" -lt 600 ]; do sleep 0.1; g6_w=$((g6_w + 1)); done; : > "$g6_d/sent"; }
+  . "$root/templates/scripts/ci/queue/gather.sh"; "$@" )
+g6_beside() { batch_publish; [ -e "$g6_d/sent" ] || echo went-on; kill -0 "$bp_pid" && echo still-going; : > "$g6_d/go"; wait; }
+eq "the batch goes on while its picture is still being sent" "went-on still-going" "$(g6_held g6_beside 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+mkdir -p "$g6_d/pn"; printf '#!/bin/sh\necho later >> "%s/order"\n' "$g6_d" > "$g6_d/pn/publish-state.sh"
+eq "a later publish waits for the picture beside it, so an older one never lands on a newer one" "earlier later" "$( here=$g6_d/pn; flaky_dir=$g6_d/q; base=main; say() { :; }; . "$root/templates/scripts/ci/queue/gather.sh"; . "$root/templates/scripts/ci/queue/state.sh"; (sleep 2; echo earlier >> "$g6_d/order") & bp_pid=$!; publish_now landed; wait; tr '\n' ' ' < "$g6_d/order" | sed 's/ $//')"
+eq "one still going past the wait is not waited out, and nothing is sent over it" "skipped yes" "$( here=$g6_d/pn; flaky_dir=$g6_d/q; base=main; say() { :; }; : > "$g6_d/order"; : > "$flaky_dir/publish.pending"; . "$root/templates/scripts/ci/queue/gather.sh"; . "$root/templates/scripts/ci/queue/state.sh"; rm -f "$g6_d/go"; (while [ ! -e "$g6_d/go" ]; do sleep 0.1; done) >/dev/null 2>&1 & bp_pid=$!; QUEUE_BATCH_PICTURE_WAIT=1 publish_now landed; printf '%s %s' "$([ -s "$g6_d/order" ] || echo skipped)" "$([ -s "$flaky_dir/publish.pending" ] && echo yes)"; : > "$g6_d/go"; wait )"
+g6_lap() { date() { echo 1000; }; bt=1000; b_told=7; b_lap "#12: recording it in the batch"; b_lap "the next step"; }
 eq "the lap line says how much of a step was the picture, and only for that step" "  timing: #12: recording it in the batch took 0s (7s of it telling SipNShip)|  timing: the next step took 0s" "$(g6_b g6_lap | tr '\n' '|' | sed 's/|$//')"
 rm -rf "$g6_d"

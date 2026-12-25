@@ -55,3 +55,12 @@ if [ -f "$root/../scripts/ci/queue/gather-time.sh" ]; then
   for f in queue/gather-time.sh queue/batch.sh queue/tc-cache.sh queue/deploy.sh merge-queue.sh; do cmp -s "$root/templates/scripts/ci/$f" "$root/../scripts/ci/$f" || gt_diff="$gt_diff $f"; done
   eq "this project's copies are the plugin's" "" "$gt_diff"
 fi
+# The members' heads come in one fetch, and one already here is not asked for again (#6119).
+pf_d=$(mktemp -d)
+git init -q -b main "$pf_d/up" && git -C "$pf_d/up" -c user.email=a@b -c user.name=n commit -q --allow-empty -m one
+git -C "$pf_d/up" update-ref refs/pull/1/head HEAD && git -C "$pf_d/up" update-ref refs/pull/2/head HEAD && git clone -q "$pf_d/up" "$pf_d/here"
+pf_sha=$(git -C "$pf_d/up" rev-parse HEAD)
+pf_run() ( . "$root/templates/scripts/ci/queue/gather.sh"; . "$root/templates/scripts/ci/queue/choose.sh"; gitb() { git "$@"; }; wt=$pf_d/here; pr_field() { [ "$2" != 2 ] || echo "$pf_sha"; }
+  batch_prefetch "1 2"; git -C "$wt" remote set-url origin "$pf_d/gone"; printf '%s ' "$(fetch_pr_head 1 "$wt")" "$(fetch_pr_head 2 "$wt")" )
+eq "one fetch brings every member's head, and neither is fetched again" "$pf_sha $pf_sha " "$(pf_run)"
+mv "$pf_d" "$pf_d.done" 2>/dev/null || true

@@ -55,14 +55,23 @@ batch_member_note() {
   printf '%s, with its history kept. GitHub may show this pull request as closed rather than merged; its changes are on %s.\n' "$bmn_lead" "$base"
 }
 
-# old_batch_land BP BM: merge BP (its members BM, space separated) and
-# start CI on $base unless the merge left main exactly the code BP's own
-# full run passed (batch_proves, as batch.sh's own landing; #3891); note and
-# tidy each member's worktree. Prints only the merge commit's sha on
-# standard output (its callers capture it; what it says goes to standard
-# error) and returns 0 on success; prints nothing and returns 1 on a
-# refused merge, whose first line old_batch_refused then reads back from
-# $gh_err.
+# landed_members BP SHA MEMBERS: stop each member's runs and say on it where it went, three at a time (#6119: one after
+# another took minutes; all at once is what GitHub's limit on creating content is for). A refused note is tried again, in turn.
+landed_members() {
+  lm_on=""; lm_no=""; lm_k=0
+  for lm_m in $3; do
+    { ! command -v stop_landed_runs >/dev/null 2>&1 || stop_landed_runs "$lm_m" || true # no machine goes on for a landed change (#5215)
+      queue_note_post "$lm_m" "$(batch_member_note "$1" "$2")" >/dev/null 2>&1; } & lm_on="$lm_on $!:$lm_m"; lm_k=$((lm_k + 1))
+    [ $((lm_k % 3)) -ne 0 ] || landed_wait
+  done; landed_wait
+  for lm_m in $lm_no; do queue_note_post "$lm_m" "$(batch_member_note "$1" "$2")" >/dev/null 2>&1 || echo "The note saying #$lm_m landed in batch #$1 was refused twice; it landed all the same, without the note."; done
+}
+landed_wait() { for lm_p in $lm_on; do wait "${lm_p%:*}" || lm_no="$lm_no ${lm_p#*:}"; done; lm_on=""; }
+
+# old_batch_land BP BM: merge BP (its members BM, space separated) and start CI on $base unless the merge left main exactly the code BP's own full run
+# passed (batch_proves, as batch.sh's own landing; #3891); note and tidy each member's worktree. Prints only the merge commit's sha on standard output
+# (its callers capture it; what it says goes to standard error) and returns 0 on success; prints nothing and returns 1 on a refused merge, whose first
+# line old_batch_refused then reads back from $gh_err.
 old_batch_land() {
   # Proven once (#3863): only a batch branch's head is landed, the head whose required check its caller read (READ_SHA,
   # third), read with main's own rules first (batch_proof_ok) and merged at that very head. One its proof finds
@@ -92,11 +101,8 @@ old_batch_land() {
   fi
   ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge ${ob_pin:+-f "sha=$ob_pin"} --jq .sha 2>"$gh_err") || return 1
   { ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "${3:-$ob_pin}" "$1"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; } >&2
-  for ob_m in $2; do
-    ! command -v stop_landed_runs >/dev/null 2>&1 || stop_landed_runs "$ob_m" # no machine goes on for a landed change (queue/own-runs.sh, #5215)
-    queue_note_post "$ob_m" "$(batch_member_note "$1" "$ob_sha")" >/dev/null 2>&1 || true
-    tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2
-  done
+  ob_t=$(date +%s); landed_members "$1" "$ob_sha" "$2" >&2; echo "  timing: seeing to the members of batch #$1 took $(( $(date +%s) - ob_t ))s" >&2
+  for ob_m in $2; do tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2; done
   ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" >&2 # landed: the changes kept waiting for it start again (queue/turn.sh)
   printf '%s\n' "$ob_sha"
 }
@@ -114,9 +120,8 @@ batch_unread_end() {
   batch_unread_made "$bue_made" "$(date -u +%s)" "${QUEUE_UNREAD_MINUTES:-180}"
 }
 
-# batch_unread_made MADE NOW MINUTES: batch_unread_over for a batch made at MADE (a date as GitHub writes it) at NOW
-# (epoch seconds). An empty MADE is never old: "date -d" reads "" as midnight today, a number like any other, so it got
-# past batch_unread_over's check of digits and closed a batch whose age could not be read (#4346). Pure.
+# batch_unread_made MADE NOW MINUTES: batch_unread_over for a batch made at MADE (GitHub's date) at NOW (epoch). An empty
+# MADE is never old: "date -d" reads "" as midnight today, which once closed a batch of unreadable age (#4346). Pure.
 batch_unread_made() {
   [ -n "${1:-}" ] || { echo no; return 0; }
   bum_epoch=$(date -u -d "$1" +%s 2>/dev/null) || bum_epoch=""
@@ -135,9 +140,8 @@ batch_close_superseded() {
   esac
 }
 
-# superseded_record BP: before batch BP is closed as replaced, what it carried is written into its own body: each
-# change and the commit of it the batch took in. A run stopped between the close and the next batch's opening leaves
-# this for the next run to read (#4970). Never fails.
+# superseded_record BP: before batch BP is closed as replaced, what it carried is written into its own body: each change and the commit of it the
+# batch took in. A run stopped between the close and the next batch's opening leaves this for the next run to read (#4970). Never fails.
 superseded_record() {
   sup_pairs=$(gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --jq '.[] | select(.commit.message | startswith("Merge PR #")) | "\(.commit.message | split("\n")[0] | ltrimstr("Merge PR #") | split(" ")[0]):\(.parents[1].sha)"' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+:[0-9a-f]+$' | tr '\n' ' ') || sup_pairs=""
   [ -n "$sup_pairs" ] || return 0
@@ -190,20 +194,17 @@ carried_rollup() {
   printf '%s\n' "$ca_r"
 }
 
-# old_batch_refused: GitHub's own reason for the last old_batch_land call
-# that returned 1, trimmed to its first line (never swallowed, #3576).
+# old_batch_refused: GitHub's own reason for the last old_batch_land call that returned 1, trimmed to its first line (never swallowed, #3576).
 old_batch_refused() {
   head -n 1 "$gh_err" 2>/dev/null | tr -d '\r'
 }
 
-# old_batch_settle BP: the drain's settling of batch BP, left open by an earlier run (merge-queue.sh): only one queue
-# runs and a batch finishes within its round, so an open batch here was left by one. Sets the drain's members, settled
-# and in_run. A batch one of whose members landed on its own no longer matches main and is closed; one whose required
-# check passed is landed (old_batch_land, which first asks that its members are still free to land); one GitHub could
-# not merge for a clash, or whose run ended some minutes ago with no sign-off ever reported, is closed with the reason
-# and its changes go free, never left to end every drain (#3997); any other refusal is tried again next round
-# (old_batch_refused_step); one whose check failed is closed; one past its time is settled out of the round; else it is
-# in its run and its members wait. A read that fails closes nothing.
+# old_batch_settle BP: the drain's settling of batch BP, left open by an earlier run (merge-queue.sh): only one queue runs and a batch finishes within
+# its round, so an open batch here was left by one. Sets the drain's members, settled and in_run. A batch one of whose members landed on its own no
+# longer matches main and is closed; one whose required check passed is landed (old_batch_land, which first asks that its members are still free to
+# land); one GitHub could not merge for a clash, or whose run ended some minutes ago with no sign-off ever reported, is closed with the reason and its
+# changes go free, never left to end every drain (#3997); any other refusal is tried again next round (old_batch_refused_step); one whose check failed
+# is closed; one past its time is settled out of the round; else it is in its run and its members wait. A read that fails closes nothing.
 old_batch_settle() {
   bm=$(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null)")
   landed=""
@@ -234,12 +235,11 @@ old_batch_settle() {
   fi
 }
 
-# old_batch_refused_step BP ERR: green batch BP's landing was refused, for the reason ERR (old_batch_refused). It is
-# closed only when the queue closed it itself or GitHub's words say it clashes with main or cannot be merged, and its
-# changes are put together again. Any other refusal (an error of GitHub's own, a dropped connection, "base branch was
-# modified", a sign-in that lacks a right) may pass, so a green batch and its whole run are never thrown away for one:
-# it stays open, its members wait, and it is tried again next round. Those tries are counted (batch.refused-BP) and,
-# from the third, said in plain words, on the batch once. The hour's limit and the queue's own hold count no try.
+# old_batch_refused_step BP ERR: green batch BP's landing was refused, for the reason ERR (old_batch_refused). It is closed only when the queue closed
+# it itself or GitHub's words say it clashes with main or cannot be merged, and its changes are put together again. Any other refusal (an error of
+# GitHub's own, a dropped connection, "base branch was modified", a sign-in that lacks a right) may pass, so a green batch and its whole run are never
+# thrown away for one: it stays open, its members wait, and it is tried again next round. Those tries are counted (batch.refused-BP) and, from the
+# third, said in plain words, on the batch once. The hour's limit and the queue's own hold count no try.
 old_batch_refused_step() {
   obr_n=""
   case "$2" in

@@ -12,29 +12,44 @@ batch_note() {
   for bn_f in "$@"; do bn_line="$bn_line${bn_line:+	}$(printf '%s' "$bn_f" | tr '\t\r\n' '   ')"; done
   printf '%s\n' "$bn_line" >> "$flaky_dir/batch.state" 2>/dev/null || true
 }
-# batch_publish [now [capped]]: one publish took about two minutes, and one went out for every change the batch looked at,
-# held ones too, so a batch of seventeen spent its whole drain telling the Queue tab what it was doing and never
-# reached its run (#3618). While members join, the picture goes out at most once every
-# QUEUE_BATCH_PUBLISH_SECONDS (300); a change of stage goes out at once.
-# The 300 seconds are counted from the END of the last picture: counted from its start, a picture that itself took five
-# minutes on a busy machine had always used them up, and every member sent another (303, 300 and 202 s a member, #6016).
-# A picture sent while members join, and the one at the cut, is cut off after QUEUE_BATCH_PICTURE_SECONDS (60): the batch
-# is not kept from its run by its own picture. One cut off is said, and marked so the next look sends it (publish.pending).
-# A change of stage after the cut (testing, landed) is never cut off. b_told: the seconds since the last lap line.
+# batch_publish [now [capped]]: a publish takes minutes on a busy machine, and a batch that waited for each never reached
+# its run (#3618, #6016). While members join, and at the cut, the picture is sent beside the batch (#6119): one at a time,
+# while members join at most once every QUEUE_BATCH_PUBLISH_SECONDS (300), one asked for meanwhile marked for the next
+# look (publish.pending). A change of stage after the cut is sent at once, after batch_picture_wait.
 batch_publish() {
   bp_now=$(date +%s)
   [ "${1:-}" = now ] || [ $((bp_now - ${bp_last:-0})) -ge "${QUEUE_BATCH_PUBLISH_SECONDS:-300}" ] || return 0
-  if [ "${1:-}" = now ] && [ "${2:-}" != capped ]; then publish_now batch; bp_last=$(date +%s)
+  if [ "${1:-}" = now ] && [ "${2:-}" != capped ]; then
+    publish_now batch; bp_last=$(date +%s)
+    b_told=$(( ${b_told:-0} + bp_last - bp_now )); [ "$b_told" -gt 0 ] || b_told="" # empty, not 0: the lap line names it only when there was one
+    b_asm_skip=$(( ${b_asm_skip:-0} + bp_last - bp_now )) # the queue's own bookkeeping is not the batch's assembly time (#5458)
+  elif [ -n "${bp_pid:-}" ] && kill -0 "$bp_pid" 2>/dev/null; then
+    printf '%s\n' "$bp_now" > "$flaky_dir/publish.pending" 2>/dev/null || true
   else
-    bp_cap=${QUEUE_BATCH_PICTURE_SECONDS:-60}
-    bp_keep=${QUEUE_PUBLISH_SECONDS:-}; QUEUE_PUBLISH_SECONDS=$bp_cap; publish_now batch; QUEUE_PUBLISH_SECONDS=$bp_keep; bp_last=$(date +%s)
-    if [ $((bp_last - bp_now)) -ge "$bp_cap" ]; then
-      say "The picture for the Queue page was cut off after $((bp_last - bp_now)) s so the batch is not kept waiting; the next one carries it."
-      printf '%s\n' "$bp_last" > "$flaky_dir/publish.pending" 2>/dev/null || true
-    fi
+    bp_pid=""; batch_picture & bp_pid=$!; bp_last=$bp_now
   fi
-  b_told=$(( ${b_told:-0} + bp_last - bp_now )); [ "$b_told" -gt 0 ] || b_told="" # empty, not 0: the lap line names it only when there was one
-  b_asm_skip=$(( ${b_asm_skip:-0} + bp_last - bp_now )) # the queue's own bookkeeping is not the batch's assembly time (#5458)
+}
+# batch_picture: one picture, cut off after QUEUE_BATCH_PICTURE_SECONDS (300), said and marked for the next look.
+batch_picture() {
+  bp_cap=${QUEUE_BATCH_PICTURE_SECONDS:-300}; bp_from=$(date +%s)
+  QUEUE_PUBLISH_SECONDS=$bp_cap; publish_now batch
+  bp_took=$(( $(date +%s) - bp_from )); [ "$bp_took" -ge "$bp_cap" ] || return 0
+  say "The picture for the Queue page was cut off after $bp_took s; the next one carries it."
+  printf '%s\n' "$bp_from" > "$flaky_dir/publish.pending" 2>/dev/null || true
+}
+# batch_picture_wait: before a later publish, so an older picture never lands on a newer one. At most
+# QUEUE_BATCH_PICTURE_WAIT (60) seconds: past that the later one is not sent over it, only marked for the next look.
+batch_picture_wait() {
+  bpw=0; while kill -0 "$bp_pid" 2>/dev/null; do
+    [ "$bpw" -lt "${QUEUE_BATCH_PICTURE_WAIT:-60}" ] || { date +%s > "$flaky_dir/publish.pending" 2>/dev/null || true; return 1; }
+    sleep 1; bpw=$((bpw + 1))
+  done; bp_pid=""
+}
+# batch_prefetch PRS: every member's head in one fetch, so each is not asked of GitHub on its own, twice (#6119). One
+# that cannot be had this way is fetched by itself, as before (fetch_pr_head, queue/choose.sh).
+batch_prefetch() {
+  pf_specs=""; for pf_n in $1; do pf_specs="$pf_specs +refs/pull/$pf_n/head:refs/queue/pr-$pf_n"; done
+  [ -z "$pf_specs" ] || gitb -C "$wt" fetch -q origin $pf_specs 2>/dev/null || true
 }
 # batch_member_in: called as a member merges into the batch, before b_merged counts it. The first one starts the assembly window (#5458): the cut,
 # the main type-check and the first member's own work were once counted in it, and one member then used it up.

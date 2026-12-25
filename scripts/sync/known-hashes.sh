@@ -58,13 +58,25 @@ case "$1" in
       specs=plugin/templates/
       if [ -n "${KNOWN_HASHES_ONLY:-}" ]; then specs=$(printf '%s\n' "$KNOWN_HASHES_ONLY" | sed '/^$/d; s#^#plugin/templates/#' | tr '\n' ' '); fi
       revs=$(git_bounded "${KNOWN_HASHES_BOUND:-120}" rev-list --full-history "$1" -- $specs) || fail "reading the range $1"
-      for rev in $revs; do
-        for f in $(git_bounded 30 diff-tree -m -r --root --no-commit-id --name-only "$rev" -- $specs | sort -u); do
-          p=${f#plugin/templates/}
-          printf '%s\n' "$paths" | grep -qxF "$p" || continue
-          t=$(git_bounded 30 show "$rev:$f" 2>/dev/null) || continue
-          printf '%s %s\n' "$p" "$(norm_hash "$t")"
-        done
+      # One git call names every version the range added, as a path and its
+      # blob. A batch's range names the same version at many commits, and most
+      # are in the committed list already: a blob id that is a line of it is its
+      # own normalised hash (the same content), so only the rest are read. Reading
+      # each version at each commit took over 3 minutes of one batch (#6119).
+      raw=$(printf '%s\n' "$revs" | sed '/^$/d' | git_bounded "${KNOWN_HASHES_BOUND:-120}" diff-tree --stdin -m -r --root --no-commit-id --no-renames -- $specs) || fail "reading the files of the range $1"
+      printf '%s\n' "$raw" | OWN="$paths" awk -v list=plugin/templates/KNOWN.txt '
+        BEGIN {
+          n = split(ENVIRON["OWN"], a, /[ \r\n]+/); for (i = 1; i <= n; i++) own[a[i]] = 1
+          while ((getline l < list) > 0) { sub(/\r$/, "", l); known[l] = 1 }
+        }
+        /^:/ {
+          tab = index($0, "\t"); p = substr($0, tab + 1); sub(/^plugin\/templates\//, "", p)
+          split(substr($0, 1, tab - 1), f, " ")
+          if (f[4] ~ /^0+$/ || !(p in own) || ((p " " f[4]) in known) || seen[p " " f[4]]++) next
+          print p " " f[4]
+        }' | while read -r p blob; do
+        t=$(git_bounded 30 cat-file blob "$blob" 2>/dev/null) || continue
+        printf '%s %s\n' "$p" "$(norm_hash "$t")"
       done
       # The working-tree version of each owned file the range or the
       # working tree changed; every other one is in the committed list.
