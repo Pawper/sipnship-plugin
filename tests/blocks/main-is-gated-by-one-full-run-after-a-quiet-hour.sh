@@ -1,5 +1,6 @@
 section 'main is gated by one full run after a quiet hour'
 . "$root/templates/scripts/ci/gate-lib.sh"
+. "$root/templates/scripts/ci/tests-job-lib.sh"
 . "$root/templates/scripts/ci/checkout-lib.sh"
 gt_fx="$root/tests/fixtures/gate"
 gt_now=1793430000
@@ -241,3 +242,9 @@ eq "a backstop with no quiet time runs on a main that moved a minute ago, and st
 gt_ci=$root/templates/.github/workflows/ci.yml
 eq "the backstop's schedule line and the name the gate compares it with are the same text, in the plugin's workflow and in this project's" "1 1 1 1" "$(grep -c "^    - cron: '15 \*/2 \* \* \*'" "$gt_ci") $(grep -c "^  GATE_BACKSTOP_CRON: '15 \*/2 \* \* \*'" "$gt_ci") $(grep -c "^    - cron: '15 \*/2 \* \* \*'" "$root/../.github/workflows/ci.yml") $(grep -c "^  GATE_BACKSTOP_CRON: '15 \*/2 \* \* \*'" "$root/../.github/workflows/ci.yml")"
 eq "the gate reads the backstop for its quiet time and for standing aside" "1 1" "$(grep -c '"$GATE_SCHEDULE" != "${GATE_BACKSTOP_CRON:-}" \] || quiet=0' "$root/templates/scripts/ci/gate.sh") $(grep -c '"$GATE_SCHEDULE" != "$GATE_BACKSTOP_CRON"' "$gt_ci")"
+# A project whose main test job has another name is still read as tested.
+eq "the tests job is named tests unless the project says otherwise" "tests" "$(unset GATE_TESTS_JOB; here=/nonexistent; gate_tests_job)"
+eq "a project names its own test job in the environment" "checks" "$(GATE_TESTS_JOB=checks gate_tests_job)"
+gt_dir=$(mktemp -d); printf 'verify\r\n' > "$gt_dir/tests-job.txt"
+eq "or in a file beside the gate" "verify" "$(unset GATE_TESTS_JOB; here=$gt_dir; gate_tests_job)"
+eq "the gate and the red report read the job name, never the word tests" "0 0" "$(grep -c 'startswith("tests")' "$root/templates/scripts/ci/gate.sh") $(grep -c 'startswith("tests")' "$root/templates/scripts/ci/report-red.sh")"

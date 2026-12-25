@@ -14,7 +14,7 @@ wf=.github/workflows/queue-drain.yml
 command -v gh >/dev/null 2>&1 || exit 0
 interval=$(sed -n 's/.*cron:[^"]*"[^ ]* \*\/\([0-9][0-9]*\) .*/\1/p' "$wf" | head -n 1)
 [ -n "$interval" ] || exit 0
-at=$(gh api "repos/{owner}/{repo}/actions/workflows/queue-drain.yml/runs?event=schedule&status=completed&per_page=1" \
+at=$(gh api "repos/{owner}/{repo}/actions/workflows/queue-drain.yml/runs?event=schedule&per_page=1" \
   --jq '.workflow_runs[0].created_at // empty' 2>/dev/null | tr -d '\r')
 [ -n "$at" ] || exit 0
 last=$(date -u -d "$at" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$at" +%s 2>/dev/null || echo 0)

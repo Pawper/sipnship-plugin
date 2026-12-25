@@ -31,6 +31,7 @@ scripts/ci/pr-text.sh
 scripts/ci/failure-lib.sh
 scripts/ci/gate.sh
 scripts/ci/gate-lib.sh
+scripts/ci/tests-job-lib.sh
 scripts/ci/labels-lib.sh
 scripts/ci/rules-edit-lib.sh
 scripts/ci/main-cover-lib.sh

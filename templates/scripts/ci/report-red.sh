@@ -18,6 +18,8 @@ case "${GITHUB_REF:-refs/heads/main}" in
 esac
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
+. "$here/tests-job-lib.sh"
+TESTS_JOB=$(gate_tests_job); export TESTS_JOB
 # A project with this script and not yet the file-once helper still opens the issue.
 if [ -f "$here/self-issue-lib.sh" ]; then . "$here/self-issue-lib.sh"; else self_issue_say() { gh issue create --title "$2" --label "ci-red,state:ready" --body "$3"; }; fi
 # What main is doing is told even where the note helper is missing: the note then goes with the runner's own sign-in.
@@ -42,7 +44,7 @@ red_tests() {
 # fetch read as "a test failed" when no test ever ran).
 checkout_lines() {
   gh api "repos/$repo/actions/runs/$1/jobs" --paginate --jq \
-    '.jobs[] | select(.name == "gate" or .name == "full" or (.name | startswith("tests"))) | [.name, (.conclusion // ""), ([.steps[]? | select(.conclusion == "failure") | .name][0] // "")] | @tsv' \
+    '.jobs[] | select(.name == "gate" or .name == "full" or (.name | startswith(env.TESTS_JOB))) | [.name, (.conclusion // ""), ([.steps[]? | select(.conclusion == "failure") | .name][0] // "")] | @tsv' \
     2>/dev/null | tr -d '\r'
 }
 
@@ -56,7 +58,7 @@ checkout_lines() {
 already_passed() {
   [ -n "$1" ] || { echo no; return 0; }
   for ap_id in $(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$1&per_page=10" --jq '.workflow_runs[] | select(.conclusion == "success") | .id' 2>/dev/null | tr -d '\r'); do
-    ap_ran=$(gh api "repos/$repo/actions/runs/$ap_id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("tests")) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
+    ap_ran=$(gh api "repos/$repo/actions/runs/$ap_id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
     if [ "${ap_ran:-0}" -gt 0 ]; then echo yes; return 0; fi
   done
   echo no

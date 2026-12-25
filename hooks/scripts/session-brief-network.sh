@@ -226,6 +226,7 @@ s_subscribed() {
     sb_n=$(run_bounded 5 gh api "repos/{owner}/{repo}/issues?labels=$sb_label&state=open&per_page=1" --jq '.[0].number' 2>/dev/null)
     [ -n "$sb_n" ] || continue
     sb_word=$(run_bounded 5 gh api "repos/{owner}/{repo}/issues/$sb_n/subscription" --jq '.subscribed' 2>/dev/null)
+    case "$sb_word" in true|false|"") ;; *) continue ;; esac # an error body (not found) is no answer, never a subscription
     sb_pairs="$sb_pairs$sb_n	$sb_word
 "
   done

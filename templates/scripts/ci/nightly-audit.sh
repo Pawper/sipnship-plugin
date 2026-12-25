@@ -44,7 +44,9 @@ deploy=""
 if [ -f .claude/deploy.json ] && [ -f scripts/ci/deploy-health.sh ]; then
   . scripts/ci/deploy-lib.sh
   target=$(deploy_target "$(cat .claude/deploy.json)")
-  last=$(gh run list --workflow deploy.yml --limit 1 --json databaseId,conclusion --jq '.[0] | "\(.databaseId) \(.conclusion // "")"' 2>/dev/null || true)
+  last=""
+  # A host's own build guard has no Deploy run of ours to read; its failures are the host's.
+  grep -q '"guard"' .claude/deploy.json || last=$(gh run list --workflow deploy.yml --limit 1 --json databaseId,conclusion --jq '.[0] | "\(.databaseId) \(.conclusion // "")"' 2>/dev/null || true)
   last_run=${last#* }
   # The build-on-runner job and the Vercel API exist only for a
   # Vercel project; any other target skips both.

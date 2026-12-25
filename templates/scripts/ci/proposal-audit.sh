@@ -10,6 +10,7 @@
 # Needs GH_REPO. NOW (epoch seconds) is for tests.
 repo=${GH_REPO:-}
 [ -n "$repo" ] || exit 0
+[ -f scripts/drive/plan.sh ] || exit 0 # a project without the drive's plan has nothing to run
 minutes=${1:-60}
 now=${NOW:-$(date +%s)}
 drive=$(gh api "repos/$repo/issues?labels=drive&state=open&per_page=1" --jq '.[0] // empty | [(.number | tostring), (.comments | tostring)] | @tsv' 2>/dev/null | tr -d '\r' | head -n 1)

@@ -24,6 +24,8 @@
 # Needs GH_TOKEN; REST only.
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
+. "$here/tests-job-lib.sh"
+TESTS_JOB=$(gate_tests_job); export TESTS_JOB
 cover_lib=no; [ ! -f "$here/main-cover-lib.sh" ] || { . "$here/main-cover-lib.sh"; cover_lib=yes; } # a project with this script and not the library: the tests run, no list
 wf=${QUEUE_CI_WORKFLOW:-ci.yml}
 to_epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s 2>/dev/null; }
@@ -42,7 +44,7 @@ runs_tsv() {
     --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at] | @tsv' 2>/dev/null | tr -d '\r' \
     | while IFS="	" read -r id sha conc at; do
         [ -z "$only" ] || [ "$sha" = "$only" ] || break
-        ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith("tests")) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null | tr -d '\r')
+        ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null | tr -d '\r')
         [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
         printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
         if [ "$ran" = yes ]; then [ "$conc" = cancelled ] || break; fi
@@ -59,7 +61,7 @@ inflight() {
       | while IFS="	" read -r id sha s at ev; do
           [ "$id" != "${GITHUB_RUN_ID:-}" ] || continue
           [ -n "$id" ] && [ -n "$at" ] || continue
-          gt=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq '[([.jobs[] | select(.name == "gate") | select(.conclusion != "skipped")] | length > 0), ([.jobs[] | select(.name | startswith("tests")) | select(.conclusion != "skipped") | select(.status != "completed")] | length > 0)] | map(if . then "yes" else "no" end) | @tsv' 2>/dev/null | tr -d '\r')
+          gt=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq '[([.jobs[] | select(.name == "gate") | select(.conclusion != "skipped")] | length > 0), ([.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion != "skipped") | select(.status != "completed")] | length > 0)] | map(if . then "yes" else "no" end) | @tsv' 2>/dev/null | tr -d '\r')
           [ -n "$gt" ] || continue
           printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$sha" "$s" "$(to_epoch "$at")" "$ev" "${gt%%	*}" "${gt#*	}"
         done
@@ -103,7 +105,7 @@ case "$1" in
         lg_id=${lg_row%%:*}
         case " $lg_seen " in *" $lg_id "*) continue ;; esac
         lg_seen="$lg_seen $lg_id"
-        lg_ran=$(gh api "repos/{owner}/{repo}/actions/runs/$lg_id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("tests")) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
+        lg_ran=$(gh api "repos/{owner}/{repo}/actions/runs/$lg_id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion == "success")] | length' 2>/dev/null | tr -d '\r')
         case "$lg_ran" in ''|*[!0-9]*) lg_ran=0 ;; esac
         if [ "$lg_ran" -gt 0 ]; then lg_from=${lg_row#*:}; break; fi
       done
@@ -132,7 +134,7 @@ case "$1" in
     [ "$(last_gated "$runs" | cut -f2)" = failure ] || exit 0
     run=$(last_gated_run "$runs")
     [ -n "$run" ] || exit 0
-    lines=$(gh api "repos/{owner}/{repo}/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name | startswith("tests")) | select(.conclusion == "failure") | [.id, .name] | @tsv' 2>/dev/null | tr -d '\r' | while IFS="	" read -r jid jname; do
+    lines=$(gh api "repos/{owner}/{repo}/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion == "failure") | [.id, .name] | @tsv' 2>/dev/null | tr -d '\r' | while IFS="	" read -r jid jname; do
       gh api "repos/{owner}/{repo}/check-runs/$jid/annotations" --jq '.[] | select((.title // "") | test(" failed at ")) | .message' 2>/dev/null | awk -v n="$jname" '{ print n "	" $0 }'
     done)
     gate_failing_tests "$lines" 5 ;;

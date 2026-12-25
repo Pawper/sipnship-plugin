@@ -162,7 +162,7 @@ eq "the pure decision: a queued run's unfinished tests are not in progress" "run
 eq "the pure decision: the same commit is not newer" "run" "$(cover_decide sha2herbs 200 "$(printf '701\tsha1beds\tin_progress\t100\tworkflow_dispatch\tyes\tyes\n706\tsha2herbs\tqueued\t300\tworkflow_dispatch\tyes\tno\n')")"
 
 # A project that has the new gate.sh but not the library: the tests run, no list, nothing fails.
-gc_nolib="$gc_dir/nolib"; mkdir -p "$gc_nolib"; cp "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$gc_nolib/"
+gc_nolib="$gc_dir/nolib"; mkdir -p "$gc_nolib"; cp "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/tests-job-lib.sh" "$gc_nolib/"
 gc_land
 gc_runs in_progress "701 sha1beds 2026-12-04T16:54:00Z workflow_dispatch"; gc_jobs 701 yes yes
 gc_runs queued "703 sha3roof 2026-12-04T17:34:00Z workflow_dispatch"; gc_jobs 703 yes no
@@ -222,7 +222,7 @@ printf 'sha3\tSeed the sprout tray reminders (#412) [serial: drain]\t\nsha0green
 gc_report() { ( export GT_DIR="$gc_dir" PATH="$gc_dir/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop; sh "$1" result success success failure 9001 sha3roof ) > /dev/null 2>&1; }
 gc_report "$root/templates/scripts/ci/report-red.sh"
 eq "the red-main issue body names the landings since the last green run" "yes" "$(grep -q 'Landed since the last green full run, newest first:' "$gc_dir/issue" && grep -q -- '- Seed the sprout tray reminders' "$gc_dir/issue" && echo yes)"
-rm -f "$gc_dir/issue"; gc_rr="$gc_dir/rrnolib"; mkdir -p "$gc_rr"; cp "$root/templates/scripts/ci/report-red.sh" "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/checkout-lib.sh" "$gc_rr/"
+rm -f "$gc_dir/issue"; gc_rr="$gc_dir/rrnolib"; mkdir -p "$gc_rr"; cp "$root/templates/scripts/ci/report-red.sh" "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/tests-job-lib.sh" "$root/templates/scripts/ci/checkout-lib.sh" "$gc_rr/"
 gc_report "$gc_rr/report-red.sh"
 eq "without the library the red-main issue still opens, with no list" "yes no" "$([ -s "$gc_dir/issue" ] && echo yes) $(grep -q 'Landed since' "$gc_dir/issue" && echo yes || echo no)"
 
@@ -301,7 +301,7 @@ eq "with no proven commit to read back to, the published state still says the ch
 
 
 # A project that has the new gate.sh but not the library: the tests run, no list, nothing fails.
-gc_nolib="$gc_dir/nolib"; mkdir -p "$gc_nolib"; cp "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$gc_nolib/"
+gc_nolib="$gc_dir/nolib"; mkdir -p "$gc_nolib"; cp "$root/templates/scripts/ci/gate.sh" "$root/templates/scripts/ci/gate-lib.sh" "$root/templates/scripts/ci/tests-job-lib.sh" "$gc_nolib/"
 gc_land
 gc_runs in_progress "701 sha1beds 2026-12-04T16:54:00Z workflow_dispatch"; gc_jobs 701 yes yes
 

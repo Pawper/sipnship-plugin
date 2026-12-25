@@ -51,6 +51,8 @@ rules_render() {
     function flush(   i, applies, g, nm, tx, k) {
       if (id == "") { reset(); return }
       applies = (when == "" || system("test -e \"" ENVIRON["ROOT"] "/" when "\"") == 0)
+      # A rule held by a whole CI job applies only where ci.yml has that job: a project whose CI is its own shape never lists a job it does not run.
+      if (applies && job != "" && system("test -f \"" ENVIRON["ROOT"] "/.github/workflows/ci.yml\" && ! grep -Eq \"^  " job ":\" \"" ENVIRON["ROOT"] "/.github/workflows/ci.yml\"") == 0) applies = 0
       if (applies) {
         g = group
         if (kind != "watch" && (id in off)) {

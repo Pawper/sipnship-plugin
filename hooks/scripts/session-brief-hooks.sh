@@ -35,7 +35,7 @@ slow_hooks_line() {
 # (specs/027-hooks-in-node); nothing when Node is there.
 node_off_line() {
   command -v node >/dev/null 2>&1 && {
-    nf=$(sed -n 's/.*"node": *">=\{0,1\} *\([0-9]*\).*//p' "$(dirname "$0")/../../package.json" 2>/dev/null | head -n 1)
+    nf=$(sed -n 's/.*"node": *">=\{0,1\} *\([0-9]*\).*/\1/p' "$(dirname "$0")/../../package.json" 2>/dev/null | head -n 1)
     nv=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)
     [ -n "$nv" ] && [ "$nv" -ge "${nf:-18}" ] 2>/dev/null && return 0
   }
