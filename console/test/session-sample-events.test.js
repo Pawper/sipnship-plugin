@@ -47,6 +47,20 @@ function machine(url) {
   return { project, logs, home, env };
 }
 
+/**
+ * Runs the hook for a tool call, the event in a file as its input. The quick
+ * path exits without reading it, and writing to a pipe whose reader has left
+ * fails now and then (spawnSync sh EPIPE); a file is never written to.
+ */
+function hookWith(args, input, env) {
+  const file = path.join(tmp('sns-ev-in-'), 'event.json');
+  fs.writeFileSync(file, input);
+  const fd = fs.openSync(file, 'r');
+  try {
+    return execFileSync('sh', [hook, ...args], { stdio: [fd, 'pipe', 'pipe'], env, encoding: 'utf8', timeout: 20000 });
+  } finally { fs.closeSync(fd); }
+}
+
 /** The runtime starting the agent: its log and meta file under the session that started it. */
 function dispatch(m) {
   const sub = path.join(m.logs, PARENT, 'subagents');
@@ -80,7 +94,7 @@ function toolCall(m, tool, extra = {}) {
     if (!(g.matcher === '*' || new RegExp(`^(?:${g.matcher})$`).test(tool))) continue;
     for (const h of g.hooks) {
       const args = /session-sample\.sh"?((?:\s+\w+)*)\s*$/.exec(h.command);
-      if (args) execFileSync('sh', [hook, ...args[1].trim().split(/\s+/).filter(Boolean)], { input, env: m.env, encoding: 'utf8', timeout: 20000 });
+      if (args) hookWith(args[1].trim().split(/\s+/).filter(Boolean), input, m.env);
     }
   }
 }
@@ -191,7 +205,7 @@ test('after a tool call within the twenty seconds, the hook starts no program an
   const times = [];
   for (let i = 0; i < 5; i++) {
     const started = process.hrtime.bigint();
-    const out = execFileSync('sh', [hook, 'tool'], { input: '{"hook_event_name":"PostToolUse","tool_name":"Bash"}', env, encoding: 'utf8' });
+    const out = hookWith(['tool'], '{"hook_event_name":"PostToolUse","tool_name":"Bash"}', env);
     times.push(Number(process.hrtime.bigint() - started) / 1e6);
     assert.strictEqual(out, '');
   }
