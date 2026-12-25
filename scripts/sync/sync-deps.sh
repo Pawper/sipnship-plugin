@@ -25,20 +25,63 @@ sourced_scripts() {
     END { for (i = 1; i <= n; i++) if (!(order[i] in guarded)) print order[i] }'
 }
 
+# How one line of a script names what it loads or runs: from a folder held in
+# a variable ("$here/x.sh", "$here/queue/x.sh", "${here:-scripts/ci}/x.sh",
+# "$bl_dir/queue/x.sh", "$(dirname "$0")/ci/x.sh"), or as "sh scripts/x.sh"
+# where a command starts. A path under scripts/ is taken as written, any
+# other from the script's own folder; only a file the plugin owns is ever
+# brought, so a variable that means some other folder names nothing. A path
+# first tested with -f under the same name is optional. A comment names
+# nothing.
+DEPS_AWK='
+  function dep_path(tok, dir,   s, n, a, i, k, o, out) {
+    s = tok; sub(/^(\$\(dirname "\$0"\)|\$[{][^}]*[}]|\$[A-Za-z_][A-Za-z0-9_]*)\//, "", s)
+    if (s !~ /^scripts\//) s = dir "/" s
+    n = split(s, a, "/"); k = 0
+    for (i = 1; i <= n; i++) { if (a[i] == "..") k--; else if (a[i] != "" && a[i] != ".") o[++k] = a[i] }
+    out = ""
+    for (i = 1; i <= k; i++) out = out (i == 1 ? "" : "/") o[i]
+    return out
+  }
+  function dep_add(tok) { if (!(tok in dseen)) { dseen[tok] = 1; dtok[++nd] = tok } }
+  function dep_line(line,   rest, tok, at) {
+    if (line ~ /^[ \t]*#/) return
+    rest = line
+    while (match(rest, /(\$\(dirname "\$0"\)|\$[{][A-Za-z_][A-Za-z0-9_]*(:-[^}]*)?[}]|\$[A-Za-z_][A-Za-z0-9_]*)\/[A-Za-z0-9_.\/-]+/)) {
+      tok = substr(rest, RSTART, RLENGTH); at = substr(rest, 1, RSTART - 1); rest = substr(rest, RSTART + RLENGTH)
+      sub(/\.+$/, "", tok)
+      if (at ~ /-f[ \t]+"?$/) opt[tok] = 1; else dep_add(tok)
+    }
+    rest = line
+    while (match(rest, /-f[ \t]+scripts\/[A-Za-z0-9_.\/-]+/)) {
+      tok = substr(rest, RSTART, RLENGTH); sub(/^-f[ \t]+/, "", tok); opt[tok] = 1; rest = substr(rest, RSTART + RLENGTH)
+    }
+    rest = line
+    while (match(rest, /(^[ \t]*|[;&|(][ \t]*|(then|do|else)[ \t]+)sh[ \t]+scripts\/[A-Za-z0-9_.\/-]+/)) {
+      tok = substr(rest, RSTART, RLENGTH); sub(/^.*sh[ \t]+/, "", tok); sub(/\.+$/, "", tok); rest = substr(rest, RSTART + RLENGTH)
+      dep_add(tok)
+    }
+  }
+  function dep_reset() { nd = 0; split("", dseen); split("", opt); split("", dtok) }
+  function dep_out(dir, sep,   i, p, out, put) {
+    out = ""
+    for (i = 1; i <= nd; i++) {
+      if (dtok[i] in opt) continue
+      p = dtok[i] ~ /^scripts\// ? dtok[i] : dep_path(dtok[i], dir)
+      if (p in put) continue
+      put[p] = 1; out = out (out == "" ? "" : sep) p
+    }
+    return out
+  }'
+
 # here_scripts TEXT DIR
-# The scripts a script loads from its own folder (". \"$here/x.sh\""), as
-# paths under DIR, one per line: runner-doctor.sh loads doctor-lib.sh this
-# way, and one without the other fails.
+# The scripts and files a script loads or runs that way, as paths under DIR,
+# one per line: runner-doctor.sh loads doctor-lib.sh this way, and one
+# without the other fails.
 here_scripts() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -v dir="$2" '
-    {
-      line = $0
-      while (match(line, /\$here\/[A-Za-z0-9_.-]+/)) {
-        s = substr(line, RSTART + 6, RLENGTH - 6); sub(/\.+$/, "", s)
-        if (!(s in seen)) { seen[s] = 1; print dir "/" s }
-        line = substr(line, RSTART + RLENGTH)
-      }
-    }'
+  printf '%s\n' "$1" | tr -d '\r' | awk -v dir="$2" "$DEPS_AWK"'
+    { dep_line($0) }
+    END { out = dep_out(dir, "\n"); if (out != "") print out }'
 }
 
 # loaded_scripts TEXT
@@ -66,20 +109,20 @@ template_deps() {
     case "$td_p" in .github/workflows/*.yml|*.sh) if [ -f "$td_tpl/$td_p" ]; then td_files="$td_files $td_p"; fi ;; esac
   done
   [ -n "$td_files" ] || return 0
-  (cd "$td_tpl" && awk '
+  (cd "$td_tpl" && awk "$DEPS_AWK"'
     function flush(   i, out) {
       if (cur == "") return
       out = ""
       if (cur ~ /\.yml$/) { for (i = 1; i <= ns; i++) if (!(so[i] in guarded)) out = out (out == "" ? "" : " ") so[i] }
       else {
         for (i = 1; i <= nl; i++) out = out (out == "" ? "" : " ") lo[i]
-        for (i = 1; i <= nh; i++) out = out (out == "" ? "" : " ") ho[i]
+        h = dep_out(dir, " "); if (h != "") out = out (out == "" ? "" : " ") h
       }
       printf "%s\t%s\n", cur, out
     }
     FNR == 1 {
-      flush(); cur = FILENAME; ns = nl = nh = 0
-      split("", guarded); split("", sseen); split("", lseen); split("", hseen)
+      flush(); cur = FILENAME; ns = nl = 0; dep_reset()
+      split("", guarded); split("", sseen); split("", lseen)
       dir = cur; if (dir ~ /\//) sub(/\/[^\/]*$/, "", dir); else dir = "."
     }
     {
@@ -101,12 +144,7 @@ template_deps() {
           s = line0; sub(/^[ \t]*\.[ \t]+/, "", s); sub(/[ \t;].*$/, "", s); sub(/\.+$/, "", s)
           if (!(s in lseen)) { lseen[s] = 1; lo[++nl] = s }
         }
-        line = line0
-        while (match(line, /\$here\/[A-Za-z0-9_.-]+/)) {
-          s = substr(line, RSTART + 6, RLENGTH - 6); sub(/\.+$/, "", s)
-          if (!(s in hseen)) { hseen[s] = 1; ho[++nh] = dir "/" s }
-          line = substr(line, RSTART + RLENGTH)
-        }
+        dep_line(line0)
       }
     }
     END { flush() }' $td_files)

@@ -174,6 +174,20 @@ applies_deploy_guard() {
   [ -z "$remove" ] || echo "  deploy:   $deploy_wf goes: .claude/deploy.json says the guard path, where Deploy has nothing to do and its scheduled plan still starts, on a hosted machine. Removed with --apply"
 }
 
+# applies_deploy_here
+# deploy-here.sh deploys Cloudflare Workers from this machine and exits where
+# .claude/deploy.json names none: a project that deploys by its host's build
+# guard was given it all the same. Reads and sets the sync's missing.
+applies_deploy_here() {
+  dh_f=scripts/ci/deploy-here.sh
+  case " $missing " in *" $dh_f "*) ;; *) return 0 ;; esac
+  dh_cfg=$(cat .claude/deploy.json 2>/dev/null | tr -d '\r\n')
+  dh_target=$(printf '%s' "$dh_cfg" | sed -n 's/.*"target"[ \t]*:[ \t]*"\([^"]*\)".*/\1/p')
+  if [ "$(deploy_path_of "$dh_cfg")" != guard ] && [ "${dh_target:-cloudflare}" = cloudflare ] && printf '%s' "$dh_cfg" | grep -q '"workers"[[:space:]]*:[[:space:]]*\[[[:space:]]*"'; then return 0; fi
+  missing=$(applies_drop "$missing" "$dh_f")
+  echo "  left out: $dh_f is not added: it deploys Cloudflare Workers from this machine, and .claude/deploy.json names none."
+}
+
 # applies_runner_watch
 # Runner watch is retired. It ran hosted so it could speak when every
 # runner was off, and in a private repository whose hosted minutes are used

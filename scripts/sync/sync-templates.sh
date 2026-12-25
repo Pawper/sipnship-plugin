@@ -49,7 +49,7 @@
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
 apply=no; force=no; only=""; no_commit=no; take=""
@@ -196,59 +196,17 @@ fi
 remove=""
 applies_deploy_guard
 applies_runner_watch
+applies_deploy_here
 defaults=""
 # A feature's config defaults go to a project that uses the feature; one
 # that does not use it does not need its config.
 if [ -z "$only" ]; then
   for af in $adopted; do for p in $(default_paths "$owned" "$af"); do [ -f "$p" ] || defaults="$defaults $p"; done; done
+  # A file whose absence left something out is not added in the same run: it would switch that on.
+  [ -z "$left_out" ] || defaults=$(applies_drop "$defaults" "$(printf '%s\n' "$left_out" | cut -f2)")
 fi
 
-# A workflow or script the sync writes brings the plugin-owned scripts it
-# runs, and theirs, whatever feature they belong to: runner-watch.yml runs
-# scripts/ci/runner-doctor.sh, which loads doctor-lib.sh, and a project
-# that had the workflow but not the doctor was told "0 missing" and then
-# had the workflow refused on --apply.
-owned_list=" $(owned_paths "$owned" | tr '\n' ' ') "
-dep_todo="$(printf '%s' "$present" | tr '\n' ' ') $missing"
-# Every template's scripts, read once.
-dep_map="
-$(template_deps "$tpl" $owned_list)
-"
-while [ -n "$(printf '%s' "$dep_todo" | tr -d ' ')" ]; do
-  dep_next=""
-  for p in $dep_todo; do
-    [ -f "$tpl/$p" ] || continue
-    case "
-$project_owned
-" in *"
-$p
-"*) continue ;; esac
-    case "$dep_map" in
-      *"
-$p	"*) deps=${dep_map#*"
-$p	"}; deps=${deps%%"
-"*} ;;
-      *) continue ;;
-    esac
-    for d in $deps; do
-      [ -f "$d" ] && continue
-      case "$owned_list" in *" $d "*) ;; *) continue ;; esac
-      case " $missing " in *" $d "*) continue ;; esac
-      # A helper of a family kept at the builder's generation is never
-      # brought in: the newer helper beside their older script is exactly
-      # what breaks it.
-      case " $kept_all " in *" $d "*) continue ;; esac
-      case "
-$project_owned
-" in *"
-$d
-"*) continue ;; esac
-      missing="$missing $d"; dep_next="$dep_next $d"
-      echo "  brings:   $d, which $p runs"
-    done
-  done
-  dep_todo=$dep_next
-done
+bring_needed
 willwrite=" $changed $missing $defaults $newfiles "
 report_steps
 # refusal_of PATH: why a workflow cannot be written here, or nothing. The

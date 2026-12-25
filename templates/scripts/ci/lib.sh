@@ -63,10 +63,8 @@ state_labels_json() {
     END { if (new != "") out = out (out == "" ? "" : ",") q(new); print "{\"labels\":[" out "]}" }'
 }
 
-# checks_queued_only STATUSES
-# STATUSES is one check run status per line (queued, in_progress,
-# completed). Print "yes" when at least one is queued and none is running:
-# the run waits for a machine, not for its tests. "no" otherwise.
+# checks_queued_only STATUSES (queued, in_progress or completed, one a
+# line): "yes" when one is queued and none running (waiting for a machine).
 checks_queued_only() {
   printf '%s\n' "$1" | tr -d '\r' | tr 'A-Z' 'a-z' | awk '
     /queued|waiting|pending|requested/ { q = 1 }
@@ -89,11 +87,9 @@ runner_stall() {
   esac
 }
 
-# board_refusal TEXT
-# Print "yes" when gh's output means GitHub refused a board call for a
-# rate limit: the gh project commands print "unknown owner type" when
-# their GraphQL query is refused, which says nothing about the real
-# cause, and gh api says "rate limit". Print "no" otherwise.
+# board_refusal TEXT: "yes" when gh's output means GitHub refused a board
+# call for a rate limit (gh project says "unknown owner type", gh api says
+# "rate limit"), else "no".
 board_refusal() {
   case $(printf '%s' "$1" | tr 'A-Z' 'a-z') in
     *"unknown owner type"*|*"rate limit"*|*"secondary"*|*"abuse"*) echo yes ;;
@@ -423,6 +419,9 @@ issues_without_state() {
       if ("," tolower(labels) "," !~ /,state:/) print $1
     }'
 }
+
+# issue_refs TEXT: every #N, once each. A project's own audit workflow may still call it.
+issue_refs() { printf '%s\n' "$1" | grep -oE '#[0-9]+' | tr -d '#' | awk '!s[$0]++'; }
 
 # closed_refs TEXT
 # Every issue number TEXT finishes, one per line, unique: only Closes, Fixes or Resolves #N (any case, colon

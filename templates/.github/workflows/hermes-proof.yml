@@ -101,7 +101,7 @@ jobs:
       - name: Install the project's packages from main
         env:
           GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
-        run: cd base && sh scripts/ci/install-packages.sh
+        run: cd base && if [ -f scripts/ci/install-packages.sh ]; then sh scripts/ci/install-packages.sh; fi
       # The change, as files to read: its merge with main, and nothing of its own is run on this account.
       - uses: actions/checkout@v4
         with:

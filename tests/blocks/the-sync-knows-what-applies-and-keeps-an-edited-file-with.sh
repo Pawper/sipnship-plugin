@@ -119,3 +119,29 @@ git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
 fa_out=$(cd "$fa_d" && sh "$fa_q/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1); fa_rc=$?
 eq "a copy that cannot be made stops the sync, says so, and commits nothing" "1 1 0" "$(printf '%s\n' "$fa_out" | grep -c 'The sync could not copy .*scripts/ci/classify.sh to scripts/ci/classify.sh') $fa_rc $(git -C "$fa_d" log --format=%s -1 | grep -c 'Sync the plugin')"
 
+
+# What is written comes with what it loads and calls (#6027).
+. "$root/scripts/sync/sync-calls.sh"
+eq "a script's loads through any folder variable are read, an optional one and a comment are not" "scripts/ci/lib.sh scripts/ci/queue/budget.sh scripts/ci/gate.sh" "$(here_scripts "$(printf '# "$here/comment.sh"\n. "$(dirname "$0")/ci/lib.sh"\n. "$bl_dir/ci/queue/budget.sh"\n[ -f "$app_here/ci/service-auth.sh" ] && . "$app_here/ci/service-auth.sh"\nx=$(sh scripts/ci/gate.sh last)\necho "run sh scripts/worktrees.sh"\n')" scripts | tr '\n' ' ' | sed 's/ $//')"
+cl_d=$(mktemp -d); printf 'sh scripts/ci/deploy-gate.sh\n# sh scripts/ci/test-parts.sh\n. "$here/gate-lib.sh"\n' > "$cl_d/a.sh"
+eq "a script is called by its whole name, and a comment calls nothing" "scripts/ci/gate-lib.sh" "$(called_among "scripts/ci/gate.sh scripts/ci/test-parts.sh scripts/ci/gate-lib.sh" "$cl_d/a.sh")"
+# A deploy by the host's build guard, with filing and budget helpers only.
+fa_d=$(fa_new); mkdir -p "$fa_d/.claude"
+printf '{ "path": "guard", "appRoot": "." }\n' > "$fa_d/.claude/deploy.json"
+cp "$fa_tpl/scripts/ci/deploy-lib.sh" "$fa_tpl/scripts/ci/deploy-health.sh" "$fa_d/scripts/ci/"
+cp "$fa_tpl/scripts/issue-open.sh" "$fa_tpl/scripts/gh-budget.sh" "$fa_d/scripts/"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1)
+eq "filing gets its library, and deploy health its helper" "yes yes" "$([ -f "$fa_d/scripts/ci/lib.sh" ] && echo yes || echo no) $([ -f "$fa_d/scripts/ci/run-lib.sh" ] && echo yes || echo no)"
+eq "the deploy from this machine is not added where nothing names Cloudflare" "no" "$([ -f "$fa_d/scripts/ci/deploy-here.sh" ] && echo yes || echo no)"
+eq "deploy health reads the release list without the queue" "rel.yml" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; release_workflows '{"releases": ["rel.yml"]}')"
+fa_miss=$(cd "$fa_d" && for f in $(git diff --cached --name-only); do case "$f" in *.sh) for n in $( { loaded_scripts "$(cat "$f")"; here_scripts "$(cat "$f")" "$(dirname "$f")"; } ); do [ -e "$n" ] || { [ -e "$fa_tpl/$n" ] && printf '%s>%s ' "$f" "$n"; }; done ;; esac; done)
+eq "every script written has what it loads" "" "$fa_miss"
+eq "the low budget line names only the helpers that are here" "1 0" "$(cd "$fa_d" && mkdir -p .scratch && printf '%s\t1\t5000\t0\t4000\t5000\t0\n' "$(date +%s)" > .scratch/gh-budget.txt && o=$(sh scripts/gh-budget.sh) && echo "$(printf '%s' "$o" | grep -c 'scripts/issue-open.sh, gh api') $(printf '%s' "$o" | grep -c 'pr-open')")"
+# No mocks here: the mock list that would switch the check on is not added.
+fa_d=$(fa_new); mkdir -p "$fa_d/scripts/design" "$fa_d/design"; printf '{}\n' > "$fa_d/design/tokens.json"
+cp "$fa_tpl/scripts/design/design-lib.sh" "$fa_d/scripts/design/"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1)
+eq "a mock check left out is not switched on by the same run" "1 no no" "$(printf '%s\n' "$fa_out" | grep -c 'left out: scripts/ci/mock-check.sh') $([ -f "$fa_d/scripts/ci/mocks.txt" ] && echo yes || echo no) $([ -f "$fa_d/scripts/ci/mock-check.sh" ] && echo yes || echo no)"
+rm -rf "$cl_d"

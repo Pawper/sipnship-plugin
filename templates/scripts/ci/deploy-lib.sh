@@ -249,3 +249,10 @@ deploy_with_retry() {
     sleep $(( dr_pause * (dr_try - 1) ))
   done
 }
+
+# release_workflows DEPLOY_JSON: the release workflows listed under
+# "releases" in .claude/deploy.json, one a line. The same as the queue's own
+# (queue/rules-deploy.sh): a project with a deploy and no queue reads it here.
+release_workflows() {
+  printf '%s' "$1" | tr -d '\r\n' | sed -n 's/.*"releases"[ \t]*:[ \t]*\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed 's/[" \t]//g; /^$/d'
+}

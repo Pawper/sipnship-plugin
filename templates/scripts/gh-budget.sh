@@ -19,12 +19,18 @@ if [ -z "$rec" ]; then
   [ -n "$rec" ] || { echo "gh api rate_limit failed; is gh signed in?" >&2; exit 2; }
   mkdir -p "$root/.scratch" 2>/dev/null && printf '%s\t%s\n' "$now" "$rec" > "$file" 2>/dev/null
 fi
-printf '%s\n' "$rec" | awk -F'\t' -v now="$now" -v floor="$floor" '
+# The low line names only the REST helpers this project has.
+forms=""
+for f in issue-open.sh pr-open.sh pr-checks.sh; do
+  [ -f "$root/scripts/$f" ] || continue
+  if [ -n "$forms" ]; then forms="$forms$f, "; else forms="scripts/$f, "; fi
+done
+printf '%s\n' "$rec" | awk -F'\t' -v now="$now" -v floor="$floor" -v forms="$forms" '
   function commas(n,  s) { s = sprintf("%d", n); while (s ~ /[0-9][0-9][0-9][0-9]/) sub(/[0-9][0-9][0-9]$|[0-9][0-9][0-9],/, ",&", s); return s }
   { mins = int(($3 - now + 59) / 60); if (mins < 0) mins = 0
     rmins = int(($6 - now + 59) / 60); if (rmins < 0) rmins = 0
     printf "GraphQL %s of %s left, resets %s (in %d min); REST %s of %s left, resets %s (in %d min).", commas($1), commas($2), sprintf("%02d:%02dZ", int(($3 % 86400) / 3600), int(($3 % 3600) / 60)), mins, commas($4), commas($5), sprintf("%02d:%02dZ", int(($6 % 86400) / 3600), int(($6 % 3600) / 60)), rmins
-    if ($1 + 0 < floor) printf " Low: use the REST forms (scripts/issue-open.sh, pr-open.sh, pr-checks.sh, gh api) and wait for the reset; never retry before it."
+    if ($1 + 0 < floor) printf " Low: use the REST forms (%sgh api) and wait for the reset; never retry before it.", forms
     printf "\n" }'
 if [ "$1" = --check-rest ]; then
   [ "$(printf '%s\n' "$rec" | cut -f4)" -ge "${GH_REST_BUDGET_MIN:-150}" ] || exit 1
