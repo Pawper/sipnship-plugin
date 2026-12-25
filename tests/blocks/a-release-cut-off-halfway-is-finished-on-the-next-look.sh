@@ -250,7 +250,8 @@ eq "a claim that fails with no word says it gave no answer" "release: 0.43.55 is
 printf '#!/bin/sh\necho "taken: the issue could not be read"\nexit 1\n' > "$cut/claim-unread.sh"
 eq "a claim that could not read the issue says that" "release: 0.43.55 is open (#600), but its claim could not be taken (taken: the issue could not be read); the next look tries again" "$(cut_run_with "$cut/claim-unread.sh")"
 printf '#!/bin/sh\necho "taken: another starter claimed it (tok9)"\nexit 1\n' > "$cut/claim-held.sh"
-eq "a claim another starter holds still says another look is finishing it" "release: 0.43.55 is already open (#600, another look is finishing it)" "$(cut_run_with "$cut/claim-held.sh")"
+held_claim="$cut/claim-held.sh"
+eq "a claim another starter holds still says another look is finishing it" "release: 0.43.55 is already open (#600, another look is finishing it)" "$(cut_run_with "$held_claim")"
 printf '#!/bin/sh\nsleep 3\necho "claimed tok600"\n' > "$cut/claim-slow.sh" # waits-on-clock-ok: the stand-in only answers late; nothing here is set against a number of seconds
 eq "a claim that takes seconds to answer is waited for, and the release is finished" "$OPENED" "$(cut_run_with "$cut/claim-slow.sh")"
 # The stand-in claim needs no right to make links: with `ln` failing, the block's own claim still works.
@@ -260,14 +261,17 @@ eq "the stand-in claim works where links cannot be made" "$OPENED" "$(PATH="$cut
 # back and the release goes on; a fresh one, or one with a branch pushed, is left alone, and one whose age is not known too.
 cut_new; printf "$HAND" > "$cut/issues.txt"
 printf '#!/bin/sh\ncase "$2" in\n claim) if [ -f "$CUT/freed" ]; then echo "claimed tok600"; else echo "taken: another starter claimed it (old-1)"; exit 1; fi ;;\n holder) printf "old-1\\t3600\\n" ;;\n release) [ -f "$CUT/freed" ] || echo "$3" > "$CUT/freed"; echo released ;;\nesac\n' > "$cut/claim-stale.sh"
-eq "a claim held an hour with nothing pushed is given back and the release is finished" "$OPENED old-1" "$(cut_run_with "$cut/claim-stale.sh") $(cat "$cut/freed" 2>/dev/null)"
+stale_claim="$cut/claim-stale.sh"
+eq "a claim held an hour with nothing pushed is given back and the release is finished" "$OPENED old-1" "$(cut_run_with "$stale_claim") $(cat "$cut/freed" 2>/dev/null)"
 cut_new; printf "$HAND" > "$cut/issues.txt"
 printf '#!/bin/sh\ncase "$2" in\n claim) echo "taken: another starter claimed it (new-1)"; exit 1 ;;\n holder) printf "new-1\\t60\\n" ;;\n release) echo "$3" > "$CUT/freed"; echo released ;;\nesac\n' > "$cut/claim-fresh.sh"
-eq "a claim held a minute is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$cut/claim-fresh.sh") $([ -f "$cut/freed" ] && echo yes || echo no)"
-eq "a claim whose age cannot be read is left alone" "release: 0.43.55 is already open (#600, another look is finishing it)" "$(cut_run_with "$cut/claim-held.sh")"
+fresh_claim="$cut/claim-fresh.sh"
+eq "a claim held a minute is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$fresh_claim") $([ -f "$cut/freed" ] && echo yes || echo no)"
+eq "a claim whose age cannot be read is left alone" "release: 0.43.55 is already open (#600, another look is finishing it)" "$(cut_run_with "$held_claim")"
 cut_new; printf "$HAND" > "$cut/issues.txt"
 (cd "$cut/maya-garden" && mkdir -p "$cut/worktrees" && git worktree add -q "$(cut_wt)" -b release-0-43-55 origin/main && sh "$(cut_wt)/plugin/scripts/release/bump.sh" 0.43.55 && git -C "$(cut_wt)" add -A && git -C "$(cut_wt)" commit -q -m "Release the plugin as 0.43.55" && git -C "$(cut_wt)" push -q -u origin release-0-43-55) >/dev/null 2>&1
-eq "an old claim on a release whose branch is pushed is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$cut/claim-stale.sh") $([ -f "$cut/freed" ] && echo yes || echo no)"
+eq "a fresh claim on a release whose branch is pushed is left alone" "release: 0.43.55 is already open (#600, another look is finishing it) no" "$(cut_run_with "$fresh_claim") $([ -f "$cut/freed" ] && echo yes || echo no)"
+eq "an old claim on a branch left with no pull request is given back, and the look opens it" "$OPENED old-1" "$(cut_run_with "$stale_claim") $(cat "$cut/freed" 2>/dev/null)"
 
 # A second issue for the same version is never filed, and a leftover copy is closed (#5556).
 cut_new; printf '#!/bin/sh\necho "$1 kept $2" >> "%s/closes.txt"\n' "$cut" > "$cut/close.sh"
@@ -312,3 +316,37 @@ cut_new
 cut_unread() { (cd "$cut/maya-garden" && CUT=$cut PATH="$cut_gh:$PATH" PREPARE_ISSUES= ISSUE_OPEN="$cut/issue-open.sh" PREPARE_CLAIM="$cut/claim.sh" PREPARE_WORKTREES="$cut/worktrees" sh "$root/scripts/release/prepare.sh" 2>>"$cut/steps.txt"); }
 eq "with the open issues unreadable nothing is filed" "release: could not prepare 0.43.55 (the open issues could not be read) 0" "$(cut_unread) $(cut_count "$cut/issues-filed.txt")"
 
+# One preparation for a version, wherever each runs (#5969). PREPARE_HOLD stands in for the moment before the filing, which
+# another preparation can fill.
+TAKEN="release: 0.43.55 is already open (#600, another preparation has it)"
+cut_new; printf 'printf "600\\tRelease the plugin as 0.43.55\\n" >> "$CUT/issues.txt"\n' > "$cut/rival.sh"
+eq "an issue filed by another preparation while this one counted is seen, and nothing is filed" "$TAKEN 0" "$(export PREPARE_HOLD="$cut/rival.sh"; cut_run) $(cut_count "$cut/issues-filed.txt")"
+# Both file at the same moment: the lower number has it and the later one closes its own copy.
+cut_new; printf '#!/bin/sh\necho "$1 kept $2" >> "%s/closes.txt"\n' "$cut" > "$cut/close.sh"
+printf '#!/bin/sh\nprintf "601\\tRelease the plugin as 0.43.55\\n600\\tRelease the plugin as 0.43.55\\n" >> "%s/issues.txt"\necho "Filed issue #601: https://example.test/601"\n' "$cut" > "$cut/issue-open.sh"
+eq "a copy filed at the same moment is closed by the look that filed it, which stands down" "$TAKEN 601 kept 600 no" "$(PREPARE_CLOSE="$cut/close.sh" cut_run) $(cat "$cut/closes.txt") $([ -d "$cut/worktrees" ] && echo yes || echo no)"
+
+# The other preparation pushes the branch while this one works: the refused push is not a failure.
+cut_new; printf "$HAND" > "$cut/issues.txt"; rm -f "$cut/issues.txt"; : > "$cut/issues.txt"
+cat > "$cut/push.sh" <<'EOF'
+(git clone -q "$CUT/origin.git" "$CUT/other" && cd "$CUT/other" && git config user.email o@o && git config user.name o && git checkout -q -b release-0-43-55 && sh plugin/scripts/release/bump.sh 0.43.55 && git add -A && git commit -q -m "Release the plugin as 0.43.55, elsewhere" && git push -q origin release-0-43-55) >/dev/null 2>&1
+EOF
+eq "a push refused because the branch already holds the version is read as another preparation having it" "release: 0.43.55 is already open (#501, another preparation has it) 0 yes" "$(export PREPARE_HOLD="$cut/push.sh"; cut_run) $(cut_count "$cut/pulls-opened.txt") $(ls "$cut/claims" | grep -q released && echo yes || echo no)"
+printf '501\tRelease the plugin as 0.43.55\n' > "$cut/issues.txt"
+eq "the next look gives the branch left with no pull request its pull request" "release: opened pull request #502 for 0.43.55 (issue #501) 1" "$(cut_run) $(cut_count "$cut/pulls-opened.txt")"
+
+# The other preparation opened the pull request first.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\nprintf "700\\tRelease the plugin as 0.43.55\\n" >> "%s/pulls.txt"\necho "A pull request for release-0-43-55 already exists:"\n' "$cut" > "$cut/pr-open.sh"
+eq "a pull request opened meanwhile is named, not reported as a failure" "release: 0.43.55 is already open (#700)" "$(cut_run)"
+
+# A count that cannot be trusted files nothing: it reaches back past the last releases looked at.
+cut_new
+(cd "$cut/maya-garden" && sed 's/0\.43\.54/0.43.55/' plugin/.claude-plugin/plugin.json > p.aside && cat p.aside > plugin/.claude-plugin/plugin.json && git commit -q -am "Release the plugin as 0.43.55" && git push -q origin main) >/dev/null 2>&1
+eq "a count reaching back past the releases looked at files nothing" "release: could not prepare 0.43.56 (the count of unreleased changes cannot be trusted: 1 changes reaches back past the last 1 releases) 0" "$(PREPARE_RELEASES_BACK=1 cut_run) $(cut_count "$cut/issues-filed.txt")"
+# A shallow copy gets the rest of its history before it counts.
+cut_new
+git clone -q --depth 1 "file://$(cd "$cut/origin.git" && { pwd -W 2>/dev/null || pwd; })" "$cut/shallow" >/dev/null 2>&1
+(cd "$cut/shallow" && git config user.email t@t && git config user.name t && git config core.autocrlf false)
+mv "$cut/maya-garden" "$cut/full.aside"; mv "$cut/shallow" "$cut/maya-garden"
+eq "a shallow copy fetches its history first, and then counts and files" "true release: opened pull request #502 for 0.43.55 (issue #501) false" "$(git -C "$cut/maya-garden" rev-parse --is-shallow-repository) $(cut_run) $(git -C "$cut/maya-garden" rev-parse --is-shallow-repository)"
