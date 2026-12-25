@@ -35,7 +35,7 @@ lw_left=$(printf 'left\tthe bed count page, built once #52 is answered\t')
 lw_said='Left: the bed count page, built once #52 is answered'
 lw_case() { plan_case "$(printf '%s\n%s\n' "$(prc_row "$1" 'Bed counts' 'Counts.')" "$2")" '' "$lw_said" | grep "^hold${lf_tab}$1${lf_tab}"; }
 eq "a part left that waits on an issue itself waiting on the owner is held on it, not dispatched" "hold${lf_tab}41${lf_tab}Bed counts (left: the bed count page, built once #52 is answered)${lf_tab}Waits on your answer on \"How often may beds be watered?\" (after: 52)" "$(lw_case 41 "$lw_facts_waiting")"
-eq "a part left that waits on an issue not waiting on the owner is not held by this check" "" "$(lw_case 41 "$lw_facts_ready")"
+eq "a part left that waits on another open issue is held until it closes (#6019)" "1" "$(lw_case 41 "$lw_facts_ready" | grep -c 'Waits for "How often may beds be watered?" to land (after: 52)')"
 eq "an issue whose note names itself is not held on itself" "" "$(lw_said='Left: the rows, after #41'; lw_case 41 '')"
 
 # An issue the owner just answered leads the next round by itself, with no second press (#2079).

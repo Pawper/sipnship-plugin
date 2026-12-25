@@ -134,6 +134,43 @@ NAMED_AWK='
     }
     return out
   }
+  # The numbers S names as "#N", "issue N", "pull request N" or "PR N", "N," each.
+  function refs_in(s,   out, t) {
+    while (match(s, /(#|(issue|pull request|pr) #?)[0-9]+/)) {
+      t = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+      match(t, /[0-9]+/); out = out substr(t, RSTART) ","
+    }
+    return out
+  }
+  # The numbers S names right after "design", "spec" or "mock", "N," each; a landing between the two words and the
+  # number ("once the design lands, #13 starts") names something else.
+  function design_refs(s,   out, gap) {
+    while (match(s, /(design|spec|mock)/)) {
+      s = substr(s, RSTART + RLENGTH)
+      if (!match(s, /(#|(issue|pull request|pr) #?)[0-9]+/) || RSTART > 40) continue
+      gap = substr(s, 1, RSTART - 1)
+      if (gap !~ /land|merg/) out = out refs_in(substr(s, RSTART, RLENGTH))
+    }
+    return out
+  }
+  # The numbers a text says it is built only after its design lands, "L" before each: "starts only after its design has
+  # landed", "the design is not landed; PR N still open" (#5869). "this design" is the text s own, and holds nothing.
+  # A sentence that says it has not landed gives every number in it; else the ones named beside "design", there or in
+  # CONTEXT (the text itself when empty).
+  function land_waits(text, context,   s, L, n, i, j, m, a, t, r, out, no) {
+    s = tolower(own_words(text)); n = split(s, L, /[.!?]( |$)/)
+    for (i = 1; i <= n; i++) {
+      t = " " L[i] " "
+      gsub(/ this (design|spec|mock)/, " it", t)
+      no = (t ~ /[^a-z](design|spec|mock)s?[^a-z]([^.!?]*[^a-z])?(not|hasn.t|has not)( yet)?( been)? (landed|merged)[^a-z]/)
+      if (!no && t !~ /[^a-z](after|until|once|when) ([^.!?]*[^a-z])?(design|spec|mock)s?[^a-z]([^.!?]*[^a-z])?(lands|landed|has merged|is merged|merges)[^a-z]/) continue
+      r = no ? refs_in(t) : design_refs(t)
+      if (r == "") r = design_refs(tolower(own_words(context == "" ? text : context)))
+      m = split(r, a, ",")
+      for (j = 1; j <= m; j++) if (a[j] != "") out = out "L" a[j] ","
+    }
+    return out
+  }
 '
 
 # HELD_AWK: why a ready issue is not started because a pull request is held or open, as awk functions the plan runs over
@@ -146,12 +183,13 @@ HELD_AWK="$NAMED_AWK"'
     n = split(prs, L, "\n")
     for (i = 1; i <= n; i++) {
       gsub(/\r/, "", L[i]); split(L[i], f, "\037"); if (f[1] == "") continue
-      np++; pnum[np] = f[1]; prefs[np] = f[7]
+      np++; pnum[np] = f[1]; prefs[np] = f[7]; openpull[f[1]] = 1
       m = split(f[6], a, ","); for (j = 1; j <= m; j++) if (a[j] != "" && !(a[j] in closer)) closer[a[j]] = f[1]
     }
     n = split(facts, L, "\n")
     for (i = 1; i <= n; i++) {
       gsub(/\r/, "", L[i]); split(L[i], f, "\t")
+      if (f[1] == "issue") openissue[f[2]] = f[3]
       if (f[1] == "issue" && ("," f[4] ",") ~ /,(state: ?)?waiting-on-owner,/ && !(f[2] in waiting)) waiting[f[2]] = f[3]
     }
   }
@@ -204,16 +242,26 @@ HELD_AWK="$NAMED_AWK"'
     for (i = n; i >= 1; i--) if (L[i] ~ /^[ \t]*<!-- sipnship-status/) { s = L[i]; sub(/<!-- sipnship-earlier.*/, "", s); gsub(/\\n/, "\n", s); return s }
     return ""
   }
-  # Why the build waits on a read it names, "" once what it names has landed: REFS as read_waits gives them.
-  function read_wait_why(num, refs,   a, n, i, d) {
+  # Why the build waits on a read or a landing it names, "" once what it names has landed: REFS as read_waits and
+  # land_waits give them ("A" entries are a left note s own wait, read by left_wait_why).
+  function read_wait_why(num, refs,   a, n, i, d, land) {
     n = split(refs, a, ",")
     for (i = 1; i <= n; i++) {
-      d = a[i]; if (d == "" || d == num) continue
+      d = a[i]; land = sub(/^L/, "", d); if (d == "" || d ~ /^A/ || d == num) continue
       if (d in isheld) return "Its design is waiting for your read (#" d "); no agent is started on it"
       if ((d in closer) && (closer[d] in isheld)) return "Its design is waiting for your read (#" closer[d] "); no agent is started on it"
       if (d in waiting) return "Its design (#" d ") waits on your answer; no agent is started on it"
+      if (land && ((d in openissue) || (d in openpull) || (d in closer))) return "Its design (#" d ") has not landed yet; no agent is started on it"
     }
     return ""
+  }
+  # The open issue a left note says its remainder waits on holds the issue, in the words a wait in the body gets, until it
+  # closes (#6019).
+  function left_wait_why(num, ref) {
+    if (ref == "" || ref == num || !(ref in openissue)) return ""
+    if (ref in waiting) return "Waits on your answer on \"" openissue[ref] "\" (after: " ref ")"
+    if ((ref in closer) && (closer[ref] in isheld)) return "Waits on your read of \"" openissue[ref] "\" (after: " ref ")"
+    return "Waits for \"" openissue[ref] "\" to land (after: " ref ")"
   }
   # An issue with a part left whose earlier draft is held for the read (#3102), or whose pull request that only refers to it is
   # already open (#3208), is not started again.

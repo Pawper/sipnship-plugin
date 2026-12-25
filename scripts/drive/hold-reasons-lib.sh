@@ -29,6 +29,7 @@ board_body_facts() {
       }
     }
     $1 == "issue" {
+      lines = $6; gsub(/\036/, "\n", lines)
       n = split($6, L, "\036"); flat = L[1]
       for (i = 2; i <= n; i++) flat = flat " " L[i]
       head = flat; more = ""
@@ -36,6 +37,7 @@ board_body_facts() {
         head = substr(flat, 1, 301); sub(/[^ ]*$/, "", head); sub(/ $/, "", head)
         collect(wait_re(), 0); collect(slice_re(), 60)
         restate(design_named(flat), "design #", ""); restate(read_waits(flat), "held until #", " is read")
+        lw = land_waits(lines, ""); gsub(/L/, "", lw); restate(lw, "built after the design in #", " has landed")
       }
       for (i = 1; i <= n; i++)
         if (tolower(L[i]) ~ /^[ \t]*design: *#[0-9]+/ && match(L[i], /#[0-9]+/)) more = more "\036Design: " substr(L[i], RSTART, RLENGTH)

@@ -115,16 +115,18 @@ PLAN_READY_MAIN='
       if (must && !read) { hold(num, title, "Its notes could not be read this look, so it waits for the next rather than start from its whole text"); continue }
       # A held design holds the build, and so does a read the issue, or an agent that built nothing on it, says it waits
       # for (#5179). What the note said is kept, so a look that does not read the comments holds it just the same.
-      noted = read ? read_waits(nothing_built(notes)) read_waits(status_note(notes)) : kept[num]
+      noted = read ? read_waits(nothing_built(notes)) read_waits(status_note(notes)) land_waits(nothing_built(notes), text) land_waits(status_note(notes), text) : kept[num]
+      # The issue a left note says its remainder waits on, kept the same way, as "A" and its number (#6019).
+      ref = read ? left_wait_ref(say) : (match(noted, /A[0-9]+/) ? substr(noted, RSTART + 1, RLENGTH - 1) : "")
+      if (read && ref != "") noted = noted "A" ref ","
       if (read) print "W\t" num "\t" noted
       if (!among(ENVIRON["PR_SENT_BACK"], num)) {
-        why = design_why(num, text); if (why == "") why = read_wait_why(num, read_waits(text) noted)
+        why = design_why(num, text); if (why == "") why = read_wait_why(num, read_waits(text) land_waits(text, "") noted)
         if (why != "") { hold(num, title, why); continue }
       }
       why = draft_why(num, say); if (why != "") { hold(num, title, why); continue }
-      # What is left waits on another open issue that waits on the owner (#3290).
-      ref = left_wait_ref(say)
-      if (ref != "" && ref != num && waiting[ref] != "") { hold(num, title, "Waits on your answer on \"" waiting[ref] "\" (after: " ref ")"); continue }
+      # What is left waits on another open issue, as its newest left note says (#3290, #6019).
+      why = left_wait_why(num, ref); if (why != "") { hold(num, title, why); continue }
       # Its newest ask has no answer, so no second agent is started to find nothing to build (#5016).
       if (read && ask_open(notes)) { hold(num, title, "Waits on your answer: its last question has no answer yet"); continue }
       # An agent built nothing and named no next piece: no other is sent until the issue or its files change (#3791,

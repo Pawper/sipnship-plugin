@@ -52,17 +52,19 @@ pr_files_of() {
 # reading_mark: the number the machine's next process gets, read by a builtin
 # (one fork, no exec). The difference between two marks is how many
 # processes the machine started between them. Nothing when the shell cannot
-# say.
-reading_mark() { ( read -r rm_x _ < /proc/self/stat 2>/dev/null && printf '%s\n' "$rm_x" ); }
+# say, and nothing on Windows: it hands process and thread ids from one table,
+# in steps, so the difference there is no count (#6069).
+reading_mark() { case "${OSTYPE:-}" in msys*|cygwin*) return 0 ;; esac; ( read -r rm_x _ < /proc/self/stat 2>/dev/null && printf '%s\n' "$rm_x" ); }
 
 # reading_cost MARK SECONDS: "N processes in S seconds" since the mark and
-# the clock reading, or nothing. The count is every process the machine
-# started in that time, so it is an upper bound on the reading's own.
+# the clock reading, or "S seconds" where there is no count of processes.
+# The count is every process the machine started in that time, so it is an
+# upper bound on the reading's own.
 reading_cost() {
-  rc_now=$(reading_mark)
-  case "$1$rc_now" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$rc_now" -gt "$1" ] || return 0
-  printf '%s processes in %s seconds\n' $(( rc_now - $1 - 1 )) $(( $(date +%s) - $2 ))
+  rc_now=$(reading_mark); rc_s=$(( $(date +%s) - $2 ))
+  case "$1:$rc_now" in *[!0-9:]*|:*|*:) printf '%s seconds\n' "$rc_s"; return 0 ;; esac
+  [ "$rc_now" -gt "$1" ] || { printf '%s seconds\n' "$rc_s"; return 0; }
+  printf '%s processes in %s seconds\n' $(( rc_now - $1 - 1 )) "$rc_s"
 }
 
 # queue_overlap_lines PICK

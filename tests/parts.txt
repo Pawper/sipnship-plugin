@@ -367,3 +367,4 @@ shell-7 a red main with a standing "Taken by" note is not owed a fix agent, nor 
 shell-5 a proposed unit is published on its area, or the look says it could not work one out (drive, #5584)
 shell-7 a red main has its failed jobs run again once, by the queue, before anything is held for it (#6022)
 shell-3 a failed board read says what failed, and says not signed in only when the sign-in check fails (drive, #5975)
+shell-4 a build waits for its design to land and a left note for what it names; the suite posts nothing and prints no false count (#5869, #6019, #5885, #6069)

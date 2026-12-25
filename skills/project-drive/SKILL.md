@@ -499,6 +499,9 @@ The goal lines and what each means:
   with nothing gives its reason at release (`claim.sh N release TOKEN "WHY"`), naming the piece as
   "remainder is X": the release writes a `Left:` note, so the next plan carries X as its own piece. It puts every
   line the release printed in its final report.
+  An agent that built nothing because the design has not landed says so in those words, naming the design
+  (`claim.sh N release TOKEN "the design in #M has not landed"`), and the plan holds N until M lands (#5869). One
+  whose remainder waits on another issue says `"remainder is X, which waits on #M"`, and N is held until M closes.
   **A release that prints `start-again N`** means the agent could not run commands: a fault of the start, not of
   the issue, and no round of it. Claim N again and start an agent in this same tick, in a session that can run
   commands, once; a second such fault is said in the tick's report and left for the next look.

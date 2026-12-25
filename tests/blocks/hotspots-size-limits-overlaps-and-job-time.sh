@@ -122,7 +122,7 @@ eq "the most edited file comes first" "  5 open pull requests edit a.ts
 say() { printf '%s\n' "$1"; }
 eq "the drain's round line keeps its words and adds the overlaps" "round 3: 1 green pull request(s): 12
   #12 Overlaps #14 and #15 in watering.ts" "$(say_round_pick 3 1 12 | grep -v 'reading the other open')"
-eq "the round line adds what reading the board cost, when the shell can count" "1" "$(say_round_pick 3 1 12 | grep -c '^  reading the other open pull requests took [0-9]* processes in [0-9]* seconds$')"
+eq "the round line adds what reading the board cost, with processes only where they can be counted" "1" "$(say_round_pick 3 1 12 | grep -cE '^  reading the other open pull requests took ([0-9]+ processes in )?[0-9]+ seconds$')"
 # A drain's reading of the board stays cheap. On a machine where a process
 # start is slow every start is paid by every check beside it, so a fixture
 # board of ten open pull requests, read with every outside tool counted,

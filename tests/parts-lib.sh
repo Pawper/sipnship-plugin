@@ -206,8 +206,9 @@ console_crash_only() {
 # numbered one after another, so the difference between two readings is how many
 # the block started (a shell start is a fork and an exec: what the machine
 # can start in a second bounds the suite, not its processors). Nothing when the
-# record cannot be read.
-block_pid() { ( read -r bp_x _ < /proc/self/stat 2>/dev/null && printf '%s\n' "$bp_x" ); }
+# record cannot be read, and nothing on Windows: it hands process and thread
+# ids from one table, in steps, so the difference there is no count (#6069).
+block_pid() { case "${OSTYPE:-}" in msys*|cygwin*) return 0 ;; esac; ( read -r bp_x _ < /proc/self/stat 2>/dev/null && printf '%s\n' "$bp_x" ); }
 
 # block_starts BEFORE AFTER: how many processes started between two readings
 # (not counting the reading itself); nothing for readings that do not fit.
