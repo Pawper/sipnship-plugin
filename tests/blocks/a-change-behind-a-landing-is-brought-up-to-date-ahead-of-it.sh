@@ -34,8 +34,8 @@ case "$url" in
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls?state=open"*) : ;;
   *"labels=ci-red"*) [ -z "${AH_RED_FAIL:-}" ] || exit 1; echo "${AH_RED:-}" ;;
-  *"/pulls/4"[23]) case "$*" in *head.ref*) echo "issue-${url##*/}-change" ;; *) printf 'open\tfalse\ttrue\tb%s\t\t%s\n' "${url##*/}" "${AH_CLOSES-12}" ;; esac ;;
-  *"/issues/"*"/comments"*) case "$*" in *Claim*) case "$url" in *"/issues/${AH_HELD:-none}/"*) printf '1\t%s\tClaim: builder-1\t\n' "$(date +%s)" ;; esac ;; esac ;;
+  *"/pulls/4"[23]) case "$*" in *head.ref*) echo "issue-${url##*/}-change" ;; *) printf 'open\tfalse\ttrue\tb%s\t\t%s\t%s\n' "${url##*/}" "${AH_CLOSES-12}" "${AH_PART:-}" ;; esac ;;
+  *"/issues/"*"/comments"*) case "$*" in *Claim*) case "$url" in *"/issues/${AH_HELD:-none}/"*) printf '1\t%s\tClaim: builder-1\t\n' "$(date +%s)" ;; *"/issues/${AH_NOTED:-none}/"*) printf '2\t%s\tTaken by a session of the builder\t\n' "$(date +%s)" ;; esac ;; esac ;;
   *"/issues/12"|*"/issues/42") echo open ;;
   *"/compare/"*"...b42"*) echo diverged ;;
   *"/compare/"*) echo ahead ;;
@@ -59,6 +59,11 @@ eq "a change held only because the issue it closes waits on the builder, or cann
 eq "one whose issue does not wait still is" "1" "$(ah_look AH_CLOSES=39 | grep -c '^bring-ahead 42:')"
 eq "a change whose issue another agent has claimed is not named" "" \
   "$(cd "$ah_dir" && AH_HELD=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "a change whose issue a plain note marks as taken is not named" "" \
+  "$(cd "$ah_dir" && AH_NOTED=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "a change that is only part of an issue is not named while that issue is claimed (#6147)" "" \
+  "$(cd "$ah_dir" && AH_CLOSES= AH_PART=12 AH_HELD=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+eq "and is named when that issue is free" "1" "$(ah_look AH_CLOSES= AH_PART=12 | grep -c '^bring-ahead 42:')"
 eq "a change closing no issue is not named while it is claimed itself" "" \
   "$(cd "$ah_dir" && AH_CLOSES= AH_HELD=42 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "a fix for a red main is never brought up ahead of a landing (#5606)" "" \

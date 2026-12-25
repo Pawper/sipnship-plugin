@@ -48,7 +48,9 @@ ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
     fi
   fi
   [ "$ok" = yes ] || continue
-  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(",")), ([(.body // "") | scan("(?i)(?:^|\n)[ \t]*part of #([0-9]+):[ \t]*[^ \t\r\n]") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+  # The issues an agent sent here claims: those the change closes and those it says "Part of" (claim.sh holds both, #6088).
+  carried=$(printf '%s' "$change" | awk -F'\t' 'BEGIN { OFS = "\t" } { if ($6 != "" && $7 != "") $6 = $6 "," $7; else if ($7 != "") $6 = $7; print }')
   head=$(ahead_change_head "$change")
   [ -n "$head" ] || continue
   # A change held through a waiting issue cannot land, so a push to it would spend a run for nothing (#5901).
@@ -63,10 +65,10 @@ ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
   [ "$(ahead_asked "$notes" "$sha")" = no ] || continue
   # A fix for a red main is never brought up (#5606): it would then wait on the other change, which waits on main.
   if [ "$reds_read" = no ]; then reds=$(red_main_issues) && reds_read=yes; fi
-  [ "$reds_read" = yes ] && [ "$(closes_red "$(ahead_claim_issues "$change" "$n")" "$reds")" = no ] || continue
+  [ "$reds_read" = yes ] && [ "$(closes_red "$(ahead_claim_issues "$carried" "$n")" "$reds")" = no ] || continue
   # Only a change the agent could claim is named, so none is sent to be turned away and no note says one was.
   taken=no
-  for i in $(ahead_claim_issues "$change" "$n"); do
+  for i in $(ahead_claim_issues "$carried" "$n"); do
     sh "$here/claim.sh" "$i" check "" fix "$n" </dev/null >/dev/null 2>&1 || { taken=yes; break; }
   done
   [ "$taken" = no ] || continue
