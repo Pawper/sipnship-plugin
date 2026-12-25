@@ -13,6 +13,25 @@ eq "no access, builds are held in one line and the git-only goal goes on" "merge
 held: 2 goal(s) not started, no agent can be started from here yet, because this session cannot run a build's commands" "$(hold_no_commands "$ca_goals" "$ca_denied")"
 # The script: a refused command holds, a passing one lets the same goals through on the next run.
 eq "the script says ok when the check is off" "ok" "$(COMMANDS_ACCESS_CHECK=off sh "$root/scripts/drive/commands-access.sh")"
-eq "the script holds when a command is refused" "held waits detail" "$(COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PROBE='true;false' sh "$root/scripts/drive/commands-access.sh" | sed 's/:.*//' | tr '\n' ' ' | sed 's/ $//')"
-eq "the next run with a passing probe starts the same units" "ok" "$(COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PROBE='true;true' sh "$root/scripts/drive/commands-access.sh")"
+eq "the script holds when a command is refused" "held waits detail" "$(COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PUSH=off COMMANDS_ACCESS_PROBE='true;false' sh "$root/scripts/drive/commands-access.sh" | sed 's/:.*//' | tr '\n' ' ' | sed 's/ $//')"
+eq "the next run with a passing probe starts the same units" "ok" "$(COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PUSH=off COMMANDS_ACCESS_PROBE='true;true' sh "$root/scripts/drive/commands-access.sh")"
 eq "approval.sh holds builds when the probe says no" "1" "$(grep -c 'hold_no_commands_for_builds "$approved"' "$root/scripts/drive/approval.sh")"
+# A push that cannot sign in holds the drive before any agent starts (#5855). The stand-in remote is a git remote
+# helper that refuses the sign-in the way a remote does; Maya's rooftop-garden repository is the sample.
+eq "a push-header refusal holds in plain words" "held waits detail" "$(commands_access_report 'denied push-header' | sed 's/:.*//' | tr '\n' ' ' | sed 's/ $//')"
+eq "a refused push says pushes are refused on this computer" "1" "$(commands_access_report 'denied push' | grep -c '^held: .*pushes are being refused on this computer')"
+pr_dir=$(mktemp -d); mkdir -p "$pr_dir/bin" "$pr_dir/maya-rooftop-garden"
+printf '#!/bin/sh\necho "fatal: Authentication failed for refuse://maya/rooftop-garden" >&2\nexit 1\n' > "$pr_dir/bin/git-remote-refuse"
+chmod +x "$pr_dir/bin/git-remote-refuse"
+git -C "$pr_dir/maya-rooftop-garden" init -q
+eq "a checkout with no remote has nothing to sign in to" "ok" "$(cd "$pr_dir/maya-rooftop-garden" && push_probe 20)"
+git -C "$pr_dir/maya-rooftop-garden" remote add origin refuse://maya/rooftop-garden
+eq "a remote that refuses the sign-in is denied" "denied push" "$(cd "$pr_dir/maya-rooftop-garden" && PATH="$pr_dir/bin:$PATH" push_probe 20)"
+git -C "$pr_dir/maya-rooftop-garden" config http.https://example.test/.extraheader "AUTHORIZATION: basic not-a-real-value"
+pr_out=$(cd "$pr_dir/maya-rooftop-garden" && PATH="$pr_dir/bin:$PATH" push_probe 20)
+eq "a stored sign-in header is named as the cause" "denied push-header" "$pr_out"
+pr_script=$(cd "$pr_dir/maya-rooftop-garden" && PATH="$pr_dir/bin:$PATH" COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PROBE='true' sh "$root/scripts/drive/commands-access.sh")
+eq "the script holds with held, waits and detail" "held waits detail" "$(printf '%s\n' "$pr_script" | sed 's/:.*//' | tr '\n' ' ' | sed 's/ $//')"
+eq "the header's value is never printed" "0" "$(printf '%s\n' "$pr_script" | grep -c 'not-a-real-value')"
+eq "the push check can be skipped" "ok" "$(cd "$pr_dir/maya-rooftop-garden" && PATH="$pr_dir/bin:$PATH" COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PUSH=off COMMANDS_ACCESS_PROBE='true' sh "$root/scripts/drive/commands-access.sh")"
+rm -rf "$pr_dir"
