@@ -29,7 +29,8 @@ url=; for a in "$@"; do case "$a" in repos/*) url=$a ;; esac; done
 case "$url" in
   *"labels=drive"*) printf '7\tdrive,drive:auto\t1\n' ;;
   *"/issues/7/comments"*) printf '%s\tQueue ahead: #41 a41a41a41a41a41a41a41a41a41a41a41a41a41a before #42 #43\n' "$(date -u +%s)" ;;
-  *"/pulls/41") if [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
+  *"/issues/39") [ -z "${AH_WAIT_FAIL:-}" ] || exit 1; echo "${AH_WAIT:-state:in-progress}" ;;
+  *"/pulls/41") if [ -n "${AH_LABELS:-}${AH_LINE:-}${AH_LCLOSES:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t%s\t%s\t%s\n' "${AH_LABELS:-}" "${AH_LINE:-false}" "${AH_LCLOSES:-}"; elif [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls?state=open"*) : ;;
   *"labels=ci-red"*) [ -z "${AH_RED_FAIL:-}" ] || exit 1; echo "${AH_RED:-}" ;;
@@ -47,6 +48,12 @@ eq "the look names nothing behind a landing that conflicts with main" "" \
   "$(cd "$ah_dir" && AH_MERGEABLE=false PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "the look names nothing behind a landing that already merged" "" \
   "$(cd "$ah_dir" && AH_MERGED=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+ah_look() { ( cd "$ah_dir" && export CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" && export "$@" && sh "$root/scripts/drive/ahead.sh" ); }
+eq "nothing is brought up ahead of a landing held by a label or its own hold line (#5919)" "" \
+  "$(ah_look AH_LABELS=queue:hold)$(ah_look AH_LABELS=queue:paused)$(ah_look AH_LINE=true)"
+eq "nor ahead of one held only because the issue it closes waits on the builder, or cannot be read" "" \
+  "$(ah_look AH_LCLOSES=39 AH_WAIT=state:waiting-on-owner)$(ah_look AH_LCLOSES=39 'AH_WAIT=State: waiting-on-owner')$(ah_look AH_LCLOSES=39 AH_WAIT_FAIL=1)"
+eq "a landing whose issue does not wait is still anticipated" "1" "$(ah_look AH_LCLOSES=39 | grep -c '^bring-ahead 42:')"
 eq "a change whose issue another agent has claimed is not named" "" \
   "$(cd "$ah_dir" && AH_HELD=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "a change closing no issue is not named while it is claimed itself" "" \
@@ -109,6 +116,30 @@ git -C "$ab_w" checkout -q -b batch main; git -C "$ab_w" merge -q --no-ff --no-e
 eq "in the batch that lands the other change first, it goes with it" "" "$(ab_ask "$ab_both" "$ab_note" "$ab_w")"
 git -C "$ab_w" checkout -q main; git -C "$ab_w" merge -q --no-ff --no-edit reminders; git -C "$ab_w" push -q origin main
 eq "once the other change lands, it lands as usual" "" "$(ab_ask "$ab_both" "$ab_note")"
+# held_ask COMMITS LABELS BODY WAITING HELD_COMMITS [HELD_OK]: what the queue says of #42, with no note on it, while
+# #41 (head h41, after c41) is open with LABELS and BODY.
+held_ask() (
+  here="$root/templates/scripts/ci"; . "$here/queue/rules-serial.sh"; . "$here/queue/ahead-blocks.sh"
+  hk_c=$1; hk_l=$2; hk_b=$3; hk_w=$4; hk_h=$5; QUEUE_HELD_OK=${6:-}; unset flaky_dir
+  gh() { case "$*" in
+    *"/comments"*) : ;;
+    *"pulls/42/commits"*) printf '%b\n' "$hk_c" ;;
+    *"pulls/41/commits"*) printf '%b\n' "$hk_h" ;;
+    *"pulls?state=open"*) printf '42\037h42\037\037\n41\037h41\037%s\037%s\n' "$hk_l" "$hk_b" ;;
+    *"/issues?state=open"*) printf '%s\n' "$hk_w" ;;
+  esac; }
+  ahead_blocks 42
+)
+hk_said="it carries work from #41, which is held, so it is not landed yet; it lands once #41 is approved and lands, or once that work is taken out of it"
+hk_top='s1\tm0\nh41\tm0\nh42\ts1 h41'
+hk_old='s1\tm0\nc41\tm0\nh42\ts1 c41'
+eq "a change carrying a held one is not landed, by its label or its hold line (#5919)" "$hk_said|$hk_said" \
+  "$(held_ask "$hk_top" queue:hold '' '' h41)|$(held_ask "$hk_top" '' 'Queue: hold' '' h41)"
+eq "nor one carrying an earlier commit of a change held through its waiting issue" "$hk_said" "$(held_ask "$hk_old" '' 'Closes #39' 39 'c41\nh41')"
+eq "once that change is approved, it is held by this no longer" "" "$(held_ask "$hk_top" '' 'Closes #39' '' h41)$(held_ask "$hk_top" queue:hold '' '' h41 41)"
+eq "with the held work out of its history, or only main merged in, it lands" "" \
+  "$(held_ask 's1\tm0\nh42\ts1' queue:hold '' '' h41)$(held_ask 's1\tm0\nh42\ts1 m9' queue:hold '' '' h41)"
+eq "a change a held one was built on is not refused for it" "" "$(held_ask 's1\tm0\nh42\ts1' queue:hold '' '' 's1\nh42\nh41')"
 eq "the queue asks it of a change landing alone and of each batch member, and the plugin ships it" "1 1 1" \
   "$(grep -c 'why=$(ahead_blocks "$pr")' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'why=$(ahead_blocks "$pr" "$wt")' "$root/templates/scripts/ci/queue/batch.sh") $(grep -cx 'scripts/ci/queue/ahead-blocks.sh' "$root/templates/OWNED.txt")"
 rm -rf "$ab_dir"

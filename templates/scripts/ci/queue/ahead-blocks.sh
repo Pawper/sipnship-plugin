@@ -2,7 +2,7 @@
 # A change brought up to date ahead of a landing (specs/009-queue-requests, "The line for runners", rule 7) carries
 # that change's commits. If that change is then dropped, this one must not land its work: it lands once those commits
 # are in main, or once they are out of its history (#5198). The drive's own note on the change says which commit it
-# was brought up to. Sourced by queue/deploy.sh, beside the other reasons a change may not land; functions only.
+# was brought up to. A change that carries a held change is refused with or without that note (#5919). Sourced by queue/deploy.sh, beside the other reasons a change may not land; functions only.
 
 # ahead_carried NOTES: "PR COMMIT" for each landing NOTES (the change's comments, first lines) say it was brought up
 # to date with, once each. Pure.
@@ -30,6 +30,14 @@ ahead_held_say() {
 # the change carried may be landing in this same batch. A change with no such note costs one read of its comments, and
 # notes that cannot be read block nothing, as with release_blocks. Ends 0 either way.
 ahead_blocks() {
+  ab_why=$(ahead_noted_blocks "$@")
+  [ -n "$ab_why" ] || ab_why=$(ahead_held_blocks "$1")
+  [ -z "$ab_why" ] || printf '%s\n' "$ab_why"
+  return 0
+}
+
+# ahead_noted_blocks PR [DIR]: the part of ahead_blocks that goes by the drive's note.
+ahead_noted_blocks() {
   ab_dir=${2:-.}
   ab_notes=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | split("\n")[0]' 2>/dev/null) || return 0
   ab_carried=$(ahead_carried "$ab_notes")
@@ -47,6 +55,56 @@ ahead_blocks() {
     # It landed another way (a squash or a rebase puts other commits in main, never this one): its pull request says merged (#5400).
     [ "$(ahead_landed "$ab_pr")" != yes ] || continue
     echo "it carries work from #$ab_pr that has not landed, so it is not landed yet; it lands once #$ab_pr does, or once that work is taken out of it"
+    break
+  done
+  return 0
+}
+
+# ahead_merged_in COMMITS: the commits of another line of work a change merged in that main does not hold. COMMITS is
+# "SHA<TAB>PARENT PARENT..." for each commit of the change that main lacks, so a merge of main names none. Pure.
+ahead_merged_in() {
+  printf '%s\n' "$1" | awk -F'\t' 'NF { own[$1] = 1; par[$1] = $2 }
+    END { for (s in par) { n = split(par[s], p, " "); for (i = 2; i <= n; i++) if (p[i] in own) print p[i] } }'
+}
+
+# ahead_held_changes PR: "NUMBER<TAB>HEAD" for each other open change that is held: its label, its "Queue: hold"
+# line, a pause, or an issue it closes waiting on the builder (not one the builder pressed Land on).
+ahead_held_changes() {
+  ahc_rows=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || return 0
+  ahc_wait=""
+  if command -v prs_closing_waiting >/dev/null 2>&1; then
+    ahc_wait=" $(prs_closing_waiting "$(printf '%s\n' "$ahc_rows" | awk -F"$(printf '\037')" 'NF { print $1 "\t" $4 }')" "$(waiting_issue_numbers)" | cut -f1 | tr '\n' ' ') "
+  fi
+  ahc_ask=" $({ cat "${flaky_dir:-/nonexistent}/rush.list" || true; cut -f3 "${flaky_dir:-/nonexistent}/rush.asked" || true; } 2>/dev/null | tr -d '\r' | tr '\n' ' ') "
+  printf '%s\n' "$ahc_rows" | while IFS="$(printf '\037')" read -r ahc_n ahc_head ahc_labels ahc_body; do
+    [ -n "$ahc_n" ] && [ "$ahc_n" != "$1" ] || continue
+    case " ${QUEUE_HELD_OK:-} " in *" $ahc_n "*) continue ;; esac
+    ahc_why=$(held_reason "$(printf '%s' "$ahc_labels" | tr ',' '\n')" "$(printf '%s' "$ahc_body" | sed 's/ | /\
+/g')")
+    if [ -z "$ahc_why" ]; then
+      case "$ahc_wait" in *" $ahc_n "*) ;; *) continue ;; esac
+      case "$ahc_ask" in *" $ahc_n "*) continue ;; esac
+    fi
+    printf '%s\t%s\n' "$ahc_n" "$ahc_head"
+  done
+}
+
+# ahead_held_blocks PR: why PR may not land for carrying a held change, or nothing, with or without the drive's note
+# (#5919): the held change's head is among PR's commits, or PR merged in one of its earlier commits. A change of one
+# commit carries nothing and costs one read. A read that fails blocks nothing.
+ahead_held_blocks() {
+  command -v held_reason >/dev/null 2>&1 || return 0
+  [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
+  ahb_commits=$(gh api --paginate "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --jq '.[] | [.sha, ([.parents[].sha] | join(" "))] | @tsv' 2>/dev/null | tr -d '\r') || return 0
+  [ "$(printf '%s\n' "$ahb_commits" | grep -c .)" -gt 1 ] || return 0
+  ahb_own=$(printf '%s\n' "$ahb_commits" | cut -f1)
+  ahb_in=$(ahead_merged_in "$ahb_commits")
+  ahead_held_changes "$1" | while IFS="$(printf '\t')" read -r ahb_pr ahb_head; do
+    if ! printf '%s\n' "$ahb_own" | grep -qxF "$ahb_head"; then
+      [ -n "$ahb_in" ] || continue
+      gh api --paginate "repos/{owner}/{repo}/pulls/$ahb_pr/commits?per_page=100" --jq '.[].sha' 2>/dev/null | tr -d '\r' | grep -qxF "$ahb_in" || continue
+    fi
+    echo "it carries work from #$ahb_pr, which is held, so it is not landed yet; it lands once #$ahb_pr is approved and lands, or once that work is taken out of it"
     break
   done
   return 0

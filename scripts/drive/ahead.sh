@@ -6,7 +6,9 @@
 # issue (or those cannot be read), already holds the
 # commit, an agent was already sent for that commit ("Fix agent asked" naming it), or the claim an agent sent to it
 # would make is refused (claim.sh, on each issue it closes, else on the change itself). The whole landing is left out
-# when it closed or merged (the queue's own update step brings the changes level with main then), moved to a new head, a check on that head failed since, or it conflicts with main
+# when it is held (a hold, pause or blocked label, a "Queue: hold" line, or an issue it closes that waits on the builder,
+# or one that cannot be read: its commits would travel with every change brought up to it), when it closed or merged
+# (the queue's own update step brings the changes level with main then), moved to a new head, a check on that head failed since, or it conflicts with main
 # (or GitHub has not yet said it does not). Only a line from a bot
 # (the service's App) is read, and only for the hour after it was written.
 #
@@ -34,9 +36,15 @@ last=""; ok=no; reds_read=no
 ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
   if [ "$pr $sha" != "$last" ]; then
     last="$pr $sha"
-    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha, (.mergeable | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
+    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha, (.mergeable | tostring), ([.labels[].name] | join(",")), ((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | tostring), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(" "))] | @tsv' 2>/dev/null | tr -d '\r')
     failed=$(gh api "repos/{owner}/{repo}/commits/$sha/status" --jq '[.statuses[] | select(.state == "failure" or .state == "error")] | length' 2>/dev/null | tr -d '\r')
     ok=$(ahead_landing_ok "$landing" "$sha" "$failed")
+    [ "$ok" != yes ] || [ "$(ahead_landing_held "$landing")" = no ] || ok=no
+    if [ "$ok" = yes ]; then
+      for i in $(printf '%s' "$landing" | cut -f7); do
+        marks=$(gh api "repos/{owner}/{repo}/issues/$i" --jq '[.labels[]?.name] | join(",")' 2>/dev/null) && [ "$(ahead_waits "$marks")" = no ] || { ok=no; break; }
+      done
+    fi
   fi
   [ "$ok" = yes ] || continue
   change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')

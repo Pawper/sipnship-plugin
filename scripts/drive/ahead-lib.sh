@@ -21,6 +21,18 @@ ahead_landing_ok() {
   if [ "$alo_state" = open ] && [ "$alo_merged" = false ] && [ "$3" = 0 ] && [ "$alo_mergeable" = true ]; then echo yes; else echo no; fi
 }
 
+# ahead_landing_held "STATE<TAB>MERGED<TAB>HEAD<TAB>MERGEABLE<TAB>LABELS<TAB>HOLD_LINE<TAB>CLOSES": "yes" when the
+# landing is held by a label or by its own "Queue: hold" line.
+ahead_landing_held() {
+  [ "$(printf '%s' "$1" | cut -f6)" != true ] || { echo yes; return 0; }
+  case ",$(printf '%s' "$1" | cut -f5 | tr 'A-Z' 'a-z')," in *,queue:hold,*|*,hold,*|*,queue:paused,*|*,state:blocked,*) echo yes ;; *) echo no ;; esac
+}
+
+# ahead_waits LABELS (comma separated): "yes" when an issue with them waits on the builder.
+ahead_waits() {
+  case ",$(printf '%s' "$1" | tr -d '\r ' | tr 'A-Z' 'a-z')," in *,state:waiting-on-owner,*) echo yes ;; *) echo no ;; esac
+}
+
 # ahead_change_head "STATE<TAB>DRAFT<TAB>SAME_REPO<TAB>HEAD<TAB>LABELS": the head of a change an agent may merge
 # into, or nothing: closed, a draft, from a fork, or set aside by a label.
 ahead_change_head() {
