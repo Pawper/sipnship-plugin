@@ -12,15 +12,29 @@ batch_note() {
   for bn_f in "$@"; do bn_line="$bn_line${bn_line:+	}$(printf '%s' "$bn_f" | tr '\t\r\n' '   ')"; done
   printf '%s\n' "$bn_line" >> "$flaky_dir/batch.state" 2>/dev/null || true
 }
-# batch_publish [now]: one publish took about two minutes, and one went out for every change the batch looked at,
+# batch_publish [now [capped]]: one publish took about two minutes, and one went out for every change the batch looked at,
 # held ones too, so a batch of seventeen spent its whole drain telling the Queue tab what it was doing and never
 # reached its run (#3618). While members join, the picture goes out at most once every
 # QUEUE_BATCH_PUBLISH_SECONDS (300); a change of stage goes out at once.
+# The 300 seconds are counted from the END of the last picture: counted from its start, a picture that itself took five
+# minutes on a busy machine had always used them up, and every member sent another (303, 300 and 202 s a member, #6016).
+# A picture sent while members join, and the one at the cut, is cut off after QUEUE_BATCH_PICTURE_SECONDS (60): the batch
+# is not kept from its run by its own picture. One cut off is said, and marked so the next look sends it (publish.pending).
+# A change of stage after the cut (testing, landed) is never cut off. b_told: the seconds since the last lap line.
 batch_publish() {
   bp_now=$(date +%s)
   [ "${1:-}" = now ] || [ $((bp_now - ${bp_last:-0})) -ge "${QUEUE_BATCH_PUBLISH_SECONDS:-300}" ] || return 0
-  bp_last=$bp_now; publish_now batch
-  b_asm_skip=$(( ${b_asm_skip:-0} + $(date +%s) - bp_now )) # the queue's own bookkeeping is not the batch's assembly time (#5458)
+  if [ "${1:-}" = now ] && [ "${2:-}" != capped ]; then publish_now batch; bp_last=$(date +%s)
+  else
+    bp_cap=${QUEUE_BATCH_PICTURE_SECONDS:-60}
+    bp_keep=${QUEUE_PUBLISH_SECONDS:-}; QUEUE_PUBLISH_SECONDS=$bp_cap; publish_now batch; QUEUE_PUBLISH_SECONDS=$bp_keep; bp_last=$(date +%s)
+    if [ $((bp_last - bp_now)) -ge "$bp_cap" ]; then
+      say "The picture for the Queue page was cut off after $((bp_last - bp_now)) s so the batch is not kept waiting; the next one carries it."
+      printf '%s\n' "$bp_last" > "$flaky_dir/publish.pending" 2>/dev/null || true
+    fi
+  fi
+  b_told=$(( ${b_told:-0} + bp_last - bp_now )); [ "$b_told" -gt 0 ] || b_told="" # empty, not 0: the lap line names it only when there was one
+  b_asm_skip=$(( ${b_asm_skip:-0} + bp_last - bp_now )) # the queue's own bookkeeping is not the batch's assembly time (#5458)
 }
 # batch_member_in: called as a member merges into the batch, before b_merged counts it. The first one starts the assembly window (#5458): the cut,
 # the main type-check and the first member's own work were once counted in it, and one member then used it up.
@@ -40,7 +54,7 @@ batch_assembly_say() {
 batch_moment() {
   batch_note stage "$1"
   case "$1" in testing) ! command -v turn_now >/dev/null 2>&1 || turn_now ;; landed) ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$(rush_batch_pr)" ;; esac
-  case "$1" in building|gathering) batch_publish ;; *) batch_publish now ;; esac
+  case "$1" in building|gathering) batch_publish ;; cut) batch_publish now capped ;; *) batch_publish now ;; esac
 }
 # batch_out PR WHAT WHY: a member that does not go in, said and published.
 batch_out() {

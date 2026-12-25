@@ -11,6 +11,37 @@ rm -rf "$g4_d"
 # The answer is kept for its age, never to the end of a clock slot: two reads a few seconds apart once straddled one.
 g4_d=$(mktemp -d); mkdir -p "$g4_d/q"
 printf '#!/bin/sh\necho x >> "%s/gate.count"\nprintf "aaa111\\tsuccess\\t1000\\n"\n' "$g4_d" > "$g4_d/gate.sh"
-g4_at() ( here=$g4_d; . "$root/templates/scripts/ci/queue/gate-last.sh"; for g4_t in "$@"; do gate_last_cached "$g4_d/q" abc1234 "$g4_t" >/dev/null; done; grep -c . "$g4_d/gate.count" )
+mkdir -p "$g4_d/bin"; printf '#!/bin/sh\nexit 0\n' > "$g4_d/bin/gh"; chmod +x "$g4_d/bin/gh"
+g4_at() ( PATH="$g4_d/bin:$PATH"; here=$g4_d; . "$root/templates/scripts/ci/queue/gate-last.sh"; for g4_t in "$@"; do gate_last_cached "$g4_d/q" abc1234 "$g4_t" >/dev/null; done; grep -c . "$g4_d/gate.count" )
 eq "the last gate is kept for two minutes from its read, then read again" "1 2" "$(g4_at 119 121 238) $(g4_at 239)"
 rm -rf "$g4_d"
+# One scan of main's finished runs answers the picture's three questions, and is kept until main has a newer finished run (#6016).
+g6_d=$(mktemp -d); mkdir -p "$g6_d/q" "$g6_d/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/gh.count"\ncat "%s/newest" 2>/dev/null\n' "$g6_d" "$g6_d" > "$g6_d/bin/gh"; chmod +x "$g6_d/bin/gh"
+printf '#!/bin/sh\necho "$1" >> "%s/gate.count"\n[ "$1" != runs ] || printf "aaa111\\tfailure\\t1000\\tyes\\t77\\n"\n[ "$1" = runs ] || [ ! -s "${GATE_RUNS_FILE:-}" ] || echo "from the kept scan"\n' "$g6_d" > "$g6_d/gate.sh"
+g6_ask() ( PATH="$g6_d/bin:$PATH"; here=$g6_d; . "$root/templates/scripts/ci/queue/gate-last.sh"; for g6_w in last why failing; do gate_kept "$g6_d/q" "$g6_w" "$1" >/dev/null; done; printf '%s %s' "$(grep -c '^runs$' "$g6_d/gate.count")" "$(grep -c . "$g6_d/gh.count")" )
+echo "501 1 2026-12-24T10:00:00Z" > "$g6_d/newest"
+eq "a picture's three questions about main are one scan and one question to GitHub" "1 1" "$(g6_ask 1000)"
+eq "...the next picture asks which run is newest and scans nothing" "1 2" "$(g6_ask 1100)"
+echo "502 1 2026-12-24T10:05:00Z" > "$g6_d/newest"
+eq "...a newer finished run of main makes a new scan, so no answer outlives the run it came from" "2 3" "$(g6_ask 1200)"
+eq "...and so does ten minutes, for an older run that was run again" "3 4" "$(g6_ask 1801)"
+: > "$g6_d/newest"
+eq "a newest run that cannot be read hands no kept scan: gate.sh scans for itself" "" "$(PATH="$g6_d/bin:$PATH"; here=$g6_d; . "$root/templates/scripts/ci/queue/gate-last.sh"; gate_kept "$g6_d/q" why 5000)"
+# gate.sh itself answers from a scan handed in, with no call.
+printf 'aaa111\tfailure\t1000\tno\t77\n' > "$g6_d/scan"; : > "$g6_d/gh.count"
+eq "gate.sh answers last and why from a scan handed in, calling nothing" "aaa111 failure 1000|nostart|0" "$(PATH="$g6_d/bin:$PATH" GATE_RUNS_FILE="$g6_d/scan" sh "$root/templates/scripts/ci/gate.sh" last | tr '\t' ' ')|$(PATH="$g6_d/bin:$PATH" GATE_RUNS_FILE="$g6_d/scan" sh "$root/templates/scripts/ci/gate.sh" why)|$(grep -c . "$g6_d/gh.count")"
+# The batch's picture: the wait is counted from a picture's end, one sent while members join is cut off, and the lap says its share.
+g6_b() ( flaky_dir=$g6_d/q; say() { echo "$*" >> "$g6_d/said"; }; publish_now() { echo "${QUEUE_PUBLISH_SECONDS:-none}" >> "$g6_d/pub"; sleep "${G6_SLOW:-0}"; }
+  . "$root/templates/scripts/ci/queue/gather.sh"; . "$root/templates/scripts/ci/queue/rules-place.sh" 2>/dev/null; "$@" )
+: > "$g6_d/pub"
+g6_two() { batch_publish; batch_publish; }
+eq "a picture that took as long as the wait between pictures is not sent again for the next member" "1" "$(G6_SLOW=2 QUEUE_BATCH_PUBLISH_SECONDS=2 QUEUE_BATCH_PICTURE_SECONDS=30 g6_b g6_two; grep -c . "$g6_d/pub")"
+: > "$g6_d/pub"
+g6_stages() { batch_moment building; bp_last=0; batch_moment cut; batch_moment testing; }
+eq "a picture while members join and the one at the cut are cut off at a minute; a later change of stage never is" "60 60 none" "$(turn_now() { :; }; g6_b g6_stages; tr '\n' ' ' < "$g6_d/pub" | sed 's/ $//')"
+: > "$g6_d/said"; : > "$g6_d/q/publish.pending"
+eq "a picture cut off is said, and marked so the next look sends it" "1 yes" "$(G6_SLOW=1 QUEUE_BATCH_PICTURE_SECONDS=1 g6_b batch_publish; printf '%s %s' "$(grep -c 'was cut off after' "$g6_d/said")" "$([ -s "$g6_d/q/publish.pending" ] && echo yes || echo no)")"
+g6_lap() { bt=$(date +%s); b_told=7; b_lap "#12: recording it in the batch"; b_lap "the next step"; }
+eq "the lap line says how much of a step was the picture, and only for that step" "  timing: #12: recording it in the batch took 0s (7s of it telling SipNShip)|  timing: the next step took 0s" "$(g6_b g6_lap | tr '\n' '|' | sed 's/|$//')"
+rm -rf "$g6_d"

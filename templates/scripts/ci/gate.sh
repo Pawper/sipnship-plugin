@@ -33,8 +33,11 @@ to_epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ
 # excludes an ordinary pull request's own run (its branch is its head
 # branch, not main); no event filter, so a landing's own dispatched check on
 # main counts exactly as the hourly schedule does.
+# A scan already made is handed in as GATE_RUNS_FILE (queue/gate-last.sh keeps one for the queue's picture, #6016), and
+# `runs` prints the scan; the decision's own scan (with HEAD) is always read from GitHub.
 runs_tsv() {
   only=${1:-}
+  if [ -z "$only" ] && [ -n "${GATE_RUNS_FILE:-}" ] && [ -s "$GATE_RUNS_FILE" ]; then tr -d '\r' < "$GATE_RUNS_FILE"; return 0; fi
   gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=24" \
     --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at] | @tsv' 2>/dev/null | tr -d '\r' \
     | while IFS="	" read -r id sha conc at; do
@@ -118,6 +121,7 @@ case "$1" in
         c = sha[1]; while (c != "" && (c in at) && !(c in on)) { on[c] = 1; c = par[at[c]] }
         for (i = 1; i <= NR; i++) { if (sha[i] == f) break; print subj[i] "\t" ttl[i] "\t" ((sha[i] in on) ? 1 : "") }
       }')" ;;
+  runs) runs_tsv ;;
   last) last_gated "$(runs_tsv)" ;;
   why) gate_last_why "$(runs_tsv)" ;;
   early-red) gate_early_red_line "$(runs_tsv)" ;;

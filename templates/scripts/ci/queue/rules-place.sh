@@ -201,5 +201,6 @@ place_outputs() {
     END { print "{" r "}"; print "{" w "}" }'
 }
 
-# b_lap WHAT: say how long the step since the last lap took (bt holds its start).
-b_lap() { b_now=$(date +%s); echo "  timing: $1 took $((b_now - bt))s"; bt=$b_now; }
+# b_lap WHAT: say how long the step since the last lap took (bt holds its start), and how much of that was the batch's
+# picture for the Queue page (b_told, queue/gather.sh), so a slow step is not mistaken for a stopped queue (#6016).
+b_lap() { b_now=$(date +%s); echo "  timing: $1 took $((b_now - bt))s${b_told:+ (${b_told}s of it telling SipNShip)}"; bt=$b_now; b_told=""; }

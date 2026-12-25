@@ -152,10 +152,10 @@ main_gate=$(gate_last_cached "$flaky_dir" "$main_sha" "$now_epoch") # kept two m
 main_state=$(gate_main_state "$main_gate")
 main_checked=$(gate_checked_at "$main_gate")
 main_why=""; main_proven=""; [ "$main_state" = red ] || ! command -v main_proven_at >/dev/null 2>&1 || main_proven=$(main_proven_at "$base") # a batch's run on main's very tree proved it (#3705)
-[ "$main_state" = red ] && main_why=$(sh "$here/gate.sh" why 2>/dev/null | tr -d '\r')
+[ "$main_state" = red ] && main_why=$(gate_kept "$flaky_dir" why "$now_epoch" | tr -d '\r')
 # A red main names its failing tests (at most five), joined by the unit separator so the tab-separated main field holds them.
 main_failing=""
-[ "$main_state" = red ] && main_failing=$(sh "$here/gate.sh" failing 2>/dev/null | tr -d '\r' | head -n 5 | tr '\n' '\037')
+[ "$main_state" = red ] && main_failing=$(gate_kept "$flaky_dir" failing "$now_epoch" | tr -d '\r' | head -n 5 | tr '\n' '\037')
 landed_src=$(gh api "repos/{owner}/{repo}/commits?sha=$base&per_page=40" --jq '.[] | "\(.commit.message | split("\n")[0])\t\(.commit.committer.date)\t\(.sha)"' 2>/dev/null | tr -d '\r')
 [ -n "$landed_src" ] || landed_src=$(git log "origin/$base" -n 40 --format='%s%x09%cI%x09%H' 2>/dev/null)
 landed_tsv=$(printf '%s\n' "$landed_src" | awk -F'\t' '{ if (match($1, /\(#[0-9]+\)/)) { n = substr($1, RSTART + 2, RLENGTH - 3); how = ($1 ~ /\[batch/ || $1 ~ /^batch PR/ || $1 ~ /merged into main/) ? "batch" : "serial"; t = $1; sub(/ \(#[0-9]+\).*$/, "", t); if (!(n in seen)) { seen[n] = 1; printf "%s\t%s\t%s\t%s\t%s\n", n, t, how, $2, $3; c++ } } if (c >= 10) exit }')

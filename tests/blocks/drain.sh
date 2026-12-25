@@ -56,11 +56,11 @@ eq "and once the batch itself merged, it is landed" "  #61 landed." "$(round_fat
 eq "a drain out of working time says that, not a bare exit status" ", because the drain ran out of working time before it finished" "$(QUEUE_DRAIN_DEADLINE=1; child_end_words 61 "$(printf '1\tstarting\n')")"
 eq "a batch with nothing built is never over its assembly time, a long assembly stops taking more (#3599)" "no yes yes no" "$(. "$root/templates/scripts/ci/queue/gather.sh"; b_merged=0; b_asm_start=1; a=$(batch_assembly_over && echo yes || echo no); b_merged=3; b=$(batch_assembly_over && echo yes || echo no); b_asm_start=$(date +%s); QUEUE_DRAIN_DEADLINE=$(( $(date +%s) + 60 )); c=$(batch_assembly_over && echo yes || echo no); QUEUE_DRAIN_DEADLINE=$(( $(date +%s) + 3000 )); d=$(batch_assembly_over && echo yes || echo no); echo "$a $b $c $d")"
 # The assembly window counts the members' own work, not the queue's bookkeeping (#5458). The shape of the drain that cut a batch of one with six green:
-# the cut's publish pass took 208 s, a member about 187 s of its own work, and the publish after each member 265 s. A clock that is only a number (NOW).
+# the cut's publish pass took 208 s, a member about 187 s of its own work, and a publish while members join 265 s (one follows every second member: the wait between them runs from a publish's end, #6016). A clock that is only a number (NOW).
 as_sim() ( . "$root/templates/scripts/ci/queue/gather.sh"
   date() { if [ "$1" = +%s ]; then echo "$NOW"; else command date "$@"; fi; }
   batch_note() { :; }; publish_now() { NOW=$((NOW + PUB)); }; say() { SAID="$SAID$*|"; }
-  NOW=1000; PUB=208; b_merged=0; b_asm_start=$NOW; b_asm_skip=0; SAID=""; unset QUEUE_DRAIN_DEADLINE
+  NOW=1000; PUB=208; b_merged=0; b_asm_start=$NOW; b_asm_skip=0; SAID=""; unset QUEUE_DRAIN_DEADLINE; QUEUE_BATCH_PICTURE_SECONDS=100000
   batch_publish now
   PUB=265
   for as_i in 1 2 3 4 5 6; do
@@ -68,7 +68,7 @@ as_sim() ( . "$root/templates/scripts/ci/queue/gather.sh"
     NOW=$((NOW + 187)); batch_moment building; batch_member_in; b_merged=$((b_merged + 1))
   done
   printf '%s|%s' "$b_merged" "$SAID" )
-eq "six green, publishes of 208 and 265 s, members of about three minutes: the window takes what eight minutes of member work fits, and says what it left" "4|The batch stopped taking changes: 561 s of its 8 minutes went on merging, checking and waiting for 4 member(s) (795 s spent telling SipNShip are not counted); 2 green change(s) wait for the next batch.|" "$(as_sim)"
+eq "six green, publishes of 208 and 265 s, members of about three minutes: the window takes what eight minutes of member work fits, and says what it left" "4|The batch stopped taking changes: 561 s of its 8 minutes went on merging, checking and waiting for 4 member(s) (530 s spent telling SipNShip are not counted); 2 green change(s) wait for the next batch.|" "$(as_sim)"
 eq "the window starts at the first member's merge, with the bookkeeping before it forgotten" "1000 0 0" "$( . "$root/templates/scripts/ci/queue/gather.sh"; date() { if [ "$1" = +%s ]; then echo "$NOW"; else command date "$@"; fi; }; NOW=500; b_merged=0; b_asm_start=$NOW; b_asm_skip=300; NOW=1000; batch_member_in; echo "$b_asm_start $b_asm_skip $b_merged")"
 eq "the drain's own deadline still ends it with three minutes left, whatever the window says" "yes" "$( . "$root/templates/scripts/ci/queue/gather.sh"; date() { if [ "$1" = +%s ]; then echo "$NOW"; else command date "$@"; fi; }; NOW=1000; b_merged=2; b_asm_start=1000; b_asm_skip=0; QUEUE_DRAIN_DEADLINE=1120; batch_assembly_over && echo yes || echo no)"
 eq "the closing line is said once" "1" "$( . "$root/templates/scripts/ci/queue/gather.sh"; say() { echo "$*" >> "$SUITE_TMP_ROOT/as-said"; }; rm -f "$SUITE_TMP_ROOT/as-said"; b_merged=1; batch_assembly_say 2 "2 3"; batch_assembly_say 3 "2 3"; wc -l < "$SUITE_TMP_ROOT/as-said" | tr -d ' ')"
