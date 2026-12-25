@@ -26,7 +26,7 @@ n=$(printf '%s' "$issue" | cut -f1)
 opened=$(printf '%s' "$issue" | cut -f2)
 # A claim the service keeps with no comment is somebody on it too (#4930), and claims that cannot be read are never
 # "nobody holds it": nothing is owed then, and the next look reads them again.
-comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | [(.id | tostring), (.created_at | fromdateiso8601 | tostring), (.body | split("\n")[0]), ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || exit 0
+comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | select((.body | test("^(Taken by |No longer taken)") | not) or '"$TAKEN_NOTE_JQ"') | [(.id | tostring), (.created_at | fromdateiso8601 | tostring), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || exit 0
 held=$(claim_held_lines "$n") || exit 0
 comments=$(printf '%s\n%s\n' "$comments" "$held" | tr -d '\r' | sed '/^$/d')
 ended=""
@@ -34,6 +34,8 @@ for r in $(claim_run_ids "$comments"); do
   [ "$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
 $r"
 done
+# A plain "Taken by" note that stands holds it too, as the claim step reads it (#5202, #5914).
+[ -z "$(taken_standing "$comments" "$(date +%s)" "${TAKEN_TTL:-86400}" "$n")" ] || exit 0
 live=$(claim_or_push_live "$comments" "$(date +%s)" "${CLAIM_TTL:-14400}" "$opened" "$ended" "${1:-5}")
 [ "$live" != yes ] || exit 0
 # A change that closes the issue is the fix (#5600): a second one is never asked for. While its checks run, wait or have
