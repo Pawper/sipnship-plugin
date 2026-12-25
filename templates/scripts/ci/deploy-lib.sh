@@ -24,21 +24,35 @@
 # paths, anywhere in the repository, the app imports or generates from
 # ("design/tokens.json design/generated/"), from "alsoShips": a change to one
 # ships, even under a home that otherwise never ships.
-ships_path() {
-  printf '%s\n' "$1" | tr '\\' '/' | awk -v root="$2" -v extra="$3" -v also="$4" '
-    {
-      p = $0; r = root; sub(/\/$/, "", r)
+# The rule itself, as awk: ships_word(PATH), read with root, extra and also set.
+SHIPS_AWK='
+  function ships_word(p,   r, na, y, i, a, n, x, e) {
+    r = root; sub(/\/$/, "", r)
       na = split(also, y, /[ \t,]+/)
-      for (i = 1; i <= na; i++) { a = y[i]; sub(/^\.\//, "", a); sub(/\/$/, "", a); if (a != "" && (p == a || substr(p, 1, length(a) + 1) == a "/")) { print "yes"; exit } }
-      if (r != "" && r != ".") { if (substr(p, 1, length(r) + 1) != r "/") { print "no"; exit } p = substr(p, length(r) + 2) }
+      for (i = 1; i <= na; i++) { a = y[i]; sub(/^\.\//, "", a); sub(/\/$/, "", a); if (a != "" && (p == a || substr(p, 1, length(a) + 1) == a "/")) { return "yes" } }
+      if (r != "" && r != ".") { if (substr(p, 1, length(r) + 1) != r "/") { return "no" } p = substr(p, length(r) + 2) }
       n = split(extra, x, /[ \t,]+/)
-      for (i = 1; i <= n; i++) { e = x[i]; sub(/^\.\//, "", e); sub(/\/$/, "", e); if (e != "" && (p == e || substr(p, 1, length(e) + 1) == e "/")) { print "no"; exit } }
-      if (p ~ /^(docs|specs|tests?|status|design|logs|supabase|e2e|\.github|\.claude|\.scratch)\//) { print "no"; exit }
-      if (p ~ /^scripts\/(ci|design|sync|board|drive)\// || p ~ /^scripts\/[^\/]+\.sh$/) { print "no"; exit }
-      if (p ~ /\/(tests?|__tests__|e2e)\//) { print "no"; exit }
-      if (p ~ /\.(md|mdx)$/ || p ~ /(^|\/)[^\/]*\.(test|spec)\.[A-Za-z]+$/) { print "no"; exit }
-      print "yes"
-    }'
+      for (i = 1; i <= n; i++) { e = x[i]; sub(/^\.\//, "", e); sub(/\/$/, "", e); if (e != "" && (p == e || substr(p, 1, length(e) + 1) == e "/")) { return "no" } }
+      if (p ~ /^(docs|specs|tests?|status|design|logs|supabase|e2e|\.github|\.claude|\.scratch)\//) { return "no" }
+      if (p ~ /^scripts\/(ci|design|sync|board|drive)\// || p ~ /^scripts\/[^\/]+\.sh$/) { return "no" }
+      if (p ~ /\/(tests?|__tests__|e2e)\//) { return "no" }
+      if (p ~ /\.(md|mdx)$/ || p ~ /(^|\/)[^\/]*\.(test|spec)\.[A-Za-z]+$/) { return "no" }
+    return "yes"
+  }'
+ships_path() {
+  printf '%s\n' "$1" | tr '\\' '/' | awk -v root="$2" -v extra="$3" -v also="$4" "$SHIPS_AWK"'
+    { print ships_word($0); exit }'
+}
+
+# deploy_behind APP_ROOT [EXTRA [ALSO]]
+# Reads commits, oldest first, as `git log -m --no-renames --name-only --format='commit:%H %ct'` prints them, and
+# prints "COUNT<TAB>EPOCH": how many of them change a path that ships, and when the oldest of those was made. One
+# program for the whole list: asked a path at a time, 27 commits were over a thousand processes and 13 seconds.
+deploy_behind() {
+  tr -d '\r' | tr '\\' '/' | awk -v root="$1" -v extra="$2" -v also="$3" "$SHIPS_AWK"'
+    /^commit:/ { split(substr($0, 8), f, " "); sha = f[1]; at = f[2]; next }
+    $0 != "" && !(sha in done) && ships_word($0) == "yes" { done[sha] = 1; n++; if (old == "") old = at }
+    END { printf "%d\t%s\n", n, old }'
 }
 
 # deploy_skip PATHS APP_ROOT [EXTRA]

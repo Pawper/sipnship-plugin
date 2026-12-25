@@ -15,17 +15,25 @@ ir_dir=""; ir_map=""; ir_now=0; ir_late_at=""
 # plan_gh_run ARGS...: the real gh, stopped after PLAN_GH_SECONDS (120) and named on the error stream when it
 # is, so a read that hangs is read as not known; and never past ten seconds before the plan's own bound
 # (plan_time_left), so a call begun just before the late mark cannot carry the plan past it (#3876).
+# Fd 8 is the plan's own error stream, kept here: most reads are made with 2>/dev/null, and a cut one must still be named.
+exec 8>&2
 plan_gh_bin=$(command -v gh 2>/dev/null)
 plan_gh_run() {
   if [ -n "$plan_gh_bin" ] && command -v timeout >/dev/null 2>&1; then
+    # A read has a few seconds (PLAN_READ_SECONDS, 15): past them it is read as not known, as a failed one is, and every
+    # caller takes the safe side of that (a run not known to have ended still runs, so its claim is kept). One slow read
+    # held a whole look (17.6 s for one run's status, #5997). A write keeps the long bound, and claim.sh, which reads at
+    # the moment of claiming, is another process with the plain gh.
     pgr_t=${PLAN_GH_SECONDS:-120}
+    pgr_read=${PLAN_READ_SECONDS:-15}; case " $* " in *" --paginate "*) [ "$pgr_read" -ge 30 ] || pgr_read=30 ;; esac  # many pages, many calls
+    [ "${1:-}" != api ] || ir_is_write "$@" || [ "$pgr_t" -le "$pgr_read" ] || pgr_t=$pgr_read
     case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) ;; *)
       if command -v plan_tick >/dev/null 2>&1; then
         plan_tick; pgr_left=$((PLAN_SECONDS - plan_el - 10)); [ "$pgr_left" -ge 5 ] || pgr_left=5; [ "$pgr_left" -ge "$pgr_t" ] || pgr_t=$pgr_left
       fi ;;
     esac
     timeout "$pgr_t" "$plan_gh_bin" "$@"; pgr_rc=$?
-    [ "$pgr_rc" -ne 124 ] || echo "plan: a GitHub call (gh $(printf '%s' "$*" | cut -c1-80)) did not answer in $pgr_t seconds and was stopped" >&2
+    [ "$pgr_rc" -ne 124 ] || echo "plan: a GitHub call (gh $(printf '%s' "$*" | cut -c1-80)) did not answer in $pgr_t seconds and was stopped" >&8
     return "$pgr_rc"
   fi
   command gh "$@"

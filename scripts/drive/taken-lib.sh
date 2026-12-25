@@ -45,11 +45,20 @@ taken_why() {
 # taken_holds FACTS STANDING: the plan's hold line for each Ready issue of FACTS (board-now.sh's lines) that STANDING
 # (taken_standing's lines) names.
 taken_holds() {
-  printf '%s\n' "$2" | while IFS='	' read -r th_n th_h th_note; do
-    [ -n "$th_n" ] || continue
-    th_title=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v n="$th_n" '$1 == "issue" && $2 == n && ("," $4 ",") ~ /,(state: ?)?ready,/ { print $3; exit }')
-    [ -z "$th_title" ] || printf 'hold\t%s\t%s\t%s\n' "$th_n" "$th_title" "$(taken_why "$th_h" "$th_note")"
-  done
+  # One program for the whole list, never an awk and two more an issue (#5997). The words are taken_why's.
+  TH_S=$2 awk -F'\t' '
+    $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { if (!($2 in title)) title[$2] = $3 }
+    END {
+      n = split(ENVIRON["TH_S"], l, "\n")
+      for (i = 1; i <= n; i++) {
+        split("", f); split(l[i], f, "\t"); if (f[1] == "" || title[f[1]] == "") continue
+        if (f[2] == "0") why = "Marked as taken: \"" f[3] "\" It stays held until a comment that starts \"No longer taken\""
+        else why = "Marked as taken: \"" f[3] "\" It ends with a comment that starts \"No longer taken\", or by itself in " f[2] " hour" (f[2] == "1" ? "" : "s")
+        printf "hold\t%s\t%s\t%s\n", f[1], title[f[1]], why
+      }
+    }' <<EOF_TH
+$(printf '%s\n' "$1" | tr -d '\r')
+EOF_TH
 }
 
 # recent_since NOW: the "since" time every script of a look asks for the repository's recent comments from, for claims and
@@ -71,7 +80,7 @@ taken_ready_holds() {
   [ -n "$trh_since" ] || return 0
   trh_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
   trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq "$trh_jq" 2>/dev/null) || trh_lines=
-  trh_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r')
+  trh_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r')
   trh_ready=" $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "%s ", $2 }')"
   for trh_n in $trh_found; do
     case "$trh_ready" in *" $trh_n "*) ;; *) continue ;; esac
@@ -89,7 +98,7 @@ taken_board_standing() {
   [ -n "$tbs_since" ] || return 0
   tbs_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
   tbs_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$tbs_since&per_page=100" --jq "$tbs_jq" 2>/dev/null) || tbs_lines=
-  for tbs_n in $(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r'); do
+  for tbs_n in $(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r'); do
     tbs_lines="$tbs_lines
 $(gh api --paginate "repos/{owner}/{repo}/issues/$tbs_n/comments?per_page=100" --jq "$tbs_jq" 2>/dev/null)"
   done

@@ -214,9 +214,26 @@ eq "each plan writes its answer in a file of its own process" "1" "$(grep -c 'ir
 # test reads the limit the plan chose and the words it said, never how long anything took.
 ir_cap_run() { (cd "$ir_t" && sh -c '. "$1/scripts/drive/plan-bound-lib.sh"; . "$1/scripts/drive/issue-reads-lib.sh"
   el=$2; lim=$3; rc=$4; plan_gh_bin=gh-stand-in; plan_tick() { plan_el=$el; }; timeout() { printf "%s" "$1" > "$lim"; return "$rc"; }
-  PLAN_SECONDS=150; plan_gh_run api "repos/{owner}/{repo}/issues/5/comments" 2>"$lim.err"; printf "%s|%s|%s" "$?" "$(cat "$lim")" "$(grep -c "did not answer in $(cat "$lim") seconds" "$lim.err")"' sh "$root" "$1" "$(mktemp)" "$2"); }
+  PLAN_SECONDS=150; plan_gh_run api "repos/{owner}/{repo}/issues/5/comments" 8>"$lim.err"; printf "%s|%s|%s" "$?" "$(cat "$lim")" "$(grep -c "did not answer in $(cat "$lim") seconds" "$lim.err")"' sh "$root" "$1" "$(mktemp)" "$2"); }
 eq "fifteen seconds left: the call is given five, and a call stopped there is said so" "124|5|1" "$(ir_cap_run 135 124)"
-eq "two seconds left: never under five; a hundred and forty left: its own two minutes" "0|5|0 0|120|0" "$(ir_cap_run 148 0) $(ir_cap_run 10 0)"
+eq "two seconds left: never under five; a hundred and forty left: a read's own fifteen seconds (#5997)" "0|5|0 0|15|0" "$(ir_cap_run 148 0) $(ir_cap_run 10 0)"
+ir_lim_of() { (cd "$ir_t" && sh -c '. "$1/scripts/drive/issue-reads-lib.sh"; lim=$2; shift 2; plan_gh_bin=gh-stand-in; timeout() { printf "%s" "$1" > "$lim"; }
+  plan_gh_run "$@"; cat "$lim"' sh "$root" "$(mktemp)" "$@"); }
+eq "a list of many pages has thirty seconds, a write and a command that is not a read keep two minutes" "30 120 120" "$(ir_lim_of api --paginate "repos/{owner}/{repo}/issues/comments") $(ir_lim_of api -X POST "repos/{owner}/{repo}/issues/7/comments" -f body=x) $(ir_lim_of issue edit 7)"
+# A slow read, for real: the run a claim names does not answer in time. The plan goes on, the call is named, and the claim
+# is kept, since a run not known to have ended still runs (#6010).
+if command -v timeout >/dev/null 2>&1; then
+  ir_slow=$(mktemp -d)
+  printf '#!/bin/sh\ncase "$*" in *actions/runs/*) sleep 20; echo completed ;; *) printf "12\\t901\\t%%s\\tClaim: other-1\\t777\\n" "$(( $(date +%%s) - 60 ))" ;; esac\n' > "$ir_slow/gh"
+  chmod +x "$ir_slow/gh"
+  ir_got=$( (cd "$ir_t" && PATH="$ir_slow:$PATH" PLAN_READ_SECONDS=1 sh -c '
+    for f in plan-bound-lib issue-reads-lib claim-lib taken-lib claimed-lib; do . "$1/scripts/drive/$f.sh"; done
+    plan_gh_bin=$2/gh
+    claimed_ready_holds "$(printf "issue\t12\tShade map\tstate:ready\t\t\n")" 8>"$2/err" | cut -f1,2 | tr "\t" " "
+    grep -c "actions/runs/777.*did not answer in 1 seconds" "$2/err"' sh "$root" "$ir_slow" | tr '\n' ' ') )
+  eq "a read that does not answer is stopped and named, and its claim is kept" "hold 12 1 " "$ir_got"
+  rm -rf "$ir_slow"
+fi
 # The clock costs no process where the shell keeps SECONDS: it is asked on every GitHub call and every ready issue.
 eq "the plan's clock is a variable, read with no process where the shell keeps SECONDS" "7|0" "$( . "$root/scripts/drive/plan-bound-lib.sh"; ir_dc=$(mktemp); date() { echo used >> "$ir_dc"; }; SECONDS=7; plan_tick; printf '%s|%s' "$plan_el" "$(wc -l < "$ir_dc" | tr -d ' ')")"
 # The publish the plan starts gets the time left less five seconds, since the cap on the plan's own calls does not reach it.

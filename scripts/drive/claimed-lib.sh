@@ -6,16 +6,34 @@ claimed_why() {
   printf 'Another starter is working on it now, so it is left out of this round; the rest of its group still starts\n'
 }
 
+# CLAIMED_AWK: claim_live's rule (claim-lib.sh) for every issue at once, so the whole board is one program and not three
+# processes an issue (#5997). claimed_read() reads CH_C ("ISSUE ID EPOCH FIRSTLINE RUN", tabs) with CH_ENDED, and sets
+# live[ISSUE] for each issue with a claim made within ttl of now, not released, and not naming an ended run; order[1..seen_n]
+# are the issues in the order first seen.
+CLAIMED_AWK='
+  function claimed_read(   n, l, i, f, t, m, ea, end, c, ci, ct, ca, cr, rel, seen) {
+    m = split(ENVIRON["CH_ENDED"], ea, /[ \t\r\n]+/); for (i = 1; i <= m; i++) if (ea[i] != "") end[ea[i]] = 1
+    n = split(ENVIRON["CH_C"], l, "\n")
+    for (i = 1; i <= n; i++) {
+      sub(/\r$/, "", l[i]); split("", f); split(l[i], f, "\t"); if (f[1] == "") continue
+      if (!(f[1] in seen)) { seen[f[1]] = 1; order[++seen_n] = f[1] }
+      t = f[4]
+      if (t ~ /^Claim released: /) { sub(/^Claim released: /, "", t); sub(/[ \t].*/, "", t); rel[f[1], t] = 1 }
+      else if (t ~ /^Claim: /) { sub(/^Claim: /, "", t); sub(/[ \t].*/, "", t); c++; ci[c] = f[1]; ct[c] = t; ca[c] = f[3]; cr[c] = f[5] }
+    }
+    for (i = 1; i <= c; i++) if (!((ci[i], ct[i]) in rel) && now - ca[i] <= ttl && !(cr[i] != "" && (cr[i] in end))) live[ci[i]] = 1
+  }'
+
 # claimed_holds FACTS COMMENTS NOW TTL [ENDED]: the plan's hold line for each Ready issue of FACTS (board-now.sh's lines) that
 # a live claim holds (#5522). COMMENTS are "ISSUE<TAB>ID<TAB>EPOCH<TAB>FIRSTLINE<TAB>RUN" lines of claim and release comments,
 # oldest first; ENDED are run ids already read as completed (claim_live). Pure.
 claimed_holds() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { print $2 "\t" $3 }' | while IFS='	' read -r ch_n ch_title; do
-    [ -n "$ch_n" ] || continue
-    ch_c=$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v n="$ch_n" '$1 == n { print $2 "\t" $3 "\t" $4 "\t" $5 }')
-    [ -n "$ch_c" ] || continue
-    [ -z "$(claim_live "$ch_c" "$3" "$4" "${5:-}")" ] || printf 'hold\t%s\t%s\t%s\n' "$ch_n" "$ch_title" "$(claimed_why)"
-  done
+  CH_C=$2 CH_ENDED=${5:-} CH_WHY=$(claimed_why) awk -F'\t' -v now="$3" -v ttl="$4" "$CLAIMED_AWK"'
+    BEGIN { claimed_read() }
+    $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { if ($2 in live) printf "hold\t%s\t%s\t%s\n", $2, $3, ENVIRON["CH_WHY"] }
+  ' <<EOF_CH
+$(printf '%s\n' "$1" | tr -d '\r')
+EOF_CH
 }
 
 # claimed_ready_holds FACTS: claimed_holds from the repository's claim comments of the last CLAIM_TTL seconds, one REST read for
@@ -49,10 +67,8 @@ claimed_reason() {
 # claimed_issues COMMENTS NOW TTL [ENDED]: the issue numbers, one a line, that a live claim holds. COMMENTS are
 # claimed_holds' lines. Pure.
 claimed_issues() {
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 != "" && !seen[$1]++ { print $1 }' | while IFS= read -r ci_n; do
-    ci_c=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v n="$ci_n" '$1 == n { print $2 "\t" $3 "\t" $4 "\t" $5 }')
-    [ -z "$(claim_live "$ci_c" "$2" "$3" "${4:-}")" ] || printf '%s\n' "$ci_n"
-  done
+  CH_C=$1 CH_ENDED=${4:-} awk -v now="$2" -v ttl="$3" "$CLAIMED_AWK"'
+    BEGIN { claimed_read(); for (i = 1; i <= seen_n; i++) if (order[i] in live) print order[i] }' </dev/null
 }
 
 # claimed_reds SNAPSHOT PR_LIST CLAIMED: SNAPSHOT with each red change another starter works on read as waiting, never as

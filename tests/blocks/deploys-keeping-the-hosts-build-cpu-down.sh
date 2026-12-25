@@ -118,4 +118,7 @@ if command -v node >/dev/null 2>&1; then
   eq "the setup records the path, the folder, the interval and the never-ships folders" '{"path":"runner","appRoot":"web","intervalMinutes":180,"neverShips":["packs","scripts"]}' "$(sed -n 6p "$dt.setup")"
 fi
 mv "$dt" "$dt.done" 2>/dev/null || true
-
+# The plan's deploy read asks of every commit since production at once (#6049): merges counted once, the oldest first.
+db_log=$(printf 'commit:aaa 100\n\ndocs/garden.md\n\ncommit:bbb 200\n\nweb/shade.js\nweb/beds.js\n\ncommit:bbb 200\n\nweb/beds.js\n\ncommit:ccc 300\n\nweb/packs/seeds.json\n\ncommit:ddd 400\n\ndesign/tokens.json\n')
+eq "commits that change what ships are counted once each, with the oldest one's time" "2	200" "$(printf '%s\n' "$db_log" | deploy_behind web "packs" "design/tokens.json")"
+eq "none that ships is none, with no time" "0	" "$(printf 'commit:aaa 100\n\ndocs/garden.md\n' | deploy_behind web)"
