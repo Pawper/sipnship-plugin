@@ -468,6 +468,17 @@ The goal lines and what each means:
   nothing, set nothing In progress, start no agent, and say the `waits:` line on the Work tab. Fix agents whose
   whole step is git plumbing (`merge-main`, `fix`) still go. The next session that can run commands starts the
   same units, with no Start press (#5347).
+- **The agents, not only this session, must be able to run them (#6148).** Your shell running a command says
+  nothing about the agents you start. Before the first claim of a tick, run `commands-access.sh agents`; on
+  `unknown`, start one probe agent on a light model, before any claim, told to run `node --version`,
+  `npx --version`, `git --version` and `git merge-base HEAD HEAD`, each as its own command, and to say which were
+  refused. Then keep the answer: `commands-access.sh record ok`, or `commands-access.sh record "refused the test
+  command"` (naming what was refused). `claim.sh` and `approval.sh` read it: for four hours that kind of session
+  claims nothing for a refused build, and sends no merge agent where the claim or merge was refused. An agent
+  that reports refused commands and could not release is released by you with that reason
+  (`claim.sh N release TOKEN "it was refused its claim command"`), which keeps it the same way. Before sending
+  any agent whose whole step is merging one commit into a change's branch (`merge-main`, `fix-conflict`,
+  `bring-ahead`), run `commands-access.sh merge` and send none on `held:`.
 - **`dispatch N`.** (A `First: why` field on the line says the project's priorities put it first; keep it in
   the posted proposal: "First: it unblocks your reviews".) Start an agent for the issue with isolation (a worktree), the model `dispatchModel`
   names (or, when it is empty, the model the plugin's agent-model hook allows for its tier; and the effort `dispatchEffort`
@@ -503,8 +514,8 @@ The goal lines and what each means:
   (`claim.sh N release TOKEN "the design in #M has not landed"`), and the plan holds N until M lands (#5869). One
   whose remainder waits on another issue says `"remainder is X, which waits on #M"`, and N is held until M closes.
   **A release that prints `start-again N`** means the agent could not run commands: a fault of the start, not of
-  the issue, and no round of it. Claim N again and start an agent in this same tick, in a session that can run
-  commands, once; a second such fault is said in the tick's report and left for the next look.
+  the issue, and no round of it. Claim N again and start an agent in this same tick, once (a release for refused
+  commands prints no such line, and that kind of session starts no other: #6148); a second such fault is said in the tick's report and left for the next look.
   The brief also says: once the pull request is open, check that it can merge (its mergeable state, not the
   checks); a push that lands on main while you worked can make yours conflict, and GitHub starts no checks on
   a pull request that conflicts, so waiting for them would wait forever (#2096). When it conflicts, merge

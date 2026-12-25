@@ -289,6 +289,7 @@ queue a release cut off halfway is finished on the next look
 shell-3 a change is held for a read only by words about itself (drive, #4729)
 queue a look short of time proposes no landing, and a batch member is never landed by hand (drive, #4225)
 shell-2 a session that cannot run commands starts no build agent (drive, #5347)
+shell-2 a kind of session whose agents were refused commands starts no more (drive, #6148)
 shell-1 a look short of time still starts what the standing round approved (drive, #5344)
 shell-5 a Hermes change new test is shown failing in a sandbox on the runner
 shell-5 a drain that only saw a batch in its run skips the unsticking tail (queue, #3879)

@@ -337,6 +337,7 @@
 . "$root/tests/blocks/an-agents-direct-gh-comment-or-issue-is-refused-where-sipnship-posts-it.sh"
 . "$root/tests/blocks/a-batch-goes-first-after-its-review-3913.sh"
 . "$root/tests/blocks/a-session-that-cannot-run-commands-starts-no-build-drive-5347.sh"
+. "$root/tests/blocks/a-kind-of-session-whose-agents-were-refused-starts-none-drive-6148.sh"
 . "$root/tests/blocks/the-drive-starts-only-what-fits-beside-open-work.sh"
 . "$root/tests/blocks/the-drive-leaves-done-work-alone-and-approves-every-goal.sh"
 . "$root/tests/blocks/a-look-short-of-time-still-starts-the-standing-round-5344.sh"

@@ -141,6 +141,8 @@ fi
 TMPDIR=$SUITE_TMP_ROOT
 # No test run reaches the service (tests/no-service-lib.sh, #5850).
 suite_no_service "$SUITE_TMP_ROOT"
+# No test reads or writes what the real checkout keeps about refused agent commands (#6148).
+COMMANDS_REFUSED_FILE="$SUITE_TMP_ROOT/commands-refused.tsv"; export COMMANDS_REFUSED_FILE
 # A test never writes into a real checkout's queue state (.scratch/queue): its
 # picture (names, sizes, times) at the start is compared at the end. Nothing is
 # compared while a queue holds that checkout, whose own writes are not the test's.
