@@ -131,6 +131,7 @@ scripts/ci/queue/server-copy.sh
 scripts/ci/queue/checkout.sh
 scripts/ci/queue/batch.sh
 scripts/ci/queue/behind.sh
+scripts/ci/queue/batch-refusals.sh
 scripts/ci/queue/old-batch.sh
 scripts/ci/queue/own-runs.sh
 scripts/ci/queue/open-batches.sh

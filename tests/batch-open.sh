@@ -6,7 +6,7 @@
 bo_q=${BO_Q:-"$root/templates/scripts/ci/queue"}
 bo_b="$bo_q/batch.sh"
 bo_dir=$(mktemp -d)
-bo_src() { . "$root/templates/scripts/ci/batch-lib.sh"; . "$bo_q/turn.sh"; . "$bo_q/rules-serial.sh"; . "$bo_q/open-batches.sh"; . "$bo_q/lock.sh"; . "$bo_q/old-batch.sh"; }
+bo_src() { . "$root/templates/scripts/ci/batch-lib.sh"; . "$bo_q/turn.sh"; . "$bo_q/rules-serial.sh"; . "$bo_q/open-batches.sh"; . "$bo_q/lock.sh"; . "$bo_q/old-batch.sh"; . "$bo_q/batch-refusals.sh"; }
 bo_stub() {
   flaky_dir=$bo_dir/q; mkdir -p "$flaky_dir"; tab=$(printf '\t')
   gh() {
@@ -16,6 +16,7 @@ bo_stub() {
       *"pulls?state=open"*) cat "$bo_dir/open.txt" 2>/dev/null || true ;;
       *"/pulls/"*".state + "*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); cat "$bo_dir/state-$bo_n" 2>/dev/null || printf 'open false\t\tfalse\n' ;;
       *"/pulls/"*"--jq .head.sha"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); echo "sha$bo_n" ;;
+      *"/git/matching-refs/queue/mergeno/"*) awk 'END { print NR + 0 }' "$bo_dir/mergeno.refs" 2>/dev/null || echo 0 ;;
       *"/commits/"*"/check-runs"*) cat "$bo_dir/checks" 2>/dev/null || true ;;
       *"/pulls/"*"/files"*) printf 'specs/009-queue-requests/spec.md\n\036\n+## Open decisions\n' ;;
       *"/pulls/"*".body"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); cat "$bo_dir/body-$bo_n" 2>/dev/null || true ;;
@@ -27,7 +28,7 @@ bo_stub() {
     esac
     return 0
   }
-  gh_write() { printf '%s\n' "$*" >> "$bo_dir/write.calls"; if [ -s "$bo_dir/wfail.txt" ]; then case "$*" in *"$(sed -n 1p "$bo_dir/wfail.txt")"*) sed -n 2p "$bo_dir/wfail.txt" >&2; return 1 ;; esac; fi; return 0; }
+  gh_write() { printf '%s\n' "$*" >> "$bo_dir/write.calls"; case "$*" in *git/refs*) echo ref >> "$bo_dir/mergeno.refs" ;; esac; if [ -s "$bo_dir/wfail.txt" ]; then case "$*" in *"$(sed -n 1p "$bo_dir/wfail.txt")"*) sed -n 2p "$bo_dir/wfail.txt" >&2; return 1 ;; esac; fi; return 0; }
   pr_field() { echo "branch-$1"; }
   required_on() { cat "$bo_dir/required" 2>/dev/null || echo pending; }
 }

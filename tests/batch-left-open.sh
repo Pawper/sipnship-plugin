@@ -65,7 +65,7 @@ bl_settle_run() {
   bo_run "round=1; members=''; settled=''; in_run=''; turn_batches='900'; gh_err=\"\$bo_dir/gh.err\"; rules=''
     say() { echo \"\$*\"; }; queue_note_post() { printf '%s: %s\n' \"\$1\" \"\$2\" >> \"\$bo_dir/note.calls\"; }; prove_once_on() { echo no; }; fetch_base() { :; }; batch_proves() { return 0; }
     ci_dispatch() { echo dispatched >> \"\$bo_dir/write.calls\"; }; tidy_worktree() { :; }
-    eval \"\$bl_settle\"; echo \"settled=[\$(echo \$settled)] members=[\$(echo \$members)] in_run=[\$(echo \$in_run)]\""
+    eval \"\${BL_PRE:-}\"; eval \"\$bl_settle\"; echo \"settled=[\$(echo \$settled)] members=[\$(echo \$members)] in_run=[\$(echo \$in_run)]\""
 }
 # The two the issue asks for, end to end.
 bo_reset; bl_members; bl_ago 3600 > "$bo_dir/created-900"; printf 'in_progress\t%s\t501\n' "$(bl_ago 1860)" > "$bo_dir/runs-900"; printf 'completed\tsuccess\tgarden-1\t%s\nin_progress\t\tgarden-2\t\n' "$(bl_ago 1500)" > "$bo_dir/jobs-501"
@@ -127,6 +127,11 @@ bo_reset; bl_members; echo passed > "$bo_dir/required"; printf 'pulls/900/merge\
 bl_said=$(bl_settle_run; bl_settle_run)
 eq "an errored required status refused twice sets the batch aside, tells its members, and lets them go" "1 2 1 1" \
   "$(bo_wc 'pulls/900 -f state=closed' write.calls) $(bo_wc 'pulls/900/merge' write.calls) $(bo_has 'set aside batch #900' "$bl_said") $(bo_has 'settled=[900] members=[]' "$bl_said")"
+# The count is GitHub's, not one machine's folder: two refusals seen from two fresh folders still set the batch aside (#5948).
+rm -f "$bo_dir/mergeno.refs"; bo_reset; bl_members; echo passed > "$bo_dir/required"; printf 'pulls/900/merge\nHTTP 405: Required status check "CI passed" is errored.\n' > "$bo_dir/wfail.txt"
+bl_said=$(BL_PRE='flaky_dir=$bo_dir/fresh1; mkdir -p $flaky_dir' bl_settle_run; BL_PRE='flaky_dir=$bo_dir/fresh2; mkdir -p $flaky_dir' bl_settle_run)
+eq "an errored required status refused once on one machine and once on another sets the batch aside" "1 1 1" \
+  "$(bo_wc 'pulls/900 -f state=closed' write.calls) $(bo_has 'set aside batch #900' "$bl_said") $(bo_wc 'git/refs' write.calls | sed 's/^2$/1/')"
 # A batch whose runs ended some minutes ago with its sign-off never reported is closed with a note; one whose run ended
 # moments ago is left for the next look, since its sign-off may be only late to show; a read that fails closes nothing.
 bo_reset; bl_members; bl_ago 7200 > "$bo_dir/created-900"; printf 'completed\t%s\t501\t%s\n' "$(bl_ago 2400)" "$(bl_ago 600)" > "$bo_dir/runs-900"
