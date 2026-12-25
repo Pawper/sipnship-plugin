@@ -237,7 +237,37 @@ async function joinRequest(ctx, kind, param) {
   return require('./join-all').request(kind, param, { env: ctx.env || process.env, machine: ctx.machine });
 }
 
+// Cut a release (spec 040): the plugin's own release script, run once from the project's folder. It opens the release's pull
+// request for the queue to land; nothing is merged or tagged here. The version is read from its one line, as a number.
+const RELEASE_SCRIPT = path.join(__dirname, '..', 'scripts', 'release', 'prepare.sh');
+async function cutRelease(ctx) {
+  await ctx.step('running');
+  const r = ctx.exec('sh', [RELEASE_SCRIPT], { cwd: ctx.root, timeoutMs: RUN_WAIT_MS });
+  const line = String(r.stdout).split(/\r?\n/).filter((l) => /^release: /.test(l)).pop() || '';
+  const m = /^release: (?:opened pull request #\d+ for |)(\d{1,4}\.\d{1,4}\.\d{1,6})(?: is (?:already )?open|\s|$)/.exec(line);
+  const opened = /^release: opened pull request #\d+ for /.test(line) || /^release: \d[\d.]* is (?:already )?open/.test(line);
+  if (r.status !== 0 || !opened) return { outcome: 'failed', facts: {} };
+  return { outcome: 'done', facts: m ? { version: m[1] } : {} };
+}
+
+const loginOf = (ctx) => (typeof ctx.login === 'function' ? ctx.login() : require('./instructions').ghLogin());
+
+async function handOffRequest(ctx) {
+  await ctx.step('running');
+  const ok = require('./instructions').handOff({ env: ctx.env || process.env, repoId: ctx.repoId, who: loginOf(ctx), now: ctx.now });
+  return { outcome: ok ? 'done' : 'failed', facts: {} };
+}
+
+async function stopInstruction(ctx, id) {
+  await ctx.step('running');
+  const r = require('./instructions').stopOne({ env: ctx.env || process.env, repoId: ctx.repoId, id, who: loginOf(ctx), now: ctx.now });
+  return { outcome: r === 'unknown' ? 'failed' : 'done', facts: {} };
+}
+
 const KIND_RUNNERS = {
+  'cut-release': (c) => cutRelease(c),
+  'hand-off': (c) => handOffRequest(c),
+  'stop-instruction': (c, p) => stopInstruction(c, p),
   'restart-listener': (c) => restartListener(c),
   'land-here': (c) => landHere(c),
   'deploy-here': (c) => deployHere(c),
@@ -268,4 +298,4 @@ async function perform(kind, param, ctx) {
   }
 }
 
-module.exports = { perform, PLUGIN_SCRIPT, RECORD_SCRIPT, RECORD_SECONDS, RESTART_SCRIPT, PR_TITLE, KIND_RUNNERS };
+module.exports = { perform, RELEASE_SCRIPT, PLUGIN_SCRIPT, RECORD_SCRIPT, RECORD_SECONDS, RESTART_SCRIPT, PR_TITLE, KIND_RUNNERS };

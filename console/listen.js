@@ -146,7 +146,7 @@ function findFacts(fullName, run = exec, platform = process.platform) {
   const windows = platform === 'win32';
   const antivirus = windows && run('powershell', ['-NoProfile', '-Command', '(Get-MpComputerStatus).AntivirusEnabled'], { timeoutMs: 20000 }).stdout.trim() === 'True';
   // This listener carries out the kinds that go around GitHub's runs.
-  return { windows, ghAs: ghAs || undefined, admin: !!admin, antivirus: !!antivirus, around: true, ...require('./join-all').canFacts() };
+  return { windows, ghAs: ghAs || undefined, admin: !!admin, antivirus: !!antivirus, around: true, steers: true, ...require('./join-all').canFacts() };
 }
 
 async function call(url, token, init = {}) {
@@ -219,7 +219,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
       memo.set(full, { at: Date.now(), f });
       return f;
     },
-    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, exec, elevated, step, sleep, now: Date.now, home: tokens.home(env), env, machine: entry.machine, moveListener: moveNow }),
+    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, repoId: entry.repoId, exec, elevated, step, sleep, now: Date.now, home: tokens.home(env), env, machine: entry.machine, moveListener: moveNow }),
     ...io,
   };
   let down = false;

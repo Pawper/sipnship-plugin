@@ -1,0 +1,52 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { perform, RELEASE_SCRIPT } = require('../listen-kinds');
+const instructions = require('../instructions');
+
+const scratch = path.resolve(__dirname, '..', '..', '..', '.scratch');
+const home = () => { fs.mkdirSync(scratch, { recursive: true }); return fs.mkdtempSync(path.join(scratch, 'sns-steer-')); };
+const NOW = Date.parse('2026-11-02T22:15:00Z');
+const ctxFor = (env, exec) => ({ root: scratch, fullName: 'maya/rooftop-garden', repoId: 5150, env, exec, step: async () => {}, now: () => NOW, login: () => 'maya' });
+
+test('cut-release runs the release script once and names the version it opened', async () => {
+  const calls = [];
+  const exec = (cmd, args) => { calls.push([cmd, args]); return { status: 0, stdout: 'release: opened pull request #2151 for 0.43.55 (issue #2150)\n' }; };
+  const r = await perform('cut-release', '', ctxFor({ SIPNSHIP_HOME: home() }, exec));
+  assert.deepStrictEqual(r, { outcome: 'done', facts: { version: '0.43.55' } });
+  assert.deepStrictEqual(calls, [['sh', [RELEASE_SCRIPT]]]);
+});
+
+test('cut-release says it failed when nothing was released', async () => {
+  const exec = () => ({ status: 0, stdout: 'release: nothing to release\n' });
+  const r = await perform('cut-release', '', ctxFor({ SIPNSHIP_HOME: home() }, exec));
+  assert.deepStrictEqual(r, { outcome: 'failed', facts: {} });
+});
+
+test('hand-off keeps one fixed marked message for the coordinator, once, with no reply help', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const r = await perform('hand-off', '', ctxFor(env, () => ({ status: 0, stdout: '' })));
+  assert.strictEqual(r.outcome, 'done');
+  assert.strictEqual(instructions.waiting(env, 5150).length, 1);
+  const text = instructions.hand({ env, repoId: 5150 });
+  assert.match(text, /^From maya, sent from the dashboard at /);
+  assert.match(text, /Hand off: stop starting new work/);
+  assert.doesNotMatch(text, /instruction say/);
+  assert.strictEqual(instructions.hand({ env, repoId: 5150 }), '');
+});
+
+test('stop-instruction cancels one not yet taken, and asks once for one already taken', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const dir = path.join(env.SIPNSHIP_HOME, 'instructions', '5150');
+  fs.mkdirSync(path.join(dir, 'kept'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'handed.json'), JSON.stringify({ 'i-1': 'text', 'i-2': 'text' }));
+  fs.writeFileSync(path.join(dir, 'kept', 'i-1.json'), JSON.stringify({ name: 'i-1', id: 'i-1', text: 'x' }));
+  assert.strictEqual((await perform('stop-instruction', 'i-1', ctxFor(env, null))).outcome, 'done');
+  assert.strictEqual(instructions.waiting(env, 5150).length, 0);
+  assert.strictEqual((await perform('stop-instruction', 'i-2', ctxFor(env, null))).outcome, 'done');
+  assert.match(instructions.hand({ env, repoId: 5150 }), /maya asked you to stop/);
+  assert.strictEqual(instructions.stopOne({ env, repoId: 5150, id: 'i-2' }), 'asked');
+  assert.strictEqual((await perform('stop-instruction', 'nope', ctxFor(env, null))).outcome, 'failed');
+});

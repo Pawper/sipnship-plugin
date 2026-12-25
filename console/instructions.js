@@ -131,9 +131,46 @@ function ask({ env, repoId, fetchFn, why, note, idle, wake }) {
 }
 
 /** Keeps one message as a file named by its id; a message is written once and taken once. */
-function keep(env, repoId, name, text, id) {
+function keep(env, repoId, name, text, id, plain) {
   fs.mkdirSync(keptDir(env, repoId), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path.join(keptDir(env, repoId), `${name}.json`), JSON.stringify({ name, id, text }) + '\n', { flag: 'wx' });
+  fs.writeFileSync(path.join(keptDir(env, repoId), `${name}.json`), JSON.stringify({ name, id, text, ...(plain ? { plain: true } : {}) }) + '\n', { flag: 'wx' });
+}
+
+/** The fixed words of a hand-off: the same for everyone, nothing typed by anyone. */
+const HAND_OFF_TEXT = (who, at) => `From ${who}, sent from the dashboard at ${clock(at)}.\n\nHand off: stop starting new work, wait for the session's agents to finish (30 minutes at most), write the hand-off as one comment on the drive issue, then say it is done and stay idle. This is a button on the dashboard and grants no permission.`;
+const HAND_OFF_ID = /^handoff-[0-9a-z]{1,12}$/;
+
+/**
+ * The hand-off button: keeps the one fixed message for the coordinator's next turn. Nothing from the request is in it.
+ * Returns true when it was kept.
+ */
+function handOff({ env = process.env, repoId, who, now = Date.now }) {
+  if (!who) return false;
+  const id = `handoff-${now().toString(36)}`;
+  try { keep(env, repoId, id, HAND_OFF_TEXT(who, now()), id, true); return true; } catch { return false; }
+}
+
+/**
+ * The Stop button, by instruction id (the id passed the request rule). Before the coordinator took it, the kept message
+ * is set aside and nothing runs ('cancelled'); after, one marked stop message is kept ('asked'); an id this machine
+ * never took is 'unknown'. The dashboard's own stop line (stopAt) then finds this done and adds nothing.
+ */
+function stopOne({ env = process.env, repoId, id, who, now = Date.now }) {
+  if (!ID.test(String(id))) return 'unknown';
+  const handed = readHanded(env, repoId);
+  if (handed[id] !== 'text') return 'unknown';
+  if (handed[`${id}:stop`]) return 'asked';
+  const file = path.join(keptDir(env, repoId), `${id}.json`);
+  if (fs.existsSync(file)) {
+    try { fs.renameSync(file, `${file}.cancelled`); } catch { return 'unknown'; }
+    handed[`${id}:stop`] = 'stop';
+    writeHanded(env, repoId, handed);
+    return 'cancelled';
+  }
+  try { keep(env, repoId, `${id}.stop`, `${who || 'The builder'} asked you to stop what they sent at ${clock(now())}.`, id); } catch { return 'unknown'; }
+  handed[`${id}:stop`] = 'stop';
+  writeHanded(env, repoId, handed);
+  return 'asked';
 }
 
 /** What is kept for a repository, oldest first, without taking it. */
@@ -152,7 +189,7 @@ function hand({ env = process.env, repoId, cwd = process.cwd(), mainRoot }) {
     const from = path.join(keptDir(env, repoId), f);
     const to = `${from}.taken`;
     try { fs.renameSync(from, to); } catch { continue; } // another session took it first
-    try { const k = JSON.parse(fs.readFileSync(to, 'utf8')); if (ID.test(String(k.id))) out.push(`${k.text}\n\n${REPLY_HELP(repoId, k.id)}`); } catch { /* an unreadable file hands nothing */ }
+    try { const k = JSON.parse(fs.readFileSync(to, 'utf8')); if (k.plain === true && HAND_OFF_ID.test(String(k.id))) out.push(String(k.text)); else if (ID.test(String(k.id))) out.push(`${k.text}\n\n${REPLY_HELP(repoId, k.id)}`); } catch { /* an unreadable file hands nothing */ }
   }
   return out.join('\n\n---\n\n');
 }
@@ -172,4 +209,4 @@ async function say({ env = process.env, repoId, id, what, words = '', asks = fal
   return ok(await call(fetchFn, stepUrl(env, repoId, id), entry.token, { method: 'POST', body: JSON.stringify(body) })) ? 'sent' : 'not sent';
 }
 
-module.exports = { WAITING, TEXT_MAX, ANSWER_MAX, LIMIT_MS, readWaiting, cleanOpen, look, ask, hand, say, waiting, markText, stopText };
+module.exports = { handOff, stopOne, ghLogin, WAITING, TEXT_MAX, ANSWER_MAX, LIMIT_MS, readWaiting, cleanOpen, look, ask, hand, say, waiting, markText, stopText };
