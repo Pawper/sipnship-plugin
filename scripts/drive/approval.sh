@@ -45,10 +45,11 @@ here=$(dirname "$0")
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/comments-page-lib.sh"; . "$here/idle-lib.sh"; . "$here/press-lib.sh"
-. "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/fit-lib.sh"
+. "$here/open-change-lib.sh"; . "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/claim-holders-lib.sh"; . "$here/approval-time-lib.sh"; . "$here/fit-lib.sh"
 
 . "$here/gh-limit-lib.sh"
 gh_out=$(gh_signed_out_why); [ -z "$gh_out" ] || { echo "nothing: $gh_out"; exit 0; }
+ap_begin; ap_cutoff=$(carry_cutoff)  # the check's own clock and the oldest proposal a newer look still carries (approval-time-lib.sh, #5840)
 
 rm -f .scratch/drive/reply-answer.txt 2>/dev/null
 drive_line=$(drive_issue_line)
@@ -69,14 +70,14 @@ done
 comments=$(without_bare_path_comments "$(printf '%s\n' "$comments" | sed '/^$/d')")  # a body that is only a file name is no reply
 comments=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$comments")  # a sample round a test run posted is read past (#5850)
 [ -n "$comments" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }
-
+ap_stage "comments read"
 proposal=""; proposal_at=""; reply=""; reply_by=""
 # Walk the comments in order; keep the last proposal and the last reply after it.
 # A round published for the dashboard (publish-round.sh's marker) is a
 # proposal too, one dispatch goal per unit, unless it only repeats the
 # numbered proposal before it; a started round that shares an issue with the
 # proposal is that proposal started, so no earlier reply approves it again.
-state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
+state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" -v auto="$auto" -v cutoff="$ap_cutoff" "$reply_awk$carry_awk"'
   function marker_goals(b,   j, s, out) {
     j = b; sub(/.*sipnship-proposal /, "", j); sub(/"held":.*/, "", j); out = ""
     while (match(j, /"issues":\[[0-9, ]*\]/)) {
@@ -128,13 +129,13 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" "$reply_awk"'
       goals = marker_goals(body); named = dispatched(goals)
       if (index(body, "\"status\":\"started\"")) {
         # The same round published as started again (a pull request number filled in) is a refresh, not a newer start: it spends no later proposal.
-        refresh = (named in seenstart); seenstart[named] = 1
+        refresh = (named in seenstart); seenstart[named] = 1; if (!refresh) drop_carried(named)
         if (!refresh && proposal != "" && shares(named, pissues " " pressed)) { proposal = ""; pissues = " "; reply = ""; by = ""; pressed = "" }
         if (!refresh && mk && shares(named, mknamed)) { mk = 0; mkgoals = ""; mknamed = " " }
         next
       }
       # The latest proposed round on the Work tab: whatever is approved, its units are the dispatches, no other (#2101).
-      mk = 1; mkgoals = goals; mknamed = named
+      if (auto == "on" && cutoff != "") carry(body); mk = 1; mkgoals = goals; mknamed = named
       if (goals != "" && proposal != "" && !frommarker && !within(named, pissues)) {
         proposal = merge_round(proposal, goals); pissues = named; at = $1; drop()
         next
@@ -212,16 +213,16 @@ if [ -z "$approved" ]; then
   fi
   exit 0
 fi
-approval_leave_out  # what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
+ap_stage "goals read"; approval_leave_out  # what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
 # One round at a time: while the latest started round still has issues in
 # progress, its dispatches wait (one more REST call). "Start this round"
 # starts it now, since the drive planned it against the running files.
 if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; then
-  inprog=$(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:in-progress&per_page=100" --jq "$RUNNING_ISSUES_JQ" 2>/dev/null)
+  inprog=$(gh api --cache 60s "repos/{owner}/{repo}/issues?state=open&labels=state:in-progress&per_page=100" --jq "$RUNNING_ISSUES_JQ" 2>/dev/null)
   # A started unit whose pull request is open is running too, whatever State its issues show (a held change leaves them Ready).
   # A change held for the owner's read holds no runner and no other unit (only its areas stay taken, areas-lib.sh), so it never keeps the round "running".
   # A unit whose pull request has merged or closed has landed, whatever its issues still show (a unit's other issues stay In progress when the pull request did not name them): every open pull request, held ones too, is read once, and running_round drops a unit whose pull request is not among them.
-  pull_lines=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$PULL_LINES_JQ" 2>/dev/null | tr -d '\r')
+  pull_lines=$(gh api --cache 60s "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$PULL_LINES_JQ" 2>/dev/null | tr -d '\r')
   # A hold read only from a description's wording ends once the builder answered the question about that change (#4781).
   case "$pull_lines" in *"	words	"*)
     . "$here/answers-lib.sh"; . "$here/../../templates/scripts/ci/ask-lib.sh"; . "$here/../../templates/scripts/ci/held-ask-lib.sh"; . "$here/stale-hold-lib.sh"
@@ -244,7 +245,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # real evidence is freed at once rather than making a third identical "held:" line (#2513).
   # A unit with an open pull request is never one that left nothing, however long its checks wait in line (#3740): the pull lines are evidence too.
   ap_branches=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/issue-" --jq '.[].ref' 2>/dev/null)
-  ap_now=$(date -u +%s); ap_started=$(started_at "$comments")
+  ap_stage "running work read"; ap_now=$(date -u +%s); ap_started=$(started_at "$comments")
   dead=$(dead_round_issues "$ap_now" "$ap_started" "$ap_branches" "$(started_units "$comments")" "${DEAD_ROUND_MINUTES:-20}" "$pull_lines")
   [ -z "$dead" ] || inprog=$(release_dead_units "$(started_units "$comments")" "$dead" "$inprog")  # a claimed unit is kept (#5624)
   # A round never waits on work nobody is on (#3789): an issue In progress with no branch, no open pull request and no live claim
@@ -262,7 +263,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # A round is over when every issue it took is settled (settle-lib.sh, #2128): the drive settles what its landed pull requests left open in Ready, here, in the same run, and an issue it cannot settle holds the round and is said.
   mkdir -p .scratch/drive; printf '%s\n' "$comments" > .scratch/drive/settle-comments.txt; printf '%s\n' "$all_nums" > .scratch/drive/settle-open.txt
   unsettled=$(sh "$here/settle-round.sh" .scratch/drive/settle-comments.txt .scratch/drive/settle-open.txt)
-  ap_round=$(running_round "$comments" "$inprog" "$open_prs" "$all_nums" "$unsettled")
+  ap_stage "round settled"; ap_round=$(running_round "$comments" "$inprog" "$open_prs" "$all_nums" "$unsettled")
   [ -z "$ap_idle" ] || ap_round=$(printf '%s\n' "$ap_round" | tr ' ' '\n' | grep -vxF "$(printf '%s\n' $ap_idle)" | tr '\n' ' ' | sed 's/ *$//')
   # Issues In progress that no started round names (work begun another way) hold a wide dispatch too, even when the tick's plan did not finish (#3823).
   # Only where the project keeps an areas list: without one, areas are file names and nothing places the loose work.
@@ -280,16 +281,16 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # A dispatch held for a unit with an open pull request says which pull request (#3740).
   ap_prs=$(round_pull_names "$ap_round" "$pull_lines")
   [ -z "$ap_prs" ] || approved=$(printf '%s\n' "$approved" | sed "s/^\(held: [0-9]* dispatch goal(s) \(wait for\|name no known area\).*\)$/\1 (open pull request $ap_prs)/")
-  fit_dispatches  # held: a unit meeting a change not landed yet (#5393), or one publishing would refuse (#5205)
+  ap_stage "units fitted"; fit_dispatches  # held: a unit meeting a change not landed yet (#5393), or one publishing would refuse (#5205)
 elif [ -n "$started_by" ]; then fit_pressed; fi  # a pressed start waits for no round, but not past publishing's own check (#5443)
 [ -z "$left_out" ] || approved=$(printf '%s\n%s\n' "$approved" "$left_out")
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
-if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
+ap_stage "fitted"; if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
   approved=$(hold_no_worktree "$approved" "$(sh "$here/worktree-access.sh")")
 fi
-approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)
-if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then
+ap_stage "worktree checked"; approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)
+ap_stage "commands checked"; if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then
   printf '%s\n' "$approved" | sed 's/^held: /nothing: /'
   exit 0
 fi

@@ -31,7 +31,7 @@ held=$(claim_held_lines "$n") || exit 0
 comments=$(printf '%s\n%s\n' "$comments" "$held" | tr -d '\r' | sed '/^$/d')
 ended=""
 for r in $(claim_run_ids "$comments"); do
-  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
+  [ "$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$r" --jq .status 2>/dev/null)" != completed ] || ended="$ended
 $r"
 done
 live=$(claim_or_push_live "$comments" "$(date +%s)" "${CLAIM_TTL:-14400}" "$opened" "$ended" "${1:-5}")

@@ -29,7 +29,7 @@ claimed_board_reads() {
   [ -n "$crh_lines" ] || return 0
   crh_ended=""
   for crh_r in $(printf '%s\n' "$crh_lines" | tr -d '\r' | awk -F'\t' -v min=$((crh_now - crh_ttl)) '$5 != "" && $3 + 0 >= min && !seen[$5]++ { print $5 }'); do
-    [ "$(gh api "repos/{owner}/{repo}/actions/runs/$crh_r" --jq .status 2>/dev/null)" != completed ] || crh_ended="$crh_ended
+    [ "$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$crh_r" --jq .status 2>/dev/null)" != completed ] || crh_ended="$crh_ended
 $crh_r"
   done
 }

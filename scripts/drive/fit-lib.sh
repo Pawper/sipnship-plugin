@@ -267,11 +267,12 @@ DCEOF
 # look at each issue of a dispatch goal. A goal whose free issues list files the held ones list too is held whole (#5522).
 claimed_dispatches() {
   cd_held=""; cd_whole=""
+  cd_dir=""; ! command -v claim_holders_read >/dev/null 2>&1 || claim_holders_read  # every dispatched issue's holder, read at once (claim-holders-lib.sh, #5840)
   while IFS= read -r cd_line; do
     case "$cd_line" in "dispatch "*) ;; *) continue ;; esac
     cd_h=""; cd_f=""
     for cd_n in $(goal_nums "$cd_line"); do
-      if [ -n "$(sh "$here/claim.sh" "$cd_n" holder 2>/dev/null | head -n 1)" ]; then cd_h="$cd_h $cd_n"; else cd_f="$cd_f $cd_n"; fi
+      if [ -n "$( if [ -f "$cd_dir/$cd_n" ]; then cat "$cd_dir/$cd_n"; else sh "$here/claim.sh" "$cd_n" holder 2>/dev/null | head -n 1; fi )" ]; then cd_h="$cd_h $cd_n"; else cd_f="$cd_f $cd_n"; fi
     done
     [ -n "$cd_h" ] || continue
     cd_held="$cd_held$cd_h"
@@ -282,6 +283,7 @@ claimed_dispatches() {
   done <<CDEOF
 $approved
 CDEOF
+  [ -z "$cd_dir" ] || rm -rf "$cd_dir"
   [ -z "$cd_held" ] || approved=$(drop_claimed "$approved" "$cd_held" "$cd_whole")
 }
 

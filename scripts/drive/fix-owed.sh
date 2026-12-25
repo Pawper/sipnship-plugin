@@ -68,7 +68,7 @@ somebody_on() {
     if printf '%s\n' "$so_cc" | grep -q "Claim"; then so_seen=yes; fi
     so_ended=""
     for so_r in $(claim_run_ids "$so_cc"); do
-      [ "$(gh api "repos/{owner}/{repo}/actions/runs/$so_r" --jq .status 2>/dev/null)" != completed ] || so_ended="$so_ended
+      [ "$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$so_r" --jq .status 2>/dev/null)" != completed ] || so_ended="$so_ended
 $so_r"
     done
     [ "$(claim_or_push_live "$so_cc" "$so_now" "${CLAIM_TTL:-14400}" "" "$so_ended")" != yes ] || { echo yes; return 0; }

@@ -86,7 +86,7 @@ idle_claimed() {
     for ic_r in $(claim_run_ids "$ic_c"); do
       if [ -n "${IDLE_OWN_RUN:-}" ] && [ "$ic_r" = "${IDLE_OWN_RUN:-}" ]; then ic_ended="$ic_ended
 $ic_r"; continue; fi
-      [ "$(gh api "repos/{owner}/{repo}/actions/runs/$ic_r" --jq .status 2>/dev/null)" != completed ] || ic_ended="$ic_ended
+      [ "$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$ic_r" --jq .status 2>/dev/null)" != completed ] || ic_ended="$ic_ended
 $ic_r"
     done
     [ -z "$ic_c" ] || [ -z "$(claim_live "$ic_c" "$(date +%s)" "${CLAIM_TTL:-14400}" "$ic_ended")$(taken_standing "$ic_c" "$(date +%s)" "${TAKEN_TTL:-86400}" "$ic_n")" ] || printf '%s ' "$ic_n"

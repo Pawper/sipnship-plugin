@@ -97,7 +97,7 @@ claim_comments() {
 # that has ended means nobody is really on the issue, whatever the four-hour TTL still allows.
 claim_ended_runs() {
   for cr_r in $(claim_run_ids "$1"); do
-    cr_st=$(gh api "repos/{owner}/{repo}/actions/runs/$cr_r" --jq .status 2>/dev/null)
+    cr_st=$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$cr_r" --jq .status 2>/dev/null)
     if [ "$cr_st" = completed ]; then echo "$cr_r"; fi
   done
 }

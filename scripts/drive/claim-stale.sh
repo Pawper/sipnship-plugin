@@ -82,7 +82,7 @@ run_ended() {
   if [ -n "${CLAIM_STALE_OWN_RUN:-}" ] && [ "$1" = "$CLAIM_STALE_OWN_RUN" ]; then return 0; fi
   case "$ended_seen" in *" $1 "*) return 0 ;; esac
   case "$live_seen" in *" $1 "*) return 1 ;; esac
-  if [ "$(gh api "repos/{owner}/{repo}/actions/runs/$1" --jq .status 2>/dev/null)" = completed ]; then ended_seen="$ended_seen$1 "; return 0; fi
+  if [ "$(gh api --cache 60s "repos/{owner}/{repo}/actions/runs/$1" --jq .status 2>/dev/null)" = completed ]; then ended_seen="$ended_seen$1 "; return 0; fi
   live_seen="$live_seen$1 "; return 1
 }
 

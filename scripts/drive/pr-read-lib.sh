@@ -105,7 +105,10 @@ read_open_pull_requests() {
     # reading pending after every job ended and one failed is red; one the board calls red whose jobs were only cancelled or
     # are still queued, the queue having stopped them for a batch, is waiting, never red; one whose jobs all passed keeps the
     # board's red, which then comes from outside them (a commit status). A change paused on purpose is never owed a fix (#3876).
-    case "$p_ci" in pending|red)
+    # A change paused on purpose is never owed a fix and never counts toward a set-aside, so what its checks say is not read: its
+    # jobs and its failed runs are the calls that made this step the longest of the plan on a board with many paused changes (#5840).
+    p_paused=no; case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_paused=yes ;; esac
+    [ "$p_paused" = yes ] || case "$p_ci" in pending|red)
       pr_head_jobs "$p_num" "$p_sha"  # GraphQL's lines carry no commit status: the line's word is put in (#5178)
       if [ "$phj_found" != yes ]; then phj_lines=$(head_check_lines "$p_sha"); else case "$phj_lines" in *skipped*) phj_lines=$(line_checks "$phj_lines" "$p_sha") ;; esac; fi
       case "$phj_lines" in *"	cancelled"*) phj_lines=$(check_lines_steps "$phj_lines") ;; esac
@@ -121,7 +124,7 @@ read_open_pull_requests() {
       case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) ;; *) p_dropped=yes; p_ci=red; snapshot=$(printf '%s\n' "$snapshot" | awk -F'\t' -v OFS='\t' -v n="$p_num" '$1 == "pr" && $2 == n { $4 = "red" } { print }') ;; esac
     fi
     p_mainred=none; p_redsay=""; p_mainn=0
-    if [ "$p_ci" = red ] && [ "$p_dropped" = no ]; then
+    if [ "$p_ci" = red ] && [ "$p_dropped" = no ] && [ "$p_paused" = no ]; then
       p_runs=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$p_ref&event=pull_request&status=failure&per_page=100" --jq '.workflow_runs[] | [(.id | tostring), .head_sha, (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
       p_reds=$(red_count "$(printf '%s\n' "$p_runs" | cut -f2)")
       p_redsay=$(printf '%s\n' "$p_runs" | cut -f2)

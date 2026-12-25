@@ -7,7 +7,7 @@
 # open_changes: one line an open pull request, "NUMBER<TAB>SHA<TAB>CLOSES<TAB>BRANCH<TAB>HELD<TAB>TITLE" (CLOSES comma
 # separated, "-" for none; HELD yes when a label or a "Queue: hold" line holds it). Nothing when the list cannot be read.
 open_changes() {
-  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, (((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")) | if . == "" then "-" else . end), .head.ref, (if ([.labels[].name | ascii_downcase | select(. == "queue:hold" or . == "queue:paused")] | length) > 0 or ((.body // "") | test("(?mi)^Queue: hold")) then "yes" else "no" end), .title] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' 'NF >= 6 && $1 ~ /^[0-9]+$/'
+  gh api --cache 60s "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, (((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")) | if . == "" then "-" else . end), .head.ref, (if ([.labels[].name | ascii_downcase | select(. == "queue:hold" or . == "queue:paused")] | length) > 0 or ((.body // "") | test("(?mi)^Queue: hold")) then "yes" else "no" end), .title] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' 'NF >= 6 && $1 ~ /^[0-9]+$/'
 }
 
 # change_closing CHANGES ISSUE: the first open change that closes the issue, as its open_changes line, or nothing.
@@ -185,7 +185,7 @@ release_change() {
 
 # release_issues: the open issues the release script filed, one number a line (#5775). REST only.
 release_issues() {
-  gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | select(.title | test("^Release the plugin as [0-9]+[.][0-9]+[.][0-9]+$")) | "release\t\(.number)"' </dev/null 2>/dev/null | tr -d '\r' | sed -n 's/^release\t\([0-9][0-9]*\)$/\1/p'
+  gh api --cache 60s "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | select(.title | test("^Release the plugin as [0-9]+[.][0-9]+[.][0-9]+$")) | "release\t\(.number)"' </dev/null 2>/dev/null | tr -d '\r' | sed -n 's/^release\t\([0-9][0-9]*\)$/\1/p'
 }
 
 # approval_left_out APPROVED: the approved goals less the ones already done or under way, each left out with one
