@@ -8,8 +8,12 @@
 # copied to other projects (plugin/templates/), which do not carry the plugin's
 # hooks. The file keeps its record: "pid<TAB>started_epoch<TAB>mode".
 
+# queue_make_new FILE [TEXT]: the queue's one exclusive make, for a lock or any record that only one caller may
+# take: success when FILE did not exist and now holds TEXT (this process's number when none is given).
+queue_make_new() { ( set -C; printf '%s\n' "${2:-$$}" > "$1" ) 2>/dev/null; }
+
 # queue_lock_make: write this queue's record only if the lock file does not exist.
-queue_lock_make() { ( set -C; printf '%s\t%s\t%s\n' "$$" "$(date +%s)" "--$mode" > "$lock_file" ) 2>/dev/null; }
+queue_lock_make() { queue_make_new "$lock_file" "$(printf '%s\t%s\t%s' "$$" "$(date +%s)" "--$mode")"; }
 
 # queue_lock_claim: success when this queue now holds the lock file. A file whose
 # holder is gone or too old (queue_lock_reason prints nothing) is taken over
@@ -21,7 +25,7 @@ queue_lock_claim() {
   qc_pid=${qc_l%%	*}
   qc_alive=no; [ -n "$qc_pid" ] && kill -0 "$qc_pid" 2>/dev/null && qc_alive=yes
   [ -z "$(queue_lock_reason "$qc_l" "$(date +%s)" "$qc_alive")" ] || return 1
-  if ! ( set -C; printf '%s\n' "$$" > "$lock_file.brk" ) 2>/dev/null; then
+  if ! queue_make_new "$lock_file.brk"; then
     # a guard left by a queue that died is cleared after a minute
     [ -z "$(find "$lock_file.brk" -mmin +1 2>/dev/null)" ] || rm -f "$lock_file.brk" 2>/dev/null
     return 1

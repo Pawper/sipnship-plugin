@@ -42,7 +42,7 @@ worktrees_dir_pick() {
 worktree_probe() {
   mkdir -p "$1" 2>/dev/null || { echo denied; return 0; }
   wp_new="$1/.write-probe-$(date +%s)-$$"
-  mkdir "$wp_new" 2>/dev/null || { echo denied; return 0; }
+  mkdir "$wp_new" 2>/dev/null || { echo denied; return 0; } # mkdir-ok: no other caller has this name
   : >> "$wp_new/probe" 2>/dev/null || { rmdir "$wp_new" 2>/dev/null; echo denied; return 0; }
   rm -f "$wp_new/probe" 2>/dev/null; rmdir "$wp_new" 2>/dev/null
   echo ok

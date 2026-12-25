@@ -17,6 +17,7 @@
 here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/../../hooks/scripts/board-checks-lib.sh"
+. "$here/../../hooks/scripts/lock-lib.sh"
 . "$here/round-state-lib.sh"
 . "$here/comments-page-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/paused-lib.sh"; . "$here/claim-begin-lib.sh"

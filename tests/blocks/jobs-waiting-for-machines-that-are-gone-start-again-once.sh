@@ -119,3 +119,13 @@ LINUX_PARTS_FILE=$sw_lp; export LINUX_PARTS_FILE
 sw_out=$(sw_case "$sw_wait" "$sw_lfree")
 eq "the look reads the list and starts that run again: one stop, one start" "1|1" "$(sw_n "$sw_out" '/cancel')|$(sw_n "$sw_out" '/rerun')"
 unset LINUX_PARTS_FILE
+
+# A claim an earlier version left as a folder, its start still refused: the mark is found and the run started.
+sw_old=$(mktemp -d); mkdir -p "$sw_old/restarted/501"; printf 'add-watering-schedule\n1\n' > "$sw_old/restarted/501/pending"
+sw_out=$( . "$sw_ci/queue/stranded.sh"; say() { :; }; gh_write() { printf 'gh_write %s\n' "$*" >> "$sw_old/calls"; }
+  gh() { case "$*" in *run_attempt*) printf 'completed\t1\n' ;; *) echo completed ;; esac; }
+  tab=$(printf '\t'); sw_dir="$sw_old/restarted"; stranded_pending
+  [ -e "$sw_dir/501.pending" ] || [ -e "$sw_dir/501/pending" ] || echo cleared >> "$sw_old/calls"
+  cat "$sw_old/calls" )
+eq "an earlier version's refused start is finished, and its mark cleared" "1|1" "$(sw_n "$sw_out" 'actions/runs/501/rerun')|$(sw_n "$sw_out" '^cleared')"
+rm -rf "$sw_old"

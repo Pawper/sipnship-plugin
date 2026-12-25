@@ -1,6 +1,7 @@
 #!/bin/sh
 # Jobs already waiting for machines that are gone, started again once (#4139). Sourced by queue/runs.sh;
 # functions only. The rule is stranded_run_act in queue/rules-keep.sh.
+[ -z "${here:-}" ] || [ ! -f "$here/queue/file-lock.sh" ] || . "$here/queue/file-lock.sh" # queue_make_new, the claim of a run
 
 # stranded_restart: waiting jobs that no online machine can take any longer are started again, once, by themselves
 # (#4139). Run at each keep tick (a drain's round, the ten-minute look), whoever switched the keeping, so it also
@@ -41,9 +42,9 @@ stranded_restart() {
       --jq '.jobs[] | [.name, .status, (.conclusion // ""), (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r') || continue
     [ "$(stranded_run_act "$sw_jobs" "$sw_mach" classify "$sw_linux")" = restart ] || continue
     if gh api "repos/{owner}/{repo}/git/matching-refs/queue/paused-" --jq '.[].ref' 2>/dev/null | tr -d '\r' | grep -q "^refs/queue/paused-[0-9]*-$sw_id-"; then continue; fi
-    mkdir "$sw_dir/$sw_id" 2>/dev/null || continue # recorded before the call: the second to claim it leaves it
+    queue_make_new "$sw_dir/$sw_id" || continue # recorded before the call: the second to claim it leaves it
     gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$sw_id/cancel" >/dev/null 2>&1 || continue
-    printf '%s\n0\n' "$sw_ref" > "$sw_dir/$sw_id/pending" # stopped, not yet started: a later look finishes it
+    printf '%s\n0\n' "$sw_ref" > "$sw_dir/$sw_id.pending" # stopped, not yet started: a later look finishes it
     stranded_start "$sw_id" "$sw_ref"
   done <<SWRUNS || true
 $sw_runs
@@ -60,15 +61,15 @@ stranded_start() {
     [ "$(gh api "repos/{owner}/{repo}/actions/runs/$1" --jq .status 2>/dev/null | tr -d '\r')" != completed ] || break
     sleep "${STRANDED_SECONDS:-5}"
   done
-  ss_n=$(sed -n 2p "$sw_dir/$1/pending" 2>/dev/null | tr -dc '0-9'); ss_n=$(( ${ss_n:-0} + 1 ))
+  ss_n=$(sed -n 2p "$sw_dir/$1.pending" 2>/dev/null | tr -dc '0-9'); ss_n=$(( ${ss_n:-0} + 1 ))
   if gh_write api -X POST "repos/{owner}/{repo}/actions/runs/$1/rerun" >/dev/null 2>&1; then
-    rm -f "$sw_dir/$1/pending"
+    rm -f "$sw_dir/$1.pending"
     say "runners: the checks on $2 waited for machines that are no longer there; started again once, nothing had run yet."
   elif [ "$ss_n" -ge "${STRANDED_TRIES_MAX:-3}" ]; then
-    rm -f "$sw_dir/$1/pending"
+    rm -f "$sw_dir/$1.pending"
     say "runners: the checks on $2 waited for machines that are no longer there and were stopped, but could not be started again after $ss_n tries; use Run it again on them."
   else
-    printf '%s\n%s\n' "$2" "$ss_n" > "$sw_dir/$1/pending"
+    printf '%s\n%s\n' "$2" "$ss_n" > "$sw_dir/$1.pending"
     say "runners: the checks on $2 waited for machines that are no longer there and were stopped; the start was refused, so it is tried again at the next look (try $ss_n of ${STRANDED_TRIES_MAX:-3})."
   fi
 }
@@ -76,9 +77,14 @@ stranded_start() {
 # stranded_pending: each claim still marked pending (stopped, start refused) is tried again, unless the run has
 # meanwhile been started by anyone (its attempt moved on) or is not yet ended. Reads sw_dir.
 stranded_pending() {
+  # An earlier version kept a claim as a folder with the mark inside it: the mark moves beside the folder, which still
+  # counts as the claim.
   for sp_f in "$sw_dir"/*/pending; do
+    [ ! -f "$sp_f" ] || mv -f "$sp_f" "${sp_f%/pending}.pending" 2>/dev/null || true
+  done
+  for sp_f in "$sw_dir"/*.pending; do
     [ -f "$sp_f" ] || continue
-    sp_id=$(basename "$(dirname "$sp_f")"); sp_ref=$(sed -n 1p "$sp_f")
+    sp_id=$(basename "$sp_f" .pending); sp_ref=$(sed -n 1p "$sp_f")
     sp_run=$(gh api "repos/{owner}/{repo}/actions/runs/$sp_id" --jq '[.status, (.run_attempt // 1)] | @tsv' 2>/dev/null | tr -d '\r') || continue
     [ -n "$sp_run" ] || continue # unread: tried again at the next look
     case "$sp_run" in
