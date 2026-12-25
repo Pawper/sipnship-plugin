@@ -35,20 +35,34 @@ to_epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ
 # excludes an ordinary pull request's own run (its branch is its head
 # branch, not main); no event filter, so a landing's own dispatched check on
 # main counts exactly as the hourly schedule does.
+# A run the line started for one change is told by its title (ci.yml's run-name, "dispatched (PART) for #N") and passed
+# over with no call, however many there are (#6021): the runs are read a hundred to a call, ten pages at most (GitHub
+# lists no more than a thousand), and the jobs of at most fifty runs that can be a full check are read.
 # A scan already made is handed in as GATE_RUNS_FILE (queue/gate-last.sh keeps one for the queue's picture, #6016), and
 # `runs` prints the scan; the decision's own scan (with HEAD) is always read from GitHub.
 runs_tsv() {
   only=${1:-}
   if [ -z "$only" ] && [ -n "${GATE_RUNS_FILE:-}" ] && [ -s "$GATE_RUNS_FILE" ]; then tr -d '\r' < "$GATE_RUNS_FILE"; return 0; fi
-  gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=24" \
-    --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at] | @tsv' 2>/dev/null | tr -d '\r' \
-    | while IFS="	" read -r id sha conc at; do
-        [ -z "$only" ] || [ "$sha" = "$only" ] || break
-        ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null | tr -d '\r')
-        [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
-        printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
-        if [ "$ran" = yes ]; then [ "$conc" = cancelled ] || break; fi
-      done
+  rt_page=1; rt_read=0; rt_end=
+  while [ -z "$rt_end" ] && [ "$rt_page" -le 10 ]; do
+    rt_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=100&page=$rt_page" \
+      --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at, (if ((.display_title // "") | test("^dispatched \\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
+    [ -n "$rt_rows" ] || break
+    while IFS="	" read -r id sha conc at kind; do
+      [ "$kind" != line ] || continue
+      [ -z "$only" ] || [ "$sha" = "$only" ] || { rt_end=yes; break; }
+      [ "$rt_read" -lt 50 ] || { rt_end=yes; break; }
+      rt_read=$((rt_read + 1))
+      ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null </dev/null | tr -d '\r')
+      [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
+      printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
+      [ "$ran" != yes ] || [ "$conc" = cancelled ] || { rt_end=yes; break; }
+    done <<RT_ROWS
+$rt_rows
+RT_ROWS
+    [ "$(printf '%s\n' "$rt_rows" | grep -c .)" -ge 100 ] || break
+    rt_page=$((rt_page + 1))
+  done
 }
 # inflight: the other runs of main that wait or run, one line each: id, sha,
 # status, created-epoch, event, gate (yes when its gate job is not skipped:

@@ -237,6 +237,36 @@ eq "the same run without the line's job still reads red (the filter is the only 
 eq "main's why and early-red ignore the line's run" "" "$(ln_last why)$(ln_last early-red)"
 eq "the project's gate and the plugin's copy both skip the line's run" "1 1" "$(grep -c 'ran" != line \] || continue' "$root/templates/scripts/ci/gate.sh") $(grep -c 'ran" != line \] || continue' "$root/../scripts/ci/gate.sh")"
 rm -rf "$ln_dir"
+# #6021: main's last full check is found however many one-change runs finished after it. A stand-in gh serves the run
+# list a hundred to a page, as jq would print it: 130 runs for one change, then main's own passed run on the second page.
+mn_dir=$(mktemp -d); mkdir -p "$mn_dir/bin"
+cat > "$mn_dir/bin/gh" <<'F'
+#!/bin/sh
+printf '%s\n' "$2" >> "$MN_DIR/calls"
+row() { printf '%s\t%s\tsuccess\t2026-12-24T20:00:00Z\t%s\n' "$1" "$2" "$3"; }
+lines() { i=0; while [ "$i" -lt "$1" ]; do row "$((1000 + i))" herbs line; i=$((i + 1)); done; }
+case "$2" in
+  *"/runs?"*"&page=1") lines 100 ;;
+  *"/runs?"*"&page=2") lines 30; row 902 "${MN_SHA:-beds}" main; row 901 beds main ;;
+  */runs/902/jobs*) echo yes ;;
+esac
+F
+chmod +x "$mn_dir/bin/gh"
+mn_gate() { : > "$mn_dir/calls"; MN_DIR="$mn_dir" PATH="$mn_dir/bin:$PATH" sh "$root/templates/scripts/ci/gate.sh" "$@" 2>/dev/null; }
+eq "a full check followed by 130 one-change runs is still main's last check" "beds	success	$(date -u -d 2026-12-24T20:00:00Z +%s)" "$(mn_gate last)"
+eq "...found in three calls: two pages of runs and the jobs of the one full check, none for a one-change run" "3" "$(grep -c . "$mn_dir/calls")"
+# Fifty runs that can be a full check are read at most, and a list that ends is not asked for again.
+cat > "$mn_dir/bin/gh" <<'F'
+#!/bin/sh
+printf '%s\n' "$2" >> "$MN_DIR/calls"
+case "$2" in
+  *"/runs?"*) i=0; while [ "$i" -lt "$MN_RUNS" ]; do printf '%s\tbeds\tsuccess\t2026-12-24T20:00:00Z\tmain\n' "$((1000 + i))"; i=$((i + 1)); done ;;
+  *) echo no ;;
+esac
+F
+eq "at most fifty runs that can be a full check have their jobs read" "51" "$(MN_RUNS=100 mn_gate last >/dev/null; grep -c . "$mn_dir/calls")"
+eq "a list shorter than a page is the last one asked for" "4" "$(MN_RUNS=3 mn_gate last >/dev/null; grep -c . "$mn_dir/calls")"
+rm -rf "$mn_dir"
 # The two-hourly backstop: it checks main whenever main moved, however lately, and never stands aside for waiting pull requests.
 eq "a backstop with no quiet time runs on a main that moved a minute ago, and still not on one that has not moved" "run skip: main has not moved since the last gate" "$(gate_decide b7e1garden a3c9beds $((gt_now - 60)) $gt_now 0 schedule) $(gate_decide c4d2sensors c4d2sensors $((gt_now - 60)) $gt_now 0 schedule)"
 gt_ci=$root/templates/.github/workflows/ci.yml
