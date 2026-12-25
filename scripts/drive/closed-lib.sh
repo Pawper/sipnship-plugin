@@ -20,9 +20,20 @@ issue_states_read() {
 }
 
 # closed_among NUMBERS: the numbers (one a line or space separated) that are closed. One that cannot be read is not closed.
+# All of them in one read (issue_states_read); one call each only when that read cannot be made. Asked one at a time,
+# six issues in progress held the approval 10 s (#6049).
 closed_among() {
-  for ca_n in $(printf '%s\n' "$1" | tr -d '\r'); do
-    if [ "$(issue_state_of "$ca_n")" = closed ]; then printf '%s\n' "$ca_n"; fi
+  ca_nums=$(printf '%s\n' "$1" | tr -d '\r'); ca_states=""
+  [ -z "$ca_nums" ] || [ -n "${ISSUE_STATE_CMD:-}" ] || ca_states=$(issue_states_read $ca_nums)
+  for ca_n in $ca_nums; do
+    case "
+$ca_states" in
+      *"
+$ca_n	closed"*) printf '%s\n' "$ca_n" ;;
+      *"
+$ca_n	"*) ;;
+      *) if [ "$(issue_state_of "$ca_n")" = closed ]; then printf '%s\n' "$ca_n"; fi ;;
+    esac
   done
   return 0
 }

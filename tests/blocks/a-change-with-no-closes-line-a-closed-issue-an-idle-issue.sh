@@ -123,6 +123,11 @@ eq "the same hold, once what it waits on has closed, is dropped as the board is 
 cl_started=$(printf '%s\n' '2026-11-21T08:00:00Z	me	<!-- sipnship-proposal {"status":"started","units":[{"issues":[31],"pr":0}]} -->')
 eq "a round whose issues closed a minute ago is running nothing" "" "$(running_round "$cl_started" "$(without_issues "31" "$(closed_among 31)")")"
 eq "a closed issue with a stale label is not counted as in progress" "32" "$(without_issues "$(printf '31\n32\n')" "$(closed_among "$(printf '31\n32\n')")")"
+# #6049: all the numbers in one read, one call each only for what that read leaves out.
+cl_ca=$( unset ISSUE_STATE_CMD
+  gh() { case "$2" in graphql) printf '31\tclosed\n32\topen\n' ;; *) case "$2" in *issues/33) echo closed ;; *) echo alone-"$2" ;; esac ;; esac; }
+  closed_among "$(printf '31\n32\n33\n')" | tr '\n' ' ' )
+eq "closed_among reads them together and asks alone only for one the read left out" "31 33 " "$cl_ca"
 eq "a closed issue's labels lose every State label and keep the rest" '{"labels":["design","drive"]}' "$(closed_labels_json "$(printf 'state:in-progress\ndesign\nstate: ready\ndrive\n')")"
 unset ISSUE_STATE_CMD
 # Closing an issue takes its State label off in the same step that closes it: the board library makes the one

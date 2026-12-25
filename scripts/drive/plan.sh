@@ -37,7 +37,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/areas-lib.sh"; . "$here/join-round-lib.sh"
 . "$here/area-plan-lib.sh"
-. "$here/fit-lib.sh"
+. "$here/fit-lib.sh"; . "$here/running-files-lib.sh"
 . "$here/name-files-lib.sh"
 . "$here/look-cache-lib.sh"; . "$here/plan-read-lib.sh"; . "$here/owner-lib.sh"; . "$here/snapshot-rows-lib.sh"; . "$here/plan-order-lib.sh"  # the snapshot in one pass, the ready issues in priority order (#3876)
 . "$here/plan-green-lib.sh"

@@ -140,6 +140,8 @@ eq "and an ask a builder could not answer as written" "1" \
   "$(AK_COMMENTS="$fx/ask-plain/bad-technical.md" PATH="$ak_dir/bin:$PATH" GH_REPO=maya/rooftop-garden sh "$root/templates/scripts/ci/ask-audit.sh" | grep -c '^#207: a choice has no short name')"
 eq "with issue numbers it reads only those, with its words, and needs no repository named" "207	none" \
   "$(AK_COMMENTS="$ak_fx/no-question.md" PATH="$ak_dir/bin:$PATH" GH_REPO= sh "$root/templates/scripts/ci/ask-audit.sh" --verdicts 207)"
+eq "with more issues than are read at once, each still gets its own one line" "201:none 202:none 203:none 204:none 205:none 206:none 207:none 208:none 209:none " \
+  "$(AK_COMMENTS="$ak_fx/no-question.md" PATH="$ak_dir/bin:$PATH" GH_REPO= sh "$root/templates/scripts/ci/ask-audit.sh" --verdicts 201 202 203 204 205 206 207 208 209 | sort | tr '\t\n' ': ')"
 # The drive's plan: waiting on the builder with no question is the drive's to set right.
 . "$root/scripts/drive/ask-gate-lib.sh"
 ak_facts=$(printf 'issue\t207\tFrost alerts\tstate:waiting-on-owner\tx\tb\nissue\t208\tSeed list\tstate:ready\tx\tb\n')

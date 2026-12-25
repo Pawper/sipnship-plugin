@@ -34,18 +34,60 @@ issue_branches() {
       if (index(nums, " " n " ")) print b }'
 }
 
+# change_files CHANGES
+# round_changes' lines, each with the files its pull request changes as a fourth
+# column, comma separated. One REST read a change, all at once (one after another
+# they held the approval 11 s for three, #6049), printed in the lines' order; a
+# read that fails leaves the column empty, and the areas still count. With no
+# folder to gather them in, they are read in turn.
+change_files() (  # a subshell of its own, so its wait is for its own reads alone
+  cf_dir=$(mktemp -d 2>/dev/null) || cf_dir=""
+  cf_i=0
+  while IFS= read -r cf_line; do
+    [ -n "$cf_line" ] || continue
+    cf_i=$((cf_i + 1))
+    if [ -n "$cf_dir" ]; then change_file_line "$cf_line" > "$cf_dir/$cf_i" & else change_file_line "$cf_line"; fi
+  done <<EOF_CHANGES
+$1
+EOF_CHANGES
+  [ -n "$cf_dir" ] || return 0
+  wait
+  cf_n=0; while [ "$cf_n" -lt "$cf_i" ]; do cf_n=$((cf_n + 1)); cat "$cf_dir/$cf_n"; done
+  rm -rf "$cf_dir"
+)
+
+change_file_line() {
+  cf_files=$(gh api "repos/{owner}/{repo}/pulls/${1%%	*}/files?per_page=100" --jq '.[].filename' 2>/dev/null | tr -d '\r' | tr '\n' ',')
+  printf '%s\t%s\n' "$1" "${cf_files%,}"
+}
+
 # unlanded_changes COMMENTS INPROG PULLS BRANCHES
 # change_clash's CHANGES lines for that work: "-<TAB>ISSUES<TAB>none<TAB>FILES". A loose issue counts only with
 # evidence, a branch or a live claim, so a label left behind holds nothing. A unit with no file known prints nothing.
 unlanded_changes() {
-  unlanded_units "$1" "$2" "$3" | while IFS="$(printf '\t')" read -r uc_nums uc_kind; do
-    uc_branches=$(issue_branches "$uc_nums" "$4")
-    if [ "$uc_kind" = loose ] && [ -z "$uc_branches" ]; then [ -n "$(idle_claimed "$uc_nums")" ] || continue; fi
-    uc_files=$(
-      for uc_n in $uc_nums; do listed_files "$(gh api "repos/{owner}/{repo}/issues/$uc_n" --jq '.body // ""' 2>/dev/null | tr -d '\r')"; echo; done
-      for uc_b in $uc_branches; do gh api "repos/{owner}/{repo}/compare/main...$uc_b" --jq '.files[].filename' 2>/dev/null | tr -d '\r'; done
-    )
-    uc_files=$(printf '%s\n' "$uc_files" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | tr '\n' ',')
-    [ -z "${uc_files%,}" ] || printf -- '-\t%s\tnone\t%s\n' "$uc_nums" "${uc_files%,}"
-  done
+  # Each unit's reads run at once with the others' (#6049), and the lines are printed in the units' order.
+  uc_dir=$(mktemp -d 2>/dev/null) || uc_dir=""
+  unlanded_units "$1" "$2" "$3" | {
+    uc_i=0
+    while IFS="$(printf '\t')" read -r uc_nums uc_kind; do
+      uc_i=$((uc_i + 1))
+      if [ -n "$uc_dir" ]; then unlanded_line "$uc_nums" "$uc_kind" "$4" > "$uc_dir/$uc_i" & else unlanded_line "$uc_nums" "$uc_kind" "$4"; fi
+    done
+    wait
+    [ -z "$uc_dir" ] || { uc_n=0; while [ "$uc_n" -lt "$uc_i" ]; do uc_n=$((uc_n + 1)); cat "$uc_dir/$uc_n"; done; }
+  }
+  [ -z "$uc_dir" ] || rm -rf "$uc_dir"
+}
+
+# unlanded_line NUMS KIND BRANCHES: one unit's line of unlanded_changes, or nothing.
+unlanded_line() {
+  uc_nums=$1
+  uc_branches=$(issue_branches "$uc_nums" "$3")
+  if [ "$2" = loose ] && [ -z "$uc_branches" ]; then [ -n "$(idle_claimed "$uc_nums")" ] || return 0; fi
+  uc_files=$(
+    for uc_n in $uc_nums; do listed_files "$(gh api "repos/{owner}/{repo}/issues/$uc_n" --jq '.body // ""' 2>/dev/null | tr -d '\r')"; echo; done
+    for uc_b in $uc_branches; do gh api "repos/{owner}/{repo}/compare/main...$uc_b" --jq '.files[].filename' 2>/dev/null | tr -d '\r'; done
+  )
+  uc_files=$(printf '%s\n' "$uc_files" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | tr '\n' ',')
+  [ -z "${uc_files%,}" ] || printf -- '-\t%s\tnone\t%s\n' "$uc_nums" "${uc_files%,}"
 }

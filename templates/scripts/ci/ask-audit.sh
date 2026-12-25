@@ -56,15 +56,16 @@ else
   nums=$(gh api "repos/$repo/issues?state=open&per_page=100" --paginate \
     --jq ".[] | select(.pull_request | not) | select([.labels[].name | $waiting] | any) | .number" 2>/dev/null) || exit 0
 fi
-for n in $nums; do
+one_issue() {
+  n=$1
   set_at=$(gh api "repos/$repo/issues/$n/events?per_page=100" \
     --jq "[.[] | select(.event == \"labeled\" and (.label.name | $waiting))] | last | .created_at // empty" 2>/dev/null) || set_at=""
   keep='true'
   [ -z "$set_at" ] || keep="(.created_at | fromdateiso8601) >= ((\"$set_at\" | fromdateiso8601) - 600)"
   out=$(gh api "repos/$repo/issues/$n/comments?per_page=100" \
-    --jq "[.[] | select($keep)] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || continue
+    --jq "[.[] | select($keep)] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || return 0
   word=$(printf '%s\n' "$out" | ask_check)
-  if [ "$words" = yes ]; then printf '%s\t%s\n' "$n" "$word"; continue; fi
+  if [ "$words" = yes ]; then printf '%s\t%s\n' "$n" "$word"; return 0; fi
   fix=$(ask_fix "$word")
   # Left waiting with nothing asked, the app says "your agent is putting it right" and its sweep sets it back to Ready
   # within minutes; one still waiting after an hour was not put right, so the line says so.
@@ -74,5 +75,15 @@ for n in $nums; do
     [ "$old" != true ] || fix="it has been waiting on the owner with nothing asked for more than an hour, and the row says your agent is putting it right; set it back to Ready or leave the ask. $fix"
   fi
   [ -z "$fix" ] || printf '#%s: %s.\n' "$n" "$fix"
+}
+# The plan's verdicts are read four issues at a time: two calls an issue, one after the other, took 15 s for nine
+# waiting issues (#6049). Each prints its one line whole, and the reader takes them by number, in any order.
+running=0
+for n in $nums; do
+  if [ "$words" != yes ]; then one_issue "$n"; continue; fi
+  one_issue "$n" &
+  running=$((running + 1))
+  [ "$running" -lt 4 ] || { wait; running=0; }
 done
+wait
 exit 0

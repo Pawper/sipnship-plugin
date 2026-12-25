@@ -84,3 +84,10 @@ printf '%s\n' "$ft_goals" > "$ft_done/.scratch/drive/done.tsv"
 eq "a change conflicting again is forgotten as done; a clean one stays" "$(printf 'merge-main 42\tMap')" "$(cat "$ft_done/.scratch/drive/done.tsv")"
 (cd "$ft_done" && PATH="$ft_done/bin:$PATH" sh "$root/scripts/drive/goal-done.sh" "$(printf 'merge-main 41\tBeds')" >/dev/null)
 eq "goal-done records a change goal with a head and a time" "1" "$(grep -c "merge-main 41" "$ft_done/.scratch/drive/done-head.tsv")"
+# #6049: the files of several changes are read at once, and the lines keep the changes' order.
+. "$root/scripts/drive/running-files-lib.sh"
+ft_read=$( gh() { case "$2" in *pulls/40/*) sleep 1; echo src/a ;; *pulls/41/*) echo src/b ;; *) return 1 ;; esac; }
+  change_files "$(printf '40\t3\twater\n41\t5\tmap\n42\t7\tbeds')" )
+eq "each change keeps its own files, in order, and one that cannot be read has none" "40${ft}3${ft}water${ft}src/a
+41${ft}5${ft}map${ft}src/b
+42${ft}7${ft}beds${ft}" "$ft_read"

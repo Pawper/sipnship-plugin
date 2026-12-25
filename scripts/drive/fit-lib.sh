@@ -37,18 +37,6 @@ round_changes() {
   }'
 }
 
-# change_files CHANGES
-# round_changes' lines, each with the files its pull request changes as a fourth
-# column, comma separated. One REST read a change; a read that fails leaves the
-# column empty, and the areas still count.
-change_files() {
-  printf '%s\n' "$1" | while IFS= read -r cf_line; do
-    [ -n "$cf_line" ] || continue
-    cf_files=$(gh api "repos/{owner}/{repo}/pulls/${cf_line%%	*}/files?per_page=100" --jq '.[].filename' 2>/dev/null | tr -d '\r' | tr '\n' ',')
-    printf '%s\t%s\n' "$cf_line" "${cf_files%,}"
-  done
-}
-
 # change_clash LIST ADDONLY CHANGES UNITS
 # LIST is the areas file's text, ADDONLY the paths changes only add to, CHANGES
 # change_files' lines, UNITS "NUMS<TAB>AREAS<TAB>FILES" lines (AREAS read from
