@@ -93,14 +93,14 @@ permissions:
 # A new push to a pull request cancels its older run, which would
 # otherwise hold a runner for a commit nobody will merge. The hourly
 # schedule shares one group and waits for its own kind, so a gate is never
-# cut short by another gate starting. A workflow_dispatch run proves one
-# commit (the queue's own dispatch after a landing or a batch's proof,
-# scripts/ci/queue/state.sh's ci_dispatch, and a person running the gate by
-# hand) and gets its own group keyed by that commit, so proving a fresh
-# landing never waits behind, or is cancelled by, an earlier gate that is
-# still running or has hung (#3092): before this, every dispatched run
-# shared the schedule's own group, so a hung hourly gate held every later
-# landing's own proof run cancelled unrun for as long as it ran. One
+# cut short by another gate starting. A landing's check of main (the queue's
+# dispatch, scripts/ci/queue/state.sh's ci_dispatch, or a start by hand) and
+# the two-hourly backstop share one group of their own, gate-main (#6128):
+# one full check of main runs at a time, so its one-fewer-than-online cap
+# holds across them and a machine stays free. The running one is never
+# cancelled; a newer one takes the place of a waiting one, which never
+# starts and reads as cancelled, never as passed. The price (#3092, undone on
+# purpose): a landing's proof waits for the running check. One
 # change's dispatched checks (inputs.pr) are replaced by a newer dispatch for
 # the same change, as a push replaces its older run, so a new head never
 # waits behind a run on a commit nobody will merge; a run of one part
@@ -109,7 +109,7 @@ permissions:
 # default one (a batch's or a rush's own branch) is replaced by a newer one
 # on that branch, so no machine works on a commit a newer one replaced (#3659).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '') || github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch && format('ref-{0}', github.ref_name) || github.event_name == 'workflow_dispatch' && format('gate-{0}', github.sha) || 'gate' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '') || github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch && format('ref-{0}', github.ref_name) || (github.event_name == 'workflow_dispatch' || github.event.schedule == '15 */2 * * *') && 'gate-main' || 'gate' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.pr != '' || github.ref_name != github.event.repository.default_branch)) }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
