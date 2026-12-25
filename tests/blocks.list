@@ -366,3 +366,4 @@
 . "$root/tests/blocks/a-slow-read-never-leaves-a-look-with-nothing-started-6010.sh"
 . "$root/tests/blocks/a-batch-the-line-failed-for-a-timed-out-test-waits-for-its-second-run-6126.sh"
 . "$root/tests/blocks/the-quick-checks-try-the-linux-beside-windows-first-5904.sh"
+. "$root/tests/blocks/a-drain-that-landed-looks-once-more-before-it-ends-6156.sh"

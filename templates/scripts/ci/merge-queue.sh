@@ -269,7 +269,7 @@ if [ "$mode" = drain ]; then
 ' "$attention" "$(drain_attention "$(rush_unpaused "$open")" "$base" "$retried")" | sed '/^$/d' | sort -u -n)
     printf '%s\n' "$open" > "$flaky_dir/open.tsv" 2>/dev/null || true
     printf '%s\n' "$attention" | sed '/^$/d' | awk -F'\t' '{ w = ($2 != "" ? $2 : "failed CI twice"); printf "%s\t%s\t%s\t\n", $1, w, (w ~ /cancelled/ ? "every job was cancelled again" : "its checks stay red") }' > "$flaky_dir/attention.tsv" 2>/dev/null || true
-    publish_now draining "$flaky_dir/open.tsv"; gather_lap "telling SipNShip the open changes and what needs attention"
+    drain_picture; gather_lap "telling SipNShip the open changes and what needs attention"
     queue_step="drain round $round: choosing what to merge"; round_read "$open"; gather_lap "reading each change for the round (round_read)"
     pick=$(drain_candidates "$round_pool_list" "$base" "$tried")
     rush_round_pick # Land now on one: alone; on several: one batch of only them; Land next: at the front (queue/rush-levels.sh)
@@ -293,7 +293,7 @@ if [ "$mode" = drain ]; then
     # this round's read was once left behind with the queue "done".
     case "$step" in
       wait) say "round $round: nothing new is green; $(drain_waiting_say "$waiting" "${line_unstarted_n:-0}"), waiting two minutes."; late_wait_note "$round"; sleep 120; continue ;;
-      end-wait) say "round $round: $(drain_end_line wait "$waiting" "$queued_only")"; break ;;
+      end-wait) ! drain_look_again || { round=$((round - 1)); continue; }; say "round $round: $(drain_end_line wait "$waiting" "$queued_only")"; break ;;
       stop) say "round $round: nothing new is green, and $waiting still running after $drain_minutes minutes; stopping."; break ;;
       look) last_look=1; say "round $round: nothing green right now; one more look in a minute before stopping."; sleep 60; round=$((round - 1)); continue ;;
       done) say "round $round: nothing left to merge."; break ;;

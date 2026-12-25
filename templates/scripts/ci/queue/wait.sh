@@ -262,3 +262,20 @@ batch_in_run_ends() {
   drain_ended_in_run=yes
   say "round $2: a batch is in its full run; nothing else is merged or batched until it lands, so it is never superseded. Ending this drain; the next one lands it."
 }
+
+# drain_picture: the round's picture for the Queue page, sent beside the drain rather than waited for (#6156): a later
+# publish waits for it (batch_picture_wait), so an older picture never lands over a newer one.
+drain_picture() {
+  [ -z "${bp_pid:-}" ] || batch_picture_wait || return 0
+  (QUEUE_PUBLISH_SECONDS=${QUEUE_BATCH_PICTURE_SECONDS:-300}; publish_now draining "$flaky_dir/open.tsv") & bp_pid=$!
+}
+
+# drain_look_again: 0 once, in a drain that has landed something and is about to end with others still in their checks.
+# One that turned green while this round read, told and decided is taken now, not by a fresh run minutes later (#6156).
+drain_look_again() {
+  [ -z "${drain_looked_again:-}" ] && [ -n "${d_begin:-}" ] || return 1
+  dla_head=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)
+  [ -n "$dla_head" ] && [ "$dla_head" != "$d_begin" ] || return 1
+  drain_looked_again=1
+  say "A change landed in this run, so it looks once more before ending: one that turned green meanwhile is taken now."
+}

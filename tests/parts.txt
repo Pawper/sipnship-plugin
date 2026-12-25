@@ -375,3 +375,4 @@ shell-3 a project that is not connected sends nothing from the audit or the rule
 shell-3 a question about a change that has landed or closed is over (drive, #6102)
 shell-4 a slow read never leaves a look with nothing started (drive, #6010)
 shell-2 the quick checks before a push try the Linux beside Windows first
+queue a drain that landed looks once more, and reads on while its picture is sent (6156)
