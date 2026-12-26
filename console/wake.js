@@ -239,7 +239,7 @@ function launchRun({ env, repoId, root }) {
  * The connection itself. Everything it touches is handed in, so the suite runs it with a stand-in socket, clock
  * and drive look. Resolves when it ends: no session for a while, the token refused, or `stop()`.
  */
-function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {}, update = require('./listen-update') } = {}) {
+function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {}, update = require('./listen-update'), localModels = require('./local-models').report } = {}) {
   const note = (line) => writeLog(env, `[${repoId}] ${line}`, now());
   const logTick = (r) => { note(`look ended: ${r && r.outcome ? r.outcome : 'no word'}${spentWords(r && r.github)}`); log(r); };
   const entry = tokens.find(String(repoId), env);
@@ -362,6 +362,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     touchAlive(env, now());
     say({ beat: true });
     looks.retry();
+    if (open) localModels({ env, repoId, fetchFn, now: now() }); // the card and local models, their own call, at most once a minute (./local-models)
     if (open && beats % 4 === 3) askInstructions('looked');
     // Held by the listener alone (no session), the connection looks on the usual beat, as a timed drive would.
     if (++beats % LOOK_EVERY === 0 && !sessionsAlive(env, now()) && listenerAlive(env, now())) looks.wake();

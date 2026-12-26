@@ -176,6 +176,7 @@ queue a timed round runs on a model that fits it
 shell-5 a landing wakes the drive
 shell-6 a change behind a landing is brought up to date ahead of it
 shell-6 a press wakes the drive on the builder machine
+shell-6 the computer reads its graphics card and local models
 shell-2 wake-report-lib: which word started each round, and how long it ran (#2957)
 shell-6 the look bounds the plan and says when it ran out of time (#3541)
 shell-6 the release is prepared beside the plan 5796

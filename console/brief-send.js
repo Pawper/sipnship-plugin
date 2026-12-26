@@ -377,6 +377,7 @@ async function main() {
   try { agents = sessions.readSessions({ root: process.cwd(), worktrees: trees, localModels: local.map((m) => m.model) }); } catch { /* no sample */ }
   const line = await sendBrief({ text, session: arg('--session') || '', repo: arg('--repo'), runners, sessions: agents, ownerSteps: ownerSteps(process.cwd()), localModels: local, sampleOnly, digest });
   if (line) process.stdout.write(line + '\n');
+  await require('./local-models').report({ env, repo: arg('--repo') }); // after the brief, so it never delays it
 }
 
 // Exported before main runs: main reaches listen.js, which reads `base` from this
