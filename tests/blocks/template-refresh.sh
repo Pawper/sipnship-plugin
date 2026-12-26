@@ -3,6 +3,13 @@ section 'template refresh'
 . "$root/scripts/sync/sync-lib.sh"
 . "$root/scripts/sync/known-lib.sh"
 . "$root/scripts/sync/sync-deps.sh"
+# The block makes its own sandbox, alone or in a part (#6171): a project with none of the plugin's sources, and a guard
+# that refuses to run the healing step (which pushes) anywhere outside the suite's own temporary folder.
+gp=$(mktemp -d)
+sandboxed() {
+  sb_here=$(pwd -P); sb_tmp=$(cd "${SUITE_TMP_ROOT:-${TMPDIR:-/tmp}}" && pwd -P)
+  case "$sb_here" in "$sb_tmp"/*) "$@" ;; *) echo "refused: not in the test sandbox ($sb_here)" >&2; return 97 ;; esac
+}
 owned='# comment
 scripts/ci/merge-queue.sh
 .github/workflows/audit.yml
@@ -164,28 +171,30 @@ git -C "$kr" checkout -q -b kh-mine; sed -i 's/six/seven/' "$kr/plugin/templates
 git -C "$kr" checkout -q kh-main; printf "$kh_noon" > "$kr/plugin/templates/a/x.sh"; git -C "$kr" commit -q -am noon
 git -C "$kr" push -q origin kh-mine kh-main
 kh_joined=$(norm_hash "$(printf 'water at seven\nmulch the beds\ncheck the hoses at noon')")
-kh_out=$(cd "$kr" && known_heal kh-mine kh-main kh-mine)
+kh_out=$(cd "$kr" && sandboxed known_heal kh-mine kh-main kh-mine)
 eq "behind main, the queue says it added the joined version" "1" "$(printf '%s\n' "$kh_out" | grep -c 'lacked the version main would hold of a/x.sh; the queue added it on the branch')"
 eq "and pushed a merge with main whose list holds it" "2 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-mine | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-mine:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
 eq "with the merged file, never a hand-made one" "$kh_joined" "$(norm_hash "$(git -C "$kh_o" show kh-mine:plugin/templates/a/x.sh)")"
 git -C "$kr" checkout -q -b kh-cur kh-mine; git -C "$kr" merge -q --no-edit kh-main; git -C "$kr" push -q origin kh-cur
-kh_out=$(cd "$kr" && known_heal kh-cur kh-main kh-cur)
+kh_out=$(cd "$kr" && sandboxed known_heal kh-cur kh-main kh-cur)
 eq "current with main, one plain commit on the branch" "1 1" "$(git -C "$kh_o" rev-list --parents -n 1 kh-cur | wc -w | awk '{ print $1 - 1 }') $(git -C "$kh_o" show kh-cur:plugin/templates/KNOWN.txt | grep -c "^a/x.sh $kh_joined\$")"
-eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && known_heal FETCH_HEAD kh-main kh-cur)"
-eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && known_heal HEAD HEAD x)"
+eq "a list that is whole is left alone, quietly" "" "$(cd "$kr" && git fetch -q origin kh-cur && sandboxed known_heal FETCH_HEAD kh-main kh-cur)"
+eq "the healing step refuses to run in the real checkout, so no push can reach its remote" "97" "$( (cd "$root" && sandboxed known_heal HEAD HEAD x) >/dev/null 2>&1; echo $?)"
+eq "the sandbox's only remote is its own bare repository" "$(cd "$kh_o" && pwd -P)" "$(cd "$(git -C "$kr" remote get-url origin)" && pwd -P)"
+eq "a checkout with no list is left alone" "" "$(cd "$gp" 2>/dev/null && sandboxed known_heal HEAD HEAD x)"
 # A change that still carries its own copy of the known list, which conflicts with main's, lands alone without a
 # conflict: main's copy is taken in the merge the queue pushes (#3837). A conflict in any other file is left alone.
 git -C "$kr" checkout -q -b kc-main kh-main; printf 'b/y.sh 1111\n' >> "$kr/plugin/templates/KNOWN.txt"; git -C "$kr" commit -q -am "main lists y"
 git -C "$kr" checkout -q -b kc-mine kh-main; printf 'b/z.sh 2222\n' >> "$kr/plugin/templates/KNOWN.txt"; git -C "$kr" commit -q -am "mine lists z"
 git -C "$kr" push -q origin kc-main kc-mine
-kc_out=$(cd "$kr" && known_heal kc-mine kc-main kc-mine)
+kc_out=$(cd "$kr" && sandboxed known_heal kc-mine kc-main kc-mine)
 eq "a conflict only in the list is said, and main's copy taken" "1" "$(printf '%s\n' "$kc_out" | grep -c "the generated list conflicted with main's, so the queue took main's copy on the branch, and CI runs again")"
 eq "the pushed merge has two parents" "2" "$(git -C "$kh_o" rev-list --parents -n 1 kc-mine | wc -w | awk '{ print $1 - 1 }')"
 eq "and holds main's list, not its own" "$(git -C "$kr" rev-parse kc-main:plugin/templates/KNOWN.txt)" "$(git -C "$kh_o" rev-parse kc-mine:plugin/templates/KNOWN.txt)"
 git -C "$kr" checkout -q -b kc-own kh-main; printf 'mine\n' > "$kr/README.md"; printf 'b/w.sh 3333\n' >> "$kr/plugin/templates/KNOWN.txt"; git -C "$kr" commit -q -am "own file and list"
 git -C "$kr" checkout -q -b kc-clash kc-main; printf 'theirs\n' > "$kr/README.md"; git -C "$kr" commit -q -am "clash"
 git -C "$kr" push -q origin kc-own
-eq "a conflict in another file is the change's own and left alone" "" "$(cd "$kr" && known_heal kc-own kc-clash kc-own)"
+eq "a conflict in another file is the change's own and left alone" "" "$(cd "$kr" && sandboxed known_heal kc-own kc-clash kc-own)"
 . "$root/tests/generated-landing.sh"
 . "$root/tests/serial-list-landing.sh"
 . "$root/tests/manifest-first-landing.sh"
