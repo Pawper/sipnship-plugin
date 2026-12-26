@@ -382,4 +382,6 @@ queue a landing run gives way to the drain behind it, and a lap names its calls 
 queue a drain that landed looks once more, and reads on while its picture is sent (6156)
 shell-7 one drain can be tried on another machine before the setting changes
 shell-7 held changes are worked out again only when something changed
+queue a landed change's worktree is tidied with one read of its own branch (6172)
+shell-4 the parts a change touches are chosen by one Node program (6037)
 shell-7 a change is read by another agent before it lands, by readers its size asks, and a finding stands only if it is not refuted (drive)

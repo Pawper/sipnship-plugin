@@ -60,7 +60,14 @@ $own")
 
 # One call for every ended pull request: merged or closed, with its branch.
 ends=""
-if command -v gh >/dev/null 2>&1; then
+if [ "$cmd" = prune ] && [ -n "$only" ] && [ "$branches" != yes ]; then
+  # One branch asked for (the queue, after each landing): ten pages of ended pull requests for each landed change
+  # was most of a landing's calls (#6172). It is asked for by its own name, and not at all with no worktree here.
+  if [ -n "$(worktree_for_branch "$pairs" "$only")" ] && command -v gh >/dev/null 2>&1; then
+    ends=$(gh api "repos/{owner}/{repo}/pulls?state=closed&head={owner}:$only&per_page=100" \
+      --jq '.[] | [(if .merged_at then "merged" else "closed" end), .head.ref] | @tsv' 2>/dev/null || true)
+  fi
+elif command -v gh >/dev/null 2>&1; then
   # REST, ten pages of a hundred (the newest thousand ended pull requests): gh pr list would spend GraphQL points.
   for p in 1 2 3 4 5 6 7 8 9 10; do
     page=$(gh api "repos/{owner}/{repo}/pulls?state=closed&per_page=100&page=$p" \

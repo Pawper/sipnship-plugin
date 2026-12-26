@@ -373,4 +373,6 @@
 . "$root/tests/blocks/a-drain-that-landed-looks-once-more-before-it-ends-6156.sh"
 . "$root/tests/blocks/one-drain-can-be-tried-on-another-machine-before-the-setting-changes.sh"
 . "$root/tests/blocks/held-changes-are-worked-out-again-only-when-something-changed.sh"
+. "$root/tests/blocks/a-landed-changes-worktree-is-tidied-with-one-read-of-its-own-6172.sh"
+. "$root/tests/blocks/the-parts-a-change-touches-are-chosen-in-node-6037.sh"
 . "$root/tests/blocks/a-change-is-read-by-another-agent-before-it-lands-5078.sh"

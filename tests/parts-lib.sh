@@ -143,24 +143,11 @@ block_script() {
 # parts_touching FILE... < suite: the parts with a block that names any of
 # the files (a path under plugin/ is looked for without that prefix, as
 # the suite writes it), one per line, in the parts file's order. A block's
-# own file (tests/blocks/*.sh) selects that block's part.
-parts_touching() {
-  pt_script=$(cat)
-  for pt_part in $(part_names); do
-    for pt_file in "$@"; do
-      pt_rel=${pt_file#plugin/}; pt_rel=${pt_rel#./}
-      # The console's own files are run whole by the one console block.
-      case "$pt_rel" in console/*) [ "$pt_part" = console ] && { printf '%s\n' console; break; } ;; esac
-      case "$pt_rel" in tests/blocks/*.sh)
-        pt_name=$(block_file_name "${root:-.}/$pt_rel")
-        if [ -n "$pt_name" ] && [ "$(part_of "$pt_name")" = "$pt_part" ]; then printf '%s\n' "$pt_part"; break; fi ;;
-      esac
-      if printf '%s\n' "$pt_script" | part_script "$pt_part" | grep -qF -- "$pt_rel"; then
-        printf '%s\n' "$pt_part"; break
-      fi
-    done
-  done
-}
+# own file (tests/blocks/*.sh) selects that block's part. One Node program
+# (tests/parts-touching.mjs, #6037): as a shell loop it started a filter and a
+# search for every part and file.
+parts_lib_root=$root # where the program is, though a test points root at a made-up suite
+parts_touching() { node "$parts_lib_root/tests/parts-touching.mjs" "$(parts_file)" "${root:-.}" "$@"; }
 
 # block_failed TEXT: record a failure's lines against the current block.
 block_failed() {
