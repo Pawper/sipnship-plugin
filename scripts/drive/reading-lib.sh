@@ -1,0 +1,63 @@
+#!/bin/sh
+# A change is read by another agent before it lands (specs/009-queue-requests, "A change is read by another agent before
+# it lands", #5078). The drive's part: which readers a change gets, the one line a reading leaves on the change, and which
+# findings stand. Sourced by the drive; functions only, no model and no gh.
+
+# reading_readers FILES
+# FILES: one line per changed file, "ADDED DELETED PATH" separated by tabs. Prints how the change is read:
+#   one   - no code (only prose, a mock or a note): one reader asking both questions
+#   first - a few lines to a file nothing else shares: the first reader only
+#   both  - everything else: both readers
+reading_readers() {
+  printf '%s\n' "$1" | awk -F'\t' '
+    NF < 3 { next }
+    { n++; lines += $1 + $2 }
+    $3 !~ /\.(md|txt|html|css|svg|png|json)$/ || $3 ~ /(^|\/)(package|tsconfig)[^\/]*\.json$/ { code = 1 }
+    $3 ~ /^(packages\/core|plugin\/scripts|plugin\/hooks|plugin\/templates|scripts\/ci|\.github|design\/tokens)/ { shared = 1 }
+    END {
+      if (n == 0) { print "both"; exit }
+      if (!code) print "one"
+      else if (n == 1 && lines <= 20 && !shared) print "first"
+      else print "both"
+    }'
+}
+
+# reading_line HEAD STATE FINDINGS
+# The one line a reading leaves as a comment on the change; STATE is reading, sound or sent-back, FINDINGS the standing count.
+reading_line() {
+  printf '<!-- sipnship-reading head=%s state=%s findings=%s -->\n' "$1" "$2" "$3"
+}
+
+# reading_state COMMENTS HEAD
+# COMMENTS: the change's comments, one line each at least. Prints the state of the latest reading of HEAD, or none.
+# A reading of an earlier head says nothing about this one.
+reading_state() {
+  printf '%s\n' "$1" | awk -v head="$2" '
+    /<!-- sipnship-reading / && index($0, "head=" head " ") {
+      s = $0; sub(/.*state=/, "", s); sub(/ .*/, "", s); last = s
+    }
+    END { print (last == "" ? "none" : last) }'
+}
+
+# reading_holds STATE
+# Whether the change is kept out of a batch: a standing finding, or a reading not finished. Exit 0 when held.
+reading_holds() {
+  case "$1" in reading | sent-back) return 0 ;; *) return 1 ;; esac
+}
+
+# reading_may_start BUILDER READER READINGS
+# A reader is never the agent that built the change, and at most two readings are made of one change; a third goes to the
+# builder as an ask. Prints ok, same-agent or ask.
+reading_may_start() {
+  if [ -n "$1" ] && [ "$1" = "$2" ]; then echo same-agent
+  elif [ "${3:-0}" -ge 2 ]; then echo ask
+  else echo ok
+  fi
+}
+
+# reading_standing VERDICTS
+# VERDICTS: one line per finding, "VERDICT<TAB>SENTENCE", VERDICT being refuted or stands. A finding the refuter showed
+# wrong is dropped and never shown; prints the sentences of those it could not refute, one a line.
+reading_standing() {
+  printf '%s\n' "$1" | awk -F'\t' '$1 == "stands" && NF >= 2 { print $2 }'
+}

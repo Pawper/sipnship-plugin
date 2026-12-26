@@ -830,6 +830,26 @@ The goal lines and what each means:
 - **`restart-queue`.** Stop the queue process if one is still running, look in the main checkout for a stray
   modified tracked file and move it aside, then run the queue again.
 
+## Reading a change before it lands
+
+Spec: `specs/009-queue-requests`, "A change is read by another agent before it lands". When a change an agent built opens
+or is pushed to, start readers beside its checks (`reading-lib.sh` holds the choices):
+
+- `reading_readers` says how it is read: `one` reader for a change with no code, the `first` reader only for a few lines
+  to an unshared file, otherwise `both`. Start each in a folder it cannot write to, from the change, its issue and its spec,
+  never from the building agent's own account. `reading_may_start` refuses the agent that built the change and, after two
+  readings, answers `ask`: a third goes to the builder as an ask.
+- The first reader asks "does it do what was asked, as the real thing will use it?" (a test fed a shape the real code never
+  makes, a path the owner's click never reaches, work claimed and not done). The second asks "what else does it touch, and
+  for whom?" (one person's figures shown to another, a check that would fail every later change, landing after a pause,
+  anything that could stop the queue).
+- Each finding goes to a refuter whose only job is to show it wrong, by running the code or reading what it does.
+  `reading_standing` keeps only what was not refuted. Post `reading_line HEAD STATE N` with one plain comment on the change
+  (`reading` when started, then `sound` or `sent-back`); a standing finding goes to the building agent as that comment.
+- A finding that would not hurt a person, break something working, miss what was asked or land past a pause does not keep
+  the change back: file it as its own issue. A change whose `reading_state` for its head is `reading` or `sent-back`
+  is not put in a batch (`reading_holds`).
+
 ## d. Hangups while pursuing
 
 Three kinds, three moves, never a fourth.
