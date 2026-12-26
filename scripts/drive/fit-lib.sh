@@ -206,14 +206,20 @@ fit_list() {
   [ ! -f "$ap_areas" ] || ap_list=$(areas_read "$ap_areas")
 }
 
+# publish_running COMMENTS: the units publish-round.sh would count as running if the round were published now (#6248):
+# from the started round and the In progress labels alone, read fresh. A unit whose change is held for the owner, or that
+# nobody is on, still counts while its label says so.
+publish_running() {
+  running_units "$1" "$(for pr_l in state:in-progress state:%20in-progress; do gh api "repos/{owner}/{repo}/issues?state=open&labels=$pr_l&per_page=100" --jq '.[].number' 2>/dev/null; done)"
+}
+
 # A start the builder pressed does not wait for the round, but one publishing would refuse is held, before anything is
-# claimed (#5443). The running units are read as publish-round.sh reads them: from the In progress labels alone.
+# claimed (#5443). The running units are read as publish-round.sh reads them (publish_running).
 fit_pressed() {
   printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
   fit_list
-  ap_inprog=$(for ap_l in state:in-progress state:%20in-progress; do gh api "repos/{owner}/{repo}/issues?state=open&labels=$ap_l&per_page=100" --jq '.[].number' 2>/dev/null; done)
   ap_proposed=$(fill_proposed_areas "$ap_list" "$(proposed_units "$comments")" "$approved")
-  approved=$(approve_fit "$approved" "$ap_list" "" "$ap_proposed" "" "$(running_units "$comments" "$ap_inprog")" "$(apart_lines "$comments")")
+  approved=$(approve_fit "$approved" "$ap_list" "" "$ap_proposed" "" "$(publish_running "$comments")" "$(apart_lines "$comments")")
 }
 
 join_published() {
@@ -282,5 +288,5 @@ fit_dispatches() {
   printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
   ap_changes=$(change_files "$(round_changes "$comments" "$open_prs" "$pull_lines")"; unlanded_changes "$comments" "$inprog" "$pull_lines" "$ap_branches")  # work with no pull request yet keeps its files too (#5928)
   ap_add=""; [ ! -f .claude/add-only.txt ] || ap_add=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r')
-  approved=$(approve_fit "$approved" "$ap_list" "$ap_add" "$ap_proposed" "$ap_changes" "$ap_running" "$(apart_lines "$comments")")
+  approved=$(approve_fit "$approved" "$ap_list" "$ap_add" "$ap_proposed" "$ap_changes" "$(publish_running "$comments")" "$(apart_lines "$comments")")
 }

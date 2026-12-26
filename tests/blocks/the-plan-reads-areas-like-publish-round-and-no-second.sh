@@ -258,3 +258,14 @@ eq "a second look within the window is answered from the first" "1" "$(wc -l < "
 (cd "$bc_dir/repo" && BOARD_NOW_TTL=0 PATH="$bc_dir/bin:$PATH" sh "$root/hooks/scripts/board-now.sh" >/dev/null 2>&1)
 eq "a ttl of zero reads fresh" "2" "$(wc -l < "$bc_dir/calls" | tr -d ' ')"
 rm -rf "$bc_dir"
+# #6248: what the plan proposes is checked against what publishing counts as running, every issue labelled In progress,
+# before it is printed: a unit in such an area is a hold, never a dispatch publishing refuses.
+da_started='x <!-- sipnship-proposal {"status":"started","units":[{"issues":[301],"areas":["watering"]}],"held":[]} -->'
+da_pub=$(publisher_running "$da_started" "$(printf 'issue\t301\tWater the beds\tstate:in-progress\nissue\t402\tTimer\tstate:ready\n')")
+eq "an issue labelled In progress keeps its unit running for publishing" "301${da_t}watering" "$da_pub"
+. "$root/scripts/drive/rank-lib.sh"
+da_safe=$(gh() { :; }; round_areas_safe "$(printf 'dispatch 402\tWater the beds on a timer\n')" "$da_one_units" "$da_list" "$da_pub" "$(printf '301\tWater the beds\n')")
+eq "a proposed unit in that area is a hold behind it" "hold 402${da_t}Water the beds on a timer${da_t}After: Water the beds [area: watering] (after: 301)" "$da_safe"
+da_free=$( cd "$(mktemp -d)" && gh() { :; } && round_areas_safe "$(printf 'dispatch 402\tWater the beds on a timer\n')" "$da_one_units" '' "$(printf '301\tsrc/water/timer.ts\n')" "$(printf '301\tWater the beds\n')" )
+eq "with no areas list a unit on a running unit's file is a hold too" "1" "$(printf '%s\n' "$da_free" | grep -c '^hold 402')"
+eq "the plan holds it before the proposal is numbered" "yes" "$(awk '/round=.\(round_areas_safe /{ a = NR } /^number_proposal /{ b = NR } END { if (a && b && a < b) print "yes" }' "$root/scripts/drive/plan.sh")"

@@ -72,6 +72,13 @@ eq "with nothing to work them out from it is held, and the reason said" "1" "$(p
 ft_run_units="3${ft}water"
 eq "what publishing would refuse is not handed out" "1" "$(approve_fit "dispatch 7" "$ft_list" "" "7${ft}water${ft}" "" "$ft_run_units" "" 2>/dev/null | grep -c '^held: .*would be refused when the round is published')"
 eq "an apart line published with the round keeps the pair apart" "dispatch 7" "$(approve_fit "dispatch 7" "$ft_list" "" "7${ft}water${ft}" "" "$ft_run_units" "$(apart_lines '<!-- sipnship-proposal {"status":"proposed","units":[],"held":[],"apart":[{"issues":[3,7],"why":"one renames a title","areas":["water"]}]} -->')")"
+# #6248: a unit whose change is held for the owner still owns its areas while its issue is labelled In progress, for
+# publishing; so the approval holds a unit there too.
+printf '40\tyes\t3\t\n' > "$ft_dir/pulls"; ft_round '"water"' > "$ft_dir/comments"
+eq "a unit publishing would refuse for a held change's area is never approved" "1" "$(ft_run | grep -c '^nothing: dispatch #7 would be refused when the round is published: .*running unit #3 owns')"
+ft_round '"beds"' > "$ft_dir/comments"
+eq "one clear of the held change's area starts" "dispatch 7
+approved by Auto Drive" "$(ft_run)"
 # A goal naming a change is recorded against its head and comes back once nobody is on it.
 eq "needed, nobody on it, head moved: derived again" "yes" "$(done_change_forgotten aaa 100 bbb yes "" 200)"
 eq "needed, nobody on it, the agent long gone: derived again" "yes" "$(done_change_forgotten aaa 100 aaa yes "" 9000)"

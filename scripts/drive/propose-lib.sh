@@ -183,18 +183,19 @@ round_file_check() {
 # (hold: NUMS | after: NUMS | areas: NAME), so the rest of the round still
 # publishes. Bounded to the round's own dispatch count, so a round that still
 # fails some other way is returned as it came rather than looped forever.
-# With no areas list, or nothing running, the round passes unchanged: the
-# project's own area list is what publish-round.sh would read too, and a
-# round nothing runs beside is never refused this way.
+# It asks publish_problem, so a fix for a failure on main runs apart here as it
+# does there. With no areas list each unit's own files are its areas, as when
+# the round is published. With nothing running the round passes unchanged.
 round_areas_safe() {
   rs_round=$1; rs_units=$2; rs_list=$3; rs_running=${4:-}; rs_titles=${5:-}
-  if [ -z "$rs_list" ] || [ -z "$rs_running" ]; then printf '%s\n' "$rs_round"; return 0; fi
+  if [ -z "$rs_running" ]; then printf '%s\n' "$rs_round"; return 0; fi
+  rs_named=$rs_list; [ -n "$rs_named" ] || rs_named=$(guessed_areas "$rs_units")
   rs_bound=$(($(printf '%s\n' "$rs_round" | grep -c '^dispatch ') + 1))
   rs_n=0
   while [ "$rs_n" -lt "$rs_bound" ]; do
     rs_n=$((rs_n + 1))
     rs_file=$(round_file "$rs_round" "$rs_units" "$rs_list" "" "")
-    rs_err=$(area_problem "$(round_areas "$rs_list" "$rs_file")" "$rs_running")
+    rs_err=$(publish_problem "$(round_areas "$rs_named" "$rs_file")" "$rs_running")
     rs_nums=$(printf '%s' "$rs_err" | sed -n 's/.*(hold: \([0-9][0-9 ]*\) | after: \([0-9][0-9 ]*\) | areas: \([^)]*\)).*/\1\t\2\t\3/p')
     [ -n "$rs_nums" ] || break
     rs_target=$(printf '%s' "$rs_nums" | cut -f1)
@@ -214,6 +215,22 @@ round_areas_safe() {
   printf '%s\n' "$rs_round"
 }
 
+# guessed_areas UNITS: the areas list of a project that keeps none, each unit's
+# own files standing for its areas, as publish-round.sh is given it.
+guessed_areas() {
+  echo "# Guessed by the plan from each unit's files: this project keeps no list of areas."; echo "unplaced .scratch/drive/unplaced"
+  printf '%s\n' "$1" | awk -F'\t' '$1 == "unit" { n = split($5, f, ","); for (i = 1; i <= n; i++) if (f[i] != "" && f[i] != "@tooling" && !(f[i] in s)) { s[f[i]] = 1; print f[i] " " f[i] } }'
+}
+
+# publisher_running COMMENTS FACTS: the units publish-round.sh counts as running
+# (#6248): from the started round and every open issue of FACTS (board-now.sh's
+# lines) labelled In progress, whatever else is known of it. A unit whose change
+# is held for the owner, or that nobody is on, still counts while its label says
+# so, so the plan proposes nothing in its area that publishing would refuse.
+publisher_running() {
+  running_units "$1" "$(printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,state: ?in-progress,/ { print $2 }')"
+}
+
 # publish_proposal ROUND UNITS AREAS FACTS SIZED [STALL [RUNNING [TITLES [PREVIOUS]]]]
 # Writes the round file to .scratch/drive/round.txt and publishes it with
 # publish-round.sh, then prints one line the round's report carries:
@@ -231,11 +248,9 @@ publish_proposal() {
   pp_round=$1; pp_list=$3; pp_areas=.claude/areas.txt
   if [ -z "$pp_list" ]; then
     pp_areas=.scratch/drive/areas-guessed.txt
-    { echo "# Guessed by the plan from each unit's files: this project keeps no list of areas."; echo "unplaced .scratch/drive/unplaced"
-      printf '%s\n' "$2" | awk -F'\t' '$1 == "unit" { n = split($5, f, ","); for (i = 1; i <= n; i++) if (f[i] != "" && f[i] != "@tooling" && !(f[i] in s)) { s[f[i]] = 1; print f[i] " " f[i] } }'; } > "$pp_areas"
-  else
-    pp_round=$(round_areas_safe "$pp_round" "$2" "$pp_list" "${7:-}" "${8:-}")
+    guessed_areas "$2" > "$pp_areas"
   fi
+  pp_round=$(round_areas_safe "$pp_round" "$2" "$pp_list" "${7:-}" "${8:-}")
   # The file is built beside the round file, read back and checked, and moved into place whole: a line spliced into another (#2540) is built again once and never published.
   pp_tmp=.scratch/drive/round.txt.$$; pp_try=0; pp_ok=no
   while [ "$pp_try" -lt 2 ] && [ "$pp_ok" = no ]; do

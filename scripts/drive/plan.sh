@@ -255,6 +255,9 @@ round=$(quiet_declined_goals "$round" "$facts" .scratch/drive/declined.tsv); ext
 round=$(say_every_pr "$round" "$snapshot")  # every open pull request has a line, whatever its checks say
 plan_stage "landing, release and deploy read"
 round=$(drop_moved_fixes "$(lead_red_main "$round")" busy)  # a red main's goal is the first numbered line (rank-lib.sh); a fix only for the head of now (#5980)
+# Held here, before the proposal is printed or kept, is what publishing the round would refuse (#6248).
+run_units=$(publisher_running "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$facts")
+[ -z "$run_units" ] || round=$(round_areas_safe "$round" "${units:-}" "$areas_text" "$run_units" "${issue_titles:-$(issue_titles_from_facts "$facts")}")
 number_proposal "$round"; [ "${PLAN_PUBLISH:-yes}" = no ] || plan_goals_keep "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
 # Auto Drive, from the drive issue's label drive:auto: one REST call. On is a
 # standing approval; off, the proposal is posted and waits for a reply.
@@ -275,6 +278,6 @@ held_wait_note "${held_since:-}" "$(date +%s)"
 summary_note
 health_note
 wake_note
-# The proposal is published by this run itself, never left to the round's model (propose-lib.sh, #2101): the report carries this line. RUNNING, TITLES feed round_areas_safe's own check inside publish_proposal (#2820).
+# The proposal is published by this run itself, never left to the round's model (propose-lib.sh, #2101): the report carries this line. The publisher's running units and TITLES feed round_areas_safe's check inside publish_proposal (#2820).
 [ -z "${PLAN_CHECKOUT_SAID:-}" ] || stall_said=$(checkout_stall "$PLAN_CHECKOUT_SAID")  # a drive copy that cannot catch up with main is what the Work tab says first (#5185)
 publish_proposal "$round" "$units" "$areas_text" "$facts" "$sized_said" "$stall_said" "${run_units:-}" "${issue_titles:-}" "$(proposed_units "$(printf '%s\n' "$drive_comments" | cut -f3-)")"
