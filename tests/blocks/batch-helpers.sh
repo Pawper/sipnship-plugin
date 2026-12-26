@@ -46,7 +46,7 @@ if [ -f "$root/../scripts/ci/classes.txt" ] && grep -q '^!own-run .*plugin-code'
   od_m() { parts_matrix "$(class_parts "$(classify_paths "$1" "$od_repo")" "$od_repo")"; }
   for od_path in plugin/scripts/drive/comment-lib.sh plugin/tests/run.sh plugin/hooks/scripts/session-brief.sh plugin/console/cli.js; do
     eq "a change to $od_path is the plugin-code class and runs every plugin part on its pull request" "plugin-code yes" "$(classify_paths "$od_path" "$od_repo") $(own_run_decide "$(classify_paths "$od_path" "$od_repo")" "$od_repo")"
-    eq "its parts for $od_path are the shell parts" '["shell-7","queue-console","shell-2","shell-1-4","shell-3","shell-5","shell-6"]' "$(od_m "$od_path")"
+    eq "its parts for $od_path are the shell parts" '["shell-2","shell-3","shell-5","shell-6","queue-console","shell-7","shell-1-4"]' "$(od_m "$od_path")"
   done
   # A change to the service or core package runs its tests on its pull request (#2316).
   for od_path in packages/service/src/github-writes.ts packages/service/test/github-writes.test.ts packages/core/src/index.ts packages/core/test/index.test.ts pnpm-lock.yaml; do

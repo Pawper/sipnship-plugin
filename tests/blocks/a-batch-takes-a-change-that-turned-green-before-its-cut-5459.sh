@@ -43,6 +43,7 @@ eq "a closed batch's run is cancelled" "cancel batch-2026-12-22-1: its pull requ
 eq "a branch that cannot be read cancels nothing" "" "$(TG_REF= tg_closed)"
 eq "both closes while settling cancel the run" "2" "$(grep -c '; closed_batch_runs "\$1"; }' "$root/templates/scripts/ci/queue/old-batch.sh")"
 tg_rush() (
+  unset here  # an earlier block's helper folder is not rush.sh's: it would look for its queue libraries there
   . "$root/templates/scripts/ci/queue/rush.sh"
   flaky_dir=$(mktemp -d); tab=$(printf '\t')
   printf '12\trush-12\t77\t11\n' > "$flaky_dir/rush.heads"

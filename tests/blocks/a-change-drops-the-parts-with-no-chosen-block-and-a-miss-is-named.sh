@@ -5,22 +5,23 @@ unset TOUCHED_OWN TEST_TOUCHED_FILES SUITE_BLOCKS SUITE_DEALT_PART
 # part of it stays off until classes.txt has the "!touched-blocks" line.
 dp_tool="$root/tests/block-files.mjs"
 dp_dir=$(mktemp -d)
+# The matrix cases name a part with many blocks and ask for one second a job, so the measured times never decide them (#6299).
 dp_yes() { if "$@"; then echo yes; else echo no; fi; }
 eval "$(sed -n '/^switch_on()/p;/^block_tool()/,/^}/p;/^block_cmd()/,/^}/p;/^deal_jobs()/,/^}/p;/^deal_blocks()/,/^}/p;/^parts_with_blocks()/,/^}/p;/^blocks_miss()/,/^}/p' "$root/templates/scripts/ci/test-parts.sh")"
 printf 'packages/service/src/handler.ts\n' > "$dp_dir/service.files"
-dp_parts=$(printf 'queue-console\tcd plugin && sh tests/run.sh --fail-fast --part queue && sh tests/run.sh --fail-fast --part console\nconsole-only\tcd plugin && sh tests/run.sh --fail-fast --part console\nshell-2\tcd plugin && sh tests/run.sh --fail-fast --part shell-2\npackages\tnpx vitest run packages/service')
+dp_parts=$(printf 'queue-console\tcd plugin && sh tests/run.sh --fail-fast --part queue && sh tests/run.sh --fail-fast --part console\nconsole-only\tcd plugin && sh tests/run.sh --fail-fast --part console\nshell-3\tcd plugin && sh tests/run.sh --fail-fast --part shell-3\npackages\tnpx vitest run packages/service')
 dp_names() { printf '%s\n' "$1" | cut -f1 | tr '\n' ' '; }
 dp_off=$(rules=''; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
-eq "switched off, every part stays in the matrix" "queue-console console-only shell-2 packages " "$(dp_names "$dp_off")"
-dp_on=$(rules='!touched-blocks'; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
-eq "switched on, the part that only the queue console runs is dealt over the others, and a job that is not a plugin one stays" "queue-console shell-2 packages " "$(dp_names "$(printf '%s\n' "$dp_on" | grep -v '^console-only')")"
+eq "switched off, every part stays in the matrix" "queue-console console-only shell-3 packages " "$(dp_names "$dp_off")"
+dp_on=$(rules='!touched-blocks'; unset CI_FULL_RUN; TOUCHED_DEAL_TARGET=1 TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
+eq "switched on, the part that only the queue console runs is dealt over the others, and a job that is not a plugin one stays" "queue-console shell-3 packages " "$(dp_names "$(printf '%s\n' "$dp_on" | grep -v '^console-only')")"
 dp_full=$(rules='!touched-blocks'; CI_FULL_RUN=yes; TEST_TOUCHED_FILES="$dp_dir/service.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
-eq "main's full check never drops a part" "queue-console console-only shell-2 packages " "$(dp_names "$dp_full")"
+eq "main's full check never drops a part" "queue-console console-only shell-3 packages " "$(dp_names "$dp_full")"
 dp_nofile=$(rules='!touched-blocks'; unset CI_FULL_RUN TEST_TOUCHED_FILES; BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
-eq "with no list of touched files every part stays" "queue-console console-only shell-2 packages " "$(dp_names "$dp_nofile")"
+eq "with no list of touched files every part stays" "queue-console console-only shell-3 packages " "$(dp_names "$dp_nofile")"
 printf 'plugin/tests/run.sh\n' > "$dp_dir/run.files"
-dp_run=$(rules='!touched-blocks'; unset CI_FULL_RUN; TEST_TOUCHED_FILES="$dp_dir/run.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
-eq "a change to the runner keeps every part" "queue-console console-only shell-2 packages " "$(dp_names "$dp_run")"
+dp_run=$(rules='!touched-blocks'; unset CI_FULL_RUN; TOUCHED_DEAL_TARGET=1 TEST_TOUCHED_FILES="$dp_dir/run.files" BLOCK_FILES_TOOL="$dp_tool" parts_with_blocks "$dp_parts")
+eq "a change to the runner keeps every part" "queue-console console-only shell-3 packages " "$(dp_names "$dp_run")"
 # Dealing over fewer jobs: the chosen blocks go to as few jobs as their measured seconds need.
 # The blocks that always run are dealt too and grow with the suite, so "a few short blocks" asks with seconds to spare.
 printf 'plugin/tests/blocks/json-field.sh\nplugin/tests/blocks/daemon-stop-reason.sh\n' > "$dp_dir/two.files"
