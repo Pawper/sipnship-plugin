@@ -102,7 +102,7 @@ old_batch_land() {
   ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge ${ob_pin:+-f "sha=$ob_pin"} --jq .sha 2>"$gh_err") || return 1
   { ! command -v gather_lap_reset >/dev/null 2>&1 || gather_lap_reset; ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "${3:-$ob_pin}" "$1"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; ! command -v gather_lap >/dev/null 2>&1 || gather_lap "after a landing: proving main"; } >&2
   ob_t=$(date +%s); landed_members "$1" "$ob_sha" "$2" >&2; echo "  timing: seeing to the members of batch #$1 took $(( $(date +%s) - ob_t ))s" >&2
-  for ob_m in $2; do tidy_worktree "$(pr_field "$ob_m" 1)" >&2; done # a branch name the round already read (#6229)
+  for ob_m in $2; do ob_ref=$(cut -f1 "$flaky_dir/pr-$ob_m.tsv" 2>/dev/null | tr -d '\r') || ob_ref=""; tidy_worktree "${ob_ref:-$(pr_field "$ob_m" 1)}" >&2; done # a branch keeps its name, so a record read earlier serves at any age (#6229)
   ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" >&2; ! command -v gather_lap >/dev/null 2>&1 || gather_lap "after a landing: the members, their folders and the waiting changes" >&2 # landed: the changes kept waiting for it start again (queue/turn.sh)
   printf '%s\n' "$ob_sha"
 }
@@ -208,7 +208,7 @@ old_batch_refused() {
 old_batch_settle() {
   bs_pr=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.sha)\n\(.body // "")"' 2>/dev/null | tr -d '\r') || bs_pr=""
   bm=$(batch_members "$(printf '%s\n' "$bs_pr" | sed 1d)"); landed="" # one read gives head and body (#6229)
-  for m in $bm; do if [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" = true ]; then landed="$landed #$m"; fi; done
+  for m in $bm; do [ "$(pr_field "$m" 7)" = open ] || [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" != true ] || landed="$landed #$m"; done # open a minute ago is not landed; the last look before a merge reads afresh (#6229)
   bp_sha=$(printf '%s\n' "$bs_pr" | sed -n 1p); bstate=$(required_on "$bp_sha")
   if command -v batch_left_reopened >/dev/null 2>&1 && batch_left_reopened "$1" "$bp_sha"; then
     members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 was opened again and its check is still going, so it is left alone until that ends."

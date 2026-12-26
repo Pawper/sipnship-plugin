@@ -117,6 +117,17 @@ eq "a batch nobody reopened is closed as before" "0 1" "$(ar_run "$ar_settle") $
 ar_reset; echo '/events' > "$ar_dir/fail.txt"
 eq "a history that cannot be read is no reopening" "no" "$( (set -e; ar_src; batch_left_reopened 900 sha900 && echo yes || echo no) )"
 
+# A landing pass reads a member's record once: settling and tidying take what was already read (#6229).
+ar_once='. "$ar_q/state.sh"; gh() { printf "%s\n" "$*" >> "$ar_dir/gh.calls"; case "$*" in *"/pulls/900 "*) printf "sha900\n- #40 Water the beds\n- #41 Shade the seedlings\n" ;; *"--jq [.head.ref"*) printf "beds\tsha40\tBeds\tfalse\tclean\tmain\t%s\t\n" "$(cat "$ar_dir/state" 2>/dev/null || echo open)" ;; *"--jq .merged"*) echo true ;; esac; return 0; }; required_on() { echo failed; }; '
+ar_one='members=""; in_run=""; settled=""; batch_left_reopened() { return 1; }; closed_batch_runs() { :; }; old_batch_settle 900'
+ar_reset
+eq "a member whose record says open is not asked again whether it merged" "0 2 0" "$(ar_run "$ar_once$ar_one") $(ar_has '[.head.ref' gh.calls) $(ar_has '.merged' gh.calls)"
+ar_reset; echo closed > "$ar_dir/state"
+eq "one no longer open is asked, and a batch whose member landed alone is closed" "0 2 1" "$(ar_run "$ar_once$ar_one") $(ar_has '.merged' gh.calls) $(ar_has 'landed on their own' notes)"
+ar_land='. "$ar_q/state.sh"; batch_members_open() { :; }; fetch_base() { :; }; batch_proves() { :; }; landed_members() { :; }; tidy_worktree() { echo "$1" >> "$ar_dir/tidied"; }; gh_write() { echo abc; }; old_batch_land 900 "40 41" >/dev/null'
+ar_reset; printf 'beds\tsha40\n' > "$ar_dir/q/pr-40.tsv"; printf 'shade\tsha41\n' > "$ar_dir/q/pr-41.tsv"; touch -t 202001010000 "$ar_dir/q/pr-40.tsv" "$ar_dir/q/pr-41.tsv"
+eq "a landed member's folder is tidied by the branch name already read, with no read for it" "0 beds shade 0" "$(ar_run "$ar_land") $(tr '\n' ' ' < "$ar_dir/tidied" | sed 's/ $//') $(ar_has '[.head.ref' gh.calls)"
+
 # Its closing comment also names the change the failed test follows (#5349).
 ar_named='. "$root/templates/scripts/ci/run-lib.sh"; . "$ar_q/runs.sh"; . "$ar_q/halve.sh"; gh() { printf "%s\n" "$*" >> "$ar_dir/gh.calls"; if [ -s "$ar_dir/fail.txt" ]; then case "$*" in *"$(cat "$ar_dir/fail.txt")"*) return 1 ;; esac; fi; case "$*" in "run list"*) printf "7900\tcompleted\tfailure\n" ;; "run view"*) echo " FAIL  test/beds.test.ts > waters every bed" ;; *"/pulls/40/files"*) echo test/beds.test.ts ;; *"/pulls/41/files"*) echo test/shade.test.ts ;; *"/pulls/900 "*".head.sha)\\n"*) printf "sha900\n- #40 Water the beds\n- #41 Shade the seedlings\n" ;; *"/pulls/900 --jq .head.ref"*) echo batch-900 ;; *"/pulls/900 --jq .head.sha"*) echo sha900 ;; *"/pulls/900 --jq .body"*) printf -- "- #40 Water the beds\n- #41 Shade the seedlings\n" ;; esac; return 0; }; '
 ar_reset
