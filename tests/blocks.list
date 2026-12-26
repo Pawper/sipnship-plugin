@@ -379,3 +379,4 @@
 . "$root/tests/blocks/the-parts-a-change-touches-are-chosen-in-node-6037.sh"
 . "$root/tests/blocks/a-change-is-read-by-another-agent-before-it-lands-5078.sh"
 . "$root/tests/blocks/a-heads-files-are-read-once-for-both-design-holds-6229.sh"
+. "$root/tests/blocks/the-red-main-notice-is-not-filed-for-a-lost-machine-or-a-passed-commit.sh"

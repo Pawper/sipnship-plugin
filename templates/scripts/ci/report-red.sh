@@ -2,7 +2,8 @@
 # Open the red-main issue, or add a red run of main to the open one, whatever
 # job was red: a failed test, a checkout/setup step that failed before any
 # test ran, a run red with no failed job, a run that did not finish. The
-# comment says which kind it was (gate-lib.sh: red_kind).
+# comment says which kind it was (gate-lib.sh: red_kind). A run that only lost
+# a machine, or one for a commit main has moved past, files nothing (red-lib.sh).
 #   sh scripts/ci/report-red.sh result GATE FULL TESTS RUN_ID SHA
 #       the run's own jobs' results: report it when it was red
 #   sh scripts/ci/report-red.sh early
@@ -26,6 +27,8 @@ if [ -f "$here/self-issue-lib.sh" ]; then . "$here/self-issue-lib.sh"; else self
 if [ -f "$here/ci-note.sh" ]; then . "$here/ci-note.sh"; else ci_note() { gh api "repos/$repo/issues/$1/comments" -f body="$2"; }; fi
 [ ! -f "$here/main-cover-lib.sh" ] || . "$here/main-cover-lib.sh" # a project with the new script and not the new library carries on without the list
 . "$here/checkout-lib.sh"
+# A project with the new script and not yet the new library reports every red run, as before.
+[ ! -f "$here/red-lib.sh" ] || . "$here/red-lib.sh"
 repo=${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)}
 server=${GITHUB_SERVER_URL:-https://github.com}
 
@@ -113,6 +116,9 @@ case "$1" in
   result)
     pre_kind=$(red_kind "$2" "$3" "$4")
     [ -n "$pre_kind" ] || { echo "Run $5 was not red."; exit 0; }
+    if command -v lost_say >/dev/null; then
+      if lost_say "$5" "$6" || moved_past "$5" "$6"; then exit 0; fi
+    fi
     checkout=no
     [ "$pre_kind" != test ] || checkout=$(checkout_failed_kind "$(checkout_lines "$5")")
     kind=$(red_kind "$2" "$3" "$4" "$checkout")

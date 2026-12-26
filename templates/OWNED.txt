@@ -38,6 +38,7 @@ scripts/ci/rules-edit-lib.sh
 scripts/ci/main-cover-lib.sh
 scripts/ci/required-parts-lib.sh
 scripts/ci/checkout-lib.sh
+scripts/ci/red-lib.sh
 scripts/ci/report-red.sh
 scripts/ci/report-green.sh
 scripts/ci/report-flake.sh

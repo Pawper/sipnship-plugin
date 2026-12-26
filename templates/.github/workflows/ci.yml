@@ -935,6 +935,7 @@ jobs:
       contents: read
       issues: write
       actions: write
+      checks: read # a failed job's annotations name the failed test, or say its machine was lost
     steps:
       - uses: actions/checkout@v4
       - name: Open the red-main issue, or add this run to the open one
