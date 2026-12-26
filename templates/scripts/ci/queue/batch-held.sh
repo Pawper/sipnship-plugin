@@ -39,7 +39,7 @@ batch_member_hold_why() {
     if [ -n "$bh_wait" ]; then echo "the issue it closes waits for your answer"; return 0; fi
   fi
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0 # a project that does not hold its designs leaves none out
-  bh_files=$(gh api "repos/{owner}/{repo}/pulls/$1/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r') || bh_files=""
+  bh_files=$(pr_design_files "$1") || bh_files=""
   [ -n "$bh_files" ] || return 0
   bh_why=$(design_change_why "${bh_files%%"$bh_rs"*}" "${bh_files#*"$bh_rs"}")
   [ -n "$bh_why" ] || return 0

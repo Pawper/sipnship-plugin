@@ -387,3 +387,4 @@ shell-7 held changes are worked out again only when something changed
 queue a landed change's worktree is tidied with one read of its own branch (6172)
 shell-4 the parts a change touches are chosen by one Node program (6037)
 shell-7 a change is read by another agent before it lands, by readers its size asks, and a finding stands only if it is not refuted (drive)
+queue a change's files are read once for the batch check and the design hold (6229)

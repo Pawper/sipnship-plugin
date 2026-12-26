@@ -169,6 +169,19 @@ design_change_why() {
   return 0
 }
 
+# pr_design_files PR: the pull request's file names, then a record separator, then the patches of its spec files, for
+# the design read (design_change_why). One read of the files per head commit: the batch's hold check and the design hold
+# ask the same thing of the same head in one round, so the second takes the first's answer from the queue's folder (#6229).
+# A head not known from the round's read is read each time. An empty or failed read is never kept.
+pr_design_files() {
+  pdf_sha=$(pr_field "$1" 2 2>/dev/null | tr -cd '0-9a-f'); pdf_c=""
+  [ -z "$pdf_sha" ] || [ -z "${flaky_dir:-}" ] || pdf_c="$flaky_dir/design-files-$1-$pdf_sha"
+  if [ -n "$pdf_c" ] && [ -s "$pdf_c" ]; then cat "$pdf_c"; return 0; fi
+  pdf_raw=$(gh api "repos/{owner}/{repo}/pulls/$1/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r') || pdf_raw=""
+  [ -z "$pdf_raw" ] || [ -z "$pdf_c" ] || printf '%s' "$pdf_raw" > "$pdf_c" 2>/dev/null || true
+  printf '%s' "$pdf_raw"
+}
+
 # hold_designs: before the drain reads holds, put queue:hold on each open pull
 # request that is a design (design_change_why) and was never held this way, say
 # "Held for you to read" on it once (the mark keeps an approved one from being
@@ -185,7 +198,7 @@ hold_designs() {
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   for hd_row in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(.draft == false) | select([.labels[].name | ascii_downcase] | (index("queue:hold") // index("hold") // index("queue:paused")) | not) | select((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | not) | "\(.number):\(is_queue_pr)"' 2>/dev/null | tr -d '\r'); do
     hd_pr=${hd_row%%:*}; [ "${hd_row#*:}" != true ] || continue
-    hd_raw=$(gh api "repos/{owner}/{repo}/pulls/$hd_pr/files?per_page=100" --jq '([.[].filename] | join("\n")) + "\u001e" + ([.[] | select(.filename | test("^specs/.*\\.md$")) | .patch // ""] | join("\n"))' 2>/dev/null | tr -d '\r')
+    hd_raw=$(pr_design_files "$hd_pr")
     hd_why=$(design_change_why "${hd_raw%%"$hd_rs"*}" "${hd_raw#*"$hd_rs"}")
     [ -n "$hd_why" ] || continue
     # An approval is kept (#3543): a design the owner let go, by the app or by hand, or one held at its opening
