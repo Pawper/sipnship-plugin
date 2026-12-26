@@ -269,11 +269,22 @@ if [ "$grc" != 0 ]; then
   fi
 fi
 step "opening the pull request"
-pr=$(cd "$wt" && sh "${PR_OPEN:-scripts/pr-open.sh}" "Release the plugin as $next" .scratch/body.md 2>&1 | sed -n 's/^Opened pull request #\([0-9][0-9]*\).*/\1/p' | head -n 1)
+pr_out=$(cd "$wt" && sh "${PR_OPEN:-scripts/pr-open.sh}" "Release the plugin as $next" .scratch/body.md 2>&1 | tr -d '\r')
+# The number is read wherever its line stands, so a note printed before it (as when the pull request is posted with the
+# builder's own sign-in) never hides it; one found already open is named the same way.
+pr=$(printf '%s\n' "$pr_out" | sed -n 's/.*Opened pull request #\([0-9][0-9]*\).*/\1/p' | head -n 1)
+[ -n "$pr" ] || pr=$(printf '%s\n' "$pr_out" | sed -n '/already exists/{n;s/^#\([0-9][0-9]*\).*/\1/p;}' | head -n 1)
 if [ -z "$pr" ]; then
-  # Another preparation may have opened it first: that is the release, not a failure.
-  read_items
-  open=$(find_open pull any)
+  # Another preparation may have opened it first: that is the release, not a failure. Before saying it could not be
+  # opened, the open pull requests are read afresh, never from the read made earlier in this run, and once more after a
+  # short wait, since one posted with the builder's own sign-in can show late.
+  open=
+  for pr_try in 1 2; do
+    read_items
+    open=$(find_open pull any)
+    [ -z "$open" ] || break
+    [ "$pr_try" = 2 ] || sleep "${PREPARE_SETTLE:-3}"
+  done
   [ -n "$open" ] || fail "the pull request could not be opened from $wt for issue #$issue"
   release_claim "the release is already open"
   say "$next is already open (#$open)"

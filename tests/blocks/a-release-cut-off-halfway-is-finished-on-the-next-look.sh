@@ -340,6 +340,17 @@ cut_new; printf "$HAND" > "$cut/issues.txt"
 printf '#!/bin/sh\nprintf "700\\tRelease the plugin as 0.43.55\\n" >> "%s/pulls.txt"\necho "A pull request for release-0-43-55 already exists:"\n' "$cut" > "$cut/pr-open.sh"
 eq "a pull request opened meanwhile is named, not reported as a failure" "release: 0.43.55 is already open (#700)" "$(cut_run)"
 
+# Posted with the builder's own sign-in, a note comes before the number and the list read earlier does not hold it.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\necho "The service could not open this pull request, so it is opened with your own sign-in instead." >&2\nprintf "note without a line end "\necho "Opened pull request #703: https://example.test/703"\n' > "$cut/pr-open.sh"
+eq "a pull request posted with the builder's own sign-in is said to be opened" "release: opened pull request #703 for 0.43.55 (issue #600)" "$(cut_run)"
+# One that shows in the list only on the second read is found by it, not reported as a failure.
+cut_new; printf "$HAND" > "$cut/issues.txt"
+printf '#!/bin/sh\necho "no number here"\n' > "$cut/pr-open.sh"
+# The list gets its line when the script waits between its two reads, so no clock decides which read finds it.
+printf '#!/bin/sh\nprintf "704\\tRelease the plugin as 0.43.55\\n" >> "%s/pulls.txt"\n' "$cut" > "$cut_gh/sleep"; chmod +x "$cut_gh/sleep"
+eq "a pull request that shows late is read afresh and named" "release: 0.43.55 is already open (#704)" "$(cut_run)"
+
 # A count that cannot be trusted files nothing: it reaches back past the last releases looked at.
 cut_new
 (cd "$cut/maya-garden" && sed 's/0\.43\.54/0.43.55/' plugin/.claude-plugin/plugin.json > p.aside && cat p.aside > plugin/.claude-plugin/plugin.json && git commit -q -am "Release the plugin as 0.43.55" && git push -q origin main) >/dev/null 2>&1
