@@ -255,6 +255,15 @@ HELD_AWK="$NAMED_AWK"'
     }
     return ""
   }
+  # The issue the newest status note says it waits on, from its "Waits on: #N" line, or "" (#6204).
+  function status_wait_ref(note,   L, n, i, s) {
+    n = split(note, L, "\n")
+    for (i = 1; i <= n; i++) {
+      s = tolower(L[i])
+      if (s ~ /^[ \t>*_-]*waits on:/ && match(s, /#[0-9]+/)) return substr(s, RSTART + 1, RLENGTH - 1)
+    }
+    return ""
+  }
   # The open issue a left note says its remainder waits on holds the issue, in the words a wait in the body gets, until it
   # closes (#6019).
   function left_wait_why(num, ref) {

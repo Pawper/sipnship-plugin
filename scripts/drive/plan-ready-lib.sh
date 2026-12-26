@@ -118,6 +118,7 @@ PLAN_READY_MAIN='
       noted = read ? read_waits(nothing_built(notes)) read_waits(status_note(notes)) land_waits(nothing_built(notes), text) land_waits(status_note(notes), text) : kept[num]
       # The issue a left note says its remainder waits on, kept the same way, as "A" and its number (#6019).
       ref = read ? left_wait_ref(say) : (match(noted, /A[0-9]+/) ? substr(noted, RSTART + 1, RLENGTH - 1) : "")
+      if (read && ref == "") ref = status_wait_ref(status_note(notes))  # the status note says "Waits on: #N" (#6204)
       if (read && ref != "") noted = noted "A" ref ","
       if (read) print "W\t" num "\t" noted
       if (!among(ENVIRON["PR_SENT_BACK"], num)) {

@@ -38,6 +38,12 @@ eq "a part left that waits on an issue itself waiting on the owner is held on it
 eq "a part left that waits on another open issue is held until it closes (#6019)" "1" "$(lw_case 41 "$lw_facts_ready" | grep -c 'Waits for "How often may beds be watered?" to land (after: 52)')"
 eq "an issue whose note names itself is not held on itself" "" "$(lw_said='Left: the rows, after #41'; lw_case 41 '')"
 
+# #6204: the status note's own "Waits on: #N" line holds the issue while #N is open, and ends when it closes.
+lw_status='<!-- sipnship-status -->\n- Waits on: #52'
+lw_scase() { lw_said=$lw_status; lw_case 41 "$1"; }
+eq "a status note that waits on an open issue holds it, in those words" "1" "$(lw_scase "$lw_facts_ready" | grep -c 'Waits for "How often may beds be watered?" to land (after: 52)')"
+eq "the hold ends when that issue is closed" "0" "$(lw_scase '' | grep -c 'after: 52')"
+
 # An issue the owner just answered leads the next round by itself, with no second press (#2079).
 eq "an issue with no comments, or none that answered, leads nothing" "no|no" "$(answer_leads '')|$(answer_leads 'Started on the rooftop sensors')"
 eq "a question with no answer yet leads nothing" "no" "$(answer_leads "Keep a year of watering history, or ninety days?\\n1. A year. Recommended.
