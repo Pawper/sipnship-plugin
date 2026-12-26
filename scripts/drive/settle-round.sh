@@ -20,20 +20,26 @@ started_iso=$(printf '%s\n' "$comments" | tr -d '\r' | grep -F 'sipnship-proposa
 [ -n "$started_iso" ] || exit 0
 landed=$(started_units "$comments" | awk -F'\t' -v open="$all_open" 'BEGIN { n = split(open, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") op[a[i]] = 1 } $1 != "" && !($1 in op) { print $2 }' | tr ' ' '\n' | sed '/^$/d' | sort -un)
 [ -n "$landed" ] || exit 0
+# What one look found final is kept for the next (#6262): an issue that is closed, or already carries this round's note, is
+# never asked about again while the round is the same, so a look that ran out of time here does not start over.
+scratch=.scratch/drive; mkdir -p "$scratch" 2>/dev/null
+kept="$scratch/settle-final.txt"
+[ "$(head -n 1 "$kept" 2>/dev/null | tr -d '\r')" = "$started_iso" ] || printf '%s\n' "$started_iso" > "$kept" 2>/dev/null
 facts=""
 for n in $landed; do
+  ! grep -qx "$n" "$kept" 2>/dev/null || continue
   row=$(gh api "repos/{owner}/{repo}/issues/$n" --jq 'select(.state == "open") | [.number, ([.labels[].name | ascii_downcase | select(startswith("state:"))] | first // "" | sub("^state: ?"; ""))] | @tsv' 2>/dev/null | tr -d '\r')
-  [ -n "$row" ] || continue
+  [ -n "$row" ] || { echo "$n" >> "$kept"; continue; }
   noted=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq "[.[] | select((.body | contains(\"<!-- sipnship-settled $started_iso -->\")) or (.created_at >= \"$started_iso\" and (.body | test(\"(^|\\n)Settled:\"))))] | length" 2>/dev/null | tr -d '\r')
   # An issue a person reopened since the round began is theirs: a "Left:" note from before it, or the landed change that once named
   # it, is no reason to close it again (#4884). One whose events cannot be read is left alone too, never closed on a guess.
-  reopened=$(gh api "repos/{owner}/{repo}/issues/$n/events?per_page=100" --jq "[.[] | select(.event == \"reopened\" and .created_at >= \"$started_iso\")] | length" 2>/dev/null | tr -d '\r') || reopened=1
+  if [ "${noted:-0}" -gt 0 ]; then echo "$n" >> "$kept"; reopened=0; else
+  reopened=$(gh api "repos/{owner}/{repo}/issues/$n/events?per_page=100" --jq "[.[] | select(.event == \"reopened\" and .created_at >= \"$started_iso\")] | length" 2>/dev/null | tr -d '\r') || reopened=1; fi
   case "$reopened" in ''|*[!0-9]*) reopened=1 ;; esac
   facts="${facts}${row}	$([ "${noted:-0}" -gt 0 ] || [ "$reopened" -gt 0 ] && echo yes || echo no)
 "
 done
 todo=$(settle_candidates "$comments" "$all_open" "$facts")
-scratch=.scratch/drive; mkdir -p "$scratch" 2>/dev/null
 for n in $todo; do
   title=$(gh api "repos/{owner}/{repo}/issues/$n" --jq .title 2>/dev/null | tr -d '\r')
   said=$(left_comments_say "$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null)")

@@ -94,4 +94,9 @@ printf '#!/bin/sh\necho "$*" >> "$LS_LOG"\ncase "$*" in\n  *issues/7/events*) ec
 printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"started","units":[{"issues":[7],"areas":[],"pr":61}],"held":[]} -->\n' > "$ls_dir/comments"; : > "$ls_dir/open"
 (cd "$ls_dir/proj" && LS_LOG="$ls_dir/log" PATH="$ls_dir/bin:$PATH" sh "$root/scripts/drive/settle-round.sh" "$ls_dir/comments" "$ls_dir/open" > "$ls_dir/out" 2>&1)
 eq "settling a round closes an issue whose note says nothing is left" "1" "$(grep -c 'PATCH.*issues/7 .*state=closed' "$ls_dir/log")"
+# An issue found closed is remembered for the round, so the next look does not ask about it again (#6262).
+printf '#!/bin/sh\necho "$*" >> "$LS_LOG"\nexit 0\n' > "$ls_dir/bin/gh"; rm -f "$ls_dir/log"
+(cd "$ls_dir/proj" && LS_LOG="$ls_dir/log" PATH="$ls_dir/bin:$PATH" sh "$root/scripts/drive/settle-round.sh" "$ls_dir/comments" "$ls_dir/open" >/dev/null 2>&1)
+(cd "$ls_dir/proj" && LS_LOG="$ls_dir/log" PATH="$ls_dir/bin:$PATH" sh "$root/scripts/drive/settle-round.sh" "$ls_dir/comments" "$ls_dir/open" >/dev/null 2>&1)
+eq "a closed issue is asked about once in a round" "1" "$(grep -c 'issues/7' "$ls_dir/log")"
 rm -rf "$ls_dir"
