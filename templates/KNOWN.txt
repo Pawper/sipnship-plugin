@@ -1174,6 +1174,7 @@ scripts/ci/queue/attention.sh 018af5e95a55df2387adb24e0e27b930a95e9af5
 scripts/ci/queue/attention.sh d62bd178cb2a900be6bdcc16af4a9effe74c6f64
 scripts/ci/queue/batch-held.sh 30fef2198ab06a1fa83d066c79f3645fdc550d23
 scripts/ci/queue/batch-held.sh 6e5c46734a7b2107005d82e559be3a5d1344821d
+scripts/ci/queue/batch-held.sh 89eca4c0f874454154f77c645ddf2cfd90057981
 scripts/ci/queue/batch-land.sh 21e4f6f67ea6c737e3cd73c089c4e0590b8f171b
 scripts/ci/queue/batch-land.sh 7b8dd7baf489c4c3a760c1e71c29b8ffbbd5218d
 scripts/ci/queue/batch-land.sh 7d697fc321fe8e5df338377fb6b61e6d8709e814
@@ -1441,6 +1442,7 @@ scripts/ci/queue/held.sh 55e44b46c46e0430beec3e07573c13dfe6263a4d
 scripts/ci/queue/held.sh 658d1d131a7b5f00c1ca147171cafd2d32a6baa8
 scripts/ci/queue/held.sh 7a0363b2691b512bf6fc6bdd037f5685fef26086
 scripts/ci/queue/held.sh 7a83b117be98d1406e3404294e943a205c15d88f
+scripts/ci/queue/held.sh 7d411ac27118b49d2f8f3901ad1dcc4b5453fe0a
 scripts/ci/queue/held.sh 7ef2566eca074657a1748abac42124bc7e531241
 scripts/ci/queue/held.sh 834b3539f54853d2316583a2f16ee7c672bdf116
 scripts/ci/queue/held.sh 840b143f6819c882f1494ec247b03503655174bd
