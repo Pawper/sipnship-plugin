@@ -280,7 +280,7 @@ fi
 
 batch_open_gate open || batch_open_end # read again: one opened since the cut is never superseded
 for old in $(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_batch) | .number' 2>/dev/null); do
-  batch_open_known "$old" || batch_open_end; if : > "$gh_err" 2>/dev/null; turn_handing=$old; [ -n "$old" ] && old_head=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq .head.sha 2>/dev/null | tr -d '\r') && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(old_batch_members "$old")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then batch_close_superseded "$old"; fi; done
+  batch_open_known "$old" || batch_open_end; if : > "$gh_err" 2>/dev/null; turn_handing=$old; [ -n "$old" ] && old_pr=$(gh api "repos/{owner}/{repo}/pulls/$old" --jq '"\(.head.sha)\n\(.body // "")"' 2>/dev/null | tr -d '\r') && old_head=$(printf '%s\n' "$old_pr" | sed -n 1p) && [ "$(required_on "$old_head")" = passed ] && old_sha=$(old_batch_land "$old" "$(batch_members "$(printf '%s\n' "$old_pr" | sed 1d)")" "$old_head"); then echo "landed batch #$old instead of closing it: its required check had already passed."; elif [ -n "$old" ]; then batch_close_superseded "$old"; fi; done
 
 b_lap "making the lists and the status page, reading older batches"; git -C "$wt" push -q -u origin "$branch"; b_lap "pushing the batch"
 body=$(batch_pr_body "$carried" "$refs")
