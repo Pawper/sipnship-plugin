@@ -1512,6 +1512,7 @@ scripts/ci/queue/lone.sh d8bc1110cf897ba9aa9533ef91d4c828b583fea3
 scripts/ci/queue/main-rerun.sh 1599f49c976c0d9258ef5771343c3f1d79046d9a
 scripts/ci/queue/main-rerun.sh b21e680f6006f6cf8ee02f2074b1be7b47920515
 scripts/ci/queue/note-post.sh 33046b7e586e1593af8fe4bdb8392575da0744eb
+scripts/ci/queue/old-batch.sh 0b535d252e6fa66e7e804df370041085602aae4b
 scripts/ci/queue/old-batch.sh 0d5bdc40eaddad5f490f175bdbae9c2b6d2a9588
 scripts/ci/queue/old-batch.sh 142c5edefb5a65492c6d7cbf0e952fb2ae6ab461
 scripts/ci/queue/old-batch.sh 1ff5fea68e20865e176cda66bd6ad18517aba6c5
@@ -1539,7 +1540,9 @@ scripts/ci/queue/old-batch.sh 750fc3da9fdac80382710add3c6a528fdf42fd0c
 scripts/ci/queue/old-batch.sh 7cead3d4b521193b4b703d47cd3b8e56eba40745
 scripts/ci/queue/old-batch.sh 7d12a3e16ae9cd6dafcee644154f6e1b86918ede
 scripts/ci/queue/old-batch.sh 7d7159c2706374816562e6164ffc8ff5878ad746
+scripts/ci/queue/old-batch.sh 801966d790cb0d6821580abf80c04187859fef19
 scripts/ci/queue/old-batch.sh 813cc82a63615989c37a6299b524fdedced2d8c1
+scripts/ci/queue/old-batch.sh 97b7feddb95e8f483832665e532dd35f820e30fa
 scripts/ci/queue/old-batch.sh b61ff3949aa108aac4ee0181eed6a6951f736f21
 scripts/ci/queue/old-batch.sh c583ed6e5f5947735406b04bd354018cfa2784cf
 scripts/ci/queue/old-batch.sh c984a78949a27b4f52ad647216badf8b3d78c3e6
