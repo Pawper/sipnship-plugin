@@ -789,6 +789,7 @@ scripts/ci/machine-faults.txt 1130d82aa6579f61abcc39b33c5296e5b529c89d
 scripts/ci/machine-faults.txt 1447baed84fd156586e8082c98cc315e1f71889b
 scripts/ci/machine-faults.txt 154952eacee012646906635b8ca862d914134aff
 scripts/ci/machine-faults.txt 1f6b89e9de2f6ac156f3b22c80e886a8110a55d4
+scripts/ci/machine-faults.txt 86601e3b79c6724ef88a5375c568a50ef32acaf7
 scripts/ci/machine-faults.txt 8fa2b1c7d86123d941effc2a366a8475d1b93241
 scripts/ci/machine-offline-lib.sh 52db856af8e7c8adc93cfb6271a4ecf148fa095b
 scripts/ci/machine-offline-lib.sh 97d747674220c7ccbd1842c99c4874f09eb9cb4e
