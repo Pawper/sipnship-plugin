@@ -185,6 +185,7 @@ shell-3 nothing connected
 shell-2 the drive checks it can make a worktree before it starts an agent (drive)
 shell-5 the worktrees and batch folders stay out of the Windows search index (drive)
 shell-5 the plan reads areas like publish-round, and no second release (drive)
+shell-5 a placing program that fails is said, never read as nothing ready (#6281)
 shell-5 a drain is not proposed again after its batches went red on the same commits (drive)
 queue the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)
 shell-2 the plan names a release already underway and asks nothing the issue itself settles (drive)

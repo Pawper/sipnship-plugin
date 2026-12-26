@@ -178,6 +178,18 @@ plan_read_waits_keep() {
   printf '%s\n' "$prw_new" "$prw_old" | awk -F'\t' '$1 == "W" { seen[$2] = 1; if ($3 != "") print $2 "\t" $3; next } NF == 2 && !($1 in seen)' > "$2" 2>/dev/null || true
 }
 
+# plan_ready_failed RC ERRFILE PLACEDFILE: a placing program that failed (a nonzero code, or words on its error stream
+# with nothing placed) is said, with the awk that ran it and what it said, on the plan's error stream and as one line of
+# the proposal. Before this a failed program read as "0 ready units": the look exited 0 and proposed nothing, with the
+# board read in full, when run in a Linux whose awk (mawk) is not the one the program was written against (#6281).
+plan_ready_failed() {
+  prf_err=$(tr -d '\r' < "$2" 2>/dev/null | head -n 3 | tr '\n' ' ')
+  { [ "$1" -ne 0 ] || { [ -n "$prf_err" ] && [ ! -s "$3" ]; }; } || return 0
+  prf_awk=$(awk --version 2>&1 | head -n 1); [ -n "$prf_awk" ] || prf_awk=$(awk -W version 2>&1 | head -n 1); [ -n "$prf_awk" ] || prf_awk="an awk that names no version"
+  plan_say "the program that places the ready issues failed (code $1, awk: $prf_awk): $prf_err"
+  echo "stop: the ready issues could not be placed this look (awk failed: ${prf_err:-no message}); nothing is proposed from them, and it is not that there is nothing ready."
+}
+
 # plan_ready FACTS: places every ready and in-progress issue of FACTS. Reads the plan's own reasons, plan_first,
 # plan_owner_asks, sent_back, asked, held_only, idle, mocks_text, areas_text, past, pr_list, plan_period and
 # plan_soft; adds to reasons the holds it found, and sets guesses, running, plan_listed, read_issues, asked_notes,
@@ -204,7 +216,8 @@ plan_ready() {
   printf '%s' "$hr_rows" > "$pr_dir/rows"; printf '%s\n' "${pr_list:-}" > "$pr_dir/prs"
   PR_FACTS="$pr_dir/facts" PR_REASONS="$pr_dir/reasons" PR_MOCKS="$pr_dir/mocks" PR_PAST="$pr_dir/past" PR_AREAS="$pr_dir/areas" \
   PR_ROWS="$pr_dir/rows" PR_MOVED="$pr_dir/moved" PR_PRS="$pr_dir/prs" PR_NOTES=$pr_dir PR_FIRST=$plan_first PR_OWNER_ASKS=$plan_owner_asks PR_SENT_BACK=$sent_back \
-  PR_WAITS=.scratch/drive/read-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed"
+  PR_WAITS=.scratch/drive/read-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed" 2> "$pr_dir/placed.err"; pr_rc=$?
+  plan_ready_failed "$pr_rc" "$pr_dir/placed.err" "$pr_dir/placed"
   plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv
   pr_holds=""
   while IFS= read -r pr_line; do

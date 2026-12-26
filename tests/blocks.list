@@ -189,6 +189,7 @@
 . "$root/tests/blocks/the-release-is-prepared-beside-the-plan-5796.sh"
 . "$root/tests/blocks/nothing-connected.sh"
 . "$root/tests/blocks/the-plan-reads-areas-like-publish-round-and-no-second.sh"
+. "$root/tests/blocks/a-failed-placing-program-is-said-not-read-as-nothing-ready-6281.sh"
 . "$root/tests/blocks/the-plan-names-the-files-of-a-held-change-once-drive.sh"
 . "$root/tests/blocks/a-drain-is-not-proposed-again-after-its-batches-went-red-on.sh"
 . "$root/tests/blocks/the-drive-reads-a-red-pull-request-nobody-works-a-stale-main.sh"
