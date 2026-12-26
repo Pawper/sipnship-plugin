@@ -1,6 +1,7 @@
 .claude/rules.txt 1bf46fb17a749cea89ea3194b5e74a375eefff29
 .claude/rules.txt 1ccf0921bede2792c7d819e547e619871b5dd63c
 .claude/rules.txt 302bcd5e29321b6f03639be2940432cea0f9816b
+.claude/rules.txt 3596a4662b21b28dc67cfd6e5d1815a57c231b1b
 .claude/rules.txt 3d5a979e17c3b58d269719296f80906aaa4d283f
 .claude/rules.txt 40ddf9116756a368d8673468e557ce643ae3f5a9
 .claude/rules.txt 41651f1b74636b2f4be9347c377b1c0d72f63411
@@ -2236,6 +2237,9 @@ scripts/ci/spec-check.sh 7376d4abcec05bdb1542ddf6f33a4a4e0ee59306
 scripts/ci/spec-check.sh d64ec82b033803d21d02ca9577e30e099b7b93d8
 scripts/ci/stale-hold-audit.sh 6f01aa46f170af0b6ef290d56a53fc49cf5f6757
 scripts/ci/step-names-check.sh fee05c4bd55db6d18df993b31e3f4799bebb2e43
+scripts/ci/system-changes-read.mjs ae696fd48beaf8acb69415c12791232fcbac975e
+scripts/ci/system-check.mjs 91ade331e9b28c5d864b6ee8e2e6a2f24842b1ac
+scripts/ci/system-check.sh a23d79c0825a8038125ee980d8c8ab45f1e2d09f
 scripts/ci/test-parts.sh 0eb0d9456490d6da5a7157ac4bf36ab1cf365ed8
 scripts/ci/test-parts.sh 46b51283528a6768c5998ec347489f606102489b
 scripts/ci/test-parts.sh 5ccd1a2023e5635be9e795c984db6f1d23a5be2b

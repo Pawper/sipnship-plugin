@@ -425,6 +425,20 @@ var RULE_TABLE = [
     test: /numbering|number/i
   }),
   stepRule({
+    id: "system-changes",
+    locked: false,
+    words: "A change that adds a service says how the system changes",
+    script: "system-check.sh",
+    protects: "Your picture of what your app is made of, so a new service or key is never a surprise.",
+    catches: "A change that adds a binding, a key by name or a workflow, and whose spec has no System changes list and no System: unchanged line.",
+    ifOff: "An agent can add a service to your app and you learn of it afterwards.",
+    holds: "The system check.",
+    pill: "System",
+    noun: ["change that added a service without saying so", "changes that added a service without saying so"],
+    said: "A service was added with no System changes list.",
+    test: /\bsystem\b/i
+  }),
+  stepRule({
     id: "one-change-closes-its-issue",
     locked: false,
     words: "One change closes its issue only when it builds the whole ask; a small remainder is a leftover issue, and an issue whose main ask isn't built stays open, its change saying Part of",

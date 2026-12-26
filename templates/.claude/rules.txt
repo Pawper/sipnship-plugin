@@ -146,6 +146,15 @@ catches: Two files that share a number, and a task given a running number.
 if-off: Two agents can take the same number, and the later one breaks the order.
 row: Numbers never collide | The `numbering-check` step of the `checks` CI job fails when two numbered files share a number or a task file gains a running number; `scripts/next-number.sh` reserves the next free one
 
+id: system-changes
+words: A change that adds a service says how the system changes
+locked: no
+check: scripts/ci/system-check.sh
+protects: Your picture of what your app is made of, so a new service or key is never a surprise.
+catches: A change that adds a binding, a key by name or a workflow, and whose spec has no System changes list and no System: unchanged line.
+if-off: An agent can add a service to your app and you learn of it afterwards.
+row: A change that adds a service says how the system changes | The `system-check` step of the `checks` CI job, run before a push by the `require-local-checks` hook, fails a PR that adds a binding, a key by name or a workflow without its spec's `System changes` list or a `System: unchanged, <reason>` line in the spec or the body
+
 id: watch-runners
 kind: watch
 words: Runners never fail quietly

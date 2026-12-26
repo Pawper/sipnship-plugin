@@ -38,6 +38,7 @@ exit 0" "$(cd "$rc_dir" && GITHUB_ACTIONS= sh "$root/templates/$rc_path" 2>&1; e
 }
 rc_check never-delete scripts/ci/delete-check.sh
 rc_check numbering scripts/ci/numbering-check.sh
+rc_check system-changes scripts/ci/system-check.sh
 rc_check shared scripts/ci/shared-check.sh
 rc_check small-files scripts/ci/hotspots-check.sh
 rc_check setup scripts/ci/setup-check.sh

@@ -105,7 +105,7 @@ eq "GitHub never answering, the body the run was started with is read, and the s
 rm -f "$pt/n"
 eq "the event of another pull request is never read as this one's" "rc=1" "$(PATH="$pt/bin:$PATH" PR_TEXT_WAIT=0 GITHUB_EVENT_PATH="$pt/event.json" RUNNER_TEMP="$pt" sh "$root/templates/scripts/ci/pr-text.sh" 8 "the spec check" 2>/dev/null; echo "rc=$?")"
 eq "the waits grow, so six tries span minutes, not seconds" "1" "$(grep -c 'wait_s=$((wait_s \* 2))' "$root/templates/scripts/ci/pr-text.sh")"
-eq "no body step falls back to the title alone or skips the retry" "0 5" "$(grep -c 'SPEC_TEXT=\$(gh api\|PR_TEXT=\$(gh api\|PR_BODY=\$(gh api' "$root/templates/.github/workflows/ci.yml") $(grep -c 'scripts/ci/pr-text.sh' "$root/templates/.github/workflows/ci.yml")"
+eq "no body step falls back to the title alone or skips the retry" "0 6" "$(grep -c 'SPEC_TEXT=\$(gh api\|PR_TEXT=\$(gh api\|PR_BODY=\$(gh api' "$root/templates/.github/workflows/ci.yml") $(grep -c 'scripts/ci/pr-text.sh' "$root/templates/.github/workflows/ci.yml")"
 eq "the CI template runs the mock check where mocks.txt exists" "1" "$(grep -c "hashFiles('scripts/ci/mocks.txt') != ''" "$root/templates/.github/workflows/ci.yml")"
 eq "the template mocks.txt has no live lines" "" "$(mock_lines "$(cat "$root/templates/scripts/ci/mocks.txt")")"
 eq "the brief has a stale-mock line" "1" "$(grep -c 'mock-check.sh" --stale' "$root/hooks/scripts/session-brief-slow.sh")"

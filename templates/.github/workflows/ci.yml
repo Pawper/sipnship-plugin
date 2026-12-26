@@ -308,6 +308,17 @@ jobs:
       - name: Fail when a setup file changed without SETUP.md
         if: github.event_name == 'pull_request'
         run: sh scripts/ci/check-log.sh sh scripts/ci/setup-check.sh "$BASE" "${{ github.sha }}"
+      - name: Fail when a service, key, binding or place work runs is added without saying how the system changes
+        # A change that adds a binding, a key by name or a workflow needs its
+        # spec's "System changes" list, or one line, "System: unchanged,
+        # <reason>", in the spec or the pull request body (spec 032, part 3).
+        if: github.event_name == 'pull_request' && hashFiles('scripts/ci/system-check.sh') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SPEC_TEXT=$(sh scripts/ci/pr-text.sh "${{ github.event.pull_request.number }}" "the system check") || exit 1
+          export SPEC_TEXT
+          sh scripts/ci/check-log.sh sh scripts/ci/system-check.sh "$BASE" "${{ github.sha }}"
       - name: Fail when shared code is changed together with other work
         # Passes when the list of shared paths is empty.
         if: github.event_name == 'pull_request'

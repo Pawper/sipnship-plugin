@@ -47,6 +47,9 @@ scripts/ci/line-endings.sh
 scripts/ci/spec-check.sh
 scripts/ci/spec-check.mjs
 scripts/ci/spec-check-shell.sh
+scripts/ci/system-check.sh
+scripts/ci/system-check.mjs
+scripts/ci/system-changes-read.mjs
 scripts/ci/setup-check.sh
 scripts/ci/shared-check.sh
 scripts/ci/hotspots-check.sh

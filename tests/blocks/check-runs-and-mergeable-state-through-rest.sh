@@ -642,7 +642,7 @@ eq "a failed job says what failed; only checks then cancels its run" "3 3 3 0" "
 eq "checks names the failure, then cancels its run, with actions: write" "1 1 1" "$(ci_job checks | grep -c 'run: sh scripts/ci/failure-report.sh job "\$RUNNER_TEMP/check.log"$') $(ci_job checks | grep -c 'run: sh scripts/ci/failure-report.sh cancel$') $(ci_job checks | grep -c '^      actions: write$')"
 eq "no other job cancels the run" "0 0 0" "$(ci_job app | grep -c 'failure-report.sh cancel') $(ci_job tests | grep -c 'failure-report.sh cancel') $(ci_job screens | grep -c 'failure-report.sh cancel')"
 eq "main's full job is never stopped" "0" "$(ci_says full)"
-eq "the spec, design and mock checks read the live body" "3" "$(grep -c 'SPEC_TEXT=$(sh scripts/ci/pr-text.sh' "$root/templates/.github/workflows/ci.yml")"
+eq "the spec, design and mock checks read the live body" "4" "$(grep -c 'SPEC_TEXT=$(sh scripts/ci/pr-text.sh' "$root/templates/.github/workflows/ci.yml")"
 eq "a body with neither carries nothing" "" "$(carried_refs 'Just a copy fix.')"
 eq "the batch body carries its members' lines" "Carried from the members:
 
