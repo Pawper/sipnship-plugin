@@ -22,6 +22,7 @@ const { workflowParam } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
+const paidMonth = require('../../console/paid-month.js');
 const identity = require('./process-identity.js');
 const { gh: ghProgram } = require('./gh-program.js');
 
@@ -84,6 +85,14 @@ const real = {
     return machineReading(ms, kept && kept.ms);
   },
   approved: (root) => { try { return fs.readFileSync(scratch(root, 'started-goals.txt'), 'utf8').split(/\s+/).filter((x) => /^[1-9]\d{0,8}$/.test(x)).map(Number).slice(0, MAX_APPROVED); } catch { return []; } },
+  // What Maya allowed, from the project's own variable; undefined when none is kept, which leaves the saved choice as it was.
+  allowed: (root) => {
+    if (process.env.SIPNSHIP_PAID_PROVIDERS) return paidMonth.readAllowed(process.env.SIPNSHIP_PAID_PROVIDERS);
+    const r = gh(root, ['api', 'repos/{owner}/{repo}/actions/variables/SIPNSHIP_PAID_PROVIDERS', '--jq', '.value']);
+    return r.status === 0 ? paidMonth.readAllowed(r.stdout.trim()) : undefined;
+  },
+  spent: (root, provider, now) => paidMonth.spentThisMonth(scratch(root, 'paid-spending.json'), provider, now),
+  spend: (root, provider, cost, now) => paidMonth.recordSpend(scratch(root, 'paid-spending.json'), provider, cost, now),
   readIssue: (root, n) => round.realIssue(root, n),
   comments: (root, n) => { const r = gh(root, ['api', `repos/{owner}/{repo}/issues/${n}/comments?per_page=100`, '--jq', '[.[].body]']); try { return JSON.parse(r.stdout); } catch { return []; } },
   postNote: (root, n, body) => {
@@ -129,7 +138,10 @@ async function hermesTurn(root, opts = {}, d = {}) {
   const usage = readUsage(root);
   const outOfUsage = Boolean(usage && now < usage.retryAt);
   const machine = x.machine(root, now);
-  const turn = turnFor(line, KIND, { outOfUsage, machine });
+  // A paid provider takes a job only when Maya allowed it and the month's spending leaves room; with no allowance kept, the saved choice stands.
+  const allowed = x.allowed(root);
+  const paidWhy = allowed ? (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now)) : () => '';
+  const turn = turnFor(line, KIND, { outOfUsage, machine, paidWhy });
   const again = usage && outOfUsage ? ` Claude is asked again at ${atWords(usage.retryAt)}.` : '';
   if (turn.who === 'none') return { handled: true, outcome: `Nothing could take this round now: ${turn.why}.${again}` };
   if (!turn.hermes) return { handled: false };
@@ -189,6 +201,8 @@ async function hermesJob(root, turn, { x, now, again, claudeCan }) {
   }
   // Only a job that ran and did not finish is a failed job. One set aside because the project's own folder moved is counted on
   // its own (someone else may have worked there meanwhile); a round that never started Hermes is counted apart and says why.
+  // A paid job's reported cost goes into this month's count whether or not the job finished.
+  if (result && result.started) x.spend(root, turn.choice.provider, result.cost, now);
   const e = entry(issue);
   const earlier = e.copies.slice();
   if (result.copy) e.copies.push(result.copy);

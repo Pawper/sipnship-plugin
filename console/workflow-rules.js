@@ -104,7 +104,7 @@ function machineReading(nowMs, quietMs) {
  * slowed by; a hosted one does not wait for it, because the model work is elsewhere and a busy computer is the very
  * reason the second choice exists. A computer whose busyness cannot be read starts no Hermes agent at all.
  */
-function turnFor(line, kind, { outOfUsage = false, machine = 'unknown' } = {}) {
+function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '' } = {}) {
   const canon = workflowParam(line);
   const k = canon && JSON.parse(canon).kinds[kind];
   if (!k) return null;
@@ -113,6 +113,9 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown' } = {}) {
   // one needs the computer free, since the model runs on it.
   const can = (c) => {
     if (c.harness === 'claude') return outOfUsage ? 'Claude is out of usage' : '';
+    // A paid provider takes a job only when Maya allowed it and this month's spending leaves room under her limit.
+    const paid = paidWhy(c);
+    if (paid) return paid;
     if (machine !== 'free' && machine !== 'busy') return 'how busy this computer is could not be read, so no Hermes agent was started';
     return machine === 'busy' && c.provider === 'local' ? 'this computer is busy and the model runs on it, so the job waits' : '';
   };
