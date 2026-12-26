@@ -102,7 +102,7 @@ old_batch_land() {
   ob_sha=$(gh_write api -X PUT "repos/{owner}/{repo}/pulls/$1/merge" -f merge_method=merge ${ob_pin:+-f "sha=$ob_pin"} --jq .sha 2>"$gh_err") || return 1
   { ! command -v gather_lap_reset >/dev/null 2>&1 || gather_lap_reset; ! command -v signoff_stretch_say >/dev/null 2>&1 || signoff_stretch_say "${3:-$ob_pin}" "$1"; fetch_base >/dev/null 2>&1 || true; if batch_proves "$ob_sha"; then say "Main is now exactly the code this batch's full run passed; its check is not run a second time."; else ci_dispatch "$base"; fi; ! command -v gather_lap >/dev/null 2>&1 || gather_lap "after a landing: proving main"; } >&2
   ob_t=$(date +%s); landed_members "$1" "$ob_sha" "$2" >&2; echo "  timing: seeing to the members of batch #$1 took $(( $(date +%s) - ob_t ))s" >&2
-  for ob_m in $2; do tidy_worktree "$(gh api "repos/{owner}/{repo}/pulls/$ob_m" --jq .head.ref 2>/dev/null | tr -d '\r')" >&2; done
+  for ob_m in $2; do tidy_worktree "$(pr_field "$ob_m" 1)" >&2; done # a branch name the round already read (#6229)
   ! command -v turn_release_for >/dev/null 2>&1 || turn_release_for "$1" >&2; ! command -v gather_lap >/dev/null 2>&1 || gather_lap "after a landing: the members, their folders and the waiting changes" >&2 # landed: the changes kept waiting for it start again (queue/turn.sh)
   printf '%s\n' "$ob_sha"
 }
