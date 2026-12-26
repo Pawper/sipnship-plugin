@@ -44,13 +44,13 @@ only=${1:-}
 . "$here/dropped-lib.sh"
 . "$here/refused-lib.sh"
 . "$here/comments-page-lib.sh"
-. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"
 . "$here/open-change-lib.sh"
 . "$here/claim-worktrees-lib.sh"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-30}" git "$@"; else git "$@"; fi; }
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
-rows=""; refused=""; conflicts=""; findings=""; stood=""
+rows=""; refused=""; conflicts=""; findings=""; stood=""; fo_pair=""
 # somebody_on N CLOSES PUSHED [STRICT MINUTES]: "yes" while an agent reads as working the change or an issue it closes. A
 # live claim, or a push under twenty minutes old whatever a claim says, is somebody (#3084). STRICT (the conflict look, #3379)
 # trusts the claims over the push: once any claim was made and none is live, nobody is on it however fresh the push; with
@@ -257,7 +257,7 @@ while IFS="$us" read -r n sha labels hold closes head_ref; do
   # TTL), checked on the pull request and on each issue it closes, or a
   # push under twenty minutes old whatever a claim says. Two agents once
   # worked the same worktree at once because this quick look read neither.
-  [ "$(somebody_on "$n" "$closes" "$pushed")" != yes ] || continue
+  [ "$(somebody_on "$n" "$closes" "$pushed")" != yes ] || { fo_pair="$fo_pair $n"; continue; }
   # One read for two questions (#3181): when an agent was last asked (the first line), then every note, oldest first, each
   # after "note ". A note saying the change waits on another one (#5587) asks nobody while that one is open, and once it has
   # ended the plan merges main in first, so no fix is asked for a run that predates it.
@@ -270,7 +270,7 @@ while IFS="$us" read -r n sha labels hold closes head_ref; do
   away_at=$(claim_mark_at turned-away "$n")
   [ -z "$asked" ] || [ -z "$away_at" ] || [ "$away_at" -lt "$(( asked - 900 ))" ] || asked=""
   row="${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}"
-  [ -n "$(wake_fix_owed "$(date +%s)" "$row")" ] || continue
+  [ -n "$(wake_fix_owed "$(date +%s)" "$row")" ] || { fo_pair="$fo_pair $n"; continue; }
   turned_away "$n" "$closes" "$head_ref"
   if [ -n "$sent" ]; then stood="${stood}fix-sent $n: work an ended agent left unsent is now on $sent
 "
@@ -282,6 +282,7 @@ while IFS="$us" read -r n sha labels hold closes head_ref; do
 done <<EOF_FIX
 $list
 EOF_FIX
+[ "$only" = --findings ] || carried_waits  # one agent for a change and the change it carries (claimed-lib.sh, #6227)
 [ "$only" = --findings ] || wake_fix_owed "$(date +%s)" "$rows"
 printf '%s' "$refused" | sed '/^$/d'
 printf '%s' "$conflicts" | sed '/^$/d'

@@ -220,6 +220,7 @@
 . "$root/tests/blocks/an-issue-in-progress-with-no-live-agent-and-a-claim-from-an.sh"
 . "$root/tests/blocks/a-red-change-that-ready-work-waits-on-is-looked-after-first.sh"
 . "$root/tests/blocks/a-red-change-another-starter-holds-is-shown-as-worked-on-with-no-fix-goal-5834.sh"
+. "$root/tests/blocks/a-red-change-already-asked-for-and-one-carrying-another-get-no-second-agent-6219-6227.sh"
 . "$root/tests/blocks/a-red-or-conflicting-change-whose-issue-is-taken-gets-no-agent-5847.sh"
 . "$root/tests/blocks/an-agent-the-claim-would-turn-away-is-not-owed-5859-5874-5910.sh"
 . "$root/tests/blocks/a-change-the-queue-will-not-land-sends-an-agent-with-the.sh"
