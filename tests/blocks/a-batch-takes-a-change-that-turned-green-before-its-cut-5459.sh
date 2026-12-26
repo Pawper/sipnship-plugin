@@ -30,7 +30,7 @@ eq "each green, unheld change the batch was never offered is named with why" "#4
 #44 waits for the next batch: turned green after the list was read, $tg_at; it waits for a new push, since a failed batch pointed at it" "$(TG_NOW=$((tg_list + 900)) TG_READY='41 42 43 44 45' tg_run tg_left)"
 tg_full() { b_seen="41"; gather_have=" 41"; b_merged=8; gather_left_say; }
 eq "a full batch says so" "#42 waits for the next batch: turned green after the list was read, $tg_at; this batch is full at 8 changes" "$(TG_NOW=$((tg_list + 900)) TG_READY='42' tg_run tg_full)"
-eq "the batch reads again before the cut and names who it left once it stops taking changes" "1 1" "$(grep -c '^gather_again; for pr in \$prs; do fetch_pr_head' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c '; gather_left_say$' "$root/templates/scripts/ci/queue/batch.sh")"
+eq "the batch reads again before the cut and names who it left once it stops taking changes" "1 1" "$(grep -c '^gather_again; .*for pr in \$prs; do fetch_pr_head' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c '; gather_left_say$' "$root/templates/scripts/ci/queue/batch.sh")"
 eq "the drain says when its list was made" "1" "$(grep -c 'QUEUE_LIST_AT=\$(date +%s); export QUEUE_LIST_AT' "$root/templates/scripts/ci/merge-queue.sh")"
 # A batch the drain closes while settling, and a rush test head it closes, take their runs with them (#3659).
 tg_closed() (

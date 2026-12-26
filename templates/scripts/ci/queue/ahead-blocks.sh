@@ -69,15 +69,29 @@ ahead_merged_in() {
 
 # ahead_held_changes PR: "NUMBER<TAB>HEAD" for each other open change that is held: its label, its "Queue: hold"
 # line, a pause, or an issue it closes waiting on the builder (not one the builder pressed Land on).
+# Every call reads the open changes and the waiting issues afresh, so a hold added mid-run is seen. Only the working out
+# of which are held, many processes a change, is kept, and only while those reads and the pressed list are the same.
 ahead_held_changes() {
   ahc_rows=$(gh api --paginate "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\(.head.sha)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null | tr -d '\r') || return 0
+  ahc_issues=""; ! command -v prs_closing_waiting >/dev/null 2>&1 || ahc_issues=$(waiting_issue_numbers) || ahc_issues=""
+  ahc_ask=" $({ cat "${flaky_dir:-/nonexistent}/rush.list" || true; cut -f3 "${flaky_dir:-/nonexistent}/rush.asked" || true; } 2>/dev/null | tr -d '\r' | tr '\n' ' ') "
+  ahc_key=$(printf '%s\n' "$ahc_rows" "$ahc_issues" "$ahc_ask" "${QUEUE_HELD_OK:-}" | cksum | tr ' ' '-')
+  ahc_kept="${flaky_dir:-/nonexistent}/held-changes.kept"
+  if [ "$(sed -n 1p "$ahc_kept" 2>/dev/null)" != "$ahc_key" ]; then
+    ahc_all=$(ahead_held_rows)
+    { printf '%s\n' "$ahc_key"; printf '%s\n' "$ahc_all"; } > "$ahc_kept" 2>/dev/null || { printf '%s\n' "$ahc_all" | awk -F'\t' -v n="$1" 'NF && $1 != n'; return 0; }
+  fi
+  sed 1d "$ahc_kept" | awk -F'\t' -v n="$1" 'NF && $1 != n'
+}
+
+# ahead_held_rows: the held ones among ahc_rows, by ahc_issues and ahc_ask (ahead_held_changes).
+ahead_held_rows() {
   ahc_wait=""
   if command -v prs_closing_waiting >/dev/null 2>&1; then
-    ahc_wait=" $(prs_closing_waiting "$(printf '%s\n' "$ahc_rows" | awk -F"$(printf '\037')" 'NF { print $1 "\t" $4 }')" "$(waiting_issue_numbers)" | cut -f1 | tr '\n' ' ') "
+    ahc_wait=" $(prs_closing_waiting "$(printf '%s\n' "$ahc_rows" | awk -F"$(printf '\037')" 'NF { print $1 "\t" $4 }')" "$ahc_issues" | cut -f1 | tr '\n' ' ') "
   fi
-  ahc_ask=" $({ cat "${flaky_dir:-/nonexistent}/rush.list" || true; cut -f3 "${flaky_dir:-/nonexistent}/rush.asked" || true; } 2>/dev/null | tr -d '\r' | tr '\n' ' ') "
   printf '%s\n' "$ahc_rows" | while IFS="$(printf '\037')" read -r ahc_n ahc_head ahc_labels ahc_body; do
-    [ -n "$ahc_n" ] && [ "$ahc_n" != "$1" ] || continue
+    [ -n "$ahc_n" ] || continue
     case " ${QUEUE_HELD_OK:-} " in *" $ahc_n "*) continue ;; esac
     ahc_why=$(held_reason "$(printf '%s' "$ahc_labels" | tr ',' '\n')" "$(printf '%s' "$ahc_body" | sed 's/ | /\
 /g')")

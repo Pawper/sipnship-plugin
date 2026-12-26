@@ -48,7 +48,7 @@ eq "with no reading of checks at all it is type-checked as before" "0 1" "$(gt_t
 eq "the release rule returns at once for a head whose version file is unchanged" "1" "$(grep -c 'diff --quiet "origin/\$base...\$rb_head" -- "\$rb_file"' "$gt_q/deploy.sh")"
 
 # Wiring, and the project's copy matches the one every project gets.
-eq "the queue loads the timing module, and the batch and the drain call it" "1 1 1 1 1 1" "$(grep -c 'queue/gather-time.sh' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'gather_begin' "$gt_q/batch.sh") $(grep -c 'gather_done' "$gt_q/batch.sh") $(grep -c 'drain_read_open "\$listed"' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'gather_lap_reset' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'scripts/ci/queue/gather-time.sh' "$root/templates/OWNED.txt")"
+eq "the queue loads the timing module, and the batch and the drain call it" "1 1 1 1 2 1" "$(grep -c 'queue/gather-time.sh' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'gather_begin' "$gt_q/batch.sh") $(grep -c 'gather_done' "$gt_q/batch.sh") $(grep -c 'drain_read_open "\$listed"' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'gather_lap_reset' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'scripts/ci/queue/gather-time.sh' "$root/templates/OWNED.txt")"
 eq "each step of the gathering has its own timing line" "yes" "$(for s in 'reading its labels' 'fetching its head' 'merging it' 'its test files' 'pushing the batch' 'opening it and asking for its run'; do grep -q "b_lap \"[^\"]*$s" "$gt_q/batch.sh" || echo no; done | grep -c no | sed 's/^0$/yes/')"
 if [ -f "$root/../scripts/ci/queue/gather-time.sh" ]; then
   gt_diff=""

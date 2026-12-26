@@ -83,7 +83,7 @@ good=$(git -C "$wt" rev-parse HEAD)
 # with git merge-tree, which merges in memory and touches no files. A
 # pull request left out conflicts with one that lands now, so it will
 # conflict with main: its owner is told now, with the files.
-gather_again; for pr in $prs; do fetch_pr_head "$pr" "$wt" >/dev/null || true; done
+gather_again; b_lap "looking again for changes that turned green"; batch_prefetch "$prs"; for pr in $prs; do fetch_pr_head "$pr" "$wt" >/dev/null || true; done
 # The owner console reads this line to show which pull requests are being
 # test-merged; it is cleared when the pairing ends.
 printf 'checking %s\n' "$(printf '%s ' $prs | sed 's/ $//')" > "$flaky_dir/now" 2>/dev/null || true
@@ -129,7 +129,7 @@ b_merged=0; b_asm_start=$(date +%s); b_asm_skip=0
 : > "$flaky_dir/batch.state" 2>/dev/null || true
 batch_note branch "$branch"
 for pr in $prs; do batch_note member "$pr" "$(pr_field "$pr" 3)" planned; done
-batch_moment cut; requests_waiting "$prs"; b_lap "telling SipNShip the batch is cut and answering requests"
+b_lap "fetching the heads and checking which of them clash"; batch_moment cut; requests_waiting "$prs"; b_lap "telling SipNShip the batch is cut and answering requests"
 # The batch takes changes until its run really starts (spec 009): the first pass is the list the queue was given;
 # each later pass is the changes that finished their quick checks meanwhile. A halving's halves are fixed sets.
 gather_todo=$prs; gather_have=""; gather_first=""

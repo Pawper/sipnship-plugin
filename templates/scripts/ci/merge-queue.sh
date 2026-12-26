@@ -327,8 +327,8 @@ if [ "$mode" = drain ]; then
     say "$stop_line"
     printf '%s\n' "$stop_line" > "$flaky_dir/stopped" 2>/dev/null || true
   fi
-  reads_end; say "drain rounds done"; ! command -v requests_unbatched >/dev/null 2>&1 || (requests_unbatched) || true; queue_step="ending the drain: reading main, then deploying"; main_gate_now
-  deploy_if_due "$d_begin"; queue_step="ending the drain: starting the next drain"; drain_again_if_stuck "$d_begin" "$tried"
+  reads_end; say "drain rounds done"; gather_lap_reset; ! command -v requests_unbatched >/dev/null 2>&1 || (requests_unbatched) || true; queue_step="ending the drain: reading main, then deploying"; main_gate_now; gather_lap "ending: reading main"
+  deploy_if_due "$d_begin"; queue_step="ending the drain: starting the next drain"; drain_again_if_stuck "$d_begin" "$tried"; gather_lap "ending: the deploy and the next drain"
   # One stuck pull request a drain's end, never two: merge main into one
   # that fell behind or clashes but merges cleanly, ask a real clash's
   # agent once, or start CI again once on one red outside its code.
@@ -341,9 +341,9 @@ if [ "$mode" = drain ]; then
   [ "$held_merged" = yes ] || [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ] || unstick_skipped_in_run || unstick_one
   # Re-read each one before calling it a failure: a pull request red
   # earlier in the drain may be green, or only cancelled, by now.
-  still=""
+  gather_lap "ending: held steps and unsticking"; still=""
   if [ -z "$attention" ]; then :; elif [ "$(drain_over_budget "$d_start" "$(date +%s)" "$drain_minutes")" = yes ]; then still=$attention; else still=$(attention_recheck "$attention"); fi
-  attention_report "$still"
+  gather_lap "ending: reading the failed changes again"; attention_report "$still"
   exit $?
 fi
 
