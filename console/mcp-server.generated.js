@@ -1711,6 +1711,8 @@ function readFocusAsk(raw) {
   if (!Array.isArray(b.items) || !b.items.length || b.items.length > FOCUS_ITEMS_MAX) return void 0;
   return b.items.every((n) => Number.isInteger(n) && n > 0) ? { off: false, items: [...new Set(b.items)] } : void 0;
 }
+var SHORT_AFTER_MS = 2 * 60 * 1e3;
+var SHORT_STALE_MS = 6 * 60 * 60 * 1e3;
 
 // packages/core/src/focus-say.ts
 async function sayFocus(fetchFn, base, repo, token, via, ask2) {
