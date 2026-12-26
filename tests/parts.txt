@@ -380,4 +380,5 @@ shell-4 a slow read never leaves a look with nothing started (drive, #6010)
 shell-2 the quick checks before a push try the Linux beside Windows first
 queue a landing run gives way to the drain behind it, and a lap names its calls (6172)
 queue a drain that landed looks once more, and reads on while its picture is sent (6156)
+shell-7 one drain can be tried on another machine before the setting changes
 shell-7 held changes are worked out again only when something changed

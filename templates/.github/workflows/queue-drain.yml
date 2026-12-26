@@ -71,6 +71,12 @@ on:
         description: "Run on any machine, not the landing place"
         required: false
         default: "false"
+      # One drain tried on another machine before QUEUE_RUNS_ON is changed (a Linux label, such as linux-build). It is a
+      # real drain: it lands what is ready.
+      runs_on:
+        description: "Run this one drain on the machine with this label (not Windows); leaves QUEUE_RUNS_ON as it is"
+        required: false
+        default: ""
   # A pull request's CI run that finishes starts a drain at once, instead
   # of waiting for the next two-hourly one: green only, so it lands. A red
   # or cancelled pull request run starts none (the next green one does; a
@@ -100,9 +106,9 @@ concurrency:
 
 jobs:
   drain:
-    if: ${{ vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows') && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
+    if: ${{ (inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows'))) && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     # A value written as a list (`["self-hosted","windows"]`) is read as a list, a plain label as one label (#2778).
-    runs-on: ${{ startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
+    runs-on: ${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -281,7 +287,11 @@ jobs:
           QUEUE_BATCH_FIRST: ${{ vars.QUEUE_BATCH_FIRST }}
           DEPLOY_INTERVAL_MINUTES: ${{ vars.DEPLOY_INTERVAL_MINUTES }}
           KEEP_RUNNER_HANDED: ${{ vars.CI_KEEP_RUNNER }}
+          # A private package the batch's type-check installs: this step only. A machine new to the queue has no install
+          # of its own yet. Without the secret, the machine's own setting stays as it is.
+          QUEUE_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
         run: |
+          [ -z "$QUEUE_PACKAGES_TOKEN" ] || export GH_PACKAGES_TOKEN="$QUEUE_PACKAGES_TOKEN"
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
           sh scripts/ci/merge-queue.sh --drain
@@ -325,7 +335,7 @@ jobs:
   # administrator run) and the variable CI_LANDING_RUNNER is "on", the run takes that place, which no test part can, so
   # it never waits behind one. Off or unset, or a run asked for with anywhere=true, takes the machines it did before.
   drain-windows:
-    if: ${{ (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
+    if: ${{ !inputs.runs_on && (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     runs-on: ${{ (vars.CI_LANDING_RUNNER == 'on' && inputs.anywhere != 'true' && (vars.QUEUE_RUNS_ON == '' || vars.QUEUE_RUNS_ON == 'windows') && fromJSON('["landing"]')) || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON || 'windows')) }}
     timeout-minutes: 60
     defaults:
