@@ -41,6 +41,17 @@ main_rerun_failed() {
   gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")' 2>/dev/null | tr -d '\r'
 }
 
+# main_rerun_own ROWS: the rows without the runs a change's own check started on main's head. Those are not main's check
+# and must not hide it from the choice (#6237). A change's run has a dispatched job; a run that cannot be read is left out.
+main_rerun_own() {
+  mo_tab=$(printf '\t')
+  printf '%s\n' "$1" | tr -d '\r' | while IFS= read -r mo_row; do
+    [ -n "$mo_row" ] || continue
+    mo_id=${mo_row%%"$mo_tab"*}
+    if [ "$(gh api "repos/{owner}/{repo}/actions/runs/$mo_id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched (")))] | length' 2>/dev/null | tr -d '\r')" = 0 ]; then printf '%s\n' "$mo_row"; fi
+  done
+}
+
 # drain_main_rerun: reads main's runs on its head, starts the failed jobs again when the choice is rerun, and keeps what
 # it did in $flaky_dir/main-rerun ("sha<TAB>choice<TAB>jobs") for the picture. Sets main_rerun_waiting to yes while the
 # second try runs, so the round holds nothing for a red main (redmain_round). QUEUE_MAIN_RERUN=off turns it off.
@@ -51,11 +62,10 @@ drain_main_rerun() {
   mr_sha=$(gh api "repos/{owner}/{repo}/commits/${base:-main}" --jq .sha 2>/dev/null | tr -d '\r')
   [ -n "$mr_sha" ] || return 0
   mr_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=main&head_sha=$mr_sha&per_page=10" --jq '.workflow_runs[] | [.id, .status, (.conclusion // ""), .run_attempt, .event] | @tsv' 2>/dev/null | tr -d '\r')
+  mr_rows=$(main_rerun_own "$mr_rows")
   mr_choice=$(main_rerun_choice "$mr_rows")
   if [ -z "$mr_choice" ]; then rm -f "$flaky_dir/main-rerun" 2>/dev/null || true; return 0; fi
   mr_id=${mr_choice#* }
-  # A run a change's own check started on main is not main's check: its dispatched job says so.
-  if [ "$(gh api "repos/{owner}/{repo}/actions/runs/$mr_id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched (")))] | length' 2>/dev/null | tr -d '\r')" != 0 ]; then return 0; fi
   mr_prev=$(sed -n 1p "$flaky_dir/main-rerun" 2>/dev/null | cut -f3 | tr -d '\r')
   mr_prevc=$(sed -n 1p "$flaky_dir/main-rerun" 2>/dev/null | cut -f2 | tr -d '\r')
   mr_jobs=$(main_rerun_failed "$mr_id")

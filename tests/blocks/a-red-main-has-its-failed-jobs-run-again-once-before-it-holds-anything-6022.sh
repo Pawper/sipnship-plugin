@@ -21,7 +21,7 @@ case "$*" in
   *"-X POST"*rerun-failed-jobs*) echo "$*" >> "$M_D/posts" ;;
   *commits/main*) echo aaa1111222233334444 ;;
   *workflows/*runs*) cat "$M_D/runs" ;;
-  *actions/runs/*/jobs*) case "$*" in *dispatched*) echo 0 ;; *) echo "tests (web)" ;; esac ;;
+  *actions/runs/*/jobs*) case "$*" in *runs/7/jobs*dispatched*) echo 1 ;; *dispatched*) echo 0 ;; *) echo "tests (web)" ;; esac ;;
 esac
 exit 0
 GH
@@ -41,4 +41,7 @@ eq "...but only for the head it was about" "" "$(flaky_dir=$m_d/q; main_rerun_ca
 printf '9\tcompleted\tsuccess\t2\tschedule\n' > "$m_d/runs"
 eq "a pass on the second try is said, and nothing is held" "no 1" "$(m_drain) $(grep -c . "$m_d/posts")"
 eq "...in the picture too" "main's check failed in tests (web); the queue ran it again once and it passed." "$(flaky_dir=$m_d/q; main_rerun_card aaa1111)"
+: > "$m_d/posts"; : > "$m_d/said"; rm -f "$m_d/q/main-rerun"
+printf '7\tcompleted\tsuccess\t1\tworkflow_dispatch\n9\tcompleted\tfailure\t1\tschedule\n' > "$m_d/runs"
+eq "a newer passing check of a change does not hide main's failed check, whose failed jobs are run again once" "yes 1" "$(m_drain) $(grep -c . "$m_d/posts")"
 rm -rf "$m_d"
