@@ -347,4 +347,14 @@ eq "the step that reads a Settled note back looks for the round's hidden mark, i
 eq "the plan passes over the status note when it reads for rounds that built nothing" "1" "$(grep -c '(<!-- sipnship-status|Claim:' "$root/scripts/drive/plan-ready-lib.sh")"
 eq "an issue nobody reopened is settled as before" "1" "$(grep -c 'issues/34/comments.*gsub' "$sr_dir/log")"
 eq "and nothing closes the reopened one" "0" "$(grep -c 'issues/32.*state=closed' "$sr_dir/log")"
+# Maya's rooftop-garden app: the look closed "Water the dry beds" (32) and filed 40 for what was left; the approval starts 40, not 32 (#6295).
+sw_t=$(printf '\t'); sw_moved=$(mktemp); printf '32\t40\n33\t\n' > "$sw_moved"
+eq "a build for an issue the look closed starts the issue filed for what was left" "dispatch 40${sw_t}areas: beds" "$(settle_swap_dispatches "dispatch 32${sw_t}areas: beds" "$sw_moved")"
+eq "the other issues of its unit stay" "dispatch 31 40" "$(settle_swap_dispatches "dispatch 31 32" "$sw_moved")"
+eq "an issue closed with nothing left is dropped and said" "held: issue #33 is not started: it was closed in this look with nothing left to build" "$(settle_swap_dispatches "dispatch 33" "$sw_moved")"
+eq "other goals and untouched dispatches pass as they are" "merge-main 5
+dispatch 34" "$(settle_swap_dispatches "merge-main 5
+dispatch 34" "$sw_moved")"
+eq "with nothing closed, nothing changes" "dispatch 32" "$(settle_swap_dispatches "dispatch 32" /dev/null)"
+rm -f "$sw_moved"
 block_end

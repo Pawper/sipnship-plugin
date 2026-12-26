@@ -14,6 +14,9 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/settle-lib.sh"
 . "$here/left-lib.sh"
+# What this look closed, and the issue filed for what was left of it, one "OLD<TAB>NEW" a line (NEW empty when nothing was
+# left): the approval swaps them in its dispatches, so a round never starts an issue this step closed (#6295).
+moved=.scratch/drive/settle-moved.txt; mkdir -p .scratch/drive 2>/dev/null; : > "$moved" 2>/dev/null
 command -v gh >/dev/null 2>&1 || exit 0
 comments=$(cat "${1:-/dev/null}" 2>/dev/null); all_open=$(cat "${2:-/dev/null}" 2>/dev/null)
 started_iso=$(printf '%s\n' "$comments" | tr -d '\r' | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1 | cut -f1)
@@ -47,7 +50,7 @@ for n in $todo; do
     yes:*)  # its own note says nothing is left: closed, never filed again as what is left (#5332)
       printf 'Settled: its last note says nothing is left to build, so it is closed.\n' > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed -f state_reason=completed >/dev/null 2>&1 \
-        && echo "settle: #$n closed, nothing is left to build" >&2 || { echo "settle: could not close #$n" >&2; echo "$n"; }
+        && { printf '%s\t\n' "$n" >> "$moved"; echo "settle: #$n closed, nothing is left to build" >&2; } || { echo "settle: could not close #$n" >&2; echo "$n"; }
       ;;
     no:left*)
       left=${said#left	}; left=${left%%	*}
@@ -58,7 +61,7 @@ for n in $todo; do
       filed=$(ISSUE_OPEN_KEY="left-from-$n" ISSUE_OPEN_TOUCHES_LATER=1 sh scripts/issue-open.sh "$title (left: $left)" "$scratch/settle-$n.md" state:ready 2>&1) || { echo "settle: could not file what is left of #$n: $filed" >&2; echo "$n"; continue; }
       printf 'Settled: what is left is filed as its own issue (%s), and this one is closed.\n<!-- sipnship-settled %s -->\n' "$filed" "$started_iso" > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed >/dev/null 2>&1 \
-        && echo "settle: #$n closed, what is left is $filed" >&2 || { echo "settle: could not close #$n after filing $filed" >&2; echo "$n"; }
+        && { printf '%s\t%s\n' "$n" "$(printf '%s' "$filed" | sed -n 's/^Filed issue #\([0-9][0-9]*\).*/\1/p' | head -n 1)" >> "$moved"; echo "settle: #$n closed, what is left is $filed" >&2; } || { echo "settle: could not close #$n after filing $filed" >&2; echo "$n"; }
       ;;
     *)
       printf 'Settled: this round did not build it, and it is Ready for the next one. Nothing more is needed from this round.\n<!-- sipnship-settled %s -->\n' "$started_iso" > "$scratch/settle-$n-note.md"

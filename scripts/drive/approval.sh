@@ -263,6 +263,7 @@ if [ -z "$started_by" ] && printf '%s\n' "$approved" | grep -q '^dispatch '; the
   # A round is over when every issue it took is settled (settle-lib.sh, #2128): the drive settles what its landed pull requests left open in Ready, here, in the same run, and an issue it cannot settle holds the round and is said.
   mkdir -p .scratch/drive; printf '%s\n' "$comments" > .scratch/drive/settle-comments.txt; printf '%s\n' "$all_nums" > .scratch/drive/settle-open.txt
   unsettled=$(sh "$here/settle-round.sh" .scratch/drive/settle-comments.txt .scratch/drive/settle-open.txt)
+  approved=$(settle_swap_dispatches "$approved" .scratch/drive/settle-moved.txt)  # an issue the settle step just closed is never started; what was left of it takes its place (#6295)
   ap_stage "round settled"; ap_round=$(running_round "$comments" "$inprog" "$open_prs" "$all_nums" "$unsettled")
   [ -z "$ap_idle" ] || ap_round=$(printf '%s\n' "$ap_round" | tr ' ' '\n' | grep -vxF "$(printf '%s\n' $ap_idle)" | tr '\n' ' ' | sed 's/ *$//')
   # Issues In progress that no started round names (work begun another way) hold a wide dispatch too, even when the tick's plan did not finish (#3823).

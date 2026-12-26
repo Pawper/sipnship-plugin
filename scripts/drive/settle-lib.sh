@@ -31,3 +31,27 @@ settling_say() {
   ss_n=$(printf '%s\n' "$1" | tr -d '\r' | awk 'NF { c++ } END { print c + 0 }')
   case "$ss_n" in 0) return 0 ;; 1) echo "settling 1 issue" ;; *) echo "settling $ss_n issues" ;; esac
 }
+
+# settle_swap_dispatches APPROVED MOVED_FILE (#6295)
+# The approved goals with each issue the settle step closed in this look replaced, in its dispatch, by the issue filed for what
+# was left of it; one with nothing left is dropped and said in a "held:" line. A dispatch with no number left goes. Other goals
+# pass as they are. MOVED_FILE holds "OLD<TAB>NEW" a line.
+settle_swap_dispatches() {
+  [ -s "${2:-/dev/null}" ] || { printf '%s\n' "$1"; return 0; }
+  printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' -v mf="$2" '
+    BEGIN { while ((getline l < mf) > 0) { sub(/\r$/, "", l); split(l, f, "\t"); if (f[1] != "") { mv[f[1]] = 1; to[f[1]] = f[2] } } }
+    {
+      if ($1 !~ /^dispatch /) { print; next }
+      n = split(substr($1, 10), a, " "); keep = ""; hit = 0
+      for (i = 1; i <= n; i++) {
+        k = a[i]; sub(/:$/, "", k)
+        if (!(k in mv)) { keep = keep " " a[i]; continue }
+        hit = 1
+        if (to[k] != "") keep = keep " " to[k]
+        else print "held: issue #" k " is not started: it was closed in this look with nothing left to build"
+      }
+      if (!hit) { print; next }
+      if (keep == "") next
+      $1 = "dispatch" keep; print
+    }'
+}
