@@ -1,21 +1,62 @@
 #!/bin/sh
 # Lines of a proposal that contradict a hold already on it. Sourced by plan.sh. Pure.
 
+# plan_hold_read_or KEPT COMMAND FACTS (#6189): a hold that decides whether an issue may start at all is not dropped by a
+# look short of time: COMMAND FACTS while there is time, else KEPT FACTS, what an earlier look read, with no call.
+plan_hold_read_or() {
+  if [ "$(plan_time_short "$(plan_elapsed)" "$(plan_soft_deadline)")" = yes ]; then "$1" "$3"; else "$2" "$3"; fi
+}
+
 # not_before_holds FACTS DATES TODAY (#5310): the hold line for each Ready issue of FACTS (board-now.sh's lines) that
-# says it is not to start before a day still ahead. DATES are "NUMBER<TAB>YYYY-MM-DD<TAB>AS WRITTEN" lines; TODAY is
-# the owner's local day, YYYY-MM-DD. On the day itself the issue is planned like any other. Pure.
+# says it is not to start before a day still ahead. DATES are "NUMBER<TAB>YYYY-MM-DD<TAB>AS WRITTEN[<TAB>note]" lines,
+# "note" where an agent gave the date as it released (#6189); the latest day of an issue counts. TODAY is the owner's
+# local day, YYYY-MM-DD. On the day itself the issue is planned like any other. Pure.
 not_before_holds() {
   printf '%s\n' "$1" | tr -d '\r' | NB_DATES=$2 awk -F'\t' -v today="$3" '
-    BEGIN { n = split(ENVIRON["NB_DATES"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); sub(/\r$/, "", f[3]); if (f[2] ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ && f[2] "" > today "") { day[f[1]] = f[2]; said[f[1]] = f[3] } } }
-    $1 == "issue" && ($2 in day) && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "hold\t%s\t%s\tNot to start before %s, as the issue says\n", $2, $3, said[$2] }'
+    BEGIN { n = split(ENVIRON["NB_DATES"], a, "\n")
+      for (i = 1; i <= n; i++) {
+        split("", f); split(a[i], f, "\t"); sub(/\r$/, "", f[3]); sub(/\r$/, "", f[4])
+        if (f[2] ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ && f[2] "" > today "" && f[2] "" > day[f[1]] "") {
+          day[f[1]] = f[2]; said[f[1]] = f[3]; from[f[1]] = (f[4] == "note") ? "the agent that was started on it said" : "the issue says" } } }
+    $1 == "issue" && ($2 in said) && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "hold\t%s\t%s\tNot to start before %s, as %s\n", $2, $3, said[$2], from[$2] }'
+}
+
+# not_before_kept_holds FACTS: not_before_holds from the dates an earlier look read (PLAN_DATES_KEPT), with no call.
+not_before_kept_holds() {
+  [ -n "${PLAN_DATES_KEPT:-}" ] && [ -f "$PLAN_DATES_KEPT" ] || return 0
+  not_before_holds "$1" "$(cat "$PLAN_DATES_KEPT")" "$(date +%Y-%m-%d)"
+}
+
+# not_before_note_dates FACTS: DATES lines from the reason an agent gave as it released a Ready issue it could not start
+# (#6189): its newest "Nothing was built here:" note, where the first line says "not before", "not to start before" or
+# "cannot start before" a date. One search names the open issues with such a note, then one read for each Ready one.
+# Only the repository's own people and the app are read. Exit 1 when a read failed.
+not_before_note_dates() {
+  nn_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Nothing+was+built+here%22+%22before%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null) || return 1
+  nn_ready=" $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "%s ", $2 }')"
+  for nn_n in $(printf '%s' "$nn_found" | tr -d '\r'); do
+    case "$nn_ready" in *" $nn_n "*) ;; *) continue ;; esac
+    gh api --paginate "repos/{owner}/{repo}/issues/$nn_n/comments?per_page=100" --jq '[.[] | select((.body | startswith("Nothing was built here: ")) and ((.author_association // "" | test("^(OWNER|MEMBER|COLLABORATOR)$")) or .user.login == "sipnship[bot]"))] | last | select(. != null) | .body | split("\n")[0] | capture("([Nn]ot( to start)?|[Cc]an(not|.t) (be )?start(ed)?) before:?[ \t]+(?<w>([A-Za-z]+,?[ \t]+)?)(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})") | ["'"$nn_n"'", .d, (.w + .d), "note"] | @tsv' 2>/dev/null || return 1
+  done
 }
 
 # not_before_ready_holds FACTS: not_before_holds from the open issues' own text, read over REST, since the board's
-# facts keep only its first 300 characters. A line of the text that starts "Not before", then an optional weekday, then
-# the date (2026-12-28) is what counts. A board with no Ready issue reads nothing, and a read that fails holds nothing.
+# facts keep only its first 300 characters, and from the reasons agents gave at release. In the text, a line that starts
+# "Not before", then an optional weekday, then the date (2026-12-28) is what counts. A board with no Ready issue reads
+# nothing. What was read is kept (PLAN_DATES_KEPT); a read that fails holds from what was kept.
 not_before_ready_holds() {
   printf '%s\n' "$1" | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { f = 1 } END { exit !f }' || return 0
-  nb_dates=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | .number as $n | ((.body // "") | gsub("\r"; "") | capture("(^|\n)[ \t>*_-]*[Nn]ot before:?[ \t]+(?<w>([A-Za-z]+,?[ \t]+)?)(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})")) | [($n | tostring), .d, (.w + .d)] | @tsv' 2>/dev/null) || return 0
+  nb_ok=yes
+  nb_dates=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | .number as $n | ((.body // "") | gsub("\r"; "") | capture("(^|\n)[ \t>*_-]*[Nn]ot before:?[ \t]+(?<w>([A-Za-z]+,?[ \t]+)?)(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})")) | [($n | tostring), .d, (.w + .d)] | @tsv' 2>/dev/null) || nb_ok=no
+  nb_notes=$(not_before_note_dates "$1") || nb_ok=no
+  nb_dates=$(printf '%s\n%s\n' "$nb_dates" "$nb_notes" | sed '/^$/d')
+  if [ -n "${PLAN_DATES_KEPT:-}" ]; then
+    if [ "$nb_ok" = yes ]; then
+      mkdir -p "$(dirname "$PLAN_DATES_KEPT")" 2>/dev/null; printf '%s\n' "$nb_dates" > "$PLAN_DATES_KEPT" 2>/dev/null
+    else
+      nb_dates=$(printf '%s\n%s\n' "$nb_dates" "$(cat "$PLAN_DATES_KEPT" 2>/dev/null)" | sed '/^$/d')
+    fi
+  fi
   [ -n "$nb_dates" ] || return 0
   not_before_holds "$1" "$nb_dates" "$(date +%Y-%m-%d)"
 }

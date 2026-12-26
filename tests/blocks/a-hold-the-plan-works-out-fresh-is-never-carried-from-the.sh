@@ -57,6 +57,14 @@ eq "the plan reads the hold from the issues' own text, on this machine's day" "h
 eq "a read that fails holds nothing" "" "$(gh() { return 1; }; not_before_ready_holds "$nb_facts")"
 eq "a hold on a date is never carried into a later round" "" "$(published_holds "2026-11-21T12:23:01Z${fh_t}sipnship[bot]${fh_t}"'<!-- sipnship-proposal {"status":"proposed","units":[],"held":[{"issues":[3000],"waitsOn":[],"areas":[],"why":"Not to start before Monday 2026-12-28, as the issue says"}]} -->' "$fh_facts" '' '1' '')"
 eq "the plan asks for it with every other hold" "1" "$(grep -c 'not_before_ready_holds "$facts"' "$root/scripts/drive/plan-reasons-lib.sh")"
+# The date an agent gave as it released holds the issue too, and a look short of time still holds (#6189).
+eq "a date from a release note holds, and says who said it" "hold${fh_t}71${fh_t}Paint the planters${fh_t}Not to start before 2026-12-28, as the agent that was started on it said" "$(not_before_holds "$nb_facts" "$(printf '71\t2026-12-28\t2026-12-28\tnote\n')" 2026-12-27)"
+nb_stub() { case "$*" in *search/issues*) printf '71\n' ;; *issues/71/comments*) printf '71\t2999-02-01\t2999-02-01\tnote\n' ;; *) return 0 ;; esac; }
+nb_kept=$(mktemp -d)/dates.tsv
+eq "the plan reads the release note of a Ready issue" "hold 71" "$(gh() { nb_stub "$@"; }; PLAN_DATES_KEPT=$nb_kept; not_before_ready_holds "$nb_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "a look with no time to read holds from what was kept" "hold 71" "$(PLAN_DATES_KEPT=$nb_kept; not_before_kept_holds "$nb_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "and so does a read that fails" "hold 71" "$(gh() { return 1; }; PLAN_DATES_KEPT=$nb_kept; not_before_ready_holds "$nb_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "past the soft deadline the kept holds are taken" "kept x" "$(plan_time_short() { echo yes; }; plan_elapsed() { :; }; plan_soft_deadline() { :; }; k() { echo "kept $1"; }; f() { echo "full $1"; }; plan_hold_read_or k f x)"
 sg_facts=$(printf 'issue\t80\tWater the rooftop beds\tstate:ready\t\t\nissue\t81\tPlan the spring beds\tstate:ready\t\t\nissue\t82\tOrder the frost cloth\tstate:ready\t\t\n')
 sg_marks=$(printf '80\twait\tthe watering alert on the roof\n81\twait\tthe frost banner\n81\tclear\t\n')
 eq "an issue whose last line says it waits to be seen live is held with that reason and takes no slot; others are not" "hold${fh_t}80${fh_t}Water the rooftop beds${fh_t}Built; only waits to be seen live (the watering alert on the roof), so nothing is started on it" "$(sighting_holds "$sg_facts" "$sg_marks")"

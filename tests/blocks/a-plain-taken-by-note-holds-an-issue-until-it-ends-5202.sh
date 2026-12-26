@@ -59,6 +59,16 @@ tn_want="hold${tn_tab}217${tn_tab}Watering schedule${tn_tab}$tn_stays"
 eq "the plan holds a lasting note days old" "$tn_want" "$(FAKE="$tn_dir" PATH="$tn_dir/bin:$PATH" taken_ready_holds "$tn_facts")"
 printf '217\t%s\t%s\n217\t%s\tNo longer taken\n' "$(( tn_now - 900000 ))" "$tn_last" "$(( tn_now - 800000 ))" > "$tn_dir/comments"
 eq "and not once a release line followed it" "" "$(FAKE="$tn_dir" PATH="$tn_dir/bin:$PATH" taken_ready_holds "$tn_facts")"
+# What stands is kept, so a look short of time or a failed read still holds it (#6189).
+tn_kept=$(mktemp -d)/taken.tsv; tn_far=$(($(date +%s) + 7200))
+printf '217\t0\tTaken by hand; no round should start this.\n' > "$tn_kept"
+eq "a look with no time to read holds a kept lasting note" "hold 217" "$(PLAN_TAKEN_KEPT=$tn_kept; taken_kept_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "and so does a look whose reads fail" "hold 217" "$(gh() { return 1; }; PLAN_TAKEN_KEPT=$tn_kept; taken_ready_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
+printf '217\t%s\tTaken by hand\n' "$tn_far" > "$tn_kept"
+eq "a kept note that runs out holds until it does" "hold 217" "$(PLAN_TAKEN_KEPT=$tn_kept; taken_kept_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
+printf '217\t1\tTaken by hand\n' > "$tn_kept"
+eq "and not after" "" "$(PLAN_TAKEN_KEPT=$tn_kept; taken_kept_holds "$tn_facts")"
+eq "a good read replaces what was kept" "" "$(gh() { :; }; PLAN_TAKEN_KEPT=$tn_kept; taken_ready_holds "$tn_facts"; taken_kept_holds "$tn_facts")"
 unset -f tn_claim
 
 # A held issue never keeps other ready work in its files waiting (#5766).

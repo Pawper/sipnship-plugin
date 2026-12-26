@@ -73,21 +73,47 @@ recent_since() {
 # taken_ready_holds FACTS: taken_holds from the repository's comments of the last TAKEN_TTL seconds, one REST read for
 # the whole board. A note that does not run out can be older than that window, so one search names the open issues whose
 # comments hold its words, and the notes of the Ready ones among them are read, a call each. Reading a longer window
-# instead would cost the look dozens of calls on a busy board. A read that fails holds nothing here; claim.sh still
-# reads the issue's own notes before any start.
+# instead would cost the look dozens of calls on a busy board. What stands is kept (PLAN_TAKEN_KEPT, #6189), so a read
+# that fails holds from what was kept; claim.sh still reads the issue's own notes before any start.
 taken_ready_holds() {
   trh_ttl=${TAKEN_TTL:-86400}; trh_now=$(date +%s); trh_since=$(recent_since "$trh_now")
   [ -n "$trh_since" ] || return 0
+  trh_ok=yes; trh_old=yes
   trh_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
-  trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq "$trh_jq" 2>/dev/null) || trh_lines=
-  trh_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r')
+  trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq "$trh_jq" 2>/dev/null) || { trh_lines=; trh_ok=no; }
+  trh_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null) || { trh_found=; trh_old=no; }
   trh_ready=" $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "%s ", $2 }')"
-  for trh_n in $trh_found; do
+  for trh_n in $(printf '%s' "$trh_found" | tr -d '\r'); do
     case "$trh_ready" in *" $trh_n "*) ;; *) continue ;; esac
+    trh_own=$(gh api --paginate "repos/{owner}/{repo}/issues/$trh_n/comments?per_page=100" --jq "$trh_jq" 2>/dev/null) || trh_old=no
     trh_lines="$trh_lines
-$(gh api --paginate "repos/{owner}/{repo}/issues/$trh_n/comments?per_page=100" --jq "$trh_jq" 2>/dev/null)"
+$trh_own"
   done
-  taken_holds "$1" "$(taken_standing "$trh_lines" "$trh_now" "$trh_ttl")"
+  trh_stand=$(taken_standing "$trh_lines" "$trh_now" "$trh_ttl")
+  if [ -n "${PLAN_TAKEN_KEPT:-}" ]; then
+    if [ "$trh_ok$trh_old" = yesyes ]; then
+      mkdir -p "$(dirname "$PLAN_TAKEN_KEPT")" 2>/dev/null
+      printf '%s\n' "$trh_stand" | awk -F'\t' -v OFS='\t' -v now="$trh_now" 'NF { print $1, ($2 == 0 ? 0 : now + $2 * 3600), $3 }' > "$PLAN_TAKEN_KEPT" 2>/dev/null
+    else
+      # A failed search alone loses only the notes that do not run out; a failed window read may lose any of them.
+      trh_only=; [ "$trh_ok" = no ] || trh_only=lasting
+      trh_stand=$(printf '%s\n%s\n' "$trh_stand" "$(taken_kept_standing "$trh_now" "$trh_only")" | awk -F'\t' 'NF && !seen[$1]++')
+    fi
+  fi
+  taken_holds "$1" "$trh_stand"
+}
+
+# taken_kept_standing NOW [lasting]: taken_standing's lines from what an earlier look kept (PLAN_TAKEN_KEPT), those still
+# standing at NOW; with "lasting", only the notes that do not run out.
+taken_kept_standing() {
+  [ -n "${PLAN_TAKEN_KEPT:-}" ] && [ -f "$PLAN_TAKEN_KEPT" ] || return 0
+  tr -d '\r' < "$PLAN_TAKEN_KEPT" | awk -F'\t' -v OFS='\t' -v now="$1" -v only="${2:-}" '
+    NF && ($2 == 0 || (only == "" && $2 > now)) { print $1, ($2 == 0 ? 0 : int(($2 - now + 3599) / 3600)), $3 }'
+}
+
+# taken_kept_holds FACTS: taken_holds from what an earlier look kept, with no call (a look short of time, #6189).
+taken_kept_holds() {
+  taken_holds "$1" "$(taken_kept_standing "$(date +%s)")"
 }
 
 # taken_board_standing: taken_standing's lines for every open issue a note holds (#5847), whatever its state: one REST
