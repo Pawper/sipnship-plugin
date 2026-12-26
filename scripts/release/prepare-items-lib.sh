@@ -13,7 +13,7 @@ read_items() {
                [ -f "${PREPARE_PULLS:-/dev/null}" ] && tr -d '\r' < "$PREPARE_PULLS" | awk -F'\t' 'NF { print $1 "\t" $2 "\tpull\tno" }'; } 2>/dev/null )
   else
     # A list that could not be read is not an empty one: reading it as "nothing open" would file a second issue for a version.
-    ri_rows=$(gh api "repos/{owner}/{repo}/issues?state=open&per_page=100" --paginate --jq '.[] | [.number, .title, (if .pull_request then "pull" else "issue" end), (if ([.labels[].name] | index("state:in-progress")) then "yes" else "no" end)] | @tsv' 2>/dev/null) || fail "the open issues could not be read${issue:+ (issue #$issue)}"
+    ri_rows=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | [.number, .title, (if .pull_request then "pull" else "issue" end), (if ([.labels[].name] | index("state:in-progress")) then "yes" else "no" end)] | @tsv' 2>/dev/null) || fail "the open issues could not be read${issue:+ (issue #$issue)}"
     items=$(printf '%s\n' "$ri_rows" | tr -d '\r')
   fi
   # Oldest number first: every preparation settles on the same issue for a version.
@@ -54,6 +54,22 @@ close_copy() {
     gh api "repos/{owner}/{repo}/issues/$1/comments" -f body="This release is already filed as #$2; closing this copy so there is one." >/dev/null 2>&1 || true
     gh api -X PATCH "repos/{owner}/{repo}/issues/$1" -f state=closed -f state_reason=not_planned >/dev/null 2>&1 || true
   fi
+}
+# close_landed CUR: closes every open release issue (none a person has in progress) whose title names a version no newer than
+# CUR, the version main or the public release already holds: that release landed, so the issue is a leftover copy. Each gets
+# one plain comment. PREPARE_CLOSE (a script run with NUMBER and CUR) stands in for the REST calls.
+close_landed() {
+  for cl_n in $(printf '%s\n' "$items" | awk -F'\t' -v cur="$1" '
+    function key(v, a) { split(v, a, "."); return a[1] * 1000000 + a[2] * 1000 + a[3] }
+    $3 != "issue" || $4 == "yes" { next }
+    tolower($2) !~ /(plugin|release)/ { next }
+    { if (match($2, /[0-9]+\.[0-9]+\.[0-9]+/) && key(substr($2, RSTART, RLENGTH)) <= key(cur)) print $1 }'); do
+    if [ -n "${PREPARE_CLOSE:-}" ]; then sh "$PREPARE_CLOSE" "$cl_n" "landed-$1" >/dev/null 2>&1 || true
+    else
+      gh api "repos/{owner}/{repo}/issues/$cl_n/comments" -f body="This release has already landed as $1; closing this leftover." >/dev/null 2>&1 || true
+      gh api -X PATCH "repos/{owner}/{repo}/issues/$cl_n" -f state=closed -f state_reason=not_planned >/dev/null 2>&1 || true
+    fi
+  done
 }
 # count_doubt: why the count of unreleased changes cannot be trusted, or nothing. A published release read wrongly counts from
 # far back in history, and a copy holding only part of the history counts from its cut edges.

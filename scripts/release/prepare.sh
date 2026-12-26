@@ -86,12 +86,14 @@ fi
 cur=$(newer_plugin_version "$(plugin_version_at "$ref")" "$(published_plugin_version)")
 count=$(plugin_unreleased_count "$ref")
 next=$(next_patch "$cur")
+# A release that landed closes any other open issue for its version or an older one (leftover copies).
+if [ "$dry" = no ] && [ -n "$cur" ]; then read_items; items_read=yes; close_landed "$cur"; fi
 case "$count" in ''|0|*[!0-9]*) say "nothing to release" ;; esac
 [ -n "$next" ] || say "nothing to release (no version to count from)"
 # One release carries every plugin change landed since the last: it waits while others are on their way, never past the gap (#3813).
 wait_why=$(release_wait_reason "$ref"); [ -z "$wait_why" ] || say "$wait_why"
 
-read_items
+[ -n "${items_read:-}" ] || read_items
 # A release is really open only with a pull request; a pushed branch or an issue alone is a cut that is finished below.
 open=$(find_open pull any)
 [ -z "$open" ] || say "$next is already open (#$open)"

@@ -361,3 +361,8 @@ git clone -q --depth 1 "file://$(cd "$cut/origin.git" && { pwd -W 2>/dev/null ||
 (cd "$cut/shallow" && git config user.email t@t && git config user.name t && git config core.autocrlf false)
 mv "$cut/maya-garden" "$cut/full.aside"; mv "$cut/shallow" "$cut/maya-garden"
 eq "a shallow copy fetches its history first, and then counts and files" "true release: opened pull request #502 for 0.43.55 (issue #501) false" "$(git -C "$cut/maya-garden" rev-parse --is-shallow-repository) $(cut_run) $(git -C "$cut/maya-garden" rev-parse --is-shallow-repository)"
+
+# Leftover issues of releases that already landed (one issue per version): older or equal versions are closed, a person's is not.
+cut_new; printf '#!/bin/sh\necho "$1 $2" >> "%s/closes.txt"\n' "$cut" > "$cut/close.sh"
+printf '600\tRelease the plugin as 0.43.55\n590\tRelease the plugin as 0.43.54\n580\tRelease the plugin as 0.43.50\n570\tRelease the plugin as 0.43.49\tin-progress\n' > "$cut/issues.txt"
+eq "a landed release closes any other open issue for its version or an older one, never one in progress or the next" "$OPENED 580 landed-0.43.54 590 landed-0.43.54" "$(PREPARE_CLOSE="$cut/close.sh" cut_run) $(sort "$cut/closes.txt" | tr '\n' ' ' | sed 's/ $//')"
