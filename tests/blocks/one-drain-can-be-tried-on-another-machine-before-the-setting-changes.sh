@@ -2,13 +2,62 @@ section 'one drain can be tried on another machine before the setting changes'
 # queue-drain.yml: a start by hand can name the machine for that one drain, the setting stays, and the batch's private
 # package installs on a machine new to the queue (Maya's rooftop-garden app).
 od_f=$root/templates/.github/workflows/queue-drain.yml
-od_has() { grep -cF -- "$1" "$od_f"; }
+od_has() { sed '/^  rehearse:/,$d' "$od_f" | grep -cF -- "$1"; }
 eq "a start by hand takes the machine's label" "1" "$(od_has '      runs_on:')"
 eq "naming one runs that drain there and never the Windows job too" "1 1 1" \
   "$(od_has "(inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows')))") $(od_has "runs-on: \${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON") $(od_has "if: \${{ !inputs.runs_on && (vars.QUEUE_RUNS_ON")"
-eq "the packages token is given to the drain's own step and no other place" "1 1" \
-  "$(od_has 'QUEUE_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}') $(od_has 'secrets.GH_PACKAGES_TOKEN')"
+eq "the packages token is given to the drain's own step and to the rehearsal's, and no other place" "1 2" \
+  "$(od_has 'QUEUE_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}') $(grep -cF 'secrets.GH_PACKAGES_TOKEN' "$od_f")"
 od_run=$(grep -F 'export GH_PACKAGES_TOKEN="$QUEUE_PACKAGES_TOKEN"' "$od_f" | sed 's/^ *//')
 eq "with no such secret the machine's own setting stays" "mine theirs" \
   "$( (GH_PACKAGES_TOKEN=mine QUEUE_PACKAGES_TOKEN=; eval "$od_run"; echo "$GH_PACKAGES_TOKEN") ) $( (GH_PACKAGES_TOKEN=mine QUEUE_PACKAGES_TOKEN=theirs; eval "$od_run"; echo "$GH_PACKAGES_TOKEN") )"
 eq "the repository's workflow and the template are the same" "same" "$(cmp -s "$root/../.github/workflows/queue-drain.yml" "$od_f" && echo same)"
+
+# A run a person starts waits in a line of its own, so the project's triggers never replace it.
+od_ev() { node "$root/tests/runs-on-eval.js" "$od_f" "$@"; }
+eq "the triggered drains share one line; a run for another machine and a rehearsal have their own" "queue-drain queue-drain queue-drain-by-hand queue-rehearsal-1 queue-rehearsal-1" \
+  "$(od_ev concurrency group workflow_run) $(od_ev concurrency group workflow_dispatch) $(od_ev concurrency group workflow_dispatch inputs.runs_on=linux-build) $(od_ev concurrency group workflow_dispatch inputs.rehearse=main) $(od_ev concurrency group workflow_dispatch inputs.rehearse=main inputs.runs_on=linux-build)"
+od_jobs=$(sed -n '/^  rehearse:/,$p' "$od_f")
+eq "the rehearsal's jobs may only read: no write, no identity token" "4 0" "$(printf '%s\n' "$od_jobs" | grep -c ': read$') $(printf '%s\n' "$od_jobs" | grep -c ': write$')"
+eq "a rehearsal is never a drain: both drain jobs stand aside for it" "2" "$(grep -c '^    if: .*&& !inputs.rehearse && ' "$od_f")"
+
+# The rehearsal itself, on Maya's rooftop-garden app: main, and main with an open change, leaving GitHub's copy as it was.
+od_dir=$(mktemp -d "$root/../.scratch/od.XXXXXX"); mkdir -p "$od_dir/bin"
+od_g() { git -C "$od_dir/work" -c user.name=maya -c user.email=maya@example.invalid "$@" >/dev/null 2>&1; }
+git init -q --bare "$od_dir/origin.git"; git clone -q "$od_dir/origin.git" "$od_dir/work" 2>/dev/null
+printf '{"name":"rooftop-garden"}\n' > "$od_dir/work/package.json"; printf '{}\n' > "$od_dir/work/package-lock.json"; printf 'beds\n' > "$od_dir/work/beds.txt"
+od_g add -A; od_g commit -qm garden; od_g push -q origin HEAD:main
+od_g checkout -qb change; printf 'herbs\n' > "$od_dir/work/herbs.txt"; od_g add -A; od_g commit -qm herbs; od_g push -q origin HEAD:refs/pull/7/head; od_g checkout -q main
+cat > "$od_dir/bin/gh" <<'ODGH'
+#!/bin/sh
+case "$*" in
+  *pulls/7*) echo "open maya/garden" ;;
+  *pulls/8*) echo "open someone/else" ;;
+  *) echo "closed maya/garden" ;;
+esac
+ODGH
+cat > "$od_dir/install.sh" <<'ODIN'
+mkdir node_modules && echo "cache=${npm_config_cache##*/} token=${GH_TOKEN:-none}" >> "$OD_SEEN"
+ODIN
+cat > "$od_dir/check.sh" <<'ODTC'
+if [ -f herbs.txt ]; then echo herbs >> "$OD_SEEN"; else echo no-herbs >> "$OD_SEEN"; fi
+[ -z "$OD_RED" ]
+ODTC
+chmod +x "$od_dir/bin/gh"
+od_re() { (cd "$od_dir/work" && PATH="$od_dir/bin:$PATH" GH_REPO=maya/garden GH_TOKEN=t RUNNER_TEMP="$od_dir" OD_SEEN="$od_dir/seen" \
+  QUEUE_INSTALL_COMMAND="sh '$od_dir/install.sh'" QUEUE_TYPECHECK_COMMAND="sh '$od_dir/check.sh'" sh "$root/templates/scripts/ci/queue/rehearse.sh" "$1" 2>&1); }
+od_refs=$(git -C "$od_dir/origin.git" for-each-ref)
+: > "$od_dir/seen"; od_out=$(od_re main); od_rc=$?
+eq "main alone: packages fetched into an empty cache with no GitHub sign-in, and the type-check run" "0 cache=npm token=none;no-herbs; 1" "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c '^Rehearsal passed: .* main\.$')"
+: > "$od_dir/seen"; od_out=$(od_re '#7'); od_rc=$?
+eq "with an open change merged in, the type-check sees it" "0 cache=npm token=none;herbs; 1" "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c 'main with #7 merged in')"
+od_out=$(OD_RED=1; export OD_RED; od_re main); od_rc=$?
+eq "a red type-check fails the rehearsal and says so" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c 'the type-check went red')"
+eq "a change from another repository, a closed one and a made-up word are refused" "1 1 1" \
+  "$(od_re 8 | grep -c 'from another repository') $(od_re 9 | grep -c 'not an open change') $(od_re 'main; ls' | grep -c 'say "main"')"
+eq "nothing is pushed, no ref is left in the checkout, and its temporary folder is gone" "same 0 0" \
+  "$([ "$(git -C "$od_dir/origin.git" for-each-ref)" = "$od_refs" ] && echo same) $(git -C "$od_dir/work" for-each-ref refs/rehearsal | grep -c .) $(ls -d "$od_dir"/rehearsal.* 2>/dev/null | grep -c .)"
+eq "the script and its copy here are the same" "same" "$(cmp -s "$root/templates/scripts/ci/queue/rehearse.sh" "$root/../scripts/ci/queue/rehearse.sh" && echo same)"
+rm -rf "$od_dir"
+unset od_dir od_jobs od_refs od_out od_rc
+unset -f od_ev od_g od_re

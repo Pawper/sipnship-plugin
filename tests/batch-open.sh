@@ -183,7 +183,7 @@ eq "the plugin's copy and this project's are the same" "same" "$(cmp -s "$bo_b" 
 
 # The queue's workflow runs main as it is when the run starts, and its first line says which, and the wait truthfully.
 for bo_wf in "plugin's copy:$root/templates/.github/workflows/queue-drain.yml" "this project's copy:$root/../.github/workflows/queue-drain.yml"; do
-  eq "the drain's checkout names the branch, not the commit it was asked for at (${bo_wf%%:*})" "1" "$(grep -c "^          ref: \${{ github.event.repository.default_branch || github.ref_name }}$" "${bo_wf#*:}")"
+  eq "the drain's checkout names the branch, not the commit it was asked for at (${bo_wf%%:*})" "1" "$(sed '/^  rehearse:/,$d' "${bo_wf#*:}" | grep -c "^          ref: \${{ github.event.repository.default_branch || github.ref_name }}$")"
 done
 cmp -s "$root/templates/.github/workflows/queue-drain.yml" "$root/../.github/workflows/queue-drain.yml" && bo_same=same || bo_same=differ
 eq "and the two copies are the same" "same" "$bo_same"

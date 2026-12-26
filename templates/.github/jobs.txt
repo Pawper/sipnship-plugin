@@ -32,6 +32,8 @@ migrate | Changes the shape of the stored data to match what landed, once the ow
 smoke | Opens the live app after it is put out and checks it answers, so a broken release is noticed at once.
 drain | Lands the changes that passed their checks, as a batch.
 drain-windows | Lands the changes that passed their checks, as a batch, on one of your Windows machines.
+rehearse | Tries the install and the type-check on a chosen machine, and lands nothing.
+rehearse-windows | Tries the install and the type-check on one of your Windows machines, and lands nothing.
 wake | Starts the landing at once when a comment asks for it, so a change does not wait for the next scheduled pass.
 notice | Starts the landing at once when a pause or hold comes off or a change is approved, and notices a ready change nobody has picked up, so it never waits for a scheduled pass.
 lease | Looks every few minutes at whether SipNShip still keeps the order of your checks, and gives the order back to GitHub when it has stopped, so no push waits for checks nobody starts.

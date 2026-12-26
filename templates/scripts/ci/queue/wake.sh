@@ -23,7 +23,7 @@ mode=${1:-notice}
 repo=${GH_REPO:?GH_REPO}
 wf=${QUEUE_DRAIN_WORKFLOW_FILE:-queue-drain.yml}
 
-runs=$(gh api "repos/$repo/actions/workflows/$wf/runs?per_page=10" --jq '.workflow_runs[] | [.status, .updated_at] | @tsv' 2>/dev/null | tr -d '\r')
+runs=$(gh api "repos/$repo/actions/workflows/$wf/runs?per_page=10" --jq '.workflow_runs[] | select(.display_title != "Queue rehearsal") | [.status, .updated_at] | @tsv' 2>/dev/null | tr -d '\r')
 queued=$(printf '%s\n' "$runs" | awk -F'\t' '$1 == "queued" || $1 == "waiting" || $1 == "pending" { n++ } END { print n + 0 }')
 if [ "$queued" -gt 0 ]; then
   for id in $(gh api "repos/$repo/actions/workflows/$wf/runs?status=queued&per_page=5" --jq '.workflow_runs[].id' 2>/dev/null | tr -d '\r' | grep -x '[0-9][0-9]*'); do

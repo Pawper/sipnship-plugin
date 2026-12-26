@@ -17,7 +17,7 @@ if [ "${DUE_FREQUENT:-}" != yes ]; then exit 0; fi
 
 now=$(date +%s)
 wf="repos/$GH_REPO/actions/workflows/queue-drain.yml/runs"
-runs=$(gh api "$wf?per_page=20" --jq '.workflow_runs[] | [.id, .status, (.conclusion // ""), .updated_at] | @tsv' 2>/dev/null | tr -d '\r')
+runs=$(gh api "$wf?per_page=20" --jq '.workflow_runs[] | select(.display_title != "Queue rehearsal") | [.id, .status, (.conclusion // ""), .updated_at] | @tsv' 2>/dev/null | tr -d '\r')
 active=$(printf '%s\n' "$runs" | awk -F'\t' -v me="${GITHUB_RUN_ID:-0}" '$1 != me && ($2 == "queued" || $2 == "in_progress" || $2 == "waiting" || $2 == "pending") { n++ } END { print n + 0 }')
 last=$(printf '%s\n' "$runs" | awk -F'\t' -v me="${GITHUB_RUN_ID:-0}" '$1 != me && $2 == "completed" { print $3 "\t" $4; exit }')
 last_c=$(printf '%s' "$last" | cut -f1)

@@ -50,6 +50,8 @@
 # (id-token: write), no secret; the same token proves which run asks for a
 # landing token.
 name: Queue drain
+# A rehearsal says so in the run's title, so nothing that asks "is a drain going, or just done?" counts it.
+run-name: ${{ inputs.rehearse && 'Queue rehearsal' || 'Queue drain' }}
 
 on:
   schedule:
@@ -72,9 +74,16 @@ on:
         required: false
         default: "false"
       # One drain tried on another machine before QUEUE_RUNS_ON is changed (a Linux label, such as linux-build). It is a
-      # real drain: it lands what is ready.
+      # real drain: it lands what is ready. It waits in a line of its own, so the project's triggers never replace it;
+      # the queue's lock on GitHub keeps two drains from landing at once, and one that finds it held says so and ends.
       runs_on:
         description: "Run this one drain on the machine with this label (not Windows); leaves QUEUE_RUNS_ON as it is"
+        required: false
+        default: ""
+      # Proves a machine can do the drain's install and type-check, with no change held back for it and without landing
+      # anything (scripts/ci/queue/rehearse.sh). With runs_on, on that machine.
+      rehearse:
+        description: "Only rehearse the install and type-check: main, or open change numbers to merge in. Lands nothing"
         required: false
         default: ""
   # A pull request's CI run that finishes starts a drain at once, instead
@@ -100,13 +109,15 @@ permissions:
   statuses: read
   id-token: write
 
+# One place in line for the triggered drains. A run a person starts for another machine, and each rehearsal, has a
+# place of its own: GitHub replaces the run waiting in a group with a newer one.
 concurrency:
-  group: queue-drain
+  group: ${{ inputs.rehearse && format('queue-rehearsal-{0}', github.run_id) || inputs.runs_on && 'queue-drain-by-hand' || 'queue-drain' }}
   cancel-in-progress: false
 
 jobs:
   drain:
-    if: ${{ (inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows'))) && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
+    if: ${{ (inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows'))) && !inputs.rehearse && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     # A value written as a list (`["self-hosted","windows"]`) is read as a list, a plain label as one label (#2778).
     runs-on: ${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
     timeout-minutes: 60
@@ -155,7 +166,7 @@ jobs:
             echo "No pull request is open; nothing to drain."
             echo "skip=yes" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          last=$(gh api "repos/${{ github.repository }}/actions/workflows/queue-drain.yml/runs?status=completed&per_page=1" --jq '.workflow_runs[0].updated_at // ""' 2>/dev/null || true)
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/queue-drain.yml/runs?status=completed&per_page=10" --jq '[.workflow_runs[] | select(.display_title != "Queue rehearsal")][0].updated_at // ""' 2>/dev/null || true)
           # A time this machine's date cannot read is no reason to fail a scheduled run: it counts as no recent drain.
           last_s=""; [ -z "$last" ] || last_s=$(date -u -d "$last" +%s 2>/dev/null || true)
           case "$last_s" in ''|*[!0-9]*) last_s="" ;; esac
@@ -335,10 +346,48 @@ jobs:
   # administrator run) and the variable CI_LANDING_RUNNER is "on", the run takes that place, which no test part can, so
   # it never waits behind one. Off or unset, or a run asked for with anywhere=true, takes the machines it did before.
   drain-windows:
-    if: ${{ !inputs.runs_on && (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
+    if: ${{ !inputs.runs_on && (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) && !inputs.rehearse && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     runs-on: ${{ (vars.CI_LANDING_RUNNER == 'on' && inputs.anywhere != 'true' && (vars.QUEUE_RUNS_ON == '' || vars.QUEUE_RUNS_ON == 'windows') && fromJSON('["landing"]')) || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON || 'windows')) }}
     timeout-minutes: 60
     defaults:
       run:
         shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
     steps: *drain-steps
+
+  # The rehearsal: the checkout is read and nothing more (no write, no identity token), so it cannot land or push.
+  rehearse:
+    if: ${{ inputs.rehearse && (inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows'))) }}
+    runs-on: ${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash --noprofile --norc -eo pipefail {0}
+    steps: &rehearse-steps
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          fetch-depth: 0
+      - name: Rehearse the install and the type-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REHEARSE: ${{ inputs.rehearse }}
+          QUEUE_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+        run: |
+          [ -z "$QUEUE_PACKAGES_TOKEN" ] || export GH_PACKAGES_TOKEN="$QUEUE_PACKAGES_TOKEN"
+          sh scripts/ci/queue/rehearse.sh "$REHEARSE"
+
+  rehearse-windows:
+    if: ${{ inputs.rehearse && !inputs.runs_on && (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows')) }}
+    runs-on: ${{ startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON || 'windows')) }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
+    steps: *rehearse-steps
