@@ -69,3 +69,11 @@ st_said=$( ( st_stub; rest_rollup_named() { echo failed; }; batch_rerun_wanted()
 eq "a waiting run starts the failed jobs once, waits and finds it green" "1 1 1" \
   "$(grep -c '^run rerun 501 --failed' "$st_dir/calls") $(printf '%s\n' "$st_said" | grep -c '^waited') $(printf '%s\n' "$st_said" | grep -c '^ok=yes')"
 rm -rf "$st_dir"
+
+# A click in the browser that ran out of time (the screens part) gets the same one more run, and only the line's: the
+# queue's own cause reading leaves it out, so a page that really covers a link is not excused again and again.
+st_click='2026-12-25T14:19:27.8Z swap-check: could not drive the page: locator.click: Timeout 30000ms exceeded.'
+st_said=$( (. "$st_q/rules-cause.sh"; export MACHINE_FAULTS_FILE="$st_t/machine-faults.txt"
+  printf '%s\n' "$st_click" | machine_fault_clean | grep -ciE -- "$(sed -n 's/^a test that ran out of time on a click[^\t]*\t//p' "$MACHINE_FAULTS_FILE" | tr -d '\r')"
+  printf '%s\n' "$st_click" | machine_fault_clean | grep -ciE -- "$(machine_fault_ere)") | tr '\n' ' ')
+eq "a browser click that timed out is run once more by the line, and is no machine fault to the queue" "1 0 " "$st_said"

@@ -13,3 +13,4 @@ ignore	^[ ]*(✓|✔|√)
 # A test that ran out of time: the line sends its part once more, and a batch waits for that second result. The queue's
 # own cause reading leaves this one line out (rules-cause.sh), so a test that really hangs is never run again twice.
 a test that ran out of time on a busy machine	Test timed out in [0-9]+ ?ms
+a test that ran out of time on a click in the browser	locator\.click: Timeout [0-9]+ ?ms exceeded
