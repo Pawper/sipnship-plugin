@@ -19,6 +19,7 @@ bo_stub() {
       *"/git/matching-refs/queue/mergeno/"*) awk 'END { print NR + 0 }' "$bo_dir/mergeno.refs" 2>/dev/null || echo 0 ;;
       *"/commits/"*"/check-runs"*) cat "$bo_dir/checks" 2>/dev/null || true ;;
       *"/pulls/"*"/files"*) printf 'specs/009-queue-requests/spec.md\n\036\n+## Open decisions\n' ;;
+      *"/pulls/"*'.head.sha)\n'*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); echo "sha$bo_n"; cat "$bo_dir/body-$bo_n" 2>/dev/null || true ;; # head, then body, in one read
       *"/pulls/"*".body"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); cat "$bo_dir/body-$bo_n" 2>/dev/null || true ;;
       *"/issues/"*"labels"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/issues/\([0-9]*\) .*#\1#p'); cat "$bo_dir/labels-$bo_n" 2>/dev/null || true ;;
       *"/pulls/"*"created_at"*) bo_n=$(printf '%s' "$*" | sed -n 's#.*/pulls/\([0-9]*\) .*#\1#p'); printf '%s\tbatch-%s\n' "$(cat "$bo_dir/created-$bo_n" 2>/dev/null || echo $(( $(date +%s) - 600 )))" "$bo_n" ;;

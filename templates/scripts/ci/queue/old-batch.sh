@@ -206,10 +206,10 @@ old_batch_refused() {
 # changes go free, never left to end every drain (#3997); any other refusal is tried again next round (old_batch_refused_step); one whose check failed
 # is closed; one past its time is settled out of the round; else it is in its run and its members wait. A read that fails closes nothing.
 old_batch_settle() {
-  bm=$(batch_members "$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null)")
-  landed=""
+  bs_pr=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.sha)\n\(.body // "")"' 2>/dev/null | tr -d '\r') || bs_pr=""
+  bm=$(batch_members "$(printf '%s\n' "$bs_pr" | sed 1d)"); landed="" # one read gives head and body (#6229)
   for m in $bm; do if [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" = true ]; then landed="$landed #$m"; fi; done
-  bp_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r'); bstate=$(required_on "$bp_sha")
+  bp_sha=$(printf '%s\n' "$bs_pr" | sed -n 1p); bstate=$(required_on "$bp_sha")
   if command -v batch_left_reopened >/dev/null 2>&1 && batch_left_reopened "$1" "$bp_sha"; then
     members="$members $bm $1"; in_run="$in_run $1"; say "round $round: batch #$1 was opened again and its check is still going, so it is left alone until that ends."
   elif [ -n "$landed" ]; then

@@ -52,6 +52,7 @@ case "$*" in
   *"issues/"*"/comments"*"wake-rerun"*"length"*) grep -c "merge-queue:wake-rerun" "$S/comments-$n2" 2>/dev/null || echo 0 ;;
   *"issues/"*"/comments"*"[0].body"*) cat "$S/comments-$n2" 2>/dev/null || true ;;
   *"pulls/41 "*"head.ref"*"head.sha"*) printf "%s\t%s\tmarked\n" "$(batch_ref)" "$(batch_sha)" ;;
+  *"pulls/41 "*".head.sha)\\n"*) batch_sha; cat "$S/body-41" 2>/dev/null || true ;; # head, then body, in one read
   *"/pulls/"*".body"*) cat "$S/body-$n" 2>/dev/null || true ;;
   *"pulls/41 --jq .head.sha"*) batch_sha ;;
   *"pulls/41 --jq [.head.ref"*) printf "%s\t%s\tBatch\tfalse\tclean\tmain\topen\t\n" "$(batch_ref)" "$(batch_sha)" ;;
