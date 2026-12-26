@@ -57,6 +57,12 @@ eq "a refused push goes to the change's side branch" "1 yes" "$(aw_look | grep -
 command -v gitb >/dev/null 2>&1 || gitb() { git "$@"; }
 eq "and what is on a side branch is sent, so the folder refuses no claim" "" "$(cd "$aw_dir/main" && claim_worktrees bed-photos 240)"
 
+# A folder an agent left before the computer last started has no agent at work in it (#6241); one touched since still has.
+echo 'unsent' > "$aw_dir/photos/note.txt"
+eq "a folder just touched, with the computer started long ago, has an agent at work" "live" "$(cd "$aw_dir/main" && CLAIM_BOOT_AT=$(( $(date +%s) - 86400 )) claim_worktrees bed-photos 240 | cut -f1)"
+eq "the same folder, with the computer started after it was touched, is left by an agent that is gone, and its work is named" "old|left" "$(cd "$aw_dir/main" && CLAIM_BOOT_AT=$(( $(date +%s) + 120 )) claim_worktrees bed-photos 240 | cut -f1,3 | tr '\t' '|')"
+git -C "$aw_dir/photos" -c user.name=maya -c user.email=maya@example.com checkout -q -- . 2>/dev/null; mv "$aw_dir/photos/note.txt" "$aw_dir/note.aside"
+
 # A search that is slow lists what it found, says it stopped, and the next one starts where it stopped.
 echo 2 > "$aw_dir/slow"
 aw_out=$(FIX_OWED_SECONDS=1 aw_look)

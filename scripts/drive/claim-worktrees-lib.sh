@@ -9,6 +9,15 @@ claim_mark_dir() { cm_git=$(git rev-parse --git-common-dir 2>/dev/null | tr -d '
 claim_mark() { cm_dir=$(claim_mark_dir) || return 0; mkdir -p "$cm_dir" 2>/dev/null && date +%s > "$cm_dir/$1-$2"; return 0; }
 claim_mark_at() { cm_dir=$(claim_mark_dir) || return 0; [ ! -f "$cm_dir/$1-$2" ] || tr -d '\r' < "$cm_dir/$1-$2" | grep -x '[0-9][0-9]*'; return 0; }
 
+# claim_boot_at: the second the computer last started, or nothing when it cannot be read. CLAIM_BOOT_AT sets it (tests do).
+# An agent at work cannot have started before it, so a folder untouched since then was left by one that no longer exists (#6241).
+claim_boot_at() {
+  [ -z "${CLAIM_BOOT_AT:-}" ] || { printf '%s\n' "$CLAIM_BOOT_AT"; return 0; }
+  cb_up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null | cut -d. -f1 | tr -d '\r')
+  case "$cb_up" in ''|*[!0-9]*) return 0 ;; esac
+  echo $(( $(date +%s) - cb_up ))
+}
+
 # claim_worktrees BRANCH MINUTES: each other worktree of this checkout with BRANCH out and work not pushed (files its
 # status lists, or commits its remote-tracking branch lacks), one line each: "live<TAB>PATH" while its HEAD reflog or a file
 # its status lists changed within MINUTES (an agent is at work there), else "old<TAB>PATH<TAB>KIND<TAB>SHORT HASHES": KIND
@@ -18,6 +27,8 @@ claim_mark_at() { cm_dir=$(claim_mark_dir) || return 0; [ ! -f "$cm_dir/$1-$2" ]
 # link inside another checkout reads as that checkout), holds nothing. Status is read without optional locks.
 claim_worktrees() {
   [ -n "$1" ] || return 0
+  cw_min=$2; cw_boot=$(claim_boot_at)
+  case "$cw_boot" in ''|*[!0-9]*) ;; *) cw_since=$(( ($(date +%s) - cw_boot + 59) / 60 )); [ "$cw_since" -ge 0 ] || cw_since=0; [ "$cw_since" -ge "$cw_min" ] || cw_min=$cw_since ;; esac
   cw_here=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
   gitb worktree list --porcelain 2>/dev/null | tr -d '\r' | awk -v b="refs/heads/$1" 'index($0, "worktree ") == 1 { p = substr($0, 10) } $0 == "branch " b { print p }' | while IFS= read -r cw_p; do
     [ -n "$cw_p" ] && [ -d "$cw_p" ] && [ "$cw_p" != "$cw_here" ] || continue
@@ -27,7 +38,7 @@ claim_worktrees() {
     [ -n "$cw_st" ] || [ -n "$cw_new" ] || continue
     cw_gd=$(gitb -C "$cw_p" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
     cw_live=
-    [ -z "$cw_gd" ] || cw_live=$( { printf '%s\n' "$cw_gd/logs/HEAD"; printf '%s\n' "$cw_st" | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//' | head -n 200 | while IFS= read -r cw_f; do [ -z "$cw_f" ] || printf '%s/%s\n' "$cw_p" "$cw_f"; done; } | while IFS= read -r cw_f; do [ -e "$cw_f" ] && find "$cw_f" -prune -mmin "-$2" 2>/dev/null | head -n 1; done | head -n 1)
+    [ -z "$cw_gd" ] || cw_live=$( { printf '%s\n' "$cw_gd/logs/HEAD"; printf '%s\n' "$cw_st" | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//' | head -n 200 | while IFS= read -r cw_f; do [ -z "$cw_f" ] || printf '%s/%s\n' "$cw_p" "$cw_f"; done; } | while IFS= read -r cw_f; do [ -e "$cw_f" ] && find "$cw_f" -prune -mmin "-$cw_min" 2>/dev/null | head -n 1; done | head -n 1)
     cw_kind=clean; [ -z "$cw_st" ] || { cw_kind=left; gitb --no-optional-locks -C "$cw_p" diff --cached --quiet 2>/dev/null || cw_kind=behind; }
     if [ -n "$cw_live" ]; then printf 'live\t%s\n' "$cw_p"; else printf 'old\t%s\t%s\t%s\n' "$cw_p" "$cw_kind" "$cw_new"; fi
   done
