@@ -27,6 +27,7 @@ const RESTART_SCRIPT = path.join(__dirname, '..', 'scripts', 'machine', 'restart
 const PR_TITLE = "Allow the agent the project's own commands";
 const PLACES_VARIABLE = 'SIPNSHIP_PLACES';
 const WORKFLOW_VARIABLE = 'SIPNSHIP_WORKFLOW_MODELS';
+const PAID_VARIABLE = 'SIPNSHIP_PAID_PROVIDERS';
 
 const gh = (ctx, args) => ctx.exec('gh', args, { cwd: ctx.root, timeoutMs: 60000 });
 
@@ -185,6 +186,13 @@ async function setWorkflow(ctx, param) {
   return { outcome: r.status === 0 ? 'done' : 'failed', facts: {} };
 }
 
+// Keeps what Maya allowed to spend on in the repository's own settings, for the drive to read before a paid job starts.
+async function setPaidProviders(ctx, param) {
+  await ctx.step('running');
+  const r = gh(ctx, ['variable', 'set', PAID_VARIABLE, '--repo', ctx.fullName, '--body', param]);
+  return { outcome: r.status === 0 ? 'done' : 'failed', facts: {} };
+}
+
 async function setPlaces(ctx, param) {
   await ctx.step('running');
   const r = gh(ctx, ['variable', 'set', PLACES_VARIABLE, '--repo', ctx.fullName, '--body', param]);
@@ -275,6 +283,7 @@ const KIND_RUNNERS = {
   'restart-runners': (c) => restartRunners(c),
   'set-places': (c, p) => setPlaces(c, p),
   'set-workflow': (c, p) => setWorkflow(c, p),
+  'set-paid-providers': (c, p) => setPaidProviders(c, p),
   'add-runner': (c, p) => addRunner(c, p),
   'remove-runner': (c, p) => removeRunner(c, p),
   'grant-permissions': (c, p) => grantPermissions(c, p),

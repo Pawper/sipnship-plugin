@@ -82,3 +82,12 @@ test('an allowed month with room runs the job and counts what it cost', async ()
   assert.deepStrictEqual(w.rounds, ['nebius']);
   assert.strictEqual(spentThisMonth(path.join(root, '.scratch', 'drive', 'paid-spending.json'), 'nebius', NOW), 0.3);
 });
+
+test('the line kept for the computer is read back, and anything but that exact form is refused', () => {
+  const { paidParam } = require('../paid-month.js');
+  const line = '{"v":1,"paid":{"nebius":{"monthlyLimit":20}}}';
+  assert.strictEqual(paidParam(line), line);
+  assert.deepStrictEqual(readAllowed(line), { nebius: { monthlyLimit: 20 } });
+  assert.strictEqual(paidParam('{"v":1,"paid":{}}'), '{"v":1,"paid":{}}');
+  for (const bad of ['', 'rm -rf /', line + '; echo', '{"v":1,"paid":{"anthropic":{"monthlyLimit":20}}}', '{"v":1,"paid":{"nebius":{"monthlyLimit":0.5}}}', '{"v":1,"paid":{"nebius":{"monthlyLimit":20,"key":"x"}}}', '{"v":1,"paid":{},"x":1}', '{"v":2,"paid":{}}']) assert.strictEqual(paidParam(bad), undefined);
+});

@@ -1946,8 +1946,15 @@ var MODELS = [
 ];
 var WORKFLOW_CATALOGUE = { harnesses: [...HARNESSES_WITH_ADAPTER], kinds: [...KINDS2], models: MODELS };
 
+// packages/core/src/model-providers.ts
+var MOST_ONE_JOB = 1;
+var PAID_WORDS = {
+  bad: `Give a monthly limit of at least $${MOST_ONE_JOB}, the most one job may cost.`,
+  refused: "Only someone who can push to this repository can allow a paid provider."
+};
+
 // packages/core/src/machine-requests.ts
-var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join", "cut-release", "hand-off", "stop-instruction"];
+var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "set-paid-providers", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join", "cut-release", "hand-off", "stop-instruction"];
 var MACHINE_REASON_CAP = 140;
 var PERSON_ONLY_KINDS = ["grant-permissions"];
 var JOIN_KINDS = ["fetch-project", "join-project", "undo-join"];
@@ -1960,7 +1967,7 @@ var MACHINE_REQUEST_TOOL = {
     properties: {
       kind: { type: "string", enum: MACHINE_KINDS.filter((k) => !PERSON_ONLY_KINDS.includes(k) && !JOIN_KINDS.includes(k) && !TOOL_KINDS.includes(k)) },
       machine: { type: "string", description: "The machine's name, as the dashboard shows it." },
-      param: { type: "string", description: "A runner's name, or for run-migration main or a pull request's number, or for set-places the saved order as one line, or for set-workflow the whole saved choice as one line; none for the others." },
+      param: { type: "string", description: "A runner's name, or for run-migration main or a pull request's number, or for set-places the saved order as one line, or for set-workflow the whole saved choice as one line, or for set-paid-providers the paid providers allowed as one line; none for the others." },
       reason: { type: "string", maxLength: MACHINE_REASON_CAP }
     },
     required: ["kind", "machine"]

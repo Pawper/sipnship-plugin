@@ -59,4 +59,29 @@ function paidWhy(provider, allowed, spent) {
   return '';
 }
 
-module.exports = { PAID, MOST_ONE_JOB, monthOf, readAllowed, spentThisMonth, recordSpend, paidWhy };
+const MOST_LIMIT = 10000;
+
+/**
+ * The line a request may carry, in the one canonical form the service makes (core's paidLine, which a test holds equal):
+ * `{"v":1,"paid":{"nebius":{"monthlyLimit":20}}}`, providers in name order, each limit from the most one job may cost up to
+ * the most that can be typed. An empty `paid` is a line too: nothing allowed. Anything else is undefined.
+ */
+function paidParam(line) {
+  if (typeof line !== 'string' || !line || line.length > 2000) return undefined;
+  let o;
+  try { o = JSON.parse(line); } catch { return undefined; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 1 || Object.keys(o).some((k) => k !== 'v' && k !== 'paid')) return undefined;
+  if (!o.paid || typeof o.paid !== 'object' || Array.isArray(o.paid)) return undefined;
+  const paid = {};
+  for (const name of Object.keys(PAID).sort()) {
+    if (!has(o.paid, name)) continue;
+    const v = o.paid[name];
+    if (!v || typeof v !== 'object' || Object.keys(v).some((k) => k !== 'monthlyLimit')) return undefined;
+    if (typeof v.monthlyLimit !== 'number' || !(v.monthlyLimit >= MOST_ONE_JOB && v.monthlyLimit <= MOST_LIMIT)) return undefined;
+    paid[name] = { monthlyLimit: v.monthlyLimit };
+  }
+  if (Object.keys(o.paid).some((k) => !has(paid, k))) return undefined;
+  return JSON.stringify({ v: 1, paid });
+}
+
+module.exports = { PAID, MOST_ONE_JOB, monthOf, readAllowed, paidParam, spentThisMonth, recordSpend, paidWhy };

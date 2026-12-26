@@ -8,7 +8,7 @@
 
 const { RULES } = require('./permissions');
 
-const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction'];
+const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'set-paid-providers', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction'];
 // The kinds that go around GitHub's runs (spec 012, "When GitHub is not starting runs"): offered only by a listener that carries them out.
 const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners', 'restart-listener'];
 // Kinds that end in Windows' own administrator prompt, and the kinds that only change a Windows machine.
@@ -24,6 +24,8 @@ const TOOL_KINDS = ['cut-release', 'hand-off', 'stop-instruction'];
 const RUNNER_NAME = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 // The saved choice of who does each kind of work: its rule is workflow-rules.js, checked against the shared catalogue.
 const { workflowParam } = require('./workflow-rules');
+// What Maya allowed to spend on, kept the same way: the computer reads it before a paid job starts.
+const { paidParam } = require('./paid-month');
 // How many runners one request may add: the script's own limit. A name starts with a letter, so a count never reads as one.
 const RUNNER_COUNT = /^([1-9]|1[0-9]|20)$/;
 
@@ -78,6 +80,7 @@ function paramRule(kind, raw) {
   if (kind === 'run-migration') return s === 'main' || /^[1-9]\d{0,6}$/.test(s) ? s : undefined;
   if (kind === 'set-places') return placesParam(s);
   if (kind === 'set-workflow') return workflowParam(s);
+  if (kind === 'set-paid-providers') return paidParam(s);
   if (kind === 'fetch-project' || kind === 'join-project' || kind === 'undo-join') return /^[1-9]\d{0,14}$/.test(s) ? s : undefined;
   if (kind === 'stop-instruction') return /^[A-Za-z0-9-]{1,64}$/.test(s) ? s : undefined;
   if (KINDS.includes(kind)) return s === '' ? '' : undefined;

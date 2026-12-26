@@ -68,7 +68,7 @@ test('it refuses an unknown kind, a bad parameter, an old request, a mismatched 
 
 test('what a machine can do follows what it found', () => {
   assert.deepStrictEqual(rules.canKinds({ windows: true, admin: true, antivirus: true }), []);
-  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', admin: true }), ['grant-permissions', 'run-migration', 'deploy', 'set-places', 'set-workflow']);
+  assert.deepStrictEqual(rules.canKinds({ windows: false, ghAs: 'maya', admin: true }), ['grant-permissions', 'run-migration', 'deploy', 'set-places', 'set-workflow', 'set-paid-providers']);
   // The kinds that go around GitHub's runs are offered only by a listener that says it carries them out.
   assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true }), rules.KINDS.filter((k) => !rules.AROUND_KINDS.includes(k) && !['fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction'].includes(k)));
   assert.deepStrictEqual(rules.canKinds({ windows: true, ghAs: 'maya', admin: true, antivirus: true, around: true, joins: true, fetch: true, steers: true }), rules.KINDS);
@@ -718,4 +718,16 @@ test('a listener whose own release folder is gone still moves to the newer one i
   const started = [];
   assert.deepStrictEqual(update.move({ dir: gone, env, loaded: '0.43.112', start: (d) => { started.push(d); return true; } }), { moved: '0.43.204' });
   assert.deepStrictEqual(started, [next]);
+});
+
+test('keeping what Maya allowed to spend on sets one repository value with that one line and nothing else', async () => {
+  const LINE = '{"v":1,"paid":{"nebius":{"monthlyLimit":20}}}';
+  const rec = recorder();
+  assert.deepStrictEqual(await perform('set-paid-providers', LINE, rec.ctx), { outcome: 'done', facts: {} });
+  assert.deepStrictEqual(rec.calls, [['gh', 'variable', 'set', 'SIPNSHIP_PAID_PROVIDERS', '--repo', 'maya/rooftop-garden', '--body', LINE]]);
+  assert.strictEqual(rules.paramRule('set-paid-providers', LINE), LINE);
+  assert.strictEqual(rules.paramRule('set-paid-providers', LINE + '; echo'), undefined);
+  const refused = recorder();
+  refused.ctx.exec = () => ({ status: 1, stdout: '' });
+  assert.strictEqual((await perform('set-paid-providers', LINE, refused.ctx)).outcome, 'failed');
 });
