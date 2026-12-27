@@ -13,6 +13,9 @@ Left: the planter map | areas: plugin")"
 eq "a pull request merged after the note leaves the note as it was" "left${lf_tab}the soil probe page${lf_tab}ci" "$(left_comments_say "Left: the soil probe page | areas: ci
 $lf_settle")"
 eq "a title says what is left, or nothing" "Water the beds (left: the soil probe page)|Water the beds" "$(left_title 'Water the beds' "left${lf_tab}the soil probe page${lf_tab}plugin")|$(left_title 'Water the beds' '')"
+lf_long=$(printf 'the soil probe page and the watering schedule %.0s' 1 2 3 4 5 6 7)
+lf_t=$(left_title 'Water the beds (left: the planter map)' "left${lf_tab}${lf_long}${lf_tab}plugin")
+eq "an old tail is replaced, a long remainder is cut, and the title stays under 256 characters" "1 yes" "$(printf '%s' "$lf_t" | grep -c -F '(left:') $([ ${#lf_t} -lt 256 ] && echo yes || echo no)"
 lf_areas='# areas
 plugin          plugin/
 ci              scripts/ .github/

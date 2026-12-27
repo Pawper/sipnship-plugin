@@ -52,7 +52,14 @@ LEFT_AWK='
     return (q > 0 && q > a)
   }
   function left_words(say,   f) { if (say !~ /^left\t/) return ""; split(say, f, "\t"); return f[2] }
-  function left_title(title, say) { return say ~ /^left\t/ ? title " (left: " left_words(say) ")" : title }
+  function left_title(title, say,   w, room) {
+    if (say !~ /^left\t/) return title
+    sub(/ \(left: .*$/, "", title)
+    if (length(title) > 120) title = substr(title, 1, 117) "..."
+    w = left_words(say); room = 240 - length(title) - 9
+    if (length(w) > room) w = substr(w, 1, room - 3) "..."
+    return title " (left: " w ")"
+  }
   function left_areas_files(say, areas,   f, want, L, n, i, w, out) {
     if (say !~ /^left\t/) return ""
     split(say, f, "\t"); if (f[3] == "") return ""
