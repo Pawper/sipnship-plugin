@@ -27,6 +27,9 @@ function bareEnv() {
   const env = { ...process.env };
   delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
   delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  // Nor the desktop app's own session variables, which the suite inherits when run inside the app (#6399).
+  delete env.CLAUDE_CODE_HOST_SESSION_ID;
+  delete env.CLAUDE_CODE_HOST_SCHEDULED_RUN;
   return env;
 }
 
