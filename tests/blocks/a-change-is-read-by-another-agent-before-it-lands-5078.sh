@@ -19,3 +19,22 @@ eq "a change being read or sent back is held from a batch; a sound one is not" "
   "$(for s in reading sent-back sound none; do reading_holds $s && printf 'held ' || printf 'free '; done | sed 's/ $//')"
 eq "a reader is never the builder, and a third reading is an ask" "same-agent ask ok" \
   "$(reading_may_start a1 a1 0) $(reading_may_start a1 b2 2) $(reading_may_start a1 b2 1)"
+# The queue keeps a change out of a batch while it is being read or sent back, on Maya's frost-alert change (#42).
+rb_dir=$(mktemp -d)
+rb_run() ( . "$root/templates/scripts/ci/queue/batch-held.sh"
+  pr_field() { echo sha42; }
+  gh() { case "$*" in *"/comments"*) cat "$rb_dir/cm" 2>/dev/null || true ;; esac; }
+  batch_reading_why 42 )
+: > "$rb_dir/cm"
+eq "a change nothing has read is free" "" "$(rb_run)"
+printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n' > "$rb_dir/cm"
+eq "a change being read is held" "another agent is still reading it" "$(rb_run)"
+printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n' > "$rb_dir/cm"
+eq "a change sent back is held" "another agent read it and sent it back with something to fix" "$(rb_run)"
+printf '<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n<!-- sipnship-reading head=sha42 state=sound findings=0 -->\n' > "$rb_dir/cm"
+eq "a change read again and sound is free" "" "$(rb_run)"
+printf '<!-- sipnship-reading head=old11 state=sent-back findings=2 -->\n' > "$rb_dir/cm"
+eq "a reading of an earlier commit holds nothing" "" "$(rb_run)"
+printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n' > "$rb_dir/cm"
+eq "the hold is off when the rule is" "" "$(QUEUE_READING_HOLD=off rb_run)"
+rm -rf "$rb_dir"

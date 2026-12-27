@@ -39,6 +39,7 @@ batch_member_hold_why() {
     bh_wait=$(prs_closing_waiting "$(printf '%s\t%s' "$1" "$(printf '%s' "$bh_body" | tr '\n' ' ')")" "$bh_wait_list" | cut -f2) || bh_wait=""
     if [ -n "$bh_wait" ]; then echo "the issue it closes waits for your answer"; return 0; fi
   fi
+  bh_read=$(batch_reading_why "$1"); [ -z "$bh_read" ] || { printf '%s\n' "$bh_read"; return 0; } # a change being read, or sent back (#5078)
   [ "${QUEUE_HOLD_DESIGNS:-on}" != off ] || return 0 # a project that does not hold its designs leaves none out
   bh_files=$(pr_design_files "$1") || bh_files=""
   [ -n "$bh_files" ] || return 0
@@ -47,6 +48,26 @@ batch_member_hold_why() {
   # A design the owner has read, and that no commit has changed since, is free (#3543).
   [ "$(pr_approval_state "$1" | cut -f1)" != kept ] || return 0
   echo "$bh_why, and it waits for your read"
+  return 0
+}
+
+# batch_reading_why PR: why a change that another agent is reading, or that the reading sent back, joins no batch
+# (specs/009-queue-requests, "A change is read by another agent before it lands", #5078). The drive leaves one mark on the
+# change a reading is made of (`<!-- sipnship-reading head=SHA state=reading|sound|sent-back findings=N -->`); the latest
+# mark for the change's current head counts, a mark of an earlier head says nothing. A change nothing has read, and one
+# whose reading is sound, is free, so with the rule off (no mark is ever left) the queue lands on green as it did.
+# QUEUE_READING_HOLD=off turns it off. Nothing when a read fails, since a failed read never holds anything. REST only.
+batch_reading_why() {
+  [ "${QUEUE_READING_HOLD:-on}" != off ] || return 0
+  brw_head=$(pr_field "$1" 2 2>/dev/null) || brw_head=""
+  [ -n "$brw_head" ] && [ "$brw_head" != null ] || return 0 # the head the round already read; no read of its own
+  brw_state=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null | tr -d '\r' | awk -v head="$brw_head" '
+    /<!-- sipnship-reading / && index($0, "head=" head " ") { s = $0; sub(/.*state=/, "", s); sub(/ .*/, "", s); last = s }
+    END { print last }') || brw_state=""
+  case "$brw_state" in
+    reading) echo "another agent is still reading it" ;;
+    sent-back) echo "another agent read it and sent it back with something to fix" ;;
+  esac
   return 0
 }
 
