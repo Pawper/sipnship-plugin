@@ -294,9 +294,7 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   # road, never the Linux door: a few blocks are not worth a copy of the working tree made inside the Linux.
   if [ -z "$suite_pick_set" ] && door_place; then
     # Block by block: the Linux where a block passes there, the usual way where not.
-    part_names_list=$(parts_data | PICK_BLOCKS=$suite_pick awk -v p="$part" -v only="$suite_pick_set" '
-      BEGIN { m = split(ENVIRON["PICK_BLOCKS"], w, "\n"); for (i = 1; i <= m; i++) pick[w[i]] = 1 }
-      $1 == p { n = $0; sub(/^[^ ]+ /, "", n); if (only == "" || (n in pick)) print n }')
+    part_names_list=$(part_blocks "$part")
     if [ -n "$part_names_list" ]; then
       set -f; IFS='
 '; set -- $part_names_list; unset IFS; set +f

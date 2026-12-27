@@ -3,6 +3,8 @@
 // reads a part's script through the same function, so the two can never choose differently (#6260).
 //   node suite-script.mjs part PARTS_FILE PART < suite
 //   node suite-script.mjs block n:NAME < suite
+// It is also the one reader of the parts file, for parts_data, part_names, part_blocks and part_of there (#6430):
+//   node suite-script.mjs data|names PARTS_FILE, of-part PARTS_FILE PART, part-of PARTS_FILE n:NAME
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -14,10 +16,12 @@ export const sectionName = (line) =>
 // run without the one before it still has what that one loaded.
 const libraryLine = /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/;
 
+// The parts file's lines, comments and blank lines dropped.
+export const partsLines = (file) => linesOf(readFileSync(file, 'utf8')).filter((line) => !/^[ \t]*(#|$)/.test(line));
+
 // A line of the parts file is "PART NAME".
 export const partsOf = (file) =>
-  linesOf(readFileSync(file, 'utf8'))
-    .filter((line) => !/^[ \t]*(#|$)/.test(line))
+  partsLines(file)
     .map((line) => ({ part: line.split(' ', 1)[0], name: line.replace(/^[^ ]+ /, '') }));
 
 // The lines before the first block, the chosen blocks, and the summary.
@@ -47,6 +51,12 @@ export const partScript = (suite, partOf, part, env) => {
 
 export const blockScript = (suite, want) => keepBlocks(suite, (name) => name === want);
 
+// The parts, each once, in the file's order.
+export const partNames = (data) => [...new Set(data.map((d) => d.part))];
+// The names of one part's blocks, and the part of one block (the first line that names it).
+export const blocksOfPart = (data, part) => data.filter((d) => d.part === part).map((d) => d.name);
+export const partOfBlock = (data, name) => data.find((d) => d.name === name)?.part;
+
 export const stdinLines = () => {
   const lines = linesOf(readFileSync(0, 'utf8'));
   if (lines.at(-1) === '') lines.pop();
@@ -56,13 +66,26 @@ export const stdinLines = () => {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [what, ...args] = process.argv.slice(2);
   let kept;
-  if (what === 'part') {
+  const readers = {
+    data: (file) => partsLines(file),
+    names: (file) => partNames(partsOf(file)),
+    'of-part': (file, part) => blocksOfPart(partsOf(file), part),
+    'part-of': (file, name) => [partOfBlock(partsOf(file), name.slice('n:'.length)) ?? []].flat(),
+  };
+  if (Object.hasOwn(readers, what)) {
+    try {
+      kept = readers[what](...args);
+    } catch (error) {
+      process.stderr.write(`suite-script.mjs: ${args[0]} cannot be read (${error.code ?? error.message})\n`);
+      process.exit(1);
+    }
+  } else if (what === 'part') {
     const [partsFile, part] = args;
     kept = partScript(stdinLines(), new Map(partsOf(partsFile).map((d) => [d.name, d.part])), part, process.env);
   } else if (what === 'block') {
     kept = blockScript(stdinLines(), args[0].slice('n:'.length));
   } else {
-    process.stderr.write('suite-script.mjs: part PARTS_FILE PART, or block n:NAME\n');
+    process.stderr.write('suite-script.mjs: part PARTS_FILE PART, block n:NAME, data|names PARTS_FILE, of-part|part-of PARTS_FILE ...\n');
     process.exit(2);
   }
   process.stdout.write(kept.map((line) => `${line}\n`).join(''));

@@ -3,12 +3,12 @@
 // What a part's script holds is what part_script there gives, by the same function (suite-script.mjs, #6037, #6260).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { linesOf, partScript, partsOf, sectionName, stdinLines } from './suite-script.mjs';
+import { linesOf, partNames, partScript, partsOf, sectionName, stdinLines } from './suite-script.mjs';
 
 const [partsFile, root, ...files] = process.argv.slice(2);
 
 const data = partsOf(partsFile);
-const parts = [...new Set(data.map((d) => d.part))];
+const parts = partNames(data);
 // part_of takes a name's first line, part_script its last; a suite names each block once.
 const partOf = new Map(data.map((d) => [d.name, d.part]));
 

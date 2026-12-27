@@ -13,11 +13,17 @@
 
 parts_file() { printf '%s\n' "${PARTS_FILE:-$root/tests/parts.txt}"; }
 
+# The assignment file is read by tests/suite-script.mjs, the one reader of it (#6430): as pipes of small programs
+# each question started three processes.
+
 # parts_data: the assignment file, comments and blank lines dropped.
-parts_data() { tr -d '\r' < "$(parts_file)" | grep -v '^[ 	]*\(#\|$\)'; }
+parts_data() { node "$parts_lib_root/tests/suite-script.mjs" data "$(parts_file)"; }
 
 # part_names: the parts CI runs side by side, in the file's order.
-part_names() { parts_data | awk '{ if (!($1 in s)) { s[$1] = 1; print $1 } }'; }
+part_names() { node "$parts_lib_root/tests/suite-script.mjs" names "$(parts_file)"; }
+
+# part_blocks PART: the names of the blocks the file gives that part, in its order.
+part_blocks() { node "$parts_lib_root/tests/suite-script.mjs" of-part "$(parts_file)" "$1"; }
 
 # The suite is split one file a block: run.sh keeps the prelude, then one line
 #   . "$root/tests/blocks/FILE.sh"
@@ -51,9 +57,7 @@ block_file_name() {
 suite_blocks() { node "$parts_lib_root/tests/suite-text.mjs" blocks; }
 
 # part_of NAME: the part a block belongs to; nothing when it is unassigned.
-part_of() {
-  parts_data | awk -v b="$1" '{ n = $0; sub(/^[^ ]+ /, "", n); if (n == b) { print $1; exit } }'
-}
+part_of() { node "$parts_lib_root/tests/suite-script.mjs" part-of "$(parts_file)" "n:$1"; }
 
 # Where the programs are (tests/suite-text.mjs, tests/suite-script.mjs, tests/parts-touching.mjs, tests/suite-watch.mjs), though a test points root at a made-up
 # suite after sourcing this.
@@ -109,10 +113,8 @@ block_limit() { printf '%s\n' "$2" | node "$parts_lib_root/tests/suite-watch.mjs
 # The crash moves between files under load and is rare alone, so the block
 # retries the whole run once on this shape before it fails (#2897).
 console_crash_only() {
-  if grep -q "code: 'ERR_ASSERTION'" "$1"; then echo no
-  elif grep -q "code: 'ERR_TEST_FAILURE'" "$1"; then echo yes
-  else echo no
-  fi
+  [ -r "$1" ] || { echo no; return 0; }
+  node "$parts_lib_root/tests/suite-watch.mjs" crash < "$1"
 }
 
 # block_pid: the process number a fresh subshell gets, read by a builtin from

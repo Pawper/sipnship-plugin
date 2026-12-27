@@ -1,8 +1,10 @@
-// suite-watch.mjs: two reads the suite's block runner makes, in one Node program instead of two awk programs
-// (#6430). Called by block_limit and missing_commands in tests/parts-lib.sh, which say what each is for.
+// suite-watch.mjs: three reads the suite's block runner makes, in one Node program instead of awk and grep
+// (#6430). Called by block_limit, missing_commands and console_crash_only in tests/parts-lib.sh, which say what
+// each is for.
 //   (a name or a path goes with "n:" or "p:" before it, so that Git Bash never rewrites one with a slash)
 //   node suite-watch.mjs limit NAME < block-limits.txt
 //   node suite-watch.mjs missing SCRIPT ROOT < stderr
+//   node suite-watch.mjs crash < tap-log
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -36,13 +38,17 @@ export const missingCommands = (stderr, script, root) => {
   return [...seen];
 };
 
+// Yes when a node test run's TAP log shows a test file that crashed and no assertion that failed.
+export const crashOnly = (log) => !log.includes("code: 'ERR_ASSERTION'") && log.includes("code: 'ERR_TEST_FAILURE'");
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, a, b] = process.argv.slice(2).map((arg) => arg.replace(/^[np]:/, ''));
   const input = readFileSync(0, 'utf8');
   if (mode === 'limit') process.stdout.write(`${blockLimit(a, input)}\n`);
+  else if (mode === 'crash') process.stdout.write(crashOnly(input) ? 'yes\n' : 'no\n');
   else if (mode === 'missing') for (const name of missingCommands(input, a, b)) process.stdout.write(`${name}\n`);
   else {
-    process.stderr.write('suite-watch.mjs: limit NAME | missing SCRIPT ROOT\n');
+    process.stderr.write('suite-watch.mjs: limit NAME | missing SCRIPT ROOT | crash\n');
     process.exit(2);
   }
 }
