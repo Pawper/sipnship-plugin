@@ -11,7 +11,9 @@ cat > "$rf_dir/bin/gh" <<'RFGHEOF'
 # A stand-in for gh api: pulls in $FAKE/pulls, each head's checks in $FAKE/checks, comments in $FAKE/comments-N, an issue's labels in $FAKE/labels-N.
 [ "$1" = auth ] && exit 0
 shift; method=GET; url=; body=
+asked="$*"
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; repos/*) url=$1 ;; esac; shift; done
+[ ! -d "$FAKE/q" ] || printf '%s\n' "$method $url (asked: $(printf '%s' "$asked" | cut -c1-80 | head -n 1))" >> "$FAKE/calls"
 case "$method $url" in
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
   "GET repos/{owner}/{repo}/pulls/"*) printf 'abc188\n' ;;
@@ -25,8 +27,18 @@ esac
 RFGHEOF
 chmod +x "$rf_dir/bin/gh"
 rf_out=$(printf '#187 merged serially: alone\n#188 refused: its worktree has 2 uncommitted file(s) outside .scratch/, first: src/beds/frost.ts\n#189 refused: its run is queued\n')
-(flaky_dir=$rf_dir/q; export FAKE="$rf_dir"; PATH="$rf_dir/bin:$PATH"; QUEUE_NOTE_POST_LOADED=0; gh_write() { gh "$@"; }; refused_tell "$rf_out"; refused_tell "$rf_out")
-eq "the queue leaves one note on the change it refused, once for its head commit, and none for a wait" "1 0" "$(grep -c '^<!-- queue-refused worktree abc188 -->' "$rf_dir/posted-188") $(cat "$rf_dir/posted-189" 2>/dev/null | wc -l | tr -d ' ')"
+# This once failed on a runner with no note and no word of why: the step drops every error. So it is traced, and the
+# trace and the stand-in's calls are printed only when the count is wrong (#6353).
+(set -x; flaky_dir=$rf_dir/q; export FAKE="$rf_dir"; PATH="$rf_dir/bin:$PATH"; QUEUE_NOTE_POST_LOADED=0; gh_write() { gh "$@"; }; refused_tell "$rf_out"; refused_tell "$rf_out") 2>"$rf_dir/tell.trace"
+rf_left="$(grep -c '^<!-- queue-refused worktree abc188 -->' "$rf_dir/posted-188" 2>/dev/null) $(cat "$rf_dir/posted-189" 2>/dev/null | wc -l | tr -d ' ')"
+[ "$rf_left" = "1 0" ] || rf_left="$rf_left
+calls to the stand-in:
+$(cat "$rf_dir/calls" 2>&1)
+recorded as told:
+$(cat "$rf_dir/q/refused-told.tsv" 2>&1)
+trace of the step:
+$(tail -n 80 "$rf_dir/tell.trace" 2>&1)"
+eq "the queue leaves one note on the change it refused, once for its head commit, and none for a wait" "1 0" "$rf_left"
 eq "the drain leaves it from the same record it keeps the reason in" "1 1" "$(sed -n '/^tried_why_record()/,/^}/p' "$root/templates/scripts/ci/queue/passed.sh" | grep -c 'refused_tell "\$1"') $(diff "$root/templates/scripts/ci/queue/passed.sh" "$root/../scripts/ci/queue/passed.sh" >/dev/null 2>&1 && echo 1 || echo differs)"
 rf_note="1764084480${rf_t}$(refused_note "$(refusal_plain 'its worktree has 2 uncommitted file(s) outside .scratch/, first: x')" abc188 | tr '\n' ' ')"
 rf_words="The queue will not land this: its worktree has 2 files not yet committed. Commit them, or move them aside; the queue tries it again on its own."
