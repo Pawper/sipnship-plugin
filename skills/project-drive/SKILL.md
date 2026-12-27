@@ -477,9 +477,9 @@ The goal lines and what each means:
   not that: the brief's "where to work" line below says so.)
 - **Check that a build's commands can run before any unit is claimed.** `approval.sh` also runs
   `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/commands-access.sh"` (node, npx and git, bounded) and, when it prints
-  `held:` instead of `ok`, drops `dispatch`, `start-next` and `start-now` goals with one `held:` line: claim
-  nothing, set nothing In progress, start no agent, and say the `waits:` line on the Work tab. Fix agents whose
-  whole step is git plumbing (`merge-main`, `fix`) still go. The next session that can run commands starts the
+  `held:` instead of `ok`, drops `dispatch`, `start-next`, `start-now`, `fix` and `fix-pr` goals with one `held:` line: claim
+  nothing, set nothing In progress, start no agent, and say the `waits:` line on the Work tab. A fix re-runs
+  tests, so it waits like a build (#6476); only an agent whose whole step is git plumbing (`merge-main`) still goes. The next session that can run commands starts the
   same units, with no Start press (#5347).
 - **The agents, not only this session, must be able to run them (#6148).** Your shell running a command says
   nothing about the agents you start. Before the first claim of a tick, run `commands-access.sh agents`; on
@@ -487,7 +487,7 @@ The goal lines and what each means:
   `npx --version`, `git --version` and `git merge-base HEAD HEAD`, each as its own command, and to say which were
   refused. Then keep the answer: `commands-access.sh record ok`, or `commands-access.sh record "refused the test
   command"` (naming what was refused). `claim.sh` and `approval.sh` read it: for four hours that kind of session
-  claims nothing for a refused build, and sends no merge agent where the claim or merge was refused. An agent
+  claims nothing for a refused build, sends no fix agent (it re-runs tests), and sends no merge agent where the claim or merge was refused. An agent
   that reports refused commands and could not release is released by you with that reason
   (`claim.sh N release TOKEN "it was refused its claim command"`), which keeps it the same way. Before sending
   any agent whose whole step is merging one commit into a change's branch (`merge-main`, `fix-conflict`,

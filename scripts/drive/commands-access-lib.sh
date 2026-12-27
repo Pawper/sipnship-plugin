@@ -118,12 +118,13 @@ commands_agents_held() {
 # hold_no_commands GOALS ACCESS
 # GOALS are approved goal lines; ACCESS is commands_access_report's output. With access fine the goals print
 # unchanged. Otherwise every goal whose agent builds (dispatch, start-next, start-now) is dropped and one "held:"
-# line takes its place. Goals whose whole step is git plumbing (merge-main, fix) still go.
+# line takes its place. A fix (fix, fix-pr) re-runs the change's tests, so it is held like a build (#6476); only goals
+# whose whole step is git plumbing (merge-main) still go.
 hold_no_commands() {
   case "$2" in ok*|'') printf '%s\n' "$1"; return 0 ;; esac
   hnc_why=$(printf '%s\n' "$2" | sed -n 's/^held: //p' | head -n 1)
   printf '%s\n' "$1" | awk -v why="$hnc_why" '
-    /^(dispatch|start-next|start-now) / { held++; next }
+    /^(dispatch|start-next|start-now|fix|fix-pr) / { held++; next }
     NF > 0 { print }
     END { if (held) print "held: " held " goal(s) not started, " why }'
 }
@@ -134,8 +135,15 @@ hold_no_commands() {
 # whose step is a merge is held too where an agent of this kind of session was refused its claim or merge (#6148).
 hold_no_commands_for_builds() {
   hnb=$1
-  if printf '%s\n' "$hnb" | grep -qE '^(dispatch|start-next|start-now) '; then
+  if printf '%s\n' "$hnb" | grep -qE '^(dispatch|start-next|start-now|fix|fix-pr) '; then
     hnb=$(hold_no_commands "$hnb" "$(sh "$2/commands-access.sh")")
+  fi
+  # A fix agent re-runs tests, so where agents of this kind of session were refused them it waits too (#6476).
+  if printf '%s\n' "$hnb" | grep -qE '^(fix|fix-pr) ' && commands_agents_held build; then
+    hnb=$(printf '%s\n' "$hnb" | awk '
+      /^(fix|fix-pr) / { held++; next }
+      NF > 0 { print }
+      END { print "held: " held " fix(es) not started, a fix has to re-run tests and agents started from this kind of session were refused them" }')
   fi
   if printf '%s\n' "$hnb" | grep -qE '^(merge-main|fix|fix-pr) ' && commands_agents_held merge; then
     hnb=$(printf '%s\n' "$hnb" | awk '

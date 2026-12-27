@@ -11,7 +11,11 @@ eq "the waits line is the plain Work tab sentence" "waits: This round's work nee
 eq "access fine, every goal stays" "$ca_goals" "$(hold_no_commands "$ca_goals" ok)"
 eq "no access, builds are held in one line and the git-only goal goes on" "merge-main 42	Title
 held: 2 goal(s) not started, no agent can be started from here yet, because this session cannot run a build's commands" "$(hold_no_commands "$ca_goals" "$ca_denied")"
-# The script: a refused command holds, a passing one lets the same goals through on the next run.
+# A fix re-runs tests, so it is held like a build; merging main in still goes (#6476).
+ca_fix=$(printf 'fix-pr 43\tWater the beds\nmerge-main 42\tTitle\n')
+eq "no access, a fix is held and the merge goal goes on" "merge-main 42	Title
+held: 1 goal(s) not started, no agent can be started from here yet, because this session cannot run a build's commands" "$(hold_no_commands "$ca_fix" "$ca_denied")"
+# The script: a refused command holds,a passing one lets the same goals through on the next run.
 eq "the script says ok when the check is off" "ok" "$(COMMANDS_ACCESS_CHECK=off sh "$root/scripts/drive/commands-access.sh")"
 eq "the script holds when a command is refused" "held waits detail" "$(COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PUSH=off COMMANDS_ACCESS_PROBE='true;false' sh "$root/scripts/drive/commands-access.sh" | sed 's/:.*//' | tr '\n' ' ' | sed 's/ $//')"
 eq "the next run with a passing probe starts the same units" "ok" "$(COMMANDS_ACCESS_CHECK= COMMANDS_ACCESS_PUSH=off COMMANDS_ACCESS_PROBE='true;true' sh "$root/scripts/drive/commands-access.sh")"
