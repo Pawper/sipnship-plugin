@@ -145,3 +145,23 @@ hold_no_commands_for_builds() {
   fi
   printf '%s\n' "$hnb"
 }
+
+# hold_agent_lines LINES: what the look would start an agent for (a fix agent owed, a start the builder asked for) is
+# removed; what needs no agent (a hold, a refused change's ask, an answer) stays. Prints the lines that stay, then a
+# last line "agents-held N" counting the removed ones (#6459).
+hold_agent_lines() {
+  printf '%s\n' "$1" | awk '
+    /^(fix-agent|fix-main|fix-conflict|fix-findings|bring-ahead|fix-replaced|fix-refused|start-next|start-now|send-agent|start-round)( |$)/ { held++; next }
+    NF > 0 { print }
+    END { print "agents-held " held + 0 }'
+}
+
+# hold_agent_work FIX REQUESTS: sets hold_fix and hold_req to what needs no agent, and says once, in one line, how many
+# pieces of work wait for a session that can start an agent, a red change owed a fix among them (#6459).
+hold_agent_work() {
+  haw_a=$(hold_agent_lines "$1"); hold_fix=$(printf '%s\n' "$haw_a" | grep -v '^agents-held ')
+  haw_b=$(hold_agent_lines "$2"); hold_req=$(printf '%s\n' "$haw_b" | grep -v '^agents-held ')
+  haw_n=$(( $(printf '%s\n' "$haw_a" | sed -n 's/^agents-held //p') + $(printf '%s\n' "$haw_b" | sed -n 's/^agents-held //p') ))
+  [ "$haw_n" -eq 0 ] || echo "held: no agent is started from this kind of session for now, because one started here was refused commands; $haw_n piece(s) of work, a red change owed a fix among them, wait for a session that can start one"
+  return 0
+}

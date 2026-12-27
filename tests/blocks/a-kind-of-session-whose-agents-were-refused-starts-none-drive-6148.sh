@@ -36,5 +36,17 @@ sh "$root/scripts/drive/commands-access.sh" record ok >/dev/null
 eq "a probe agent that runs everything clears it" "ok" "$(commands_agents_state)"
 commands_record build
 eq "an old refusal no longer holds" "unknown" "$(COMMANDS_REFUSED_TTL=0 commands_agents_state)"
+# Held agents also hold the look's own calls for one (#6459): a red change owed a fix waits, an answer still goes.
+eq "a fix agent owed is taken out and counted" "refused-ask 43 words|agents-held 1|" "$(hold_agent_lines 'fix-agent 42: Water the beds
+refused-ask 43 words' | tr '\n' '|')"
+eq "a hold request needs no agent and stays" "hold-agent 7 by maya|agents-held 1|" "$(hold_agent_lines 'start-next 5 by maya
+hold-agent 7 by maya' | tr '\n' '|')"
+ar_said=$(hold_agent_work 'fix-agent 42: Water the beds' 'start-next 5 by maya
+hold-agent 7 by maya' >/dev/null; hold_agent_work 'fix-agent 42: Water the beds' 'start-next 5 by maya
+hold-agent 7 by maya')
+eq "the look says once that work waits for a session that can start an agent" "1" "$(printf '%s\n' "$ar_said" | grep -c '^held: no agent is started from this kind of session.* 2 piece(s) of work, a red change owed a fix among them')"
+hold_agent_work 'fix-agent 42: Water the beds' 'start-next 5 by maya
+hold-agent 7 by maya' >/dev/null
+eq "no fix is owed and only the hold request stays" "|hold-agent 7 by maya" "$hold_fix|$hold_req"
 COMMANDS_REFUSED_FILE=$ar_was; SIPNSHIP_SESSION_KIND=$ar_kind_was; COMMANDS_ACCESS_CHECK=$ar_check_was
 mv "$ar_dir" "$ar_dir.done" 2>/dev/null || true

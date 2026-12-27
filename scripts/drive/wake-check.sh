@@ -22,7 +22,7 @@ here=$(dirname "$0")
 # The bound this look keeps around its two slow steps, and the words it prints
 # when one runs out of time (plan-bound-lib.sh, #3541).
 . "$here/plan-bound-lib.sh"
-. "$here/look-steps-lib.sh"  # every other step bounded and timed (#5378)
+. "$here/commands-access-lib.sh"; . "$here/look-steps-lib.sh"  # every other step bounded and timed (#5378)
 . "$here/short-looks-lib.sh"  # a look after one cut short carries on, and cut looks are said (#5923)
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
@@ -243,6 +243,7 @@ req=$(WAKE_PRE_SECONDS=100000 look_step "reading the requests" 45 "${WAKE_REQUES
 # Owed requests wait for a plan that finished (#3645), since it turns them into units. A press of "send an agent" names its
 # one change and needs none, so it is answered on this look whatever the plan did (#5731); a fix agent owed above needs none.
 [ "$wc_unfinished" != yes ] || req=$(printf '%s\n' "$req" | grep '^send-agent ' || true)
+commands_agents_held build && hold_agent_work "$fix" "$req" && { fix=$hold_fix; req=$hold_req; }  # agents held for this kind of session: said once, no start for work only an agent can do (#6459)
 fix_red=$(printf '%s\n' "$fix" | grep '^fix-agent ')
 [ -n "$fix_red" ] && echo "fix agents owed: $(printf '%s' "$fix_red" | sed 's/^fix-agent //' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
 fix_main=$(printf '%s\n' "$fix" | grep '^fix-main ')
