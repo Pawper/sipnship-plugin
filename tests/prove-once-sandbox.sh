@@ -48,8 +48,8 @@ n2=$(printf "%s" "$*" | sed -n "s#.*/issues/\([0-9][0-9]*\)/comments.*#\1#p")
 case "$*" in
   *"-X PATCH"*"pulls/41 "*"state=closed"*) : > "$S/open-batches" ;;
   *"-X POST"*"issues/"*"/comments"*) for a in "$@"; do case "$a" in body=*) printf "%s\n" "${a#body=}" >> "$S/comments-$n2"; esac; done; echo "https://example.test/c" ;;
-  *"issues/"*"/comments"*"length > 0"*) if grep -q "merge-queue:wake -->" "$S/comments-$n2" 2>/dev/null; then echo true; else echo false; fi ;;
   *"issues/"*"/comments"*"wake-rerun"*"length"*) grep -c "merge-queue:wake-rerun" "$S/comments-$n2" 2>/dev/null || echo 0 ;;
+  *"issues/"*"/comments"*"merge-queue:wake -->"*"[0].body"*) if grep -q "merge-queue:wake -->" "$S/comments-$n2" 2>/dev/null; then cat "$S/comments-$n2"; fi ;;
   *"issues/"*"/comments"*"[0].body"*) cat "$S/comments-$n2" 2>/dev/null || true ;;
   *"pulls/41 "*"head.ref"*"head.sha"*) printf "%s\t%s\tmarked\n" "$(batch_ref)" "$(batch_sha)" ;;
   *"pulls/41 "*".head.sha)\\n"*) batch_sha; cat "$S/body-41" 2>/dev/null || true ;; # head, then body, in one read

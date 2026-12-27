@@ -45,7 +45,9 @@ own_runs_dispatched() {
 # stop_landed_runs PR: after PR landed, every run of its own still waiting or in progress is stopped. The default
 # branch's own runs and a fork's branch (its name may be anyone's) are never touched by name. Never fails.
 stop_landed_runs() {
-  slr_branch=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref' 2>/dev/null | tr -d '\r') || slr_branch=""
+  slr_f=${flaky_dir:+$flaky_dir/own-branch-$1} # the look before the merge left it (batch_members_open, #6229): a branch keeps its name
+  if [ -n "$slr_f" ] && [ -f "$slr_f" ]; then slr_branch=$(cat "$slr_f" 2>/dev/null) || slr_branch=""
+  else slr_branch=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq 'select(.head.repo.full_name == .base.repo.full_name) | .head.ref' 2>/dev/null | tr -d '\r') || slr_branch=""; fi
   slr_ids=""
   case "$slr_branch" in
     ''|"${base:-main}") ;;

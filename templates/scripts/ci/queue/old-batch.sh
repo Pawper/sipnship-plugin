@@ -206,8 +206,8 @@ old_batch_refused() {
 # changes go free, never left to end every drain (#3997); any other refusal is tried again next round (old_batch_refused_step); one whose check failed
 # is closed; one past its time is settled out of the round; else it is in its run and its members wait. A read that fails closes nothing.
 old_batch_settle() {
-  bs_pr=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.sha)\n\(.body // "")"' 2>/dev/null | tr -d '\r') || bs_pr=""
-  bm=$(batch_members "$(printf '%s\n' "$bs_pr" | sed 1d)"); landed="" # one read gives head and body (#6229)
+  { [ "${bch_of:-}" = "$1" ] && bs_pr=$bch_pr; } || bs_pr=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.sha)\n\(.body // "")"' 2>/dev/null | tr -d '\r') || bs_pr=""
+  bm=$(batch_members "$(printf '%s\n' "$bs_pr" | sed 1d)"); landed=""; bch_of="" # one read gives head and body, batch_close_held's when it just made it (#6229)
   for m in $bm; do [ "$(pr_field "$m" 7)" = open ] || [ "$(gh api "repos/{owner}/{repo}/pulls/$m" --jq '.merged' 2>/dev/null)" != true ] || landed="$landed #$m"; done # open a minute ago is not landed; the last look before a merge reads afresh (#6229)
   bp_sha=$(printf '%s\n' "$bs_pr" | sed -n 1p); bstate=$(required_on "$bp_sha")
   if command -v batch_left_reopened >/dev/null 2>&1 && batch_left_reopened "$1" "$bp_sha"; then

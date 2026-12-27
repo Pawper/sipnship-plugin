@@ -241,7 +241,13 @@ remote_lock_release() {
 batch_members_open() {
   bmo_out=""; bmo_why=""
   for bo_pr in $(printf '%s\n' "$2" | cut -f1); do
-    bo_state=$(gh api "repos/{owner}/{repo}/pulls/$bo_pr" --jq '.state + " " + (.merged | tostring) + "\t" + ([.labels[].name] | join(",")) + "\t" + (((.body // "") | gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))) | tostring)' 2>/dev/null | tr -d '\r')
+    bo_state=$(gh api "repos/{owner}/{repo}/pulls/$bo_pr" --jq '.state + " " + (.merged | tostring) + "\t" + ([.labels[].name] | join(",")) + "\t" + (((.body // "") | gsub("\r"; "") | split("\n") | any(test("^\\s*queue:\\s*hold"; "i"))) | tostring) + "\t" + ((.body // "") | gsub("[\r\n\t]+"; " ")) + "\t@" + (if .head.repo.full_name == .base.repo.full_name then .head.ref else "" end)' 2>/dev/null | tr -d '\r')
+    # The one read serves the hold look below and the stopping of its runs after the merge (#6229).
+    bo_rec=""; bo_ref=$(printf '%s' "$bo_state" | cut -s -f5)
+    case "$bo_ref" in @*)
+      bo_rec=$(printf 'open\036%s\036%s' "$(printf '%s' "$bo_state" | cut -s -f2 | tr ',' '\n')" "$(printf '%s' "$bo_state" | cut -s -f4)")
+      [ -z "${flaky_dir:-}" ] || printf '%s\n' "${bo_ref#@}" > "$flaky_dir/own-branch-$bo_pr" 2>/dev/null || true ;;
+    esac
     bo_held=""
     case " ${QUEUE_HELD_OK:-} " in *" $bo_pr "*) ;; *) bo_held=$(held_reason "$(printf '%s' "$bo_state" | cut -s -f2 | tr ',' '\n')" "$( [ "$(printf '%s' "$bo_state" | cut -s -f3)" != true ] || echo 'Queue: hold')") ;; esac
     case "$bo_state" in
@@ -249,7 +255,7 @@ batch_members_open() {
       *) bmo_out=$bo_pr; case "$bo_state" in "closed true"*) bmo_why="it landed on its own meanwhile" ;; *) bmo_why="it was closed after the batch was put together" ;; esac
          close_pr "$1" "A pull request in this batch ($bo_pr) is no longer open, so the batch is not merged: it would land the same change twice. The next batch is built from what is still unmerged."; return 1 ;;
     esac
-    [ -n "$bo_held" ] || case " ${QUEUE_HELD_OK:-} " in *" $bo_pr "*) ;; *) ! command -v batch_member_hold_why >/dev/null 2>&1 || bo_held=$(batch_member_hold_why "$bo_pr") ;; esac # a design waiting for a read, or an issue waiting on the owner (#4080)
+    [ -n "$bo_held" ] || case " ${QUEUE_HELD_OK:-} " in *" $bo_pr "*) ;; *) ! command -v batch_member_hold_why >/dev/null 2>&1 || bo_held=$(batch_member_hold_why "$bo_pr" "$bo_rec") ;; esac # a design waiting for a read, or an issue waiting on the owner (#4080)
     [ -n "$bo_held" ] || continue
     bmo_out=$bo_pr; bmo_why="it was paused or held after the batch was put together; it joins no batch and lands only once it is let go"
     close_pr "$1" "A pull request in this batch ($bo_pr) was paused or held after the batch was put together, so the batch is not merged: a paused or held change joins no batch. The next batch is built from what is still free to land."; return 1

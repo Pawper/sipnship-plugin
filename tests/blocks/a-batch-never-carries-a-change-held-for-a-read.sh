@@ -22,6 +22,7 @@ hb_gh_src() {
       *"/pulls/"*"/commits"*) : ;;
       *"/issues/"*"/comments"*) cat "$hb_dir/cm-$hb_n" 2>/dev/null || true ;;
       *"/pulls/"*".state + "*) printf '%s\036%s\036%s' "$(cat "$hb_dir/st-$hb_n" 2>/dev/null || echo open)" "$(cat "$hb_dir/lb-$hb_n" 2>/dev/null || true)" "$(cat "$hb_dir/bd-$hb_n" 2>/dev/null || true)" ;;
+      *"/pulls/"*'.head.sha)\n'*) echo "sha$hb_n"; cat "$hb_dir/bd-$hb_n" 2>/dev/null || true ;; # head, then body, in one read
       *"/pulls/"*".body"*) cat "$hb_dir/bd-$hb_n" 2>/dev/null || true ;;
       *"/pulls/"*"head.ref"*) echo "batch-$hb_n" ;;
       *"pulls?state=open"*) cat "$hb_dir/open" 2>/dev/null || true ;;

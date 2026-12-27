@@ -21,7 +21,8 @@ batch_waiting_load() {
 # right, and letting it go is the owner's alone. REST only.
 batch_member_hold_why() {
   bh_rs=$(printf '\036')
-  bh_raw=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.state + "\u001e" + ([.labels[].name] | join("\n")) + "\u001e" + (.body // "")' 2>/dev/null | tr -d '\r') || bh_raw=""
+  bh_raw=${2:-} # the caller's own read of this moment, in the same shape, when it has one (batch_members_open, #6229)
+  [ -n "$bh_raw" ] || bh_raw=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.state + "\u001e" + ([.labels[].name] | join("\n")) + "\u001e" + (.body // "")' 2>/dev/null | tr -d '\r') || bh_raw=""
   [ -n "$bh_raw" ] || return 0
   bh_state=${bh_raw%%"$bh_rs"*}; bh_rest=${bh_raw#*"$bh_rs"}
   bh_labels=${bh_rest%%"$bh_rs"*}; bh_body=${bh_rest#*"$bh_rs"}
@@ -55,9 +56,11 @@ batch_member_hold_why() {
 # a hold by hand (QUEUE_HELD_OK) stays. A batch's own pull request is never read here, so it is never held or written
 # on for a read. QUEUE_BATCH_HELD_CHECK=off turns it off.
 batch_close_held() {
+  bch_of=""
   [ "${QUEUE_BATCH_HELD_CHECK:-on}" != off ] || return 1
-  bch_body=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '.body // ""' 2>/dev/null | tr -d '\r') || return 1
-  for bch_m in $(batch_members "$bch_body"); do
+  bch_pr=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.head.sha)\n\(.body // "")"' 2>/dev/null | tr -d '\r') || return 1
+  [ -z "$bch_pr" ] || bch_of=$1 # old_batch_settle, next when the batch is left, takes this read (#6229)
+  for bch_m in $(batch_members "$(printf '%s\n' "$bch_pr" | sed 1d)"); do
     case " ${QUEUE_HELD_OK:-} " in *" $bch_m "*) continue ;; esac
     bch_why=$(batch_member_hold_why "$bch_m")
     [ -n "$bch_why" ] || continue

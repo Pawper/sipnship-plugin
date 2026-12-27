@@ -54,10 +54,10 @@ The queue has asked for this batch's one full run and stepped aside, so every ma
   exit 0
 }
 
-# old_batch_woken BP: whether batch BP was left for a wake (batch_leave_for_wake's note). A comment read; "no" when it
-# cannot be read, so an unread batch is settled the way every other open batch is.
+# old_batch_woken BP: whether batch BP was left for a wake (batch_leave_for_wake's note). "no" when it cannot be read,
+# so an unread batch is settled the way every other open batch is.
 old_batch_woken() {
-  [ "$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '[.[] | select(.body | contains("<!-- merge-queue:wake -->"))] | length > 0' 2>/dev/null | tr -d '\r')" = true ]
+  [ -n "$(old_batch_wake_note "$1")" ]
 }
 
 # old_batch_stopped_tries BP: how many times the queue started this batch's stopped parts again, counted from its notes
@@ -146,9 +146,16 @@ halving_after_landing() {
   halving_advance "$hal_chain" 0 "$(halving_note_field "$hal_note" halving-why)"
 }
 
-# old_batch_wake_note BP: the body of the note batch_leave_for_wake left on BP, or nothing.
+# old_batch_wake_note BP: the body of the note batch_leave_for_wake left on BP, or nothing. The note never changes, so
+# a run that has found it reads it once, for whether the batch was left for a wake and for what the note holds (#6229);
+# one not found is asked for again. The file is this process's own ($$), also inside $(...).
 old_batch_wake_note() {
-  gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '[.[] | select(.body | contains("<!-- merge-queue:wake -->"))][0].body // ""' 2>/dev/null | tr -d '\r'
+  obwn_f=${flaky_dir:+$flaky_dir/wake-note.$$-$1}
+  [ -z "$obwn_f" ] || [ ! -s "$obwn_f" ] || { cat "$obwn_f"; return 0; }
+  obwn=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '[.[] | select(.body | contains("<!-- merge-queue:wake -->"))][0].body // ""' 2>/dev/null | tr -d '\r') || obwn=""
+  [ -n "$obwn" ] || return 0
+  [ -z "$obwn_f" ] || printf '%s\n' "$obwn" > "$obwn_f" 2>/dev/null || true
+  printf '%s\n' "$obwn"
 }
 
 # old_batch_land_for BP BM SHA: old_batch_land, plus what the run that waited for the batch did after a green one and
