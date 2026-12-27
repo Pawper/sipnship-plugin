@@ -30,7 +30,7 @@ case "$url" in
   *"labels=drive"*) printf '7\tdrive,drive:auto\t1\n' ;;
   *"/issues/7/comments"*) printf '%s\tQueue ahead: #41 a41a41a41a41a41a41a41a41a41a41a41a41a41a before #42 #43\n' "$(date -u +%s)" ;;
   *"/issues/39") case "$*" in *labels*) [ -z "${AH_WAIT_FAIL:-}" ] || exit 1; echo "${AH_WAIT:-state:in-progress}" ;; *) echo open ;; esac ;;
-  *"/pulls/41") if [ -n "${AH_LABELS:-}${AH_LINE:-}${AH_LCLOSES:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t%s\t%s\t%s\n' "${AH_LABELS:-}" "${AH_LINE:-false}" "${AH_LCLOSES:-}"; elif [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
+  *"/pulls/41") if [ -n "${AH_MOCK:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t\tfalse\t\t%s\n' "$AH_MOCK"; elif [ -n "${AH_LABELS:-}${AH_LINE:-}${AH_LCLOSES:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t%s\t%s\t%s\n' "${AH_LABELS:-}" "${AH_LINE:-false}" "${AH_LCLOSES:-}"; elif [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls?state=open"*) : ;;
   *"labels=ci-red"*) [ -z "${AH_RED_FAIL:-}" ] || exit 1; echo "${AH_RED:-}" ;;
@@ -42,7 +42,7 @@ case "$url" in
 esac
 AHGHEOF
 chmod +x "$ah_dir/bin/gh"
-eq "the look prints the change behind, with the agent's brief, and leaves the one already current" "bring-ahead 42: #41 is about to land; merge its head a41a41a41a41a41a41a41a41a41a41a41a41a41a into this change and push, so its checks run once. Note for the change: Fix agent asked: bringing this up to date ahead of #41 (a41a41a4), so its checks run once." \
+eq "the look prints the change behind, with the agent's brief, and leaves the one already current" "bring-ahead 42: #41 is about to land; merge its head a41a41a41a41a41a41a41a41a41a41a41a41a41a into this change and push, so its checks run once. A change also owed a fix gets this one agent for both: merge first, then fix, then push. Note for the change: Fix agent asked: bringing this up to date ahead of #41 (a41a41a4), so its checks run once." \
   "$(cd "$ah_dir" && CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "the look names nothing behind a landing that conflicts with main" "" \
   "$(cd "$ah_dir" && AH_MERGEABLE=false PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
@@ -68,6 +68,15 @@ eq "a change closing no issue is not named while it is claimed itself" "" \
   "$(cd "$ah_dir" && AH_CLOSES= AH_HELD=42 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 eq "a fix for a red main is never brought up ahead of a landing (#5606)" "" \
   "$(cd "$ah_dir" && AH_RED=12 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
+# A landing whose screens come without their mocks would refuse the push of a change that does not say why (#6373).
+ah_f7=$(printf 'open\t\t\t\t\t\t\t')
+eq "a change is not brought up over the landing's screens: only when the landing gives a mock reason and the change none" "yes no no" \
+  "$(ahead_refused "${ah_f7}true" "open") $(ahead_refused "${ah_f7}true" "${ah_f7}true") $(ahead_refused "${ah_f7}false" "open")"
+mkdir -p "$ah_dir/scripts/ci"; : > "$ah_dir/scripts/ci/mocks.txt"
+eq "the look names nothing behind a landing whose screens the change's push would be refused over" "" "$(ah_look AH_MOCK=true)"
+eq "a landing with no such reason is still anticipated where screens are checked" "1" "$(ah_look AH_MOCK=false | grep -c '^bring-ahead 42:')"
+rm -f "$ah_dir/scripts/ci/mocks.txt"
+eq "with no screen check in the project, a mock reason holds nothing back" "1" "$(ah_look AH_MOCK=true | grep -c '^bring-ahead 42:')"
 eq "nothing is brought up while the red-main issues cannot be read" "" \
   "$(cd "$ah_dir" && AH_RED_FAIL=1 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 rm -rf "$ah_dir"

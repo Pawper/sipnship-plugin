@@ -5,8 +5,9 @@
 # A change is left out when it closed, is a draft, is held, paused or blocked, closes an issue that waits on the builder
 # (or one that cannot be read), comes from a fork, closes a red-main
 # issue (or those cannot be read), already holds the
-# commit, an agent was already sent for that commit ("Fix agent asked" naming it), or the claim an agent sent to it
-# would make is refused (claim.sh, on each issue it closes, else on the change itself). The whole landing is left out
+# commit, its push would be refused because the landing's screens come without their mocks and only the landing says
+# why (ahead-lib.sh, ahead_refused), an agent was already sent for that commit ("Fix agent asked" naming it), or the
+# claim an agent sent to it would make is refused (claim.sh, on each issue it closes, else on the change itself). The whole landing is left out
 # when it is held (a hold, pause or blocked label, a "Queue: hold" line, or an issue it closes that waits on the builder,
 # or one that cannot be read: its commits would travel with every change brought up to it), when it closed or merged
 # (the queue's own update step brings the changes level with main then), moved to a new head, a check on that head failed since, or it conflicts with main
@@ -37,7 +38,7 @@ last=""; ok=no; reds_read=no
 ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
   if [ "$pr $sha" != "$last" ]; then
     last="$pr $sha"
-    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha, (.mergeable | tostring), ([.labels[].name] | join(",")), ((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | tostring), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(" "))] | @tsv' 2>/dev/null | tr -d '\r')
+    landing=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '[.state, (.merged_at != null | tostring), .head.sha, (.mergeable | tostring), ([.labels[].name] | join(",")), ((.body // "") | test("(^|\n)[ \t]*Queue:[ \t]*hold"; "i") | tostring), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(" ")), ((.body // "") | test("(^|\n)[ \t]*[Mm]ock:[ \t]*unchanged,[ \t]*[^ \t\r\n]") | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
     failed=$(gh api "repos/{owner}/{repo}/commits/$sha/status" --jq '[.statuses[] | select(.state == "failure" or .state == "error")] | length' 2>/dev/null | tr -d '\r')
     ok=$(ahead_landing_ok "$landing" "$sha" "$failed")
     [ "$ok" != yes ] || [ "$(ahead_landing_held "$landing")" = no ] || ok=no
@@ -48,11 +49,13 @@ ahead_pairs "$rows" "$(date -u +%s)" | while read -r pr sha n; do
     fi
   fi
   [ "$ok" = yes ] || continue
-  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(",")), ([(.body // "") | scan("(?i)(?:^|\n)[ \t]*part of #([0-9]+):[ \t]*[^ \t\r\n]") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+  change=$(gh api "repos/{owner}/{repo}/pulls/$n" --jq '[.state, (.draft | tostring), ((.head.repo.full_name == .base.repo.full_name) | tostring), .head.sha, ([.labels[].name] | join(",")), ([(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)") | .[0]] | join(",")), ([(.body // "") | scan("(?i)(?:^|\n)[ \t]*part of #([0-9]+):[ \t]*[^ \t\r\n]") | .[0]] | join(",")), ((.body // "") | test("(^|\n)[ \t]*[Mm]ock:[ \t]*unchanged,[ \t]*[^ \t\r\n]") | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
   # The issues an agent sent here claims: those the change closes and those it says "Part of" (claim.sh holds both, #6088).
   carried=$(printf '%s' "$change" | awk -F'\t' 'BEGIN { OFS = "\t" } { if ($6 != "" && $7 != "") $6 = $6 "," $7; else if ($7 != "") $6 = $7; print }')
   head=$(ahead_change_head "$change")
   [ -n "$head" ] || continue
+  # Nor one whose push would be refused over the landing's screens (#6373).
+  [ ! -f scripts/ci/mocks.txt ] || [ "$(ahead_refused "$landing" "$change")" = no ] || continue
   # A change held through a waiting issue cannot land, so a push to it would spend a run for nothing (#5901).
   waits=no
   for i in $(printf '%s' "$change" | cut -f6 | tr ',' ' '); do

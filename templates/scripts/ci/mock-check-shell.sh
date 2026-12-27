@@ -37,18 +37,36 @@ if [ "${1:-}" = "--stale" ]; then
   exit 0
 fi
 
+# on_main COMMIT: whether it is on main (or the branch CI names as the base); true where no such branch can be read.
+on_main() {
+  om_any=no
+  for om_r in origin/HEAD origin/main origin/master main master ${GITHUB_BASE_REF:+"origin/$GITHUB_BASE_REF"}; do
+    git rev-parse -q --verify "$om_r^{commit}" >/dev/null 2>&1 || continue
+    om_any=yes
+    ! git merge-base --is-ancestor "$1" "$om_r" 2>/dev/null || return 0
+  done
+  [ "$om_any" = no ]
+}
+
 base=${1:?usage: mock-check.sh BASE HEAD}; head=${2:?usage: mock-check.sh BASE HEAD}
 # Judged on the pull request's own lines, as the design check is: from
 # where HEAD left BASE. When HEAD is a merge and that point is one of its
 # parents, it is the main the merge took in: CI's merge into main (BASE is
 # its first parent) or, here, a branch that merged main in (BASE is where it
 # left main, the second parent), so what main brought is never the branch's.
-# A merge whose parents neither is that point is CI's merge into main
-# against an older recorded base, so its first parent, main as it is now.
+# A merge whose parents neither is that point, and whose first parent is on
+# main, is CI's merge into main against an older recorded base, so its first
+# parent, main as it is now. Any other such merge is a branch that merged in
+# a commit that is not main itself (a change brought up ahead of another),
+# judged from where it left main: its first parent is the branch, and judging
+# from there would call everything the merge brought the branch's own.
 mb=$(git merge-base "$base" "$head" 2>/dev/null) || mb=""
 if git rev-parse -q --verify "$head^2" >/dev/null 2>&1; then
   if [ -n "$mb" ] && git rev-parse "$head^@" | grep -qxF "$mb"; then base=$mb
-  else base=$(git rev-parse "$head^1"); fi
+  else
+    first=$(git rev-parse "$head^1")
+    if [ -z "$mb" ] || on_main "$first"; then base=$first; else base=$mb; fi
+  fi
 elif [ -n "$mb" ]; then
   base=$mb
 fi

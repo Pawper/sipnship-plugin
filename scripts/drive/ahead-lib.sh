@@ -48,6 +48,13 @@ ahead_claim_issues() {
   printf '%s\n' ${aci:-$2}
 }
 
+# ahead_refused "LANDING FIELDS" "CHANGE FIELDS": "yes" when the push would be refused: the eighth field of each says
+# whether its body has a "Mock: unchanged, <reason>" line. The landing's screens travel with the merge, and the check
+# before the push reads only the receiving change's body, so the landing's reason is not seen (#6373).
+ahead_refused() {
+  if [ "$(printf '%s' "$1" | cut -f8)" = true ] && [ "$(printf '%s' "$2" | cut -f8)" != true ]; then echo yes; else echo no; fi
+}
+
 # ahead_short SHA: the first eight characters, how a commit is named in the line and the note.
 ahead_short() { printf '%.8s\n' "$1"; }
 
@@ -61,5 +68,5 @@ ahead_asked_comment() { echo "Fix agent asked: bringing this up to date ahead of
 
 # ahead_line N L SHA: the line the look prints, the agent's brief.
 ahead_line() {
-  echo "bring-ahead $1: #$2 is about to land; merge its head $3 into this change and push, so its checks run once. Note for the change: $(ahead_asked_comment "$2" "$3")"
+  echo "bring-ahead $1: #$2 is about to land; merge its head $3 into this change and push, so its checks run once. A change also owed a fix gets this one agent for both: merge first, then fix, then push. Note for the change: $(ahead_asked_comment "$2" "$3")"
 }

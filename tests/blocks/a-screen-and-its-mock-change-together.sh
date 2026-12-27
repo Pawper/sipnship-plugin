@@ -59,6 +59,24 @@ eq "a branch that only merged main in passes with no Mock: line" "0" "$(sed -n 1
 eq "its own screen change is still judged after a merge of main" "1" "$(sed -n 2p "$mm.out")"
 eq "CI's merge into main judges the branch's own lines" "1" "$(sed -n 3p "$mm.out")"
 eq "and against an older recorded base, main's own changes are not the branch's" "1" "$(sed -n 4p "$mm.out")"
+# A branch that merged in a commit that is not main itself but holds main's newer screen change (#6383): here a
+# change brought up ahead of another. Main's screen is not the branch's, its own screen still is, and both programs say so.
+ma=$(mktemp -d)
+(
+  cd "$ma" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
+  cp -r "$root/tests/fixtures/mocks/." . && cp "$root/templates/scripts/ci/mock-check.sh" "$root/templates/scripts/ci/mock-check.mjs" "$root/templates/scripts/ci/mock-check-shell.sh" "$root/templates/scripts/ci/mock-lib.sh" scripts/ci/
+  git add -A && git commit -qm base
+  git checkout -qb branch && printf 'notes\n' > notes.md && git add -A && git commit -qm "branch: no screen"
+  git checkout -q main && printf 'x\n' >> src/app/page.tsx && git commit -qam "main: a screen, allowed there"
+  git checkout -qb landing && printf 'o\n' > other.md && git add -A && git commit -qm "landing: no screen"
+  git checkout -qb ahead branch && git merge -q --no-edit landing
+  for p in scripts/ci/mock-check.sh scripts/ci/mock-check-shell.sh; do sh "$p" "$(git merge-base main HEAD)" HEAD >/dev/null 2>&1; echo $?; done
+  git checkout -qb own branch && printf 'y\n' >> src/app/settings/page.tsx && git add -A && git commit -qm "branch: its own screen" && git merge -q --no-edit landing
+  for p in scripts/ci/mock-check.sh scripts/ci/mock-check-shell.sh; do sh "$p" "$(git merge-base main HEAD)" HEAD 2>&1 | sed -n 's/^These screens changed but their mocks did not: \([^.]*\)\..*/\1/p'; done
+) > "$ma.out" 2>&1
+eq "a merge of a commit ahead of the branch does not make main's screens the branch's (#6383)" "0 0" "$(sed -n 1,2p "$ma.out" | paste -sd' ' -)"
+eq "the branch's own screen is still the only one named after such a merge" "settings settings" "$(sed -n 3,4p "$ma.out" | paste -sd' ' -)"
+rm -rf "$ma"
 # A mock draws the styled tip, never the browser's own tooltip, where the project keeps scripts/ci/mock-tooltip-allow.txt.
 mt=$(mktemp -d)
 (

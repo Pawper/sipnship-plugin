@@ -141,6 +141,15 @@ const git = (args) => {
 };
 const names = (s) => (s ? s.split('\n') : []);
 
+// Whether a commit is on main (or the branch CI names as the base): what tells CI's merge into main, whose first
+// parent is main, from a branch that merged some other commit in. True where no such branch can be read.
+const onMain = (commit) => {
+  const base = process.env.GITHUB_BASE_REF;
+  const refs = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master', ...(base ? ['origin/' + base] : [])]
+    .filter((r) => git(['rev-parse', '-q', '--verify', r + '^{commit}']) !== null);
+  return !refs.length || refs.some((r) => git(['merge-base', '--is-ancestor', commit, r]) !== null);
+};
+
 export function main(argv) {
   const cfg = 'scripts/ci/mocks.txt';
   if (!existsSync(cfg)) { console.log('No scripts/ci/mocks.txt; nothing to check.'); return 0; }
@@ -161,7 +170,11 @@ export function main(argv) {
   const mb = git(['merge-base', base, head]) || '';
   if (git(['rev-parse', '-q', '--verify', `${head}^2`]) !== null) {
     if (mb && names(git(['rev-parse', `${head}^@`])).includes(mb)) base = mb;
-    else base = git(['rev-parse', `${head}^1`]);
+    else {
+      const first = git(['rev-parse', `${head}^1`]);
+      if (!mb || onMain(first)) base = first;
+      else base = mb;
+    }
   } else if (mb) base = mb;
   const changed = git(['diff', '--name-only', base, head]);
   if (changed === null) { console.error(`Could not read the diff between ${base} and ${head}; the checkout may be shallow (use fetch-depth: 0). This is not a stale mock.`); return 1; }

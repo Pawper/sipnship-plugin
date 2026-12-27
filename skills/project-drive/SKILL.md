@@ -345,6 +345,15 @@ push; nothing else. A conflict it cannot resolve is left: `git merge --abort`, a
 agent is sent, leave the comment the line gives (`Fix agent asked: ...`), so no look sends a second. The change then
 carries #L's commits, so should #L close without landing, do not let such a change land before they are taken out.
 
+**A change owed a bring-ahead and a fix in the same look gets one agent, merging first, then fixing.** This is a
+`bring-ahead N` line beside a `fix-agent N`, `fix-pr N` or any other line asking for work on N's branch. Send that
+one agent, never two: it takes the fix's model and brief with the bring-ahead line added, claims once, merges #L's
+head, then fixes, re-runs the touched tests per file and pushes once, so the checks run once. The bring-ahead's "merge
+and push, nothing else" does not limit it. Should the merge not be possible (the commit moved, #L failed, a conflict it
+cannot resolve), it aborts the merge, says so in one comment and still does the fix. Leave the bring-ahead line's note
+as the one `Fix agent asked` comment for both. No look names a bring-ahead whose push would be refused because #L's
+screens come without their mocks and only #L's body says why (#6373).
+
 **Answers to what was asked.** A choice pressed on a Needs you card is written on the issue (or on its pull
 request, when the question was asked there) as two lines, the second in a fixed form: `Builder answer: #N
 choice K by LOGIN`, ending `changes <comment id>` when it replaces an earlier answer. A person may write the
