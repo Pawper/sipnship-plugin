@@ -97,7 +97,10 @@ function install({ env = process.env, plugin = path.resolve(__dirname, '..'), pl
   // already there, or it has no such command) keeps the rules in place and the result says so.
   let tools = true;
   try { hermes(['-p', profile, 'mcp', 'add', 'sipnship', '--command', 'node', '--args', path.join(plugin, 'console', 'mcp.js').replace(/\\/g, '/')]); } catch { tools = false; }
-  return { profile, home, tools };
+  // The check after the setup: ask Hermes for the profile's tools and see SipNShip there, so "done" is never said on a hope.
+  let verified = false;
+  if (tools) { try { verified = /sipnship/i.test(String(hermes(['-p', profile, 'mcp', 'list']) || '')); } catch { verified = false; } }
+  return { profile, home, tools, verified };
 }
 
 module.exports = { install, hermesRoot, roundsRoot, PROFILE };

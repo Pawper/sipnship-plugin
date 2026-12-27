@@ -153,6 +153,7 @@ async function main() {
     // The one command that puts SipNShip's rules, tools and skills in a builder's own Hermes profile.
     const done = require('./hermes-install.js').install({ profile: process.argv[3] || 'default' });
     process.stdout.write(`SipNShip's rules${done.tools ? ', tools' : ''} and skills are in the Hermes profile "${done.profile}".\n`);
+    if (done.tools) process.stdout.write(done.verified ? 'Checked: Hermes lists SipNShip\'s tools in that profile.\n' : `Not checked yet: run "hermes -p ${done.profile} mcp list" and look for sipnship.\n`);
     return;
   }
   if (args.command === 'ask') {

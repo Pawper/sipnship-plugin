@@ -9,6 +9,7 @@ const own = `${root}-rounds`; // SipNShip's own Hermes root, a different folder 
 const calls = [];
 const run = (args) => {
   calls.push(args.join(' '));
+  if (args.includes('list')) return 'sipnship  node  enabled';
   if (args[1] === 'create') {
     fs.mkdirSync(path.join(root, 'profiles', args[2]), { recursive: true });
     fs.writeFileSync(path.join(root, 'profiles', args[2], 'config.yaml'), '');
@@ -26,6 +27,8 @@ console.log(calls.some((c) => c.includes('create')) ? 'named=created' : 'named=o
 console.log(calls.some((c) => c.includes('lsp')) ? 'named-keeps-its-settings=wrong' : 'named-keeps-its-settings=ok');
 console.log(calls.some((c) => c.includes('mcp add sipnship --command node --args') && c.includes('console/mcp.js')) ? 'tools=ok' : 'tools=wrong');
 console.log(path.resolve(hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'mine') })) === path.resolve(root) ? 'root=ok' : 'root=wrong');
+const named = install({ env: { HERMES_HOME: root }, run, profile: 'mine' });
+console.log(named.verified ? 'verified=ok' : 'verified=wrong');
 const soul = path.join(own, 'profiles', 'sipnship-rounds', 'SOUL.md');
 console.log(fs.existsSync(soul) && fs.readFileSync(soul, 'utf8').includes('SipNShip coordinator') && !fs.existsSync(path.join(root, 'profiles', 'mine', 'SOUL.md')) ? 'soul=ok' : 'soul=wrong');
 fs.writeFileSync(soul, "The builder's own words.");
