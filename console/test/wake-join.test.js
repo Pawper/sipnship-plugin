@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A project joins the listener already on at the machine, with no step (#3326), on Maya's rooftop-garden app.
 const test = require('node:test');
 const assert = require('node:assert');

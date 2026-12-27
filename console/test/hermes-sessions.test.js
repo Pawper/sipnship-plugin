@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A Hermes agent's work is in the sample beside Claude Code's, naming Hermes, read from
 // Hermes' own record with nothing started. Fixtures are Maya's rooftop-garden app.
 const test = require('node:test');

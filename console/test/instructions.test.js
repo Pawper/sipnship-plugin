@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // An instruction from the dashboard reaches the coordinator session as the builder's own marked message
 // (specs/040-instructions), on Maya's rooftop-garden app. Every outside step is a stand-in.
 const test = require('node:test');

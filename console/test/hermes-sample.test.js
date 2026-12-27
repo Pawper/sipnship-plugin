@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A project that uses only Hermes: Hermes' own moments send the session sample, so its session is on Work with no
 // Claude Code session anywhere. The adapter, the sending script and the sender are the real ones; the service is a
 // stand-in on this computer. Fixtures are Maya's rooftop-garden app.

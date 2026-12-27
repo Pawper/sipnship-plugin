@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Which issue, worktree and name each sampled session carries: by its pull
 // request body, by its branch, by its first message, and an agent under the
 // session that started it. Fixtures are the rooftop-garden sample project.

@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Each issue or pull request a session touched, with the first and last time
 // it touched it. A touch is an entry naming the number: a message from the
 // person, or a command or agent task the session ran. Its own issues are

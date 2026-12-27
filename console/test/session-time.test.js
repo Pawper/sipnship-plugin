@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A session's last activity and an agent's stop come from its log's own
 // entries and the runtime's own record, never the log file's date: a runtime
 // can rewrite every log's date at once without writing a word. Fixtures are

@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A wake that stepped back because the project's own drive run was going is not lost: the connection holds that one wake and
 // takes it again, as a wake (so the check runs and the approved list is real), once that run has ended. Every outside step is
 // a stand-in: no model runs, nothing reaches GitHub. Maya's rooftop-garden app is the sample project.

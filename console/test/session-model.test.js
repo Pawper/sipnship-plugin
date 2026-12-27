@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A session reports its model's full id as the runtime records it, and the
 // effort level where the runtime records one; when either is not known it is
 // left out, never guessed. Fixtures are sessions of Maya's rooftop-garden app.

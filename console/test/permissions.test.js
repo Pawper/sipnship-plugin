@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Tests for the permissions step: the merge with rules already there, the
 // default answers, and the refusal without a terminal.
 

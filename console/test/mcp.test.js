@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // The plugin's setup MCP server: it lists the one tool, reads the checklist in
 // the dashboard's words through the same reading as `sipnship setup`, and is
 // registered by the plugin's .mcp.json so an agent needs no manual step.

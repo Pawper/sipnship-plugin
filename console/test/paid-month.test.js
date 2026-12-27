@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A paid provider's month on this computer (spec 044-model-providers, #6292): the count, the one question asked before a
 // paid job, and that the drive's turn stops only the paid provider. Maya's rooftop-garden app is the sample project.
 const test = require('node:test');

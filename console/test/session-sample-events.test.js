@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // The session sample reaches the service when a session dispatches an agent
 // and when that agent stops, not only at the next session's start. The hook
 // runs for each event against a fixture log folder (a session of Maya's

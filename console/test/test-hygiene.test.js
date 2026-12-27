@@ -23,6 +23,18 @@ test('every fake server a console test opens is let go of when the test is over,
   assert.deepStrictEqual(bad, [], `call server.unref().listen(...) so an open server never keeps the process alive:\n${bad.join('\n')}`);
 });
 
+// A test that makes a temporary folder and has no removal of its own takes its folder from own-temp.js, which removes
+// the whole of it when the file ends, so a run straight with node --test leaves nothing in the Temp folder (#6449).
+test('a test that makes a temporary folder removes it, or takes its folder from own-temp.js', () => {
+  const bad = [];
+  for (const f of files) {
+    const src = read(f);
+    if (f === 'own-temp.js' || !/\btmpdir\b/.test(src)) continue;
+    if (!/\b(?:rmSync|rm)\(/.test(src) && !/require\('\.\/own-temp'\)/.test(src)) bad.push(f);
+  }
+  assert.deepStrictEqual(bad, [], `add require('./own-temp'); as the second line, so the folder is removed when the test ends:\n${bad.join('\n')}`);
+});
+
 // A test that runs a script or a process against the real clock, with a fixed day in its sample and no clock of its
 // own handed in. The days a test says on purpose (a record that is meant to be old) are named here with the reason.
 const FIXED_DAY = /20[2-9]\d-[01]\d-[0-3]\dT\d\d:\d\d/;

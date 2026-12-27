@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Tests for the owner console's pure parts. Run with: node --test console/test
 // The sample config under templates/ is the fixture, so the sample stays
 // valid as the code changes.

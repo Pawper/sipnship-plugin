@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Tests for the watchdog's decision rule and its tick, on fixture process
 // lists (one file per case; nothing here starts a process that holds memory).
 // Run with: node --test console/test/watchdog.test.js

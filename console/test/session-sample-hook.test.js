@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // The session sample's hook sends at every session start, and when a turn
 // ends at most once a minute; each repository keeps its own mark. An agent
 // starting or stopping is in session-sample-events.test.js.

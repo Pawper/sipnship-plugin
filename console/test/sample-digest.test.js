@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // The digest a tool call's send is gated on: it moves when a session's last
 // line or its ended state does, not when only its log grows, and it reads no
 // more than the end of each log. Logs from a session of Maya's rooftop-garden app.

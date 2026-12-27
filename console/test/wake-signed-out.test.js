@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A coding agent signed out on the builder's computer (#3466, specs/030-plugin-wake).
 const test = require('node:test');
 const assert = require('node:assert');

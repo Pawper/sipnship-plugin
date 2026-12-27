@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // #2437: an agent started by the drive's own workflow run, on a runner whose machine holds no repository token,
 // reports its session with GitHub's identity token for the run, as a session sample alone. Maya's rooftop-garden app.
 const test = require('node:test');

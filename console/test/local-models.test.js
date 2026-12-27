@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // specs/045-local-models: what the computer reads of itself and sends. Every outside thing is a stand-in: no real
 // graphics card, model server or service is asked.
 

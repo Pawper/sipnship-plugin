@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // An older copy of the listener or the wake connection that cannot move itself (#3390), on Maya's rooftop-garden app.
 const test = require('node:test');
 const assert = require('node:assert');

@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A failed console part names the failing case in its own log. Two test files
 // of a sample project's watering reminders run on their own: one with a failing
 // assertion, one whose cases all pass but whose process ends badly (what a

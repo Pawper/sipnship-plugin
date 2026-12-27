@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Tests for the Runners card. Run with: node --test console/test/runners.test.js
 
 const test = require('node:test');

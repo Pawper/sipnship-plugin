@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // The project's own lock, read by a process that did not take it (#3492, specs/030-plugin-wake): whether a
 // look it names is still in progress, and whether it names a process that has gone, taking the look with it.
 const test = require('node:test');

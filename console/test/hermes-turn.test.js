@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // A Hermes turn in the drive's tick (specs/039-agentic-workflows, #4201): who can work now, then the one fit job, then one
 // Hermes round for it. Every outside step is a stand-in: no real Hermes agent starts, no model runs, nothing reaches GitHub.
 // Maya's rooftop-garden app is the sample project.

@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 // Shared by the refusal report tests: a project folder holding the two logs
 // from a fixture, a home with a token, and a fake SipNShip.
 const fs = require('fs');
