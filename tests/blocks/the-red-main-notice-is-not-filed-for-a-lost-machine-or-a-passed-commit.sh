@@ -56,5 +56,36 @@ RM_LOST=600
 eq "a newer commit that only lost a machine is not red" "again" "$(lm_run)"
 unset RM_HEAD RM_LOST RM_PASSED RM_RUNNING RM_FAILED_aaaa1111 RM_FAILED_bbbb2222
 rm -rf "$lm_stub"
+# Main's state and the deploy hold (gate.sh): a run that only lost a machine is no result (#6324). Run 601 of
+# commit bbbb2222 failed, run 600 of aaaa1111 passed; LG_SAID is what 601's failed job said, LG_RAN whether its
+# tests ran.
+lg_stub=$(mktemp -d); mkdir -p "$lg_stub/bin"
+cat > "$lg_stub/bin/gh" <<'LGGH'
+#!/bin/sh
+case "$*" in
+  *"status=completed&per_page=100&page=1 "*) printf '601\tbbbb2222\tfailure\t2026-10-30T22:00:00Z\tmain\n600\taaaa1111\tsuccess\t2026-10-30T20:00:00Z\tmain\n' ;;
+  *"/jobs?per_page=100 --paginate"*) echo 9601 ;;
+  *"actions/runs/601/jobs"*) echo "$LG_RAN" ;;
+  *"actions/runs/600/jobs"*) echo yes ;;
+  *"check-runs/9601/annotations"*) [ -n "$LG_SAID" ] || exit 1; echo "$LG_SAID" ;;
+  *"commits/main "*) printf 'bbbb2222\t2026-10-30T19:00:00Z\n' ;;
+  *) : ;;
+esac
+exit 0
+LGGH
+chmod +x "$lg_stub/bin/gh"
+lg_gate() { PATH="$lg_stub/bin:$PATH" GATE_RUNS_FILE= sh "$root/templates/scripts/ci/gate.sh" "$@" | cut -f1,2 | tr '\t' ' '; }
+export LG_SAID="$lm_lost" LG_RAN=yes
+eq "main stays as the last run that judged it left it, not red for a lost machine" "aaaa1111 success" "$(lg_gate last)"
+eq "a commit whose only run lost its machine is checked again" "run" "$(lg_gate decide schedule)"
+LG_RAN=no
+eq "a lost machine before the tests started is not red either" "aaaa1111 success|0" "$(lg_gate last)|$(lg_gate early-red-count)"
+LG_RAN=yes; LG_SAID='FAIL  the watering test'
+eq "a failed test still reads red" "bbbb2222 failure" "$(lg_gate last)"
+LG_SAID=
+eq "a run whose reason cannot be read still reads red" "bbbb2222 failure" "$(lg_gate last)"
+unset LG_SAID LG_RAN
+rm -rf "$lg_stub"
+eq "the gate job may read why a job failed, here and in the template" "1 1" "$(for lg_f in "$root/templates/.github/workflows/ci.yml" "$root/../.github/workflows/ci.yml"; do awk '$0 ~ /^  gate:/ {f=1; next} /^  [a-z-]*:/ {f=0} f && /checks: read/' "$lg_f" | grep -c .; done | tr '\n' ' ' | sed 's/ $//')"
 eq "the report job may read why a job failed, here and in the template" "1 1" "$(for lm_f in "$root/templates/.github/workflows/ci.yml" "$root/../.github/workflows/ci.yml"; do awk '$0 ~ /^  report-red:/ {f=1; next} /^  [a-z-]*:/ {f=0} f && /checks: read/' "$lm_f" | grep -c .; done | tr '\n' ' ' | sed 's/ $//')"
 block_end

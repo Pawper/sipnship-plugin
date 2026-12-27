@@ -32,7 +32,8 @@ gate_skip_early() {
 # newest first; prints "head-sha<TAB>conclusion<TAB>created-epoch", or
 # nothing. A run whose gate skipped is not a gate. A run that failed with no
 # test job at all counts as red, not as absent: GitHub reports no failed
-# step for it, and main was not checked.
+# step for it, and main was not checked. A run that only lost a machine
+# arrives here as cancelled (gate.sh) and is passed over.
 last_gated() {
   printf '%s\n' "$1" | awk -F '\t' '($4 == "yes" && ($2 == "success" || $2 == "failure")) || ($4 == "no" && $2 == "failure") { print $1 "\t" $2 "\t" $3; exit }'
 }

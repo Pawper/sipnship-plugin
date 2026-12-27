@@ -132,6 +132,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read # why a run of main failed: one that only lost a machine is no result
       id-token: write
     outputs:
       parts: ${{ steps.decide.outputs.parts }}

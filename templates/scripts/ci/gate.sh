@@ -21,11 +21,16 @@
 # newest completed runs of ci.yml on main (the hourly schedule, or a
 # landing's own dispatched check, which a workflow_dispatch run always
 # runs in full too, #2973), and of those the first whose tests job ran.
+# A run that failed only because a machine was lost (red-lib.sh lost_run)
+# judged nothing: it reads as cancelled, so main's state and the deploy hold
+# stay with the last run that did, and the head is checked again. Reading why
+# a job failed needs checks: read; without it the run reads red (#6324).
 # Needs GH_TOKEN; REST only.
 here=$(dirname "$0")
 . "$here/gate-lib.sh"
 . "$here/tests-job-lib.sh"
 TESTS_JOB=$(gate_tests_job); export TESTS_JOB
+lost_lib=no; [ ! -f "$here/red-lib.sh" ] || { . "$here/red-lib.sh"; repo='{owner}/{repo}'; lost_lib=yes; }
 cover_lib=no; [ ! -f "$here/main-cover-lib.sh" ] || { . "$here/main-cover-lib.sh"; cover_lib=yes; } # a project with this script and not the library: the tests run, no list
 wf=${QUEUE_CI_WORKFLOW:-ci.yml}
 to_epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s 2>/dev/null; }
@@ -55,6 +60,7 @@ runs_tsv() {
       rt_read=$((rt_read + 1))
       ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null </dev/null | tr -d '\r')
       [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
+      [ "$conc" != failure ] || [ "$lost_lib" != yes ] || [ "$(lost_run "$id" </dev/null)" != yes ] || conc=cancelled
       printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
       [ "$ran" != yes ] || [ "$conc" = cancelled ] || { rt_end=yes; break; }
     done <<RT_ROWS
