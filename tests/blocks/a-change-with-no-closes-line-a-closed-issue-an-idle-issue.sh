@@ -172,7 +172,7 @@ cat > "$cl_adir/bin/gh" <<'GH'
 case "$*" in
   *"labels=state:in-progress"*) echo 41 ;;
   *"labels=state: ready"*) echo 42 ;;
-  *"pulls?state=open"*) printf '201\tShow the bed map\tspec-bed-map\tSpec: specs/bed-map\037Part of #5\n202\tWater the roof beds\tissue-5\tCloses #5\n203\tLand two changes together\tbatch-2026-11-21\t\n' ;;
+  *"pulls?state=open"*) printf '201\tShow the bed map\tspec-bed-map\tSpec: specs/bed-map\037Part of #5\n202\tWater the roof beds\tissue-5\tCloses #5\n203\tLand two changes together\tbatch-2026-11-21\t\n204\tStart the rain log\tissue-6\tPart of #6: show the log on the map\n' ;;
 esac
 exit 0
 GH
