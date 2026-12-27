@@ -200,4 +200,4 @@ sr_none='2026-11-04T01:50:00Z	maya-drive	Proposed next round: nothing to start.\
 eq "a newer published round replaces the older one's dispatches whole" "dispatch 301
 dispatch 302 303
 approved by Auto Drive" "$(sr_run "$sr_old$sr_new")"
-eq "a newer published round with every unit held leaves no older dispatch approved" "nothing: Auto Drive replied \"all\" and approved no goal" "$(sr_run "$sr_old$sr_none")"
+eq "a newer published round with every unit held leaves no older dispatch approved" "nothing: every ready issue is waiting on something (1 held), so there is no goal to start" "$(sr_run "$sr_old$sr_none")"

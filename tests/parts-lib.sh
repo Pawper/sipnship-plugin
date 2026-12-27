@@ -92,53 +92,23 @@ part_of() {
   parts_data | awk -v b="$1" '{ n = $0; sub(/^[^ ]+ /, "", n); if (n == b) { print $1; exit } }'
 }
 
+# Where the programs are (tests/suite-script.mjs, tests/parts-touching.mjs), though a test points root at a made-up
+# suite after sourcing this.
+parts_lib_root=$root
+
 # part_script PART < run.sh: the script with only that part's blocks; with
 # SUITE_BLOCKS set (the names a change runs, one a line, from tests/block-files.mjs
-# select), only those of them.
-part_script() {
-  PARTS_DATA=$(parts_data) awk -v part="$1" '
-    BEGIN {
-      n = split(ENVIRON["PARTS_DATA"], q, "\n")
-      for (i = 1; i <= n; i++) {
-        name = q[i]; sub(/^[^ ]+ /, "", name)
-        of[name] = substr(q[i], 1, length(q[i]) - length(name) - 1)
-      }
-      if ("SUITE_BLOCKS" in ENVIRON) {
-        only = 1; m = split(ENVIRON["SUITE_BLOCKS"], w, "\n")
-        for (i = 1; i <= m; i++) want[w[i]] = 1
-      }
-      keep = 1; dealt = ("SUITE_DEALT_PART" in ENVIRON && "SUITE_BLOCKS" in ENVIRON) ? ENVIRON["SUITE_DEALT_PART"] : ""
-    }
-    /^# --- end of blocks/ { keep = 1 }
-    /^section '\''/ {
-      name = $0; sub(/^section '\''/, "", name); sub(/'\''$/, "", name)
-      gsub(/'\''"'\''"'\''/, "'\''", name)
-      # Dealt over fewer jobs (SUITE_DEALT_PART): the first part of a job runs every chosen block dealt to it, from
-      # whatever part; its other parts run none.
-      if (dealt != "") keep = ((name in of) && part == dealt && (name in want))
-      else keep = ((name in of) && of[name] == part && (!only || (name in want)))
-    }
-    keep { print; next }
-    /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/ { print }'
-}
+# select), only those of them. One Node program (tests/suite-script.mjs, #6260),
+# which reads SUITE_BLOCKS and SUITE_DEALT_PART from the environment.
+part_script() { node "$parts_lib_root/tests/suite-script.mjs" part "$(parts_file)" "$1"; }
 
 # block_script NAME < run.sh: the script with only the one block called NAME
 # (the prelude and the summary stay). Every block passes alone (#2500), so
 # what a block needs is loaded for it: the libraries the other blocks source
 # (a line made only of sources under scripts, hooks or templates) are sourced here too, in
-# order, never left to the block before it.
-block_script() {
-  awk -v want="$1" '
-    BEGIN { keep = 1 }
-    /^# --- end of blocks/ { keep = 1 }
-    /^section '\''/ {
-      name = $0; sub(/^section '\''/, "", name); sub(/'\''$/, "", name)
-      gsub(/'\''"'\''"'\''/, "'\''", name)
-      keep = (name == want)
-    }
-    keep { print; next }
-    /^(\. "\$root\/(scripts|hooks|templates)\/[^"]*"(; )?)+$/ { print }'
-}
+# order, never left to the block before it. The name goes with "n:" before it, so that Git Bash never takes a name
+# with a slash for a path and rewrites it.
+block_script() { node "$parts_lib_root/tests/suite-script.mjs" block "n:$1"; }
 
 # parts_touching FILE... < suite: the parts with a block that names any of
 # the files (a path under plugin/ is looked for without that prefix, as
@@ -146,7 +116,6 @@ block_script() {
 # own file (tests/blocks/*.sh) selects that block's part. One Node program
 # (tests/parts-touching.mjs, #6037): as a shell loop it started a filter and a
 # search for every part and file.
-parts_lib_root=$root # where the program is, though a test points root at a made-up suite
 parts_touching() { node "$parts_lib_root/tests/parts-touching.mjs" "$(parts_file)" "${root:-.}" "$@"; }
 
 # block_failed TEXT: record a failure's lines against the current block.
@@ -205,11 +174,53 @@ block_starts() {
   printf '%s\n' $(( $2 - $1 - 1 ))
 }
 
+# A block's stderr is kept in the file suite_err while the block runs and printed when it ends, so that a call of a
+# command that does not exist, which fails no case by itself, fails the block that made it (#6402). Descriptor 7 holds
+# the run's own stderr meanwhile. Nothing is kept where suite_err is empty.
+
+# err_left FILE: print what a block that never reached its end left there (the shell died or a block called exit).
+err_left() {
+  [ -s "$1" ] || return 0
+  cat "$1" >&2
+  : > "$1"
+}
+
+# missing_commands SCRIPT ROOT < stderr: the name of each command the shell did not find, once each, from lines the
+# shell wrote about SCRIPT (the running suite) or a file under ROOT. Both shells' wordings: "FILE: line 7: NAME:
+# command not found" (bash) and "FILE: 7: NAME: not found" (dash).
+missing_commands() {
+  MC_SCRIPT=$1 MC_ROOT=$2 awk '
+    { sub(/\r$/, "") }
+    !sub(/: command not found$/, "") && !sub(/: not found$/, "") { next }
+    !match($0, /: (line )?[0-9]+: /) { next }
+    { file = substr($0, 1, RSTART - 1); name = substr($0, RSTART + RLENGTH) }
+    file != ENVIRON["MC_SCRIPT"] && index(file, ENVIRON["MC_ROOT"] "/") != 1 { next }
+    name !~ /: / && !(name in seen) { seen[name] = 1; print name }'
+}
+
+# err_end: give stderr back, print what the block wrote there, and fail the block for each command not found.
+err_end() {
+  # Only the block that took stderr gives it back: a test that calls block_end on a made-up block does not.
+  [ -n "${err_taken:-}" ] && [ "$err_taken" = "$block" ] || return 0
+  exec 2>&7 7>&-
+  err_taken=
+  [ -s "$suite_err" ] || return 0
+  cat "$suite_err" >&2
+  ee_names=$(missing_commands "$0" "$root" < "$suite_err")
+  : > "$suite_err"
+  [ -n "$ee_names" ] || return 0
+  fail=$((fail + 1))
+  ee_said=$(printf 'FAIL  the block calls a command that does not exist: %s' "$(printf '%s' "$ee_names" | tr '\n' ' ' | sed 's/ $//')")
+  printf '%s\n' "$ee_said"
+  block_failed "$ee_said"
+}
+
 # block_end: print the block that just ended and its seconds, and warn
 # when it took longer than its limit. It never fails the run: a check
 # passes or fails on whether the work is right, and time is a metric.
 block_end() {
   [ -n "$block" ] && [ -n "$block_start" ] || return 0
+  err_end
   be_s=$(( $(date +%s) - block_start ))
   be_l=$(block_limit "$block" "$(cat "$root/tests/block-limits.txt" 2>/dev/null)")
   printf 'time  %s: %ss (limit %ss)\n' "$block" "$be_s" "$be_l"
@@ -236,4 +247,5 @@ section() {
   block_start=$(date +%s)
   block_pid0=$(block_pid)
   printf '\n# %s\n' "$1"
+  if [ -n "${suite_err:-}" ]; then exec 7>&2 2>>"$suite_err"; err_taken=$1; fi
 }

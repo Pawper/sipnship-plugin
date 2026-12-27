@@ -383,3 +383,6 @@
 . "$root/tests/blocks/a-heads-files-are-read-once-for-both-design-holds-6229.sh"
 . "$root/tests/blocks/a-landing-reads-each-thing-once-6229.sh"
 . "$root/tests/blocks/the-red-main-notice-is-not-filed-for-a-lost-machine-or-a-passed-commit.sh"
+. "$root/tests/blocks/a-block-that-calls-a-missing-command-fails-and-names-it-6402.sh"
+. "$root/tests/blocks/a-look-with-everything-held-says-so-6287.sh"
+. "$root/tests/blocks/a-parts-or-blocks-script-is-put-together-in-node-6260.sh"

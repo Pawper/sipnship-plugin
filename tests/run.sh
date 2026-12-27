@@ -1,7 +1,7 @@
 #!/bin/sh
 # Tests for the pure part of every script in this repository.
 # Run from the repository root with: sh tests/run.sh
-# Needs only sh and awk, like the scripts themselves.
+# Needs sh, awk and Node: a part or block is put together by tests/suite-script.mjs.
 #
 #   --fail-fast   end at the first block with a failure, naming it and its
 #                 failing lines (a pull request's run; main runs everything)
@@ -139,6 +139,12 @@ if [ -z "$SUITE_TMP_ROOT" ]; then
   trap 'exit 130' INT TERM HUP
 fi
 TMPDIR=$SUITE_TMP_ROOT
+# Where each block's stderr is kept (tests/parts-lib.sh, #6402). The run that starts this one names the file, so it can
+# print what a block that ended the shell left there; never passed on to a suite a block starts.
+suite_err=${SUITE_ERR_FILE:-$SUITE_TMP_ROOT/block-err.$$}
+unset SUITE_ERR_FILE
+err_taken=
+[ "$suite_tmp_owner" != yes ] || trap 'err_left "$suite_err"; suite_tmp_clean' EXIT
 # No test run reaches the service (tests/no-service-lib.sh, #5850).
 suite_no_service "$SUITE_TMP_ROOT"
 # No test reads or writes what the real checkout keeps about refused agent commands (#6148).
@@ -233,8 +239,9 @@ door_usual_block() {
   ub_file=$(mktemp)
   suite_text "$root/tests/run.sh" | block_script "$1" > "$ub_file"
   ub_ff=; [ "$fail_fast" = yes ] && ub_ff=--fail-fast
-  RUN_ROOT=$root RUN_PART="block:$1" sh "$ub_file" $ub_ff
+  SUITE_ERR_FILE="$ub_file.err" RUN_ROOT=$root RUN_PART="block:$1" sh "$ub_file" $ub_ff
   ub_rc=$?
+  err_left "$ub_file.err"
   mv "$ub_file" "$ub_file.done" 2>/dev/null || true
   return $ub_rc
 }
@@ -297,8 +304,9 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   # The chosen list is read by the part's own script maker alone (parts-lib.sh), so it gets it here and nothing else does.
   suite_text "$root/tests/run.sh" | ( [ -z "$suite_pick_set" ] || { SUITE_BLOCKS=$suite_pick; export SUITE_BLOCKS; }; [ -z "$suite_dealt_set" ] || { SUITE_DEALT_PART=$suite_dealt; export SUITE_DEALT_PART; }; part_script "$part" ) > "$part_file"
   ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
-  RUN_ROOT=$root RUN_PART=$part sh "$part_file" $ff
+  SUITE_ERR_FILE="$part_file.err" RUN_ROOT=$root RUN_PART=$part sh "$part_file" $ff
   part_rc=$?
+  err_left "$part_file.err"
   mv "$part_file" "$part_file.done" 2>/dev/null || true
   exit $part_rc
 fi

@@ -4,6 +4,7 @@
 # round, without waiting for its checks, when their classes stay clear of its.
 section 'lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)'
 ls_tab=$(printf '\t')
+. "$root/templates/scripts/ci/queue/shared-batch.sh"
 ls_lib="$root/templates/scripts/ci/queue/lone.sh"
 eq "a round with no lone change stays as it was" "" "$(. "$ls_lib"; lone_split "71${ls_tab}no${ls_tab}web
 72${ls_tab}no${ls_tab}core" "docs specs status")"

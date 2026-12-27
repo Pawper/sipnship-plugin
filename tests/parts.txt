@@ -392,3 +392,6 @@ queue a landing reads a member, the open batch and its wake note once each (queu
 shell-4 the parts a change touches are chosen by one Node program (6037)
 shell-7 a change is read by another agent before it lands, by readers its size asks, and a finding stands only if it is not refuted (drive)
 queue a change's files are read once for the batch check and the design hold (6229)
+shell-6 a block that calls a command that does not exist fails and names it (6402)
+shell-6 a look with everything held says so instead of naming an approval (6287)
+shell-6 the script of a part or a block is put together by one Node program (6260)

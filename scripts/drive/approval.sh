@@ -36,7 +36,7 @@ here=$(dirname "$0")
 . "$here/round-lib.sh"
 . "$here/areas-lib.sh"
 . "$here/join-round-lib.sh"
-. "$here/comment-lib.sh"
+. "$here/comment-lib.sh"; . "$here/no-goal-lib.sh"
 . "$here/round-state-lib.sh"
 . "$here/wake-lib.sh"
 . "$here/dead-round-lib.sh"
@@ -167,9 +167,7 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" -v auto="$auto" -v cu
     print proposal
   }')
 
-case "$state" in
-  noproposal) [ "$auto" = on ] && [ -n "$(plan_goals_fresh)" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }; state=noreply ;;
-esac
+[ "$state" != noproposal ] || { [ "$auto" = on ] && [ -n "$(plan_goals_fresh)" ] || { no_proposal_line "$issue" "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$comments"; exit 0; }; state=noreply; }
 head1=$(printf '%s\n' "$state" | head -n 1)
 proposal=$(printf '%s\n' "$state" | tail -n +2)
 started_by=""
@@ -204,6 +202,7 @@ if [ -z "$approved" ]; then
     echo "nothing: $reply_by replied \"$reply\" and approved no goal; held: every goal it named was already recorded done in an earlier look, so none is derived again"
     exit 0
   fi
+  [ -n "$(approved_goals "$proposal" all)" ] || { no_goal_line "$(held_count "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$comments")"; exit 0; }
   # A proposed unit on no known area is the likeliest quiet cause: say it (#3192).
   noarea=$(proposed_units "$comments" | awk -F'\t' '$2 == "" && $3 != "yes" { printf "%s#%s", (n++ ? ", " : ""), $1 }')
   if [ -n "$noarea" ]; then

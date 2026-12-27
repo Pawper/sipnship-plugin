@@ -157,7 +157,7 @@ eq "a proposal naming the same units keeps its own lines" "dispatch 212 214 Fros
 dispatch 217 Compost
 approved by Auto Drive" "$(pa_run "$pa_marker
 2026-11-20T21:11:00Z	maya-drive	Proposal for Friday\\n1. dispatch 212 214 Frost\\n2. dispatch 217 Compost\\nstop: proposal ready for approval")"
-eq "a published round that proposes nothing starts nothing a numbered proposal named" "nothing: Auto Drive replied \"all\" and approved no goal" "$(pa_run "2026-11-20T21:11:00Z	maya-drive	Proposal for Friday\\n1. dispatch 223 Seed packets\\nstop: proposal ready for approval
+eq "a published round that proposes nothing starts nothing a numbered proposal named" "nothing: the proposed round has no goal in it, so there is nothing to start" "$(pa_run "2026-11-20T21:11:00Z	maya-drive	Proposal for Friday\\n1. dispatch 223 Seed packets\\nstop: proposal ready for approval
 2026-11-20T21:12:00Z	maya-drive	Proposed next round: nothing to start.\\n<!-- sipnship-proposal {\"status\":\"proposed\",\"units\":[],\"looked\":\"2026-11-20T21:12:00Z\",\"held\":[]} -->")"
 # Every look, timed or woken, runs the plan first, so the tab is fresh before the approval is read.
 pw_dir=$(mktemp -d); mkdir -p "$pw_dir/bin"
