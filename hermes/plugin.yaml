@@ -7,3 +7,6 @@ provides_hooks:
   - transform_tool_result
   - transform_llm_output
   - subagent_stop
+  - on_session_start
+  - post_tool_call
+  - post_llm_call

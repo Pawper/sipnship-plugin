@@ -7,8 +7,8 @@ module.exports = { CONNECT_LINES: {
     "Not yet with Claude Code: The agent never holds your GitHub sign-in; A work copy made for the agent; Tests and the change opened by SipNShip."
   ],
   "hermes": [
-    "Works with Hermes now: The dashboard; Your rules, checked on each change; The queue; Builds and deploys; A command stopped before it runs; The agent never holds your GitHub sign-in; A work copy made for the agent; Tests and the change opened by SipNShip.",
-    "Not yet with Hermes: The brief at the start of a session; The drive's rounds; Live view of your agents on Work."
+    "Works with Hermes now: The dashboard; Your rules, checked on each change; The queue; Builds and deploys; A command stopped before it runs; The agent never holds your GitHub sign-in; A work copy made for the agent; Tests and the change opened by SipNShip; Live view of your agents on Work.",
+    "Not yet with Hermes: The brief at the start of a session; The drive's rounds."
   ],
   "other": [
     "SipNShip has no adapter for this agent, so it gets: The dashboard; Your rules, checked on each change; The queue; Builds and deploys.",

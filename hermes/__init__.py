@@ -372,12 +372,7 @@ def _relative_result(tool_name=None, result=None, **_):
     if os.environ.get("SIPNSHIP_HOSTED_ROUND") != "1":
         return None
     try:
-        relative = sibling("relative")
-        copy = os.environ.get("SIPNSHIP_FENCE_COPY", "")
-        if not copy or not isinstance(result, str):
-            return _KEPT_BACK
-        hide = json.loads(os.environ.get("SIPNSHIP_HIDE") or "{}")
-        return relative.shape_reply(result, copy, hide.get("folders") or [])
+        return sibling("relative").round_reply(result, _KEPT_BACK)
     except Exception:
         return _KEPT_BACK
 
@@ -398,3 +393,4 @@ def register(ctx):
     ctx.register_hook("transform_llm_output", links.after_reply, hold_stream=True)
     checks = sibling("checks")  # the pieces that hold a report against what ran; each is its own file
     checks.register(ctx, handoff, sibling("issue").taken, unclean)
+    sibling("sample").register(ctx, _sh, _folder, _project, rounds_profile)  # Work shows a Hermes session with no other agent running

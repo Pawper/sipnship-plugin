@@ -62,6 +62,7 @@ queue json_field
 shell-6 split_commands
 shell-5 delete_reason
 shell-5 a Hermes agent meets the same rules
+shell-5 a Hermes session shows on Work with no other agent
 shell-1 a Hermes reply links what waits on the builder
 shell-1 a Hermes agent files an issue in the builder own words
 shell-1 a Hermes helper works on an existing issue from its own words

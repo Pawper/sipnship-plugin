@@ -81,6 +81,8 @@ for event, groups in hooks.items():
                 continue
             if event == "SubagentStop" and script == "require-clean-worktree.sh":
                 continue
+            if script == "session-sample.sh" and event in adapter.sibling("sample").EVENTS:
+                continue
             unmapped.add((event, script))
 listed = set()
 for line in open(os.path.join(here, "gaps.txt"), encoding="utf-8"):

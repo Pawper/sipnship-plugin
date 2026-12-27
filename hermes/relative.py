@@ -126,3 +126,12 @@ def shape_reply(text, copy, folders=()):
         else:
             raise Unshowable("a field not known: " + key)
     return json.dumps(out, ensure_ascii=False)
+
+
+def round_reply(result, kept_back):
+    """A file tool's reply in this round, naming no folder of the builder's; kept_back when it cannot be shown so."""
+    copy = os.environ.get("SIPNSHIP_FENCE_COPY", "")
+    if not copy or not isinstance(result, str):
+        return kept_back
+    hidden = json.loads(os.environ.get("SIPNSHIP_HIDE") or "{}")
+    return shape_reply(result, copy, hidden.get("folders") or [])

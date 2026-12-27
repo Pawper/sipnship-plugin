@@ -7,7 +7,8 @@
 // in the last two hours, only the last 64 KB of each (two hundred at most),
 // for the last thing the session said and its latest entry's own time; the
 // newest twenty whose latest entry is within the two hours count, as in the
-// sample. The digest is the session, its last line (twelve words, as sent)
+// sample. Hermes' sessions come from its own record (hermes-sessions.js).
+// The digest is the session, its last line (twelve words, as sent)
 // and whether it has ended; never the line itself, only its hash, is kept.
 
 const fs = require('fs');
@@ -15,10 +16,13 @@ const path = require('path');
 const crypto = require('crypto');
 const sessions = require('./sessions');
 const claudeCode = require('./claude-code');
+const hermes = require('./hermes-sessions');
 
 const TAIL_BYTES = 64 * 1024;
 /** The most tails read in one check, so a runtime rewriting every log's date at once costs a bounded read. */
 const TAILS_MAX = 200;
+/** A Hermes session still at work with nothing new said is sent again this often, so its last activity stays fresh. */
+const STILL_MS = 5 * 60 * 1000;
 
 /** The last line a log's tail says, '' when the tail holds none. */
 function lastLineIn(text, whole) {
@@ -59,7 +63,7 @@ function tailOf(file, size) {
 }
 
 /** The digest of what the sessions in these worktrees last said and whether each ended. */
-function digest({ worktrees = [], logsDir, endedFile, now = Date.now() } = {}) {
+function digest({ worktrees = [], logsDir, endedFile, hermesDb, now = Date.now() } = {}) {
   const dir = logsDir || claudeCode.logsDir();
   const ended = sessions.endedAgents(endedFile || path.join(require('./tokens').home(), 'brief-send', 'agents-ended.tsv'));
   const logs = [];
@@ -85,6 +89,10 @@ function digest({ worktrees = [], logsDir, endedFile, now = Date.now() } = {}) {
     const done = (log.parent && sessions.agentMeta(log.meta).finished) || (at && lastAt <= at + sessions.ENDED_SLACK_MS);
     return `${log.name}\t${line}\t${done ? 'ended' : ''}`;
   });
+  // Hermes keeps one record and no logs: without its rows here, a project that uses only Hermes would never read as changed.
+  for (const h of hermes.readHermesSessions({ worktrees, dbFile: hermesDb, now })) {
+    rows.push(`${h.session}\t${h.lastLine || ''}\t${h.endedAt ? 'ended' : ''}\t${Math.floor(Date.parse(h.lastActiveAt) / STILL_MS)}`);
+  }
   return crypto.createHash('sha1').update(rows.sort().join('\n')).digest('hex');
 }
 
