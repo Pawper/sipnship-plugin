@@ -124,4 +124,8 @@ JROWNEOF
 eq "a step sees neither this run's settings for the change nor its sign-in, unless its workflow names them" "|garden-key|41" "$( (cd "$jr_dir/work" && : > "$jr_dir/log" && JR_LOG="$jr_dir/log" GH_TOKEN=garden-key GH_REPO=maya/rooftop-garden JOB_PR=41 JOB_SHA=a41 JOB_CLASSES=app node "$jr_run" run "$jr_dir/own.yml" app >/dev/null 2>&1; tr -d '\n' < "$jr_dir/log") )"
 eq "a needed job that waits on another job's results is refused, never guessed" "2" "$(node "$jr_run" parts "$jr_dir/ci.yml" >/dev/null 2>&1; echo $?)"
 eq "a shell this run does not use is refused" "2" "$( (cd "$jr_dir/work" && JOB_SHELL=pwsh node "$jr_run" run "$jr_dir/ci.yml" app >/dev/null 2>&1; echo $?) )"
+# The folder a run makes for its steps is removed when it ends, passed or failed.
+mkdir -p "$jr_dir/tmp"
+(cd "$jr_dir/work" && RUNNER_TEMP="$jr_dir/tmp" node "$jr_run" run "$jr_dir/own.yml" app >/dev/null 2>&1)
+eq "a run leaves no folder of its own in the temporary folder" "0" "$(ls "$jr_dir/tmp" | wc -l | tr -d ' ')"
 mv "$jr_dir" "$jr_dir.done"

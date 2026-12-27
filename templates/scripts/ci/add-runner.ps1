@@ -296,7 +296,11 @@ foreach ($runnerName in $names) {
     # credential manager's prompting off, so a missing sign-in fails at once.
     $envFile = Join-Path $dir ".env"
     $have = if (Test-Path $envFile) { Get-Content $envFile } else { @() }
-    foreach ($line in @("GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")) {
+    # TEMP and TMP point into the runner's own work folder, so every step of every job keeps its temporary files
+    # there (the runner clears that folder between jobs) and none pile up in the shared Temp folder.
+    $tempDir = Join-Path $dir "_work_temp"
+    New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+    foreach ($line in @("GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "TEMP=$tempDir", "TMP=$tempDir")) {
       if ($have -notcontains $line) { Add-Content -Path $envFile -Value $line }
     }
 

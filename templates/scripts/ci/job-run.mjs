@@ -31,7 +31,7 @@
 // the one with the switch off. JOB_SHELL, when set, is every run step's shell
 // (tests). Never fails on input it cannot read: it says so and exits 2. How
 // it reads the workflow and its expressions is in job-run-read.mjs beside it.
-import { readFileSync, writeFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { Cannot, parseYaml, evaluate, interp, holds, str, truthy, lower, prop, FROM_ENV } from './job-run-read.mjs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -131,6 +131,7 @@ export function runJob(wf, id, ctx) {
   const pathKey = Object.keys(env).find((k) => lower(k) === 'path') || 'PATH';
   for (const map of [wf.env, job.env]) for (const [k, v] of Object.entries(map || {})) ctx.env[k] = env[k] = str(interp(str(v), ctx));
   const tmp = mkdtempSync(join(ctx.runner.temp || tmpdir(), 'job-run-'));
+  try {
   ctx.status = 'success';
   job.steps.forEach((step, n) => {
     const name = step.name ? str(interp(str(step.name), ctx)) : step.uses || str(step.run).split('\n')[0];
@@ -162,6 +163,10 @@ export function runJob(wf, id, ctx) {
     if (!ok && !coe) ctx.status = 'failure';
     say(`${name}: ${ok ? 'passed' : coe ? 'failed, and the job goes on' : r.error ? `could not start (${r.error.message})` : 'failed'}`);
   });
+  } finally {
+    // The folder is this run's own: gone when the job ends, whether it passed or not.
+    rmSync(tmp, { recursive: true, force: true });
+  }
   if (process.env.JOB_OUTPUTS) {
     const lines = Object.entries(job.outputs || {}).map(([k, v]) => `${k}=${str(interp(str(v), ctx)).replace(/\n/g, ' ')}`);
     writeFileSync(process.env.JOB_OUTPUTS, lines.join('\n') + (lines.length ? '\n' : ''));

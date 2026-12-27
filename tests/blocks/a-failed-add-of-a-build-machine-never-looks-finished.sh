@@ -7,6 +7,7 @@ section 'a failed add of a build machine never looks finished'
 ar_ps1="$root/templates/scripts/ci/add-runner.ps1"
 eq "every documented elevated command keeps its window on a failure" "$(grep -c -F 'Start-Process powershell -Verb RunAs' "$ar_ps1")" "$(grep -F 'Start-Process powershell -Verb RunAs' "$ar_ps1" | grep -c -F -- '-KeepOpen')"
 eq "the runners guide's command keeps its window on a failure" "1 1" "$(grep -c -F 'Start-Process powershell -Verb RunAs' "$root/templates/scripts/ci/RUNNERS.md") $(grep -F 'Start-Process powershell -Verb RunAs' "$root/templates/scripts/ci/RUNNERS.md" | grep -c -F -- '-KeepOpen')"
+eq "a runner added keeps its jobs' temporary files in its own work folder" "2" "$(grep -o -E '"(TEMP|TMP)=\$tempDir"' "$ar_ps1" | wc -l | tr -d ' ')"
 ar_ps=$(command -v powershell || command -v pwsh || true)
 if [ -n "$ar_ps" ]; then
   ar_win() { cygpath -w "$1" 2>/dev/null || echo "$1"; }
