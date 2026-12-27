@@ -5,6 +5,7 @@ section 'a batch goes first after its review, and nothing is told after a batch 
 ar_q="$root/templates/scripts/ci/queue"
 ar_dir=$(mktemp -d)
 ar_src() {
+  unset here  # earlier blocks leave it at the drive scripts folder; the queue files below read it only when a caller sets it for them (#6362)
   . "$root/templates/scripts/ci/batch-lib.sh"
   for ar_f in rules-rush rush rush-levels turn turn-after pause answer wait batch-held old-batch choose; do . "$ar_q/$ar_f.sh"; done
   flaky_dir=$ar_dir/q; mkdir -p "$flaky_dir"; base=main; tab=$(printf '\t'); QUEUE_TURN_SETTLE_SECONDS=0; gh_err=$ar_dir/gh.err; round=1
