@@ -182,11 +182,11 @@ refused_note() {
 refused_tell() {
   printf '%s\n' "$1" | tr -d '\r' | sed -nE 's/^#([0-9]+) refused: (.+)$/\1|\2/p' | while IFS='|' read -r rt_n rt_why; do
     rt_p=$(refusal_plain "$rt_why"); [ -n "$rt_p" ] || continue
-    rt_sha=$(gh api "repos/{owner}/{repo}/pulls/$rt_n" --jq .head.sha 2>/dev/null | tr -d '\r'); [ -n "$rt_sha" ] || continue
+    rt_sha=$(gh api "repos/{owner}/{repo}/pulls/$rt_n" --jq .head.sha 2>/dev/null </dev/null | tr -d '\r'); [ -n "$rt_sha" ] || continue
     grep -qx "$rt_n	$rt_sha" "$flaky_dir/refused-told.tsv" 2>/dev/null && continue
-    if ! gh api "repos/{owner}/{repo}/issues/$rt_n/comments?per_page=100" --jq '.[].body' 2>/dev/null | grep -q "<!-- queue-refused [a-z-]* $rt_sha -->"; then
+    if ! gh api "repos/{owner}/{repo}/issues/$rt_n/comments?per_page=100" --jq '.[].body' 2>/dev/null </dev/null | grep -q "<!-- queue-refused [a-z-]* $rt_sha -->"; then
       command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
-      queue_note_post "$rt_n" "$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>&1 || continue
+      queue_note_post "$rt_n" "$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>&1 </dev/null || continue
     fi
     printf '%s\t%s\n' "$rt_n" "$rt_sha" >> "$flaky_dir/refused-told.tsv" 2>/dev/null || true
   done
