@@ -92,3 +92,21 @@ test('a project running both lists both, each naming its own agent', { skip }, (
   const out = sessions.readSessions({ root: home, logsDir: home, worktrees: ['/work/rooftop-garden'], endedFile: path.join(home, 'none.tsv'), hermesDb: file });
   assert.deepStrictEqual(out.map((s) => s.runtime).sort(), ['Claude Code', 'Hermes']);
 });
+
+test('a session from a round, in its own record and its own work copy, shows beside the builder\'s', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-rounds-'));
+  const file = path.join(dir, 'state.db');
+  const db = new DatabaseSync(file);
+  db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, model TEXT, started_at REAL, ended_at REAL, cwd TEXT, git_branch TEXT, title TEXT, last_activity_at REAL);
+    CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1);`);
+  const add = db.prepare('INSERT INTO sessions (id, model, started_at, cwd, last_activity_at) VALUES (?,?,?,?,?)');
+  add.run('r-copy', 'glm-5.3', sec('2026-12-10T11:20:00Z'), '/work/worktrees/rooftop-garden/hermes-214-abc', sec('2026-12-10T11:55:00Z'));
+  add.run('r-other', 'glm-5.3', sec('2026-12-10T11:20:00Z'), '/work/worktrees/other-app/hermes-9-abc', sec('2026-12-10T11:55:00Z'));
+  db.close();
+  const out = hermes.readHermesSessions({ worktrees: ['/work/rooftop-garden'], dbFile: record(), roundsDbFile: file, now: NOW });
+  const r = out.find((x) => x.session === 'r-copy');
+  assert.strictEqual(r.runtime, 'Hermes');
+  assert.strictEqual(r.worktree.name, 'hermes-214-abc');
+  assert.ok(!out.some((x) => x.session === 'r-other'));
+  assert.ok(out.some((x) => x.session === 'h-bare'));
+});

@@ -62,40 +62,78 @@ function toSession(row, lastReply, tree) {
   return s;
 }
 
-/**
- * The Hermes sessions of this repository's worktrees active in the last two hours, newest
- * first. Nothing when Hermes is not installed, its record cannot be read, or this Node has no
- * built in database reader: no Hermes session is then shown, and Claude Code's still are.
- */
-function readHermesSessions({ worktrees = [], dbFile, now = Date.now(), limit = 20 } = {}) {
-  const file = dbFile || path.join(hermesHome(), 'state.db');
-  if (!worktrees.length || !fs.existsSync(file)) return [];
+/** Hermes' record for SipNShip's own rounds: they run in a profile and a root of their own, apart from the builder's. */
+function roundsDb(env = process.env) {
+  const { roundsRoot, PROFILE } = require('./hermes-install');
+  return path.join(roundsRoot(env), 'profiles', PROFILE, 'state.db');
+}
+
+/** The folders a round's work copy is made in, for a project's folders: the shared worktrees folder or handoffs, beside it (scripts/work-copy.sh). */
+function copyParents(worktrees) {
+  const out = new Set();
+  for (const t of worktrees) {
+    const base = path.dirname(t);
+    out.add(norm(path.join(base, 'worktrees', path.basename(t))));
+    out.add(norm(path.join(base, 'handoffs')));
+  }
+  return [...out];
+}
+
+/** The work copy a round's session ran in, when it sits in one of those folders: the copy itself, or the folder it is in. */
+function copyOf(cwd, parents) {
+  const c = norm(cwd);
+  const p = parents.find((d) => c.startsWith(d + '/'));
+  return p ? String(cwd).replace(/\\/g, '/').split('/').slice(0, p.split('/').length + 1).join('/') : undefined;
+}
+
+function rowsOf(file, since, find, limit, out, seen) {
   let db;
   try {
     const { DatabaseSync } = require('node:sqlite');
     db = new DatabaseSync(file, { readOnly: true });
-    const since = (now - RECENT_MS) / 1000;
     const rows = db.prepare('SELECT * FROM sessions WHERE COALESCE(last_activity_at, ended_at, started_at) >= ? ORDER BY COALESCE(last_activity_at, ended_at, started_at) DESC LIMIT 200').all(since);
     const reply = db.prepare("SELECT content FROM messages WHERE session_id = ? AND role = 'assistant' AND active = 1 AND content IS NOT NULL AND content != '' ORDER BY timestamp DESC LIMIT 1");
-    const out = [];
     for (const row of rows) {
-      const tree = treeOf(row.cwd, worktrees);
+      if (seen.has(row.id)) continue;
+      const tree = find(row.cwd);
       if (!tree) continue;
       let text = '';
       try { const r = reply.get(row.id); text = r && typeof r.content === 'string' ? r.content : ''; } catch { /* no reply read */ }
       const s = toSession(row, text, tree);
-      if (s) out.push(s);
+      if (s) { out.push(s); seen.add(row.id); }
       if (out.length >= limit) break;
     }
-    return out;
   } catch {
-    return [];
+    /* unreadable: nothing from this record */
   } finally {
     try { if (db) db.close(); } catch { /* closed */ }
   }
 }
 
+/**
+ * The Hermes sessions of this repository's worktrees active in the last two hours, newest
+ * first, from the builder's own Hermes record and from the one SipNShip's rounds keep (their
+ * work copies sit beside the worktrees). Nothing when Hermes is not installed, a record
+ * cannot be read, or this Node has no built in database reader: no Hermes session is then
+ * shown, and Claude Code's still are.
+ */
+function readHermesSessions({ worktrees = [], dbFile, roundsDbFile, now = Date.now(), limit = 20 } = {}) {
+  if (!worktrees.length) return [];
+  const since = (now - RECENT_MS) / 1000;
+  const out = [];
+  const seen = new Set();
+  const own = dbFile || path.join(hermesHome(), 'state.db');
+  if (fs.existsSync(own)) rowsOf(own, since, (cwd) => treeOf(cwd, worktrees), limit, out, seen);
+  let rounds = roundsDbFile;
+  if (!rounds && !dbFile) { try { rounds = roundsDb(); } catch { rounds = undefined; } }
+  if (rounds && norm(rounds) !== norm(own) && fs.existsSync(rounds)) {
+    const parents = copyParents(worktrees);
+    rowsOf(rounds, since, (cwd) => treeOf(cwd, worktrees) || copyOf(cwd, parents), limit, out, seen);
+  }
+  return out.sort((a, b) => Date.parse(b.lastActiveAt) - Date.parse(a.lastActiveAt)).slice(0, limit);
+}
+
 /** The same sessions for the sample's sort: each with its last activity as _at, which the sample drops before sending. */
 const withTime = (opts) => readHermesSessions(opts).map((h) => ({ ...h, _at: Date.parse(h.lastActiveAt) }));
 
-module.exports = { withTime, readHermesSessions, toSession, treeOf, hermesHome, RUNTIME };
+module.exports = { roundsDb, copyOf, copyParents, withTime, readHermesSessions, toSession, treeOf, hermesHome, RUNTIME };
