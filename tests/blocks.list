@@ -391,3 +391,4 @@
 . "$root/tests/blocks/the-seconds-a-block-may-take-and-its-missing-commands-are-read-in-node-6430.sh"
 . "$root/tests/blocks/the-suite-is-read-back-as-one-script-by-one-node-program-6430.sh"
 . "$root/tests/blocks/nothing-writes-a-sign-in-header-into-a-real-checkouts-settings-5895.sh"
+. "$root/tests/blocks/the-drive-s-git-reads-never-wait-at-a-sign-in-6281.sh"

@@ -10,8 +10,8 @@ type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; the
 # remote, no network) or when it is already level. Read-only.
 checkout_behind_main() {
   git remote get-url origin >/dev/null 2>&1 || return 0
-  if command -v timeout >/dev/null 2>&1; then timeout -k 5 30 git fetch -q origin main >/dev/null 2>&1 || true
-  else git fetch -q origin main >/dev/null 2>&1 || true
+  if command -v timeout >/dev/null 2>&1; then GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never timeout -k 5 30 git fetch -q origin main >/dev/null 2>&1 || true
+  else GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git fetch -q origin main >/dev/null 2>&1 || true
   fi
   git rev-parse --verify -q origin/main >/dev/null 2>&1 || return 0
   cb_n=$(gitb rev-list --count HEAD..origin/main 2>/dev/null)

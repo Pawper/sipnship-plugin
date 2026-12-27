@@ -38,8 +38,8 @@ deploy_proposal() {
     extra=$(json_words "$cfg" neverShips); also=$(json_words "$cfg" alsoShips)
     main=$(release_ref)
     main=$(git rev-parse -q --verify "$main" 2>/dev/null) || exit 0
-    if command -v timeout >/dev/null 2>&1; then deployed=$(timeout 20 git ls-remote origin refs/deploy/production 2>/dev/null | cut -f1)
-    else deployed=$(git ls-remote origin refs/deploy/production 2>/dev/null | cut -f1); fi
+    if command -v timeout >/dev/null 2>&1; then deployed=$(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never timeout -k 5 20 git ls-remote origin refs/deploy/production 2>/dev/null | cut -f1)
+    else deployed=$(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git ls-remote origin refs/deploy/production 2>/dev/null | cut -f1); fi
     [ -n "$deployed" ] && [ "$deployed" != "$main" ] && git cat-file -e "$deployed^{commit}" 2>/dev/null || exit 0
     behind=0; oldest=""
     # One log and one program over every commit since production (deploy_behind); a project whose copy of

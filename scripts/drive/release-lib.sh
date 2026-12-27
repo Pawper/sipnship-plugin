@@ -37,8 +37,8 @@ release_prepare_script() {
 release_ref() {
   [ -z "${RELEASE_REF:-}" ] || { echo "$RELEASE_REF"; return 0; }  # main is fetched once for the release and the deploy reads (#5378)
   if git remote get-url origin >/dev/null 2>&1; then
-    if command -v timeout >/dev/null 2>&1; then timeout -k 5 30 git fetch -q origin main >/dev/null 2>&1 || true
-    else git fetch -q origin main >/dev/null 2>&1 || true; fi
+    if command -v timeout >/dev/null 2>&1; then GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never timeout -k 5 30 git fetch -q origin main >/dev/null 2>&1 || true
+    else GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git fetch -q origin main >/dev/null 2>&1 || true; fi
     if git rev-parse --verify -q origin/main >/dev/null 2>&1; then echo origin/main; return 0; fi
   fi
   echo main
