@@ -8,7 +8,7 @@ plan_ready_hold_reasons() {
   # A ready issue that says it comes after another open one is held, naming what it waits on, read afresh each run.
   reasons=$(hold_reasons "$facts" "$held_only")
   # An open pull request that already closes a Ready issue means no agent is started on it again, held or batched (stale-lib.sh).
-  sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n' "$reasons" "$(carried_holds "$facts" "$pull_links" "$sent_back")" | sed '/^$/d')
+  sent_back=$(sent_back_issues "$facts" "$pull_links"); reasons=$(printf '%s\n%s\n' "$reasons" "$(carried_holds "$facts" "$pull_links" "$sent_back" "${pull_parts:-}")" | sed '/^$/d')
   # A started unit counts as running while its pull request is open, whatever State its issues show: none of its Ready issues is proposed for dispatch (one hold line each).
   reasons=$(printf '%s\n%s\n' "$reasons" "$(started_ready_holds "$drive_comments" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$facts" "$snapshot")" | sed '/^$/d')
   . "$here/paused-lib.sh"; reasons=$(printf '%s\n%s\n' "$(paused_ready_holds "$facts")" "$reasons" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a paused issue is in no round, and says why (#3663, #3794)

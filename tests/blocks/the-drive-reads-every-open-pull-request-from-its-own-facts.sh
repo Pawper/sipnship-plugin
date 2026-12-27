@@ -34,7 +34,7 @@ eq "plan.sh says every pull request, and reads a settled red from the head commi
 # The board calls a change red when its jobs were only cancelled (#3876): its head commit's jobs are read once, and a red with
 # nothing failed is waiting, never red; a pending rollup whose jobs all ended with one failed is red; queued jobs still run.
 eq "the head commit's jobs in three words: cancelled only, one failed, queued, none" "no no waiting|yes no failed|no yes waiting|no no none" "$(checks_say "$(printf 'completed\tcancelled\ncompleted\tskipped\n')")|$(checks_say "$(printf 'completed\tcancelled\ncompleted\tfailure\n')")|$(checks_say "$(printf 'queued\t\nwaiting\t\n')")|$(checks_say '')"
-. "$root/scripts/drive/round-lib.sh"; . "$root/scripts/drive/pr-read-lib.sh"
+. "$root/scripts/drive/round-lib.sh"; . "$root/scripts/drive/open-change-lib.sh"; . "$root/scripts/drive/pr-read-lib.sh"
 pj_list=$(printf '70\tbeds\tabc\t\t\t5\t\n71\tseeds\tdef\tqueue:hold\t\t6\t\n' | tr '\t' '\037')
 eq "each open pull request's row carries the service's state for its head and the board's checks word" "70|beds|abc|||5||clean|red|||/71|seeds|def|queue:hold||6|||green|||" "$(pr_rows_joined "$pj_list" "$(printf 'pull\t70\tabc\tclean\npull\t71\told\tdirty\n')" "$(printf 'pr\t70\tBeds\tred\tmergeable\tapp\npr\t71\tSeeds\tgreen\tmergeable\tapp\n')" | tr '\037\n' '|/' | sed 's,/$,,')"
 # The reading itself, with a gh that answers from recorded job lists: the board says red for both, the queue cancelled 80's jobs
@@ -61,7 +61,7 @@ chmod +x "$pj_dir/bin/gh"
 printf 'PR\t80\tsha80\tclean\t1700000000\nCK\03780\037sha80\037completed\037cancelled\037checks\037\nCK\03780\037sha80\037completed\037skipped\037web\037\nPR\t81\tsha81\tclean\t1700000000\nCK\03781\037sha81\037completed\037cancelled\037shell\037\nCK\03781\037sha81\037completed\037failure\037checks\037\n' > "$pj_dir/gql"
 pj_run() { : > "$pj_dir/calls"; (cd "$pj_dir" && PJ_GQL="$pj_dir/gql" PJ_CALLS="$pj_dir/calls" PATH="$pj_dir/bin:$PATH" SIPNSHIP_HOME="$pj_dir/home" sh -c '
   root=$1; here=$root/scripts/drive; . "$root/hooks/scripts/lib.sh"; . "$root/hooks/scripts/board-checks-lib.sh"
-  for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib pr-read-lib; do . "$here/$f.sh"; done
+  for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib open-change-lib pr-read-lib; do . "$here/$f.sh"; done
   service_plan_reads() { :; }; main_finished_checks() { :; }
   tab=$(printf "\t"); us=$(printf "\037")
   snapshot=$(printf "pr\t80\tBeds\tred\tmergeable\tapp\npr\t81\tSeeds\tred\tmergeable\tapp\n${PJ_MORE:+pr\t82\tTiers\tred\tmergeable\tapp\npr\t83\tFrost\tred\tmergeable\tapp\npr\t84\tHub\tred\tmergeable\tapp\n}")

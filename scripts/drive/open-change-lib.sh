@@ -4,15 +4,26 @@
 # open change (#5587), and a goal the same look already did (#5515, and a dispatch for an issue a change closes, #5565).
 # REST only.
 
-# open_changes: one line an open pull request, "NUMBER<TAB>SHA<TAB>CLOSES<TAB>BRANCH<TAB>HELD<TAB>TITLE" (CLOSES comma
+# open_changes: one line an open pull request, "NUMBER<TAB>SHA<TAB>CLOSES<TAB>BRANCH<TAB>HELD<TAB>TITLE<TAB>PARTS" (CLOSES comma
 # separated, "-" for none; HELD yes when a label or a "Queue: hold" line holds it). Nothing when the list cannot be read.
 open_changes() {
-  gh api --cache 60s "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, (((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")) | if . == "" then "-" else . end), .head.ref, (if ([.labels[].name | ascii_downcase | select(. == "queue:hold" or . == "queue:paused")] | length) > 0 or ((.body // "") | test("(?mi)^Queue: hold")) then "yes" else "no" end), .title] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' 'NF >= 6 && $1 ~ /^[0-9]+$/'
+  gh api --cache 60s "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, (((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")) | if . == "" then "-" else . end), .head.ref, (if ([.labels[].name | ascii_downcase | select(. == "queue:hold" or . == "queue:paused")] | length) > 0 or ((.body // "") | test("(?mi)^Queue: hold")) then "yes" else "no" end), .title, (((.body // "") | [scan("(?i)(?:^|\n)[ \t]*part of #([0-9]+):[ \t]*[^ \t\r\n]") | .[0]] | join(",")) | if . == "" then "-" else . end)] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' 'NF >= 6 && $1 ~ /^[0-9]+$/'
 }
 
-# change_closing CHANGES ISSUE: the first open change that closes the issue, as its open_changes line, or nothing.
+# pull_part_row PR_LIST: pull_link_row's lines, with the issues a change says "Part of #N: <what is still to build>" of in
+# place of its Closes (the eighth field of pr_list). The claim holds these as it holds a Closes line (claim-lib.sh, #6088).
+pull_part_row() {
+  pl_us=$(printf '\037')
+  printf '%s\n' "$1" | tr -d '\r' | while IFS="$pl_us" read -r pl_num pl_ref pl_sha pl_labels pl_hold pl_closes pl_refs pl_parts; do
+    [ -n "$pl_num" ] && [ -n "$pl_parts" ] || continue
+    held_by "$pl_labels" "$pl_hold" >/dev/null; printf '%s\t%s\t%s\n' "$pl_num" "$hb" "$pl_parts"
+  done
+}
+
+# change_closing CHANGES ISSUE: the first open change that closes the issue, or says "Part of #N: <what is left>" of it (the
+# claim turns both away, #6321), as its open_changes line, or nothing.
 change_closing() {
-  printf '%s\n' "$1" | awk -F'\t' -v n="$2" 'index("," $3 ",", "," n ",") { print; exit }'
+  printf '%s\n' "$1" | awk -F'\t' -v n="$2" 'index("," $3 ",", "," n ",") || index("," $7 ",", "," n ",") { print; exit }'
 }
 
 # A fix for a red main (#5606). One brought up ahead of another change carries that change's work, and the queue refuses it

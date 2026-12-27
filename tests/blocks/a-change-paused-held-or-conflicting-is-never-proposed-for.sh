@@ -1,6 +1,6 @@
 section 'a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)'
 . "$root/hooks/scripts/board-checks-lib.sh"; . "$root/scripts/drive/round-lib.sh"; . "$root/scripts/drive/plan-green-lib.sh"
-. "$root/scripts/drive/drive-lib.sh"; . "$root/scripts/drive/pr-read-lib.sh"
+. "$root/scripts/drive/drive-lib.sh"; . "$root/scripts/drive/open-change-lib.sh"; . "$root/scripts/drive/pr-read-lib.sh"
 # Maya's rooftop-garden app, seven open changes, every one with green checks: 41 paused by a person, 42 held for her read,
 # 43 plain, 44 paused and conflicting, 45 conflicting and nobody on it, 46 a draft, 47 a draft that also conflicts.
 # The real read of the open pull requests runs with a gh that answers from one recorded list and one recorded graph read;
@@ -26,7 +26,7 @@ chmod +x "$pp_dir/bin/gh"
 # pp_board: the plan's snapshot of Maya's board after the real read, then what the round proposes and says.
 pp_board() { : > "$pp_dir/calls"; (cd "$pp_dir" && PP_GQL="$pp_dir/gql" PP_CALLS="$pp_dir/calls" PATH="$pp_dir/bin:$PATH" SIPNSHIP_HOME="$pp_dir/home" sh -c '
   root=$1; here=$root/scripts/drive; . "$root/hooks/scripts/lib.sh"; . "$root/hooks/scripts/board-checks-lib.sh"
-  for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib pr-read-lib; do . "$here/$f.sh"; done
+  for f in drive-lib round-lib round-words-lib plan-read-lib plan-green-lib look-cache-lib claim-lib held-running-lib open-change-lib pr-read-lib; do . "$here/$f.sh"; done
   service_plan_reads() { :; }; main_finished_checks() { :; }; PLAN_WAITING=${PP_WAIT:-}
   tab=$(printf "\t"); us=$(printf "\037")
   snapshot=$(for n in 41 42 43 44 45 46 47; do printf "pr\t%s\tChange %s\tgreen\tmergeable\tapp\n" "$n" "$n"; done)

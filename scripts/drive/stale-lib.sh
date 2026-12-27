@@ -237,8 +237,8 @@ carried_holds() {
   printf '%s\n' "$1" | tr -d '\r' | tr '\t' '\037' | while IFS="$ch_us" read -r ch_kind ch_num ch_title ch_labels ch_rest; do
     [ "$ch_kind" = issue ] || continue
     if command -v labels_facts >/dev/null 2>&1; then labels_facts "$ch_labels"; else lf_state=$(state_of_labels "$ch_labels"); fi; [ "$lf_state" = ready ] || continue  # no process an issue where labels-lib.sh is loaded (#3876)
-    # Only a Closes line holds an issue; a pull request that says Part of or Refs holds nothing (#2269).
-    pull_closing "$2" "$ch_num"; [ "$pc_found" = yes ] || continue
+    # A Closes or "Part of #N: ..." line ($4, pull_part_row) holds an issue; a bare Refs holds nothing (#2269, #6321).
+    pull_closing "$2" "$ch_num"; [ "$pc_found" = yes ] || { pull_closing "${4:-}" "$ch_num"; [ "$pc_found" = yes ] || continue; }
     ch_pr=$pc_pr; ch_held=$pc_held
     case " ${3:-} " in *" $ch_num "*) [ "$ch_held" != yes ] || continue ;; esac
     if [ "$ch_held" = yes ]; then ch_why="Its pull request (#$ch_pr) is held for your read; no agent is started on it"

@@ -25,7 +25,7 @@ esac
 RFGHEOF
 chmod +x "$rf_dir/bin/gh"
 rf_out=$(printf '#187 merged serially: alone\n#188 refused: its worktree has 2 uncommitted file(s) outside .scratch/, first: src/beds/frost.ts\n#189 refused: its run is queued\n')
-(flaky_dir=$rf_dir/q; export FAKE="$rf_dir"; PATH="$rf_dir/bin:$PATH"; refused_tell "$rf_out"; refused_tell "$rf_out")
+(flaky_dir=$rf_dir/q; export FAKE="$rf_dir"; PATH="$rf_dir/bin:$PATH"; QUEUE_NOTE_POST_LOADED=0; gh_write() { gh "$@"; }; refused_tell "$rf_out"; refused_tell "$rf_out")
 eq "the queue leaves one note on the change it refused, once for its head commit, and none for a wait" "1 0" "$(grep -c '^<!-- queue-refused worktree abc188 -->' "$rf_dir/posted-188") $(cat "$rf_dir/posted-189" 2>/dev/null | wc -l | tr -d ' ')"
 eq "the drain leaves it from the same record it keeps the reason in" "1 1" "$(sed -n '/^tried_why_record()/,/^}/p' "$root/templates/scripts/ci/queue/passed.sh" | grep -c 'refused_tell "\$1"') $(diff "$root/templates/scripts/ci/queue/passed.sh" "$root/../scripts/ci/queue/passed.sh" >/dev/null 2>&1 && echo 1 || echo differs)"
 rf_note="1764084480${rf_t}$(refused_note "$(refusal_plain 'its worktree has 2 uncommitted file(s) outside .scratch/, first: x')" abc188 | tr '\n' ' ')"

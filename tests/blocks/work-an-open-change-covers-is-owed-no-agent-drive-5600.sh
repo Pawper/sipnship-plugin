@@ -15,7 +15,7 @@ case "$*" in
   *labels=drive*) printf '99\tdrive,drive:auto\t1\n' ;;
   "api user --jq .login") echo maya-drive ;;
   *pulls?state=open*u001f*) cat "$OC/pulls" 2>/dev/null ;;
-  *"pulls?state=open"*".title] | @tsv"*) cat "$OC/changes" 2>/dev/null ;;
+  *"pulls?state=open"*".title, "*"@tsv"*) cat "$OC/changes" 2>/dev/null ;;
   *"pulls?state=open"*scan*) awk -F'\t' '{ print $1 "\t" ($3 == "-" ? "" : $3) }' "$OC/changes" ;;
   *pulls?state=open*) cat "$OC/pulls" 2>/dev/null ;;
   *pulls/61\ *) cat "$OC/named" ;;
@@ -110,6 +110,12 @@ printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"prop
 eq "a round approved after a change opened for its issue starts no agent" "nothing: issue #7 is not started: an open change, “Water the beds at dawn” (change #61), already carries it" "$(oc sh "$root/scripts/drive/approval.sh" 2>/dev/null)"
 eq "a start-next request meets the same refusal at its claim" "taken: an open pull request (#61) already carries it" "$(oc sh "$root/scripts/drive/claim.sh" 7 claim t2 2>/dev/null)"
 eq "a fix agent sent to another change is refused too" "taken: an open pull request (#61) already carries it" "$(oc sh "$root/scripts/drive/claim.sh" 7 claim t3 fix 70 2>/dev/null)"
+# A change that says "Part of #7: what is left" carries it as the claim reads it, so the approval and the plan leave it out too (#6321).
+printf '61\tabc123\t-\tissue-7\tno\tWater the beds at dawn\t7\n' > "$oc_dir/changes"
+eq "a round approved after a Part of change opened for its issue starts no agent" "nothing: issue #7 is not started: an open change, “Water the beds at dawn” (change #61), already carries it" "$(oc sh "$root/scripts/drive/approval.sh" 2>/dev/null)"
+oc_part_prs=$(printf '61\0371-branch\037abc123\037\037\037\037\0377\n')
+eq "the plan reads the Part of issues of an open change" "61${oc_t}no${oc_t}7" "$(occ pull_part_row "$oc_part_prs")"
+eq "and holds a Ready issue so carried, as it holds one a change closes" "hold${oc_t}7${oc_t}Water the beds at dawn${oc_t}Its pull request (#61) is already open and carries it; no agent is started on it" "$(occ carried_holds "$(printf 'issue\t7\tWater the beds at dawn\tstate: ready\t\t\n')" '' '' "$(occ pull_part_row "$oc_part_prs")")"
 # The night two changes did the same work: one claim, its token handed to two agents, a branch each.
 : > "$oc_dir/changes"
 printf '1\t%s\tClaim: unit-token\t\n' "$(date +%s)" > "$oc_dir/claims"

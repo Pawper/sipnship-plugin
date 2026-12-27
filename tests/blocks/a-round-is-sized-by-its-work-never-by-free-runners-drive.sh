@@ -32,7 +32,7 @@ rb_out=$(snapshot=$(printf 'pr\t18\tFrost alerts\tred\tmergeable\tapp\n'); tab=$
   cond_get() { gh "$@"; }  # #3203's conditional read, stood in for here: this case is about a half-read pull request, not caching
   service_plan_reads() { :; }
   plan_say() { :; }
-  . "$root/scripts/drive/pr-read-lib.sh"
+  . "$root/scripts/drive/open-change-lib.sh"; . "$root/scripts/drive/pr-read-lib.sh"
   read_open_pull_requests 2>&1; printf 'unread=%s\n' "$unread_prs"; printf 'left=%s\n' "$(printf '%s\n' "$snapshot" | grep -c '^pr')")
 eq "an empty head commit is said in one plain line and the pull request is left out" "could not read pull request 18 from GitHub this round, so it is left out of the round's goals
 unread=1
