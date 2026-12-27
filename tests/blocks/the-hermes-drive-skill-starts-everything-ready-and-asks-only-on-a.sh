@@ -12,5 +12,5 @@ if [ -z "$hd_py" ]; then
 else
   hd_cases="$root/tests/hermes-skill-cases.py"; ! command -v cygpath >/dev/null 2>&1 || hd_cases=$(cygpath -m "$hd_cases")
   eq "the Hermes plugin brings the drive skill to the builder's Hermes, never to the profile for rounds, and shows as SipNShip" \
-    "listed=ok rounds-none=ok older-hermes=ok label=ok" "$("$hd_py" "$hd_cases" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+    "listed=ok rounds-none=ok older-hermes=ok label=ok command=ok runs=ok" "$("$hd_py" "$hd_cases" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 fi

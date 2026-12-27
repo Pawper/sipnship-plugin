@@ -29,3 +29,27 @@ print("older-hermes=ok")
 
 with open(os.path.join(PLUGIN, "hermes", "plugin.yaml"), encoding="utf-8") as f:
     print("label=" + ("ok" if "\nlabel: SipNShip\n" in f.read().replace("\r", "") else "missing"))
+
+# `hermes sipnship setup`: a command for the builder's own Hermes, never in the profile for rounds.
+import types
+
+cs = importlib.util.spec_from_file_location("sipnship_setup_under_test", os.path.join(PLUGIN, "hermes", "setup_command.py"))
+c = importlib.util.module_from_spec(cs)
+cs.loader.exec_module(c)
+cmds = []
+
+
+class CmdCtx:
+    def register_cli_command(self, name, help, setup_fn, handler_fn):
+        cmds.append((name, bool(help), callable(setup_fn), callable(handler_fn)))
+
+
+c.register(CmdCtx(), False)
+c.register(CmdCtx(), True)
+c.register(object(), False)
+print("command=" + ("ok" if cmds == [("sipnship", True, True, True)] else repr(cmds)))
+ran = []
+import contextlib, io
+with contextlib.redirect_stdout(io.StringIO()):
+    c._run(types.SimpleNamespace(sipnship_command="setup", profile="maya"), lambda a, **k: ran.append(a) or types.SimpleNamespace(stdout="", stderr="", returncode=0))
+print("runs=" + ("ok" if ran and ran[0][-2:] == ["hermes-install", "maya"] else repr(ran)))
