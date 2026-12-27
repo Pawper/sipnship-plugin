@@ -295,6 +295,6 @@ ap_stage "commands checked"; if [ -z "$(printf '%s\n' "$approved" | grep -v '^he
   printf '%s\n' "$approved" | sed 's/^held: /nothing: /'
   exit 0
 fi
-! printf '%s\n' "$approved" | grep -q '^dispatch ' || approval_round_file "$comments" "$here"  # the round file names the round approved (#5753)
+! printf '%s\n' "$approved" | grep -q '^dispatch ' || { approval_round_file "$comments" "$here"; settle_swap_round_file .scratch/drive/round.txt .scratch/drive/settle-moved.txt; }  # the round file names the round approved (#5753), never an issue this look closed (#6358)
 printf '%s\n' "$approved"
 echo "approved by $reply_by"

@@ -356,5 +356,13 @@ eq "other goals and untouched dispatches pass as they are" "merge-main 5
 dispatch 34" "$(settle_swap_dispatches "merge-main 5
 dispatch 34" "$sw_moved")"
 eq "with nothing closed, nothing changes" "dispatch 32" "$(settle_swap_dispatches "dispatch 32" /dev/null)"
-rm -f "$sw_moved"
+# The round file handed to publishing names no issue the look closed (#6358).
+sw_rf=$(mktemp); printf 'status: proposed\nunit: 31 32 | areas: beds\nunit: 33 | areas: pots\nunit: 34 | areas: sun\nlooked: 3\n' > "$sw_rf"
+settle_swap_round_file "$sw_rf" "$sw_moved"
+eq "the round file swaps a closed issue for the one filed, and drops a unit with nothing left" "status: proposed
+unit: 31 40 | areas: beds
+unit: 34 | areas: sun
+looked: 3" "$(cat "$sw_rf")"
+eq "approval.sh swaps the round file too" "1" "$(grep -c 'settle_swap_round_file' "$root/scripts/drive/approval.sh")"
+rm -f "$sw_moved" "$sw_rf"
 block_end

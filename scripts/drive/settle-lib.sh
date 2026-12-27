@@ -55,3 +55,27 @@ settle_swap_dispatches() {
       $1 = "dispatch" keep; print
     }'
 }
+
+# settle_swap_round_file ROUND_FILE MOVED_FILE (#6358)
+# The round file a look hands to publishing, with each issue the settle step closed in this look replaced, on its "unit:" line,
+# by the issue filed for what was left of it; a unit left with no issue goes. The published round then never names an issue the
+# look closed, the same swap settle_swap_dispatches makes in the approved goals. MOVED_FILE holds "OLD<TAB>NEW" a line.
+settle_swap_round_file() {
+  [ -s "${2:-/dev/null}" ] && [ -f "$1" ] || return 0
+  ssr_tmp="$1.swap.$$"
+  awk -F'\t' -v mf="$2" '
+    BEGIN { while ((getline l < mf) > 0) { sub(/\r$/, "", l); split(l, f, "\t"); if (f[1] != "") { mv[f[1]] = 1; to[f[1]] = f[2] } } }
+    /^unit: / {
+      line = $0; rest = ""; p = index(line, " | ")
+      if (p) { rest = substr(line, p); line = substr(line, 1, p - 1) }
+      n = split(substr(line, 7), a, " "); keep = ""; hit = 0
+      for (i = 1; i <= n; i++) {
+        if (!(a[i] in mv)) { keep = keep " " a[i]; continue }
+        hit = 1; if (to[a[i]] != "") keep = keep " " to[a[i]]
+      }
+      if (!hit) { print; next }
+      if (keep == "") next
+      print "unit:" keep rest; next
+    }
+    { print }' "$1" > "$ssr_tmp" 2>/dev/null && mv -f "$ssr_tmp" "$1" || rm -f "$ssr_tmp"
+}
