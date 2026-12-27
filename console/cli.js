@@ -149,6 +149,12 @@ async function main() {
     process.exitCode = await require('./setup').setup({ repo: i >= 0 ? rest[i + 1] : undefined });
     return;
   }
+  if (args.command === 'hermes-install') {
+    // The one command that puts SipNShip's rules, tools and skills in a builder's own Hermes profile.
+    const done = require('./hermes-install.js').install({ profile: process.argv[3] || 'default' });
+    process.stdout.write(`SipNShip's rules${done.tools ? ', tools' : ''} and skills are in the Hermes profile "${done.profile}".\n`);
+    return;
+  }
   if (args.command === 'ask') {
     const rest = process.argv.slice(3);
     const i = rest.indexOf('--repo');

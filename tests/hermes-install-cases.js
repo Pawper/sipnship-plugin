@@ -24,6 +24,7 @@ fs.writeFileSync(path.join(root, 'profiles', 'mine', 'config.yaml'), '');
 install({ env: { HERMES_HOME: root }, run, profile: 'mine' });
 console.log(calls.some((c) => c.includes('create')) ? 'named=created' : 'named=ok');
 console.log(calls.some((c) => c.includes('lsp')) ? 'named-keeps-its-settings=wrong' : 'named-keeps-its-settings=ok');
+console.log(calls.some((c) => c.includes('mcp add sipnship --command node --args') && c.includes('console/mcp.js')) ? 'tools=ok' : 'tools=wrong');
 console.log(path.resolve(hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'mine') })) === path.resolve(root) ? 'root=ok' : 'root=wrong');
 const soul = path.join(own, 'profiles', 'sipnship-rounds', 'SOUL.md');
 console.log(fs.existsSync(soul) && fs.readFileSync(soul, 'utf8').includes('SipNShip coordinator') && !fs.existsSync(path.join(root, 'profiles', 'mine', 'SOUL.md')) ? 'soul=ok' : 'soul=wrong');

@@ -18,7 +18,7 @@ class Ctx:
 
 
 m.register(Ctx(), False)
-print("listed=" + ("ok" if got == [("project-drive", True, True)] else repr(got)))
+print("listed=" + ("ok" if got == [("project-drive", True, True), ("project-status", True, True)] else repr(got)))
 
 got.clear()
 m.register(Ctx(), True)

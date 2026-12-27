@@ -93,7 +93,11 @@ function install({ env = process.env, plugin = path.resolve(__dirname, '..'), pl
   fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
   hermes(['-p', profile, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
   hermes(['-p', profile, 'config', 'set', 'plugins.hook_callback_timeout', '480']);
-  return { profile, home };
+  // The SipNShip tools, so the builder's agent reaches the board with no further step. A Hermes that refuses (the tools are
+  // already there, or it has no such command) keeps the rules in place and the result says so.
+  let tools = true;
+  try { hermes(['-p', profile, 'mcp', 'add', 'sipnship', '--command', 'node', '--args', path.join(plugin, 'console', 'mcp.js').replace(/\\/g, '/')]); } catch { tools = false; }
+  return { profile, home, tools };
 }
 
 module.exports = { install, hermesRoot, roundsRoot, PROFILE };
@@ -101,4 +105,5 @@ if (require.main === module) {
   if (!process.argv[2]) { console.log('SipNShip makes its own Hermes profile at the start of each round, with the model that round names. Name one of your own profiles to put the rules in it.'); process.exit(0); }
   const done = install({ profile: process.argv[2] });
   console.log(`SipNShip's rules are in the Hermes profile "${done.profile}".`);
+  console.log(done.tools ? 'Its tools are there too: the board, the questions waiting on you, and the rest.' : `Its tools were not added; Hermes may already have them. Run "hermes -p ${done.profile} mcp list" to see.`);
 }
