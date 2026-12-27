@@ -32,4 +32,19 @@ eq "thinking on and off are tried apart" "18" "$(sh "$root/scripts/drive/model-t
 mt_run --save "$mt_dir/models.json" --run "sh $mt_dir/good.sh" good-3 >/dev/null 2>&1
 eq "the record keeps the runs for each job" "3" "$(node -e 'const m=require(process.argv[1]).models["good-3"];console.log(m.jobs.length)' "$mt_dir/models.json")"
 eq "a record of passing runs holds booleans" "true,true,true" "$(node -e 'console.log(require(process.argv[1]).models["good-3"].jobs[0].runs.join())' "$mt_dir/models.json")"
+# With a model server on this computer's address, the trial saves what the model took and which file it ran.
+cat > "$mt_dir/server.js" <<'SRV'
+const http = require('http');
+http.createServer((q, r) => {
+  r.setHeader('content-type', 'application/json');
+  if (q.url === '/api/ps') r.end(JSON.stringify({ models: [{ name: 'good-4', size: 2 * 1024 ** 3, size_vram: 2 * 1024 ** 3 }] }));
+  else r.end(JSON.stringify({ models: [{ name: 'good-4', digest: 'abc' }] }));
+}).listen(0, '127.0.0.1', function () { console.log(this.address().port); });
+SRV
+node "$mt_dir/server.js" > "$mt_dir/port" &
+mt_pid=$!
+sleep 1
+OLLAMA_HOST="127.0.0.1:$(cat "$mt_dir/port")" mt_run --save "$mt_dir/models.json" --run "sh $mt_dir/good.sh" good-4 >/dev/null 2>&1
+kill $mt_pid 2>/dev/null
+eq "the record keeps what the model took and its file" "2,2,abc" "$(node -e 'const m=require(process.argv[1]).models["good-4"];console.log([m.takesGb,m.onCardGb,m.digest].join())' "$mt_dir/models.json")"
 rm -rf "$mt_dir"

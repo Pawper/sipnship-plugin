@@ -80,14 +80,39 @@ async function readModels(fetchFn, address) {
     const name = m && (m.name || m.model);
     if (!name) return [];
     const on = loaded.find((l) => l && (l.name || l.model) === name);
-    return [{ name: String(name), ...(on && on.size > 0 ? { takesGb: tenth(on.size / GB), onCardGb: tenth((on.size_vram || 0) / GB) } : {}) }];
+    return [{ name: String(name), ...(m.digest ? { digest: String(m.digest) } : {}), ...(on && on.size > 0 ? { takesGb: tenth(on.size / GB), onCardGb: tenth((on.size_vram || 0) / GB) } : {}) }];
   });
+}
+
+/** The saved trial results (the trial script's record), or none. */
+function recordOf(env) {
+  try { return (JSON.parse(fs.readFileSync(path.join(tokens.home(env), 'models.json'), 'utf8')) || {}).models || {}; } catch { return {}; }
+}
+
+/**
+ * A model's trial, as the report carries it: only pass or fail for each run and what it took. It holds only while the
+ * model's file is the one tried (its digest) and, where both are known, the context it is served with; otherwise the
+ * model reads "Not tried here yet" again.
+ */
+function trialOf(saved, now) {
+  if (!saved || !Array.isArray(saved.jobs) || !saved.jobs.length) return undefined;
+  const { takesGb, onCardGb, helperSystemGb } = saved;
+  if (![takesGb, onCardGb, helperSystemGb].every((n) => typeof n === 'number' && n >= 0)) return undefined;
+  if (saved.digest && now.digest !== saved.digest) return undefined;
+  if (saved.context && now.context && now.context !== saved.context) return undefined;
+  const jobs = saved.jobs.filter((j) => j && typeof j.job === 'string' && typeof j.thinking === 'boolean' && Array.isArray(j.runs)).map((j) => ({ job: j.job, thinking: j.thinking, runs: j.runs.filter((r) => typeof r === 'boolean').slice(-3) }));
+  return jobs.length ? { takesGb, onCardGb, helperSystemGb, jobs } : undefined;
 }
 
 /** The report to send, or undefined when this computer runs no local model server. */
 async function read({ env = process.env, fetchFn = (u, i) => fetch(u, i), tool = cardTool, system = os, platform = process.platform, arch = process.arch, busy } = {}) {
-  const models = await readModels(fetchFn, serverAddress(env));
-  if (!models) return undefined;
+  const found = await readModels(fetchFn, serverAddress(env));
+  if (!found) return undefined;
+  const record = recordOf(env);
+  const models = found.map(({ digest, ...m }) => {
+    const trial = trialOf(record[m.name], { digest });
+    return trial ? { ...m, trial } : m;
+  });
   const cpus = system.cpus();
   const total = system.totalmem() / GB;
   const free = system.freemem() / GB;

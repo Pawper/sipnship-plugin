@@ -106,11 +106,53 @@ save_results() {
       e.runs.push(verdict === "pass");
     }
     const old = ((all.models[model] || {}).jobs || []).filter((o) => !fresh.some((j) => j.job === o.job && j.thinking === o.thinking));
-    all.models[model] = { jobs: [...old, ...fresh.map((j) => ({ ...j, runs: j.runs.slice(-3) }))], at: Date.now() };
+    // What the model took while loaded, as the model server reported it; kept only when it was measured.
+    let measured = {};
+    try { measured = JSON.parse(fs.readFileSync(process.argv[4], "utf8")) || {}; } catch {}
+    const keep = {};
+    for (const k of ["takesGb", "onCardGb", "helperSystemGb", "digest", "context"]) if (measured[k] !== undefined) keep[k] = measured[k];
+    all.models[model] = { ...keep, jobs: [...old, ...fresh.map((j) => ({ ...j, runs: j.runs.slice(-3) }))], at: Date.now() };
     fs.mkdirSync(require("path").dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(all, null, 1));
-  ' "$1" "$2" "$3"
+  ' "$1" "$2" "$3" "$4"
 }
+
+# measure_model MODEL OUT: ask the local model server (this computer only) what the model takes while loaded and which
+# file and context it is served with, so a result can go stale when either changes. Writes nothing when no server
+# answers or the model is not loaded. The helper's own system memory comes from the samples of each run.
+measure_model() {
+  node -e '
+    const fs = require("fs");
+    const GB = 1024 ** 3;
+    const tenth = (n) => Math.round(n * 10) / 10;
+    (async () => {
+      const address = require(require("path").resolve(process.argv[1])).serverAddress(process.env);
+      const get = async (p) => { try { const r = await fetch(address + p, { signal: AbortSignal.timeout(2000) }); return r.ok ? await r.json() : {}; } catch { return {}; } };
+      const name = process.argv[2];
+      const on = ((await get("/api/ps")).models || []).find((m) => (m.name || m.model) === name);
+      if (!on) return;
+      const had = ((await get("/api/tags")).models || []).find((m) => (m.name || m.model) === name);
+      let helper = 0;
+      try { helper = Math.max(0, ...fs.readFileSync(process.argv[4], "utf8").split("\n").filter(Boolean).map(Number)); } catch {}
+      const out = { takesGb: tenth(on.size / GB), onCardGb: tenth((on.size_vram || 0) / GB), helperSystemGb: tenth(helper) };
+      if (had && had.digest) out.digest = String(had.digest);
+      if (on.context_length > 0) out.context = on.context_length;
+      fs.writeFileSync(process.argv[3], JSON.stringify(out));
+    })();
+  ' "$here/../../console/local-models.js" "$1" "$2" "$3" 
+}
+
+# sample_start FILE: note the drop in free system memory, in GB, from now on each second, until sample_stop.
+sample_start() {
+  node -e '
+    const os = require("os"), fs = require("fs");
+    const base = os.freemem();
+    let most = 0;
+    setInterval(() => { most = Math.max(most, base - os.freemem()); fs.writeFileSync(process.argv[1], String(most / 1024 ** 3)); }, 1000);
+  ' "$1" &
+  sampler=$!
+}
+sample_stop() { [ -n "$sampler" ] && kill "$sampler" 2>/dev/null; sampler=; }
 
 if [ -n "$jobs" ]; then
   case "$thinking" in on) settings="on" ;; off) settings="off" ;; *) settings="off on" ;; esac
@@ -123,7 +165,11 @@ if [ -n "$jobs" ]; then
         "setup_$job"
         start=$(date +%s)
         reason=
+        # The first run loads the model, so only later runs say what a helper takes beyond it.
+        [ -n "$save" ] && [ "$n" -gt 1 ] && sample_start "$dir/sample"
         trial_run || reason="the command ended with an error"
+        sample_stop
+        [ -f "$dir/sample" ] && { cat "$dir/sample"; echo; } >> "$dir/helper"; rm -f "$dir/sample"
         [ -n "$reason" ] || reason=$("judge_$job")
         secs=$(( $(date +%s) - start ))
         if [ -z "$reason" ]; then verdict=pass; else verdict=fail; fi
@@ -131,7 +177,10 @@ if [ -n "$jobs" ]; then
       done
     done
   done
-  if [ -n "$save" ]; then save_results "$save" "$model" "$out" || echo "could not save the results"; fi
+  if [ -n "$save" ]; then
+    measure_model "$model" "$dir/measured" "$dir/helper"
+    save_results "$save" "$model" "$out" "$dir/measured" || echo "could not save the results"
+  fi
   bad=$(grep -c "	fail	" "$out")
   rm -rf "$dir"
   [ "$bad" = 0 ]

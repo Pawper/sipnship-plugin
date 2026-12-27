@@ -85,3 +85,17 @@ test('the processor share is the average since a reading about a minute old, and
   assert.strictEqual(local.busyShare(undefined, at(60000, 5, 100)), undefined);
   assert.strictEqual(local.busyShare(at(0, 0, 0), at(3600000, 5, 100)), undefined);
 });
+
+test('a saved trial goes with the reading while the model is the one tried, and is dropped when its file changes', async () => {
+  const env = connected();
+  const job = { job: 'code', thinking: false, runs: [true, true, true] };
+  fs.writeFileSync(path.join(env.SIPNSHIP_HOME, 'models.json'), JSON.stringify({ models: { 'qwen3:8b': { takesGb: 9.4, onCardGb: 9.4, helperSystemGb: 1.2, digest: 'abc', jobs: [job] } } }));
+  const tagged = (digest) => async (url) => {
+    if (url.endsWith('/api/tags')) return { ok: true, json: async () => ({ models: [{ name: 'qwen3:8b', digest }] }) };
+    return { ok: true, json: async () => ({ models: [] }) };
+  };
+  const same = await local.read({ env, fetchFn: tagged('abc'), tool: card, system, platform: 'win32' });
+  assert.deepStrictEqual(same.models, [{ name: 'qwen3:8b', trial: { takesGb: 9.4, onCardGb: 9.4, helperSystemGb: 1.2, jobs: [job] } }]);
+  const changed = await local.read({ env, fetchFn: tagged('def'), tool: card, system, platform: 'win32' });
+  assert.deepStrictEqual(changed.models, [{ name: 'qwen3:8b' }]);
+});
