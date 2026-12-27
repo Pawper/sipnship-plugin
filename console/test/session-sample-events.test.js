@@ -26,7 +26,11 @@ function fake() {
   const seen = [];
   const server = http.createServer((req, res) => {
     let body = '';
-    req.on('data', (d) => (body += d)).on('end', () => { seen.push(JSON.parse(body || '{}')); res.writeHead(204); res.end(); });
+    req.on('data', (d) => (body += d)).on('end', () => {
+      // The computer's own report of its graphics card and models goes to the same service after each send; it is not a session sample.
+      if (!/\/local-models$/.test(req.url)) seen.push(JSON.parse(body || '{}'));
+      res.writeHead(204); res.end();
+    });
   });
   return new Promise((resolve) => server.unref().listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
 }
