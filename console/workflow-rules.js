@@ -143,8 +143,32 @@ function machineReading(nowMs, quietMs) {
 const WAIT_BEFORE_SECOND_MS = 5 * 60 * 1000;
 const SYSTEM_SPARE_GB = 4;
 const PROCESSOR_BUSY_PERCENT = 90;
+const CARD_MARGIN_GB = 0.5;
+const OTHER_WORKING_PERCENT = 80;
 const checksAre = (n) => `${n} ${n === 1 ? 'check is' : 'checks are'}`;
 const roomFor = (cores) => Math.max(1, Math.floor(cores / 2));
+
+/**
+ * Local helpers at once, the same rule as core's helpersAtOnce, from the machine's own report (console/local-models.js):
+ * the smallest of what the loaded models that fit can answer, the build room less the checks building, and what free
+ * system memory holds. Undefined when the card could not be read: no answer, not zero.
+ */
+function localHelpers(report, checks) {
+  const card = report && report.card;
+  if (!card) return undefined;
+  const models = report.models || [];
+  const held = Math.max(0, card.usedGb - models.reduce((s, m) => s + (m.onCardGb || 0), 0));
+  const room = Math.max(0, Math.round((card.totalGb - held - CARD_MARGIN_GB) * 100) / 100);
+  // A loaded model counts only when its trial measured it to sit whole on the card; one not tried here is given no work.
+  const fits = models.filter((m) => m.takesGb !== undefined && m.trial && m.trial.takesGb <= room && m.trial.onCardGb >= m.trial.takesGb);
+  const byModels = fits.reduce((s, m) => s + Math.max(1, m.trial.helpersMeasured || 1), 0);
+  const helperGb = Math.max(0, ...models.map((m) => (m.trial && m.trial.helperSystemGb) || 0));
+  const bySystem = helperGb > 0 ? Math.floor((report.freeSystemGb - SYSTEM_SPARE_GB) / helperGb) : 0;
+  return Math.max(0, Math.min(byModels, roomFor(report.cores || 1) - (Number(checks) || 0), bySystem));
+}
+
+/** Another program is working the card: it is busy while no local model is loaded that could be the one working it. */
+const cardWorkedByAnother = (report) => Boolean(report.card) && !(report.models || []).some((m) => m.takesGb !== undefined) && (report.card.busyPercent || 0) >= OTHER_WORKING_PERCENT;
 
 /** From this computer's reading ({ card, cores, checksBuilding, freeSystemGb, processorBusyPercent, helpersAtOnce, helpersWorking }). */
 function localBusy(r) {
@@ -193,4 +217,4 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy 
   return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };
 }
 
-module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, localBusy, WAIT_BEFORE_SECOND_MS, sentTo, sentLine, SEND_PREFIX };
+module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, WAIT_BEFORE_SECOND_MS, sentTo, sentLine, SEND_PREFIX };

@@ -19,7 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { turnFor, machineReading, localBusy, workflowParam, sentTo, sentLine, SEND_PREFIX } = require('../../console/workflow-rules.js');
+const { turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
@@ -78,6 +78,22 @@ function checksBuilding() {
   return win ? (r.stdout.match(/Runner\.Worker\.exe/gi) || []).length : Number(String(r.stdout).trim()) || 0;
 }
 
+/**
+ * How many jobs on this computer's own model are working now, from every project's job records. A record counts while it is
+ * not ended, within its own time, and its process is not known to be gone or to be another program's.
+ */
+function localWorking(dir, now = Date.now(), who = identity.read) {
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return 0; }
+  return files.filter((f) => {
+    const s = readJson(path.join(dir, f));
+    if (!s || !s.local || s.ended || !s.pid || !(now - Date.parse(s.started) <= ((Number(s.budget) || round.BUDGET_SECONDS) + 120) * 1000)) return false;
+    const is = who(s.pid);
+    if (is.gone) return false;
+    return Boolean(is.unreadable || !s.identity || identity.same(is, s.identity));
+  }).length;
+}
+
 /** The outside world of a turn; a test hands in stand-ins for all of it. */
 const real = {
   readLine: (root) => round.realChoiceLine(root),
@@ -102,12 +118,14 @@ const real = {
     const r = await require('../../console/local-models.js').read({ busy: undefined });
     if (!r) return undefined;
     const file = scratch(root, 'local-wait.json');
+    const checks = checksBuilding();
     const busy = localBusy({
-      card: r.card && { otherWorking: (r.card.busyPercent || 0) >= 50 },
+      card: r.card && { otherWorking: cardWorkedByAnother(r) },
       cores: r.cores,
-      checksBuilding: checksBuilding(),
+      checksBuilding: checks,
       freeSystemGb: r.freeSystemGb,
-      helpersWorking: 0,
+      helpersAtOnce: localHelpers(r, checks),
+      helpersWorking: localWorking(path.join(os.tmpdir(), 'sipnship-rounds')),
     });
     if (!busy) { try { fs.unlinkSync(file); } catch { /* none kept */ } return { busy: '', waitedMs: 0 }; }
     const kept = readJson(file);
@@ -297,4 +315,4 @@ function stepFor(root, d = {}) {
   };
 }
 
-module.exports = { real, parseClaim, hermesTurn, stepFor, sweep, readUsage, keepUsage, clearUsage, hermesKind, wordsHash };
+module.exports = { real, parseClaim, hermesTurn, stepFor, sweep, localWorking, readUsage, keepUsage, clearUsage, hermesKind, wordsHash };

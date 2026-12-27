@@ -330,7 +330,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // Who the process is, as the system gives it right now, kept so a later Stop or sweep ends only this one.
   const who = (d.who || identity.read)(child.pid);
-  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, copy, started: new Date().toISOString(), budget, identity: who.start && who.program ? { start: who.start, program: who.program } : null }));
+  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, copy, started: new Date().toISOString(), budget, local: resolved.provider === 'ollama', identity: who.start && who.program ? { start: who.start, program: who.program } : null }));
   const hard = setTimeout(() => killTree(child.pid), (budget + (d.grace === undefined ? 60 : d.grace)) * 1000);
   const code = await new Promise((resolve) => { child.on('exit', (c) => resolve(c)); child.on('error', () => resolve(-1)); });
   clearTimeout(hard);
