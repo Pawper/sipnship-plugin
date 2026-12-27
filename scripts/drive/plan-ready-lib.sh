@@ -33,15 +33,15 @@ PLAN_READY_MAIN='
   # read gave one. The drive s own notes of a claim, a release or a state set right stand between them and are passed
   # over; any other note (a person s word, a question) ends the run.
   function built_nothing(notes,   L, n, i, t, k, last) {
-    n = split(notes, L, "\n"); k = 0; last = ""; nbat = ""
+    n = split(notes, L, "\n"); k = 0; last = ""; nbat = ""; nskip = 0; nbfull = ""
     for (i = n; i >= 1; i--) {
       t = L[i]; gsub(/\r/, "", t); if (t ~ /^[ \t]*$/) continue
-      if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) continue
+      if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) { if (k == 0) nskip++; continue }
       if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
       if (k == 0) {
-        if (t ~ /\\nLeft:/ || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(refused|denied)[a-z0-9 ,\/-]{0,60}command|commands? [a-z ]{0,20}(was|were) (refused|denied)|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can.t|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)|rate limit/) return ""
+        if ((t ~ /\\nLeft:/ && !waits_for_failure(t)) || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(refused|denied)[a-z0-9 ,\/-]{0,60}command|commands? [a-z ]{0,20}(was|were) (refused|denied)|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can.t|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)|rate limit/) return ""
         if (match(t, /<built-at [0-9T:-]+Z>/)) nbat = substr(t, RSTART + 10, RLENGTH - 11)
-        last = t; sub(/\\n.*/, "", last); sub(/^[ \t]*/, "", last); gsub(/\t/, " ", last)
+        nbfull = t; last = t; sub(/\\n.*/, "", last); sub(/^[ \t]*/, "", last); gsub(/\t/, " ", last)
       }
       k++
     }
@@ -59,7 +59,7 @@ PLAN_READY_MAIN='
   # are allowed for the writes that end the agent s own turn.
   # 1 when a note says the issue has nothing left to do until a new failure happens (#6413).
   function waits_for_failure(t) {
-    return tolower(t) ~ /(waits?|waiting|held) (for|until|on) (a |the |another )?(new|next|another|repeat|second) (failure|fail)/
+    return tolower(t) ~ /(waits?|waiting|held|needs?) ((for|until|on) )?(a |the |another )?(new|next|another|repeat|second) (failure|fail)/
   }
   function changed_since(at, upd, files,   t, a, i, j, n, f) {
     t = utc_seconds(at); if (!t) return 0
@@ -137,10 +137,10 @@ PLAN_READY_MAIN='
       if (read && ask_open(notes)) { hold(num, title, "Waits on your answer: its last question has no answer yet"); continue }
       # An agent built nothing and named no next piece: no other is sent until the issue or its files change (#3791,
       # #5212). A note that names a read it waits for is the read hold s, and ends when that lands.
-      nb = read && !must && say == "" && noted == "" ? built_nothing(notes) : ""
+      nb = read && !must && (say == "" || waits_for_failure(say)) && noted == "" ? built_nothing(notes) : ""
       # A note that says the issue waits for a new failure is held until the issue itself changes, which a new failure does when it is
       # recorded on it; what main did meanwhile does not start another agent on it (#6413).
-      if (nb != "" && waits_for_failure(nb) && !changed_since(nbat, upd, "")) {
+      if (nb != "" && waits_for_failure(nbfull) && !changed_since(nbat, nskip ? "" : upd, "")) {
         hold(num, title, "It waits for the next failure: nothing is left to do until one happens, so no agent is started on it; it is proposed again when one is recorded here or the issue changes"); continue
       }
       if (nb != "" && !changed_since(nbat, upd, g)) {
