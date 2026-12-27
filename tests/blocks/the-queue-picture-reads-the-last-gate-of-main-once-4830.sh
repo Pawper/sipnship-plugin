@@ -31,12 +31,14 @@ eq "a newest run that cannot be read hands no kept scan: gate.sh scans for itsel
 # gate.sh itself answers from a scan handed in, with no call.
 printf 'aaa111\tfailure\t1000\tno\t77\n' > "$g6_d/scan"; : > "$g6_d/gh.count"
 eq "gate.sh answers last and why from a scan handed in, calling nothing" "aaa111 failure 1000|nostart|0" "$(PATH="$g6_d/bin:$PATH" GATE_RUNS_FILE="$g6_d/scan" sh "$root/templates/scripts/ci/gate.sh" last | tr '\t' ' ')|$(PATH="$g6_d/bin:$PATH" GATE_RUNS_FILE="$g6_d/scan" sh "$root/templates/scripts/ci/gate.sh" why)|$(grep -c . "$g6_d/gh.count")"
-# The batch's picture: the wait is counted from a picture's end, one sent while members join is cut off, and the lap says its share.
+# The batch's picture: none is sent within the wait of the last, one sent while members join is cut off, and the lap says its share.
 g6_b() ( flaky_dir=$g6_d/q; say() { echo "$*" >> "$g6_d/said"; }; publish_now() { echo "${QUEUE_PUBLISH_SECONDS:-none}" >> "$g6_d/pub"; sleep "${G6_SLOW:-0}"; }
   . "$root/templates/scripts/ci/queue/gather.sh"; . "$root/templates/scripts/ci/queue/rules-place.sh" 2>/dev/null; "$@" )
 : > "$g6_d/pub"
-g6_two() { batch_publish; batch_publish; }
-eq "a picture that took as long as the wait between pictures is not sent again for the next member" "1" "$(G6_SLOW=2 QUEUE_BATCH_PUBLISH_SECONDS=2 QUEUE_BATCH_PICTURE_SECONDS=30 g6_b g6_two; grep -c . "$g6_d/pub")"
+# The clock is held still, so a busy machine cannot put the second member past the wait. The first picture is sent beside the
+# batch, so it is waited for before the second is asked for, and again before the count.
+g6_two() { date() { echo 1000; }; batch_publish; wait; batch_publish; wait; }
+eq "a member that joins within the wait between pictures sends no second one" "1" "$(QUEUE_BATCH_PUBLISH_SECONDS=2 g6_b g6_two; grep -c . "$g6_d/pub")"
 : > "$g6_d/pub"
 g6_stages() { batch_moment building; wait; bp_last=0; batch_moment cut; wait; batch_moment testing; }
 eq "a picture while members join and the one at the cut are cut off at five minutes, beside the batch; a later change of stage never is" "300 300 none" "$(turn_now() { :; }; g6_b g6_stages; tr '\n' ' ' < "$g6_d/pub" | sed 's/ $//')"
