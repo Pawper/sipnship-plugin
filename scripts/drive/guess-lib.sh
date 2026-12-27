@@ -53,7 +53,7 @@ GUESS_AWK='
     for (i = 1; i <= n; i++) {
       t = w[i]; if (t == "") continue
       sub(/[.:!?]+$/, "", t); sub(/^\.\//, "", t)
-      if (t !~ /\// && t !~ /\.[A-Za-z0-9]+$/) break
+      if (t !~ /\// && t !~ /\.[A-Za-z0-9]+$/ && !(t ~ /^[A-Za-z0-9_.]+-$/ && length(t) > 3)) break  # a bare name prefix (ending in a hyphen) is a path too (#6396)
       if (t ~ /^specs\/[0-9]+-[A-Za-z0-9_-]+$/) t = t "/"
       set_add(S, t)
     }

@@ -57,6 +57,10 @@ PLAN_READY_MAIN='
   }
   # 1 when the issue (its updated time, UPD) or one of its FILES on main has changed since the note at AT. Five minutes
   # are allowed for the writes that end the agent s own turn.
+  # 1 when a note says the issue has nothing left to do until a new failure happens (#6413).
+  function waits_for_failure(t) {
+    return tolower(t) ~ /(waits?|waiting|held) (for|until|on) (a |the |another )?(new|next|another|repeat|second) (failure|fail)/
+  }
   function changed_since(at, upd, files,   t, a, i, j, n, f) {
     t = utc_seconds(at); if (!t) return 0
     if (utc_seconds(upd) > t + 300) return 1
@@ -107,6 +111,7 @@ PLAN_READY_MAIN='
       # An issue a part of which landed is planned from what is left (left-lib.sh); any other from its whole text.
       if (say != "") {
         g = left_areas_files(say, areas); if (g == "") g = guess_files(left_title(title, say), mocks, past)
+        if (g == "") g = listed_files(text)  # the first line own list still places it when the left note names nothing (#6396)
       } else {
         g = guess_files(text, mocks, past); if (g == "") g = title_area_files(title " " body, areas)
       }
@@ -133,6 +138,11 @@ PLAN_READY_MAIN='
       # An agent built nothing and named no next piece: no other is sent until the issue or its files change (#3791,
       # #5212). A note that names a read it waits for is the read hold s, and ends when that lands.
       nb = read && !must && say == "" && noted == "" ? built_nothing(notes) : ""
+      # A note that says the issue waits for a new failure is held until the issue itself changes, which a new failure does when it is
+      # recorded on it; what main did meanwhile does not start another agent on it (#6413).
+      if (nb != "" && waits_for_failure(nb) && !changed_since(nbat, upd, "")) {
+        hold(num, title, "It waits for the next failure: nothing is left to do until one happens, so no agent is started on it; it is proposed again when one is recorded here or the issue changes"); continue
+      }
       if (nb != "" && !changed_since(nbat, upd, g)) {
         if (nbk < 2) sub(/^Nothing was built here:[ \t]*/, "", nb)
         if (length(nb) > 160) nb = substr(nb, 1, 157) "..."

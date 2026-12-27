@@ -396,4 +396,5 @@ queue a change's files are read once for the batch check and the design hold (62
 shell-6 a block that calls a command that does not exist fails and names it (6402)
 shell-6 a look with everything held says so instead of naming an approval (6287)
 shell-6 the script of a part or a block is put together by one Node program (6260)
+shell-1 an issue waiting for a new failure is held until it changes, and a first line of name prefixes places it (drive)
 shell-6 the limit of a block and its missing commands are read by one Node program (6430)

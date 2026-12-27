@@ -206,6 +206,7 @@
 . "$root/tests/blocks/an-issue-never-waits-behind-one-whose-pull-request-is-held.sh"
 . "$root/tests/blocks/one-issue-has-one-agent-a-claim-before-the-start-and-a-check.sh"
 . "$root/tests/blocks/an-agent-that-built-nothing-names-the-next-piece-3791.sh"
+. "$root/tests/blocks/an-issue-waiting-for-a-new-failure-is-held-and-a-prefix-places-6413-6396.sh"
 . "$root/tests/blocks/a-round-is-sized-by-its-work-never-by-free-runners-drive.sh"
 . "$root/tests/blocks/the-round-limit-counts-agents-and-a-follow-up-waits-5849.sh"
 . "$root/tests/blocks/the-plan-publishes-its-own-proposal-and-what-starts-is-what.sh"

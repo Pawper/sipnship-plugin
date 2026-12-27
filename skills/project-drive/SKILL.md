@@ -532,6 +532,7 @@ The goal lines and what each means:
   An agent that built nothing because the design has not landed says so in those words, naming the design
   (`claim.sh N release TOKEN "the design in #M has not landed"`), and the plan holds N until M lands (#5869). One
   whose remainder waits on another issue says `"remainder is X, which waits on #M"`, and N is held until M closes.
+  An agent whose issue has nothing left to do until a check fails again says so (`claim.sh N release TOKEN "waits for a new failure"`), and the plan holds N, saying what it waits for on the Work tab, until the issue changes (#6413).
   **A release that prints `start-again N`** means the agent could not run commands: a fault of the start, not of
   the issue, and no round of it. Claim N again and start an agent in this same tick, once (a release for refused
   commands prints no such line, and that kind of session starts no other: #6148); a second such fault is said in the tick's report and left for the next look.
