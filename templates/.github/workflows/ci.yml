@@ -586,6 +586,9 @@ jobs:
           # The job's own temp folder, so what a test leaves is the job's to
           # clear and never piles up in the machine's Temp folder.
           TMPDIR: ${{ runner.temp }}
+          # Windows programs, Node among them, read TEMP and TMP instead.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           # Main's full check: the files of the landing, so a failed block the lists would have left out is named (a miss).
           if [ -n "$CI_FULL_RUN" ] && git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/landed-files.txt" 2>/dev/null; then export TEST_TOUCHED_FILES="$RUNNER_TEMP/landed-files.txt"; fi
@@ -660,6 +663,9 @@ jobs:
           # The job's own temp folder, so what a test leaves is the job's to
           # clear and never piles up in the machine's Temp folder.
           TMPDIR: ${{ runner.temp }}
+          # Windows programs, Node among them, read TEMP and TMP instead.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           # Main's full check: the files of the landing, so a failed block the lists would have left out is named (a miss).
           if [ -n "$CI_FULL_RUN" ] && git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/landed-files.txt" 2>/dev/null; then export TEST_TOUCHED_FILES="$RUNNER_TEMP/landed-files.txt"; fi

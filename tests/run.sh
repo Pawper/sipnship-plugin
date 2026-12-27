@@ -139,6 +139,10 @@ if [ -z "$SUITE_TMP_ROOT" ]; then
   trap 'exit 130' INT TERM HUP
 fi
 TMPDIR=$SUITE_TMP_ROOT
+# Node and other Windows programs read TEMP and TMP, never TMPDIR: without these two, what they make lands in the
+# machine's Temp folder and stays there (#6445).
+TEMP=$SUITE_TMP_ROOT; TMP=$SUITE_TMP_ROOT
+export TEMP TMP
 # Where each block's stderr is kept (tests/parts-lib.sh, #6402). The run that starts this one names the file, so it can
 # print what a block that ended the shell left there; never passed on to a suite a block starts.
 suite_err=${SUITE_ERR_FILE:-$SUITE_TMP_ROOT/block-err.$$}

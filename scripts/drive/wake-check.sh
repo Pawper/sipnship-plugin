@@ -34,7 +34,7 @@ here=$(dirname "$0")
 mkdir -p .scratch/drive 2>/dev/null
 look_begin
 # The wake check's own calls are counted by name, "wake", beside the queue's (#3407); never a gate: with no shipped counter found, nothing is wrapped.
-[ ! -f "$here/../../templates/scripts/ci/queue/gh-count.sh" ] || { . "$here/../../templates/scripts/ci/queue/gh-count.sh"; queue_count_gh_begin "$(mktemp -d "${TMPDIR:-/tmp}/wc-XXXXXX")" wake; }
+[ ! -f "$here/../../templates/scripts/ci/queue/gh-count.sh" ] || { . "$here/../../templates/scripts/ci/queue/gh-count.sh"; wc_dir=$(mktemp -d "${TMPDIR:-/tmp}/wc-XXXXXX"); queue_count_gh_begin "$wc_dir" wake; trap 'look_cache_end; rm -rf "$wc_dir"' EXIT; }
 # Before anything else is read: the checkout this tick runs from is brought level with main, so every
 # fact the rest of the tick gathers is as fresh as the checkout itself, not hours stale with nothing
 # saying so (#3315).

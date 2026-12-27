@@ -42,6 +42,21 @@ kill -9 "$tt_pid" 2>/dev/null
 printf '%s\t%s\t%s\n' "$$" "" "this shell" >> "$SUITE_TMP_ROOT/.spawned"
 printf '%s\t%s\t%s\n' "$PPID" "" "the shell that started this one" >> "$SUITE_TMP_ROOT/.spawned"
 eq "the shell running the check and the one that started it are never named or ended" "" "$(spawned_alive)"
+# Node reads TEMP and TMP, never TMPDIR, on Windows (#6445).
+if command -v node >/dev/null 2>&1; then
+  eq "a folder Node makes in its temp folder is inside the run's own root" "yes" "$(case "$(node -e 'const fs=require("fs"),os=require("os"),p=require("path");process.stdout.write(fs.mkdtempSync(p.join(os.tmpdir(),"tt-node-")))' | tr '\\' '/')" in */.scratch/tests-tmp/run-*/tt-node-*) echo yes ;; *) echo no ;; esac)"
+fi
+eq "the CI tests steps set TEMP and TMP beside TMPDIR" "2 2" "$(grep -c 'TEMP: ${{ runner.temp }}' "$root/templates/.github/workflows/ci.yml") $(grep -c 'TMP: ${{ runner.temp }}' "$root/templates/.github/workflows/ci.yml")"
+# The board read and the wake check each make a folder to count their GitHub calls in, and remove it.
+tt_bin=$(mktemp -d); printf '#!/bin/sh\nexit 0\n' > "$tt_bin/gh"; chmod +x "$tt_bin/gh"
+tt_proj=$(mktemp -d); git -C "$tt_proj" init -q
+tt_left() { # SCRIPT PREFIX: the counting folders SCRIPT leaves in a temp folder of its own, and whether it made any
+  tt_own=$(mktemp -d)
+  (cd "$tt_proj" && PATH="$tt_bin:$PATH" TMPDIR="$tt_own" SIPNSHIP_QUEUE_COUNTING= bounded 120 sh -x "$root/$1" >/dev/null 2>"$tt_own.trace")
+  printf '%s %s' "$(grep -c "mktemp -d $tt_own/$2-" "$tt_own.trace")" "$(ls "$tt_own" | grep -c "^$2-")"
+}
+eq "the board read removes the folder it counts in" "1 0" "$(tt_left hooks/scripts/board-now.sh bn)"
+eq "the wake check removes the folder it counts in" "1 0" "$(tt_left scripts/drive/wake-check.sh wc)"
 eq "a Temp folder over the limit is named with its count" "1" "$(temp_entries_warning 31000 5000 | grep -c "holds 31000 entries (more than 5000)")"
 eq "a Temp folder under the limit says nothing" "" "$(temp_entries_warning 40 5000)"
 eq "an unreadable count says nothing" "" "$(temp_entries_warning '' 5000)"
