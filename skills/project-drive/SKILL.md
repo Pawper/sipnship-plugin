@@ -449,7 +449,10 @@ The goal lines and what each means:
   `queue:hold` label or a `Queue: hold` line) is never landed by the queue, so it is off the `landing` line and out
   of the count that proposes a `drain`; this one unnumbered line keeps it in the proposal. Nothing is sent to it.
 - **Tidy ended worktrees without being asked.** When the brief names a backlog of worktrees (more than ten besides
-  the main checkout), run `sh scripts/worktrees.sh prune --apply --closed` once in the round's tidying step. It removes only
+  the main checkout), or counts more than ten made for dispatched agents in `.claude/worktrees` (a count it keeps apart
+  and never calls a backlog), run `sh scripts/worktrees.sh prune --apply --closed` once in the round's tidying step. It covers
+  both folders: the project's worktrees folder and `.claude/worktrees`, where an agent's folder stays locked, and so
+  left alone, while the agent runs. It removes only
   clean worktrees whose pull request ended, keeps every commit in its branch (a closed one under a `closed/NAME` tag), and names each one it skipped and why;
   it never deletes a folder with uncommitted files, and the drive does not remove anything by hand.
 - **Check the worktrees folder before any agent starts.** A tick woken on a self-hosted runner runs as the runner's
@@ -461,7 +464,8 @@ The goal lines and what each means:
   agent, set no issue In progress, and put the `waits:` line in the published round (the Work tab shows it, in plain
   words) and the `detail:` line in a secondary line of the proposal comment; landing, proposing and tidying go on.
   The folder is `worktreesDir` in the config when set, else where the project's worktrees already live. Never
-  work around it by making a worktree somewhere else.
+  work around it by making a worktree somewhere else. (An isolated agent kept in the folder its runtime gave it is
+  not that: the brief's "where to work" line below says so.)
 - **Check that a build's commands can run before any unit is claimed.** `approval.sh` also runs
   `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/commands-access.sh"` (node, npx and git, bounded) and, when it prints
   `held:` instead of `ok`, drops `dispatch`, `start-next` and `start-now` goals with one `held:` line: claim
@@ -501,6 +505,12 @@ The goal lines and what each means:
   line saying so and build nothing; your own token is not a reason to stop.
   The brief also says: push your branch at your first commit (`git push -u origin HEAD`), so the card on Work shows the
   branch within minutes and nothing is lost when the run ends at its time limit; push again as you go (#2437).
+  The brief also says where to work (#6355). Make your worktree in the project's worktrees folder (`worktreesDir`,
+  else where the project's worktrees already live). An agent started with isolation may already be in a folder the
+  runtime made under `.claude/worktrees` and be refused one anywhere else: then work in that folder, and do not try
+  another road. There, make a branch for the unit (`git switch -c issue-N-WORDS`) and push it under that same name,
+  never from a detached commit or the runtime's branch to another name, so the cleanup can tell when its change has
+  landed. Say in the final report which folder was used.
   A session shows on an issue only when it works that issue (it holds the claim, or is in a worktree or on a branch
   for it): the drive's own session, which plans and starts agents, is the drive on the round, never an agent on
   each issue it only read, and two runs at once report under their own identities side by side (#2633).
