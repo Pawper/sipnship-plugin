@@ -387,3 +387,4 @@
 . "$root/tests/blocks/a-look-with-everything-held-says-so-6287.sh"
 . "$root/tests/blocks/a-parts-or-blocks-script-is-put-together-in-node-6260.sh"
 . "$root/tests/blocks/a-model-is-tried-at-three-jobs-and-judged-by-sipnship-6357.sh"
+. "$root/tests/blocks/the-seconds-a-block-may-take-and-its-missing-commands-are-read-in-node-6430.sh"

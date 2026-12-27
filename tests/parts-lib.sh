@@ -92,7 +92,7 @@ part_of() {
   parts_data | awk -v b="$1" '{ n = $0; sub(/^[^ ]+ /, "", n); if (n == b) { print $1; exit } }'
 }
 
-# Where the programs are (tests/suite-script.mjs, tests/parts-touching.mjs), though a test points root at a made-up
+# Where the programs are (tests/suite-script.mjs, tests/parts-touching.mjs, tests/suite-watch.mjs), though a test points root at a made-up
 # suite after sourcing this.
 parts_lib_root=$root
 
@@ -136,12 +136,7 @@ stop_if_red() {
 # block_limit NAME LIMITS: the seconds block NAME may take. LIMITS is the
 # text of tests/block-limits.txt, "SECONDS NAME" a line; a block it does
 # not name gets 60.
-block_limit() {
-  printf '%s\n' "$2" | tr -d '\r' | awk -v b="$1" '
-    /^[ \t]*(#|$)/ { next }
-    { n = $1; sub(/^[ \t]*[0-9]+[ \t]+/, ""); if ($0 == b) { print n; found = 1; exit } }
-    END { if (!found) print 60 }'
-}
+block_limit() { printf '%s\n' "$2" | node "$parts_lib_root/tests/suite-watch.mjs" limit "n:$1"; }
 
 # console_crash_only LOG: yes when a node test run's TAP log (the owner
 # console block's own run) failed only because a test file crashed the
@@ -188,15 +183,7 @@ err_left() {
 # missing_commands SCRIPT ROOT < stderr: the name of each command the shell did not find, once each, from lines the
 # shell wrote about SCRIPT (the running suite) or a file under ROOT. Both shells' wordings: "FILE: line 7: NAME:
 # command not found" (bash) and "FILE: 7: NAME: not found" (dash).
-missing_commands() {
-  MC_SCRIPT=$1 MC_ROOT=$2 awk '
-    { sub(/\r$/, "") }
-    !sub(/: command not found$/, "") && !sub(/: not found$/, "") { next }
-    !match($0, /: (line )?[0-9]+: /) { next }
-    { file = substr($0, 1, RSTART - 1); name = substr($0, RSTART + RLENGTH) }
-    file != ENVIRON["MC_SCRIPT"] && index(file, ENVIRON["MC_ROOT"] "/") != 1 { next }
-    name !~ /: / && !(name in seen) { seen[name] = 1; print name }'
-}
+missing_commands() { node "$parts_lib_root/tests/suite-watch.mjs" missing "p:$1" "p:$2"; }
 
 # err_end: give stderr back, print what the block wrote there, and fail the block for each command not found.
 err_end() {

@@ -1,0 +1,48 @@
+// suite-watch.mjs: two reads the suite's block runner makes, in one Node program instead of two awk programs
+// (#6430). Called by block_limit and missing_commands in tests/parts-lib.sh, which say what each is for.
+//   (a name or a path goes with "n:" or "p:" before it, so that Git Bash never rewrites one with a slash)
+//   node suite-watch.mjs limit NAME < block-limits.txt
+//   node suite-watch.mjs missing SCRIPT ROOT < stderr
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const linesOf = (text) => text.split('\n').map((line) => line.replace(/\r$/, ''));
+
+// The seconds the block called name may take: a line of the limits is "SECONDS NAME"; a block not named gets 60.
+export const blockLimit = (name, limits) => {
+  for (const line of linesOf(limits)) {
+    if (/^[ \t]*(#|$)/.test(line)) continue;
+    const m = /^[ \t]*([0-9]+)[ \t]+(.*)$/.exec(line);
+    if (m && m[2] === name) return m[1];
+  }
+  return '60';
+};
+
+// The name of each command the shell did not find, once each, from lines it wrote about script (the running suite)
+// or a file under root. Both shells' wordings: "FILE: line 7: NAME: command not found" (bash) and
+// "FILE: 7: NAME: not found" (dash).
+export const missingCommands = (stderr, script, root) => {
+  const seen = new Set();
+  for (const raw of linesOf(stderr)) {
+    const said = raw.replace(/: command not found$/, '').replace(/: not found$/, '');
+    if (said === raw) continue;
+    const m = /: (line )?[0-9]+: /.exec(said);
+    if (!m) continue;
+    const file = said.slice(0, m.index);
+    const name = said.slice(m.index + m[0].length);
+    if (file !== script && !file.startsWith(`${root}/`)) continue;
+    if (!name.includes(': ')) seen.add(name);
+  }
+  return [...seen];
+};
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [mode, a, b] = process.argv.slice(2).map((arg) => arg.replace(/^[np]:/, ''));
+  const input = readFileSync(0, 'utf8');
+  if (mode === 'limit') process.stdout.write(`${blockLimit(a, input)}\n`);
+  else if (mode === 'missing') for (const name of missingCommands(input, a, b)) process.stdout.write(`${name}\n`);
+  else {
+    process.stderr.write('suite-watch.mjs: limit NAME | missing SCRIPT ROOT\n');
+    process.exit(2);
+  }
+}
