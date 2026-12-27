@@ -85,7 +85,7 @@ const real = {
     return machineReading(ms, kept && kept.ms);
   },
   approved: (root) => { try { return fs.readFileSync(scratch(root, 'started-goals.txt'), 'utf8').split(/\s+/).filter((x) => /^[1-9]\d{0,8}$/.test(x)).map(Number).slice(0, MAX_APPROVED); } catch { return []; } },
-  // What Maya allowed, from the project's own variable; undefined when none is kept, which leaves the saved choice as it was.
+  // What Maya allowed, from the project's own variable; undefined when none is kept or it cannot be read.
   allowed: (root) => {
     if (process.env.SIPNSHIP_PAID_PROVIDERS) return paidMonth.readAllowed(process.env.SIPNSHIP_PAID_PROVIDERS);
     const r = gh(root, ['api', 'repos/{owner}/{repo}/actions/variables/SIPNSHIP_PAID_PROVIDERS', '--jq', '.value']);
@@ -138,9 +138,10 @@ async function hermesTurn(root, opts = {}, d = {}) {
   const usage = readUsage(root);
   const outOfUsage = Boolean(usage && now < usage.retryAt);
   const machine = x.machine(root, now);
-  // A paid provider takes a job only when Maya allowed it and the month's spending leaves room; with no allowance kept, the saved choice stands.
-  const allowed = x.allowed(root);
-  const paidWhy = allowed ? (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now)) : () => '';
+  // A paid provider takes a job only when Maya allowed it and the month's spending leaves room. With no allowance kept, none is
+  // allowed: a copy of the saved choice made before the allowance existed may still name a paid model nobody allowed.
+  const allowed = x.allowed(root) || {};
+  const paidWhy = (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now));
   const turn = turnFor(line, KIND, { outOfUsage, machine, paidWhy });
   const again = usage && outOfUsage ? ` Claude is asked again at ${atWords(usage.retryAt)}.` : '';
   if (turn.who === 'none') return { handled: true, outcome: `Nothing could take this round now: ${turn.why}.${again}` };

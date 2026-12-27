@@ -74,6 +74,15 @@ test('a provider Maya did not allow is not used even with a key on the computer'
   assert.deepStrictEqual(w.rounds, []);
 });
 
+test('a project copy that already names a paid model spends nothing while no allowance is kept', async () => {
+  const root = home();
+  const w = world(root, { allowed: () => undefined });
+  const h = await hermesTurn(root, { usage: OUT }, w.d);
+  assert.strictEqual(h.handled, true);
+  assert.match(h.outcome, /Nebius is not allowed yet/);
+  assert.deepStrictEqual(w.rounds, []);
+});
+
 test('an allowed month with room runs the job and counts what it cost', async () => {
   const root = home();
   const w = world(root, { allowed: () => ({ nebius: { monthlyLimit: 20 } }) });

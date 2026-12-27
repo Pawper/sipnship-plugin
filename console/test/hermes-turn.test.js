@@ -44,7 +44,7 @@ function world(root, extra = {}) {
     release: (r, n, token, why) => { w.released.push([n, token, why]); },
     runRound: async (r, n, o) => { w.rounds.push([n, o.choice]); return extra.round ? extra.round(n) : { done: true, sentence: 'Opened the change for the herb bed.', copy: '/copy' }; },
     stop: (r, n) => { w.stopped.push(n); },
-    allowed: () => undefined,
+    allowed: () => ({ nebius: { monthlyLimit: 20 } }),
     ...(extra.d || {}),
   };
   return w;
@@ -270,6 +270,7 @@ fs.appendFileSync(log, JSON.stringify({ args: a, body: (a.find((x) => x.startsWi
 if (/issues\\/37$/.test(line)) process.stdout.write(JSON.stringify({ number: 37, title: 'Water the herb bed on a schedule', state: 'open', body: ${JSON.stringify(WATER.body)}, labels: [{ id: 1, name: 'state:ready', color: 'fff' }, { id: 2, name: 'bug' }] }));
 else if (/issues\\/36$/.test(line)) process.stdout.write(JSON.stringify({ number: 36, title: 'Tidy the beds', state: 'open', body: ${JSON.stringify(FOLDER.body)}, labels: [{ name: 'state:ready' }] }));
 else if (/issues\\/35$/.test(line)) process.stdout.write(JSON.stringify({ number: 35, title: 'Rain sensor', state: 'open', pull_request: { url: 'x' }, labels: [] }));
+else if (/actions\\/variables\\/SIPNSHIP_PAID_PROVIDERS/.test(line)) process.stdout.write('{"v":1,"paid":{"nebius":{"monthlyLimit":20}}}\\n');
 else if (/actions\\/variables/.test(line)) process.stdout.write(process.env.FAKE_GH_LINE + '\\n');
 else if (/issues\\/\\d+\\/comments\\?/.test(line)) process.stdout.write('["an old comment"]');
 else if (/issues\\?labels=drive/.test(line)) process.stdout.write('90\\n');
@@ -292,6 +293,7 @@ function fakeGh(extra = {}) {
 
 test('the real readers turn GitHub\'s own JSON into a picked job, from the saved variable to the round, with only gh faked', async () => {
   delete process.env.SIPNSHIP_WORKFLOW_MODELS;
+  delete process.env.SIPNSHIP_PAID_PROVIDERS;
   const g = fakeGh();
   try {
     const root = home();
