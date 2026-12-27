@@ -75,6 +75,7 @@ fact blockold "$(yn joined_by_rules "$(h old2)")"
 bt=$(joined_by_rules "$(h blk2)") || bt=""
 mkdir -p "$JL_DIR/x/tests/blocks"
 for p in tests/run.sh tests/blocks.list tests/blocks/b1.sh tests/blocks/b2.sh tests/blocks/water.sh; do git show "$bt:plugin/$p" > "$JL_DIR/x/$p"; done
+cp "$JL_ROOT/tests/suite-text.mjs" "$JL_ROOT/tests/suite-script.mjs" "$JL_DIR/x/tests/"
 root=$JL_DIR/x; . "$JL_ROOT/tests/parts-lib.sh"
 fact suite "$(suite_text "$JL_DIR/x/tests/run.sh" | suite_blocks | tr '\n' ',')"
 # the word the drain reads

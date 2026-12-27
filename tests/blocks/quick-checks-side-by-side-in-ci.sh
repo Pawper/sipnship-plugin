@@ -188,7 +188,7 @@ if [ -f "$root/../scripts/ci/suite-parts-check.sh" ] && [ -f "$root/../scripts/c
   qs_sp=$(mktemp -d)
   (
     cd "$qs_sp" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
-    mkdir -p plugin/tests && cp "$root/tests/parts-lib.sh" plugin/tests/
+    mkdir -p plugin/tests && cp "$root/tests/parts-lib.sh" "$root/tests/suite-text.mjs" "$root/tests/suite-script.mjs" plugin/tests/
     printf '#!/bin/sh\n[ "$1" = --block ] && { : > "$(dirname "$0")/ran-alone"; exit 1; }\nsection '"'"'garden beds'"'"'\n:\n' > plugin/tests/run.sh
     printf 'beds garden beds\n' > plugin/tests/parts.txt
     printf '!own-run plugin\n!parts plugin beds=cd plugin && sh tests/run.sh --part beds\nplugin plugin/*\n' > classes-own.txt

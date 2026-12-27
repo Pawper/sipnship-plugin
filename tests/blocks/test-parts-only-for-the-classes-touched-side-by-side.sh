@@ -63,7 +63,7 @@ if [ -f "$pj_repo" ] && grep -q '^!parts plugin' "$pj_repo"; then
   sed 's/ shell-3=[0-9][0-9]*//' "$pj_repo" > "$pj_ord/classes.txt"
   eq "a part with no length fails the order check, naming it" "1 yes" "$(sh "$pj_ord/parts-order-check.sh" >/dev/null 2>"$pj_ord/err"; printf "%s " "$?"; grep -q 'shell-3 has no length' "$pj_ord/err" && echo yes || echo no)"
   # The faults a full run found on main are caught on the pull request (#2184): suite-parts-check.sh reads the suite's files and runs none of it.
-  pj_sp=$(mktemp -d); mkdir -p "$pj_sp/tests"; cp "$root/tests/parts-lib.sh" "$pj_sp/tests/"
+  pj_sp=$(mktemp -d); mkdir -p "$pj_sp/tests"; cp "$root/tests/parts-lib.sh" "$root/tests/suite-text.mjs" "$root/tests/suite-script.mjs" "$pj_sp/tests/"
   printf "#!/bin/sh\nsection 'garden beds'\n:\nsection 'watering'\n:\n# --- end of blocks\n" > "$pj_sp/tests/run.sh"
   printf 'beds garden beds\nwet watering\n' > "$pj_sp/tests/parts.txt"
   printf '!parts plugin beds=cd plugin && sh tests/run.sh --part beds; wet=sh scripts/ci/there.sh\n' > "$pj_sp/classes.txt"
