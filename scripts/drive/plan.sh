@@ -106,6 +106,7 @@ rules=""
 [ -f scripts/ci/classes.txt ] && [ -f scripts/ci/lib.sh ] && rules=$(cat scripts/ci/classes.txt)
 tab=$(printf '\t'); us=$(printf '\037')
 tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
 
 # Turn the facts into a snapshot (snapshot-rows-lib.sh).
 snapshot_rows "$facts" "$rules" "$owner_phrases" >> "$tmp"

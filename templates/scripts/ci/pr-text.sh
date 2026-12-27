@@ -27,6 +27,7 @@ if [ -n "${CHECKS_DONE:-}" ] && [ -f "$CHECKS_DONE/pr-$mode.txt" ]; then cat "$C
 tries=${PR_TEXT_TRIES:-6}; wait_s=${PR_TEXT_WAIT:-5}
 repo=${GITHUB_REPOSITORY:-'{owner}/{repo}'}
 errf=$(mktemp 2>/dev/null) || errf=/dev/null
+trap '[ "$errf" = /dev/null ] || rm -f "$errf"' EXIT
 i=1
 while [ "$i" -le "$tries" ]; do
   if text=$(gh api "repos/$repo/pulls/$pr" --jq "$jq_text" 2>"$errf"); then

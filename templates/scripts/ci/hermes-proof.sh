@@ -118,6 +118,7 @@ run() {  # BASE CHANGE OUT
   if [ -z "$r_code" ]; then finish "$r_out" no-code none; return 0; fi
   if [ -z "$r_tests" ]; then finish "$r_out" no-test none; return 0; fi
   r_tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/hermes-proof.XXXXXX") || { finish "$r_out" not-shown no-place; return 0; }
+  trap 'rm -rf "$r_tmp"' EXIT  # run is the last thing this process does
   mkdir -p "$r_tmp/with" "$r_tmp/without"
   # With: the change as it stands. Without: the project's main, and then the change's tests and what travels with them put back.
   cg "$r_change" archive HEAD | tar -x --no-same-owner -C "$r_tmp/with" || { finish "$r_out" not-shown unpack; return 0; }
