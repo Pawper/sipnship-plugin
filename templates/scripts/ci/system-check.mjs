@@ -61,6 +61,15 @@ const git = (args) => {
   return r.status === 0 ? r.stdout.replace(/\n+$/, '') : null;
 };
 
+// Whether a commit is on main (or the branch CI names as the base), which tells CI's merge into main from a
+// branch that merged some other commit in. True where no such branch can be read.
+const onMain = (commit) => {
+  const base = process.env.GITHUB_BASE_REF;
+  const refs = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master', ...(base ? ['origin/' + base] : [])]
+    .filter((r) => git(['rev-parse', '-q', '--verify', r + '^{commit}']) !== null);
+  return !refs.length || refs.some((r) => git(['merge-base', '--is-ancestor', commit, r]) !== null);
+};
+
 export function main(argv) {
   if (!argv[0] || !argv[1]) { console.error('system-check.sh: usage: system-check.sh BASE HEAD'); return 1; }
   let from = argv[0];
@@ -68,7 +77,10 @@ export function main(argv) {
   const mb = git(['merge-base', from, head]) || '';
   if (git(['rev-parse', '-q', '--verify', `${head}^2`]) !== null) {
     if (mb && lines(git(['rev-parse', `${head}^@`]) || '').includes(mb)) from = mb;
-    else from = git(['rev-parse', `${head}^1`]);
+    else {
+      const first = git(['rev-parse', `${head}^1`]);
+      from = !mb || onMain(first) ? first : mb;
+    }
   } else if (mb) from = mb;
   const changed = git(['diff', '--name-only', from, head]);
   if (changed === null) { console.error(`Could not read the diff between ${from} and ${head}; the checkout may be shallow (use fetch-depth: 0). This is not a missing System list.`); return 1; }

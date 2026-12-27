@@ -88,6 +88,34 @@ EOF
   eq "and every kind of finding is named" "yes" "$(for w in 'literal colour' 'does not define' 'sizes-by-name' 'own tooltip' 'copy module'; do grep -q "^literals .*$w.* rc 1\$" "$dn.out" || { echo "no: $w"; exit; }; done; echo yes)"
   eq "and a screen pair's new gap and unpaired file are named" "yes" "$(for w in 'different type roles' 'in no pair'; do grep -q "^pairs .*$w.* rc 1\$" "$dn.out" || { echo "no: $w"; exit; }; done; echo yes)"
   rm -rf "$dn" "$dn.out"
+  # A branch that merged in a commit that is not main itself but holds main's newer work (#6387): here a change
+  # brought up ahead of another. What main added is not the branch's, what the branch added still is.
+  dm=$(mktemp -d)
+  (
+    cd "$dm" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
+    mkdir -p design scripts/ci scripts/design src
+    cp "$root/templates/scripts/design/design-lib.sh" scripts/design/
+    cp "$root/templates/scripts/ci/"design-check* "$root/templates/scripts/ci/system-check.mjs" "$root/templates/scripts/ci/system-changes-read.mjs" scripts/ci/
+    printf 'process.exit(0)\n' > scripts/design/generate.mjs
+    printf '{}\n' > design/tokens.json; printf 'export const a = 1;\n' > src/a.ts
+    git add -A && git commit -qm base
+    git checkout -qb branch && printf 'notes\n' > notes.md && git add -A && git commit -qm branch
+    git checkout -q main && printf "const soil = '#8a5a2b';\n" > src/soil.ts && printf 'BEDS_KEY=x\n' > .env.example && git add -A && git commit -qm main
+    git checkout -qb landing && printf 'o\n' > other.md && git add -A && git commit -qm landing
+    dm_all() {
+      for dm_p in "node scripts/ci/design-check.mjs" "sh scripts/ci/design-check-shell.sh" "node scripts/ci/system-check.mjs"; do
+        $dm_p "$(git merge-base main HEAD)" HEAD > /dev/null 2> "$dm.err"; printf '%s ' $?
+      done
+    }
+    export SPEC_TEXT= PR_TEXT=
+    git checkout -qb ahead branch && git merge -q --no-edit landing && dm_all && echo
+    git checkout -qb own branch && printf "const sky = '#112233';\n" > src/sky.ts && printf 'WELL_KEY=x\n' > .env.sample && git add -A && git commit -qm own && git merge -q --no-edit landing
+    dm_all; echo
+    node scripts/ci/design-check.mjs "$(git merge-base main HEAD)" HEAD 2>&1 | grep -c 'soil\|sky'
+  ) > "$dm.out" 2> /dev/null
+  eq "what main added does not read as the branch's after a merge of a commit ahead of it (#6387)" "0 0 0 " "$(sed -n 1p "$dm.out")"
+  eq "and what the branch itself added is still refused" "1 1 1  1" "$(sed -n 2p "$dm.out") $(sed -n 3p "$dm.out")"
+  rm -rf "$dm" "$dm.out" "$dm.err"
 else
   printf 'skip  node is not installed, so the node design check did not run\n'
 fi

@@ -59,6 +59,17 @@ else
   echo "node is not on the PATH, so the generated design files were not checked." >&2
 fi
 
+# on_main COMMIT: whether it is on main (or the branch CI names as the base); true where no such branch can be read.
+on_main() {
+  om_any=no
+  for om_r in origin/HEAD origin/main origin/master main master ${GITHUB_BASE_REF:+"origin/$GITHUB_BASE_REF"}; do
+    git rev-parse -q --verify "$om_r^{commit}" >/dev/null 2>&1 || continue
+    om_any=yes
+    ! git merge-base --is-ancestor "$1" "$om_r" 2>/dev/null || return 0
+  done
+  [ "$om_any" = no ]
+}
+
 base=${1:-origin/main}; head=${2:-}
 # A pull request is judged on its own lines only. When HEAD is the merge of
 # the branch into main as it is now (two parents), the base is that merge's
@@ -67,11 +78,17 @@ base=${1:-origin/main}; head=${2:-}
 # then was once flagged as the pull request's. A branch here that merged
 # main in is a merge too, but main is its second parent: when where HEAD
 # left BASE is one of the merge's parents, that parent is the base, so what
-# main brought in is never the branch's.
+# main brought in is never the branch's. A merge whose parents neither is that
+# point is CI's merge into main only when its first parent is on main; any
+# other is a branch that merged a commit that is not main (a change brought up
+# ahead of another), judged from where it left main.
 if [ -n "$head" ] && git rev-parse -q --verify "$head^2" >/dev/null 2>&1; then
   mb=$(git merge-base "$base" "$head" 2>/dev/null) || mb=""
   if [ -n "$mb" ] && git rev-parse "$head^@" | grep -qxF "$mb"; then base=$mb
-  else base=$(git rev-parse "$head^1"); fi
+  else
+    first=$(git rev-parse "$head^1")
+    if [ -z "$mb" ] || on_main "$first"; then base=$first; else base=$mb; fi
+  fi
 elif [ -n "$head" ]; then
   # Not a merge commit (a branch tip, a push): diff from where the branch
   # left main, so main's own later changes are never the pull request's.

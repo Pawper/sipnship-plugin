@@ -30,7 +30,7 @@ case "$url" in
   *"labels=drive"*) printf '7\tdrive,drive:auto\t1\n' ;;
   *"/issues/7/comments"*) printf '%s\tQueue ahead: #41 a41a41a41a41a41a41a41a41a41a41a41a41a41a before #42 #43\n' "$(date -u +%s)" ;;
   *"/issues/39") case "$*" in *labels*) [ -z "${AH_WAIT_FAIL:-}" ] || exit 1; echo "${AH_WAIT:-state:in-progress}" ;; *) echo open ;; esac ;;
-  *"/pulls/41") if [ -n "${AH_MOCK:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t\tfalse\t\t%s\n' "$AH_MOCK"; elif [ -n "${AH_LABELS:-}${AH_LINE:-}${AH_LCLOSES:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t%s\t%s\t%s\n' "${AH_LABELS:-}" "${AH_LINE:-false}" "${AH_LCLOSES:-}"; elif [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
+  *"/pulls/41") if [ -n "${AH_REASONS:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t\tfalse\t\tfalse\t%s\n' "$(echo "$AH_REASONS" | tr ' ' '\t')"; elif [ -n "${AH_MOCK:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t\tfalse\t\t%s\n' "$AH_MOCK"; elif [ -n "${AH_LABELS:-}${AH_LINE:-}${AH_LCLOSES:-}" ]; then printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\ttrue\t%s\t%s\t%s\n' "${AH_LABELS:-}" "${AH_LINE:-false}" "${AH_LCLOSES:-}"; elif [ -n "${AH_MERGED:-}" ]; then printf 'closed\ttrue\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\tnull\n'; else printf 'open\tfalse\ta41a41a41a41a41a41a41a41a41a41a41a41a41a\t%s\n' "${AH_MERGEABLE:-true}"; fi ;;
   *"/commits/"*"/status") echo 0 ;;
   *"/pulls?state=open"*) : ;;
   *"labels=ci-red"*) [ -z "${AH_RED_FAIL:-}" ] || exit 1; echo "${AH_RED:-}" ;;
@@ -71,12 +71,30 @@ eq "a fix for a red main is never brought up ahead of a landing (#5606)" "" \
 # A landing whose screens come without their mocks would refuse the push of a change that does not say why (#6373).
 ah_f7=$(printf 'open\t\t\t\t\t\t\t')
 eq "a change is not brought up over the landing's screens: only when the landing gives a mock reason and the change none" "yes no no" \
-  "$(ahead_refused "${ah_f7}true" "open") $(ahead_refused "${ah_f7}true" "${ah_f7}true") $(ahead_refused "${ah_f7}false" "open")"
+  "$(ahead_refused "${ah_f7}true" "open" mock) $(ahead_refused "${ah_f7}true" "${ah_f7}true" mock) $(ahead_refused "${ah_f7}false" "open" mock)"
+# The same for a reason for a look or a deleted file (#6387): fields 9 to 11 are Design:, Parity: and Deletes: lines.
+ah_no="${ah_f7}false${ah_tab}false${ah_tab}false${ah_tab}false"
+ah_design="${ah_f7}false${ah_tab}true${ah_tab}false${ah_tab}false"
+ah_parity="${ah_f7}false${ah_tab}false${ah_tab}true${ah_tab}false"
+ah_deletes="${ah_f7}false${ah_tab}false${ah_tab}false${ah_tab}true"
+eq "nor over a reason for a look or a deleted file only the landing gives" "yes yes yes" \
+  "$(ahead_refused "$ah_design" "$ah_no" design) $(ahead_refused "$ah_parity" "$ah_no" design) $(ahead_refused "$ah_deletes" "$ah_no" delete)"
+eq "a change giving its own reason is still brought up, a Design: line answering for a screen pair too" "no no no no" \
+  "$(ahead_refused "$ah_design" "$ah_design" design) $(ahead_refused "$ah_parity" "$ah_design" design) $(ahead_refused "$ah_parity" "$ah_parity" design) $(ahead_refused "$ah_deletes" "$ah_deletes" delete)"
+eq "and a reason for a check the project does not run holds nothing back" "no no" \
+  "$(ahead_refused "$ah_design" "$ah_no" "mock delete") $(ahead_refused "$ah_deletes" "$ah_no" "mock design")"
 mkdir -p "$ah_dir/scripts/ci"; : > "$ah_dir/scripts/ci/mocks.txt"
 eq "the look names nothing behind a landing whose screens the change's push would be refused over" "" "$(ah_look AH_MOCK=true)"
 eq "a landing with no such reason is still anticipated where screens are checked" "1" "$(ah_look AH_MOCK=false | grep -c '^bring-ahead 42:')"
 rm -f "$ah_dir/scripts/ci/mocks.txt"
 eq "with no screen check in the project, a mock reason holds nothing back" "1" "$(ah_look AH_MOCK=true | grep -c '^bring-ahead 42:')"
+mkdir -p "$ah_dir/design" "$ah_dir/scripts/ci"; : > "$ah_dir/design/tokens.json"
+eq "the look names nothing behind a landing whose reason for a look the push would miss (#6387)" "0 0" \
+  "$(ah_look 'AH_REASONS=true false false' | grep -c '^bring-ahead') $(ah_look 'AH_REASONS=false true false' | grep -c '^bring-ahead')"
+rm -f "$ah_dir/design/tokens.json"; : > "$ah_dir/scripts/ci/delete-check.sh"
+eq "nor behind one whose reason for a deleted file it would miss" "0 1" \
+  "$(ah_look 'AH_REASONS=false false true' | grep -c '^bring-ahead 42:') $(ah_look 'AH_REASONS=true true false' | grep -c '^bring-ahead 42:')"
+rm -f "$ah_dir/scripts/ci/delete-check.sh"
 eq "nothing is brought up while the red-main issues cannot be read" "" \
   "$(cd "$ah_dir" && AH_RED_FAIL=1 CLAIM_HOLD_OFF=1 PATH="$ah_dir/bin:$PATH" sh "$root/scripts/drive/ahead.sh")"
 rm -rf "$ah_dir"

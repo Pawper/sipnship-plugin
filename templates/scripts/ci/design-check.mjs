@@ -67,6 +67,15 @@ const escapeReason = (text) => {
   return '';
 };
 
+// Whether a commit is on main (or the branch CI names as the base), which tells CI's merge into main from a
+// branch that merged some other commit in. True where no such branch can be read.
+function onMain(commit) {
+  const base = env.GITHUB_BASE_REF;
+  const refs = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master', ...(base ? [`origin/${base}`] : [])]
+    .filter((r) => run('git', ['rev-parse', '-q', '--verify', `${r}^{commit}`]).status === 0);
+  return !refs.length || refs.some((r) => run('git', ['merge-base', '--is-ancestor', commit, r]).status === 0);
+}
+
 // ------------------------------------------------------------------ the check
 function main() {
   if (!isFile('design/tokens.json')) { out('No design/tokens.json; nothing to check.'); return 0; }
@@ -114,7 +123,11 @@ function main() {
   const ok = (...args) => run('git', args).status === 0;
   if (head && ok('rev-parse', '-q', '--verify', `${head}^2`)) {
     const mb = git('merge-base', base, head);
-    base = mb && git('rev-parse', `${head}^@`).split('\n').includes(mb) ? mb : git('rev-parse', `${head}^1`);
+    if (mb && git('rev-parse', `${head}^@`).split('\n').includes(mb)) base = mb;
+    else {
+      const first = git('rev-parse', `${head}^1`);
+      base = !mb || onMain(first) ? first : mb;
+    }
   } else if (head) {
     const r = run('git', ['merge-base', base, head]);
     if (r.status === 0) base = r.stdout.trim();

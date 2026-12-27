@@ -48,11 +48,19 @@ ahead_claim_issues() {
   printf '%s\n' ${aci:-$2}
 }
 
-# ahead_refused "LANDING FIELDS" "CHANGE FIELDS": "yes" when the push would be refused: the eighth field of each says
-# whether its body has a "Mock: unchanged, <reason>" line. The landing's screens travel with the merge, and the check
-# before the push reads only the receiving change's body, so the landing's reason is not seen (#6373).
+# ahead_refused "LANDING FIELDS" "CHANGE FIELDS" "CHECKS": "yes" when the push would be refused: what the landing
+# brings travels with the merge, and the check before the push reads only the receiving change's body, so a reason
+# only the landing gives is not seen (#6373, #6387). Fields 8 to 11 of each say whether its body has a
+# "Mock: unchanged," line (the screens check, CHECKS word "mock"), a "Design:" line and a "Parity:" line (the
+# design check, "design"; a Design: line answers for both), and a "Deletes:" line (the delete check, "delete").
 ahead_refused() {
-  if [ "$(printf '%s' "$1" | cut -f8)" = true ] && [ "$(printf '%s' "$2" | cut -f8)" != true ]; then echo yes; else echo no; fi
+  awk -F'\t' -v l="$1" -v c="$2" -v k=" $3 " 'BEGIN {
+    split(l, a, "\t"); split(c, b, "\t")
+    no = (k ~ / mock / && a[8] == "true" && b[8] != "true") \
+      || (k ~ / design / && a[9] == "true" && b[9] != "true") \
+      || (k ~ / design / && a[10] == "true" && b[10] != "true" && b[9] != "true") \
+      || (k ~ / delete / && a[11] == "true" && b[11] != "true")
+    print (no ? "yes" : "no") }'
 }
 
 # ahead_short SHA: the first eight characters, how a commit is named in the line and the note.
