@@ -30,7 +30,8 @@ PLAN_READY_MAIN='
   function hold(num, title, why) { print "H\thold\t" num "\t" title "\t" why }
   # The newest notes of an issue say an agent built nothing, with no piece named to build next and no fault of the start
   # (#3791, #5212): what the newest said, else "", with nbk the rounds in a row and nbat the newest note s time when the
-  # read gave one. The drive s own notes of a claim, a release or a state set right stand between them and are passed
+  # read gave one. A single round whose note names a next piece is for the caller to plan; two are held whatever they
+  # name (#6502). A fault of the start is no round. The drive s own notes of a claim, a release or a state set right stand between them and are passed
   # over; any other note (a person s word, a question) ends the run.
   function built_nothing(notes,   L, n, i, t, k, last) {
     n = split(notes, L, "\n"); k = 0; last = ""; nbat = ""; nskip = 0; nbfull = ""
@@ -38,8 +39,8 @@ PLAN_READY_MAIN='
       t = L[i]; gsub(/\r/, "", t); if (t ~ /^[ \t]*$/) continue
       if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) { if (k == 0) nskip++; continue }
       if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
+      if (tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(refused|denied)[a-z0-9 ,\/-]{0,60}command|commands? [a-z ]{0,20}(was|were) (refused|denied)|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can.t|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)|rate limit/) { if (k == 0) return ""; continue }
       if (k == 0) {
-        if ((t ~ /\\nLeft:/ && !waits_for_failure(t)) || tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(refused|denied)[a-z0-9 ,\/-]{0,60}command|commands? [a-z ]{0,20}(was|were) (refused|denied)|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can.t|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)|rate limit/) return ""
         if (match(t, /<built-at [0-9T:-]+Z>/)) nbat = substr(t, RSTART + 10, RLENGTH - 11)
         nbfull = t; last = t; sub(/\\n.*/, "", last); sub(/^[ \t]*/, "", last); gsub(/\t/, " ", last)
       }
@@ -55,12 +56,18 @@ PLAN_READY_MAIN='
     era = int(y / 400); yoe = y - era * 400; doy = int((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d - 1
     return (era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy - 719468) * 86400 + substr(s, 12, 2) * 3600 + substr(s, 15, 2) * 60 + substr(s, 18, 2)
   }
-  # 1 when the issue (its updated time, UPD) or one of its FILES on main has changed since the note at AT. Five minutes
-  # are allowed for the writes that end the agent s own turn.
   # 1 when a note says the issue has nothing left to do until a new failure happens (#6413).
   function waits_for_failure(t) {
     return tolower(t) ~ /(waits?|waiting|held|needs?) ((for|until|on) )?(a |the |another )?(new|next|another|repeat|second) (failure|fail)/
   }
+  # 1 when a release note says so at its start, which holds whatever its Left words say (#6502).
+  function opens_waiting(t,   s) {
+    s = tolower(t); sub(/\\n.*/, "", s); sub(/^[ \t]*(nothing was built here|not built in [^:]*):[ \t]*/, "", s)
+    sub(/^nothing( was)? built[:.,;]?[ \t]*/, "", s)
+    return s ~ /^(it |this (issue )?)?(waits?|waiting|held|needs?) / && waits_for_failure(substr(s, 1, 60))
+  }
+  # 1 when the issue (its updated time, UPD) or one of its FILES on main has changed since the note at AT. Five minutes
+  # are allowed for the writes that end the agent s own turn.
   function changed_since(at, upd, files,   t, a, i, j, n, f) {
     t = utc_seconds(at); if (!t) return 0
     if (utc_seconds(upd) > t + 300) return 1
@@ -121,32 +128,38 @@ PLAN_READY_MAIN='
       # A held design holds the build, and so does a read the issue, or an agent that built nothing on it, says it waits
       # for (#5179). What the note said is kept, so a look that does not read the comments holds it just the same.
       noted = read ? read_waits(nothing_built(notes)) read_waits(status_note(notes)) land_waits(nothing_built(notes), text) land_waits(status_note(notes), text) : kept[num]
-      # The issue a left note says its remainder waits on, kept the same way, as "A" and its number (#6019).
-      ref = read ? left_wait_ref(say) : (match(noted, /A[0-9]+/) ? substr(noted, RSTART + 1, RLENGTH - 1) : "")
-      if (read && ref == "") ref = status_wait_ref(status_note(notes))  # the status note says "Waits on: #N" (#6204)
-      if (read && ref != "") noted = noted "A" ref ","
+      # Each open issue a left note has said the remainder waits on, kept the same way, as "A" and its number (#6019,
+      # #6502), with the one the status note names on its "Waits on: #N" line (#6204).
+      if (read) {
+        nr = split(left_waits(notes) " " status_wait_ref(status_note(notes)), Q, " ")
+        for (i = 1; i <= nr; i++) if (Q[i] != num && (Q[i] in openissue) && !index("," noted, ",A" Q[i] ",")) noted = noted "A" Q[i] ","
+      }
       if (read) print "W\t" num "\t" noted
       if (!among(ENVIRON["PR_SENT_BACK"], num)) {
         why = design_why(num, text); if (why == "") why = read_wait_why(num, read_waits(text) land_waits(text, "") noted)
         if (why != "") { hold(num, title, why); continue }
       }
       why = draft_why(num, say); if (why != "") { hold(num, title, why); continue }
-      # What is left waits on another open issue, as its newest left note says (#3290, #6019).
-      why = left_wait_why(num, ref); if (why != "") { hold(num, title, why); continue }
+      # What is left waits on another open issue, as a left note said and none since has ended (#3290, #6019, #6502).
+      why = ""; nr = split(noted, Q, ",")
+      for (i = 1; i <= nr && why == ""; i++) if (Q[i] ~ /^A/) why = left_wait_why(num, substr(Q[i], 2))
+      if (why != "") { hold(num, title, why); continue }
       # Its newest ask has no answer, so no second agent is started to find nothing to build (#5016).
       if (read && ask_open(notes)) { hold(num, title, "Waits on your answer: its last question has no answer yet"); continue }
       # An agent built nothing and named no next piece: no other is sent until the issue or its files change (#3791,
-      # #5212). A note that names a read it waits for is the read hold s, and ends when that lands.
-      nb = read && !must && (say == "" || waits_for_failure(say)) && noted == "" ? built_nothing(notes) : ""
+      # #5212). Two in a row hold it until someone writes on it, next piece or not (#6502). A note that names a read it
+      # waits for is the read hold s, and ends when that lands.
+      nb = read && !must && noted == "" ? built_nothing(notes) : ""
+      if (nb != "" && nbk < 2 && say != "" && !waits_for_failure(say) && !opens_waiting(nbfull)) nb = ""
       # A note that says the issue waits for a new failure is held until the issue itself changes, which a new failure does when it is
       # recorded on it; what main did meanwhile does not start another agent on it (#6413).
       if (nb != "" && waits_for_failure(nbfull) && !changed_since(nbat, nskip ? "" : upd, "")) {
         hold(num, title, "It waits for the next failure: nothing is left to do until one happens, so no agent is started on it; it is proposed again when one is recorded here or the issue changes"); continue
       }
-      if (nb != "" && !changed_since(nbat, upd, g)) {
+      if (nb != "" && !changed_since(nbat, nbk >= 2 && nskip ? "" : upd, nbk >= 2 ? "" : g)) {
         if (nbk < 2) sub(/^Nothing was built here:[ \t]*/, "", nb)
         if (length(nb) > 160) nb = substr(nb, 1, 157) "..."
-        hold(num, title, nbk >= 2 ? "Two rounds in a row built nothing on it and named no next piece (the last said: " nb "); it is proposed again once someone writes on it" : "An agent found nothing to build on it (it said: " nb "); it is proposed again once the issue or its files change"); continue
+        hold(num, title, nbk >= 2 ? "Two rounds in a row built nothing on it" (say == "" ? " and named no next piece" : "") " (the last said: " nb "); it is proposed again once someone writes on it" : "An agent found nothing to build on it (it said: " nb "); it is proposed again once the issue or its files change"); continue
       }
       if (among(ENVIRON["PR_ASKED"], num)) print "A\tasked: " num " " asked_line(say)
       else if (read && answer_leads(notes)) { print "L\t" num; print "N\tanswered: " num " You answered this one, so it is first in the next round." }

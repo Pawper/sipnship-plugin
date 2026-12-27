@@ -4,7 +4,7 @@
 # reads an issue as partly landed. A note in the fixed form, on a line of its
 # own in a comment, sizes and places the issue from what it names:
 #     Left: <what is still to build> | areas: <area names>
-# The newest note wins. Pure; sourced by plan.sh and the plugin tests.
+# The newest note wins, but a wait any such note named stays until it is over (#6502). Pure; sourced by plan.sh and the plugin tests.
 
 # LEFT_AWK: the readers of an issue's comments as awk functions, used by the
 # shell functions below and by the plan over every ready issue at once
@@ -76,6 +76,33 @@ LEFT_AWK='
     if (!match(s, /(after|behind|depends on|blocked by|waits on|waiting on|once|when) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)/)) return ""
     r = substr(s, RSTART, RLENGTH); match(r, /[0-9]+/)
     return substr(r, RSTART, RLENGTH)
+  }
+  # Every issue a left line of any comment has said the remainder waits on, "N " each: a later note that does not
+  # repeat the wait does not end it (#6502). A line that says a wait is over ends the ones it names, or every one
+  # when it says "the wait is over" and names none. The plan drops those that have closed.
+  function left_waits(c,   L, n, i, ln, m, j, t, over, named, r, on, order, k, out) {
+    n = split(c, L, "\n")
+    for (i = 1; i <= n; i++) {
+      gsub(/\r/, "", L[i]); m = split(L[i], ln, /\\n/)
+      for (j = 1; j <= m; j++) {
+        t = tolower(ln[j])
+        over = (t ~ /wait( (on|for) (#|issue #?)?[0-9]+)? (is|has)( now)? (over|ended)/)
+        if (over || t ~ /no longer (waits?|waiting|blocked)|(does|do) not( have to| need to)? wait (on|for)/) {
+          named = 0
+          while (match(t, /(#|issue #?)[0-9]+/)) {
+            r = substr(t, RSTART, RLENGTH); t = substr(t, RSTART + RLENGTH); match(r, /[0-9]+/)
+            delete on[substr(r, RSTART)]; named = 1
+          }
+          if (over && !named) for (r in on) delete on[r]
+          continue
+        }
+        if (ln[j] !~ /^[ \t]*Left:/) continue
+        r = left_wait_ref("left\t" ln[j] "\t")
+        if (r != "") { if (!(r in on)) order[++k] = r; on[r] = 1 }
+      }
+    }
+    for (i = 1; i <= k; i++) if (order[i] in on) { out = out order[i] " "; delete on[order[i]] }
+    return out
   }
 '
 
