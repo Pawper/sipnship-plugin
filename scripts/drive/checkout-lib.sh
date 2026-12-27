@@ -38,11 +38,24 @@ checkout_level_with_main() {
   cl_aside=.scratch/drive/moved-aside/$(date +%Y%m%d-%H%M%S); cl_moved=$(checkout_move_twins "$cl_aside")
   if [ -n "$cl_moved" ]; then
     if git merge --ff-only -q origin/main >/dev/null 2>&1; then
-      printf 'checkout: copies of files main now has were moved aside to %s\n' "$cl_aside" >&2; return 0
+      printf 'checkout: copies of files main now has were moved aside to %s\n' "$cl_aside" >&2
+      checkout_restore_moved "$cl_moved"; return 0
     fi
     printf '%s\n' "$cl_moved" | while IFS= read -r cl_f; do mv "$cl_aside/$cl_f" "$cl_f"; done  # still blocked: put back as they were
   fi
   printf 'checkout: %s commit%s behind main and could not be brought level with it: %s\n' "$cl_behind" "$([ "$cl_behind" = 1 ] && echo '' || echo s)" "$(checkout_blocked_why)"
+}
+
+# checkout_restore_moved FILES: after the move level with main, each file that was moved aside is checked to be there
+# with main's content (#6319). One that is missing or changed (another look moving and merging at the same moment can
+# leave it so) is brought back from main; one that still cannot be is named on stderr, never left silent.
+checkout_restore_moved() {
+  printf '%s\n' "$1" | while IFS= read -r cr_f; do
+    [ -n "$cr_f" ] || continue
+    [ -f "$cr_f" ] && [ "$(git hash-object --path="$cr_f" "$cr_f" 2>/dev/null)" = "$(git rev-parse -q --verify "HEAD:$cr_f" 2>/dev/null)" ] && continue
+    git checkout -q HEAD -- "$cr_f" >/dev/null 2>&1 || true
+    [ -f "$cr_f" ] || printf 'checkout: %s was moved aside and could not be put back from main\n' "$cr_f" >&2
+  done
 }
 
 # checkout_stall LINE: checkout_level_with_main's line as the round's "stall:" line, which the Work tab says.

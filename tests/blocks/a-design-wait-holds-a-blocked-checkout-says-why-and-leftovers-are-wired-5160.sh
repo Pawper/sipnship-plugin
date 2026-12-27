@@ -54,3 +54,17 @@ eq "with Auto Drive off the freed note is posted on the drive issue" "1" "$(pl_p
 eq "with Auto Drive on it is not" "" "$(pl_post 'on 5' "$pl_c" "$pl_ready" "" "")"
 pl_h=$(hold_reasons "$(printf 'issue\t71\tFix the watering schedule\tstate:ready\tx\tafter #70\nissue\t70\tMove the planter list\tstate:in-progress\tx\t\n')")
 eq "a Start now held behind a change is answered with its title" "1" "$(pl_post 'on 5' "$pl_c" "$pl_ready" "$pl_h" "" | grep -cF 'log 5 Queue answer: start-now #71: not-started: it waits for "Move the planter list"')"
+
+# After the move level with main, a moved-aside file found missing is brought back, and two runs at once leave all of them there (#6319).
+mv_g="$SUITE_TMP_ROOT/moved-aside-restored"; mkdir -p "$mv_g/origin"
+git -C "$mv_g/origin" init -q -b main && git -C "$mv_g/origin" config user.email t@t && git -C "$mv_g/origin" config user.name t
+printf 'beds\n' > "$mv_g/origin/beds.txt"; git -C "$mv_g/origin" add -A; git -C "$mv_g/origin" commit -q -m one
+git clone -q "$mv_g/origin" "$mv_g/clone" 2>/dev/null
+for mv_n in 1 2 3 4 5 6; do printf 'row %s\n' "$mv_n" > "$mv_g/origin/row$mv_n.txt"; printf 'row %s\n' "$mv_n" > "$mv_g/clone/row$mv_n.txt"; done
+git -C "$mv_g/origin" add -A; git -C "$mv_g/origin" commit -q -m two
+(cd "$mv_g/clone" && checkout_level_with_main >/dev/null 2>&1 & cd "$mv_g/clone" && checkout_level_with_main >/dev/null 2>&1 & wait)
+mv_have=0; for mv_n in 1 2 3 4 5 6; do [ "$(cat "$mv_g/clone/row$mv_n.txt" 2>/dev/null)" = "row $mv_n" ] && mv_have=$((mv_have + 1)); done
+eq "two runs at once leave every moved-aside file in place" "6" "$mv_have"
+rm "$mv_g/clone/row3.txt"
+(cd "$mv_g/clone" && checkout_restore_moved "row3.txt" 2>/dev/null)
+eq "a moved-aside file found missing is brought back with main's content" "row 3" "$(cat "$mv_g/clone/row3.txt" 2>/dev/null)"
