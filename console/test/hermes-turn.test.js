@@ -36,6 +36,7 @@ function world(root, extra = {}) {
     now: () => NOW,
     machine: () => { w.calls.push('machine'); return extra.machine || 'free'; },
     approved: () => issues.map((i) => i.number),
+    sent: () => issues.filter((i) => i.labels.includes('send:hermes')).map((i) => i.number),
     readIssue: (r, n) => { w.calls.push(`issue ${n}`); return issues.find((i) => i.number === n); },
     comments: (r, n) => { w.calls.push(`comments ${n}`); return w.comments[n] || []; },
     postNote: (r, n, body) => { w.notes.push([n, body]); w.comments[n] = [...(w.comments[n] || []), body]; },
@@ -721,4 +722,36 @@ test('a Hermes round that could not name its model, ten times over, is never kep
   let last;
   for (let i = 0; i < 3; i += 1) last = await silentOllama(path.join(root, `try${i}`), { words: LIMIT, resetAt: NOW + 5 * 3600000, retryAt: NOW + 3600000 });
   assert.match(last.h.outcome, /local model could not be told/, 'still tried and still said, not left for the cap');
+});
+
+// "Send to" on one issue (spec 037): the label on the issue says who takes it.
+const toHermes = (i) => ({ ...i, labels: [...i.labels, 'send:hermes'] });
+const toClaude = (i) => ({ ...i, labels: [...i.labels, 'send:claude'] });
+
+test('an issue sent to Hermes goes to Hermes while Claude can work, in a project that saved no Hermes', async () => {
+  for (const line of ['', CLAUDE_ONLY]) {
+    const other = issue(38, 'Label the pots', 'Touches: packages/garden/src/label.ts\n\nName each pot.');
+    const w = world(home(), { line, issues: [other, toHermes(WATER)] });
+    const h = await hermesTurn(home(), {}, w.d);
+    assert.strictEqual(h.handled, false, 'Claude still gets the rest of the round');
+    assert.deepStrictEqual(w.rounds, [[37, { harness: 'hermes', provider: 'local', model: 'local' }]], 'only the sent issue');
+    assert.deepStrictEqual(w.notes, []);
+  }
+});
+
+test('an issue sent to Hermes is Claude\'s after all while this computer is too busy for the local model', async () => {
+  const w = world(home(), { line: CLAUDE_ONLY, issues: [toHermes(WATER)], machine: 'busy' });
+  const h = await hermesTurn(home(), {}, w.d);
+  assert.strictEqual(h.handled, false);
+  assert.deepStrictEqual(w.rounds, []);
+});
+
+test('an issue sent to Claude is not given to Hermes, until Claude is out of usage', async () => {
+  const hermesFirst = edit((k) => { k['small-change'] = { first: k['small-change'].second, second: k['small-change'].first }; });
+  const stays = world(home(), { line: hermesFirst, issues: [toClaude(WATER)] });
+  await hermesTurn(home(), {}, stays.d);
+  assert.deepStrictEqual(stays.rounds, []);
+  const takes = world(home(), { line: hermesFirst, issues: [toClaude(WATER)] });
+  await hermesTurn(home(), { usage: { words: LIMIT, resetAt: null, retryAt: NOW + 3600000 } }, takes.d);
+  assert.deepStrictEqual(takes.rounds.map((r) => r[0]), [37], 'the second choice takes over');
 });

@@ -6,6 +6,7 @@
 // driveChoices, which names only what a Claude choice lets it set.
 
 const CATALOGUE = require('./workflow-catalogue.json');
+const { PAID } = require('./paid-month.js');
 
 const PARAM_CAP = 3000;
 const CHOICE_KEYS = ['harness', 'provider', 'model', 'effort', 'thinking'];
@@ -83,6 +84,47 @@ function hermesNamed(line, kind, given) {
   return [k.first, k.second].find((c) => c.harness === 'hermes' && c.provider === given.provider && c.model === given.model && c.effort === given.effort && c.thinking === given.thinking);
 }
 
+// Maya's "Send to" on one issue (spec 037) is kept as a label on the issue, `send:claude` or `send:hermes`: only someone
+// who can change the project can set it, and nothing in an issue's words can.
+const SEND_PREFIX = 'send:';
+
+/** The agent an issue was sent to, or undefined when it was sent to none, to one SipNShip cannot run, or to two. */
+function sentTo(labels) {
+  const to = (labels || []).map((l) => String(l).trim().toLowerCase()).filter((l) => l.startsWith(SEND_PREFIX)).map((l) => l.slice(SEND_PREFIX.length));
+  return to.length === 1 && CATALOGUE.harnesses.includes(to[0]) ? to[0] : undefined;
+}
+
+// Core's recommended setup (a test keeps them equal), read only for an issue Maya sent on a project that saved nothing.
+const claude = (model, effort, thinking) => ({ harness: 'claude', provider: 'anthropic', model, effort, thinking });
+const LOCAL = { harness: 'hermes', provider: 'local', model: 'local' };
+const USUAL = {
+  coordinate: { first: LOCAL, second: claude('haiku', 'low', false) },
+  'small-change': { first: claude('haiku', 'medium', true), second: claude('sonnet', 'medium', true) },
+  'large-change': { first: claude('opus', 'high', true), second: claude('sonnet', 'high', true) },
+  review: { first: claude('sonnet', 'medium', true), second: claude('opus', 'medium', true) },
+  summarise: { first: claude('haiku', 'low', false), second: LOCAL },
+};
+
+/**
+ * The workflow line one sent issue runs with: the agent it was sent to takes the first choice of its kind, and the choice
+ * that was first takes over (or the second stays, when it is another one). The agent's choice is Maya's own for this kind,
+ * then the recommended one, then its first model not billed by use; a paid choice she has not allowed is passed over. The
+ * line is left as it is when that agent is already first, or has no choice for this kind.
+ */
+function sentLine(line, kind, harness, paidWhy = () => '') {
+  const canon = workflowParam(line);
+  const kinds = canon ? JSON.parse(canon).kinds : JSON.parse(JSON.stringify(USUAL));
+  const setting = kinds[kind];
+  if (!setting || setting.first.harness === harness) return line;
+  const own = [setting.first, setting.second, USUAL[kind].first, USUAL[kind].second];
+  const plain = CATALOGUE.models.filter((m) => !Object.prototype.hasOwnProperty.call(PAID, m.provider)).map((m) => ({ harness: m.harness, provider: m.provider, model: m.model }));
+  const first = [...own, ...plain].find((c) => c.harness === harness && !paidWhy(c));
+  if (!first) return line;
+  const taken = setting.second.harness === first.harness && setting.second.model === first.model;
+  kinds[kind] = { first, second: taken ? setting.first : setting.second };
+  return workflowParam(JSON.stringify({ v: 1, kinds })) || line;
+}
+
 /**
  * The program-start reading the session brief already makes, read into one word: 'busy' when a start now takes 30 ms or
  * more and over twice the machine's own quiet start, 'free' when both are numbers and it does not, and 'unknown' when
@@ -128,4 +170,4 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy 
   return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };
 }
 
-module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading };
+module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, sentTo, sentLine, SEND_PREFIX };

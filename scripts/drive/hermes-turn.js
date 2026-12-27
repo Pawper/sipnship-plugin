@@ -2,7 +2,9 @@
 // A Hermes turn in the drive's tick (specs/039-agentic-workflows, #4201). After the look says something is approved, and
 // before Claude is started, this asks, in this order:
 //   1. the project's saved workflow: a project that saved nothing, or whose workflow names no Hermes for small changes,
-//      is left exactly as it was (the tick goes on to Claude with nothing changed);
+//      is left exactly as it was (the tick goes on to Claude with nothing changed), unless an approved issue was sent
+//      to a Hermes agent (spec 037, "Send to"): that issue runs with the agent it was sent to. An issue sent to Claude
+//      is Claude's, and a Hermes agent takes it only when Claude is out of usage;
 //   2. who can work now (turnFor): Claude, unless it is out of usage by words it wrote itself, kept until its retry
 //      time; a Hermes agent only when this computer's busyness could be read, and a local one only when it is free;
 //   3. when Hermes has the turn, the one fit job (pickJob): software only, the issue's words are data;
@@ -17,8 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { turnFor, machineReading } = require('../../console/workflow-rules.js');
-const { workflowParam } = require('../../console/workflow-rules.js');
+const { turnFor, machineReading, workflowParam, sentTo, sentLine, SEND_PREFIX } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
@@ -85,6 +86,8 @@ const real = {
     return machineReading(ms, kept && kept.ms);
   },
   approved: (root) => { try { return fs.readFileSync(scratch(root, 'started-goals.txt'), 'utf8').split(/\s+/).filter((x) => /^[1-9]\d{0,8}$/.test(x)).map(Number).slice(0, MAX_APPROVED); } catch { return []; } },
+  // The open issues sent to a Hermes agent, by the label on each; none when the list cannot be read.
+  sent: (root) => { const r = gh(root, ['api', `repos/{owner}/{repo}/issues?labels=${encodeURIComponent(`${SEND_PREFIX}hermes`)}&state=open&per_page=100`, '--jq', '.[].number']); return r.status === 0 ? r.stdout.split(/\s+/).filter(Boolean).map(Number) : []; },
   // What Maya allowed, from the project's own variable; undefined when none is kept or it cannot be read.
   allowed: (root) => {
     if (process.env.SIPNSHIP_PAID_PROVIDERS) return paidMonth.readAllowed(process.env.SIPNSHIP_PAID_PROVIDERS);
@@ -132,7 +135,11 @@ async function hermesTurn(root, opts = {}, d = {}) {
     return { handled: true, outcome: held.first ? held.sentence : 'No Hermes job was started: the project\'s git settings are still as the earlier job left them.' };
   }
   const line = x.readLine(root);
-  if (!hermesKind(line)) return { handled: false };
+  const approved = x.approved(root);
+  const sentNow = () => (approved.length ? x.sent(root).filter((n) => approved.includes(n)) : []);
+  // Where the workflow names no Hermes, only an issue sent to one gives it a turn.
+  let sent = hermesKind(line) ? null : sentNow();
+  if (sent && !sent.length) return { handled: false };
   const now = x.now();
   if (opts.usage) keepUsage(root, opts.usage);
   const usage = readUsage(root);
@@ -142,19 +149,32 @@ async function hermesTurn(root, opts = {}, d = {}) {
   // allowed: a copy of the saved choice made before the allowance existed may still name a paid model nobody allowed.
   const allowed = x.allowed(root) || {};
   const paidWhy = (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now));
-  const turn = turnFor(line, KIND, { outOfUsage, machine, paidWhy });
+  const turnOn = (own) => turnFor(own, KIND, { outOfUsage, machine, paidWhy });
+  // The saved workflow's turn (null when nothing is saved), and each issue's own, which is another only when it was sent.
+  const turn = turnOn(line);
+  const turnOf = (issue) => {
+    const to = sentTo(issue.labels);
+    const own = to ? sentLine(line, KIND, to, paidWhy) : line;
+    return { line: own, turn: own === line ? turn : turnOn(own) };
+  };
   const again = usage && outOfUsage ? ` Claude is asked again at ${atWords(usage.retryAt)}.` : '';
-  if (turn.who === 'none') return { handled: true, outcome: `Nothing could take this round now: ${turn.why}.${again}` };
-  if (!turn.hermes) return { handled: false };
+  // What the tick does when no issue has a Hermes turn.
+  const noHermes = () => (turn && turn.who === 'none' ? { handled: true, outcome: `Nothing could take this round now: ${turn.why}.${again}` } : { handled: false });
+  if (!(turn && turn.hermes)) sent = sent || sentNow();
+  if (!(turn && turn.hermes) && !sent.length) return noHermes();
+  const issues = [];
+  for (const n of approved) { try { const i = x.readIssue(root, n); if (i) issues.push(i); } catch { /* an issue that cannot be read is not a job */ } }
+  const theirs = issues.filter((i) => { const t = turnOf(i).turn; return t && t.hermes; });
+  if (!theirs.length && !(turn && turn.hermes)) return noHermes();
   const swept = x.sweep() || [];
-  const r = await hermesJob(root, turn, { x, now, again, claudeCan: !outOfUsage });
+  const r = await hermesJob(root, { issues: theirs, turnOf }, { x, now, again, claudeCan: !outOfUsage });
   // A left-behind process the sweep would not end (it is no longer ours, or could not be named) is said, never ended.
   const leftWords = swept.map((l) => l.why).filter(Boolean)[0];
   if (leftWords) { if (r.outcome) r.outcome += ` ${leftWords}`; else r.said = `${r.said || ''} ${leftWords}`.trim(); }
   return r;
 }
 
-async function hermesJob(root, turn, { x, now, again, claudeCan }) {
+async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan }) {
   // The round is Hermes' only when Claude cannot work: when it can, the tick goes on to Claude after the job and what the
   // job said travels beside it, so one job never uses up the round.
   const said = (outcome) => (claudeCan ? { handled: false, said: outcome } : { handled: true, outcome });
@@ -165,9 +185,7 @@ async function hermesJob(root, turn, { x, now, again, claudeCan }) {
   const tries = readJson(triesFile) || {};
   const entry = (i) => (tries[i.number] && tries[i.number].words === wordsHash(i) ? tries[i.number] : { words: wordsHash(i), setAside: 0, notStarted: 0, failed: false, copies: [] });
   const stopReason = (e) => (e.failed ? 'failed' : e.setAside >= CAP ? 'set-aside' : e.notStarted >= CAP ? 'not-started' : null);
-  const numbers = x.approved(root);
-  const issues = [];
-  for (const n of numbers) { try { const i = x.readIssue(root, n); if (i) issues.push(i); } catch { /* an issue that cannot be read is not a job */ } }
+  const numbers = issues.map((i) => i.number);
   // An issue that failed once, was set aside twice, or could not be started twice is left for Claude, not tried again by itself.
   const retry = issues.filter((i) => !stopReason(entry(i)));
   const dead = issues.filter((i) => stopReason(entry(i)));
@@ -189,9 +207,11 @@ async function hermesJob(root, turn, { x, now, again, claudeCan }) {
   // However this tick ends, the agent it started ends with it.
   const ending = () => { try { x.stop(root, job); } catch { /* nothing running */ } };
   process.once('exit', ending);
+  const { line, turn } = turnOf(issue);
   let result;
   try {
-    result = await x.runRound(root, job, { choice: turn.choice });
+    // The round checks its choice against a workflow line: the sent issue's own, which is the saved one for every other.
+    result = await x.runRound(root, job, { choice: turn.choice, ...(sentTo(issue.labels) ? { choiceLine: () => line } : {}) });
   } catch (e) {
     ending();
     result = { done: false, started: true, sentence: 'The Hermes round stopped before it finished, so nothing was sent to GitHub.' };

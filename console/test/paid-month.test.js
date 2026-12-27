@@ -48,7 +48,7 @@ test('what Maya allowed is read only from the one shape', () => {
 function world(root, extra) {
   const w = { rounds: [], spent: [] };
   w.d = {
-    readLine: () => LINE, now: () => NOW, machine: () => 'free', approved: () => [37], readIssue: () => WATER, comments: () => [], postNote: () => {},
+    readLine: () => LINE, now: () => NOW, machine: () => 'free', approved: () => [37], sent: () => [], readIssue: () => WATER, comments: () => [], postNote: () => {},
     lane: () => 90, claim: () => 'tok', release: () => {}, sweep: () => [], stop: () => {},
     runRound: async (r, n, o) => { w.rounds.push(o.choice.provider); return { done: true, started: true, cost: 0.3, sentence: 'Opened the change.', copy: '/c' }; },
     ...extra,
