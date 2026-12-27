@@ -591,7 +591,9 @@ scripts/ci/deploy-lib.sh efca5893ba28a3cb81fa01b41d3ed516bdcab0db
 scripts/ci/design-check-lines.mjs 6f87ea501260b76f99840c8270fb4e7a9d89eb53
 scripts/ci/design-check-pairs.mjs 5d3eef82a6e4501dddbead08ae225d0ae0704ba1
 scripts/ci/design-check-shell.sh 15648963f0a897151b485c2360cc295c6aee63d3
+scripts/ci/design-check-shell.sh 9fb887519f2707dfe874ad1abc14c6e571ee1438
 scripts/ci/design-check.mjs 098c4c6f2cdef6c77a82dccc8c25db47aa93f244
+scripts/ci/design-check.mjs aec425c85e0ad8969b818cd2552d2824055b3a9e
 scripts/ci/design-check.mjs f1c3c3acd885f2b8a47ec7ccabf09e7d23d109d3
 scripts/ci/design-check.sh 019a9c34cf0d4a84844fd0121a66a3442fabad0d
 scripts/ci/design-check.sh 0a0e2c6f2bc4125bf99a0ae2e4a66ce5ac7c7ac0
@@ -2257,6 +2259,7 @@ scripts/ci/stale-hold-audit.sh 6f01aa46f170af0b6ef290d56a53fc49cf5f6757
 scripts/ci/step-names-check.sh fee05c4bd55db6d18df993b31e3f4799bebb2e43
 scripts/ci/system-changes-read.mjs ae696fd48beaf8acb69415c12791232fcbac975e
 scripts/ci/system-check.mjs 91ade331e9b28c5d864b6ee8e2e6a2f24842b1ac
+scripts/ci/system-check.mjs e168c9d5e8bf5f31cc052983b95ad462b509a05c
 scripts/ci/system-check.sh a23d79c0825a8038125ee980d8c8ab45f1e2d09f
 scripts/ci/test-parts.sh 0eb0d9456490d6da5a7157ac4bf36ab1cf365ed8
 scripts/ci/test-parts.sh 46b51283528a6768c5998ec347489f606102489b
