@@ -35,6 +35,7 @@ function world(root, extra = {}) {
   w.d = {
     readLine: () => { w.calls.push('line'); return extra.line === undefined ? LINE : extra.line; },
     now: () => NOW,
+    local: async () => extra.local,
     machine: () => { w.calls.push('machine'); return extra.machine || 'free'; },
     approved: () => issues.map((i) => i.number),
     sent: () => issues.filter((i) => i.labels.includes('send:hermes')).map((i) => i.number),
@@ -301,7 +302,7 @@ test('the real readers turn GitHub\'s own JSON into a picked job, from the saved
     const root = home();
     const rounds = [];
     const d = {
-      now: () => NOW, machine: () => 'free', approved: () => [35, 36, 37, 99], sweep: () => [],
+      now: () => NOW, machine: () => 'free', local: async () => undefined, approved: () => [35, 36, 37, 99], sweep: () => [],
       claim: (r, n) => `token-${n}`, release: () => {}, stop: () => {},
       runRound: async (r, n, o) => { rounds.push([n, o.choice.provider]); return { done: true, sentence: 'Opened the change for the herb bed.' }; },
     };

@@ -19,7 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { turnFor, machineReading, workflowParam, sentTo, sentLine, SEND_PREFIX } = require('../../console/workflow-rules.js');
+const { turnFor, machineReading, localBusy, workflowParam, sentTo, sentLine, SEND_PREFIX } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
@@ -70,6 +70,14 @@ const claimScript = path.join(__dirname, 'claim.sh');
 /** What claim.sh printed: the token of "claimed TOKEN" when it exited well, else nothing ("taken: WHY" is no claim). */
 const parseClaim = (status, stdout) => { const m = /^claimed (\S+)/m.exec(stdout || ''); return status === 0 && m ? m[1] : null; };
 
+/** How many of this computer's own runner jobs are building now: the runner's worker programs. */
+function checksBuilding() {
+  const win = process.platform === 'win32';
+  const r = win ? spawnSync('tasklist', ['/FI', 'IMAGENAME eq Runner.Worker.exe', '/NH'], { encoding: 'utf8', timeout: 5000 }) : spawnSync('pgrep', ['-fc', 'Runner.Worker'], { encoding: 'utf8', timeout: 5000 });
+  if (r.error) return 0;
+  return win ? (r.stdout.match(/Runner\.Worker\.exe/gi) || []).length : Number(String(r.stdout).trim()) || 0;
+}
+
 /** The outside world of a turn; a test hands in stand-ins for all of it. */
 const real = {
   readLine: (root) => round.realChoiceLine(root),
@@ -84,6 +92,28 @@ const real = {
     const kept = readJson(file);
     writeJson(file, { ms: kept && Number.isFinite(kept.ms) ? Math.min(kept.ms, ms) : ms });
     return machineReading(ms, kept && kept.ms);
+  },
+  // Why a local job must wait now, and how long it has waited; undefined when the saved choice names no local model or this computer
+  // runs no local model server, which leaves the busyness reading above as the only rule.
+  local: async (root, now, line) => {
+    const canon = workflowParam(line);
+    const k = canon && JSON.parse(canon).kinds[KIND];
+    if (!k || ![k.first, k.second].some((c) => c.provider === 'local')) return undefined;
+    const r = await require('../../console/local-models.js').read({ busy: undefined });
+    if (!r) return undefined;
+    const file = scratch(root, 'local-wait.json');
+    const busy = localBusy({
+      card: r.card && { otherWorking: (r.card.busyPercent || 0) >= 50 },
+      cores: r.cores,
+      checksBuilding: checksBuilding(),
+      freeSystemGb: r.freeSystemGb,
+      helpersWorking: 0,
+    });
+    if (!busy) { try { fs.unlinkSync(file); } catch { /* none kept */ } return { busy: '', waitedMs: 0 }; }
+    const kept = readJson(file);
+    const since = kept && Number.isFinite(kept.since) && kept.since <= now ? kept.since : now;
+    if (since === now) writeJson(file, { since });
+    return { busy, waitedMs: now - since };
   },
   approved: (root) => { try { return fs.readFileSync(scratch(root, 'started-goals.txt'), 'utf8').split(/\s+/).filter((x) => /^[1-9]\d{0,8}$/.test(x)).map(Number).slice(0, MAX_APPROVED); } catch { return []; } },
   // The open issues sent to a Hermes agent, by the label on each; none when the list cannot be read.
@@ -149,7 +179,9 @@ async function hermesTurn(root, opts = {}, d = {}) {
   // allowed: a copy of the saved choice made before the allowance existed may still name a paid model nobody allowed.
   const allowed = x.allowed(root) || {};
   const paidWhy = (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now));
-  const turnOn = (own) => turnFor(own, KIND, { outOfUsage, machine, paidWhy });
+  // A local job keeps to this computer's limits (spec 045): it waits for room, and goes to the second choice after five minutes.
+  const local = await x.local(root, now, line);
+  const turnOn = (own) => turnFor(own, KIND, { outOfUsage, machine, paidWhy, ...(local ? { local } : {}) });
   // The saved workflow's turn (null when nothing is saved), and each issue's own, which is another only when it was sent.
   const turn = turnOn(line);
   const turnOf = (issue) => {

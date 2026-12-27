@@ -138,6 +138,25 @@ function machineReading(nowMs, quietMs) {
   return n >= 30 && n > 2 * q ? 'busy' : 'free';
 }
 
+// Local limits (specs/045-local-models), the same rule as packages/core/src/local-models.ts busyLine: why a local job cannot
+// start now, or '' when it can, and how long it waits before the second choice takes it.
+const WAIT_BEFORE_SECOND_MS = 5 * 60 * 1000;
+const SYSTEM_SPARE_GB = 4;
+const PROCESSOR_BUSY_PERCENT = 90;
+const checksAre = (n) => `${n} ${n === 1 ? 'check is' : 'checks are'}`;
+const roomFor = (cores) => Math.max(1, Math.floor(cores / 2));
+
+/** From this computer's reading ({ card, cores, checksBuilding, freeSystemGb, processorBusyPercent, helpersAtOnce, helpersWorking }). */
+function localBusy(r) {
+  if (!r) return '';
+  if (r.card && r.card.otherWorking) return 'Another program is using the graphics card.';
+  const checks = Number(r.checksBuilding) || 0;
+  if (checks > 0 && roomFor(r.cores || 1) - checks <= 0) return `Waiting for room: ${checksAre(checks)} building on this computer.`;
+  if (r.freeSystemGb < SYSTEM_SPARE_GB || r.processorBusyPercent > PROCESSOR_BUSY_PERCENT) return 'This computer is busy.';
+  if (typeof r.helpersAtOnce === 'number' && r.helpersWorking > 0 && r.helpersWorking >= r.helpersAtOnce) return 'Waiting for room: a local helper is already working.';
+  return '';
+}
+
 /**
  * Who takes a round of this kind of work, from the saved workflow: { who: 'first' | 'second' | 'none', choice, hermes,
  * why }, or null when the project saved nothing (a recommended setup counts for nothing: a hosted model costs money, so
@@ -146,7 +165,7 @@ function machineReading(nowMs, quietMs) {
  * slowed by; a hosted one does not wait for it, because the model work is elsewhere and a busy computer is the very
  * reason the second choice exists. A computer whose busyness cannot be read starts no Hermes agent at all.
  */
-function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '' } = {}) {
+function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '', local } = {}) {
   const canon = workflowParam(line);
   const k = canon && JSON.parse(canon).kinds[kind];
   if (!k) return null;
@@ -158,6 +177,8 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy 
     // A paid provider takes a job only when Maya allowed it and this month's spending leaves room under her limit.
     const paid = paidWhy(c);
     if (paid) return paid;
+    // A local job on a computer whose limits are read keeps to them: it waits for room, and goes to the second choice only after five minutes.
+    if (local && c.provider === 'local') return local.busy || '';
     if (machine !== 'free' && machine !== 'busy') return 'how busy this computer is could not be read, so no Hermes agent was started';
     return machine === 'busy' && c.provider === 'local' ? 'this computer is busy and the model runs on it, so the job waits' : '';
   };
@@ -165,9 +186,11 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy 
   const blocked = { first: can(k.first), second: can(k.second) };
   // A busy computer sends Claude's work to the second choice, but only when the second can take it.
   if (!blocked.first && !blocked.second && k.first.harness === 'claude' && machine === 'busy') return answer('second', 'this computer is busy');
+  // The first choice is local and waiting for room: the job waits, nothing is retried, until five minutes have passed.
+  if (local && local.busy && k.first.provider === 'local' && !(local.waitedMs >= WAIT_BEFORE_SECOND_MS)) return { who: 'none', choice: undefined, hermes: false, waiting: true, why: local.busy };
   if (!blocked.first) return answer('first', 'first choice');
   if (!blocked.second) return answer('second', blocked.first);
   return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };
 }
 
-module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, sentTo, sentLine, SEND_PREFIX };
+module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, localBusy, WAIT_BEFORE_SECOND_MS, sentTo, sentLine, SEND_PREFIX };

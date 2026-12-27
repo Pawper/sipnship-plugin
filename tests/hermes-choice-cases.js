@@ -116,3 +116,20 @@ say('claude-takes-it-when-unread', r && r.who === 'second' && r.hermes === false
 // Credits can be bought mid-week, so Claude is asked again within the hour; a reset sooner than that is the time.
 r = outOfUsage("You've hit your session limit · resets 12:30pm (America/Los_Angeles)\n", 1, NOW);
 say('reset-sooner-than-an-hour', r && r.resetAt === at('2026-12-08T20:30:00Z') && r.retryAt === r.resetAt, r);
+
+// A local first choice keeps to this computer's limits: it waits for room, and goes to the second choice after five minutes.
+const { localBusy, WAIT_BEFORE_SECOND_MS } = require('../console/workflow-rules.js');
+const WAITS = 'Waiting for room: 3 checks are building on this computer.';
+r = turnFor(lineOf(KIND.L, KIND.C1), 'small-change', { machine: 'free', local: { busy: WAITS, waitedMs: 60000 } });
+say('local-job-waits-for-room', r && r.who === 'none' && r.waiting === true && r.why === WAITS, r);
+r = turnFor(lineOf(KIND.L, KIND.C1), 'small-change', { machine: 'free', local: { busy: WAITS, waitedMs: WAIT_BEFORE_SECOND_MS } });
+say('local-job-goes-to-second-after-five-minutes', r && r.who === 'second' && r.hermes === false, r);
+r = turnFor(lineOf(KIND.L, KIND.C1), 'small-change', { machine: 'free', local: { busy: '', waitedMs: 0 } });
+say('local-job-starts-when-room', r && r.who === 'first' && r.hermes === true, r);
+const reading = { cores: 8, freeSystemGb: 16, processorBusyPercent: 10, checksBuilding: 0, helpersAtOnce: 1, helpersWorking: 0 };
+say('limit-checks', localBusy({ ...reading, checksBuilding: 4 }) === 'Waiting for room: 4 checks are building on this computer.'
+  && localBusy({ ...reading, checksBuilding: 1 }) === ''
+  && localBusy({ ...reading, helpersWorking: 1 }) === 'Waiting for room: a local helper is already working.'
+  && localBusy({ ...reading, freeSystemGb: 2 }) === 'This computer is busy.'
+  && localBusy({ ...reading, card: { otherWorking: true } }) === 'Another program is using the graphics card.'
+  && localBusy(reading) === '', 0);
