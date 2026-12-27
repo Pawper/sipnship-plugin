@@ -62,4 +62,11 @@ eq "and where the service refuses it, it is still recorded, said and counted" "R
 printf '. "$1/scripts/drive/rollover-post-lib.sh"\nrollover_open "Drive log" "$2" drive\nrollover_carry 8 "$2"\nexit 0\n' > "$fw_d/roll.sh"
 fw_out=$(fw_run 422 "$fw_d/roll.sh" "$root" "$fw_d/note.md")
 eq "a rolled-over issue and a carried comment the service refuses are counted" "rollover:other rollover-comment:other" "$(fw_counted)"
+
+# The line the next note carries says what happened to the earlier one, not always that the service was out of reach (#5843).
+fw_line() { fw_run "$1" "$root/scripts/drive/comment.sh" 5 "$fw_d/note.md" >/dev/null 2>&1; ( cd "$fw_d/repo" && sh -c '. "$1/scripts/drive/app-post-lib.sh"; app_fallback_line' sh "$root" ); }
+eq "after a busy service the next note says it was busy" 'The earlier note that begins "Two beds still need a watering plan." was posted with your own sign-in, because the service was busy.' "$(fw_line 503)"
+eq "after a timeout it says the service took too long" 'The earlier note that begins "Two beds still need a watering plan." was posted with your own sign-in, because the service took too long to answer.' "$(fw_line 28)"
+eq "after a refusal it says the service refused it" 'The earlier note that begins "Two beds still need a watering plan." was posted with your own sign-in, because the service refused it.' "$(fw_line 422)"
+eq "and only when it was out of reach does it say so" 'The earlier note that begins "Two beds still need a watering plan." was posted with your own sign-in, because the service could not be reached.' "$(fw_line 000)"
 rm -rf "$fw_d"

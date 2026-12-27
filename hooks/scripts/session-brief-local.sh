@@ -61,6 +61,11 @@ s_waits() {
     fb=$(awk -F'\t' -v since="$(( $(date +%s) - 172800 ))" '$1 >= since && $3 != "" { n++; r[$3]++ } END { if (n) { s = ""; for (k in r) s = s (s == "" ? "" : ", ") r[k] " " k; print n "\t" s } }' "$fb_file" 2>/dev/null)
     [ -z "$fb" ] || add "Service refusals: ${fb%%	*} posted with your own sign-in since yesterday (${fb#*	}). A service that keeps refusing shows here."
   fi
+  # #5895: a sign-in header kept in the checkout's own settings overrides every sign-in git would use, for every worktree.
+  if [ -n "$fb_dir" ] && [ -f "$fb_dir/config" ]; then
+    hd=$(git config --file "$fb_dir/config" --name-only --get-regexp '^http\..*extraheader$' 2>/dev/null | head -n 1 | tr -d '\r')
+    [ -z "$hd" ] || add "Git sign-in: this checkout's settings hold a sign-in header ($hd), which overrides the saved sign-in and makes every push and fetch from it fail. Remove it with: git config --unset-all $hd"
+  fi
   # Sign-in helpers waiting on a window nobody will answer.
   si=$(run_bounded 5 sh "$here/../../scripts/machine/git-signin-check.sh" line 2>/dev/null)
   [ -n "$si" ] && add "Runner machine: $si"

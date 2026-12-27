@@ -30,19 +30,26 @@ app_note_head() {
 # whoever posts this one: the earlier note went out under the builder's own
 # sign-in.
 app_fallback_line() {
-  af_head=""; af_n=1; af_at=""
+  af_head=""; af_n=1; af_at=""; af_reason=""
   if af_file=$(app_fallback_file) && [ -f "$af_file" ]; then
-    af_head=$(sed -n 2p "$af_file" | tr -d '\r'); af_n=$(sed -n 3p "$af_file" | tr -d '\r'); af_at=$(sed -n 1p "$af_file" | tr -d '\r')
+    af_head=$(sed -n 2p "$af_file" | tr -d '\r'); af_n=$(sed -n 3p "$af_file" | tr -d '\r'); af_at=$(sed -n 1p "$af_file" | tr -d '\r'); af_reason=$(sed -n 4p "$af_file" | tr -d '\r')
   fi
+  # What happened, from the reason service_reason gave (#5843); one nobody recorded reads as not reached, as it always did.
+  case "$af_reason" in
+    timeout) af_why="the service took too long to answer" ;;
+    busy) af_why="the service was busy" ;;
+    signed-out|rate-limit|too-long|other) af_why="the service refused it" ;;
+    *) af_why="the service could not be reached" ;;
+  esac
   case "$af_n" in ''|*[!0-9]*) af_n=1 ;; esac
   # Several notes in a row: say how many, and since when (#3999).
   if [ "$af_n" -gt 1 ]; then
     af_when=$(date -d "@$af_at" '+%Y-%m-%d %H:%M' 2>/dev/null || date -r "$af_at" '+%Y-%m-%d %H:%M' 2>/dev/null)
     echo "$af_n earlier notes were posted with your own sign-in${af_when:+, the first at $af_when}, because the service did not take them."
   elif [ -n "$af_head" ]; then
-    echo "The earlier note that begins \"$af_head\" was posted with your own sign-in, because the service could not be reached."
+    echo "The earlier note that begins \"$af_head\" was posted with your own sign-in, because $af_why."
   else
-    echo "An earlier note was posted with your own sign-in, because the service could not be reached."
+    echo "An earlier note was posted with your own sign-in, because $af_why."
   fi
 }
 
@@ -61,7 +68,8 @@ app_note_file() {
   echo "$an_copy"
 }
 
-# app_note_done FILE VIA_SERVICE
+# app_note_done FILE VIA_SERVICE [REASON]
+# REASON is service_reason's word for why the service did not take it (#5843).
 # After a note: the copy app_note_file made is removed; a note that went through
 # the service (yes) clears the remembered fallback (its line was in it, or there
 # was none); a note that fell back after the service refused it (no) remembers
@@ -78,12 +86,12 @@ app_note_done() {
     # The first words are of the note itself, never of the line it carried.
     [ -n "$ad_head" ] || return 0
     # A second fallback in a row keeps the first one's time and words and counts up (#3999).
-    ad_n=1; ad_at=$(date +%s); ad_first=$ad_head
+    ad_n=1; ad_at=$(date +%s); ad_first=$ad_head; ad_reason=${3:-}
     if [ -f "$ad_file" ]; then
       ad_n=$(sed -n 3p "$ad_file" | tr -d '\r'); case "$ad_n" in ''|*[!0-9]*) ad_n=1 ;; esac; ad_n=$((ad_n + 1))
       ad_at=$(sed -n 1p "$ad_file" | tr -d '\r'); ad_first=$(sed -n 2p "$ad_file" | tr -d '\r')
     fi
-    { printf '%s\n' "$ad_at"; printf '%s\n' "$ad_first"; printf '%s\n' "$ad_n"; } > "$ad_file" 2>/dev/null || true
+    { printf '%s\n' "$ad_at"; printf '%s\n' "$ad_first"; printf '%s\n' "$ad_n"; printf '%s\n' "$ad_reason"; } > "$ad_file" 2>/dev/null || true
   fi
 }
 

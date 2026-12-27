@@ -399,3 +399,4 @@ shell-6 the script of a part or a block is put together by one Node program (626
 shell-1 an issue waiting for a new failure is held until it changes, and a first line of name prefixes places it (drive)
 shell-6 the limit of a block and its missing commands are read by one Node program (6430)
 shell-6 the suite is read back as one script by one Node program (6430)
+shell-3 nothing writes a sign-in header into a real checkout's git settings (#5895)

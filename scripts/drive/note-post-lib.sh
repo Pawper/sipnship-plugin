@@ -40,9 +40,10 @@ note_post() {
     return 0
   fi
   [ -z "$np_service_say" ] || echo "$np_service_say" >&2
-  [ -z "$np_service_say" ] || ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback note "$(service_reason "$np_rc" "$np_code")"
+  np_reason=; [ -z "$np_service_say" ] || ! command -v service_reason >/dev/null 2>&1 || np_reason=$(service_reason "$np_rc" "$np_code")
+  [ -z "$np_service_say" ] || ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback note "$np_reason"
   gh api -X POST "repos/{owner}/{repo}/issues/$np_issue/comments" -F "body=@$np_file" --jq .html_url; np_rc=$?
-  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_post" no; else app_note_done "$np_post" none; fi; fi
+  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$np_service_say" ]; then app_note_done "$np_post" no "$np_reason"; else app_note_done "$np_post" none; fi; fi
   return $np_rc
 }
 

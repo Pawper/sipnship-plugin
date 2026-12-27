@@ -40,9 +40,10 @@ log_post() {
     return 0
   fi
   [ -z "$lp_service_say" ] || echo "$lp_service_say" >&2
-  [ -z "$lp_service_say" ] || ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback log "$(service_reason "$lp_rc" "$lp_code")"
+  lp_reason=; [ -z "$lp_service_say" ] || ! command -v service_reason >/dev/null 2>&1 || lp_reason=$(service_reason "$lp_rc" "$lp_code")
+  [ -z "$lp_service_say" ] || ! command -v service_note_fallback >/dev/null 2>&1 || service_note_fallback log "$lp_reason"
   gh api -X POST "repos/{owner}/{repo}/issues/$lp_issue/comments" -F "body=@$lp_file" --jq .html_url; lp_rc=$?
-  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$lp_service_say" ]; then app_note_done "$lp_post" no; else app_note_done "$lp_post" none; fi; fi
+  if command -v app_note_done >/dev/null 2>&1; then if [ -n "$lp_service_say" ]; then app_note_done "$lp_post" no "$lp_reason"; else app_note_done "$lp_post" none; fi; fi
   return $lp_rc
 }
 
