@@ -9,6 +9,8 @@ const path = require('path');
 const { buildManifest } = require('../plugin-manifest');
 const selfCheck = require('../plugin-self-check');
 const listen = require('../listen');
+const http = require('http');
+const tokens = require('../tokens');
 
 const keys = () => crypto.generateKeyPairSync('ed25519', {
   publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
@@ -76,4 +78,34 @@ test('the listener says one line and does not start on a changed copy', async ()
   const code = await listen.listen({ env, out, once: true, io: { selfCheck: () => ({ state: 'changed', line: selfCheck.REFUSAL }) } });
   assert.equal(code, 1);
   assert.equal(out.text, `${selfCheck.REFUSAL}\n`);
+});
+
+// A stand-in for the service's open-requests read, saying when an exemption ends (or nothing).
+async function startChanged(exemptionUntil) {
+  const server = http.createServer((req, res) => {
+    if (exemptionUntil) res.setHeader('x-sipnship-exemption-until', exemptionUntil);
+    res.end('');
+  });
+  await new Promise((r) => server.unref().listen(0, '127.0.0.1', r));
+  const env = { SIPNSHIP_HOME: tmp(), SIPNSHIP_URL: `http://127.0.0.1:${server.address().port}` };
+  listen.writeState({ on: true, roots: { 4242: tmp() } }, env);
+  tokens.write({ version: 1, repos: { 4242: { fullName: 'maya/rooftop-garden', token: 'garden-token', machine: 'maya-desktop' } } }, env);
+  const out = sink();
+  const io = { selfCheck: () => ({ state: 'changed', line: selfCheck.REFUSAL }), facts: () => ({}), noUpdate: true };
+  try { return { code: await listen.listen({ env, out, once: true, io }), lines: out.text.split('\n') }; } finally { server.close(); }
+}
+
+test('a changed copy under a standing exemption starts and says so on its first line', async () => {
+  const until = new Date(Date.now() + 3600000).toISOString();
+  const r = await startChanged(until);
+  assert.equal(r.code, 0);
+  assert.equal(r.lines[0], selfCheck.underExemption(until));
+});
+
+test('a changed copy with no exemption, or one that has ended, does not start', async () => {
+  for (const until of [undefined, new Date(Date.now() - 1000).toISOString()]) {
+    const r = await startChanged(until);
+    assert.equal(r.code, 1);
+    assert.equal(r.lines[0], selfCheck.REFUSAL);
+  }
 });
