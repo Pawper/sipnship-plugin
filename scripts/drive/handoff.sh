@@ -5,7 +5,8 @@
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/handoff.sh" last
 #   sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/handoff.sh" post FILE [--issue N]
 #
-# A handoff is a comment whose first line starts with the word "Handoff".
+# A handoff is a comment whose first line starts with the word "Handoff", or an entry of the drive issue's one
+# status note, which carries the time as a hidden "sipnship-handoff SECONDS" mark (#5754).
 # last prints the newest one as "epoch<TAB>url", or nothing; post writes
 # FILE as a comment and prints its link, and refuses a file whose first line
 # does not start with that word, since the brief finds it by that line.
@@ -34,7 +35,7 @@ case "$cmd" in
     count=$(printf '%s\n' "$drive_line" | head -n 1 | cut -f3)
     for page in $(comment_pages "$count"); do
       gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page" \
-        --jq '.[] | select(.body | test("^Handoff")) | [(.created_at | fromdateiso8601 | tostring), .html_url] | @tsv' 2>/dev/null
+        --jq '.[] | (if (.body | test("^Handoff")) then (.created_at | fromdateiso8601) else ([.body | scan("<!-- sipnship-handoff ([0-9]+) -->") | .[0] | tonumber] | max) end) as $at | select($at != null) | [($at | tostring), .html_url] | @tsv' 2>/dev/null
     done | tr -d '\r' | sort -n | tail -n 1
     ;;
   post)
