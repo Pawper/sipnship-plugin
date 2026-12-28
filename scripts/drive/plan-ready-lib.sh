@@ -119,6 +119,8 @@ PLAN_READY_MAIN='
       if (say != "") {
         g = left_areas_files(say, areas); if (g == "") g = guess_files(left_title(title, say), mocks, past)
         if (g == "") g = listed_files(text)  # the first line own list still places it when the left note names nothing (#6396)
+        # A note whose paths no area holds (shortened, without the top folder) places nothing; the whole paths of the first line do, as the approval step reads them (#6550).
+        if (g != "" && areas != "" && unit_areas(areas, g) == "") { lf = listed_files(text); if (lf != "" && unit_areas(areas, lf) != "") g = lf }
       } else {
         g = guess_files(text, mocks, past); if (g == "") g = title_area_files(title " " body, areas)
       }

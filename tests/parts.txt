@@ -397,6 +397,7 @@ shell-6 a block that calls a command that does not exist fails and names it (640
 shell-6 a look with everything held says so instead of naming an approval (6287)
 shell-6 the script of a part or a block is put together by one Node program (6260)
 shell-1 an issue waiting for a new failure is held until it changes, and a first line of name prefixes places it (drive)
+shell-1 a left note that shortens its paths is placed from the first line, as the approval step reads it (drive)
 shell-1 a wait stays until it is over, and a note opening with a wait for a new failure holds (drive)
 shell-6 the limit of a block and its missing commands are read by one Node program (6430)
 shell-6 the suite is read back as one script by one Node program (6430)
