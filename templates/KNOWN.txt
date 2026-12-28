@@ -418,6 +418,7 @@ scripts/ci/add-runner.ps1 e77051ba332196c4b06afade1b1b2b1d1fa631ce
 scripts/ci/add-runner.ps1 ec1dd338ea20324ff2d8666ff18127d847b2179c
 scripts/ci/add-runner.ps1 f8abcc98063f7ae333c8d4062e029b2c8a591e03
 scripts/ci/ask-audit.sh 1d513670bed0824798129d520fd2fbd06c3b817e
+scripts/ci/ask-audit.sh 36af65177c32d19345322a54e6c1905f94ab169b
 scripts/ci/ask-audit.sh 481dc800bfb150268d8a436a68cf1d8b1dbbb717
 scripts/ci/ask-audit.sh 72544d774baa871fceda7ad1ee6b714080faaf91
 scripts/ci/ask-audit.sh 87f3c7eef51345e52bfb46a5108d131ce7123f90
@@ -725,6 +726,7 @@ scripts/ci/green-stuck-audit.sh 6427b7414c4cae961425750d1e7e5183bfce99f2
 scripts/ci/green-stuck-audit.sh 78e852629bbc94a2594583d92d829a3405ea6e0f
 scripts/ci/green-stuck-audit.sh a92aa723637a81ad61de4d7ef0d790a0f50c6bea
 scripts/ci/held-ask-lib.sh 60af502f3411367a5ad2cfccf11068c859250849
+scripts/ci/held-ask-lib.sh d67ebe36966c71ec0468ae752bbc6a394be0aac3
 scripts/ci/held-ask-lib.sh d71b2964dd2747a075e2d34be580358e21d2bad0
 scripts/ci/held-change-audit.sh 80fb88b11a45844c26b7b4de74e839e3ebc9d7cf
 scripts/ci/hermes-proof.sh 0577e9470883d030301e636ecf4a5da433f41ac7
