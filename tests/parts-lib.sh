@@ -109,6 +109,9 @@ block_limit() { printf '%s\n' "$2" | node "$parts_lib_root/tests/suite-watch.mjs
 # and a pipe.
 block_limit_file() { node "$parts_lib_root/tests/suite-watch.mjs" limit-file "n:$1" "$2"; }
 
+# join_lines < lines: the lines on one line, a space between them (one process, not a tr and a sed).
+join_lines() { node "$parts_lib_root/tests/suite-watch.mjs" join; }
+
 # console_crash_only LOG: yes when a node test run's TAP log (the owner
 # console block's own run) failed only because a test file crashed the
 # process outright — Windows' STATUS_ACCESS_VIOLATION and kin, reported as
@@ -166,7 +169,7 @@ err_end() {
   : > "$suite_err"
   [ -n "$ee_names" ] || return 0
   fail=$((fail + 1))
-  ee_said=$(printf 'FAIL  the block calls a command that does not exist: %s' "$(printf '%s' "$ee_names" | tr '\n' ' ' | sed 's/ $//')")
+  ee_said=$(printf 'FAIL  the block calls a command that does not exist: %s' "$(printf '%s' "$ee_names" | join_lines)")
   printf '%s\n' "$ee_said"
   block_failed "$ee_said"
 }

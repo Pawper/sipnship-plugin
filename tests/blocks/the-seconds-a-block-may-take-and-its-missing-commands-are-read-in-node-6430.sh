@@ -13,3 +13,5 @@ eq "a limit read from the file itself, and 60 where the file is missing" "45 60"
   "$(block_limit_file compost "$SUITE_TMP_ROOT/sw-limits.txt") $(block_limit_file compost "$SUITE_TMP_ROOT/none.txt")"
 eq "a command not found twice is named once, in order, and a line with a reason after the name is not a command" "pour_water|fill_can" \
   "$(printf '%s\n' '/s/run.sh: line 4: pour_water: command not found' '/s/run.sh: 6: fill_can: not found' '/s/run.sh: line 8: pour_water: command not found' '/p/x.sh: line 3: a: b: command not found' | missing_commands /s/run.sh /p | tr '\n' '|' | sed 's/|$//')"
+eq "lines are joined by one space, with none at the end" "tomatoes basil mint" \
+  "$(printf '%s\n' tomatoes basil mint | join_lines)"

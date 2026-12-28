@@ -257,7 +257,7 @@ if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
     printf 'touching: no part of the suite names those files; nothing to run (sh tests/run.sh --part NAME runs one part)\n'
     exit 0
   fi
-  printf 'touching: %s\n' "$(printf '%s' "$tp" | tr '\n' ' ' | sed 's/ $//')"
+  printf 'touching: %s\n' "$(printf '%s' "$tp" | join_lines)"
   tt_rc=0
   for tt_part in $tp; do
     tt_t=$(date +%s)
@@ -283,7 +283,7 @@ if [ -n "$block_only" ] && [ -z "$RUN_PART" ]; then
 fi
 if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   if ! part_names | grep -qxF -- "$part"; then
-    printf 'unknown part: %s (one of: %s)\n' "$part" "$(part_names | tr '\n' ' ' | sed 's/ $//')"
+    printf 'unknown part: %s (one of: %s)\n' "$part" "$(part_names | join_lines)"
     exit 2
   fi
   # A whole part takes the machine's turn (tests/turn-lib.sh), and ends with the reason when it cannot.

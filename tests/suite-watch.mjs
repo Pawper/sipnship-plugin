@@ -43,6 +43,9 @@ export const missingCommands = (stderr, script, root) => {
 // Yes when a node test run's TAP log shows a test file that crashed and no assertion that failed.
 export const crashOnly = (log) => !log.includes("code: 'ERR_ASSERTION'") && log.includes("code: 'ERR_TEST_FAILURE'");
 
+// The lines of text on one line, a space between them, no space at the end.
+export const joinLines = (text) => text.replace(/\r?\n$/, '').replace(/\r?\n/g, ' ').replace(/ $/, '');
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, a, b] = process.argv.slice(2).map((arg) => arg.replace(/^[np]:/, ''));
   if (mode === 'limit-file') {
@@ -52,6 +55,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const input = readFileSync(0, 'utf8');
   if (mode === 'limit') process.stdout.write(`${blockLimit(a, input)}\n`);
   else if (mode === 'crash') process.stdout.write(crashOnly(input) ? 'yes\n' : 'no\n');
+  else if (mode === 'join') process.stdout.write(`${joinLines(input)}\n`);
   else if (mode === 'missing') for (const name of missingCommands(input, a, b)) process.stdout.write(`${name}\n`);
   else {
     process.stderr.write('suite-watch.mjs: limit NAME | missing SCRIPT ROOT | crash\n');
