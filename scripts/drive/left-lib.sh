@@ -12,8 +12,26 @@
 LEFT_AWK='
   function left_nothing(w) { return tolower(w) ~ /^nothing( left( to build)?| to build)?[.]*$/ }
   function left_trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-  function left_say(c,   L, n, i, ln, m, j, l, w, a, p, words, areas, state) {
+  # A status note (one comment a line, newest entry on top) read as its entries, one a line, oldest first, so a
+  # reader that goes by the newest line finds the newest entry; any other comment is left as it is (#5754).
+  function note_unfold(c,   L, n, i, sep, rest, p, q, k, e, ent, out, j) {
+    sep = "\\n<!-- sipnship-entry "
     n = split(c, L, "\n")
+    for (i = 1; i <= n; i++) {
+      if (L[i] !~ /^[ \t]*<!-- sipnship-status -->/) { out = out L[i] "\n"; continue }
+      rest = L[i]; k = 0
+      while ((p = index(rest, sep)) > 0) {
+        rest = substr(rest, p + length(sep)); e = rest; q = index(e, sep)
+        if (q) e = substr(e, 1, q - 1)
+        ent[++k] = e
+      }
+      if (k == 0) out = out L[i] "\n"
+      for (j = k; j >= 1; j--) out = out ent[j] "\n"
+    }
+    return out
+  }
+  function left_say(c,   L, n, i, ln, m, j, l, w, a, p, words, areas, state) {
+    n = split(note_unfold(c), L, "\n")
     for (i = 1; i <= n; i++) {
       gsub(/\r/, "", L[i]); if (L[i] ~ /^[ \t]*$/) continue
       m = split(L[i], ln, /\\n/)
@@ -81,7 +99,7 @@ LEFT_AWK='
   # repeat the wait does not end it (#6502). A line that says a wait is over ends the ones it names, or every one
   # when it says "the wait is over" and names none. The plan drops those that have closed.
   function left_waits(c,   L, n, i, ln, m, j, t, over, named, r, on, order, k, out) {
-    n = split(c, L, "\n")
+    n = split(note_unfold(c), L, "\n")
     for (i = 1; i <= n; i++) {
       gsub(/\r/, "", L[i]); m = split(L[i], ln, /\\n/)
       for (j = 1; j <= m; j++) {

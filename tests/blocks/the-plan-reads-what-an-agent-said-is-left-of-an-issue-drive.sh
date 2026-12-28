@@ -58,3 +58,12 @@ eq "a later comment with no answer of its own closes the lead" "no" "$(answer_le
 An agent started on this now.")"
 eq "an answered ready issue is wired to lead the next round like an asked one, with no second press" "1 1 1" "$(grep -c '^answer_leads()' "$root/scripts/drive/left-lib.sh") $(grep -c 'read && answer_leads(notes)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'answer_led_notes' "$root/scripts/drive/plan.sh")"
 
+
+# #5754: a Left note folded into the issue's status note is read as its entry, and the newest entry wins even
+# though a status note keeps its newest entry on top. Maya's rooftop-garden app.
+lf_fold='<!-- sipnship-status -->\n<!-- sipnship-entry Dec 3, 6:29 AM -->\nLeft: the planter map | areas: plugin\n\n<!-- sipnship-earlier -->\n<details><summary>Earlier notes</summary>\n\n<!-- sipnship-entry Dec 2, 9:00 AM -->\n**Dec 2, 9:00 AM**\n\nLeft: the soil probe page | areas: ci\n\n<!-- sipnship-earlier -->\n</details>\n<!-- sipnship-earlier-end -->'
+eq "a Left note inside a status note is read, the newest entry winning" "left${lf_tab}the planter map${lf_tab}plugin" "$(left_comments_say "$lf_fold")"
+eq "a status note's Left entry that is the older of two comments' notes still loses to a later plain note" "left${lf_tab}the bed labels${lf_tab}" "$(left_comments_say "$lf_fold
+Left: the bed labels")"
+eq "a status note with no entries is read as it stands" "" "$(left_comments_say '<!-- sipnship-status -->\nWatered the beds.')"
+eq "a wait named in an older entry of a status note is still kept" "12 " "$(LC_SAID='<!-- sipnship-status -->\n<!-- sipnship-entry Dec 3, 6:29 AM -->\nBuilt the page.\n\n<!-- sipnship-entry Dec 2, 9:00 AM -->\n**Dec 2, 9:00 AM**\n\nLeft: the planter map, waits on #12 | areas: plugin' awk "$LEFT_AWK"'BEGIN { print left_waits(ENVIRON["LC_SAID"]) }')"
