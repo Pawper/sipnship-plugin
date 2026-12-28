@@ -347,6 +347,30 @@ eq "the step that reads a Settled note back looks for the round's hidden mark, i
 eq "the plan passes over the status note when it reads for rounds that built nothing" "1" "$(grep -c '(<!-- sipnship-status|Claim:' "$root/scripts/drive/plan-ready-lib.sh")"
 eq "an issue nobody reopened is settled as before" "1" "$(grep -c 'issues/34/comments.*gsub' "$sr_dir/log")"
 eq "and nothing closes the reopened one" "0" "$(grep -c 'issues/32.*state=closed' "$sr_dir/log")"
+# What is left of Maya's "Water the dry beds" (51) is filed with its Touches line, and the note on 51 names only the new issue (#6603).
+sl_dir=$(mktemp -d); mkdir -p "$sl_dir/bin" "$sl_dir/proj/scripts"
+cat > "$sl_dir/bin/gh" <<'SREOF'
+#!/bin/sh
+case "$*" in
+  *issues/51/events*) echo 0 ;;
+  *issues/51/comments*) case "$*" in *Settled:*) echo 0 ;; *) printf 'Left: the mulch rows\n' ;; esac ;;
+  *"issues/51 --jq .body"*) printf 'Touches: beds/water.txt\n\nWater the dry beds.\n' ;;
+  *"issues/51 --jq .title"*) echo "Water the dry beds" ;;
+  *issues/51*) printf '51\tready\n' ;;
+esac
+exit 0
+SREOF
+cat > "$sl_dir/proj/scripts/issue-open.sh" <<'SREOF'
+#!/bin/sh
+cp "$2" "$SL_BODY"
+echo "Filed issue #52 (fallback message, https://github.com/apps/example/installations/new)"
+SREOF
+chmod +x "$sl_dir/bin/gh"
+printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"started","units":[{"issues":[51],"areas":[],"pr":62}],"held":[]} -->\n' > "$sl_dir/comments"
+: > "$sl_dir/open"; SL_BODY="$sl_dir/body"; export SL_BODY
+(cd "$sl_dir/proj" && PATH="$sl_dir/bin:$PATH" sh "$root/scripts/drive/settle-round.sh" "$sl_dir/comments" "$sl_dir/open" >/dev/null 2>&1)
+eq "the issue filed for what is left opens with the original's Touches line" "Touches: beds/water.txt" "$(head -n 1 "$sl_dir/body" 2>/dev/null)"
+eq "the note on the closed issue names only the new issue" "Settled: what is left is filed as its own issue (#52), and this one is closed." "$(head -n 1 "$sl_dir/proj/.scratch/drive/settle-51-note.md" 2>/dev/null)"
 # Maya's rooftop-garden app: the look closed "Water the dry beds" (32) and filed 40 for what was left; the approval starts 40, not 32 (#6295).
 sw_t=$(printf '\t'); sw_moved=$(mktemp); printf '32\t40\n33\t\n' > "$sw_moved"
 eq "a build for an issue the look closed starts the issue filed for what was left" "dispatch 40${sw_t}areas: beds" "$(settle_swap_dispatches "dispatch 32${sw_t}areas: beds" "$sw_moved")"

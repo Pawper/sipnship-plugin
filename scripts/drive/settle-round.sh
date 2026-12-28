@@ -54,14 +54,20 @@ for n in $todo; do
       ;;
     no:left*)
       left=${said#left	}; left=${left%%	*}
-      printf '%s\n\nLeft from #%s, whose change landed and did not build this.\n' "$left" "$n" > "$scratch/settle-$n.md"
+      # The original's own Touches line leads the new issue, so the next plan can place it without a look (#6603).
+      touches=$(gh api "repos/{owner}/{repo}/issues/$n" --jq .body 2>/dev/null | tr -d '\r' | grep -m 1 '^[[:space:]]*Touches:' | sed 's/^[[:space:]]*//')
+      [ -z "$touches" ] || touches="$touches
+
+"
+      printf '%s%s\n\nLeft from #%s, whose change landed and did not build this.\n' "$touches" "$left" "$n" > "$scratch/settle-$n.md"
       # This note rarely carries the parent's files in a shape the gate reads as Touches (left_comments_say's
       # "areas" are names, not paths); filing it without one still leaves the plan able to hold it and say why
       # (#3196), the same as before this gate existed, rather than failing the settle step outright.
       filed=$(ISSUE_OPEN_KEY="left-from-$n" ISSUE_OPEN_TOUCHES_LATER=1 sh scripts/issue-open.sh "$(left_title "$title" "left	$left")" "$scratch/settle-$n.md" state:ready 2>&1) || { echo "settle: could not file what is left of #$n: $filed" >&2; echo "$n"; continue; }
-      printf 'Settled: what is left is filed as its own issue (%s), and this one is closed.\n<!-- sipnship-settled %s -->\n' "$filed" "$started_iso" > "$scratch/settle-$n-note.md"
+      newn=$(printf '%s' "$filed" | sed -n 's/^Filed issue #\([0-9][0-9]*\).*/\1/p' | head -n 1)
+      printf 'Settled: what is left is filed as its own issue (#%s), and this one is closed.\n<!-- sipnship-settled %s -->\n' "${newn:-new}" "$started_iso" > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed >/dev/null 2>&1 \
-        && { printf '%s\t%s\n' "$n" "$(printf '%s' "$filed" | sed -n 's/^Filed issue #\([0-9][0-9]*\).*/\1/p' | head -n 1)" >> "$moved"; echo "settle: #$n closed, what is left is $filed" >&2; } || { echo "settle: could not close #$n after filing $filed" >&2; echo "$n"; }
+        && { printf '%s\t%s\n' "$n" "$newn" >> "$moved"; echo "settle: #$n closed, what is left is $filed" >&2; } || { echo "settle: could not close #$n after filing $filed" >&2; echo "$n"; }
       ;;
     *)
       printf 'Settled: this round did not build it, and it is Ready for the next one. Nothing more is needed from this round.\n<!-- sipnship-settled %s -->\n' "$started_iso" > "$scratch/settle-$n-note.md"
