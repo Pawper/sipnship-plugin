@@ -65,6 +65,10 @@
 # while the queue cannot move labels (its token lacks the right) a batch can
 # still run on any machine; the queue, when able, takes "kept" off the
 # machines that are not kept (#3003).
+#
+# The same run also makes this machine's key for the plugin check, once, by
+# the installed SipNShip plugin's own script, so a changed copy of the plugin
+# can later be allowed only behind Windows' own prompt. It never fails a run.
 param(
   [string]$Name = "",
   [ValidateRange(0, 20)][int]$Count = 0,
@@ -169,6 +173,26 @@ if ($GrantWorktreesOnly) {
   return
 }
 
+# The machine key of the plugin check, for a run that did not come through the
+# listener. The installed plugin's script makes it: this project's own copy of
+# the plugin first, else the one installed for the person. A key already there
+# is left alone, with the signing script kept beside it. Nothing here ends the run.
+function New-PluginMachineKey([string]$List, [string]$Public, [string]$Top) {
+  try {
+    if ((Test-Path -LiteralPath $Public) -or -not (Test-Path -LiteralPath $List)) { return }
+    $copies = @((Get-Content -Raw -LiteralPath $List | ConvertFrom-Json).plugins."sipnship@sipnship")
+    $mine = @($copies | Where-Object { $_.projectPath -and $Top -and ([IO.Path]::GetFullPath($_.projectPath) -eq [IO.Path]::GetFullPath($Top)) }) + @($copies | Where-Object { $_.scope -eq "user" })
+    foreach ($copy in $mine) {
+      $maker = Join-Path ([string]$copy.installPath) "scripts\machine\exemption-key.ps1"
+      if (-not (Test-Path -LiteralPath $maker)) { continue }
+      $said = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $maker -Action make)
+      if ($LASTEXITCODE -eq 0) { Write-Output "This machine has its key for the plugin check now." }
+      else { Write-Output "The key for the plugin check was not made: $($said -join ' ') The rest of this run is not affected." }
+      return
+    }
+  } catch { Write-Output "The key for the plugin check was not made: $($_.Exception.Message) The rest of this run is not affected." }
+}
+
 if ($DryRun) { throw "-DryRun goes with -GrantWorktreesOnly; installing a runner has no dry run." }
 if ($Name -and $Count -gt 0) { throw "Give -Name for one runner or -Count for several, not both." }
 if ($Landing -and ($Name -or $Count -gt 0)) { throw "-Landing adds only the landing place: leave -Name and -Count out." }
@@ -179,6 +203,10 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
   $again = if ($Landing) { "-Landing" } elseif ($Name) { "-Name $Name" } else { "-Count $Count" }
   throw "Run this from an elevated PowerShell; installing a service needs it. From any shell: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 $again -KeepOpen'"
 }
+
+# This prompt is one the builder already answers, so the plugin check's key is made here.
+$keyTop = try { (git rev-parse --show-toplevel).Trim() } catch { "" }
+New-PluginMachineKey (Join-Path $env:USERPROFILE ".claude\plugins\installed_plugins.json") (Join-Path $env:ProgramData "sipnship-machine-key\machine-key.pub") $keyTop
 
 # The repository name from the git remote, not from the API: a GraphQL
 # budget that is spent must not stop a runner install.

@@ -230,6 +230,7 @@
 0 the drive reads answers
 0 the hermes drive skill starts everything ready and asks only on a conflict
 0 the landing place can be added alone
+0 a build machine run makes the machine key
 0 the landing step has a place of its own, and is never left queued for one that has gone (#5721)
 0 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)
 0 the machine probe line in the brief
