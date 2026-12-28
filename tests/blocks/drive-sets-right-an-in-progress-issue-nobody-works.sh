@@ -67,6 +67,7 @@ case "$*" in
   *"-X POST"*) printf 'POST %s\n' "$*" >> "$SA_DIR/log"; for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> "$SA_DIR/log" ;; esac; done ;;  # the app's note path hands the body as a file
   *"-X PUT"*) cat > /dev/null; printf 'PUT %s\n' "$*" >> "$SA_DIR/log" ;;
   *"issues/1106 "*|*"issues/1108 "*|*"issues/1109 "*) printf "open\nstate:in-progress\ntask\n" ;;
+  *created_at*) cat "$SA_DIR/age" 2>/dev/null; true ;;
   *"/comments"*) cat "$SA_DIR/comments" 2>/dev/null; true ;;
   *"pulls/1201"*) printf 'Frost alerts for the rooftop beds\thttps://github.com/maya/rooftop-garden/pull/1201\topen\tyes\n' ;;
 esac
@@ -78,6 +79,14 @@ sa_line=$(printf 'stale\t1106\twaiting\t1201\tReview drawer')
 eq "a waiting issue gets the ask naming the held change, then its State" "1 1 1 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c '\[Frost alerts for the rooftop beds\](https://github.com/maya/rooftop-garden/pull/1201)' "$sa_dir/log") $(grep -c 'sipnship-held-ask #1201' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
 : > "$sa_dir/log"; held_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" > "$sa_dir/comments"
 eq "an issue that already carries that ask is never asked twice, and its State is still set (#3876)" "1 stale: #1106 already carries the question about #1201, so only its State is set." "$(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; sa_out=$(stale_apply "$sa_line" "$sl_facts"); printf '%s %s' "$(wc -l < "$sa_dir/log" | tr -d ' ')" "$sa_out")"
+# #6629: a question from hours before is asked again with the State; one from the last ten minutes is not.
+: > "$sa_dir/log"; date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ > "$sa_dir/age"
+(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line" "$sl_facts" >/dev/null)
+eq "an old question is posted again, then the State is set (#6629)" "1 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
+: > "$sa_dir/log"; date -u -d '2 minutes ago' +%Y-%m-%dT%H:%M:%SZ > "$sa_dir/age"
+(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line" "$sl_facts" >/dev/null)
+eq "a question from the last ten minutes is not posted twice (#6629)" "0 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
+rm -f "$sa_dir/age"
 # stale_apply names which of the three the hold is, when it can tell (#3115): a pull
 # request whose own title reads as a design draft (reads_held), or an issue that
 # already carries a stated reason comment, each in the ask's first sentence.

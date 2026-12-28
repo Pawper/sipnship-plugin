@@ -86,7 +86,7 @@ ap_reset; ap_question 1201 > "$ap_dir/comments"
 ap_run stale_apply "$(printf 'stale\t1106\tready\t\tReview drawer')" "$ap_facts" >/dev/null
 eq "setting an issue right to Ready is written from the issue as it is now too" '{"labels":["task","rooftop","state:ready"]}' "$(grep -A1 '^PUT' "$ap_dir/log" | tail -n 1)"
 ap_reset; ap_question 1201 > "$ap_dir/comments"; ap_run stale_apply "$ap_line" "$ap_facts" > /dev/null
-eq "a held, unanswered issue costs the comments, the pull request and the issue read, then its one write: one read more than before" "comments pulls issues PUT" "$(awk '/\/comments/ { printf "comments " } /\/pulls\// { printf "pulls " } /-X PUT/ { printf "PUT" } /\/issues\/1106 / { printf "issues " }' "$ap_dir/calls" | sed 's/issues PUT/issues PUT/')"
+eq "a held issue that already carries its question costs the comments, the pull request, a second look at when the question was posted, and the issue read, then its one write (#6629)" "comments pulls comments issues PUT" "$(awk '/\/comments/ { printf "comments " } /\/pulls\// { printf "pulls " } /-X PUT/ { printf "PUT" } /\/issues\/1106 / { printf "issues " }' "$ap_dir/calls" | sed 's/issues PUT/issues PUT/')"
 
 # The safety net: waiting although approved, and its change not held.
 ap_pulls=$(printf '1201\tno\t1107\n')

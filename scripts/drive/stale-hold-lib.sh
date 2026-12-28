@@ -20,6 +20,21 @@ stale_comments_now() {
   gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null
 }
 
+# stale_ask_age ISSUE PULL: the seconds since the newest comment on ISSUE carrying PULL's held-ask
+# mark was posted; prints 0 when it cannot be read, so an unreadable age never posts a second question.
+stale_ask_age() {
+  sk_at=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq "[.[] | select(.body | contains(\"$(held_ask_mark "$2")\"))] | last | .created_at" 2>/dev/null | tr -d '\r')
+  [ -n "$sk_at" ] && sk_ep=$(date -u -d "$sk_at" +%s 2>/dev/null) || { echo 0; return 0; }
+  echo $(( $(date +%s) - sk_ep ))
+}
+
+# stale_ask_old ISSUE PULL: "yes" when the question about PULL on ISSUE is older than ten minutes
+# (STALE_ASK_FRESH seconds), so it is not in force once the State is set now (the audit counts only a
+# question since the State or in the ten minutes before) and stale_apply asks again; else "no" (#6629).
+stale_ask_old() {
+  [ "$(stale_ask_age "$1" "$2")" -gt "${STALE_ASK_FRESH:-600}" ] 2>/dev/null && echo yes || echo no
+}
+
 # stale_issue_now ISSUE: the issue as it is right now over REST (one call): its
 # state on the first line, then its labels, one a line. Fails when it cannot be read.
 stale_issue_now() {

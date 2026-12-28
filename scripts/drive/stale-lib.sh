@@ -175,7 +175,7 @@ stale_apply() {
         echo "stale: the question on #$sa_num about #$sa_pr was approved, so #$sa_num is left as it is."; continue
       fi
       # Already asked (a look that posted it may have been cut before its State write): no second ask, the State still set (#3876).
-      if printf '%s' "$sa_cmts" | grep -qF "$(held_ask_mark "$sa_pr")"; then
+      if printf '%s' "$sa_cmts" | grep -qF "$(held_ask_mark "$sa_pr")" && [ "$(stale_ask_old "$sa_num" "$sa_pr")" != yes ]; then
         echo "stale: #$sa_num already carries the question about #$sa_pr, so only its State is set."
         stale_put_state "$sa_num" "$sa_from" "$sa_slug"
         continue
