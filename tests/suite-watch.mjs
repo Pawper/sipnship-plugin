@@ -49,8 +49,19 @@ export const joinLines = (text) => text.replace(/\r?\n$/, '').replace(/\r?\n/g, 
 // A row of text with each run of spaces and tabs as one space, none at either end.
 export const squeezeSpaces = (text) => text.replace(/\r?\n$/, '').replace(/[ \t]+/g, ' ').replace(/^ /, '').replace(/ $/, '');
 
+// How many processes started between two readings of the process number, not counting the reading itself; nothing for
+// readings that are not whole numbers or do not rise.
+export const blockStarts = (before, after) => {
+  if (!/^[0-9]+$/.test(before) || !/^[0-9]+$/.test(after)) return '';
+  return Number(after) > Number(before) ? String(Number(after) - Number(before) - 1) : '';
+};
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, a, b] = process.argv.slice(2).map((arg) => arg.replace(/^[np]:/, ''));
+  if (mode === 'starts') {
+    process.stdout.write(`${blockStarts(a ?? '', b ?? '')}\n`);
+    process.exit(0);
+  }
   if (mode === 'limit-file') {
     process.stdout.write(`${blockLimit(a, existsSync(b) ? readFileSync(b, 'utf8') : '')}\n`);
     process.exit(0);

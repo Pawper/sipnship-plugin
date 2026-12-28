@@ -17,3 +17,5 @@ eq "lines are joined by one space, with none at the end" "tomatoes basil mint" \
   "$(printf '%s\n' tomatoes basil mint | join_lines)"
 eq "a process row has its runs of spaces and tabs made one space, and none at the ends" "Sun Dec 27 bash" \
   "$(printf '  Sun  Dec\t27   bash  \n' | squeeze_spaces)"
+eq "a block's starts are counted in Node: the rise less the reading, and nothing for a reading that does not rise or is not a number" "6||" \
+  "$(block_starts 100 107)|$(block_starts 107 100)|$(block_starts 1 x)"

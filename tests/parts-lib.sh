@@ -140,8 +140,7 @@ block_pid() { case "${OSTYPE:-}" in msys*|cygwin*) return 0 ;; esac; ( read -r b
 # (not counting the reading itself); nothing for readings that do not fit.
 block_starts() {
   case "$1$2" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$2" -gt "$1" ] || return 0
-  printf '%s\n' $(( $2 - $1 - 1 ))
+  node "$parts_lib_root/tests/suite-watch.mjs" starts "n:$1" "n:$2"
 }
 
 # A block's stderr is kept in the file suite_err while the block runs and printed when it ends, so that a call of a
