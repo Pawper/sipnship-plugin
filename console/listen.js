@@ -151,7 +151,7 @@ function findFacts(fullName, run = exec, platform = process.platform) {
 
 async function call(url, token, init = {}) {
   const res = await fetch(url, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000) });
-  return { status: res.status, text: await res.text().catch(() => '') };
+  return { status: res.status, text: await res.text().catch(() => ''), ask: res.headers?.get('x-sipnship-exemption-ask') };
 }
 
 // One poll for one repository: read what was approved, check each again, carry out one at a time, report each step.
@@ -161,6 +161,7 @@ async function serveRepo(entry, io) {
   let read;
   try { read = await call(`${url}/open`, entry.token); } catch { return { reached: false }; }
   if (read.status !== 200) return { reached: false };
+  await require('./exemption-prompt').heard(entry, read, { env, say, elevated: io.elevated || elevated });
   const facts = io.facts(entry.fullName);
   const can = rules.canKinds(facts);
   for (const req of rules.parseLines(read.text)) {
@@ -181,6 +182,8 @@ async function serveRepo(entry, io) {
   return { reached: true, can };
 }
 
+const servedOf = (env, s) => Object.entries(tokens.read(env).repos).map(([id, e]) => ({ repoId: Number(id), ...e })).filter((e) => s.roots[String(e.repoId)]);
+
 // listen({ env, once }): the loop. With `once`, one poll of every repository and back (tests, and a person checking by hand).
 async function listen({ env = process.env, out = process.stdout, once = false, io = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const state = readState(env);
@@ -191,8 +194,10 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   const selfCheck = require('./plugin-self-check');
   const self = (io.selfCheck || selfCheck.run)({ env });
   if (self && self.state === 'changed') {
-    const until = await selfCheck.standingExemption({ env, roots: state.roots });
-    if (!until) { say(self.line); return 1; }
+    const standing = () => selfCheck.standingExemption({ env, roots: state.roots });
+    let until = await standing();
+    if (!until) { say(self.line); if (!once) until = await require('./exemption-prompt').waitForAllow({ env, say, sleep, pollMs: POLL_MS, standing, elevated, stillOn: () => readState(env).on, entries: () => servedOf(env, readState(env)) }); }
+    if (!until) return 1;
     say(selfCheck.underExemption(until));
   }
   const update = io.update || require('./listen-update');
@@ -228,7 +233,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
       memo.set(full, { at: Date.now(), f });
       return f;
     },
-    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, repoId: entry.repoId, exec, elevated, step, sleep, now: Date.now, home: tokens.home(env), env, machine: entry.machine, moveListener: moveNow }),
+    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, repoId: entry.repoId, exec, elevated: require('./exemption-prompt').withKey(elevated, { env }), step, sleep, now: Date.now, home: tokens.home(env), env, machine: entry.machine, moveListener: moveNow }),
     ...io,
   };
   let down = false;
@@ -243,7 +248,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   for (;;) {
     const s = readState(env);
     if (!s.on) { say('The listener was turned off, so it stopped.'); return 0; }
-    const entries = Object.entries(tokens.read(env).repos).map(([id, e]) => ({ repoId: Number(id), ...e })).filter((e) => s.roots[String(e.repoId)]);
+    const entries = servedOf(env, s);
     let reachedAny = !entries.length;
     let can = [];
     for (const e of entries) {
