@@ -138,6 +138,16 @@ eq "an issue with files is left alone beside it" "unit${da_t}402" "$(unplaced_ho
 eq "an unplaced issue's hold says whose turn it is, in plain words" "1" "$(unplaced_holds "$da_unit" "$da_nopath" "$(printf '301\twatering\n')" "$da_titles" | grep -c "The agent's turn: name its files on its first line")"
 eq "an issue whose only change waits for the builder's read says so, never that it names no file" "hold${da_t}501${da_t}Tidy up the readme${da_t}Its pull request (#77) is held for your read; no agent is started on it" "$(unplaced_holds "$da_unit" "$da_nopath" "$(printf '301\twatering\n')" "$da_titles" "$(held_pull_of_issues "$(printf '77\tyes\t501\n78\tno\t502\n')")")"
 eq "only an issue of a held pull request is mapped to it" "501	77" "$(held_pull_of_issues "$(printf '77\tyes\t501\n78\tno\t502\n')")"
+# #6529: an issue whose files are all on no area (a test named without its folder) is a hold an agent is sent to name, never a
+# dispatch the approval step holds on every look while a unit runs.
+. "$root/scripts/drive/name-files-lib.sh"; . "$root/scripts/drive/round-lib.sh"
+da_off_g=$(printf '520\tShow the tank level\ttests/blocks/tank.sh\n')
+da_off=$(unplaced_holds "$(printf 'unit\t520\tShow the tank level\t\ttests/blocks/tank.sh\n')" "$da_off_g" "$(printf '301\twatering\n')" "$da_titles" "" "$da_list")
+eq "with a unit running, an issue whose files no area holds is a hold naming them" "hold${da_t}520${da_t}Show the tank level${da_t}Its area is not known: no area holds the files it names (tests/blocks/tank.sh), and \"Water the beds\" is running. The agent's turn: name its files by their whole path on its first line to place it (after: 301)" "$da_off"
+eq "an agent is then proposed to name its files" "name-files 520" "$(name_files_goals "$(apply_units "$(printf 'stop: x\n')" "$da_off" 9999 "" "" "")" 4 0 "" "" | grep '^name-files' | cut -f1)"
+eq "one file in an area keeps it a unit" "unit${da_t}520" "$(unplaced_holds "$(printf 'unit\t520\tShow the tank level\t\ttests/blocks/tank.sh,src/water/tank.ts\n')" "$(printf '520\tShow the tank level\ttests/blocks/tank.sh,src/water/tank.ts\n')" "$(printf '301\twatering\n')" "$da_titles" "" "$da_list" | cut -f1,2)"
+eq "with nothing running it is still a unit, which nothing holds" "unit${da_t}520" "$(unplaced_holds "$(printf 'unit\t520\tShow the tank level\t\ttests/blocks/tank.sh\n')" "$da_off_g" '' "$da_titles" "" "$da_list" | cut -f1,2)"
+eq "plan.sh hands unplaced_holds the areas list" "1" "$(grep -c 'unplaced_holds "$units" "$guesses" "$run_units" "$issue_titles" "$(held_pull_of_issues "$pull_links")" "$areas_text"' "$root/scripts/drive/plan.sh")"
 # A path past the 300th character places the issue (#2273): the board carries the paths of the whole text beside the short text.
 pp_body="$(printf 'What happened %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25) and nothing here names a place."
 pp_paths="plugin/scripts/drive/,specs/023-drive-on-work"

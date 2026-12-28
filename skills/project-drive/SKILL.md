@@ -817,7 +817,8 @@ The goal lines and what each means:
   the digest's `no-question` word for that issue (as for `mark-waiting`) and leave the issue as it is. An issue with an `ask-fix` or `mark-waiting` line is never in a `dispatch` line of the same
   proposal; it is a `hold` that says it waits on the owner.
 - **`name-files N`.** A ready issue is held because its files are not known: it names none, or only folders too
-  wide to place (#3759). Never leave it waiting for a person to notice. Start one agent on the cheapest model that
+  wide to place (#3759), or only paths no area holds, such as a test named without its folder (#6529), which the
+  agent names again by their whole path from the repository's top. Never leave it waiting for a person to notice. Start one agent on the cheapest model that
   fits (a reading task, no code), and first run `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/goal-seen.sh" name-files N`, so
   the plan knows an agent is on it and says so in plain words on the Work tab. The agent reads the issue and the
   repository and runs `sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/name-files.sh" N PATH PATH` with the files the

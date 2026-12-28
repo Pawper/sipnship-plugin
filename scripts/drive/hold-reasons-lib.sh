@@ -150,11 +150,23 @@ stall_note() {
 # (RUNNING, running_units' lines) such an issue is not dispatched blind: its
 # unit line becomes a hold that says its area is unknown and names the running
 # unit. With nothing running every line passes as it came. TITLES are
-# "NUMBER<TAB>TITLE" lines.
+# "NUMBER<TAB>TITLE" lines. HELD are held_pull_of_issues' lines.
+# LIST, the areas file's text, when given: an issue whose files are all on no
+# area of it (a test named without its folder, say) is held the same way, naming
+# them, since the approval step would hold its dispatch on every look while the
+# unit runs; the hold's words are the ones name_files_goals follows with an
+# agent to name its files (#6529). Needs AREA_AWK (area-plan-lib.sh) for that.
 unplaced_holds() {
   if [ -z "$3" ]; then printf '%s\n' "$1"; return 0; fi
-  { printf '%s\n' "$2" | sed 's/^/G\t/'; printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "${5:-}" | sed 's/^/H\t/'; printf '%s\n' "$1" | sed 's/^/U\t/'; } | tr -d '\r' | awk -F'\t' '
+  up_off=""
+  if [ -n "${6:-}" ] && [ -n "${AREA_AWK:-}" ]; then
+    up_off=$(printf '%s\n' "$2" | tr -d '\r' | UP_LIST=$6 awk -F'\t' "$AREA_AWK"'
+      $1 != "" && $3 != "" { s = $3; gsub(/(^|,)@tooling(,|$)/, ",", s); gsub(/,,+/, ",", s); sub(/^,/, "", s); sub(/,$/, "", s)
+        if (s != "" && unit_areas(ENVIRON["UP_LIST"], s) == "") { gsub(/,/, " ", s); print $1 "\t" s } }')
+  fi
+  { printf '%s\n' "$2" | sed 's/^/G\t/'; printf '%s\n' "$up_off" | sed 's/^/O\t/'; printf '%s\n' "$3" | sed 's/^/R\t/'; printf '%s\n' "$4" | sed 's/^/T\t/'; printf '%s\n' "${5:-}" | sed 's/^/H\t/'; printf '%s\n' "$1" | sed 's/^/U\t/'; } | tr -d '\r' | awk -F'\t' '
     $1 == "G" && $2 != "" && $4 == "" { none[$2] = 1 }
+    $1 == "O" && $2 != "" { none[$2] = 1; off[$2] = substr($3, 1, 120) }
     $1 == "H" && $2 != "" { hp[$2] = $3 }
     $1 == "R" && $2 != "" && first == "" { first = $2; sub(/[ ,].*/, "", first); runall = $2; gsub(/[ ,]+/, " ", runall) }
     $1 == "T" && $2 != "" { tt[$2] = $3 }
@@ -169,6 +181,7 @@ unplaced_holds() {
         q = split(f[4], ts, " \\| ")
         for (k = 1; k <= m; k++) {
           if (ns[k] in hp) printf "hold\t%s\t%s\tIts pull request (#%s) is held for your read; no agent is started on it\n", ns[k], (q == m ? ts[k] : f[4]), hp[ns[k]]
+          else if (ns[k] in off) printf "hold\t%s\t%s\tIts area is not known: no area holds the files it names (%s), and %s is running. The agent'"'"'s turn: name its files by their whole path on its first line to place it (after: %s)\n", ns[k], (q == m ? ts[k] : f[4]), off[ns[k]], run, runall
           else printf "hold\t%s\t%s\tIts area is not known: it names no file or area, and %s is running. The agent'"'"'s turn: name its files on its first line to place it (after: %s)\n", ns[k], (q == m ? ts[k] : f[4]), run, runall
         }
       }
