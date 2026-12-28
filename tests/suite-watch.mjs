@@ -46,6 +46,9 @@ export const crashOnly = (log) => !log.includes("code: 'ERR_ASSERTION'") && log.
 // The lines of text on one line, a space between them, no space at the end.
 export const joinLines = (text) => text.replace(/\r?\n$/, '').replace(/\r?\n/g, ' ').replace(/ $/, '');
 
+// A row of text with each run of spaces and tabs as one space, none at either end.
+export const squeezeSpaces = (text) => text.replace(/\r?\n$/, '').replace(/[ \t]+/g, ' ').replace(/^ /, '').replace(/ $/, '');
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, a, b] = process.argv.slice(2).map((arg) => arg.replace(/^[np]:/, ''));
   if (mode === 'limit-file') {
@@ -55,6 +58,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const input = readFileSync(0, 'utf8');
   if (mode === 'limit') process.stdout.write(`${blockLimit(a, input)}\n`);
   else if (mode === 'crash') process.stdout.write(crashOnly(input) ? 'yes\n' : 'no\n');
+  else if (mode === 'squeeze') process.stdout.write(`${squeezeSpaces(input)}\n`);
   else if (mode === 'join') process.stdout.write(`${joinLines(input)}\n`);
   else if (mode === 'missing') for (const name of missingCommands(input, a, b)) process.stdout.write(`${name}\n`);
   else {

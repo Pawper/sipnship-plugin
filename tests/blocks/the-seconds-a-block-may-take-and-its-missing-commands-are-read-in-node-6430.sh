@@ -15,3 +15,5 @@ eq "a command not found twice is named once, in order, and a line with a reason 
   "$(printf '%s\n' '/s/run.sh: line 4: pour_water: command not found' '/s/run.sh: 6: fill_can: not found' '/s/run.sh: line 8: pour_water: command not found' '/p/x.sh: line 3: a: b: command not found' | missing_commands /s/run.sh /p | tr '\n' '|' | sed 's/|$//')"
 eq "lines are joined by one space, with none at the end" "tomatoes basil mint" \
   "$(printf '%s\n' tomatoes basil mint | join_lines)"
+eq "a process row has its runs of spaces and tabs made one space, and none at the ends" "Sun Dec 27 bash" \
+  "$(printf '  Sun  Dec\t27   bash  \n' | squeeze_spaces)"

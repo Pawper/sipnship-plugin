@@ -112,6 +112,9 @@ block_limit_file() { node "$parts_lib_root/tests/suite-watch.mjs" limit-file "n:
 # join_lines < lines: the lines on one line, a space between them (one process, not a tr and a sed).
 join_lines() { node "$parts_lib_root/tests/suite-watch.mjs" join; }
 
+# squeeze_spaces < text: each run of spaces and tabs as one space, none at either end (one process, not a tr and a sed).
+squeeze_spaces() { node "$parts_lib_root/tests/suite-watch.mjs" squeeze; }
+
 # console_crash_only LOG: yes when a node test run's TAP log (the owner
 # console block's own run) failed only because a test file crashed the
 # process outright — Windows' STATUS_ACCESS_VIOLATION and kin, reported as

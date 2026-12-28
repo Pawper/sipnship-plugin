@@ -206,7 +206,7 @@ bounded() {
 spawn_id() {
   si_row=$(ps -p "$1" -o lstart= -o comm= 2>/dev/null) || si_row=
   [ -n "$si_row" ] || si_row=$(ps -p "$1" 2>/dev/null | awk 'NR > 1 { print $7, $8 }')
-  printf '%s\n' "$si_row" | tr -s ' \t' ' ' | sed 's/^ //; s/ $//'
+  printf '%s\n' "$si_row" | squeeze_spaces
 }
 
 # spawn_note PID COMMAND: write a process this suite started down as
