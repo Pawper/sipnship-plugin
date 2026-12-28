@@ -186,6 +186,9 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   const state = readState(env);
   if (!state.on) { out.write('The listener is off. Turn it on here, on this machine: npx sipnship listen on\n'); return 1; }
   const say = (s) => out.write(`${s}\n`);
+  // A copy that is not the published release does not start (spec 012); with nothing to check against it starts.
+  const self = (io.selfCheck || require('./plugin-self-check').run)({ env });
+  if (self && self.state === 'changed') { say(self.line); return 1; }
   const update = io.update || require('./listen-update');
   const own = ownRelease();
   // The release this listener runs and since when, kept in its state so `listen status` and the dashboard can say it (#2862).
