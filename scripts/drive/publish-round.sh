@@ -290,7 +290,8 @@ echo "Published the round on #$issue: $agents, $status."
 
 # Dispatching is what sets In progress: the label, over REST, for each unit still without a pull request.
 if [ "$update" = yes ]; then
-  echo "The same round as the one already started: updated, no issue's State touched."
+  echo "The same round as the one already started: updated, no issue's State touched except a Ready issue this run has claimed."
+  if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ]; then set_in_progress_claimed "$open" "$claims" "$here"; fi
 elif [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ]; then
   set_in_progress "$open"
 fi

@@ -239,3 +239,14 @@ eq "a carried unit is still in the round's marker" "1" "$(CLAIM_HOLD_OFF=1 pr_ru
 eq "a carried unit with nobody on it keeps its State; one with a claim and the given unit are set In progress (#5223)" "214 226 301" "$(grep 'labels -f' "$pr_dir/log" | sed 's#.*/issues/##; s#/.*##' | tr '\n' ' ' | sed 's/ $//')"
 printf 'abc\trefs/heads/issue-300\n' > "$pr_dir/branches"; : > "$pr_dir/claims.301"
 eq "a carried unit whose branch is there is set In progress" "(would set In progress: 214,226,300)" "$(CLAIM_HOLD_OFF=1 pr_run --dry-run "$pr_dir/own.txt" | tail -n 1 | sed 's/,301//')"
+# A next piece of a unit already started: the round is an update, yet its Ready issue this run claimed is set In progress (#6619).
+rm -f "$pr_dir/branches"
+printf '<!-- sipnship-proposal {"status":"started","units":[{"issues":[214,226],"whyTogether":"the first piece of the watering schedule","areas":["watering"]}],"held":[]} -->\n' > "$pr_dir/comments"
+: > "$pr_dir/inprog"; printf 'state:ready\n' > "$pr_dir/labels.214"; printf 'state:in-progress\n' > "$pr_dir/labels.226"
+pr_claim 214 mine-1; pr_claim 226 mine-1
+: > "$pr_dir/log"
+CLAIM_HOLD_OFF=1 pr_run --claim mine-1 "$pr_dir/own.txt" > /dev/null
+eq "an update of the started round sets In progress a Ready issue this run claimed, and leaves the rest" "214" "$(grep 'labels -f' "$pr_dir/log" | sed 's#.*/issues/##; s#/.*##' | tr '\n' ' ' | sed 's/ $//')"
+: > "$pr_dir/log"; pr_claim 214 theirs-2
+CLAIM_HOLD_OFF=1 pr_run --claim mine-1 "$pr_dir/own.txt" > /dev/null
+eq "and not one another starter's claim holds" "0" "$(grep -c 'labels -f' "$pr_dir/log")"

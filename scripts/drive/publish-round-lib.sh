@@ -168,6 +168,18 @@ claims_held() {
   done
 }
 
+# set_in_progress_claimed OPEN TOKENS DIR: for a started round published again as an update, sets In progress each of
+# the issues (comma list) that is still Ready and whose live claim is this run's own (TOKENS), so a next piece of a
+# unit already started does not wait Ready while its new agent works (#6619). Any other issue is left as it is.
+set_in_progress_claimed() {
+  [ -n "$(printf '%s' "$2" | tr -d ' ')" ] || return 0
+  for sc_n in $(printf '%s' "$1" | tr ',' ' '); do
+    gh api "repos/{owner}/{repo}/issues/$sc_n/labels" --jq '.[].name' 2>/dev/null | grep -qxE 'state: ?ready' || continue
+    claims_held "$sc_n" "$2" "$3" || continue
+    set_in_progress "$sc_n"
+  done
+}
+
 # work_running ISSUE OPEN_PRS DIR: succeeds when somebody's work on the issue shows: a live claim, an open pull request
 # that closes it, or a branch named for it whose work has not ended (claim_busy_reason).
 work_running() {
