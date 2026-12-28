@@ -89,6 +89,26 @@ LEFT_AWK='
     }
     return out
   }
+  # 1 when every part of W, the words of what is left, says a design call is what it needs (#6593). A part that starts
+  # with building, or says nothing about design, is work an agent can do.
+  function left_design_only(w,   s, P, n, i, p, seen) {
+    s = tolower(w); gsub(/;|[.] |, (and|plus|then) | then /, "\n", s)
+    n = split(s, P, "\n")
+    for (i = 1; i <= n; i++) {
+      p = P[i]; gsub(/^[ \t]+|[ \t.]+$/, "", p); if (p == "") continue
+      if (p ~ /^(build|implement|add|wire|apply|fix|make|write|test|ship|finish)([^a-z]|$)/) return 0
+      if (p !~ /(needs?|needing|requires?|waits? (for|on)|waiting (for|on)|blocked (by|on)|awaiting|pending) (a |an |the |its |their |one |two |some |more |further |new |another )*(design|mock)s?( (call|decision|choice|question|pass|round|board)s?)?($|[,):]| (first|before|for|of|on|about|from|to|in|#))/ &&
+          p !~ /^((the|a|an|only|all|one|two|three|remaining|open) )*design (call|decision|choice|question|work)s?($|[^a-z])/ &&
+          p !~ /^((the|a|an|only) )?design(ing)? (of|for|the|how|what|whether|a|an) / &&
+          p !~ /design (call|decision|choice|question)s?( first| only)?$/) return 0
+      seen = 1
+    }
+    return seen + 0
+  }
+  # 1 when a release note itself says that all that is left needs a design call (#6593).
+  function note_design_only(t) {
+    return tolower(t) ~ /(everything|all|each|what)[^.;]{0,30}(left|remain[a-z]*)[^.;]{0,30}(needs?|waits? (for|on)|is|are) (only )?(a |an |the )?design (call|decision|choice)/
+  }
   function left_wait_ref(say,   s, r) {
     s = tolower(left_words(say))
     if (!match(s, /(after|behind|depends on|blocked by|waits on|waiting on|once|when) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)/)) return ""

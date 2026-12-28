@@ -33,11 +33,12 @@ PLAN_READY_MAIN='
   # read gave one. A single round whose note names a next piece is for the caller to plan; two are held whatever they
   # name (#6502). A fault of the start is no round. The drive s own notes of a claim, a release or a state set right stand between them and are passed
   # over; any other note (a person s word, a question) ends the run.
-  function built_nothing(notes,   L, n, i, t, k, last) {
+  function built_nothing(notes,   L, n, i, t, k, last, lt) {
     n = split(notes, L, "\n"); k = 0; last = ""; nbat = ""; nskip = 0; nbfull = ""
     for (i = n; i >= 1; i--) {
       t = L[i]; gsub(/\r/, "", t); if (t ~ /^[ \t]*$/) continue
       if (t ~ /^[ \t]*(<!-- sipnship-status|Claim:|Claim released:|Claim given back|Settled:|Set back to ready|Freed:|Released:)/) { if (k == 0) nskip++; continue }
+      if (t ~ /^[ \t]*Left:/) { lt = t; sub(/\\n.*/, "", lt); sub(/^[ \t]*Left:[ \t]*/, "", lt); sub(/[|].*$/, "", lt); if (left_design_only(lt)) continue }  # it adds no work (#6593)
       if (t !~ /^[ \t]*(Nothing was built here:|Not built in )/) break
       if (tolower(t) ~ /(could not|cannot|can.t|unable to) run (any )?(shell )?commands|no agent could start|cannot write to the worktrees folder|permission denied|(refused|denied)[a-z0-9 ,\/-]{0,60}command|commands? [a-z ]{0,20}(was|were) (refused|denied)|(folder|directory) (is |was )?(not |un)writable|not writable by|(could not|cannot|can.t|unable to) (make|create|write|write to|write in) (a |its |the |my )?(working |worktree )+(folder|directory)|rate limit/) { if (k == 0) return ""; continue }
       if (k == 0) {
@@ -77,6 +78,12 @@ PLAN_READY_MAIN='
       for (j in moved) if (moved[j] + 0 > t && (j == f || (f ~ /\/$/ && index(j, f) == 1))) return 1
     }
     return 0
+  }
+  # 1 when a design W names by number has all landed: none of them is still an open issue or pull request (#6593).
+  function design_landed(w,   a, n, i, named) {
+    n = split(design_refs(tolower(w)), a, ",")
+    for (i = 1; i <= n; i++) if (a[i] != "") { if ((a[i] in openissue) || (a[i] in openpull) || (a[i] in closer)) return 0; named = 1 }
+    return named + 0
   }
   BEGIN {
     listing = (ENVIRON["PR_MODE"] == "list")
@@ -152,6 +159,15 @@ PLAN_READY_MAIN='
       # #5212). Two in a row hold it until someone writes on it, next piece or not (#6502). A note that names a read it
       # waits for is the read hold s, and ends when that lands.
       nb = read && !must && noted == "" ? built_nothing(notes) : ""
+      # What is left is only design calls: held until the issue or its files change, or the design it names lands (#6593).
+      if (nb != "" && (left_design_only(left_words(say)) || note_design_only(nbfull))) {
+        lw = left_words(say); if (lw == "") { lw = nb; sub(/^Nothing was built here:[ \t]*/, "", lw) }
+        if (!design_landed(lw) && !changed_since(nbat, nskip ? "" : upd, g)) {
+          if (length(lw) > 160) lw = substr(lw, 1, 157) "..."
+          hold(num, title, "It waits on a design call: all that is left needs one first (" lw "); it is proposed again once the issue or its files change, or the design lands"); continue
+        }
+        nb = ""
+      }
       if (nb != "" && nbk < 2 && say != "" && !waits_for_failure(say) && !opens_waiting(nbfull)) nb = ""
       # A note that says the issue waits for a new failure is held until the issue itself changes, which a new failure does when it is
       # recorded on it; what main did meanwhile does not start another agent on it (#6413).
