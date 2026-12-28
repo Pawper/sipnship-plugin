@@ -106,7 +106,7 @@ function fullTestSweep(ctx) {
 function askFix(issue) {
   const hooks = path.join(__dirname, '..', 'scripts');
   const askLib = path.join(__dirname, '..', '..', 'templates', 'scripts', 'ci', 'ask-lib.sh');
-  const script = '. "$1/lib.sh"; . "$1/bounded-lib.sh"; . "$2"; . "$1/ask-hook-lib.sh"; ask_fix "$(ask_of_issue "$3")"';
+  const script = '. "$1/lib.sh"; . "$1/bounded-lib.sh"; . "$2"; . "${2%ask-lib.sh}held-ask-lib.sh"; . "$1/ask-hook-lib.sh"; ask_fix "$(ask_of_issue "$3")"';
   const r = spawnSync('sh', ['-c', script, 'sh', hooks, askLib, issue], { encoding: 'utf8', windowsHide: true });
   return shellValue((r.stdout || '').replace(/\r/g, ''));
 }
@@ -115,7 +115,7 @@ function askFix(issue) {
 function heldAskFix(pull) {
   const hooks = path.join(__dirname, '..', 'scripts');
   const askLib = path.join(__dirname, '..', '..', 'templates', 'scripts', 'ci', 'ask-lib.sh');
-  const script = '. "$1/lib.sh"; . "$1/bounded-lib.sh"; . "$2"; . "$1/ask-hook-lib.sh"; w=$(held_ask_word "$3"); [ -z "$w" ] || ask_fix "$w"';
+  const script = '. "$1/lib.sh"; . "$1/bounded-lib.sh"; . "$2"; . "${2%ask-lib.sh}held-ask-lib.sh"; . "$1/ask-hook-lib.sh"; w=$(held_ask_word "$3"); [ -z "$w" ] || ask_fix "$w"';
   const r = spawnSync('sh', ['-c', script, 'sh', hooks, askLib, pull], { encoding: 'utf8', windowsHide: true });
   return shellValue((r.stdout || '').replace(/\r/g, ''));
 }

@@ -5,7 +5,8 @@
 # The same rule the state-label hook holds inside a session, for an agent
 # without hooks or a state set from GitHub's own page. The ask is the newest
 # comment that carries one, posted since the issue was set to waiting on the
-# owner or up to ten minutes before, as the dashboard reads it. REST only, a
+# owner or up to ten minutes before, as the dashboard reads it (in a status
+# note, the entry's own time counts). REST only, a
 # few calls per waiting issue; prints nothing when all is well or GitHub
 # cannot be asked. Needs GH_REPO, unless issue numbers are given.
 #   sh ask-audit.sh                    every waiting issue, one fix line each
@@ -15,7 +16,7 @@
 #                                      note went out under a person's own sign-in, not SipNShip's
 #                                      (#4246): one line each, "#N: ..."
 here=$(dirname "$0")
-. "$here/ask-lib.sh"
+. "$here/ask-lib.sh"; . "$here/held-ask-lib.sh"
 words=no; voice=no
 # --held N: the ask left on a held pull request, read as a waiting issue's is (#4287). Prints one fix line when the
 # newest comment that asks something is badly shaped (choices with none or several recommended, a put-off, our working
@@ -24,9 +25,8 @@ words=no; voice=no
 if [ "${1:-}" = --held ]; then
   [ -n "${2:-}" ] || exit 0
   held_repo=${GH_REPO:-'{owner}/{repo}'}
-  held_out=$(gh api "repos/$held_repo/issues/$2/comments?per_page=100" \
-    --jq 'reverse | .[] | .body, "'"$ASK_NEXT"'"' 2>/dev/null) || exit 0
-  held_word=$(printf '%s\n' "$held_out" | ask_check)
+  held_out=$(gh api "repos/$held_repo/issues/$2/comments?per_page=100" --jq "$ASK_COMMENTS_JQ" 2>/dev/null) || exit 0
+  held_word=$(printf '%s\n' "$held_out" | ask_newest_first | ask_check)
   # No ask, a bare question, or an ask about another issue is no shape fault on a hold: only choices badly given are.
   case "$held_word" in none|one|instructions|question|other|twice) exit 0 ;; esac
   held_fix=$(ask_fix "$held_word")
@@ -60,11 +60,8 @@ one_issue() {
   n=$1
   set_at=$(gh api "repos/$repo/issues/$n/events?per_page=100" \
     --jq "[.[] | select(.event == \"labeled\" and (.label.name | $waiting))] | last | .created_at // empty" 2>/dev/null) || set_at=""
-  keep='true'
-  [ -z "$set_at" ] || keep="(.created_at | fromdateiso8601) >= ((\"$set_at\" | fromdateiso8601) - 600)"
-  out=$(gh api "repos/$repo/issues/$n/comments?per_page=100" \
-    --jq "[.[] | select($keep)] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || return 0
-  word=$(printf '%s\n' "$out" | ask_check)
+  out=$(gh api "repos/$repo/issues/$n/comments?per_page=100" --jq "$ASK_COMMENTS_JQ" 2>/dev/null) || return 0
+  word=$(printf '%s\n' "$out" | ask_newest_first "$set_at" 600 | ask_check)
   if [ "$words" = yes ]; then printf '%s\t%s\n' "$n" "$word"; return 0; fi
   fix=$(ask_fix "$word")
   # Left waiting with nothing asked, the app says "your agent is putting it right" and its sweep sets it back to Ready

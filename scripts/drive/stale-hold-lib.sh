@@ -21,10 +21,10 @@ stale_comments_now() {
 }
 
 # stale_ask_age ISSUE PULL: the seconds since the newest comment on ISSUE carrying PULL's held-ask
-# mark was posted; prints 0 when it cannot be read, so an unreadable age never posts a second question.
+# mark was said (in a status note, its own entry's time); prints 0 when it cannot be read, so an unreadable age never posts a second question.
 stale_ask_age() {
-  sk_at=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq "[.[] | select(.body | contains(\"$(held_ask_mark "$2")\"))] | last | .created_at" 2>/dev/null | tr -d '\r')
-  [ -n "$sk_at" ] && sk_ep=$(date -u -d "$sk_at" +%s 2>/dev/null) || { echo 0; return 0; }
+  sk_ep=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq "$ASK_COMMENTS_JQ" 2>/dev/null | tr -d '\r' | ask_marked_at "$(held_ask_mark "$2")")
+  [ -n "$sk_ep" ] || { echo 0; return 0; }
   echo $(( $(date +%s) - sk_ep ))
 }
 

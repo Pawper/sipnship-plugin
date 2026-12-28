@@ -1,7 +1,8 @@
 #!/bin/sh
 # The plan's mark-waiting goals, held to the ask rule before they are proposed.
 # Sourced by plan.sh after round-lib.sh (mark_waiting_ok) and the project's
-# scripts/ci/ask-lib.sh (ask_verdict, ask_fix, the one reader of an ask).
+# scripts/ci/ask-lib.sh (ask_verdict, ask_fix, the one reader of an ask) and
+# held-ask-lib.sh (ask_newest_first, when each note was said).
 
 # mark_waiting_goals EXTRA VERDICTS [PULLS]
 # EXTRA is digest_goals' lines; VERDICTS is "NUMBER<TAB>WORD<TAB>SIGNATURE<TAB>HELDPR"
@@ -175,7 +176,7 @@ unit_issues() {
 # before it lets the ask stand (#3109).
 ask_verdicts_for() {
   for av_n in $(printf '%s\n' "$1" | sed -n 's/^mark-waiting \([0-9]*\).*/\1/p'); do
-    av_c=$(gh api "repos/{owner}/{repo}/issues/$av_n/comments?per_page=100" --jq "[.[].body] | reverse | join(\"\\n$ASK_NEXT\\n\")" 2>/dev/null | tr -d '\r')
+    av_c=$(gh api "repos/{owner}/{repo}/issues/$av_n/comments?per_page=100" --jq "$ASK_COMMENTS_JQ" 2>/dev/null | tr -d '\r' | ask_newest_first)
     av_pr=$(printf '%s\n' "$av_c" | grep -oE '<!-- sipnship-held-ask #[0-9]+ -->' | head -n 1 | grep -oE '[0-9]+')
     printf '%s\t%s\t%s\t%s\n' "$av_n" "$(printf '%s\n' "$av_c" | ask_check)" "$(printf '%s\n' "$av_c" | ask_signature)" "$av_pr"
   done
@@ -195,7 +196,7 @@ unasked_goals() {
   # A verdict is kept with the issue's last update (and the audit's own text) in ASK_VERDICTS_FILE, so an issue nobody has
   # touched since the last look is not read again: two calls an issue, a minute a look on a board of a dozen waiting (#3876).
   # The plan names the file; with none named nothing is kept.
-  ug_cf=${ASK_VERDICTS_FILE:-/dev/null/none}; ug_now=${ir_now:-0}; [ "$ug_now" -gt 0 ] 2>/dev/null || ug_now=$(date +%s); ug_key=$(cat "$2" "$(dirname "$2")/ask-lib.sh" 2>/dev/null | cksum | tr -d ' \t')
+  ug_cf=${ASK_VERDICTS_FILE:-/dev/null/none}; ug_now=${ir_now:-0}; [ "$ug_now" -gt 0 ] 2>/dev/null || ug_now=$(date +%s); ug_key=$(cat "$2" "$(dirname "$2")/ask-lib.sh" "$(dirname "$2")/held-ask-lib.sh" 2>/dev/null | cksum | tr -d ' \t')
   ug_known=$(UG_FACTS=$1 UG_KEY=$ug_key UG_NOW=$ug_now awk -F'\t' 'BEGIN { n = split(ENVIRON["UG_FACTS"], f, "\n"); for (i = 1; i <= n; i++) { split(f[i], c, "\t"); if (c[1] == "issue") up[c[2]] = c[5] } }
     FNR == 1 && $0 != "# " ENVIRON["UG_KEY"] { exit } ($1 in up) && up[$1] != "" && up[$1] == $2 && $4 ~ /^[0-9]+$/ && ENVIRON["UG_NOW"] - $4 <= (ENVIRON["IR_KEEP_SECONDS"] ? ENVIRON["IR_KEEP_SECONDS"] : 1800) { print $1 "\t" $3 "\t" $4 }' "$ug_cf" 2>/dev/null)
   ug_ask=$(printf '%s\n' "$ug_rows" | cut -f1 | awk -v k=" $(printf '%s\n' "$ug_known" | cut -f1 | tr '\n' ' ') " 'NF && !index(k, " " $1 " ")' | tr '\n' ' ')

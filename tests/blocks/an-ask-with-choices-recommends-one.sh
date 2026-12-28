@@ -130,6 +130,31 @@ eq "a filing without a State is still refused" "2" "$(ak_hook "$ak_fx/one-recomm
 # The nightly audit, for an agent without hooks.
 eq "the audit names the issue and what to fix" "#207: its ask gives choices and none is recommended. End the one you would pick with \"Recommended.\" and a short reason why, in the same comment." \
   "$(AK_COMMENTS="$ak_fx/two-unrecommended.md" PATH="$ak_dir/bin:$PATH" GH_REPO=maya/rooftop-garden sh "$root/templates/scripts/ci/ask-audit.sh")"
+# A question added to the status note is read by its own entry's time, not the note's (Maya's rooftop-garden app).
+# The note is written at 3:38 AM, the State is set at 05:00Z (the stub's events), the question is added five minutes after.
+nt_q=$(printf 'Should the herb beds be watered at six?\n\n1. Water at six: the hose runs before the sun is up. Recommended, so the beds stay damp.\n2. Wait: nothing runs.\n')
+nt_note() { # EDITED NEWEST_STAMP NEWEST_TEXT [OLDER_STAMP OLDER_TEXT]
+  printf -- '--- comment 2026-11-04T19:38:00Z %s ---\n<!-- sipnship-status -->\n<!-- sipnship-entry %s -->\n%s\n' "$1" "$2" "$3"
+  [ -z "${4:-}" ] || printf '\n<!-- sipnship-earlier -->\n<details><summary>Earlier notes</summary>\n\n<!-- sipnship-entry %s -->\n**%s**\n\n%s\n\n<!-- sipnship-earlier -->\n</details>\n<!-- sipnship-earlier-end -->\n' "$4" "$4" "$5"
+}
+nt_audit() { printf '%s\n' "$1" > "$ak_dir/note.md"; AK_COMMENTS="$ak_dir/note.md" PATH="$ak_dir/bin:$PATH" GH_REPO= sh "$root/templates/scripts/ci/ask-audit.sh" --verdicts 207 | cut -f2; }
+eq "a question added to a note written long before the wait is in force" "one" \
+  "$(nt_audit "$(nt_note 2026-11-05T05:05:00Z 'Nov 4, 9:05 PM' "$nt_q" 'Nov 4, 11:38 AM' 'Work started on the beds.')")"
+eq "it stays in force when a later note is put on top of it" "one" \
+  "$(nt_audit "$(nt_note 2026-11-05T07:00:00Z 'Nov 4, 11:00 PM' 'The change is waiting its turn.' 'Nov 4, 9:05 PM' "$nt_q")")"
+eq "a question from hours before the wait is not, though the note was edited after it" "none" \
+  "$(nt_audit "$(nt_note 2026-11-05T05:05:00Z 'Nov 4, 9:05 PM' 'The change is waiting its turn.' 'Nov 4, 11:38 AM' "$nt_q")")"
+eq "a stamp from before New Year is read as the year before" "one none" \
+  "$(printf '%s\n' "$(nt_note 2027-01-01T09:00:00Z 'Jan 1, 1:00 AM' 'Waiting its turn.' 'Dec 31, 11:00 PM' "$nt_q")" | ask_newest_first 2027-01-01T07:00:00Z 600 | ask_verdict) $(printf '%s\n' "$(nt_note 2027-01-01T09:00:00Z 'Jan 1, 1:00 AM' 'Waiting its turn.' 'Dec 31, 11:00 PM' "$nt_q")" | ask_newest_first 2027-01-01T08:00:00Z 600 | ask_verdict)"
+eq "Instructions in an earlier entry are still read as Instructions" "instructions" \
+  "$(nt_note 2026-11-05T07:00:00Z 'Nov 4, 11:00 PM' 'Waiting its turn.' 'Nov 4, 9:05 PM' "$(printf 'Instructions: Set up the hub\n\n1. Add the secret.')" | ask_newest_first | ask_verdict)"
+nt_later=$(printf -- '--- comment 2026-11-05T04:00:00Z 2026-11-05T04:00:00Z ---\nWhich bed first?\n\n1. Herbs.\n2. Roses.\n')
+eq "a question newer in the note wins over an older one in a comment written after the note" "one" \
+  "$({ nt_note 2026-11-05T05:05:00Z 'Nov 4, 9:05 PM' "$nt_q"; printf '%s\n' "$nt_later"; } | ask_newest_first | ask_verdict)"
+eq "a mark is timed by its own entry" "$(date -u -d 2026-11-05T05:05:00Z +%s)" \
+  "$(nt_note 2026-11-05T07:00:00Z 'Nov 4, 11:00 PM' 'Waiting its turn.' 'Nov 4, 9:05 PM' '<!-- sipnship-held-ask #312 -->' | ask_marked_at '<!-- sipnship-held-ask #312 -->')"
+printf '%s\n' "$(nt_note "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 'Nov 4, 9:05 PM' "$nt_q")" > "$ak_dir/note.md"
+eq "the hook lets the State be set on a question just added to the note, in shell and in Node" "0 0" "$(ak_hook "$ak_dir/note.md" "$ak_set") $(ak_node "$ak_dir/note.md" "$ak_set")"
 eq "the audit names a question with no choices too" "1" \
   "$(AK_COMMENTS="$ak_fx/question-only.md" PATH="$ak_dir/bin:$PATH" GH_REPO=maya/rooftop-garden sh "$root/templates/scripts/ci/ask-audit.sh" | grep -c '^#207: its ask is a question with no choices')"
 eq "the audit is quiet when the ask recommends one" "" \

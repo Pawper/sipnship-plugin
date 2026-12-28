@@ -80,10 +80,11 @@ eq "a waiting issue gets the ask naming the held change, then its State" "1 1 1 
 : > "$sa_dir/log"; held_ask 1201 'Frost alerts for the rooftop beds' "$sl_url" > "$sa_dir/comments"
 eq "an issue that already carries that ask is never asked twice, and its State is still set (#3876)" "1 stale: #1106 already carries the question about #1201, so only its State is set." "$(PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; sa_out=$(stale_apply "$sa_line" "$sl_facts"); printf '%s %s' "$(wc -l < "$sa_dir/log" | tr -d ' ')" "$sa_out")"
 # #6629: a question from hours before is asked again with the State; one from the last ten minutes is not.
-: > "$sa_dir/log"; date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ > "$sa_dir/age"
+sa_asked() { sa_at=$(date -u -d "$1" +%Y-%m-%dT%H:%M:%SZ); printf -- '--- comment %s %s ---\n<!-- sipnship-held-ask #1201 -->\n' "$sa_at" "$sa_at" > "$sa_dir/age"; }
+: > "$sa_dir/log"; sa_asked '3 hours ago'
 (PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line" "$sl_facts" >/dev/null)
 eq "an old question is posted again, then the State is set (#6629)" "1 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
-: > "$sa_dir/log"; date -u -d '2 minutes ago' +%Y-%m-%dT%H:%M:%SZ > "$sa_dir/age"
+: > "$sa_dir/log"; sa_asked '2 minutes ago'
 (PATH="$sa_dir/bin:$PATH" SA_DIR="$sa_dir"; export PATH SA_DIR; stale_apply "$sa_line" "$sl_facts" >/dev/null)
 eq "a question from the last ten minutes is not posted twice (#6629)" "0 1" "$(grep -c 'POST .*issues/1106/comments' "$sa_dir/log") $(grep -c 'PUT .*issues/1106/labels' "$sa_dir/log")"
 rm -f "$sa_dir/age"

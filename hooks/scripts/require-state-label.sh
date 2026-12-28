@@ -17,7 +17,7 @@ here=$(dirname "$0")
 . "$here/rule-switch.sh"
 asks=no
 if [ -f "$here/../../templates/scripts/ci/ask-lib.sh" ]; then
-  . "$here/../../templates/scripts/ci/ask-lib.sh"
+  . "$here/../../templates/scripts/ci/ask-lib.sh"; . "$here/../../templates/scripts/ci/held-ask-lib.sh"
   . "$here/ask-hook-lib.sh"
   asks=yes
 fi

@@ -61,8 +61,8 @@ ask_of_issue() {
   # Comments touched in the last ten minutes, so a long issue's newest are read in one page.
   ao_since=$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-10M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)
   ao_out=$(hook_bounded "${HOOK_NET_SECONDS:-5}" gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100${ao_since:+&since=$ao_since}" \
-    --jq "[.[] | select((.created_at | fromdateiso8601) >= (now - 600))] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || return 0
-  ao_verdict=$(printf '%s\n' "$ao_out" | ask_check)
+    --jq "$ASK_COMMENTS_JQ" 2>/dev/null) || return 0
+  ao_verdict=$(printf '%s\n' "$ao_out" | ask_newest_first "$(date +%s)" 600 | ask_check)
   case "$ao_verdict" in
     one) ask_scope "$1" "$(printf '%s\n' "$ao_out" | ask_question)" ;;
     *) printf '%s\n' "$ao_verdict" ;;
@@ -152,7 +152,7 @@ holding_pull() {
 held_ask_word() {
   ha_since=$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-10M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)
   ha_out=$(hook_bounded "${HOOK_NET_SECONDS:-5}" gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100${ha_since:+&since=$ha_since}" \
-    --jq "[.[] | select((.created_at | fromdateiso8601) >= (now - 600))] | reverse | .[] | .body, \"$ASK_NEXT\"" 2>/dev/null) || return 0
-  ha_word=$(printf '%s\n' "$ha_out" | ask_check)
+    --jq "$ASK_COMMENTS_JQ" 2>/dev/null) || return 0
+  ha_word=$(printf '%s\n' "$ha_out" | ask_newest_first "$(date +%s)" 600 | ask_check)
   case "$ha_word" in none|one|instructions|question|other|twice) ;; *) printf '%s\n' "$ha_word" ;; esac
 }
