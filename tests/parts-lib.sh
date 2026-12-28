@@ -105,6 +105,10 @@ stop_if_red() {
 # not name gets 60.
 block_limit() { printf '%s\n' "$2" | node "$parts_lib_root/tests/suite-watch.mjs" limit "n:$1"; }
 
+# block_limit_file NAME FILE: the same, reading the limits file itself (60 when it is missing): one process, not a cat
+# and a pipe.
+block_limit_file() { node "$parts_lib_root/tests/suite-watch.mjs" limit-file "n:$1" "$2"; }
+
 # console_crash_only LOG: yes when a node test run's TAP log (the owner
 # console block's own run) failed only because a test file crashed the
 # process outright — Windows' STATUS_ACCESS_VIOLATION and kin, reported as
@@ -174,7 +178,7 @@ block_end() {
   [ -n "$block" ] && [ -n "$block_start" ] || return 0
   err_end
   be_s=$(( $(date +%s) - block_start ))
-  be_l=$(block_limit "$block" "$(cat "$root/tests/block-limits.txt" 2>/dev/null)")
+  be_l=$(block_limit_file "$block" "$root/tests/block-limits.txt")
   printf 'time  %s: %ss (limit %ss)\n' "$block" "$be_s" "$be_l"
   be_p=$(block_starts "${block_pid0:-}" "$(block_pid)")
   [ -z "$be_p" ] || printf 'starts  %s: %s processes\n' "$block" "$be_p"

@@ -8,5 +8,8 @@ eq "a block it does not name, or only names in part, gets 60" "60 60" \
   "$(block_limit 'water' "$sw_lim") $(block_limit 'compost heap' "$sw_lim")"
 eq "a limits file with carriage returns is read the same" "30" \
   "$(block_limit 'compost' "$(printf '30 compost\r\n')")"
+printf '%s\n' '45 compost' > "$SUITE_TMP_ROOT/sw-limits.txt"
+eq "a limit read from the file itself, and 60 where the file is missing" "45 60" \
+  "$(block_limit_file compost "$SUITE_TMP_ROOT/sw-limits.txt") $(block_limit_file compost "$SUITE_TMP_ROOT/none.txt")"
 eq "a command not found twice is named once, in order, and a line with a reason after the name is not a command" "pour_water|fill_can" \
   "$(printf '%s\n' '/s/run.sh: line 4: pour_water: command not found' '/s/run.sh: 6: fill_can: not found' '/s/run.sh: line 8: pour_water: command not found' '/p/x.sh: line 3: a: b: command not found' | missing_commands /s/run.sh /p | tr '\n' '|' | sed 's/|$//')"

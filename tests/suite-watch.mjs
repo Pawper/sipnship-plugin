@@ -1,11 +1,13 @@
 // suite-watch.mjs: three reads the suite's block runner makes, in one Node program instead of awk and grep
 // (#6430). Called by block_limit, missing_commands and console_crash_only in tests/parts-lib.sh, which say what
 // each is for.
-//   (a name or a path goes with "n:" or "p:" before it, so that Git Bash never rewrites one with a slash)
+//   (a name or a path goes with "n:" or "p:" before it, so that Git Bash never rewrites one with a slash; the file
+//   limit-file opens is the exception, given plain so that Git Bash turns it into a path Node can open)
 //   node suite-watch.mjs limit NAME < block-limits.txt
+//   node suite-watch.mjs limit-file NAME FILE   (the same, reading the file itself; a missing file gives 60)
 //   node suite-watch.mjs missing SCRIPT ROOT < stderr
 //   node suite-watch.mjs crash < tap-log
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const linesOf = (text) => text.split('\n').map((line) => line.replace(/\r$/, ''));
@@ -43,6 +45,10 @@ export const crashOnly = (log) => !log.includes("code: 'ERR_ASSERTION'") && log.
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, a, b] = process.argv.slice(2).map((arg) => arg.replace(/^[np]:/, ''));
+  if (mode === 'limit-file') {
+    process.stdout.write(`${blockLimit(a, existsSync(b) ? readFileSync(b, 'utf8') : '')}\n`);
+    process.exit(0);
+  }
   const input = readFileSync(0, 'utf8');
   if (mode === 'limit') process.stdout.write(`${blockLimit(a, input)}\n`);
   else if (mode === 'crash') process.stdout.write(crashOnly(input) ? 'yes\n' : 'no\n');
