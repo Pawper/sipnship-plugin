@@ -20,8 +20,9 @@ an approved action. Never re-plan work that the Work tab has already bundled.
 
 Call `board`, `work`, `asks` and `requests`, each with `repo` set to this
 repository as `owner/name`. Call them by name as your runtime lists them. If it
-only offers `tool_search` and `tool_call`, a small model does better with tool
-search turned off for its profile (`tools.tool_search.enabled: off`).
+only offers `tool_search` and `tool_call`, tool search is still on in this
+profile; `hermes sipnship setup` turns it off, and a small model does better
+with it off.
 
 If a tool says you are signed out, tell the builder in the tool's own words and
 stop. A machine's connection does not expire on a timer, so do not connect again

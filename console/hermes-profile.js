@@ -179,7 +179,7 @@ function makeProfile({ root, profile, resolved, put }) {
     try { fs.renameSync(path.join(home, name), path.join(home, `${name}.last-round`)); } catch { /* not there */ }
   }
   fs.writeFileSync(path.join(home, MADE), 'Made by SipNShip from nothing, for its rounds only, in a Hermes root of its own. SipNShip rewrites config.yaml at the start of each round.\n');
-  fs.writeFileSync(path.join(home, 'profile.yaml'), 'display_name: SipNShip rounds\n');
+  fs.writeFileSync(path.join(home, 'profile.yaml'), 'display_name: SipNShip\n');
   fs.writeFileSync(path.join(home, 'config.yaml'), `${JSON.stringify(profileConfig(resolved), null, 2)}\n`);
   put(home);
   return { profile, home };

@@ -8,7 +8,7 @@
 //   node console/hermes-install.js [PROFILE]
 //
 // SipNShip's own profile is made from nothing (console/hermes-profile.js). With a PROFILE the builder names one of theirs: the rules are added to it, and nothing else in it changes but
-// the time a rule may take (a work copy installs packages before a hand-off).
+// the time a rule may take (a work copy installs packages before a hand-off) and tool search, turned off so its model sees SipNShip's tools by name.
 
 const fs = require('fs');
 const os = require('os');
@@ -93,6 +93,10 @@ function install({ env = process.env, plugin = path.resolve(__dirname, '..'), pl
   fs.writeFileSync(path.join(dir, '__init__.py'), pointer(path.join(plugin, 'hermes', '__init__.py').replace(/\\/g, '/')));
   hermes(['-p', profile, 'plugins', 'enable', 'sipnship', '--no-allow-tool-override']);
   hermes(['-p', profile, 'config', 'set', 'plugins.hook_callback_timeout', '480']);
+  // With tool search on, Hermes hides a tool server's tools behind tool_search and tool_call, and a small model then writes the
+  // call out as text instead of making it. Off, the board and the rest are listed to the model by name, like any other tool.
+  let byName = true;
+  try { hermes(['-p', profile, 'config', 'set', 'tools.tool_search.enabled', 'false']); } catch { byName = false; }
   // The SipNShip tools, so the builder's agent reaches the board with no further step. A Hermes that refuses (the tools are
   // already there, or it has no such command) keeps the rules in place and the result says so.
   let tools = true;
@@ -100,7 +104,7 @@ function install({ env = process.env, plugin = path.resolve(__dirname, '..'), pl
   // The check after the setup: ask Hermes for the profile's tools and see SipNShip there, so "done" is never said on a hope.
   let verified = false;
   if (tools) { try { verified = /sipnship/i.test(String(hermes(['-p', profile, 'mcp', 'list']) || '')); } catch { verified = false; } }
-  return { profile, home, tools, verified };
+  return { profile, home, tools, verified, byName };
 }
 
 module.exports = { install, hermesRoot, roundsRoot, PROFILE };
@@ -109,4 +113,6 @@ if (require.main === module) {
   const done = install({ profile: process.argv[2] });
   console.log(`SipNShip's rules are in the Hermes profile "${done.profile}".`);
   console.log(done.tools ? 'Its tools are there too: the board, the questions waiting on you, and the rest.' : `Its tools were not added; Hermes may already have them. Run "hermes -p ${done.profile} mcp list" to see.`);
+  console.log(done.byName ? 'Tool search is off in this profile, so its model sees those tools by name and calls them directly.' : `Tool search could not be turned off, so a small model may not find these tools. Run "hermes -p ${done.profile} config set tools.tool_search.enabled false" to try again.`);
+  console.log('If the model runs in Ollama on this computer, turn its thinking off: in this profile\'s config.yaml, under providers, ollama, extra_body, set reasoning_effort: none.');
 }

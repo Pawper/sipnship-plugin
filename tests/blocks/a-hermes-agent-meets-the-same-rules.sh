@@ -7,8 +7,8 @@ hr_dir=$(mktemp -d "${TMPDIR:-/tmp}/hr-XXXXXX"); git init -q "$hr_dir/p" 2>/dev/
 : > "$hr_dir/p/scripts/ci/merge-queue.sh"; : > "$hr_dir/p/notes.txt"
 mark_set_up "$hr_dir/p"
 
-eq "installing makes a profile of SipNShip's own once, turns the rules on in it, and leaves the builder's profile alone" \
-  "no-hermes-command builders-folder=untouched named=ok named-keeps-its-settings=ok tools=ok root=ok verified=ok soul=ok kept=ok" \
+eq "installing makes a profile of SipNShip's own once, turns the rules on in it, and leaves the builder's profile alone but for tool search" \
+  "no-hermes-command builders-folder=untouched named=ok named-keeps-its-settings=ok tools=ok tools-by-name=ok no-tool-search-still-set-up=ok root=ok verified=ok soul=ok kept=ok" \
   "$(node "$(hr_m "$root/tests/hermes-install-cases.js")" "$(hr_m "$hr_dir/hermes")" 2>&1 | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 
 git -C "$hr_dir/p" remote add up https://github.com/example/app 2>/dev/null
