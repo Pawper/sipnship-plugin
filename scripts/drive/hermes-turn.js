@@ -19,7 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX } = require('../../console/workflow-rules.js');
+const { turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX, WAIT_BEFORE_SECOND_MS } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
@@ -118,6 +118,8 @@ const real = {
     const r = await require('../../console/local-models.js').read({ busy: undefined });
     if (!r) return undefined;
     const file = scratch(root, 'local-wait.json');
+    // The builder's "Use the second choice now": this wait counts as over, once.
+    const pressed = require('../../console/local-models.js').takeSecond(root, now);
     const checks = checksBuilding();
     const busy = localBusy({
       card: r.card && { otherWorking: cardWorkedByAnother(r) },
@@ -131,7 +133,7 @@ const real = {
     const kept = readJson(file);
     const since = kept && Number.isFinite(kept.since) && kept.since <= now ? kept.since : now;
     if (since === now) writeJson(file, { since });
-    return { busy, waitedMs: now - since };
+    return { busy, waitedMs: pressed ? WAIT_BEFORE_SECOND_MS : now - since };
   },
   // What Settings shows as waiting for room (spec 045): the job's title and why, for this project only; none clears it.
   waiting: (root, job) => {

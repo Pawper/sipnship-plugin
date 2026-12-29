@@ -769,3 +769,19 @@ test('a job held for room is noted by its title for Settings, and the note goes 
   await hermesTurn(root, {}, world(root, { line, local: { busy: '', waitedMs: 0 }, d: { claim: () => null } }).d);
   assert.ok(!fs.existsSync(note));
 });
+
+test('"Use the second choice now" ends the wait for one look, and the next job waits its five minutes again', async () => {
+  const { real } = require('../../scripts/drive/hermes-turn.js');
+  const local = require('../local-models');
+  const root = home();
+  const line = edit((k) => { k['small-change'].first = { harness: 'hermes', provider: 'local', model: 'local' }; });
+  const read = local.read;
+  local.read = async () => ({ cores: 8, freeSystemGb: 1, models: [] });
+  try {
+    assert.strictEqual((await real.local(root, NOW, line)).waitedMs, 0);
+    fs.writeFileSync(path.join(root, '.scratch', 'drive', 'local-waiting.json'), JSON.stringify({ title: WATER.title, why: 'This computer is busy.', at: NOW }));
+    assert.strictEqual(local.askSecond(root, NOW), true);
+    assert.strictEqual((await real.local(root, NOW + 1000, line)).waitedMs, 5 * 60 * 1000);
+    assert.strictEqual((await real.local(root, NOW + 2000, line)).waitedMs, 2000);
+  } finally { local.read = read; }
+});

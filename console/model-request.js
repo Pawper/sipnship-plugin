@@ -1,9 +1,9 @@
 'use strict';
-// The two presses of the Local models part (specs/045-local-models, "What to install"): download one model and
-// remove one, on the builder's press for that model and only to the local model server on this computer's own
-// address. The model's name was checked by request-rules; no output from the server is passed on.
+// The presses of the Local models part (specs/045-local-models): download one model or remove one, on the builder's
+// press for that model and only to the local model server on this computer's own address; and send the job waiting
+// for room to its second choice. The model's name was checked by request-rules; no output from the server is passed on.
 
-const { serverAddress } = require('./local-models');
+const { serverAddress, askSecond } = require('./local-models');
 
 const PULL_WAIT_MS = 30 * 60 * 1000;
 const REMOVE_WAIT_MS = 60 * 1000;
@@ -31,4 +31,10 @@ async function removeModel(ctx, model) {
   return { outcome: (await call(ctx, 'DELETE', '/api/delete', model, REMOVE_WAIT_MS)) ? 'done' : 'failed', facts: {} };
 }
 
-module.exports = { installModel, removeModel };
+/** Failed when no job is waiting for room here any more, so a later job keeps its own five minutes. */
+async function useSecondChoice(ctx) {
+  await ctx.step('running');
+  return { outcome: askSecond(ctx.root, ctx.now ? ctx.now() : Date.now()) ? 'done' : 'failed', facts: {} };
+}
+
+module.exports = { installModel, removeModel, useSecondChoice };

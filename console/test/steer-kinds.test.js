@@ -51,6 +51,19 @@ test('stop-instruction cancels one not yet taken, and asks once for one already 
   assert.strictEqual((await perform('stop-instruction', 'nope', ctxFor(env, null))).outcome, 'failed');
 });
 
+test('use-second moves the job waiting for room once, and nothing when none waits', async () => {
+  const root = home();
+  const ctx = { ...ctxFor({ SIPNSHIP_HOME: home() }, null), root };
+  const local = require('../local-models');
+  assert.strictEqual((await perform('use-second', '', ctx)).outcome, 'failed');
+  assert.strictEqual(local.takeSecond(root, NOW), false);
+  fs.mkdirSync(path.join(root, '.scratch', 'drive'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.scratch', 'drive', 'local-waiting.json'), JSON.stringify({ title: 'Show the next watering day on each bed', why: 'This computer is busy.', at: NOW }));
+  assert.strictEqual((await perform('use-second', '', ctx)).outcome, 'done');
+  assert.strictEqual(local.takeSecond(root, NOW), true);
+  assert.strictEqual(local.takeSecond(root, NOW), false);
+});
+
 test('install-model and remove-model ask only the model server on this computer, for the one model named', async () => {
   const calls = [];
   const fetch = async (url, init) => { calls.push([url, init.method, JSON.parse(init.body)]); return { ok: true }; };

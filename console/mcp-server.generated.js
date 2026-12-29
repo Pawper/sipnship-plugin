@@ -1971,11 +1971,11 @@ var PAID_WORDS = {
 };
 
 // packages/core/src/machine-requests.ts
-var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "set-paid-providers", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join", "cut-release", "hand-off", "stop-instruction", "install-model", "remove-model"];
+var MACHINE_KINDS = ["add-runner", "remove-runner", "grant-permissions", "run-migration", "deploy", "scan-skip", "scan-again", "set-places", "set-workflow", "set-paid-providers", "land-here", "deploy-here", "restart-runners", "restart-listener", "record-antivirus", "fetch-project", "join-project", "undo-join", "cut-release", "hand-off", "stop-instruction", "install-model", "remove-model", "use-second"];
 var MACHINE_REASON_CAP = 140;
 var PERSON_ONLY_KINDS = ["grant-permissions"];
 var JOIN_KINDS = ["fetch-project", "join-project", "undo-join"];
-var TOOL_KINDS = ["cut-release", "hand-off", "stop-instruction", "install-model", "remove-model"];
+var TOOL_KINDS = ["cut-release", "hand-off", "stop-instruction", "install-model", "remove-model", "use-second"];
 var MACHINE_REQUEST_TOOL = {
   name: "machine_request",
   description: "Propose that a connected machine add or remove a runner, run a migration, deploy, or change the antivirus scan of the runner folders, or record how much the antivirus costs while programs start. It is only a proposal: it runs after the machine's person approves it on the dashboard.",

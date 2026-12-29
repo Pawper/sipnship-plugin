@@ -115,6 +115,23 @@ function waitingOf(root, now) {
   } catch { return undefined; }
 }
 
+const secondFile = (root) => path.join(root, '.scratch', 'drive', 'local-second-now.json');
+
+/** The builder's "Use the second choice now": noted for the drive's next look, only while a job is waiting here. */
+function askSecond(root, now) {
+  if (!waitingOf(root, now)) return false;
+  try { fs.writeFileSync(secondFile(root), JSON.stringify({ at: now })); return true; } catch { return false; }
+}
+
+/** Whether that press is still to be answered. Reading it takes it, so it moves one wait and no later one. */
+function takeSecond(root, now) {
+  try {
+    const { at } = JSON.parse(fs.readFileSync(secondFile(root), 'utf8'));
+    fs.unlinkSync(secondFile(root));
+    return now - at < WAITING_FRESH_MS;
+  } catch { return false; }
+}
+
 /** The report to send, or undefined when this computer runs no local model server. */
 async function read({ env = process.env, fetchFn = (u, i) => fetch(u, i), tool = cardTool, system = os, platform = process.platform, arch = process.arch, busy, root, now = Date.now() } = {}) {
   const found = await readModels(fetchFn, serverAddress(env));
@@ -170,4 +187,4 @@ async function report({ env = process.env, repo, repoId, root, fetchFn = (u, i) 
   } catch { return 'failed'; }
 }
 
-module.exports = { report, read, readCard, serverAddress, busyShare, EVERY_MS };
+module.exports = { report, read, askSecond, takeSecond, readCard, serverAddress, busyShare, EVERY_MS };
