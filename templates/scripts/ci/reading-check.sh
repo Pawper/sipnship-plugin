@@ -10,6 +10,7 @@ here=$(dirname "$0")
 rule_skip change-read && exit 0
 pr=${1:-}
 [ -n "$pr" ] || { echo "No pull request yet, so there is no reading to check."; exit 0; }
+reading_reaches "$pr" || { echo "Only shared code, sign-in, money or data is read here, and this change touches none."; exit 0; }
 head=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq .head.sha 2>/dev/null | tr -d '\r') ||
   { echo "The reading could not be read, so nothing was held."; exit 0; }
 marks=$(reading_marks "$pr") ||

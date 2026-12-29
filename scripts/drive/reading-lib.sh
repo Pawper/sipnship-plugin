@@ -6,8 +6,17 @@
 # reading_rule_on
 # Whether the rule "Another agent reads a change before it lands" is on here: off only when .claude/rules-off.txt names it.
 reading_rule_on() {
-  ! grep -q '^change-read' "${RULES_OFF_FILE:-.claude/rules-off.txt}" 2>/dev/null
+  ! grep -Eq '^change-read([[:space:]]|$)' "${RULES_OFF_FILE:-.claude/rules-off.txt}" 2>/dev/null
 }
+
+# reading_wanted WHO PATHS
+# Whether the change is one the builder chose to have read on Rules: WHO is agent or person, PATHS its changed files, one
+# a line. Run from the project's root; the project's own rules-lib decides, and one that has no choice yet reads the
+# changes agents build.
+reading_wanted() (
+  . "${QUEUE_RULES_LIB:-scripts/ci/rules-lib.sh}" || exit 1
+  if command -v reading_asked >/dev/null 2>&1; then reading_asked "$1" "$2"; else [ "$1" != person ]; fi
+)
 
 # reading_readers FILES
 # FILES: one line per changed file, "ADDED DELETED PATH" separated by tabs. Prints how the change is read:

@@ -55,7 +55,7 @@ batch_member_hold_why() {
 # (specs/009-queue-requests, "A change is read by another agent before it lands", #5078). The drive leaves one mark on the
 # change a reading is made of (`<!-- sipnship-reading head=SHA state=reading|sound|sent-back findings=N -->`); the latest
 # mark for the change's current head counts, a mark of an earlier head says nothing. A change nothing has read, and one
-# whose reading is sound, is free; only a mark from someone who may write to the repository counts (reading_marks); with the rule off the queue lands on green as it did.
+# whose reading is sound, is free; only a mark from someone who may write to the repository counts (reading_marks); with the rule off the queue lands on green as it did, and narrowed to shared code a change elsewhere is free.
 # QUEUE_READING_HOLD=off turns it off. Nothing when a read fails, since a failed read never holds anything. REST only.
 batch_reading_why() {
   [ "${QUEUE_READING_HOLD:-on}" != off ] || return 0
@@ -66,6 +66,9 @@ batch_reading_why() {
   brw_state=$( . "${QUEUE_RULES_LIB:-${here:-scripts/ci}/rules-lib.sh}" && reading_marks "$1" | awk -v head="$brw_head" '
     /<!-- sipnship-reading / && index($0, "head=" head " ") { s = $0; sub(/.*state=/, "", s); sub(/ .*/, "", s); last = s }
     END { print last }') || brw_state=""
+  [ -n "$brw_state" ] && [ "$brw_state" != sound ] || return 0
+  # Narrowed on Rules to shared code, sign-in, money or data: a change touching none is not held by an earlier mark.
+  ( . "${QUEUE_RULES_LIB:-${here:-scripts/ci}/rules-lib.sh}" && reading_reaches "$1" ) || return 0
   case "$brw_state" in
     reading) echo "another agent is still reading it" ;;
     sent-back) echo "another agent read it and sent it back with something to fix" ;;

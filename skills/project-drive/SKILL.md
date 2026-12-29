@@ -865,7 +865,10 @@ The goal lines and what each means:
 
 Spec: `specs/009-queue-requests`, "A change is read by another agent before it lands". When a change an agent built opens
 or is pushed to, start readers beside its checks (`reading-lib.sh` holds the choices). Start none when `reading_rule_on` fails: the
-builder turned the rule off on Rules.
+builder turned the rule off on Rules. Read only what they chose there: `reading_wanted WHO PATHS` (`agent` or `person`,
+and the changed files) fails for a change the choice leaves out, and none is started for it. With no choice made, every
+change an agent built is read; `every` reads a person's too; `shared` reads only what touches shared code, sign-in, money
+or data.
 
 - `reading_readers` says how it is read: `one` reader for a change with no code, the `first` reader only for a few lines
   to an unshared file, otherwise `both`. Start each in a folder it cannot write to, from the change, its issue and its spec,

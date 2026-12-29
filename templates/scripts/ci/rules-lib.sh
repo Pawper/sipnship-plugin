@@ -48,6 +48,52 @@ rules_locked() {
   done
 }
 
+# What "Another agent reads a change before it lands" reads (specs/009-queue-requests, core rule-read-scope). The choice
+# travels with the switches, as one of two words in the switches file that name no rule; with neither, the start.
+#   reading_scope          prints every, agents or shared
+#   reading_touches_risk   stdin: changed paths, one a line; succeeds when one is shared code, sign-in, money or data
+#   reading_asked WHO PATHS  succeeds when a change is one the rule reads: WHO is agent or person, PATHS its files
+#   reading_reaches PR     for the queue and the check, which hold on a mark: fails only when the choice is shared and the
+#                          change's files are read and none is; a read that fails leaves the mark standing
+reading_scope() {
+  if rule_off_day reads-every-change >/dev/null; then echo every
+  elif rule_off_day reads-shared-only >/dev/null; then echo shared
+  else echo agents
+  fi
+}
+
+reading_touches_risk() {
+  rt_paths=$(tr -d '\r' | tr '\\' '/' | sed '/^$/d')
+  printf '%s\n' "$rt_paths" | grep -Eiq \
+    -e '^(packages/core|plugin/scripts|plugin/hooks|plugin/templates|scripts/ci|\.github|design/tokens)' \
+    -e '(^|/)(shared|common|lib)/' \
+    -e 'auth|sign-?in|sign-?up|log-?in|session|passkey|password|token|secret|permission' \
+    -e 'billing|payment|checkout|invoice|pricing|price|stripe|subscription|money|spend' \
+    -e '(^|/)(migrations?|db|database|store|storage)(/|[.-])|schema|\.sql$' && return 0
+  [ -f scripts/ci/shared-paths.txt ] || return 1
+  rt_globs=$(tr -d '\r' < scripts/ci/shared-paths.txt | sed 's/#.*//' | sed '/^[ \t]*$/d')
+  [ -n "$rt_globs" ] || return 1
+  rt_hit=$(set -f; printf '%s\n' "$rt_paths" | while IFS= read -r rt_p; do
+    for rt_g in $rt_globs; do case "$rt_p" in $rt_g) echo yes; break ;; esac; done
+  done)
+  [ -n "$rt_hit" ]
+}
+
+reading_asked() {
+  case "$(reading_scope)" in
+    every) return 0 ;;
+    shared) [ "$1" != person ] && printf '%s\n' "$2" | reading_touches_risk ;;
+    *) [ "$1" != person ] ;;
+  esac
+}
+
+reading_reaches() {
+  [ "$(reading_scope)" = shared ] || return 0
+  rr_files=$(gh api --paginate "repos/{owner}/{repo}/pulls/$1/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null) || return 0
+  [ -n "$rr_files" ] || return 0
+  printf '%s\n' "$rr_files" | reading_touches_risk
+}
+
 # reading_marks PR: the reading marks on change PR (`<!-- sipnship-reading ... -->`), one a line, oldest first, and only
 # those from someone who may write to the repository: its owner, a person GitHub gives write or more, or an app that may
 # write. Anyone may be able to comment, so a mark from anyone else is as if it were not there, or a stranger could hold a
@@ -126,7 +172,12 @@ rules_sync_title() {
   for rt_i in $1; do case " $2 " in *" $rt_i "*) ;; *) rt_gone="$rt_gone $rt_i" ;; esac; done
   # shellcheck disable=SC2086
   set -- $rt_new $rt_gone
-  if [ "$#" = 1 ]; then
+  # The reading rule's choice is carried as words that name no rule: alone, the change is said as what it is.
+  rt_only=yes
+  for rt_i in "$@"; do case "$rt_i" in reads-every-change | reads-shared-only) ;; *) rt_only=no ;; esac; done
+  if [ "$#" -gt 0 ] && [ "$rt_only" = yes ]; then
+    printf 'Your rules: what another agent reads before it lands changed\n'
+  elif [ "$#" = 1 ]; then
     if [ -n "$rt_new" ]; then rt_st=off; else rt_st=on; fi
     rt_w=$(rules_words "$1"); rt_w=${rt_w:-$1}
     printf 'Your rules: %s is %s\n' "$rt_w" "$rt_st"
