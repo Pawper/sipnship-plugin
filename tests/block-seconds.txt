@@ -269,6 +269,7 @@
 0 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
 0 a test process that crashes is run again once, and never read as a failed test (#3664)
 0 a timed round runs on a model that fits it
+0 a unit the newest look holds is not started from a kept round (drive, #6835)
 0 a wait stays until it is over, and a note opening with a wait for a new failure holds (drive)
 0 a wake that stepped back for the project's own run is held and taken again
 0 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)

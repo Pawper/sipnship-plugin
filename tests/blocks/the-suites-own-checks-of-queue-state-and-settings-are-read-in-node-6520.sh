@@ -32,3 +32,14 @@ printf 'https://sipnship.dev/v1/a\nhttps://sipnship.dev/v1/b\n' > "$sg_repo.sent
 eq "what was sent to the service is named on one line" "https://sipnship.dev/v1/a https://sipnship.dev/v1/b" \
   "$(guard_check "$sg_repo" "$sg_file" "$sg_repo.sent" | sed -n 4p)"
 rm -rf "$sg_repo" "$sg_file" "$sg_repo.sent"
+# The "nothing left running" check is read by the same program (#6838), tried with a stand-in for the machine's processes.
+sg_alive() { node --input-type=module -e "
+const { pathToFileURL } = await import('node:url'); const { spawnedAlive } = await import(pathToFileURL(process.argv[2]).href);
+const up = new Set(['11', '12', '13']);
+const run = { isAlive: (p) => up.has(p), idOf: (p) => (p === '12' ? 'other 1970' : 'sleep Thu 1'), end: (p) => up.delete(p), wait: () => up.delete('13') };
+process.stdout.write(spawnedAlive(process.argv[1].replace(/@/g, '\t').replace(/;/g, '\n'), '99', '98', run).join('|'));
+" "$1" "$parts_lib_root/tests/suite-guard.mjs"; }
+eq "a process still the one written down is named with what started it" "11 sleep Thu 1 (started as: watering check)" "$(sg_alive '11@sleep Thu 1@watering check')"
+eq "a number that now belongs to another process is not named" "" "$(sg_alive '12@sleep Thu 1@watering check')"
+eq "the check's own shell and its parent are never named" "" "$(sg_alive '99@@this shell;98@@its parent')"
+eq "a process that ends within the moment given is not named" "" "$(sg_alive '13@sleep Thu 1@soil probe')"

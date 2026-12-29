@@ -199,6 +199,19 @@ release_issues() {
   gh api --cache 60s "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null) | select(.title | test("^Release the plugin as [0-9]+[.][0-9]+[.][0-9]+$")) | "release\t\(.number)"' </dev/null 2>/dev/null | tr -d '\r' | sed -n 's/^release\t\([0-9][0-9]*\)$/\1/p'
 }
 
+# plan_holds_keep ROUND: the hold lines of the look's round ("hold N<TAB>TITLE<TAB>WHY"), kept for the approval. A look that
+# planned only part of the board keeps the earlier proposed round; a unit this look holds is then not started from it (#6835).
+plan_holds_keep() {
+  mkdir -p .scratch/drive 2>/dev/null
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 ~ /^hold [0-9]+$/' > .scratch/drive/plan-holds.txt 2>/dev/null || true
+}
+
+# plan_hold_why N: why the newest look holds issue N, when it wrote that in the last half hour (PLAN_GOALS_MINUTES); else nothing.
+plan_hold_why() {
+  [ -n "$(find .scratch/drive/plan-holds.txt -mmin "-${PLAN_GOALS_MINUTES:-30}" 2>/dev/null)" ] || return 0
+  tr -d '\r' < .scratch/drive/plan-holds.txt | awk -F'\t' -v n="hold $1" '$1 == n { print $3; exit }'
+}
+
 # approval_left_out APPROVED: the approved goals less the ones already done or under way, each left out with one
 # "held:" line saying why: a start for an issue an open change closes or for a release, a release that has its change, a fix for a red main
 # that has one, a name-the-files goal for an issue that names them, and a deploy while one is running.
@@ -217,6 +230,7 @@ approval_left_out() {
           alo_c=$(change_closing "$alo_changes" "${alo_n%:}")
           if printf '%s\n' "$alo_releases" | grep -qx "${alo_n%:}"; then printf 'held: issue #%s is not started: it is a release, which the release script prepares itself\n' "${alo_n%:}"
           elif [ -z "$alo_c" ] && [ "$(nothing_left_to_build "${alo_n%:}")" = yes ]; then printf 'held: issue #%s is not started: its newest release note says nothing is left to build; close it, or write a note saying what is left\n' "${alo_n%:}"
+          elif [ -z "$alo_c" ] && [ -n "$(plan_hold_why "${alo_n%:}")" ]; then printf 'held: issue #%s is not started: the newest look holds it (%s)\n' "${alo_n%:}" "$(plan_hold_why "${alo_n%:}")"
           elif [ -z "$alo_c" ]; then alo_keep="$alo_keep $alo_n"
           else printf 'held: issue #%s is not started: an open change, “%s” (change #%s), already carries it\n' "${alo_n%:}" "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi
         done

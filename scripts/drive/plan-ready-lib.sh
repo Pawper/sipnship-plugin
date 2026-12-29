@@ -168,7 +168,7 @@ PLAN_READY_MAIN='
         }
         nb = ""
       }
-      if (nb != "" && nbk < 2 && say != "" && !waits_for_failure(say) && !opens_waiting(nbfull)) nb = ""
+      if (nb != "" && nbk < 2 && say != "" && !waits_for_failure(say) && !opens_waiting(nbfull) && !(waits_for_failure(nb) && nbfull !~ /\\nLeft:/)) nb = ""  # a newest release that says it waits for a new failure and names no piece of its own holds, whatever an older note left (#6823)
       # A note that says the issue waits for a new failure is held until the issue itself changes, which a new failure does when it is
       # recorded on it; what main did meanwhile does not start another agent on it (#6413).
       if (nb != "" && waits_for_failure(nbfull) && !changed_since(nbat, nskip ? "" : upd, "")) {

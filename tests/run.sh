@@ -206,26 +206,16 @@ spawn_note() {
 }
 
 # spawned_alive: the processes this suite started that are still running, one
-# line each: the pid, the process as ps names it, and what started it. Only a
-# process still the one written down is named, and ended as it is named: a
+# line each: the pid, the process as ps names it, and what started it. Read by
+# one Node program (tests/suite-guard.mjs, #6838), which holds the rules: only a
+# process still the one written down is named, and ended as it is named; a
 # number that now belongs to another process (another job on the machine, the
 # shell running this check, the shell that started it) is never ours, and is
-# never ended. One on its way out is given a bounded moment (three seconds)
+# never ended; one on its way out is given a bounded moment (three seconds)
 # before it is called left behind.
 spawned_alive() {
   [ -f "$SUITE_TMP_ROOT/.spawned" ] || return 0
-  while IFS="$(printf '\t')" read -r sa_pid sa_id sa_cmd; do
-    [ -n "$sa_pid" ] || continue
-    case "$sa_pid" in "$$"|"$PPID") continue ;; esac
-    kill -0 "$sa_pid" 2>/dev/null || continue
-    sa_now=$(spawn_id "$sa_pid")
-    if [ -n "$sa_id" ] && [ "$sa_now" != "$sa_id" ]; then continue; fi
-    sa_n=0
-    while [ "$sa_n" -lt 6 ] && kill -0 "$sa_pid" 2>/dev/null; do sleep 0.5; sa_n=$((sa_n + 1)); done
-    kill -0 "$sa_pid" 2>/dev/null || continue
-    printf '%s %s (started as: %s)\n' "$sa_pid" "${sa_now:-unknown}" "${sa_cmd:-unknown}"
-    kill -9 "$sa_pid" 2>/dev/null
-  done < "$SUITE_TMP_ROOT/.spawned"
+  node "$root/tests/suite-guard.mjs" alive "$SUITE_TMP_ROOT/.spawned" "$$" "$PPID"
 }
 # door_usual_block NAME: one block the usual way, in this machine's own shell;
 # its output and exit code are the block's own.
