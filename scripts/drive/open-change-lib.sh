@@ -215,6 +215,7 @@ approval_left_out() {
         for alo_n in ${alo_head#dispatch }; do
           alo_c=$(change_closing "$alo_changes" "${alo_n%:}")
           if printf '%s\n' "$alo_releases" | grep -qx "${alo_n%:}"; then printf 'held: issue #%s is not started: it is a release, which the release script prepares itself\n' "${alo_n%:}"
+          elif [ -z "$alo_c" ] && [ "$(nothing_left_to_build "${alo_n%:}")" = yes ]; then printf 'held: issue #%s is not started: its newest release note says nothing is left to build; close it, or write a note saying what is left\n' "${alo_n%:}"
           elif [ -z "$alo_c" ]; then alo_keep="$alo_keep $alo_n"
           else printf 'held: issue #%s is not started: an open change, “%s” (change #%s), already carries it\n' "${alo_n%:}" "$(printf '%s' "$alo_c" | cut -f6)" "$(printf '%s' "$alo_c" | cut -f1)"; fi
         done
@@ -239,6 +240,15 @@ approval_left_out() {
       *) printf '%s\n' "$alo_l" ;;
     esac
   done
+}
+
+# nothing_left_to_build N: "yes" when issue N's newest note says nothing is left to build, or only closing it is (left-lib.sh),
+# so a kept round does not start it again (#6704). Anything unread is "no".
+nothing_left_to_build() {
+  nl_c=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null) || nl_c=
+  [ -n "$nl_c" ] || { echo no; return 0; }
+  [ "$(left_is_nothing "$(left_comments_say "$nl_c")")" != yes ] || { echo yes; return 0; }
+  left_release_nothing "$nl_c"
 }
 
 # approval_leave_out: approval.sh's step. Sets approved to the goals that stand and left_out to the "held:" lines of the

@@ -360,6 +360,7 @@ shell-3 what the product files by itself is filed once (#3899)
 shell-1 a direct gh comment or issue by an agent is refused where SipNShip posts it
 shell-5 a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
 shell-1 an agent that built nothing names the next piece, and a start fault is started again (drive)
+shell-1 a kept round holds an issue whose newest release note says nothing is left to build (drive, #6704)
 shell-6 the drive starts only what fits beside open work
 shell-6 a fix and a start wait for what is true now (drive, #5980, #5928, #5923)
 shell-6 a batch takes a change that turned green before its cut (#5459)

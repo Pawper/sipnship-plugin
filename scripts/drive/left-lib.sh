@@ -109,6 +109,26 @@ LEFT_AWK='
   function note_design_only(t) {
     return tolower(t) ~ /(everything|all|each|what)[^.;]{0,30}(left|remain[a-z]*)[^.;]{0,30}(needs?|waits? (for|on)|is|are) (only )?(a |an |the )?design (call|decision|choice)/
   }
+  # 1 when the newest note an agent left on releasing a round that built nothing says nothing is left to build, or that
+  # closing the issue is all that remains, and no later "Left:" note names a piece still to build (#6704).
+  function release_nothing(c,   L, n, i, k, ln, m, j, pos, np, lp, oth, t, w) {
+    n = split(c, L, "\n")
+    for (i = 1; i <= n; i++) {
+      gsub(/\r/, "", L[i]); if (L[i] ~ /^[ \t]*$/) continue
+      k++; m = split(L[i], ln, /\\n/)
+      for (j = 1; j <= m; j++) {
+        pos = k + j / 10000
+        if (ln[j] ~ /^[ \t]*Nothing was built here:/) {
+          t = tolower(ln[j]); np = pos
+          if (t ~ /(nothing|no part|no piece|no work)[^.;]{0,40}(left|remain[a-z]*)|only (a |the )?(question of |step of )?(clos(e|ing)|asking)[^.;]{0,40}(is |was )?(left|remain[a-z]*)|(left|remain[a-z]*)[^.;]{0,30}(is|was) (only |just )?(to |a question of )?(clos(e|ing)|asking)|(every|all)[^.;]{0,40}(is |are |was |were )?(built|landed|done)[^.;]{0,60}(clos(e|ing)|asking)/) last_np = np; else last_np = 0
+        } else if (ln[j] ~ /^[ \t]*Left:[ \t]*[^ \t]/) {
+          w = ln[j]; sub(/^[ \t]*Left:[ \t]*/, "", w); sub(/[ \t]*\|.*$/, "", w)
+          if (!left_nothing(w)) lp = pos
+        } else if (ln[j] !~ /^[ \t]*(Claim|Settled|Set back|<!--)/ && ln[j] !~ /^[ \t]*$/) oth = pos  # a word written after the note lifts it
+      }
+    }
+    return (last_np > 0 && last_np > lp && last_np > oth)
+  }
   function left_wait_ref(say,   s, r) {
     s = tolower(left_words(say))
     if (!match(s, /(after|behind|depends on|blocked by|waits on|waiting on|once|when) #[0-9]+|(waits|waiting) for #[0-9]+|(depends on|blocked by|waits on|waits for|waiting on|waiting for) issue #?[0-9]+|issue #?[0-9]+,? which this( issue| change| one)? (waits|is waiting) (for|on)/)) return ""
@@ -205,4 +225,10 @@ answer_leads() {
 # note that sizes what is left can also say what that part waits on (#3290).
 left_wait_ref() {
   LW_SAY=$1 awk "$LEFT_AWK"'BEGIN { s = left_wait_ref(ENVIRON["LW_SAY"]); if (s != "") print s }'
+}
+
+# left_release_nothing COMMENTS: "yes" when the newest release note says nothing is left to build, or that only closing
+# the issue is, with no later "Left:" naming a piece (#6704); else "no". COMMENTS as left_comments_say reads them.
+left_release_nothing() {
+  LC_SAID=$1 awk "$LEFT_AWK"'BEGIN { print release_nothing(ENVIRON["LC_SAID"]) ? "yes" : "no" }'
 }
