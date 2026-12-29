@@ -148,6 +148,8 @@ function briefBody(text, opts = {}) {
   // Where the listener's own question stands on this machine's screen for this project (spec 012; #2753), so the
   // dashboard says what is true of it and never that a window is asking when none is.
   if (opts.ask) body.ask = opts.ask;
+  // A session that cannot show a window says why, so an ask from the dashboard waits for one that can.
+  if (opts.noWindow) body.noWindow = opts.noWindow;
   // "Join all my projects" on this machine (spec 012): whether it is on, its joins and what it offered; the dashboard shows it and cannot turn it on.
   if (opts.joinAll) body.joinAll = opts.joinAll;
   if (opts.ownerSteps && opts.ownerSteps.length) body.ownerSteps = opts.ownerSteps;
@@ -318,13 +320,16 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
   const answers = questions.pendingAnswers(env, entry.repoId);
   const can = require('./listen').briefCan(env, now.getTime());
   const ask = require('./listen').briefAsk(repo, env, now.getTime());
-  const built = briefBody(text, { now, machine: entry.machine, installed: readRunners(repo), runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-challenge').answer(env, entry.repoId, require('./plugin-versions').read({ root, env })), require('./listen').briefListener(env, now.getTime())) });
+  const noWindow = require('./ask-window').noWindowWhy(env, root);
+  const built = briefBody(text, { noWindow, now, machine: entry.machine, installed: readRunners(repo), runners, sessions: agents, ownerSteps: steps, localModels, answers, can, ask, joinAll: require('./join-all').briefJoinAll(env), design: sampleOnly ? undefined : designUse.designUse({ root, now }), plugin: withListener(require('./plugin-challenge').answer(env, entry.repoId, require('./plugin-versions').read({ root, env })), require('./listen').briefListener(env, now.getTime())) });
   // Each agent carries its session's refusal mark, so its card can name the rules that stopped it (spec 013).
   require('./session-mark').markSessions(built, entry.repoId, env);
   // Rule reports not yet acknowledged ride along (spec 013), fewer when the whole would pass the limit.
   const sent = refusals.attach(built, { root, repoId: entry.repoId, env, now: now.getTime(), maxBytes: SEND_MAX_BYTES });
   const body = fit(built);
   let reply;
+  // A listener that is on and not running is started again by the product itself (./listen-stopped).
+  if (!sampleOnly) try { require('./listen-stopped').heal({ env, now: now.getTime() }); } catch { /* the next brief tries again */ }
   const outcome = body === undefined ? 'too_large' : await post(`${base(env)}/v1/repos/${entry.repoId}/brief`, entry.token, body, TIMEOUT_MS, (r) => { reply = r; });
   if (outcome === 'ok') {
     remember(env, entry.repoId, { session, said: same ? mem.said : '', lastOk: now.getTime() });

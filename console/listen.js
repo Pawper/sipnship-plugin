@@ -21,14 +21,14 @@ const requestLog = require('./request-log');
 const rules = require('./request-rules');
 const { perform } = require('./listen-kinds');
 const { base } = require('./brief-send');
-const { askWindow } = require('./ask-window');
+const { askResult } = require('./ask-window');
+const { readState, writeState, askOf, briefAsk, markAsk, briefCan, ALIVE_MS, ASK_WAIT_MS } = require('./listen-state');
+const stopped = require('./listen-stopped');
 const olderCopy = require('./older-copy');
 const launcher = require('./listen-launch');
 
 const POLL_MS = 2 * 60000;
 const SLOW_POLL_MS = 10 * 60000;
-// The brief carries `can` only while the listener has been seen alive this recently.
-const ALIVE_MS = 6 * 60000;
 
 // Which process is the listener and which release it runs, in a file of its own: an older listener rewrites listen.json
 // with only the fields it knows, so a fact kept there would be lost (#3390).
@@ -38,66 +38,6 @@ function readListenerPid(env = process.env) {
 }
 function writeListenerPid(env, release) {
   try { fs.mkdirSync(tokens.home(env), { recursive: true, mode: 0o700 }); fs.writeFileSync(pidFile(env), JSON.stringify({ pid: process.pid, ...(release ? { release } : {}) })); } catch { /* the next listener cannot find this one */ }
-}
-
-const stateFile = (env = process.env) => path.join(tokens.home(env), 'listen.json');
-
-function readState(env = process.env) {
-  try {
-    const s = JSON.parse(fs.readFileSync(stateFile(env), 'utf8'));
-    return { on: s.on === true, roots: s.roots && typeof s.roots === 'object' ? s.roots : {}, can: Array.isArray(s.can) ? s.can : [], aliveAt: s.aliveAt, asks: s.asks && typeof s.asks === 'object' ? s.asks : {}, release: s.release, since: s.since, behindSince: s.behindSince };
-  } catch {
-    return { on: false, roots: {}, can: [], asks: {} };
-  }
-}
-
-function writeState(s, env = process.env) {
-  fs.mkdirSync(tokens.home(env), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(stateFile(env), JSON.stringify(s, null, 2) + '\n');
-}
-
-// The question's own window waits this long for an answer (ask-window.js); one left unanswered that long is closed,
-// never still asking. The states are the dashboard's own (core setup-types.ts).
-const ASK_WAIT_MS = 10 * 60000;
-const ASK_WINDOWS = ['never', 'open', 'no', 'closed', 'on'];
-
-/**
- * Where the listener's own question stands on this machine's screen for one
- * project (#2753), kept per project since a machine joins several: never
- * raised, raised and waiting for the person here, answered No, or closed with
- * no answer. The dashboard says what this reports and nothing more, so it never
- * tells a builder to answer a window that is not there.
- */
-function askOf(repoId, env = process.env, now = Date.now()) {
-  const a = readState(env).asks[String(repoId)];
-  if (!a || !ASK_WINDOWS.includes(a.window)) return undefined;
-  const at = Date.parse(a.at || '');
-  const stale = Number.isNaN(at) || now - at >= ASK_WAIT_MS;
-  if (a.window === 'on' && stale) return undefined;
-  const window = a.window === 'open' && stale ? 'closed' : a.window;
-  return { window, ...(a.at ? { at: a.at } : {}) };
-}
-
-/** What the brief carries of that question, for the one project the brief is about. */
-function briefAsk(repo, env = process.env, now = Date.now()) {
-  const entry = repo ? tokens.find(repo, env) : undefined;
-  return entry ? askOf(entry.repoId, env, now) : undefined;
-}
-
-/** Keeps where the window stands for one project; `null` forgets it, as a Yes does, since the listener then says it itself. */
-function markAsk(repoId, window, env = process.env, now = Date.now()) {
-  const s = readState(env);
-  const asks = { ...s.asks };
-  if (window === null) delete asks[String(repoId)];
-  else asks[String(repoId)] = { window, at: new Date(now).toISOString() };
-  writeState({ ...s, asks }, env);
-}
-
-// What the brief says of the listener: the kinds it carries out while it is on and seen alive, otherwise nothing.
-function briefCan(env = process.env, now = Date.now()) {
-  const s = readState(env);
-  const t = Date.parse(s.aliveAt || '');
-  return s.on && !Number.isNaN(t) && now - t < ALIVE_MS && s.can.length ? s.can : undefined;
 }
 
 // The release the listener runs and since when, only while it is on and seen alive (#2862); the brief carries it so the dashboard can say it.
@@ -326,13 +266,13 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
 // The plugin release this copy of the listener was started from, or undefined when it cannot be read.
 function ownRelease() { return require('./plugin-versions').versionOf(path.join(__dirname, '..', '.claude-plugin', 'plugin.json')); }
 
-function status({ env = process.env, out = process.stdout } = {}) {
+function status({ env = process.env, out = process.stdout, run, platform } = {}) {
   const s = readState(env);
   out.write(`The listener is ${s.on ? 'on' : 'off'}${s.on && briefCan(env) ? ' and running' : s.on ? ', but not running now' : ''}.\n`);
   if (s.on && s.release) out.write(`It is running release ${s.release}${s.since ? ` since ${s.since}` : ''}.\n`);
-  // Which release the sign-in task would actually start right now (#3459): never necessarily this running copy's.
-  const taskRelease = launcher.taskRelease(path.join(__dirname, '..'));
-  if (taskRelease) out.write(`The sign-in task starts release ${taskRelease}.\n`);
+  // Which release the sign-in task would actually start right now (#3459), read from the task's own action.
+  const task = stopped.taskLine({ dir: path.join(__dirname, '..'), run, platform });
+  if (task) out.write(`${task}\n`);
   for (const x of olderCopy.stuck(env)) out.write(`${olderCopy.words(x)}\n`);
   out.write('What this machine did for you:\n');
   const rows = requestLog.recent(20, env);
@@ -343,16 +283,18 @@ function status({ env = process.env, out = process.stdout } = {}) {
 
 // offerOn: the one question at the end of `connect --repo` and behind `listen on`, asked in a window on
 // the machine's own screen, No by default (spec 012). `ask` and `window` are injected so tests show nothing.
-async function offerOn({ env = process.env, out = process.stdout, cwd = process.cwd(), repo, ask, register, window: show = askWindow, now = Date.now, start } = {}) {
+async function offerOn({ env = process.env, out = process.stdout, cwd = process.cwd(), repo, ask, register, window: show = askResult, now = Date.now, start } = {}) {
   // A Yes starts the listener at once, unless a caller supplied its own pieces (a test), which then start nothing.
   if (start === undefined && !ask && !register) start = startApart;
   const entry = tokens.find(repo || require('./connect').remoteRepo(cwd), env);
   // The window goes up here and is answered here; the dashboard is told where it stands, never asked to answer it.
   if (entry) markAsk(entry.repoId, 'open', env, now());
-  const answer = ask ? await ask() : show({ machine: entry && entry.machine, env }) ? 'yes' : 'no';
-  const yes = /^y/i.test(String(answer).trim());
-  // No is the default, and a window closed or failed means No; a Yes is told by the listener itself from then on.
-  if (entry) markAsk(entry.repoId, yes ? 'on' : 'no', env, now());
+  const got = ask ? await ask() : show({ machine: entry && entry.machine, env });
+  const yes = got === true || /^y/i.test(String(got).trim());
+  // No is the default. A window that could not be shown, or that nobody answered, is said as that and never as a No;
+  // a Yes is told by the listener itself from then on.
+  const said = yes ? 'on' : got && got.failed ? 'failed' : got === 'closed' ? 'closed' : 'no';
+  if (entry) markAsk(entry.repoId, said, env, now(), got && got.failed);
   if (!yes) return false;
   return turn(true, { env, out, cwd, repo, register, start }) === 0;
 }

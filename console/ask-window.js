@@ -42,6 +42,16 @@ function rawRaiseRefusal(env = process.env, cwd = process.cwd(), here = __dirnam
   return null;
 }
 
+// Why a session cannot put a window on this machine's screen, in plain words, or null when it can. A session that
+// cannot says so on its brief, and an ask from the dashboard waits for one that can.
+function noWindowWhy(env = process.env, cwd = process.cwd(), platform = process.platform, here = __dirname) {
+  if (env.SSH_CONNECTION || env.SSH_CLIENT || env.SSH_TTY) return 'it is connected from another computer, with no screen of its own';
+  if (env.CI || env.GITHUB_ACTIONS) return 'it is a build run, with no person at its screen';
+  if (platform !== 'win32' && platform !== 'darwin' && !(env.DISPLAY || env.WAYLAND_DISPLAY)) return 'it has no screen of its own';
+  if (rawRaiseRefusal(env, cwd, here) === 'worktree') return 'it works in a side copy of the project';
+  return null;
+}
+
 const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 // The one command that shows the window and prints Yes or No; null when this system has none.
@@ -63,25 +73,30 @@ function windowCommand(title, text, platform = process.platform) {
   return null;
 }
 
-// askWindow({ machine }) -> true only when a person at the machine pressed Yes.
-// `run` and `screen` are injected so tests show no window.
-function askWindow({ machine, env = process.env, platform = process.platform, run, screen, sentence, title } = {}) {
+// askResult({ machine }) -> 'yes' or 'no' from a person at the machine, 'closed' when nobody answered, or
+// { failed: why } when no window could be shown. `run` and `screen` are injected so tests show no window.
+function askResult({ machine, env = process.env, platform = process.platform, run, screen, sentence, title } = {}) {
   const shown = screen === undefined ? hasScreen(env, platform) : screen;
-  if (!shown) return false;
-  if (!run && rawRaiseRefusal(env)) return false;
+  if (!shown) return { failed: noWindowWhy(env, process.cwd(), platform) || 'there is no screen to show it on' };
+  if (!run && rawRaiseRefusal(env)) return { failed: 'this copy of the plugin never raises it from a test or a working folder' };
   // Another of this machine's own questions (join-all) brings its own words; the answer rules stay the same.
   const c = windowCommand(title || titleFor(machine), sentence || SENTENCE, platform);
-  if (!c) return false;
+  if (!c) return { failed: 'this system has no tool to draw a window' };
   const exec = run || ((cmd, args) => {
     const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10 * 60000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: false });
-    return { status: r.status === null ? -1 : r.status, stdout: r.stdout || '' };
+    return { status: r.status === null ? -1 : r.status, stdout: r.stdout || '', code: r.error && r.error.code };
   });
   try {
     const r = exec(c.cmd, c.args);
-    return r.status === 0 && String(r.stdout).trim() === 'Yes';
+    if (r.code === 'ETIMEDOUT') return 'closed';
+    if (r.status !== 0) return { failed: 'this computer could not draw the window' };
+    return String(r.stdout).trim() === 'Yes' ? 'yes' : 'no';
   } catch {
-    return false;
+    return { failed: 'the window could not be started' };
   }
 }
 
-module.exports = { askWindow, rawRaiseRefusal, hasScreen, windowCommand, titleFor, SENTENCE };
+// askWindow({ machine }) -> true only when a person at the machine pressed Yes.
+function askWindow(o) { return askResult(o) === 'yes'; }
+
+module.exports = { askResult, noWindowWhy, askWindow, rawRaiseRefusal, hasScreen, windowCommand, titleFor, SENTENCE };
