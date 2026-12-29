@@ -1208,6 +1208,7 @@ scripts/ci/queue/attention.sh d62bd178cb2a900be6bdcc16af4a9effe74c6f64
 scripts/ci/queue/batch-held.sh 153b16cc93b9f7ba990d6b477ff5edab705cdd27
 scripts/ci/queue/batch-held.sh 15ee549279ff65b3721f9726d217a4ef3ccc2ec4
 scripts/ci/queue/batch-held.sh 30fef2198ab06a1fa83d066c79f3645fdc550d23
+scripts/ci/queue/batch-held.sh 3cb87c428484cb2238ac5681e2498d4de10d2165
 scripts/ci/queue/batch-held.sh 5469dc4cbc27e1098da251dbf0a66f4fccd6ccbd
 scripts/ci/queue/batch-held.sh 55bb5d7e8e86bddef20cf68dc277f5847142ed49
 scripts/ci/queue/batch-held.sh 6e5c46734a7b2107005d82e559be3a5d1344821d
@@ -2166,6 +2167,7 @@ scripts/ci/queue/wake-batch.sh e8e1c35b8092b2aec37424c05217bffa5bd94520
 scripts/ci/queue/wake.sh 05d9c539ac644223e4a71abf2eac529ea0c72228
 scripts/ci/queue/wake.sh 4b867ee9d8075eb5124c05d1373145c947e12406
 scripts/ci/queue/wake.sh e9655d046d102a469c5e1edf9890bca9acb5d8d6
+scripts/ci/reading-check.sh 05fdf03020a635c141ba2da0031ed164d6e38ba7
 scripts/ci/reading-check.sh 0a896f4ec43de310f42d577e4200d573049c5a50
 scripts/ci/reading-check.sh c8e802dc380720278101e8b8400c87c72bce56bf
 scripts/ci/red-lib.sh 9d86a01c827a610f752e48ee95c78a6be8630a57
@@ -2214,6 +2216,7 @@ scripts/ci/rules-guard.sh 154af6622a5010a84e4be7f1cd1e42e5c24a5d10
 scripts/ci/rules-lib.sh 44daae06f816352b362d719a1437c4800dbbb7e4
 scripts/ci/rules-lib.sh 5e7e08e5ac635fdedd212a5680bcffe41e854a1b
 scripts/ci/rules-lib.sh 8802b5c9bb9341949d582f25cd7b93ddf6118910
+scripts/ci/rules-lib.sh fdda5dbfae529eb1becc9430163636943419171a
 scripts/ci/rules-sync.sh c0c2792fb60875485045f1921eca4491a45ad1d3
 scripts/ci/rules-sync.sh fd440f6ed91f418ec0bc712b4d90e683b82c28c5
 scripts/ci/rules-sync.sh feb162fe83c857889cdfc4aa3455a7ceaf93333f
