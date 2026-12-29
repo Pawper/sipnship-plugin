@@ -2,11 +2,11 @@
 # (node); each block runs its own cases by name, and checks the hook that starts the connection.
 section 'a press wakes the drive on the builder machine'
 . "$root/tests/node-cases-lib.sh"
-node_cases "a wake runs one look, a second waits behind it, nothing approved spends no model, a handled wake and another repository's are no-ops, a refused token is said once, the connection moves itself to a newer release at its own quiet moment, a restart never ends an older copy mid-look, and a lock naming a gone process says the look was lost and is taken again (#3492)" "$root/console/test/wake.test.js" 'one message|one look|no model|headless|already handled|runner wake|lock|hears a wake|refused token|once per repository|growing|verdict|listener|neither a listener|status says|cannot move|mid-look'
+node_cases "a wake runs one look, a second waits behind it, nothing approved spends no model, a handled wake and another repository's are no-ops, a refused token is said once, the connection moves itself to a newer release at its own quiet moment, a restart never ends an older copy mid-look, and a lock naming a gone process says the look was lost and is taken again (#3492)" "$root/console/test/wake.test.js" 'one message|one look|no model|headless|already handled|runner wake|lock|hears a wake|refused token|once per repository|growing|verdict|listener|neither a listener|status says|cannot move|mid-look|does not carry its mark'
 node_cases "an older copy of the listener or the connection never keeps the newer one out: the newer ends it where it may, names it where it may not, says which release it runs, and starts through its own task when elevated (#3390)" "$root/console/test/older-copy.test.js" 'older copy'
 node_cases "the project's own lock tells a look in progress from one left behind, and finds a lock naming a process that has gone (#3492)" "$root/console/test/wake-lock.test.js" 'readLock|lockedBy|takeOverLost'
 node_cases "a coding agent signed out is told apart from other failures, said in its own name, not tried again in a loop, and cleared by the next good look (#3466)" "$root/console/test/wake-signed-out.test.js" 'signed out'
-node_cases "a look says started only for the goals still working when it ends, and a press that started nothing is not counted as taken (#3404)" "$root/console/test/wake.test.js" 'still working|ended with it|names the ones|keeps the check|started nothing'
+node_cases "a look says started only for the goals still working when it ends, and a press that started nothing is not counted as taken (#3404)" "$root/console/test/wake.test.js" 'still working|ended with it|names the ones|keeps the check|started nothing|agents finished'
 sc_dir=$(mktemp -d "${TMPDIR:-/tmp}/sc-XXXXXX"); mkdir -p "$sc_dir/p"
 printf '3404\n3396\n' > "$sc_dir/goals.txt"
 printf '#!/bin/sh\ncase "$1" in 3404) echo "taken: a live claim is held";; *) echo free;; esac\n' > "$sc_dir/claim.sh"
@@ -29,6 +29,19 @@ eq "an agent that left is not live" "not live 3404: its agent has left" "$(sc_at
 : > "$sc_dir/comments"; printf 'x\n' > "$sc_dir/wt/bed.txt"; touch -t "$(date -d "@$((sc_later - 60))" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$((sc_later - 60))" +%Y%m%d%H%M.%S)" "$sc_dir/wt/bed.txt"
 eq "work changed in its worktree lately is a sign of it" "live 3404" "$(sc_at "$sc_later")"
 eq "no goals left, nothing is said" "" "$(cd "$sc_git" && STARTED_GOALS="$sc_dir/none.txt" sh "$root/scripts/drive/started-check.sh")"
+# An agent that finished has released its claim, and its work still counts (#6825).
+printf '3396\n' > "$sc_dir/one.txt"
+git -C "$sc_git" worktree add -q "$sc_dir/wt2" -b issue-3396-x 2>/dev/null
+eq "an agent that left having only made its branch is named as before" "not live 3396: no claim is held on it" "$(sc_at "$sc_now")"
+git -C "$sc_dir/wt2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "Plant the herb bed" 2>/dev/null
+eq "an agent that committed and released its claim is done" "done 3396" "$(sc_at "$sc_now")"
+eq "a commit from before the look is not its work" "not live 3396: no claim is held on it" "$(STARTED_SINCE=$sc_later; export STARTED_SINCE; sc_at "$sc_now")"
+printf '3404\n' > "$sc_dir/one.txt"
+git -C "$sc_git" update-ref -m "update by push" refs/remotes/origin/issue-3404-x HEAD
+printf '%s\tClaim: a\n%s\tClaim released: a\n' "$((sc_later - 120))" "$((sc_later - 60))" > "$sc_dir/comments"
+eq "an agent that pushed its work and left is done" "done 3404" "$(sc_at "$sc_later")"
+printf 'done\n' > "$sc_dir/comments"; printf '3500\n' > "$sc_dir/one.txt"
+eq "an issue closed or waiting on the builder was worked, with no branch left" "done 3500" "$(sc_at "$sc_now")"
 qc_dir=$(mktemp -d "${TMPDIR:-/tmp}/qc-XXXXXX"); mkdir -p "$qc_dir/bin"
 printf '#!/bin/sh\necho real "$@"\n' > "$qc_dir/bin/gh"; chmod +x "$qc_dir/bin/gh"
 qc_out=$(PATH="$qc_dir/bin:$PATH" SIPNSHIP_BUDGET_LOG="$qc_dir/log" sh -c ". '$root/templates/scripts/ci/queue/gh-count.sh'; queue_count_gh_begin '$qc_dir/q'; gh api repos/x/y/pulls; gh api rate_limit; gh pr list; gh --version")

@@ -158,7 +158,8 @@ eq "no time known is never idle" "no" "$(wake_idle_long '' 1900)"
 eq "the wake check reads that time and sets the evidence check at once when the drive is idle" "1 1" "$(grep -c 'wake_idle_long' "$root/scripts/drive/wake-check.sh") $(grep -c 'sat unstarted for fifteen minutes' "$root/scripts/drive/wake-check.sh")"
 
 # #2984: which of the four things started this tick, in one word.
-eq "the desktop app's timed drive wins first, whatever else is set" "timed-drive" "$(wake_started_by 1 look 1)"
+eq "the plugin wake's own kind wins over the timed drive's flag its connection was started with (#6824)" "wake look" "$(wake_started_by 1 wake '') $(wake_started_by 1 look 1)"
+eq "with no wake kind, the desktop app's timed drive wins" "timed-drive" "$(wake_started_by 1 '' 1)"
 eq "the plugin wake's own kind, taking a wake" "wake" "$(wake_started_by '' wake '')"
 eq "the plugin wake's own kind, taking a look" "look" "$(wake_started_by '' look '')"
 eq "the runner-wake workflow's own marker, with no plugin wake kind" "runner-wake" "$(wake_started_by '' '' 1)"

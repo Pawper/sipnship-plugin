@@ -228,10 +228,11 @@ function startAll({ env = process.env, out = process.stdout, launch = launchRun,
   return did;
 }
 
+const ownEnv = ({ CLAUDE_CODE_HOST_SCHEDULED_RUN, ...env }) => env; // it outlives its session, so never that session's timed-drive mark (#6824)
 /** Starts `wake run` on its own, out of the session's way, in the plugin's home folder rather than the project. */
 function launchRun({ env, repoId, root }) {
   ensureDir(env);
-  const child = spawn(process.execPath, [path.join(__dirname, 'cli.js'), 'wake', 'run', '--repo', String(repoId), '--root', root], { cwd: tokens.home(env), env, detached: true, stdio: 'ignore', windowsHide: true });
+  const child = spawn(process.execPath, [path.join(__dirname, 'cli.js'), 'wake', 'run', '--repo', String(repoId), '--root', root], { cwd: tokens.home(env), env: ownEnv(env), detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
 }
 
@@ -342,7 +343,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let staleRelease = '';
   const startNewer = (dir) => {
     try {
-      const child = spawn(process.execPath, [path.join(dir, 'console', 'cli.js'), 'wake', 'run', '--repo', String(repoId), '--root', root], { cwd: tokens.home(env), env, detached: true, stdio: 'ignore', windowsHide: true });
+      const child = spawn(process.execPath, [path.join(dir, 'console', 'cli.js'), 'wake', 'run', '--repo', String(repoId), '--root', root], { cwd: tokens.home(env), env: ownEnv(env), detached: true, stdio: 'ignore', windowsHide: true });
       if (child && typeof child.unref === 'function') child.unref();
       return !!child && child.pid !== undefined;
     } catch { return false; }

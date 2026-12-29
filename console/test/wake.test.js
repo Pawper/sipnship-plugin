@@ -521,6 +521,10 @@ test('a look whose goals ended with it says nothing was started, and is not coun
   assert.ok(calls.some((c) => String(c[1][0]).endsWith('wake-passed.sh') && c[1][1] === 'nothing-started'));
 });
 
+test('a look whose agents finished counts them with the ones still working, as started', () => {
+  assert.deepStrictEqual(startedOutcome('2 goals', 'done 3404\ndone 3396\nstarted-check: 2 of 2\n'), { outcome: 'started: 2 goals', unstarted: false });
+});
+
 test('a look with some goals working names the ones that are not', () => {
   const o = startedOutcome('2 goals', 'live 3404\nnot live 3396: no worktree for it\nstarted-check: 1 of 2\n');
   assert.strictEqual(o.unstarted, false);
@@ -704,4 +708,23 @@ test('the runner wake aside, a press held back by the gate is recorded, and the 
   await t.wake('wake', { own: true });
   await t.wake();
   assert.deepStrictEqual(heard, [false, true]);
+});
+
+test('the connection a timed drive session starts does not carry its mark, so its looks are the plugin wake\'s', () => {
+  const cp = require('child_process');
+  const at = require.resolve('../wake');
+  const [spawn, cached] = [cp.spawn, require.cache[at]];
+  const spawned = [];
+  cp.spawn = (cmd, args, opts) => { spawned.push(opts.env); return { unref() {} }; };
+  delete require.cache[at];
+  try {
+    const env = { ...connected(), CLAUDE_CODE_HOST_SCHEDULED_RUN: '1', SIPNSHIP_WAKE_KIND: 'wake' };
+    require('../wake').launchRun({ env, repoId: REPO, root: home() });
+    assert.strictEqual(spawned.length, 1);
+    assert.ok(!('CLAUDE_CODE_HOST_SCHEDULED_RUN' in spawned[0]));
+    assert.strictEqual(spawned[0].SIPNSHIP_WAKE_KIND, 'wake');
+  } finally {
+    cp.spawn = spawn;
+    require.cache[at] = cached;
+  }
 });

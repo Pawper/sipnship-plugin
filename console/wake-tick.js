@@ -164,7 +164,7 @@ async function countingEnv({ plugin, env, kind, platform }) {
 /**
  * What a look says it did, from what is still working when it ends (#3404). `why` is the check's own count of
  * approved goals ("2 goals"); `checkText` is started-check.sh's answer: a "live N" or "not live N: why" line for
- * each goal, then "started-check: LIVE of TOTAL". "started" is said only for a goal whose agent is still heard from;
+ * each goal ("done N" once its work is made), then "started-check: LIVE of TOTAL". "started": worked on or done (#6825);
  * with no such answer (requests only, or a check that could not run) the check's own words stand.
  * Returns { outcome, unstarted }; unstarted means nothing the look began is working, so it is never counted as taken.
  */
@@ -275,7 +275,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;
   if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it" + (hm ? hm.before : ''), model: true, counted, ...(press ? { recorded: await passed('did-not-finish') } : {}) };
-  // "Started" is said only for what is still working now that the look has ended (#3404): an agent heard from lately (#5486).
+  // "Started" is said only for what is working now that the look has ended (#3404, heard from lately, #5486) or did its work (#6825).
   let said = { outcome: `started: ${v.why}`, unstarted: false };
   if (/goals?$/.test(v.why)) {
     const c = await run('sh', [path.join(plugin, 'scripts', 'drive', 'started-check.sh')], { cwd: root, timeoutMs: 2 * 60000, env }).catch(() => ({ status: -1, stdout: '' }));
