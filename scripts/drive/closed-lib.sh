@@ -86,3 +86,15 @@ closed_state_labels() {
     gh api -X GET "repos/{owner}/{repo}/issues" -f state=closed -f labels="$csl_l" -f per_page=100 --jq '.[] | select(.pull_request | not) | .number' 2>/dev/null | tr -d '\r' | sed "s/\$/	$csl_l/" | sed '/^	/d'
   done
 }
+
+# drop_closed_goals ROUND: the round without a "name-files N" or "dispatch N" goal for an issue that is closed now. A look
+# that settled and closed an issue earlier in itself must not propose work on it in the same plan (#6680). Asked once,
+# for the numbers those goals name; a number GitHub cannot say is kept.
+drop_closed_goals() {
+  dcg_nums=$(printf '%s\n' "$1" | awk -F'\t' '$1 ~ /^(name-files|dispatch) [0-9]+$/ { sub(/^[^ ]+ /, "", $1); print $1 }')
+  [ -n "$dcg_nums" ] || { printf '%s\n' "$1"; return 0; }
+  dcg_gone=$(closed_among "$dcg_nums" | tr '\n' ' ')
+  [ -n "$dcg_gone" ] || { printf '%s\n' "$1"; return 0; }
+  printf '%s\n' "$1" | awk -F'\t' -v gone="$dcg_gone" 'BEGIN { n = split(gone, a, " "); for (i = 1; i <= n; i++) g[a[i]] = 1 }
+    { if ($1 ~ /^(name-files|dispatch) [0-9]+$/) { k = $1; sub(/^[^ ]+ /, "", k); if (k in g) next } print }'
+}

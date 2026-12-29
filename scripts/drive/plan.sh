@@ -259,6 +259,7 @@ round=$(drop_moved_fixes "$(lead_red_main "$round")" busy)  # a red main's goal 
 # Held here, before the proposal is printed or kept, is what publishing the round would refuse (#6248).
 run_units=$(publisher_running "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$facts")
 [ -z "$run_units" ] || round=$(round_areas_safe "$round" "${units:-}" "$areas_text" "$run_units" "${issue_titles:-$(issue_titles_from_facts "$facts")}")
+round=$(drop_closed_goals "$round")  # a goal for an issue this look closed is never proposed (closed-lib.sh, #6680)
 number_proposal "$round"; [ "${PLAN_PUBLISH:-yes}" = no ] || plan_goals_keep "$round"; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
 # Auto Drive, from the drive issue's label drive:auto: one REST call. On is a
 # standing approval; off, the proposal is posted and waits for a reply.

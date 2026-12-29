@@ -97,3 +97,8 @@ eq "a naming agent at work counts with the builders; one that is gone, or has an
 eq "with three builders and one naming agent at work and a limit of four, no further naming agent is proposed" "0" "$(nf_set_e "$nf_round" 4 "$nf_busy" "$nf_facts" "$nf_dir/fresh.tsv" "$nf_now" | grep -c '^name-files 4')"
 eq "goal-seen.sh stamps the start of a naming agent with the time, and no other kind" "1 0" "$(grep -c 'name-files) printf .%s.t%s.t%s.t%s.n' "$root/scripts/drive/goal-seen.sh") $(grep -c 'ask-fix) printf' "$root/scripts/drive/goal-seen.sh")"
 eq "the skill teaches the first line, the record and the limit, never a comment the plan reads" "0 1 1 1" "$(grep -c 'which the plan reads the same way' "$root/skills/project-drive/SKILL.md") $(grep -c 'name-files.sh" N PATH PATH' "$root/skills/project-drive/SKILL.md") $(grep -c 'goal-seen.sh" name-files N' "$root/skills/project-drive/SKILL.md") $(grep -c 'at most one such' "$root/skills/project-drive/SKILL.md")"
+# A look that closed an issue never proposes a goal for it (#6680).
+. "$root/scripts/drive/closed-lib.sh"
+nf_cl_state() { if [ "$1" = 410 ]; then echo closed; else echo open; fi; }
+nf_cl_round=$(printf 'name-files 410\tTidy the app\tAn agent works\ndispatch 412\tTint the beds\tx\nhold 9\tSeeds\tAfter: Pots\n')
+eq "a goal for a closed issue is dropped, the rest stay" "dispatch 412|hold 9" "$(ISSUE_STATE_CMD=nf_cl_state drop_closed_goals "$nf_cl_round" | cut -f1 | tr '\n' '|' | sed 's/|$//')"
