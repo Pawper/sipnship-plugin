@@ -401,3 +401,4 @@
 . "$root/tests/blocks/the-parts-file-and-a-crashed-console-run-are-read-in-node-6430.sh"
 . "$root/tests/blocks/the-suites-own-checks-of-queue-state-and-settings-are-read-in-node-6520.sh"
 . "$root/tests/blocks/a-kept-round-holds-an-issue-with-nothing-left-to-build-6704.sh"
+. "$root/tests/blocks/the-suites-setup-of-old-folders-and-queue-texts-is-done-in-node-6752.sh"

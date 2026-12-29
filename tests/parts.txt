@@ -410,3 +410,4 @@ shell-6 nothing writes a sign-in header into a real checkout's git settings (#58
 queue the reads of the remote in a look never wait at a sign-in question (drive, #6281)
 shell-1 the parts file and a crashed console run are read in node (6430)
 shell-1 the queue state and git settings a run must leave alone are read by one Node program (6520)
+shell-1 the old run folders are cleared and the queue texts merged by one Node program (6752)

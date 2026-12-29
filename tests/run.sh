@@ -129,9 +129,8 @@ if [ -z "$SUITE_TMP_ROOT" ]; then
   mkdir -p "$tt_dir"
   # A run killed outright leaves its root; roots over a day old are not any
   # run's now.
-  find "$tt_dir" -maxdepth 1 -type d -name 'run-*' -mtime +0 2>/dev/null | while IFS= read -r tt_old; do
-    SUITE_TMP_ROOT=$tt_old suite_tmp_clean
-  done
+  # (one Node program, tests/suite-setup.mjs, #6752: a find and a loop that started a shell for each)
+  node "$root/tests/suite-setup.mjs" clear-old "$tt_dir"
   SUITE_TMP_ROOT="$tt_dir/run-$$"
   mkdir -p "$SUITE_TMP_ROOT"
   : > "$SUITE_TMP_ROOT/.spawned"
@@ -176,9 +175,8 @@ GH_CONFIG_DIR="$SUITE_TMP_ROOT/no-gh-config"; export GH_CONFIG_DIR
 # Blocks that read its text read these two files: the libraries in sourcing
 # order, then the main script (so a function is defined before its call).
 mq_all=$SUITE_TMP_ROOT/merge-queue.all.sh
-cat "$root"/templates/scripts/ci/queue/state.sh "$root"/templates/scripts/ci/queue/rate-lib.sh "$root"/templates/scripts/ci/queue/answer.sh "$root"/templates/scripts/ci/queue/requests.sh "$root"/templates/scripts/ci/queue/rush.sh "$root"/templates/scripts/ci/queue/runs.sh "$root"/templates/scripts/ci/queue/quiet-main.sh "$root"/templates/scripts/ci/queue/choose.sh "$root"/templates/scripts/ci/queue/held.sh "$root"/templates/scripts/ci/queue/batch-held.sh "$root"/templates/scripts/ci/queue/rerun.sh "$root"/templates/scripts/ci/queue/rescue.sh "$root"/templates/scripts/ci/queue/serial.sh "$root"/templates/scripts/ci/queue/checkout.sh "$root"/templates/scripts/ci/queue/batch.sh "$root"/templates/scripts/ci/queue/tc-cache.sh "$root"/templates/scripts/ci/queue/deploy.sh "$root"/templates/scripts/ci/queue/attention.sh "$root"/templates/scripts/ci/queue/wait.sh "$root"/templates/scripts/ci/queue/passed.sh "$root"/templates/scripts/ci/queue/lone.sh "$root"/templates/scripts/ci/merge-queue.sh > "$mq_all"
 bl_all=$SUITE_TMP_ROOT/batch-lib.all.sh
-cat "$root"/templates/scripts/ci/batch-lib.sh "$root"/templates/scripts/ci/queue/rules-*.sh > "$bl_all"
+node "$root/tests/suite-setup.mjs" merge "$root" "$mq_all" "$bl_all"
 
 # bounded SECONDS COMMAND...: run a command the suite starts (a nested suite
 # above all) with a time bound, wait for it, and end it and its children when
