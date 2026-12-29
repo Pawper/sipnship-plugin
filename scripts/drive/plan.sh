@@ -37,7 +37,7 @@ here=$(dirname "$0")
 . "$here/round-state-lib.sh"
 . "$here/areas-lib.sh"; . "$here/join-round-lib.sh"
 . "$here/area-plan-lib.sh"
-. "$here/fit-lib.sh"; . "$here/running-files-lib.sh"
+. "$here/fit-lib.sh"; . "$here/clash-lib.sh"; . "$here/running-files-lib.sh"
 . "$here/name-files-lib.sh"
 . "$here/look-cache-lib.sh"; . "$here/plan-read-lib.sh"; . "$here/owner-lib.sh"; . "$here/snapshot-rows-lib.sh"; . "$here/plan-order-lib.sh"  # the snapshot in one pass, the ready issues in priority order (#3876)
 . "$here/plan-green-lib.sh"
@@ -277,7 +277,7 @@ round_model=$(setting "$settings" roundModel)
 sized_said=$(sized_words "$(round_ready "$round")" "$(printf '%s\n' "$round" | grep -c '^dispatch ')" "${slots:-$max_agents}" "$runners_online" "${unread_prs:-0}" "${at_work:-0}"); [ "$plan_drive_read" = yes ] || sized_said=$(plan_unread_sized); echo "sized: $sized_said"  # what bounded the round, for the Work band
 echo "rounds: at most $units_per_round units a round, one round at a time; each unit's agent on ${model:-the model the agent-model hook allows}${effort:+ at $effort effort}; the round itself on ${round_model:-the app's default model}; $aside_words"
 held_wait_note "${held_since:-}" "$(date +%s)"
-summary_note
+holds_said "$units"; summary_note
 health_note
 wake_note
 # The proposal is published by this run itself, never left to the round's model (propose-lib.sh, #2101): the report carries this line. The publisher's running units and TITLES feed round_areas_safe's check inside publish_proposal (#2820).

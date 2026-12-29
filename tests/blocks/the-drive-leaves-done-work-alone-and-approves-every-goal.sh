@@ -7,6 +7,7 @@ section 'the drive leaves done work alone and approves every goal'
 . "$root/scripts/drive/bundle-lib.sh"
 . "$root/scripts/drive/guess-lib.sh"
 . "$root/scripts/drive/fit-lib.sh"
+. "$root/scripts/drive/clash-lib.sh"
 ld_t=$(printf '\t')
 # A note saying nothing is left (#5332).
 eq "a note saying nothing is left is read so" "yes no no" "$(left_is_nothing "$(left_comments_say 'Left: nothing | areas: none')") $(left_is_nothing "$(left_comments_say 'Left: nothing but the watering table | areas: water')") $(left_is_nothing "$(left_comments_say 'Watering is done.')")"

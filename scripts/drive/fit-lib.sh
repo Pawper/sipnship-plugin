@@ -4,7 +4,7 @@
 # words: does the unit share a file or an area with a change of the running round
 # that is open, not held and not landed yet (#5393), and would publishing the
 # round as started accept it (#5205). Needs areas-lib.sh, area-plan-lib.sh,
-# bundle-lib.sh and guess-lib.sh. Only change_files, unit_files and approve_fit
+# bundle-lib.sh, guess-lib.sh and clash-lib.sh (change_clash). Only change_files, unit_files and approve_fit
 # call gh; the rest take text and print text.
 
 # round_changes COMMENTS OPEN PULLS
@@ -35,64 +35,6 @@ round_changes() {
       }
     }
   }'
-}
-
-# change_clash LIST ADDONLY CHANGES UNITS
-# LIST is the areas file's text, ADDONLY the paths changes only add to, CHANGES
-# change_files' lines, UNITS "NUMS<TAB>AREAS<TAB>FILES" lines (AREAS read from
-# FILES when empty). One "NUMS<TAB>PR<TAB>ISSUES<TAB>WHY" line for each unit
-# that shares a file (a folder counts for what lies under it) or an area with a
-# change; a unit holding one of a change's own issues is that change's unit.
-change_clash() {
-  [ -n "$3" ] && [ -n "$4" ] || return 0
-  { printf '%s\n' "$3" | sed 's/^/C\t/'; printf '%s\n' "$4" | sed 's/^/U\t/'; } | tr -d '\r' \
-    | CL_LIST=$1 CL_ADD=$2 awk -F'\t' "$AREA_AWK"'
-    function clean(p) { sub(/^\.\//, "", p); sub(/\/$/, "", p); return p }
-    function skip(p) { return p == "" || p ~ /^packages\/[^\/]+(\/(src|test|tests))?$/ || (p in add) }
-    function sharefile(a, b,   x, y, i, j, nx, ny, p, q) {
-      nx = split(a, x, ","); ny = split(b, y, ",")
-      for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) {
-        p = clean(x[i]); q = clean(y[j])
-        if (skip(p) || skip(q)) continue
-        if (p == q || index(p, q "/") == 1 || index(q, p "/") == 1) return (length(p) >= length(q) ? p : q)
-      }
-      return ""
-    }
-    function meet(a, b,   x, y, i, j, nx, ny) {
-      nx = split(a, x, /, */); ny = split(b, y, /, */)
-      for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) if (x[i] != "" && x[i] != "none" && x[i] == y[j]) return x[i]
-      return ""
-    }
-    BEGIN { n = split(ENVIRON["CL_ADD"], a, /[ \t\r\n]+/); for (i = 1; i <= n; i++) if (a[i] != "") add[clean(a[i])] = 1 }
-    $1 == "C" && $2 != "" { nc++; pr[nc] = $2; is[nc] = $3; ar[nc] = $4; fl[nc] = $5 }
-    $1 == "U" && $2 != "" {
-      areas = $3; if (areas == "") areas = unit_areas(ENVIRON["CL_LIST"], broad_free($4))
-      m = split($2, ns, " ")
-      for (c = 1; c <= nc; c++) {
-        own = 0; for (i = 1; i <= m; i++) if (index(" " is[c] " ", " " ns[i] " ")) own = 1
-        if (own) continue
-        why = ""
-        if ((s = sharefile($4, fl[c])) != "") why = "shares " s
-        else if ((s = meet(areas, ar[c])) != "") why = "area " s
-        if (why != "") { print $2 "\t" pr[c] "\t" is[c] "\t" why; break }
-      }
-    }'
-}
-
-# plan_change_holds LIST ADDONLY CHANGES UNITS
-# UNITS are plan_units lines. A "unit" line that clashes with a change becomes a
-# "hold" line for each of its issues, naming the change; other lines pass.
-plan_change_holds() {
-  pc_clash=$(change_clash "$1" "$2" "$3" "$(printf '%s\n' "$4" | awk -F'\t' '$1 == "unit" { print $2 "\t\t" $5 }')")
-  if [ -z "$pc_clash" ]; then printf '%s\n' "$4"; return 0; fi
-  printf '%s\n' "$4" | PC_CLASH=$pc_clash awk -F'\t' '
-    BEGIN { n = split(ENVIRON["PC_CLASH"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, "\t"); pr[f[1]] = f[2]; is[f[1]] = f[3]; why[f[1]] = f[4] } }
-    $1 == "unit" && ($2 in pr) {
-      m = split($2, ns, " "); q = split($3, ts, " \\| ")
-      for (k = 1; k <= m; k++) printf "hold\t%s\t%s\tAfter: a change that has not landed yet [pull request #%s, %s] (after: %s)\n", ns[k], (q == m ? ts[k] : $3), pr[$2], why[$2], is[$2]
-      next
-    }
-    { print }'
 }
 
 # unit_files NUMS
@@ -163,7 +105,7 @@ approve_fit() {
     af_ar=$(printf '%s' "$af_entry" | cut -f2)
     af_files=""; [ -z "$5" ] && [ -n "$af_ar" ] || af_files=$(unit_files "$af_nums")
     af_who="#$(printf '%s' "$af_nums" | sed 's/ /, #/g')"
-    af_c=""; [ "$af_first" = yes ] || af_c=$(change_clash "$af_list" "$3" "$5" "$(printf '%s\t%s\t%s' "$af_nums" "$af_ar" "$af_files")")
+    af_c=""; [ "$af_first" = yes ] || af_c=$(change_clash "$af_list" "$3" "$5" "$(printf '%s\t%s\t%s\tyes' "$af_nums" "$af_ar" "$af_files")")
     if [ -n "$af_c" ]; then
       af_pr=$(printf '%s' "$af_c" | cut -f2); af_in="open pull request #$af_pr"; [ "$af_pr" != - ] || af_in="work in progress with no pull request yet, #$(printf '%s' "$af_c" | cut -f3 | sed 's/ /, #/g')"
       af_held="${af_held}held: dispatch $af_who waits for a change that has not landed yet ($af_in, $(printf '%s' "$af_c" | cut -f4))
@@ -274,7 +216,7 @@ claimed_dispatches() {
     [ -n "$cd_f" ] || continue
     cd_hf=$(unit_files "$cd_h"); cd_ff=$(unit_files "$cd_f")
     [ -n "$cd_hf" ] && [ -n "$cd_ff" ] || continue
-    if [ -n "$(change_clash "$ap_list" "" "held$(printf '\t')${cd_h# }$(printf '\t\t')$cd_hf" "$(printf '%s\t\t%s' "${cd_f# }" "$cd_ff")")" ]; then cd_f=${cd_f# }; cd_whole="$cd_whole ${cd_f%% *}"; fi
+    if [ -n "$(change_clash "$ap_list" "" "held$(printf '\t')${cd_h# }$(printf '\t\t')$cd_hf" "$(printf '%s\t\t%s\tyes' "${cd_f# }" "$cd_ff")")" ]; then cd_f=${cd_f# }; cd_whole="$cd_whole ${cd_f%% *}"; fi
   done <<CDEOF
 $approved
 CDEOF

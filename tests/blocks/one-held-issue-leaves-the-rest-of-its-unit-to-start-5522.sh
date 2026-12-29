@@ -9,6 +9,7 @@ section 'one held issue leaves the rest of its unit to start (drive, #5522)'
 . "$root/scripts/drive/bundle-lib.sh"
 . "$root/scripts/drive/guess-lib.sh"
 . "$root/scripts/drive/fit-lib.sh"
+. "$root/scripts/drive/clash-lib.sh"
 oh_t=$(printf '\t')
 oh_now=$(date +%s)
 oh_facts=$(printf 'issue\t11\tWatering schedule\tstate:ready\t\t\nissue\t12\tShade map\tstate:ready\t\t\nissue\t13\tSeed list\tstate:ready\t\t\nissue\t14\tCompost log\tstate:in-progress\t\t\n')

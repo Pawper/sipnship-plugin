@@ -5,6 +5,7 @@ section 'the drive starts only what fits beside open work'
 . "$root/scripts/drive/bundle-lib.sh"
 . "$root/scripts/drive/guess-lib.sh"
 . "$root/scripts/drive/fit-lib.sh"
+. "$root/scripts/drive/clash-lib.sh"
 . "$root/scripts/drive/done-lib.sh"
 ft=$(printf '\t')
 # An approval note is never a goal.
@@ -29,6 +30,26 @@ eq "the plan holds the unit behind the change, naming it" "unit${ft}9${ft}Beds${
 hold${ft}7${ft}Timer${ft}After: a change that has not landed yet [pull request #40, shares src/water/timer.ts] (after: 3)" "$(plan_change_holds "$ft_list" "" "$ft_changes" "unit${ft}9${ft}Beds${ft}${ft}src/beds/a.ts
 unit${ft}7${ft}Timer${ft}${ft}src/water/timer.ts")"
 eq "the plan asks the same question the approval does" "1" "$(grep -c 'units=$(plan_change_holds ' "$root/scripts/drive/plan.sh")"
+# An issue that names its files is compared by file, never held by area (#6728). Three cases from one evening.
+ft_areas='work src/work/
+setup src/setup/
+ci-scripts ci/
+spec specs/'
+ft_u() { printf 'unit%s%s%sTitle%s%s%s' "$ft" "$1" "$ft" "$ft" "$ft" "$2"; }
+ft_kept() { PLAN_LISTED="7 8" plan_change_holds "$ft_areas" "" "40${ft}3${ft}$1${ft}$2" "$3" | cut -f1,2 | tr '\t\n' '  '; }
+eq "a change that only adds a spec holds no issue that names other files" "unit 7 " "$(ft_kept "spec,setup" specs/setup/spec.md "$(ft_u 7 src/setup/ask.ts)")"
+eq "a change to two named files leaves issues naming others free" "unit 7 unit 8 " "$(ft_kept "work,setup" "src/work/graph.ts,src/setup/tab.ts" "$(ft_u 7 src/setup/ask.ts)
+$(ft_u 8 src/work/coordinator.ts)")"
+eq "two issues naming one workflow file each are free of another in the same folder" "unit 7 unit 8 " "$(ft_kept ci-scripts ci/trust.sh "$(ft_u 7 ci/build.yml)
+$(ft_u 8 ci/test.yml)")"
+eq "the same file, or a folder naming it, is still held and named" "hold 7 hold 8 " "$(ft_kept ci-scripts "ci/trust.sh,src/work/graph.ts" "$(ft_u 7 ci/trust.sh)
+$(ft_u 8 src/work/)")"
+eq "an issue that names no file is still held by area" "hold 9 " "$(ft_kept ci-scripts ci/trust.sh "$(ft_u 9 ci/build.yml)")"
+eq "so is one beside a change whose files were not read" "hold 7 " "$(ft_kept ci-scripts "" "$(ft_u 7 ci/build.yml)")"
+eq "and one naming a whole package folder beside its files" "hold 7 " "$(ft_kept ci-scripts ci/trust.sh "$(ft_u 7 packages/core/src/,ci/build.yml)")"
+eq "the plan says how many it holds by file and how many by area" "held for other work: 1 by a shared file, 1 by area" "$(holds_said "$(PLAN_LISTED=7 plan_change_holds "$ft_areas" "" "40${ft}3${ft}ci-scripts${ft}ci/trust.sh" "$(ft_u 7 ci/trust.sh)
+$(ft_u 9 ci/build.yml)")")"
+eq "the plan prints that line" "1" "$(grep -c '^holds_said ' "$root/scripts/drive/plan.sh")"
 # The whole approval, with a green change not landed yet.
 ft_dir=$(mktemp -d); mkdir -p "$ft_dir/bin" "$ft_dir/work/.claude"
 printf '%s\n' "$ft_list" > "$ft_dir/work/.claude/areas.txt"
@@ -60,6 +81,9 @@ eq "the approval holds a unit that shares a file with a change not landed yet, n
 echo 'Touches: src/beds/a.ts' > "$ft_dir/body"
 eq "a unit clear of it starts" "dispatch 7
 approved by Auto Drive" "$(ft_run)"
+ft_round '"water"' > "$ft_dir/comments"; printf '40\tno\t3\t\n' > "$ft_dir/pulls"; echo 'Touches: src/water/log.ts' > "$ft_dir/body"
+eq "one naming another file of the change's area is held only for publishing, never as the change's" "0" "$(ft_run | grep -c 'area water')"
+ft_round '"beds"' > "$ft_dir/comments"
 # A unit published with no areas has them worked out, or is held saying why.
 : > "$ft_dir/pulls"; ft_round '' > "$ft_dir/comments"
 echo 'Touches: src/water/log.ts' > "$ft_dir/body"
