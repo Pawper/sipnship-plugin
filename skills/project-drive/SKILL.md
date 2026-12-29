@@ -519,6 +519,9 @@ The goal lines and what each means:
   line saying so and build nothing; your own token is not a reason to stop.
   The brief also says: push your branch at your first commit (`git push -u origin HEAD`), so the card on Work shows the
   branch within minutes and nothing is lost when the run ends at its time limit; push again as you go (#2437).
+  Before that first push, write the pull request's description to `.scratch/body.md` with the lines it will need
+  (`Closes #N`, or `Part of #N: ...`, and `Spec:`): the quick checks before a push read it there, and refuse a push
+  with no description. Change it as the work changes, up to the moment the pull request opens (#6798).
   The brief also says where to work (#6355). Make your worktree in the project's worktrees folder (`worktreesDir`,
   else where the project's worktrees already live). An agent started with isolation may already be in a folder the
   runtime made under `.claude/worktrees` and be refused one anywhere else: then work in that folder, and do not try

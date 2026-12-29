@@ -36,4 +36,5 @@ eq "once the checks have ended, red or green, it goes" "released drive-1" "$(rh_
 : > "$rh_dir/posted"; : > "$rh_dir/pulls"
 eq "an issue with no open change releases as before" "released drive-2" "$(rh_run 300 release drive-2 | sed -n 1p)"
 eq "the skill tells the agent it stays with its change, and to push its branch at its first commit" "1 1" "$(grep -c 'release is kept' "$root/skills/project-drive/SKILL.md") $(grep -c 'push your branch at your first commit' "$root/skills/project-drive/SKILL.md")"
+eq "the brief has the description written before that first push, which the quick checks read (#6798)" "1" "$(grep -c 'Before that first push, write the pull request.s description to `.scratch/body.md`' "$root/skills/project-drive/SKILL.md")"
 block_end
