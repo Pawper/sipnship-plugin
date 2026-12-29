@@ -56,7 +56,17 @@ $crh_r"
 claimed_ready_holds() {
   claimed_board_reads
   [ -n "$crh_lines" ] || return 0
+  if [ -n "${PLAN_CLAIMED_KEPT:-}" ]; then mkdir -p "$(dirname "$PLAN_CLAIMED_KEPT")" 2>/dev/null; { printf '%s\n' "$crh_ended" | tr '\n' ' '; printf '\n%s\n' "$crh_lines"; } > "$PLAN_CLAIMED_KEPT" 2>/dev/null; fi  # kept for a look short of time (#6814)
   claimed_holds "$1" "$crh_lines" "$crh_now" "$crh_ttl" "$crh_ended"
+}
+
+# claimed_kept_holds FACTS (#6814): claimed_holds from the claims an earlier look kept (PLAN_CLAIMED_KEPT), with no call, for a
+# look short of time. A claim older than its window runs out as it does for a fresh read. Nothing kept holds nothing.
+claimed_kept_holds() {
+  [ -n "${PLAN_CLAIMED_KEPT:-}" ] && [ -f "$PLAN_CLAIMED_KEPT" ] || return 0
+  ckh_ended=$(head -n 1 "$PLAN_CLAIMED_KEPT" | tr -d '\r'); ckh_lines=$(tail -n +2 "$PLAN_CLAIMED_KEPT" | sed '/^$/d')
+  [ -n "$ckh_lines" ] || return 0
+  claimed_holds "$1" "$ckh_lines" "$(date +%s)" "${CLAIM_TTL:-14400}" "$ckh_ended"
 }
 
 # claimed_reason: the plain line a red change another starter is working on is left without a fix agent with (#5834).

@@ -130,12 +130,21 @@ sighting_comment_marks() {
   printf '%s\n' "$sm_all" | cut -f3-
 }
 
+# sighting_kept_holds FACTS (#6814): sighting_holds from the bodies and comment marks an earlier look kept (PLAN_SIGHTING_BODY_KEPT
+# and PLAN_SIGHTING_CACHE), with no call, for a look short of time or a read that failed. Nothing kept holds nothing.
+sighting_kept_holds() {
+  sk_marks=$( { [ -z "${PLAN_SIGHTING_BODY_KEPT:-}" ] || cat "$PLAN_SIGHTING_BODY_KEPT" 2>/dev/null; [ -z "${PLAN_SIGHTING_CACHE:-}" ] || awk -F'\t' '$1 != "@"' "$PLAN_SIGHTING_CACHE" 2>/dev/null | sort -s -t "$(printf '\t')" -k1,1 -k2,2n | cut -f3-; } | tr -d '\r' | sed '/^$/d')
+  [ -n "$sk_marks" ] || return 0
+  sighting_holds "$1" "$sk_marks"
+}
+
 # sighting_ready_holds FACTS: sighting_holds from the open issues' bodies and their comments of the last 60 days, read over REST.
 # A read that fails, or a board with no Ready issue, holds nothing.
 sighting_ready_holds() {
   printf '%s\n' "$1" | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { f = 1 } END { exit !f }' || return 0
   sg_jq='(.body // "") | gsub("\r"; "") | split("\n")[] | gsub("^[ \t>*_-]+"; "") | if test("^[Ww]aiting to be seen live:?") then ["wait", (sub("^[Ww]aiting to be seen live:?[ \t]*"; "") | .[0:80])] elif test("^([Ss]een live|[Ff]ailed live|[Nn]o longer waiting to be seen live)") then ["clear", ""] elif test("^Left:[ \t]*nothing( left( to build)?| to build)?[. ]*([|]|$)"; "i") then ["done", ""] elif test("^Left:[ \t]*[^| \t]") then ["more", ""] else empty end'
-  sg_body=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq ".[] | select(.pull_request == null) | .number as \$n | $sg_jq | [(\$n | tostring)] + . | @tsv" 2>/dev/null) || return 0
+  sg_body=$(gh api --paginate "repos/{owner}/{repo}/issues?state=open&per_page=100" --jq ".[] | select(.pull_request == null) | .number as \$n | $sg_jq | [(\$n | tostring)] + . | @tsv" 2>/dev/null) || { sighting_kept_holds "$1"; return 0; }
+  if [ -n "${PLAN_SIGHTING_BODY_KEPT:-}" ]; then mkdir -p "$(dirname "$PLAN_SIGHTING_BODY_KEPT")" 2>/dev/null; printf '%s\n' "$sg_body" > "$PLAN_SIGHTING_BODY_KEPT" 2>/dev/null; fi  # kept for a look short of time (#6814)
   sg_since=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-60d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || sg_since=""
   sg_comments=""
   if [ -n "$sg_since" ]; then sg_comments=$(sighting_comment_marks "$sg_since") || return 0; fi

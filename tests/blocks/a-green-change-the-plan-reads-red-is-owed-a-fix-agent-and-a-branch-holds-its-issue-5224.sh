@@ -63,6 +63,12 @@ eq "a branch whose pull requests all ended is free (Shade map has none, so it st
 printf 'issue-220\topen\t220\n' > "$gr_dir/branch-prs"
 eq "an open pull request on it is the pull request own hold" "hold${gr_tab}218${gr_tab}Shade map" "$(gr_holds)"
 
+# A look short of time cannot ask about the pull requests, so a branch with work holds its issue and the line says why (#6814).
+gr_late() { (cd "$gr_dir" && FAKE="$gr_dir" PATH="$gr_dir/bin:$PATH" BRANCH_HOLD_UNREAD=yes branch_ready_holds "$gr_facts" "$gr_refs"); }
+eq "a look short of time holds an issue whose branch has work, even with a pull request it could not read" "hold${gr_tab}218${gr_tab}Shade map
+hold${gr_tab}220${gr_tab}Plant tags" "$(gr_late | cut -f1-3)"
+eq "and says it was short of time" "2" "$(gr_late | grep -c 'short of time to check')"
+
 # The plan hands the holds only the issues a branch is named for, so a board of many Ready issues costs no more (#5541).
 . "$root/scripts/drive/idle-lib.sh"
 gr_names=$(printf 'refs/heads/issue-218\norigin/issue-219-seed-list\nfix-220\nmain\nissue-2170\nfix-217-notes\n')

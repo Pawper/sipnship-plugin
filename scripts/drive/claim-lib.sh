@@ -223,13 +223,19 @@ branch_ready_holds() {
         case "$brh_c" in 0) ;; *) brh_own=yes ;; esac
       done
       [ -n "$brh_own" ] || continue
-      brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null | tr -d '\r') || continue
+      brh_pr=""
+      if [ -z "${BRANCH_HOLD_UNREAD:-}" ]; then brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null | tr -d '\r') || continue; fi
       brh_live="$brh_live$brh_b
 "
       brh_prs="$brh_prs$brh_pr
 "
     done
     [ -n "$brh_live" ] || continue
+    if [ -n "${BRANCH_HOLD_UNREAD:-}" ]; then  # a look short of time cannot ask whether the branch's pull requests ended (#6814): the branch holds the issue, and the line says so
+      brh_nm=$(printf '%s' "$brh_live" | head -n 1)
+      printf 'hold\t%s\t%s\tThe branch %s already has work on it; this look was short of time to check whether its pull request ended, so the issue is held until a later look reads it\n' "$brh_n" "$brh_title" "$brh_nm"
+      continue
+    fi
     printf '%s\n' "$brh_prs" | awk -F'\t' '$2 == "open" { f = 1 } END { exit !f }' && continue  # an open pull request is the pull request's own hold
     brh_why=$(claim_busy_reason "$brh_n" "" "$brh_live" "$brh_prs")
     case "$brh_why" in "a branch ("*) ;; *) continue ;; esac

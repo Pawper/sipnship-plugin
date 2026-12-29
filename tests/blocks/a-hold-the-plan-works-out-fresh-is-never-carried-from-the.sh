@@ -126,3 +126,19 @@ dh_dir=$(mktemp -d); (cd "$dh_dir" && sh "$root/scripts/drive/goal-done.sh" "$(p
 eq "goal-done.sh records when, for each issue of a dispatch and no title word" "90 91" "$(cut -f1 "$dh_dir/.scratch/drive/done-at.tsv" | tr '\n' ' ' | sed 's/ $//')"
 rm -rf "$dh_dir"
 eq "the plan asks for it with every other hold" "1" "$(grep -c 'done_ready_holds "$facts"' "$root/scripts/drive/plan-reasons-lib.sh")"
+# A look short of time holds what it could not read: claims, and the wait to be seen live (#6814).
+. "$root/scripts/drive/claimed-lib.sh"; . "$root/scripts/drive/taken-lib.sh"
+lt_dir=$(mktemp -d); lt_now=$(date +%s)
+lt_facts=$(printf 'issue\t90\tWater the rooftop beds\tstate:ready\t\t\nissue\t91\tPlan the spring beds\tstate:ready\t\t\n')
+printf '\n90\t5\t%s\tClaim: abc\t\n' "$lt_now" > "$lt_dir/claims.tsv"
+eq "a look short of time holds an issue a kept live claim holds" "hold 90" "$(PLAN_CLAIMED_KEPT=$lt_dir/claims.tsv; claimed_kept_holds "$lt_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "with no claims kept it holds nothing" "" "$(PLAN_CLAIMED_KEPT=$lt_dir/none.tsv; claimed_kept_holds "$lt_facts")"
+lt_claims_gh() { case "$*" in *issues/comments*) printf '91\t6\t%s\tClaim: def\t\n' "$lt_now" ;; *) return 0 ;; esac; }
+eq "a good read of the claims keeps them for the next look" "hold 91" "$(gh() { lt_claims_gh "$@"; }; PLAN_CLAIMED_KEPT=$lt_dir/claims.tsv; claimed_ready_holds "$lt_facts" >/dev/null; claimed_kept_holds "$lt_facts" | awk -F'\t' '{ print $1, $2 }')"
+printf '90\twait\tthe watering alert on the roof\n' > "$lt_dir/bodies.tsv"
+eq "a look short of time holds an issue kept as waiting to be seen live" "hold 90" "$(PLAN_SIGHTING_BODY_KEPT=$lt_dir/bodies.tsv; PLAN_SIGHTING_CACHE=$lt_dir/none-cache.tsv; sighting_kept_holds "$lt_facts" | awk -F'\t' '{ print $1, $2 }')"
+printf '@\t2026-12-01T00:00:00Z\n2026-12-02T00:00:00Z\t9\t90\tclear\t\n' > "$lt_dir/cache.tsv"
+eq "a kept later mark that it was seen puts it back" "" "$(PLAN_SIGHTING_BODY_KEPT=$lt_dir/bodies.tsv; PLAN_SIGHTING_CACHE=$lt_dir/cache.tsv; sighting_kept_holds "$lt_facts")"
+eq "a read of the bodies that fails holds from what was kept" "hold 90" "$(gh() { return 1; }; PLAN_SIGHTING_BODY_KEPT=$lt_dir/bodies.tsv; PLAN_SIGHTING_CACHE=$lt_dir/none-cache.tsv; sighting_ready_holds "$lt_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "the plan takes the kept claims, the kept sightings and the unread branches when it is short of time" "3" "$(grep -o 'claimed_kept_holds\|sighting_kept_holds\|BRANCH_HOLD_UNREAD=yes' "$root/scripts/drive/plan-reasons-lib.sh" | wc -l | tr -d ' ')"
+rm -rf "$lt_dir"
