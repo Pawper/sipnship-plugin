@@ -153,20 +153,12 @@ err_taken=
 suite_no_service "$SUITE_TMP_ROOT"
 # No test reads or writes what the real checkout keeps about refused agent commands (#6148).
 COMMANDS_REFUSED_FILE="$SUITE_TMP_ROOT/commands-refused.tsv"; export COMMANDS_REFUSED_FILE
-# A test never writes into a real checkout's queue state (.scratch/queue): its
-# picture (names, sizes, times) at the start is compared at the end. Nothing is
-# compared while a queue holds that checkout, whose own writes are not the test's.
-queue_picture() {
-  qp_d="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || echo "$root/..")/.scratch/queue"
-  if [ -f "$qp_d/lock" ]; then echo skipped; return 0; fi
-  if [ ! -d "$qp_d" ]; then echo absent; return 0; fi
-  ls -l --time-style=+%s "$qp_d" 2>/dev/null | awk 'NR > 1 { print $5, $6, $7 }' | cksum
-}
-queue_picture_before=$(queue_picture)
 # No test clears anything from a real Temp folder, or reads the machine's real build machines.
 export SIPNSHIP_CLEAR_TEMP=no SIPNSHIP_RUNNER_ROOTS="$SUITE_TMP_ROOT/no-runners"
-# Nor into the git settings of the repository it runs from (tests/own-settings-lib.sh).
-settings_before=$(own_settings "$root")
+# What the run must leave as it found it, the checkout's queue state and the repository's git settings, is written
+# down here and compared at the end (tests/own-settings-lib.sh).
+guard_file=$SUITE_TMP_ROOT/guard.$$
+guard_take "$root" "$guard_file"
 # The root sits inside the project's own checkout; a folder a test makes there
 # must not find that checkout as its parent repository.
 GIT_CEILING_DIRECTORIES=$SUITE_TMP_ROOT
@@ -340,8 +332,12 @@ eq() {
 
 . "$root/tests/blocks.list"
 # --- end of blocks: the summary, kept in every part.
-eq "no test wrote into the checkout's own queue state" "$queue_picture_before" "$([ "$queue_picture_before" = skipped ] && echo skipped || queue_picture)"
-eq "no test changed the git settings of the repository the suite runs from" "" "$(own_settings_changed "$settings_before" "$(own_settings "$root")")"
+# A check that could not be made says so on both lines, and they fail.
+{ IFS= read -r queue_before; IFS= read -r queue_after; IFS= read -r settings_changed; } <<EOF
+$(guard_check "$root" "$guard_file" || printf '%s\n' 'as it was' 'the guard could not be read' 'the guard could not be read')
+EOF
+eq "no test wrote into the checkout's own queue state" "$queue_before" "$queue_after"
+eq "no test changed the git settings of the repository the suite runs from" "" "$settings_changed"
 eq "no test tried to send anything to the service" "" "$(cat "$SUITE_TMP_ROOT/.sent" 2>/dev/null)"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
 block_end

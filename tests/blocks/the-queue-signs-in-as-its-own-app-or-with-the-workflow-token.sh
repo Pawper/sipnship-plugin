@@ -188,14 +188,6 @@ si_run() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR
 eq "a landing signs in as SipNShip's own app first, whatever else the project has" "main" "$(si_run main app pasted)"
 eq "without it, the project's own queue App, then QUEUE_TOKEN, then nothing" "app|pasted|" "$(si_run '' app pasted)|$(si_run '' '' pasted)|$(si_run '' '' '')"
 eq "every sign-in header is written through the stand-in git, never the real one" "3" "$(grep -c '^config --local http.https://github.com/.extraheader AUTHORIZATION' "$si_dir/git.log")"
-# The suite's own check names a setting a test left behind (tried on a repository of its own).
-os_repo=$(mktemp -d); git -C "$os_repo" init -q
-os_before=$(own_settings "$os_repo")
-git -C "$os_repo" config --local branch.beds.remote origin
-eq "a branch entry is not a test's write" "" "$(own_settings_changed "$os_before" "$(own_settings "$os_repo")")"
-git -C "$os_repo" config --local http.https://github.com/.extraheader "AUTHORIZATION: basic not-a-real-value"
-eq "a sign-in left in the settings is named, without its value" "http.https://github.com/.extraheader" "$(own_settings_changed "$os_before" "$(own_settings "$os_repo")")"
-rm -rf "$os_repo"
 # With no queue identity at all the drain lands nothing and says what to set, unless the project opts in (#6026).
 si_stop() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out LAND_WITH_OWN_TOKEN="$1" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^stop=//p' "$si_dir/out"; }
 eq "no queue identity: the drain stops, and a project that opts in lands with the workflow's token" "yes|" "$(si_stop '')|$(si_stop yes)"
