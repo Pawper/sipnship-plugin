@@ -106,7 +106,24 @@ add() { printf '%s\n' "$1"; }
 . "$here/session-brief-local.sh"
 . "$here/session-brief-hooks.sh"
 
+# Temporary files left behind by older copies of the plugin: what needs an
+# administrator is said once, ever, and only while a build machine added
+# before still writes to the shared Temp folder. First, so it is never cut.
+s_temp() {
+  [ "${SIPNSHIP_CLEAR_TEMP:-yes}" != no ] && has leftover || return 0
+  st_home="${SIPNSHIP_HOME:-$HOME/.sipnship}"
+  [ ! -e "$st_home/temp-admin-said" ] || return 0
+  for st_dir in ${SIPNSHIP_RUNNER_ROOTS:-/c/actions-runner-*}/*/; do
+    [ -f "$st_dir.runner" ] && [ -r "$st_dir.env" ] && ! grep -q '^TEMP=' "$st_dir.env" || continue
+    mkdir -p "$st_home" && : > "$st_home/temp-admin-said" || return 0
+    st_run=$(cd "$here/../../templates/scripts/ci" && { pwd -W 2>/dev/null || pwd; })/add-runner.ps1
+    add "Temporary files: the build machines here keep old temporary files that only an administrator can clear. Tell the owner once, as a suggestion (nothing waits on it): one step, approving a Windows prompt. To do it: Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File \"$st_run\" -ClearLeftovers -KeepOpen'"
+    return 0
+  done
+}
+
 # Every slot starts now; the board and the network reads first.
+slot s01 s_temp
 slot s04 s_board
 slot s02 s_budget
 slot s06 s_runners
@@ -164,6 +181,16 @@ if [ "$(cache_due "$sb_stamp" "$sb_now")" = yes ] && [ "$sb_running" = no ] && [
     (nohup sh "$here/session-brief-slow.sh" "$sb_cache" </dev/null >/dev/null 2>&1 &)
   else
     (sh "$here/session-brief-slow.sh" "$sb_cache" </dev/null >/dev/null 2>&1 &)
+  fi
+fi
+
+# What the plugin's own tools once left in the Temp folder is cleared a
+# little at a time, detached: the start never waits on it.
+if [ "${SIPNSHIP_CLEAR_TEMP:-yes}" != no ] && command -v node >/dev/null 2>&1; then
+  if command -v nohup >/dev/null 2>&1; then
+    (nohup node "$here/../../scripts/machine/clear-temp.js" </dev/null >/dev/null 2>&1 &)
+  else
+    (node "$here/../../scripts/machine/clear-temp.js" </dev/null >/dev/null 2>&1 &)
   fi
 fi
 

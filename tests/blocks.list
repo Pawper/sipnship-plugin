@@ -162,6 +162,7 @@
 . "$root/tests/blocks/drive-runs-rounds-of-units.sh"
 . "$root/tests/blocks/a-dropped-change-is-mended-and-every-spec-folder-has-an-area.sh"
 . "$root/tests/blocks/temp-files-stay-in-the-run-and-nothing-it-starts-outlives-it.sh"
+. "$root/tests/blocks/old-temporary-files-are-cleared-without-the-builder.sh"
 . "$root/tests/blocks/hotspots-size-limits-overlaps-and-job-time.sh"
 . "$root/tests/blocks/quick-checks-before-a-push.sh"
 . "$root/tests/blocks/quick-checks-that-run-out-of-time.sh"

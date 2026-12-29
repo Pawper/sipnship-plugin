@@ -75,7 +75,8 @@ function readRunnersCard(root, home, nowSec) {
     readText(path.join(dir, 'machine.tsv')),
     nowSec,
   );
-  const notes = watchdogNotes(readText(path.join(dir, 'watchdog-said.txt')), readText(path.join(dir, 'watchdog-warn.txt')), nowSec);
+  const said = [readText(path.join(dir, 'watchdog-said.txt')), readText(path.join(dir, 'temp-said.txt'))].join('\n');
+  const notes = watchdogNotes(said, readText(path.join(dir, 'watchdog-warn.txt')), nowSec);
   if (!notes.length) return card;
   const merged = card || { id: 'runners', name: 'Runners', state: 'ready', vendor: '', does: 'No job waited for a runner this week.', note: '', parts: [], links: [] };
   return { ...merged, note: [merged.note, ...notes].filter(Boolean).join(' ') };

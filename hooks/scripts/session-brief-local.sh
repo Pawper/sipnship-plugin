@@ -81,6 +81,10 @@ s_waits() {
     wd=$(awk -F'\t' -v n="$wd_now" 'NF >= 2 && n - $1 < 86400 { print $2 }' "$wd_dir/watchdog-said.txt" 2>/dev/null)
     [ -n "$wd" ] && printf '%s\n' "$wd" | while IFS= read -r wd_line; do add "Runner machine: $wd_line"; done
   fi
+  if [ -f "$wd_dir/temp-said.txt" ]; then
+    wd=$(awk -F'\t' -v n="$wd_now" 'NF >= 2 && n - $1 < 86400 { print $2 }' "$wd_dir/temp-said.txt" 2>/dev/null)
+    [ -n "$wd" ] && add "This machine: $wd"
+  fi
   if [ -f "$wd_dir/watchdog-warn.txt" ]; then
     wd=$(awk -F'\t' -v n="$wd_now" 'NF >= 2 && n - $1 < 600 { print $2 }' "$wd_dir/watchdog-warn.txt" 2>/dev/null)
     [ -n "$wd" ] && add "Runner machine: $wd"

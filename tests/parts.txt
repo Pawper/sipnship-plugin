@@ -164,6 +164,7 @@ shell-6 the brief says when the installed plugin lags
 shell-5 every unattended git is bound in time and ends with its caller
 shell-1 no test fails on how long something took
 shell-5 temp files stay in the run, and nothing it starts outlives it
+shell-5 old temporary files are cleared without the builder
 queue hotspots: size limits, overlaps and job time
 shell-5 quick checks before a push
 shell-6 quick checks side by side in CI

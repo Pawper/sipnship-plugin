@@ -163,6 +163,8 @@ queue_picture() {
   ls -l --time-style=+%s "$qp_d" 2>/dev/null | awk 'NR > 1 { print $5, $6, $7 }' | cksum
 }
 queue_picture_before=$(queue_picture)
+# No test clears anything from a real Temp folder, or reads the machine's real build machines.
+export SIPNSHIP_CLEAR_TEMP=no SIPNSHIP_RUNNER_ROOTS="$SUITE_TMP_ROOT/no-runners"
 # Nor into the git settings of the repository it runs from (tests/own-settings-lib.sh).
 settings_before=$(own_settings "$root")
 # The root sits inside the project's own checkout; a folder a test makes there

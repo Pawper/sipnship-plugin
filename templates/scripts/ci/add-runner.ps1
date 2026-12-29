@@ -28,6 +28,13 @@
 # dashboard uses, counting the names GitHub lists and the folders already
 # under the runner root. -Name and -Count are not given together.
 #
+# -ClearLeftovers is one step, run once, for a machine whose runners were added
+# before they kept their temporary files to themselves: it clears the old ones
+# SipNShip's tools left in the build account's Temp folder (only an
+# administrator can), and points each runner already here at its own folder. It
+# adds no runner; -DryRun says what it would do and changes nothing.
+#   Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File scripts\ci\add-runner.ps1 -ClearLeftovers -KeepOpen'
+#
 # It asks gh for a registration token (you must be signed in with gh and
 # have admin rights on the repository), downloads the current runner into
 # C:\actions-runner-<repo>\<Name> (one root per repository, so a second
@@ -78,7 +85,9 @@ param(
   [switch]$Landing,
   [string]$WorktreesDir = "",
   [switch]$DryRun,
-  [switch]$KeepOpen
+  [switch]$KeepOpen,
+  [switch]$ClearLeftovers,
+  [string]$BuildTemp = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -160,6 +169,66 @@ function Grant-WorktreesAccess([string]$Dir, [bool]$Dry) {
   Write-Output "Network Service can now make worktrees in $Dir (modify access, this folder only)."
 }
 
+# TEMP and TMP for every runner already added under these roots, where its
+# environment file names neither. An idle runner's service is restarted so it
+# reads them; a busy one reads them at its next start, so no job is ended.
+function Set-RunnerTemp([string[]]$Roots, [bool]$Dry) {
+  $dirs = @($Roots | ForEach-Object { Get-ChildItem -Path $_ -Directory -ErrorAction SilentlyContinue } |
+    ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -ErrorAction SilentlyContinue } |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName ".runner") })
+  foreach ($runner in $dirs) {
+    $dir = $runner.FullName
+    $envFile = Join-Path $dir ".env"
+    $have = @(if (Test-Path -LiteralPath $envFile) { Get-Content -LiteralPath $envFile })
+    if ($have -like "TEMP=*") { continue }
+    if ($Dry) { Write-Output "Dry run: would give $($runner.Name) its own temporary folder."; continue }
+    $tempDir = Join-Path $dir "_work_temp"
+    New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+    # Written whole, so a file with no last line break never has a line glued onto it.
+    Set-Content -LiteralPath $envFile -Value (@($have) + @("TEMP", "TMP" | ForEach-Object { "$_=$tempDir" }))
+    $mark = Join-Path $dir ".service"
+    $busy = @(Get-Process -Name "Runner.Worker" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" }).Count -gt 0
+    if (-not $busy -and (Test-Path -LiteralPath $mark)) {
+      try {
+        Restart-Service -Name (Get-Content -Raw -LiteralPath $mark).Trim()
+        Write-Output "$($runner.Name) keeps its temporary files in its own folder now."
+        continue
+      } catch { }
+    }
+    Write-Output "$($runner.Name) will keep its temporary files in its own folder from its next restart."
+  }
+}
+
+# The plugin's own clearing script: beside this one, else in an installed copy of the plugin.
+function Get-Cleaner([string]$Here, [string]$List) {
+  $beside = Join-Path $Here "..\..\..\scripts\machine\clear-temp.js"
+  if (Test-Path -LiteralPath $beside) { return [IO.Path]::GetFullPath($beside) }
+  if (Test-Path -LiteralPath $List) {
+    foreach ($copy in @((Get-Content -Raw -LiteralPath $List | ConvertFrom-Json).plugins."sipnship@sipnship")) {
+      $at = Join-Path ([string]$copy.installPath) "scripts\machine\clear-temp.js"
+      if (Test-Path -LiteralPath $at) { return $at }
+    }
+  }
+  return ""
+}
+
+if ($ClearLeftovers) {
+  if ($Name -or $Count -gt 0 -or $Landing -or $GrantWorktreesOnly) { throw "-ClearLeftovers installs no runner: run it on its own." }
+  if (-not $DryRun) {
+    $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run this from an elevated PowerShell; the build account's folder needs it" }
+  }
+  Set-RunnerTemp @($(if ($Root) { $Root } else { "C:\actions-runner-*" })) $DryRun.IsPresent
+  if (-not $BuildTemp) { $BuildTemp = Join-Path $env:SystemRoot "ServiceProfiles\NetworkService\AppData\Local\Temp" }
+  $cleaner = Get-Cleaner $PSScriptRoot (Join-Path $env:USERPROFILE ".claude\plugins\installed_plugins.json")
+  if (-not $cleaner -or -not (Get-Command node -ErrorAction SilentlyContinue)) { throw "The old files were not cleared: the SipNShip plugin or Node was not found on this machine" }
+  Write-Output "Clearing old temporary files in the build account's folder. A large folder takes a while; it is working, not stuck."
+  $how = @("--folder", $BuildTemp, "--all") + @(if ($DryRun) { "--dry-run" })
+  & node $cleaner @how
+  if ($LASTEXITCODE -ne 0) { throw "The old files were not all cleared (exit code $LASTEXITCODE)" }
+  return
+}
+
 if ($GrantWorktreesOnly) {
   if ($Name -or $Count -gt 0 -or $Landing) { throw "-GrantWorktreesOnly installs no runner: leave -Name, -Count and -Landing out." }
   $dir = Get-WorktreesDir $WorktreesDir
@@ -193,7 +262,7 @@ function New-PluginMachineKey([string]$List, [string]$Public, [string]$Top) {
   } catch { Write-Output "The key for the plugin check was not made: $($_.Exception.Message) The rest of this run is not affected." }
 }
 
-if ($DryRun) { throw "-DryRun goes with -GrantWorktreesOnly; installing a runner has no dry run." }
+if ($DryRun) { throw "-DryRun goes with -GrantWorktreesOnly or -ClearLeftovers; installing a runner has no dry run." }
 if ($Name -and $Count -gt 0) { throw "Give -Name for one runner or -Count for several, not both." }
 if ($Landing -and ($Name -or $Count -gt 0)) { throw "-Landing adds only the landing place: leave -Name and -Count out." }
 if (-not $Name -and $Count -lt 1 -and -not $Landing) { throw "Give -Name NAME for one runner or -Count N for several, or -Landing for the landing place alone." }
