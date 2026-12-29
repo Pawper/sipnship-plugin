@@ -110,10 +110,8 @@ unset SUITE_BLOCKS SUITE_DEALT_PART TOUCHED_OWN TEST_TOUCHED_FILES
 # run removes this root, and nothing else, when it ends or is interrupted.
 # A part run by the outer process shares the outer run's root.
 suite_tmp_clean() {
-  case "$SUITE_TMP_ROOT" in
-    */.scratch/tests-tmp/run-*/*) return 0 ;;
-    */.scratch/tests-tmp/run-*) [ -d "$SUITE_TMP_ROOT" ] && [ ! -L "$SUITE_TMP_ROOT" ] && rm -rf "$SUITE_TMP_ROOT" ;;
-  esac
+  # (one Node program, tests/suite-setup.mjs, #6752: it refuses anything but a run's own root)
+  [ -z "$SUITE_TMP_ROOT" ] || node "$root/tests/suite-setup.mjs" clean-root "$SUITE_TMP_ROOT"
   return 0
 }
 # Only the process that creates SUITE_TMP_ROOT owns it; a --part child that

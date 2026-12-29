@@ -2,6 +2,8 @@
 // program (#6752, specs/046 step 2). Paths are given plain so that Git Bash turns them into paths Node can open.
 //   node suite-setup.mjs clear-old DIR
 //       remove each folder directly under DIR called run-* that was last changed more than a day ago (find -mtime +0)
+//   node suite-setup.mjs clean-root DIR
+//       remove DIR when it is one run's own root (.scratch/tests-tmp/run-*, a real folder, nothing deeper); else nothing
 //   node suite-setup.mjs merge ROOT QUEUE_OUT BATCH_OUT
 //       write the queue's libraries and main script, in sourcing order, to QUEUE_OUT, and the batch library and every
 //       queue/rules-*.sh to BATCH_OUT
@@ -30,6 +32,14 @@ export const clearOld = (dir, now = Date.now()) => {
   return removed;
 };
 
+// Remove a run's own root, and only that: a path ending .scratch/tests-tmp/run-NAME, a real folder, not a link.
+export const cleanRoot = (dir) => {
+  if (!dir || !/(^|\/)\.scratch\/tests-tmp\/run-[^/]+$/.test(dir.replace(/\\/g, '/'))) return false;
+  if (!existsSync(dir) || lstatSync(dir).isSymbolicLink() || !lstatSync(dir).isDirectory()) return false;
+  rmSync(dir, { recursive: true, force: true });
+  return true;
+};
+
 // The two merged texts: the queue in sourcing order, and the batch library with the rules files (sorted by name).
 export const mergeQueue = (root) => {
   const ci = join(root, 'templates', 'scripts', 'ci');
@@ -44,12 +54,13 @@ export const mergeQueue = (root) => {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, a, b, c] = process.argv.slice(2);
   if (mode === 'clear-old' && a) clearOld(a);
+  else if (mode === 'clean-root' && a) cleanRoot(a);
   else if (mode === 'merge' && a && b && c) {
     const out = mergeQueue(a);
     writeFileSync(b, out.queue);
     writeFileSync(c, out.batch);
   } else {
-    process.stderr.write('suite-setup.mjs: clear-old DIR | merge ROOT QUEUE_OUT BATCH_OUT\n');
+    process.stderr.write('suite-setup.mjs: clear-old DIR | clean-root DIR | merge ROOT QUEUE_OUT BATCH_OUT\n');
     process.exit(2);
   }
 }
