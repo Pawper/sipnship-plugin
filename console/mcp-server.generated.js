@@ -196,6 +196,20 @@ var RULE_TABLE = [
     followed: "moved the file aside instead",
     around: "deleted the file another way"
   }),
+  stepRule({
+    id: "change-read",
+    locked: false,
+    words: "Another agent reads a change before it lands",
+    script: "reading-check.sh",
+    protects: "A change that passes its checks but does not do what was asked.",
+    catches: "A change another agent read and sent back with something to fix.",
+    ifOff: "A change lands as soon as its checks pass, with nobody but its author having read it.",
+    holds: "The reading in the drive, the queue's hold and the reading check.",
+    pill: "Reading",
+    noun: ["change sent back", "changes sent back"],
+    said: "Another agent sent this change back.",
+    test: /another agent read/i
+  }),
   hookRule({
     id: "never-force-push",
     locked: true,

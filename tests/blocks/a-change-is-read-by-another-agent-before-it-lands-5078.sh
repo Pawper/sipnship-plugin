@@ -22,6 +22,7 @@ eq "a reader is never the builder, and a third reading is an ask" "same-agent as
 # The queue keeps a change out of a batch while it is being read or sent back, on Maya's frost-alert change (#42).
 rb_dir=$(mktemp -d)
 rb_run() ( . "$root/templates/scripts/ci/queue/batch-held.sh"
+  QUEUE_RULES_LIB="$root/templates/scripts/ci/rules-lib.sh"
   pr_field() { echo sha42; }
   gh() { case "$*" in *"/comments"*) cat "$rb_dir/cm" 2>/dev/null || true ;; esac; }
   batch_reading_why 42 )
@@ -37,4 +38,13 @@ printf '<!-- sipnship-reading head=old11 state=sent-back findings=2 -->\n' > "$r
 eq "a reading of an earlier commit holds nothing" "" "$(rb_run)"
 printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n' > "$rb_dir/cm"
 eq "the hold is off when the rule is" "" "$(QUEUE_READING_HOLD=off rb_run)"
+printf 'change-read 2026-12-28\n' > "$rb_dir/off"
+eq "with the rule turned off on Rules the queue holds nothing, and the drive starts no reading" " no yes" \
+  "$(RULES_OFF_FILE="$rb_dir/off" rb_run) $(RULES_OFF_FILE="$rb_dir/off" reading_rule_on && echo yes || echo no) $(RULES_OFF_FILE="$rb_dir/none" reading_rule_on && echo yes || echo no)"
+# The step of the checks job holds it for an agent without hooks: only a change sent back fails.
+rb_check() { ( cd "$rb_dir" && printf '#!/bin/sh\ncase "$*" in *pulls/42*) echo sha42 ;; *) cat "%s" ;; esac\n' "$rb_dir/cm" > gh && chmod +x gh && PATH="$rb_dir:$PATH" RULES_OFF_FILE="${1:-$rb_dir/none}" sh "$root/templates/scripts/ci/reading-check.sh" 42 >/dev/null 2>&1 ); echo $?; }
+printf '<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n' > "$rb_dir/cm"
+eq "the check fails a change sent back, and passes it with the rule off" "1 0" "$(rb_check) $(rb_check "$rb_dir/off")"
+printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n' > "$rb_dir/cm"
+eq "a change still being read does not fail the check" "0" "$(rb_check)"
 rm -rf "$rb_dir"

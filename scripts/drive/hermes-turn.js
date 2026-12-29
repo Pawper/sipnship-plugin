@@ -133,6 +133,12 @@ const real = {
     if (since === now) writeJson(file, { since });
     return { busy, waitedMs: now - since };
   },
+  // What Settings shows as waiting for room (spec 045): the job's title and why, for this project only; none clears it.
+  waiting: (root, job) => {
+    const file = scratch(root, 'local-waiting.json');
+    if (job) writeJson(file, job);
+    else try { fs.unlinkSync(file); } catch { /* none kept */ }
+  },
   approved: (root) => { try { return fs.readFileSync(scratch(root, 'started-goals.txt'), 'utf8').split(/\s+/).filter((x) => /^[1-9]\d{0,8}$/.test(x)).map(Number).slice(0, MAX_APPROVED); } catch { return []; } },
   // The open issues sent to a Hermes agent, by the label on each; none when the list cannot be read.
   sent: (root) => { const r = gh(root, ['api', `repos/{owner}/{repo}/issues?labels=${encodeURIComponent(`${SEND_PREFIX}hermes`)}&state=open&per_page=100`, '--jq', '.[].number']); return r.status === 0 ? r.stdout.split(/\s+/).filter(Boolean).map(Number) : []; },
@@ -219,6 +225,11 @@ async function hermesTurn(root, opts = {}, d = {}) {
     const own = to ? sentLine(line, KIND, to, paidWhy) : line;
     return { line: own, turn: own === line ? turn : turnOn(own) };
   };
+  // The job the round would have started, while this computer has no room for it.
+  const waitingFor = turn && turn.waiting ? approved.flatMap((n) => { try { const i = x.readIssue(root, n); return i ? [i] : []; } catch { return []; } }) : [];
+  const picked = waitingFor.length ? pickJob(waitingFor, { approved, comments: {} }).pick : undefined;
+  const waitingJob = picked && waitingFor.find((i) => i.number === picked.number);
+  x.waiting(root, waitingJob ? { title: waitingJob.title, why: turn.why, at: now } : null);
   const again = usage && outOfUsage ? ` Claude is asked again at ${atWords(usage.retryAt)}.` : '';
   // What the tick does when no issue has a Hermes turn.
   const noHermes = () => (turn && turn.who === 'none' ? { handled: true, outcome: `Nothing could take this round now: ${turn.why}.${again}` } : { handled: false });

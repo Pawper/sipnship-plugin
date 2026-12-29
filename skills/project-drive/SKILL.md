@@ -856,7 +856,8 @@ The goal lines and what each means:
 ## Reading a change before it lands
 
 Spec: `specs/009-queue-requests`, "A change is read by another agent before it lands". When a change an agent built opens
-or is pushed to, start readers beside its checks (`reading-lib.sh` holds the choices):
+or is pushed to, start readers beside its checks (`reading-lib.sh` holds the choices). Start none when `reading_rule_on` fails: the
+builder turned the rule off on Rules.
 
 - `reading_readers` says how it is read: `one` reader for a change with no code, the `first` reader only for a few lines
   to an unshared file, otherwise `both`. Start each in a folder it cannot write to, from the change, its issue and its spec,

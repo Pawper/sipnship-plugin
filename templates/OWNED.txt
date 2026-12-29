@@ -64,6 +64,7 @@ scripts/ci/job-run.mjs
 scripts/ci/job-run-read.mjs
 scripts/ci/hotspots-lib.sh
 scripts/ci/delete-check.sh
+scripts/ci/reading-check.sh
 scripts/ci/closes-check.sh
 scripts/ci/closes-check.mjs
 scripts/ci/closes-check-shell.sh

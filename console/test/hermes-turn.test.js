@@ -758,3 +758,14 @@ test('an issue sent to Claude is not given to Hermes, until Claude is out of usa
   await hermesTurn(home(), { usage: { words: LIMIT, resetAt: null, retryAt: NOW + 3600000 } }, takes.d);
   assert.deepStrictEqual(takes.rounds.map((r) => r[0]), [37], 'the second choice takes over');
 });
+
+test('a job held for room is noted by its title for Settings, and the note goes once nothing waits', async () => {
+  const root = home();
+  const line = edit((k) => { k['small-change'].first = { harness: 'hermes', provider: 'local', model: 'local' }; });
+  const note = path.join(root, '.scratch', 'drive', 'local-waiting.json');
+  const why = 'Waiting for room: a local helper is already working.';
+  await hermesTurn(root, {}, world(root, { line, local: { busy: why, waitedMs: 0 } }).d);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(note, 'utf8')), { title: WATER.title, why, at: NOW });
+  await hermesTurn(root, {}, world(root, { line, local: { busy: '', waitedMs: 0 }, d: { claim: () => null } }).d);
+  assert.ok(!fs.existsSync(note));
+});

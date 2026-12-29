@@ -3,6 +3,12 @@
 # it lands", #5078). The drive's part: which readers a change gets, the one line a reading leaves on the change, and which
 # findings stand. Sourced by the drive; functions only, no model and no gh.
 
+# reading_rule_on
+# Whether the rule "Another agent reads a change before it lands" is on here: off only when .claude/rules-off.txt names it.
+reading_rule_on() {
+  ! grep -q '^change-read' "${RULES_OFF_FILE:-.claude/rules-off.txt}" 2>/dev/null
+}
+
 # reading_readers FILES
 # FILES: one line per changed file, "ADDED DELETED PATH" separated by tabs. Prints how the change is read:
 #   one   - no code (only prose, a mock or a note): one reader asking both questions

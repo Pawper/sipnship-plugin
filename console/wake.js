@@ -362,7 +362,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     touchAlive(env, now());
     say({ beat: true });
     looks.retry();
-    if (open) localModels({ env, repoId, fetchFn, now: now() }); // the card and local models, their own call, at most once a minute (./local-models)
+    if (open) localModels({ env, repoId, root, fetchFn, now: now() }); // the card and local models, their own call, at most once a minute (./local-models)
     if (open && beats % 4 === 3) askInstructions('looked');
     // Held by the listener alone (no session), the connection looks on the usual beat, as a timed drive would.
     if (++beats % LOOK_EVERY === 0 && !sessionsAlive(env, now()) && listenerAlive(env, now())) looks.wake();

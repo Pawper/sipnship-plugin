@@ -40,6 +40,17 @@ function connected() {
   return env;
 }
 
+test('a job the drive holds for room is read from this project, only while its note is fresh', async () => {
+  const root = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'ss-waiting-'));
+  require('fs').mkdirSync(require('path').join(root, '.scratch', 'drive'), { recursive: true });
+  require('fs').writeFileSync(require('path').join(root, '.scratch', 'drive', 'local-waiting.json'), JSON.stringify({ title: 'Show the next watering day on each bed', why: 'Waiting for room: a local helper is already working.', at: 1000000 }));
+  const { read } = require('../local-models');
+  const look = (more) => read({ env: {}, fetchFn: async () => ({ ok: true, json: async () => ({ models: [] }) }), tool: async () => '', platform: 'linux', ...more });
+  assert.deepStrictEqual((await look({ root, now: 1000000 + 60000 })).waiting, { title: 'Show the next watering day on each bed', why: 'Waiting for room: a local helper is already working.' });
+  assert.strictEqual((await look({ root, now: 1000000 + 31 * 60000 })).waiting, undefined);
+  assert.strictEqual((await look({ now: 1000000 })).waiting, undefined);
+});
+
 test('the card, memory and models are sent as figures and names, with what a loaded model takes', async () => {
   const env = connected();
   const s = service();

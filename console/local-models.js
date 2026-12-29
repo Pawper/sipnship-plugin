@@ -12,6 +12,8 @@ const tokens = require('./tokens');
 
 const EVERY_MS = 60 * 1000;
 const GB = 1024 ** 3;
+// The drive looks again well within this, so an older note is from a drive that stopped, and is not sent.
+const WAITING_FRESH_MS = 30 * 60 * 1000;
 const SERVER = 'http://127.0.0.1:11434';
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]', '0.0.0.0']);
 
@@ -104,8 +106,17 @@ function trialOf(saved, now) {
   return jobs.length ? { takesGb, onCardGb, helperSystemGb, jobs } : undefined;
 }
 
+/** The job this project's drive holds for room ({ title, why }), from its note; none when there is no fresh one. */
+function waitingOf(root, now) {
+  if (!root) return undefined;
+  try {
+    const w = JSON.parse(fs.readFileSync(path.join(root, '.scratch', 'drive', 'local-waiting.json'), 'utf8'));
+    return w && w.title && w.why && now - w.at < WAITING_FRESH_MS ? { title: String(w.title), why: String(w.why) } : undefined;
+  } catch { return undefined; }
+}
+
 /** The report to send, or undefined when this computer runs no local model server. */
-async function read({ env = process.env, fetchFn = (u, i) => fetch(u, i), tool = cardTool, system = os, platform = process.platform, arch = process.arch, busy } = {}) {
+async function read({ env = process.env, fetchFn = (u, i) => fetch(u, i), tool = cardTool, system = os, platform = process.platform, arch = process.arch, busy, root, now = Date.now() } = {}) {
   const found = await readModels(fetchFn, serverAddress(env));
   if (!found) return undefined;
   const record = recordOf(env);
@@ -118,7 +129,8 @@ async function read({ env = process.env, fetchFn = (u, i) => fetch(u, i), tool =
   const free = system.freemem() / GB;
   // Where the card and the processor share one memory, that memory is the card.
   const card = platform === 'darwin' && arch === 'arm64' ? { name: cpus[0] ? cpus[0].model : 'Shared memory', totalGb: tenth(total), usedGb: half(total - free) } : readCard(await tool());
-  return { ...(card ? { card } : {}), cores: cpus.length, freeSystemGb: half(free), ...(busy === undefined ? {} : { processorBusyPercent: busy }), models };
+  const waiting = waitingOf(root, now);
+  return { ...(waiting ? { waiting } : {}), ...(card ? { card } : {}), cores: cpus.length, freeSystemGb: half(free), ...(busy === undefined ? {} : { processorBusyPercent: busy }), models };
 }
 
 function stateFile(env, repoId) {
@@ -138,7 +150,7 @@ function remember(env, repoId, state) {
  * Read and send for one repository (by its id or owner/name): nothing without a token, within a minute of the
  * last look, or when nothing changed. Answers what happened and never throws.
  */
-async function report({ env = process.env, repo, repoId, fetchFn = (u, i) => fetch(u, i), now = Date.now(), tool, system = os, platform, arch } = {}) {
+async function report({ env = process.env, repo, repoId, root, fetchFn = (u, i) => fetch(u, i), now = Date.now(), tool, system = os, platform, arch } = {}) {
   try {
     const entry = tokens.find(String(repoId || repo || ''), env);
     if (!entry || !tokens.looksLikeToken(entry.token)) return 'not connected';
@@ -147,7 +159,7 @@ async function report({ env = process.env, repo, repoId, fetchFn = (u, i) => fet
     const times = processorTimes(system.cpus(), now);
     // The minute is claimed before the slow reads, so two callers never send at once.
     remember(env, entry.repoId, { ...state, at: now, times });
-    const body = await read({ env, fetchFn, tool, system, platform, arch, busy: busyShare(state.times, times) });
+    const body = await read({ env, fetchFn, tool, system, platform, arch, root, now, busy: busyShare(state.times, times) });
     if (!body) return 'no local model server';
     const text = JSON.stringify(body);
     if (text === state.sent) return 'unchanged';

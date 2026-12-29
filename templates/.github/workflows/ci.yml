@@ -349,6 +349,13 @@ jobs:
           PR_BODY=$(sh scripts/ci/pr-text.sh --body "${{ github.event.pull_request.number }}" "the delete check") || exit 1
           export PR_BODY
           sh scripts/ci/check-log.sh sh scripts/ci/delete-check.sh "$BASE" "${{ github.sha }}"
+      - name: Fail when another agent read this change and sent it back
+        # The queue holds it too; this holds it for an agent without hooks
+        # (specs/009-queue-requests, "A change is read by another agent").
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/check-log.sh sh scripts/ci/reading-check.sh "${{ github.event.pull_request.number }}"
       - name: Fail when a pull request closes no issue, or names a leftover that is not open
         # One change closes its issue; what it leaves undone is a new issue,
         # named on a line of the body: "Leftover: #M".
