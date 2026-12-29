@@ -98,14 +98,15 @@ join_dispatch() {
   printf '%s\n' "$1" | awk -v r="$2" -v run="$3" -v prop="$4" '
     function share(a, b,   x, y, i, j, nx, ny) {
       nx = split(a, x, ","); ny = split(b, y, ",")
-      for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) if (x[i] != "" && x[i] == y[j]) return 1
-      return 0
+      for (i = 1; i <= nx; i++) for (j = 1; j <= ny; j++) if (x[i] != "" && x[i] == y[j]) return x[i]
+      return ""
     }
+    function hashed(s) { gsub(/,/, ", #", s); return "#" s }
     BEGIN {
       n = split(r, a, " ")
       for (i = 1; i <= n; i++) if (a[i] != "") inround[a[i]] = 1
       n = split(run, a, "\n")
-      for (i = 1; i <= n; i++) { gsub(/\r/, "", a[i]); if (a[i] == "") continue; split(a[i], f, "\t"); nr++; ri[nr] = f[1]; ra[nr] = f[2]; k = split(f[1], t, ","); for (j = 1; j <= k; j++) on[t[j]] = 1 }
+      for (i = 1; i <= n; i++) { gsub(/\r/, "", a[i]); if (a[i] == "") continue; split(a[i], f, "\t"); nr++; ri[nr] = f[1]; ra[nr] = f[2]; rk[nr] = f[3]; k = split(f[1], t, ","); for (j = 1; j <= k; j++) on[t[j]] = 1 }
       n = split(prop, a, "\n")
       for (i = 1; i <= n; i++) { gsub(/\r/, "", a[i]); if (a[i] == "") continue; split(a[i], f, "\t"); k = split(f[1], t, ","); for (j = 1; j <= k; j++) { pa[t[j]] = f[2]; pl[t[j]] = f[3] } }
     }
@@ -115,18 +116,34 @@ join_dispatch() {
       # Nothing of the running round is being worked: it waits, so it conflicts with nothing and a goal joins it now (#2723).
       ok = (nr == 0) || ((first in pa) && pa[first] != "")
       for (j = 1; ok && w[j] ~ /^[0-9]+$/; j++) if ((w[j] in on) || (w[j] in inround)) ok = 0
-      for (q = 1; ok && q <= nr; q++) if (ra[q] == "" || (pl[first] != "yes" && share(pa[first], ra[q]))) ok = 0
+      # A running unit with no area meets everything only when nothing else says where it is: one whose files are known ("files",
+      # fit-lib.sh) holds a listed unit by file alone, in fit_dispatches (#6801). Each held unit says which pieces hold it.
+      behind = ""
+      for (q = 1; (first in pa) && pa[first] != "" && q <= nr; q++) {
+        why = ""
+        if (ra[q] == "") { if (rk[q] != "files") why = "its files are not known"; else if (pl[first] != "yes") why = "no area holds its files and this unit does not list all of its own" }
+        else if (pl[first] != "yes" && share(pa[first], ra[q]) != "") why = "both are in the " share(pa[first], ra[q]) " area"
+        if (why != "") behind = behind (behind == "" ? "" : "; and for ") hashed(ri[q]) ", since " why
+      }
+      if (behind != "") ok = 0
       if (ok) { print; next }
       # A unit with no known area is held for that reason, said apart, so the stall line says why (#3192).
       blind = 1
       for (j = 1; w[j] ~ /^[0-9]+$/; j++) if ((w[j] in on) || (w[j] in inround)) blind = 0
-      if (blind && !((first in pa) && pa[first] != "")) noarea++; else held++
+      if (blind && !((first in pa) && pa[first] != "")) noarea++
+      else {
+        held++; mine = ""
+        for (j = 1; w[j] ~ /^[0-9]+$/; j++) mine = mine (mine == "" ? "#" : ", #") w[j]
+        if (!blind) said[held] = "held: dispatch " mine " waits: it is already part of the running round"
+        else if (behind != "") said[held] = "held: dispatch " mine " waits for " behind
+      }
       next
     }
     NF > 0 { print }
     END {
       gsub(/ /, ", #", r)
       if (held) print "held: " held " dispatch goal(s) wait for the running round (#" r ") to land"
+      for (i = 1; i <= held; i++) if (i in said) print said[i]
       if (noarea) print "held: " noarea " dispatch goal(s) name no known area, so nothing shows they are free of the running round (#" r "); name their areas in the plan to start them"
     }'
 }

@@ -164,9 +164,23 @@ fit_pressed() {
   approved=$(approve_fit "$approved" "$ap_list" "" "$ap_proposed" "" "$(publish_running "$comments")" "$(apart_lines "$comments")")
 }
 
+# mark_running_files RUNNING (#6801): running_units' lines (ISSUES, AREAS, PR) with the third column "files" where the
+# unit's files are known, from its open change or from issues that all list theirs, and empty where they are not. Only a
+# unit with no area needs it: join_dispatch reads it, and fit_dispatches then holds what shares one of those files.
+mark_running_files() {
+  printf '%s\n' "$1" | while IFS= read -r mr_line; do
+    [ -n "$mr_line" ] || continue
+    mr_is=$(printf '%s' "$mr_line" | cut -f1); mr_ar=$(printf '%s' "$mr_line" | cut -f2); mr_known=""
+    if [ -z "$mr_ar" ]; then
+      if [ -n "$(printf '%s' "$mr_line" | cut -f3)" ] || [ -n "$(unit_files "$(printf '%s' "$mr_is" | tr ',' ' ')")" ]; then mr_known=files; fi
+    fi
+    printf '%s\t%s\t%s\n' "$mr_is" "$mr_ar" "$mr_known"
+  done
+}
+
 join_published() {
   fit_list
-  ap_running=$(running_units "$comments" "$inprog" "$open_prs" "$all_nums")
+  ap_running=$(mark_running_files "$(RUNNING_WITH_PR=yes running_units "$comments" "$inprog" "$open_prs" "$all_nums")")
   ap_proposed=$(fill_proposed_areas "$ap_list" "$(proposed_units "$comments")" "$approved")
   approved=$(join_dispatch "$approved" "$ap_round" "$ap_running" "$ap_proposed" "$ap_loose")
 }

@@ -83,12 +83,15 @@ sr_started_q=$(printf '%s' "$sr_started" | sed 's/"areas":\["schedule"\]/"areas"
 sr_started_s=$(printf '%s' "$sr_started" | sed 's/"areas":\["schedule"\]/"areas":["seeds"]/')
 eq "a proposed unit that shares an area with no running unit joins the running round at once; one that shares the running unit's area waits for it alone (#2122)" "dispatch 223 240
 held: 1 dispatch goal(s) wait for the running round (#214) to land
+held: dispatch #226 waits for #214, since both are in the queue area
 approved by Auto Drive" "$(sr_run "$sr_started_q
 $sr_proposed")"
 eq "both proposed units start in the running round when neither shares its area" "dispatch 226
 dispatch 223 240
 approved by Auto Drive" "$(sr_run "$sr_started$sr_proposed")"
-eq "units that share the running unit's area both wait for it" "nothing: 2 dispatch goal(s) wait for the running round (#214) to land" "$(sr_run "$sr_started_q
+eq "units that share the running unit's area both wait for it" "nothing: 2 dispatch goal(s) wait for the running round (#214) to land
+nothing: dispatch #226 waits for #214, since both are in the queue area
+nothing: dispatch #223, #240 waits for #214, since both are in the queue area" "$(sr_run "$sr_started_q
 $(printf '%s' "$sr_proposed" | sed 's/"areas":\["seeds"\]/"areas":["queue"]/')")"
 sr_go='2026-11-04T02:06:26Z	maya-drive	Round started: 2 agents at work.\n\n<!-- sipnship-proposal {"status":"started","units":[{"issues":[226],"areas":["queue"]},{"issues":[223,240],"areas":["seeds"]}],"held":[]} -->
 '
@@ -126,6 +129,7 @@ sr_two_round='2026-11-04T03:00:20Z	maya-drive	Proposed next round: 1 agent.\n\n-
 eq "a numbered proposal keeps its drain and fix when a round with other dispatches is published after it" "drain 231: the running round's change is green
 fix-pr 232: its check is red
 held: 1 dispatch goal(s) wait for the running round (#214) to land
+held: dispatch #226, #223, #241 waits for #214, since both are in the seeds area
 approved by Auto Drive" "$(sr_run "$sr_started_s
 $sr_two$sr_two_round")"
 eq "the same, with no round running, adds the round's dispatches to the drain and the fix" "drain 231: the running round's change is green

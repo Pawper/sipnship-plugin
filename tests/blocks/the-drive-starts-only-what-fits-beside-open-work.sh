@@ -50,6 +50,25 @@ eq "and one naming a whole package folder beside its files" "hold 7 " "$(ft_kept
 eq "the plan says how many it holds by file and how many by area" "held for other work: 1 by a shared file, 1 by area" "$(holds_said "$(PLAN_LISTED=7 plan_change_holds "$ft_areas" "" "40${ft}3${ft}ci-scripts${ft}ci/trust.sh" "$(ft_u 7 ci/trust.sh)
 $(ft_u 9 ci/build.yml)")")"
 eq "the plan prints that line" "1" "$(grep -c '^holds_said ' "$root/scripts/drive/plan.sh")"
+# A running piece no area holds (#6801): one green test-file change waiting to land held a whole round, since no area read
+# as every area. With its files known it holds only what shares them.
+. "$root/scripts/drive/join-round-lib.sh"
+jf_dir=$(mktemp -d); mkdir -p "$jf_dir/.claude"; printf '%s\n' "$ft_areas" > "$jf_dir/.claude/areas.txt"
+jf_started='x	maya	<!-- sipnship-proposal {"status":"started","units":[{"issues":[82],"areas":[],"pr":94,"listed":true}],"held":[]} -->'
+jf_proposed='y	maya	<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[92],"areas":["ci-scripts"],"listed":true},{"issues":[79],"areas":["work"],"listed":true},{"issues":[98],"areas":["spec"],"listed":true},{"issues":[84],"areas":["setup"],"listed":true},{"issues":[63],"areas":["work"],"listed":true}],"held":[]} -->'
+jf_goals=$(printf 'dispatch %s\n' 92 79 98 84 63)
+# jf_join STARTED_LINE BODY: the approval's join step over that running round, every issue's body being BODY.
+jf_join() { (cd "$jf_dir" && JF_BODY=$2 && gh() { printf '%s\n' "$JF_BODY"; } && comments="$1
+$jf_proposed" && inprog=82 open_prs=94 all_nums=94 ap_round=82 ap_loose='' approved=$jf_goals && join_published && printf '%s\n' "$approved"); }
+eq "beside a green piece no area holds, all five units start" "$jf_goals" "$(jf_join "$jf_started" 'Touches: src/store/day.test.ts')"
+jf_early=$(printf '%s' "$jf_started" | sed 's/,"pr":94//')
+eq "so they do before its change is open, when its issue lists its files" "$jf_goals" "$(jf_join "$jf_early" 'Touches: src/store/day.test.ts')"
+jf_blind=$(jf_join "$jf_early" 'No list here.')
+eq "with no file of it known, every unit waits, each naming the piece and why" "5 1" "$(printf '%s\n' "$jf_blind" | grep -c '^held: dispatch #[0-9]* waits for #82, since its files are not known$') $(printf '%s\n' "$jf_blind" | grep -c '^held: 5 dispatch goal(s) wait for the running round (#82) to land')"
+# A unit sharing a file with the piece's open change still waits, for that piece alone.
+jf_fit=$( (cd "$jf_dir" && gh() { case "$*" in *issues/92*) echo 'Touches: src/store/day.test.ts' ;; *) echo 'Touches: src/setup/ask.ts' ;; esac; } && approve_fit "$(printf 'dispatch 92\ndispatch 84\n')" "$ft_areas" "" "$(printf '92\tci-scripts\tyes\n84\tsetup\tyes')" "94${ft}82${ft}${ft}src/store/day.test.ts" "" "") )
+eq "a unit sharing a file with the piece's open change waits and names it; the one beside it starts" "1 1" "$(printf '%s\n' "$jf_fit" | grep -c '^dispatch 84') $(printf '%s\n' "$jf_fit" | grep -c '^held: dispatch #92 waits .*pull request #94, shares src/store/day.test.ts')"
+rm -rf "$jf_dir"
 # The whole approval, with a green change not landed yet.
 ft_dir=$(mktemp -d); mkdir -p "$ft_dir/bin" "$ft_dir/work/.claude"
 printf '%s\n' "$ft_list" > "$ft_dir/work/.claude/areas.txt"

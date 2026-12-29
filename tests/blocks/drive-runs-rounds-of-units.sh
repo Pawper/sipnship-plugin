@@ -530,21 +530,25 @@ ja_run="2026-11-20T20:00:00Z${hr_t}bot${hr_t}"'<!-- sipnship-proposal {"status":
 ja_prop="2026-11-20T21:00:00Z${hr_t}bot${hr_t}"'<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[2300,2301],"whyTogether":"both change the web","areas":["other"]},{"issues":[2302],"areas":["work"]}],"held":[]} -->'
 ja_ru=$(running_units "$ja_run" '1434')
 eq "two asked issues in another area start in the running round as one unit; the one that shares the running unit's area waits for it" "dispatch 2300 2301${hr_t}A | B${hr_t}Why together: both change the web
-held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 2300 2301\tA | B\tWhy together: both change the web\ndispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop")")"
+held: 1 dispatch goal(s) wait for the running round (#1434) to land
+held: dispatch #2302 waits for #1434, since both are in the work area" "$(join_dispatch "$(printf 'dispatch 2300 2301\tA | B\tWhy together: both change the web\ndispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop")")"
 eq "a unit of the proposed round whose areas are unknown never joins a running round blind, and the held line says why" "held: 1 dispatch goal(s) name no known area, so nothing shows they are free of the running round (#1434); name their areas in the plan to start them" "$(join_dispatch "$(printf 'dispatch 7\n')" 1434 "$ja_ru" "$(printf '7\t\n')")"
-eq "a goal naming an issue already running is never started twice" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 "$ja_ru" "$(printf '1434\tother\n')")"
+eq "a goal naming an issue already running is never started twice" "held: 1 dispatch goal(s) wait for the running round (#1434) to land
+held: dispatch #1434 waits: it is already part of the running round" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 "$ja_ru" "$(printf '1434\tother\n')")"
 # A running round with no unit anyone is at work in is waiting, not running: it holds no new work back, so an
 # issue asked to start next joins the round that is running rather than only the one after it (#2723).
 eq "a dispatch joins a running round nobody is on, in the same look, its areas known or not" "dispatch 7" "$(join_dispatch "$(printf 'dispatch 7\n')" 1434 '' "$(printf '7\t\n')")"
 eq "and so does one the proposed round does not name at all" "dispatch 2400 2401${hr_t}A | B" "$(join_dispatch "$(printf 'dispatch 2400 2401\tA | B\n')" 1434 '' "$(proposed_units "$ja_prop")")"
-eq "an issue the round already took is still never started a second time, nobody on it or not" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 '' "$(printf '1434\twork\n')")"
+eq "an issue the round already took is still never started a second time, nobody on it or not" "held: 1 dispatch goal(s) wait for the running round (#1434) to land
+held: dispatch #1434 waits: it is already part of the running round" "$(join_dispatch "$(printf 'dispatch 1434\n')" 1434 '' "$(printf '1434\twork\n')")"
 # A proposed unit published "listed": true (every one of its issues lists its own files) joins the
 # running round at once instead of waiting for sharing an area alone (#2452): proposed_units' third
 # column carries it from the marker, the same rule publish-round's area check holds unit-for-unit.
 ja_prop_listed="2026-11-20T21:30:00Z${hr_t}bot${hr_t}"'<!-- sipnship-proposal {"status":"proposed","units":[{"issues":[2302],"areas":["work"],"listed":true}],"held":[]} -->'
 eq "proposed_units carries the listed flag as a third column" "2302${hr_t}work${hr_t}yes" "$(proposed_units "$ja_prop_listed")"
 eq "a listed dispatch joins the running round instead of waiting for its area" "dispatch 2302" "$(join_dispatch "$(printf 'dispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop_listed")")"
-eq "without the listed flag the same dispatch still waits" "held: 1 dispatch goal(s) wait for the running round (#1434) to land" "$(join_dispatch "$(printf 'dispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop")")"
+eq "without the listed flag the same dispatch still waits" "held: 1 dispatch goal(s) wait for the running round (#1434) to land
+held: dispatch #2302 waits for #1434, since both are in the work area" "$(join_dispatch "$(printf 'dispatch 2302\n')" 1434 "$ja_ru" "$(proposed_units "$ja_prop")")"
 # A started bundle with no agent on it is picked up in the same look, or the round stops waiting for it, and the band says which (#2828).
 ja_units_run="${hr_t}2300 2301
 ${hr_t}1434"
