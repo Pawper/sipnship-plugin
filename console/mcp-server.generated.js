@@ -911,6 +911,9 @@ var BATCH_WORDS = {
   alone: "Landing alone: the rest of its round is still being built."
 };
 
+// packages/core/src/work-session.ts
+var WORKED_QUIET_MS = 5 * 60 * 1e3;
+
 // packages/core/src/work-words.ts
 var clock2 = (iso, tz) => dateFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 var dayKey = (iso, tz) => dateFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
