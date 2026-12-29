@@ -142,6 +142,17 @@ const real = {
     const r = gh(root, ['api', 'repos/{owner}/{repo}/actions/variables/SIPNSHIP_PAID_PROVIDERS', '--jq', '.value']);
     return r.status === 0 ? paidMonth.readAllowed(r.stdout.trim()) : undefined;
   },
+  // A copy of the saved choice from before anything was ever allowed may still name a paid model. It is rewritten without
+  // one only when GitHub says no allowance is kept at all: once one is, the service rewrites the copy on every change to it.
+  // What is rewritten is the copy the project holds, never a line set on this computer alone.
+  keepCopy: (root) => {
+    const at = 'repos/{owner}/{repo}/actions/variables/';
+    const kept = gh(root, ['api', `${at}SIPNSHIP_PAID_PROVIDERS`]);
+    if (kept.status === 0 || !/HTTP 404/.test(kept.stderr || '')) return false;
+    const saved = gh(root, ['api', `${at}SIPNSHIP_WORKFLOW_MODELS`, '--jq', '.value']);
+    const clean = saved.status === 0 ? paidMonth.unpaidLine(saved.stdout.trim()) : undefined;
+    return Boolean(clean) && gh(root, ['api', '-X', 'PATCH', `${at}SIPNSHIP_WORKFLOW_MODELS`, '-f', `value=${clean}`]).status === 0;
+  },
   spent: (root, provider, now) => paidMonth.spentThisMonth(scratch(root, 'paid-spending.json'), provider, now),
   spend: (root, provider, cost, now) => paidMonth.recordSpend(scratch(root, 'paid-spending.json'), provider, cost, now),
   readIssue: (root, n) => round.realIssue(root, n),
@@ -188,6 +199,7 @@ async function hermesTurn(root, opts = {}, d = {}) {
   // Where the workflow names no Hermes, only an issue sent to one gives it a turn.
   let sent = hermesKind(line) ? null : sentNow();
   if (sent && !sent.length) return { handled: false };
+  if (paidMonth.unpaidLine(line)) x.keepCopy(root);
   const now = x.now();
   if (opts.usage) keepUsage(root, opts.usage);
   const usage = readUsage(root);

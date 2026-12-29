@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const USUAL = require('./workflow-recommended.json').kinds;
 
 const PAID = { nebius: 'Nebius', openrouter: 'OpenRouter' };
 const MOST_ONE_JOB = 1;
@@ -59,6 +60,30 @@ function paidWhy(provider, allowed, spent) {
   return '';
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * A saved copy as it reads with nothing allowed: a paid choice is skipped, the next one moves up, and the recommended setup,
+ * which holds no paid model, fills what is left (core's `allowedWorkflow`, which a test holds equal). Undefined when the
+ * line names no paid model, or is not a saved copy, so there is nothing to rewrite.
+ */
+function unpaidLine(line) {
+  // Read here, not at the top: workflow-rules reads PAID from this file, so a top-level read would be a circle.
+  const { workflowParam } = require('./workflow-rules.js');
+  const canon = workflowParam(line);
+  if (!canon) return undefined;
+  const ok = (c) => !has(PAID, c.provider);
+  const kinds = {};
+  for (const [kind, k] of Object.entries(JSON.parse(canon).kinds)) {
+    const left = [k.first, k.second, USUAL[kind].first, USUAL[kind].second].filter(ok);
+    const first = left[0];
+    const second = left.find((c) => !same(c, first));
+    kinds[kind] = ok(k.first) && ok(k.second) ? k : first && second ? { first, second } : USUAL[kind];
+  }
+  const clean = JSON.stringify({ v: 1, kinds });
+  return clean === canon ? undefined : clean;
+}
+
 const MOST_LIMIT = 10000;
 
 /**
@@ -84,4 +109,4 @@ function paidParam(line) {
   return JSON.stringify({ v: 1, paid });
 }
 
-module.exports = { PAID, MOST_ONE_JOB, monthOf, readAllowed, paidParam, spentThisMonth, recordSpend, paidWhy };
+module.exports = { PAID, MOST_ONE_JOB, monthOf, readAllowed, paidParam, spentThisMonth, recordSpend, paidWhy, unpaidLine };

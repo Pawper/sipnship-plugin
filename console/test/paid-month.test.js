@@ -50,7 +50,7 @@ function world(root, extra) {
   const w = { rounds: [], spent: [] };
   w.d = {
     readLine: () => LINE, now: () => NOW, machine: () => 'free', approved: () => [37], sent: () => [], readIssue: () => WATER, comments: () => [], postNote: () => {},
-    lane: () => 90, claim: () => 'tok', release: () => {}, sweep: () => [], stop: () => {},
+    lane: () => 90, claim: () => 'tok', release: () => {}, sweep: () => [], stop: () => {}, keepCopy: () => false,
     runRound: async (r, n, o) => { w.rounds.push(o.choice.provider); return { done: true, started: true, cost: 0.3, sentence: 'Opened the change.', copy: '/c' }; },
     ...extra,
   };
@@ -100,4 +100,44 @@ test('the line kept for the computer is read back, and anything but that exact f
   assert.deepStrictEqual(readAllowed(line), { nebius: { monthlyLimit: 20 } });
   assert.strictEqual(paidParam('{"v":1,"paid":{}}'), '{"v":1,"paid":{}}');
   for (const bad of ['', 'rm -rf /', line + '; echo', '{"v":1,"paid":{"anthropic":{"monthlyLimit":20}}}', '{"v":1,"paid":{"nebius":{"monthlyLimit":0.5}}}', '{"v":1,"paid":{"nebius":{"monthlyLimit":20,"key":"x"}}}', '{"v":1,"paid":{},"x":1}', '{"v":2,"paid":{}}']) assert.strictEqual(paidParam(bad), undefined);
+});
+
+// The real reader and writer of the project's copy, with only the `gh` program stood in: it answers as GitHub does and writes down what was sent.
+function github(root, { kept }) {
+  const script = path.join(root, 'gh.js');
+  const sent = path.join(root, 'sent.json');
+  fs.writeFileSync(script, `
+const args = process.argv.slice(2);
+if (args.includes('PATCH')) require('fs').writeFileSync(${JSON.stringify(sent)}, JSON.stringify(args));
+else if (args[1].endsWith('SIPNSHIP_WORKFLOW_MODELS')) process.stdout.write(${JSON.stringify(LINE)});
+else ${kept === 'none' ? "{ process.stderr.write('gh: Not Found (HTTP 404)'); process.exit(1); }" : kept === 'unread' ? "{ process.stderr.write('gh: Server Error (HTTP 502)'); process.exit(1); }" : "process.stdout.write('{}');"}
+`);
+  return { program: { command: process.execPath, prefix: [script] }, sent: () => (fs.existsSync(sent) ? JSON.parse(fs.readFileSync(sent, 'utf8')) : null) };
+}
+
+test("a project copy that names a paid model is rewritten without it only when GitHub says no allowance was ever kept", () => {
+  const program = require('../../scripts/drive/gh-program.js');
+  const { real } = require('../../scripts/drive/hermes-turn.js');
+  const { unpaidLine } = require('../paid-month.js');
+  for (const kept of ['none', 'some', 'unread']) {
+    const root = home();
+    const stand = github(root, { kept });
+    const old = program.use(stand.program);
+    try {
+      assert.strictEqual(real.keepCopy(root), kept === 'none', kept);
+    } finally { program.use(old); }
+    if (kept !== 'none') { assert.strictEqual(stand.sent(), null, kept); continue; }
+    const value = stand.sent().find((a) => a.startsWith('value=')).slice(6);
+    assert.strictEqual(value, unpaidLine(LINE));
+    assert.ok(!value.includes('nebius'));
+  }
+});
+
+test("a drive's turn asks for the copy to be rewritten only when it names a paid model", async () => {
+  for (const [line, times] of [[LINE, 1], [require('../paid-month.js').unpaidLine(LINE), 0]]) {
+    let asked = 0;
+    const w = world(home(), { readLine: () => line, allowed: () => undefined, keepCopy: () => { asked += 1; return true; } });
+    await hermesTurn(home(), {}, w.d);
+    assert.strictEqual(asked, times);
+  }
 });

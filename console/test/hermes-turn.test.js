@@ -48,6 +48,7 @@ function world(root, extra = {}) {
     runRound: async (r, n, o) => { w.rounds.push([n, o.choice]); return extra.round ? extra.round(n) : { done: true, sentence: 'Opened the change for the herb bed.', copy: '/copy' }; },
     stop: (r, n) => { w.stopped.push(n); },
     allowed: () => ({ nebius: { monthlyLimit: 20 } }),
+    keepCopy: () => false,
     ...(extra.d || {}),
   };
   return w;
