@@ -1488,7 +1488,7 @@ var frames = (s) => {
 function designFlowLines(r) {
   const out = [r.say];
   for (const s of r.stories) {
-    out.push("", `${s.name}${s.platform ? ` (${s.platform})` : ""}`);
+    out.push("", `${s.name}${s.platform ? ` (${s.platform})` : ""}${s.here ? s.here === "new" ? ". New here." : ". Changed here." : ""}`);
     for (const x of s.steps) out.push(`  ${x.n}. ${x.title}${x.mocked ? "" : " (no mock yet)"}: ${x.words}${x.thenStep ? `, then step ${x.thenStep}` : ""}`);
     for (const b of s.branches) out.push(`  Or, from step ${b.from}, ${b.title}${b.mocked ? "" : " (no mock yet)"}: ${b.words}${b.thenStep ? `, then step ${b.thenStep}` : ""}`);
     if (s.noMock.length) out.push(`  No mock yet for: ${s.noMock.join(", ")}`);
