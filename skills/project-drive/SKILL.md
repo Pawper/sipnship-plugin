@@ -863,6 +863,8 @@ builder turned the rule off on Rules.
   to an unshared file, otherwise `both`. Start each in a folder it cannot write to, from the change, its issue and its spec,
   never from the building agent's own account. `reading_may_start` refuses the agent that built the change and, after two
   readings, answers `ask`: a third goes to the builder as an ask.
+- Each reader and each refuter runs on the balanced model (`dispatchModel`), never the lightest: judging a change to shared code
+  is not a lookup, and the agent-model hook reads a prompt naming a reader or a refuter as a unit of work.
 - The first reader asks "does it do what was asked, as the real thing will use it?" (a test fed a shape the real code never
   makes, a path the owner's click never reaches, work claimed and not done). The second asks "what else does it touch, and
   for whom?" (one person's figures shown to another, a check that would fail every later change, landing after a pause,

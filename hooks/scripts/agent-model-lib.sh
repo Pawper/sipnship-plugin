@@ -21,6 +21,8 @@ task_tier() {
   if printf '%s' "$tt_text" | grep -Eq '(worktree|pull request|open a pr|(on|your|its|new) branch|your (full )?brief|the brief|brief file|\.scratch/)'; then echo routine; return 0; fi
   # So is one that names an issue and a branch, or a round's unit and its area, as the drive's briefs do: the words of its title (a tip, a lookup) never decide.
   if printf '%s' "$tt_text" | grep -Eq '(issue[ -]?#?[0-9]+|#[0-9]{2,})' && printf '%s' "$tt_text" | grep -Eq '(branch|area|round|unit|brief)'; then echo routine; return 0; fi
+  # A reader of a change before it lands, or the refuter of its findings, judges shared code: never a lookup, so it runs on the balanced model.
+  if printf '%s' "$tt_text" | grep -Eq '(reader|refuter|reads? (the|a) (change|diff|pull request))'; then echo routine; return 0; fi
   if [ "$tt_words" -le 120 ] && printf '%s' "$tt_text" | grep -Eq '(find|search|locate|list|grep|where is|look up|lookup|which file|read|check whether|does .* exist|count)'; then
     echo lookup
     return 0

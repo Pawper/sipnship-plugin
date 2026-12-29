@@ -22,3 +22,4 @@ eq "a lighter model is always fine" "" "$(agent_model_reason general-purpose 'Fi
 eq "opus on hard work is fine" "" "$(agent_model_reason Plan 'Plan it' 'Plan the cache' opus)"
 eq "model ranks" "1 2 3 4 0" "$(printf '%s %s %s %s %s' "$(model_rank haiku)" "$(model_rank claude-sonnet-5-5)" "$(model_rank Opus)" "$(model_rank fable)" "$(model_rank '')")"
 
+eq "a reader of a change is no lookup, so sonnet passes" "" "$(agent_model_reason general-purpose 'Read the change' 'You are the first reader of this change: read the diff in the folder you were given and say what it misses.' sonnet)"
