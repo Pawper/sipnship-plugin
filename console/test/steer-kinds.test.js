@@ -50,3 +50,17 @@ test('stop-instruction cancels one not yet taken, and asks once for one already 
   assert.strictEqual(instructions.stopOne({ env, repoId: 5150, id: 'i-2' }), 'asked');
   assert.strictEqual((await perform('stop-instruction', 'nope', ctxFor(env, null))).outcome, 'failed');
 });
+
+test('install-model and remove-model ask only the model server on this computer, for the one model named', async () => {
+  const calls = [];
+  const fetch = async (url, init) => { calls.push([url, init.method, JSON.parse(init.body)]); return { ok: true }; };
+  const ctx = { ...ctxFor({ SIPNSHIP_HOME: home(), OLLAMA_HOST: 'elsewhere.example:11434' }, null), fetch };
+  assert.strictEqual((await perform('install-model', 'qwen3:8b', ctx)).outcome, 'done');
+  assert.strictEqual((await perform('remove-model', 'qwen3:8b', ctx)).outcome, 'done');
+  assert.deepStrictEqual(calls, [
+    ['http://127.0.0.1:11434/api/pull', 'POST', { model: 'qwen3:8b', stream: false }],
+    ['http://127.0.0.1:11434/api/delete', 'DELETE', { model: 'qwen3:8b' }],
+  ]);
+  const refused = { ...ctx, fetch: async () => ({ ok: false }) };
+  assert.strictEqual((await perform('install-model', 'qwen3:8b', refused)).outcome, 'failed');
+});

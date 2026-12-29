@@ -8,7 +8,7 @@
 
 const { RULES } = require('./permissions');
 
-const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'set-paid-providers', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction'];
+const KINDS = ['add-runner', 'remove-runner', 'grant-permissions', 'run-migration', 'deploy', 'scan-skip', 'scan-again', 'set-places', 'set-workflow', 'set-paid-providers', 'land-here', 'deploy-here', 'restart-runners', 'restart-listener', 'record-antivirus', 'fetch-project', 'join-project', 'undo-join', 'cut-release', 'hand-off', 'stop-instruction', 'install-model', 'remove-model'];
 // The kinds that go around GitHub's runs (spec 012, "When GitHub is not starting runs"): offered only by a listener that carries them out.
 const AROUND_KINDS = ['land-here', 'deploy-here', 'restart-runners', 'restart-listener'];
 // Kinds that end in Windows' own administrator prompt, and the kinds that only change a Windows machine.
@@ -19,7 +19,7 @@ const SCAN_FOLDERS = ['runners', 'git', 'node', 'packages'];
 const EXPIRE_MINUTES = 30;
 const JOIN_KINDS = ['fetch-project', 'join-project', 'undo-join'];
 // Cut a release, hand off, stop one instruction: offered only by a listener that carries them out.
-const TOOL_KINDS = ['cut-release', 'hand-off', 'stop-instruction'];
+const TOOL_KINDS = ['cut-release', 'hand-off', 'stop-instruction', 'install-model', 'remove-model'];
 
 const RUNNER_NAME = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 // The saved choice of who does each kind of work: its rule is workflow-rules.js, checked against the shared catalogue.
@@ -82,6 +82,7 @@ function paramRule(kind, raw) {
   if (kind === 'set-workflow') return workflowParam(s);
   if (kind === 'set-paid-providers') return paidParam(s);
   if (kind === 'fetch-project' || kind === 'join-project' || kind === 'undo-join') return /^[1-9]\d{0,14}$/.test(s) ? s : undefined;
+  if (kind === 'install-model' || kind === 'remove-model') return /^[a-z0-9][a-z0-9._-]{0,63}(:[a-z0-9][a-z0-9._-]{0,31})?$/.test(s) ? s : undefined;
   if (kind === 'stop-instruction') return /^[A-Za-z0-9-]{1,64}$/.test(s) ? s : undefined;
   if (KINDS.includes(kind)) return s === '' ? '' : undefined;
   return undefined;
