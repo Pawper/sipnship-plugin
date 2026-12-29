@@ -92,10 +92,13 @@ CLAIM_HELD_TRIES=${CLAIM_HELD_TRIES:-3}
 
 # The claim and release comments and the "Taken by" notes, oldest first: ID, epoch second, first line, and the run its own second
 # line names ("Run: ID", left by this script when GITHUB_RUN_ID is set, so a reader can tell a claim whose
-# starter has ended apart from one still running, #2328). Exit 1 when the service's own claims could not be read.
+# starter has ended apart from one still running, #2328). Exit 2 when the issue's
+# comments could not be read (#6803), 1 when the service's own claims could not.
 claim_comments() {
-  gh api "repos/{owner}/{repo}/issues/$issue/comments?$(comments_page $issue)" --jq 'reverse | [.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null
-  claim_held_lines "$issue"  # claims the service keeps without a comment (#4930)
+  cc_rc=0
+  gh api "repos/{owner}/{repo}/issues/$issue/comments?$(comments_page $issue)" --jq 'reverse | [.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null || cc_rc=2  # an unread note is never no note (#6803)
+  claim_held_lines "$issue" || { [ "$cc_rc" -ne 0 ] || cc_rc=1; }  # claims the service keeps without a comment (#4930)
+  return $cc_rc
 }
 # Which of COMMENTS' named runs have completed, over REST, one call per distinct run (#2328): a starter's run
 # that has ended means nobody is really on the issue, whatever the four-hour TTL still allows.
@@ -126,7 +129,7 @@ $2"
 case "$mode" in
   check)
     why=$(claim_busy)
-    cm_read=yes; comments=$(claim_comments) || cm_read=no
+    cm_read=yes; comments=$(claim_comments) || { [ $? -ne 2 ] || claims_unread=$TAKEN_UNREAD; cm_read=no; }
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     # A branch named for the issue is the normal result of the starter's own claim (claim, then worktree, then
     # the agent's check), so when the live claim carries the token given, the branch is explained and no reason to
@@ -150,7 +153,7 @@ case "$mode" in
     need=build; [ -z "$fixpr" ] || need=merge
     ! commands_agents_held "$need" || { echo "taken: $commands_held_why"; exit 1; }  # its agent would be refused (#6148)
     ! why=$(worktree_claim_hold "$here") || { echo "taken: $why"; exit 1; }  # a run that cannot make a worktree claims nothing (#5680)
-    comments=$(claim_comments) || { echo "taken: $claims_unread"; exit 1; }
+    comments=$(claim_comments) || { [ $? -ne 2 ] || claims_unread=$TAKEN_UNREAD; echo "taken: $claims_unread"; exit 1; }
     win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
     [ -z "$win" ] || { echo "taken: another starter claimed it ($win)"; exit 1; }
     why=$(claim_noted "$comments")
@@ -178,7 +181,7 @@ An agent is about to start on this issue; nothing else should start one.${run_li
     cs_try=0; cs_seen=yes
     case "$mine" in ''|*[!0-9]*) ;; *) cs_seen=no ;; esac
     while :; do
-      cm_read=yes; comments=$(claim_comments) || cm_read=no
+      cm_read=yes; comments=$(claim_comments) || { [ $? -ne 2 ] || claims_unread=$TAKEN_UNREAD; cm_read=no; }
       [ "$cs_seen" = yes ] && break
       printf '%s\n' "$comments" | awk -F'\t' -v id="$mine" '$1 == id { f = 1 } END { exit !f }' && { cs_seen=yes; break; }
       cs_try=$((cs_try + 1)); [ "$cs_try" -lt 6 ] || break
@@ -200,6 +203,12 @@ The claims on this issue could not all be read, so this one could not be confirm
 Another starter claimed this issue first.
 Held by: ${win:-no live claim in the list}" "$mine_via" >/dev/null 2>&1
     echo "taken: another starter claimed it first (${win:-unknown})"; exit 1 ;;
+  blocked)
+    # For the approval (#6803): a live claim as "holder" prints it, or "note<TAB>WHY" for a "Taken by" note or notes unread.
+    cm_read=yes; comments=$(claim_comments) || cm_read=no
+    win=$(claim_winner "$comments" "$(date +%s)" "$ttl" "$(claim_ended_runs "$comments")")
+    if [ -n "$win" ]; then printf '%s\t0\n' "$win"; elif [ "$cm_read" != yes ]; then printf 'note\t%s\n' "$TAKEN_UNREAD"
+    else why=$(claim_noted "$comments"); [ -z "$why" ] || printf 'note\t%s\n' "$why"; fi ;;
   holder)
     # Only a look: who holds the issue and for how long, "TOKEN<TAB>SECONDS", or nothing when no live claim holds it (#4861).
     comments=$(claim_comments)

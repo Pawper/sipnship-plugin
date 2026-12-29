@@ -19,6 +19,7 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/pulls/"*) printf 'abc188\n' ;;
   "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
   "GET repos/{owner}/{repo}/commits/"*) cat "$FAKE/pushed" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/comments?since="*) ;;
   "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/git/matching-refs/"*) ;;
@@ -87,6 +88,7 @@ case "$method $url" in
   "GET repos/{owner}/{repo}/pulls?state=open"*) cat "$FAKE/pulls" ;;
   "GET repos/{owner}/{repo}/commits/"*"/check-runs"*) cat "$FAKE/checks" ;;
   "GET repos/{owner}/{repo}/commits/"*) cat "$FAKE/pushed" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/comments?since="*) ;;
   "GET repos/{owner}/{repo}/issues/"*"/comments"*) n=${url#*issues/}; cat "$FAKE/comments-${n%%/*}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*"/timeline"*) n=${url#*issues/}; cat "$FAKE/timeline-${n%%/*}" 2>/dev/null ;;
   "GET repos/{owner}/{repo}/issues/"*) cat "$FAKE/labels-${url#*issues/}" 2>/dev/null ;;

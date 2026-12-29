@@ -63,7 +63,7 @@ shift; method=GET; body=; url=
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f) body=${2#body=}; shift ;; -F) case "$2" in body=@*) body=$(cat "${2#body=@}") ;; esac; shift ;; --jq) shift ;; repos/*) url=$1 ;; esac; shift; done
 n=${url#*/issues/}; n=${n%%/*}
 case "$method $url" in
-  "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) cat "$FAKE/c-$n" 2>/dev/null ;;
+  "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) cat "$FAKE/c-$n" 2>/dev/null || : ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*) echo open ;;
   "POST repos/{owner}/{repo}/issues/"[0-9]*"/comments")
     id=$(( $(cat "$FAKE"/c-* 2>/dev/null | wc -l) + 901 ))

@@ -99,7 +99,8 @@ send_unsent() {
 turned_away() {
   away=""; sent=""
   if [ -n "$2" ]; then
-    [ -n "${taken_read:-}" ] || { taken_read=yes; taken_now=$(taken_board_standing); }
+    [ -n "${taken_read:-}" ] || { taken_read=yes; taken_failed=; taken_now=$(taken_board_standing) || taken_failed=yes; }
+    [ -z "$taken_failed" ] || { away=$(taken_reason unread); return 0; }
     [ -z "$taken_now" ] || away=$(taken_reds "pr${tab}$1${tab}t${tab}red${tab}x${tab}x${tab}0${tab}no" "$1$us$us$us$us$us$2" "$taken_now" | awk -F'\t' '$11 == "waiting" { print $15 }')
     [ -z "$away" ] || return 0
   fi

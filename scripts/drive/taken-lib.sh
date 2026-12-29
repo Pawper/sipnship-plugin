@@ -73,25 +73,31 @@ recent_since() {
 # taken_ready_holds FACTS: taken_holds from the repository's comments of the last TAKEN_TTL seconds, one REST read for
 # the whole board. A note that does not run out can be older than that window, so one search names the open issues whose
 # comments hold its words, and the notes of the Ready ones among them are read, a call each. Reading a longer window
-# instead would cost the look dozens of calls on a busy board. What stands is kept (PLAN_TAKEN_KEPT, #6189), so a read
-# that fails holds from what was kept; claim.sh still reads the issue's own notes before any start.
+# instead would cost the look dozens of calls on a busy board. What stands is kept (PLAN_TAKEN_KEPT, #6189).
+# A hold that could not be read is never a free issue (#6803): when the window read fails, or the search fails with no
+# copy kept, every Ready issue no note is known for is held, saying the read failed; when one issue's notes fail, that
+# one is. claim.sh reads the issue's own notes again before any start.
 taken_ready_holds() {
+  ir_late_at=  # read past the plan's late mark too (#6803); every caller takes this in its own subshell
   trh_ttl=${TAKEN_TTL:-86400}; trh_now=$(date +%s); trh_since=$(recent_since "$trh_now")
   [ -n "$trh_since" ] || return 0
-  trh_ok=yes; trh_old=yes
+  trh_ok=yes; trh_old=yes; trh_miss=" "
   trh_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
   trh_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$trh_since&per_page=100" --jq "$trh_jq" 2>/dev/null) || { trh_lines=; trh_ok=no; }
   trh_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null) || { trh_found=; trh_old=no; }
   trh_ready=" $(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { printf "%s ", $2 }')"
   for trh_n in $(printf '%s' "$trh_found" | tr -d '\r'); do
     case "$trh_ready" in *" $trh_n "*) ;; *) continue ;; esac
-    trh_own=$(gh api --paginate "repos/{owner}/{repo}/issues/$trh_n/comments?per_page=100" --jq "$trh_jq" 2>/dev/null) || trh_old=no
+    trh_own=$(gh api --paginate "repos/{owner}/{repo}/issues/$trh_n/comments?per_page=100" --jq "$trh_jq" 2>/dev/null) || trh_miss="$trh_miss$trh_n "
     trh_lines="$trh_lines
 $trh_own"
   done
   trh_stand=$(taken_standing "$trh_lines" "$trh_now" "$trh_ttl")
+  trh_unread=""; [ "$trh_ok" = yes ] || trh_unread=all
+  [ "$trh_old" = yes ] || [ -f "${PLAN_TAKEN_KEPT:-/nonexistent}" ] || trh_unread=all
+  [ -n "$trh_unread" ] || trh_unread=$trh_miss
   if [ -n "${PLAN_TAKEN_KEPT:-}" ]; then
-    if [ "$trh_ok$trh_old" = yesyes ]; then
+    if [ "$trh_ok$trh_old$trh_miss" = "yesyes " ]; then
       mkdir -p "$(dirname "$PLAN_TAKEN_KEPT")" 2>/dev/null
       printf '%s\n' "$trh_stand" | awk -F'\t' -v OFS='\t' -v now="$trh_now" 'NF { print $1, ($2 == 0 ? 0 : now + $2 * 3600), $3 }' > "$PLAN_TAKEN_KEPT" 2>/dev/null
     else
@@ -101,6 +107,22 @@ $trh_own"
     fi
   fi
   taken_holds "$1" "$trh_stand"
+  taken_unread_holds "$1" "$trh_unread" "$trh_stand"
+}
+
+# TAKEN_UNREAD: what a hold says where the notes could not be read.
+TAKEN_UNREAD='Its "Taken by" notes could not be read, so it is not started; the next look reads them again'
+
+# taken_unread_holds FACTS WHICH STANDING (#6803): a hold line for each Ready issue of FACTS named in WHICH ("all", or
+# numbers spaced) that STANDING does not already hold. Pure.
+taken_unread_holds() {
+  case "$2" in *[0-9a-z]*) ;; *) return 0 ;; esac
+  TU_S=$3 TU_W=" $2 " TU_WHY=$TAKEN_UNREAD awk -F'\t' '
+    BEGIN { n = split(ENVIRON["TU_S"], l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, "\t"); held[f[1]] = 1 } }
+    $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ && !($2 in held) && (ENVIRON["TU_W"] == " all " || index(ENVIRON["TU_W"], " " $2 " ")) {
+      held[$2] = 1; printf "hold\t%s\t%s\t%s\n", $2, $3, ENVIRON["TU_WHY"] }' <<EOF_TU
+$(printf '%s\n' "$1" | tr -d '\r')
+EOF_TU
 }
 
 # taken_kept_standing NOW [lasting]: taken_standing's lines from what an earlier look kept (PLAN_TAKEN_KEPT), those still
@@ -117,22 +139,28 @@ taken_kept_holds() {
 }
 
 # taken_board_standing: taken_standing's lines for every open issue a note holds (#5847), whatever its state: one REST
-# read for the window, one search for the notes that do not run out, a call each for the issues it names. A read that
-# fails holds nothing.
+# read for the window, one search for the notes that do not run out, a call each for the issues it names. Returns 1 when
+# any of them failed (#6803): the caller then sends nobody on the strength of notes it did not read.
 taken_board_standing() {
+  ir_late_at=  # as taken_ready_holds (#6803)
   tbs_ttl=${TAKEN_TTL:-86400}; tbs_now=$(date +%s); tbs_since=$(recent_since "$tbs_now")
   [ -n "$tbs_since" ] || return 0
   tbs_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"
-  tbs_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$tbs_since&per_page=100" --jq "$tbs_jq" 2>/dev/null) || tbs_lines=
-  for tbs_n in $(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null | tr -d '\r'); do
+  tbs_rc=0
+  tbs_lines=$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$tbs_since&per_page=100" --jq "$tbs_jq" 2>/dev/null) || { tbs_lines=; tbs_rc=1; }
+  tbs_found=$(gh api "search/issues?q=repo:{owner}/{repo}+is:issue+is:open+in:comments+%22Taken+by%22+%22no+round%22+-label:drive&per_page=50" --jq '.items[].number' 2>/dev/null) || { tbs_found=; tbs_rc=1; }
+  for tbs_n in $(printf '%s' "$tbs_found" | tr -d '\r'); do
+    tbs_own=$(gh api --paginate "repos/{owner}/{repo}/issues/$tbs_n/comments?per_page=100" --jq "$tbs_jq" 2>/dev/null) || tbs_rc=1
     tbs_lines="$tbs_lines
-$(gh api --paginate "repos/{owner}/{repo}/issues/$tbs_n/comments?per_page=100" --jq "$tbs_jq" 2>/dev/null)"
+$tbs_own"
   done
   taken_standing "$tbs_lines" "$tbs_now" "$tbs_ttl"
+  return $tbs_rc
 }
 
 # taken_reason NOTE: the plain line a red or conflicting change whose issue is marked as taken is left without an agent with.
 taken_reason() {
+  [ "$1" != unread ] || { printf 'the "Taken by" notes could not be read, so no agent is sent until a look reads them\n'; return 0; }
   printf 'its issue is marked as taken (%s), so no agent is sent until that note ends\n' "$1"
 }
 
@@ -142,7 +170,7 @@ taken_reason() {
 # by \037, number first, closes sixth. A change that is held or already has a word of its own keeps it. Pure.
 taken_reds() {
   [ -n "$3" ] || { printf '%s\n' "$1"; return 0; }
-  printf '%s\n' "$1" | TR_LIST=$2 TR_TAKEN=$3 TR_PRE="$(taken_reason "@@")" awk -F'\t' -v OFS='\t' '
+  printf '%s\n' "$1" | TR_LIST=$2 TR_TAKEN=$3 TR_PRE="$(taken_reason "@@")" TR_UNREAD="$(taken_reason unread)" awk -F'\t' -v OFS='\t' '
     BEGIN {
       n = split(ENVIRON["TR_TAKEN"], c, "\n")
       for (i = 1; i <= n; i++) { split(c[i], f, "\t"); if (f[1] != "") note[f[1]] = f[3] }
@@ -155,6 +183,7 @@ taken_reds() {
     $1 == "pr" && ($4 == "red" || $5 == "conflicting") && $8 != "yes" && ($2 in hit) && $11 != "fixed" && $11 != "waiting" {
       while (NF < 14) $(NF + 1) = ""
       why = ENVIRON["TR_PRE"]; sub(/@@/, hit[$2], why)
+      if (hit[$2] == "unread") why = ENVIRON["TR_UNREAD"]
       $11 = "waiting"; $15 = why
     }
     { print }'
@@ -164,7 +193,8 @@ taken_reds() {
 # change is red or conflicting and unheld.
 plan_red_taken() {
   [ -n "$(printf '%s\n' "$1" | awk -F'\t' '$1 == "pr" && ($4 == "red" || $5 == "conflicting") && $8 != "yes" { print "x"; exit }')" ] || { printf '%s\n' "$1"; return 0; }
-  prt_s=$(taken_board_standing)
-  [ -n "$prt_s" ] || { printf '%s\n' "$1"; return 0; }
+  # With the notes unread, every issue a change closes counts as noted "unread" (#6803).
+  prt_s=$(taken_board_standing) || prt_s=$(printf '%s\n%s\n' "$prt_s" "$(printf '%s\n' "$2" | awk -F"$(printf '\037')" '{ k = split($6, c, ","); for (i = 1; i <= k; i++) if (c[i] != "") print c[i] "\t0\tunread" }')")
+  [ -n "$(printf '%s' "$prt_s" | tr -d '\n')" ] || { printf '%s\n' "$1"; return 0; }
   taken_reds "$1" "$2" "$prt_s"
 }

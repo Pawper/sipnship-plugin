@@ -11,7 +11,7 @@ shift; method=GET; url=
 while [ $# -gt 0 ]; do case "$1" in -X) method=$2; shift ;; -f|-F) shift ;; --jq) shift ;; repos/*|search/*) url=$1 ;; esac; shift; done
 case "$method $url" in
   "GET repos/{owner}/{repo}/issues/comments?since="*) cat "$FAKE/recent" ;;
-  "GET search/issues?"*) cat "$FAKE/found" 2>/dev/null ;;
+  "GET search/issues?"*) cat "$FAKE/found" 2>/dev/null || : ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*"/comments"*) cat "$FAKE/comments" ;;
   "GET repos/{owner}/{repo}/issues/"[0-9]*) echo open ;;
   "GET repos/{owner}/{repo}/pulls"*) : ;;
@@ -63,7 +63,8 @@ eq "and not once a release line followed it" "" "$(FAKE="$tn_dir" PATH="$tn_dir/
 tn_kept=$(mktemp -d)/taken.tsv; tn_far=$(($(date +%s) + 7200))
 printf '217\t0\tTaken by hand; no round should start this.\n' > "$tn_kept"
 eq "a look with no time to read holds a kept lasting note" "hold 217" "$(PLAN_TAKEN_KEPT=$tn_kept; taken_kept_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
-eq "and so does a look whose reads fail" "hold 217" "$(gh() { return 1; }; PLAN_TAKEN_KEPT=$tn_kept; taken_ready_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
+eq "and so does a look whose reads fail, holding the rest as unread (#6803)" "hold 217
+hold 218" "$(gh() { return 1; }; PLAN_TAKEN_KEPT=$tn_kept; taken_ready_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
 printf '217\t%s\tTaken by hand\n' "$tn_far" > "$tn_kept"
 eq "a kept note that runs out holds until it does" "hold 217" "$(PLAN_TAKEN_KEPT=$tn_kept; taken_kept_holds "$tn_facts" | awk -F'\t' '{ print $1, $2 }')"
 printf '217\t1\tTaken by hand\n' > "$tn_kept"

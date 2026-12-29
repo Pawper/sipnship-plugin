@@ -14,7 +14,9 @@ plan_ready_hold_reasons() {
   . "$here/paused-lib.sh"; reasons=$(printf '%s\n%s\n' "$(paused_ready_holds "$facts")" "$reasons" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')  # a paused issue is in no round, and says why (#3663, #3794)
   # An issue a plain "Taken by" note holds is in no round, and the hold says why (claim-lib.sh, #5202).
   . "$here/plan-holds-lib.sh"; PLAN_TAKEN_KEPT=.scratch/drive/taken-kept.tsv; PLAN_DATES_KEPT=.scratch/drive/not-before-kept.tsv  # a look short of time holds from what an earlier one read (#6189)
-  reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read_or taken_kept_holds taken_ready_holds "$facts")" | sed '/^$/d')
+  # The taken notes are read by every look, short of time or not (#6803): a kept copy is missing on a fresh checkout and
+  # old on a kept one.
+  reasons=$(printf '%s\n%s\n' "$reasons" "$(taken_ready_holds "$facts")" | sed '/^$/d')
   # A Ready issue another starter holds a live claim on is left out alone, so the rest of its group still starts (claimed-lib.sh, #5522).
   reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read claimed_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
   # An issue the release script filed is the script's to build: held, never dispatched to an agent (release-lib.sh, #5775).

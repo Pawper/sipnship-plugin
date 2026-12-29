@@ -223,7 +223,7 @@ claimed_dispatches() {
     case "$cd_line" in "dispatch "*) ;; *) continue ;; esac
     cd_h=""; cd_f=""
     for cd_n in $(goal_nums "$cd_line"); do
-      if [ -n "$( if [ -f "$cd_dir/$cd_n" ]; then cat "$cd_dir/$cd_n"; else sh "$here/claim.sh" "$cd_n" holder 2>/dev/null | head -n 1; fi )" ]; then cd_h="$cd_h $cd_n"; else cd_f="$cd_f $cd_n"; fi
+      if [ -n "$( if [ -f "$cd_dir/$cd_n" ]; then cat "$cd_dir/$cd_n"; else sh "$here/claim.sh" "$cd_n" blocked 2>/dev/null | head -n 1; fi )" ]; then cd_h="$cd_h $cd_n"; else cd_f="$cd_f $cd_n"; fi
     done
     [ -n "$cd_h" ] || continue
     cd_held="$cd_held$cd_h"

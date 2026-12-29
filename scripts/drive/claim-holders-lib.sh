@@ -9,7 +9,14 @@ claim_holders_read() {
   cd_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || cd_dir=""
   [ -n "$cd_dir" ] || return 0
   for cd_n in $(printf '%s\n' "$approved" | grep '^dispatch ' | while IFS= read -r cd_l; do goal_nums "$cd_l"; done | sort -u); do
-    ( sh "$here/claim.sh" "$cd_n" holder 2>/dev/null | head -n 1 > "$cd_dir/$cd_n" ) &
+    ( sh "$here/claim.sh" "$cd_n" blocked 2>/dev/null | head -n 1 > "$cd_dir/$cd_n" ) &
   done
   wait
+  # An issue a note holds, or whose notes could not be read, says so beside the line that leaves it out (#6803).
+  for cd_f in "$cd_dir"/*; do
+    [ -f "$cd_f" ] || continue
+    cd_why=$(sed -n 's/^note	//p' "$cd_f")
+    [ -z "$cd_why" ] || approved="$approved
+held: #${cd_f##*/}: $cd_why"
+  done
 }

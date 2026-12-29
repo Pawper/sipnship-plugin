@@ -351,6 +351,7 @@ shell-6 a change the line failed is owed a fix agent, and one the line still che
 shell-1 a queue run makes up what a cut-off landing owes (5222)
 shell-7 a design wait holds a build, a blocked checkout says why, and the plan uses the leftovers helpers (#5160, #5179, #5185)
 shell-1 a plain "Taken by" note holds an issue until it ends (drive, #5202)
+shell-1 every look reads the "Taken by" notes, and an unread one is never a free issue (drive, #6803)
 shell-6 a lone landing and a clash in the copy of the server are settled by rebuilding it (queue, #5252)
 shell-1 a halving mark never names a change that has landed or closed (queue, #4964)
 shell-1 a closed batch still-green changes go into the next batch (queue, #4970)
