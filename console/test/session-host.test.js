@@ -30,12 +30,12 @@ test('markHost sends the app id and marks a timed run, but never for an agent a 
   assert.strictEqual(agent.drive, undefined);
 });
 
-test('markHost marks drive: open for a session that started with "round", only when not already scheduled', () => {
+test('markHost never marks an agent a round started as the coordinator', () => {
   const s = { session: 'sess-2', startedWith: 'round' };
   markHost(s, new Map(), false);
-  assert.strictEqual(s.drive, 'open');
+  assert.strictEqual(s.drive, undefined, 'the round note names the agent a round started, not the session that planned it');
 
   const timed = { session: 'sess-3', startedWith: 'round' };
   markHost(timed, new Map([['sess-3', { appSession: '', scheduled: true }]]), false);
-  assert.strictEqual(timed.drive, 'timed', 'a scheduled run wins over a stale "round" note');
+  assert.strictEqual(timed.drive, 'timed', 'a scheduled run is still the timed drive');
 });

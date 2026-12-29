@@ -30,9 +30,10 @@ function hostSessions(file) {
 /**
  * Marks a session with the app's own id and whether it is the drive: an
  * agent a session started has no app id of its own, so its chip opens the
- * session that started it instead; a session acting as the drive by hand
- * (an open coordinator) is one that published or approved a round, already
- * noted on it as startedWith "round".
+ * session that started it instead. The "round" note names an agent a round
+ * started (keyed by its worktree), never the session that planned the
+ * round, so it marks nothing here; how a session acting as the drive by
+ * hand is marked is designed in specs/025-drive-wake.
  */
 function markHost(s, hosts, agent) {
   if (!agent) {
@@ -40,7 +41,6 @@ function markHost(s, hosts, agent) {
     if (host && host.appSession) s.appSession = host.appSession;
     if (host && host.scheduled) s.drive = 'timed';
   }
-  if (!s.drive && s.startedWith === 'round') s.drive = 'open';
 }
 
 module.exports = { hostSessions, markHost };

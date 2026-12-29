@@ -66,6 +66,7 @@ test('recent sessions of the repository\'s worktrees are sampled, with how they 
   assert.strictEqual(got.length, 1);
   assert.strictEqual(got[0].session, 'abc');
   assert.strictEqual(got[0].startedWith, 'round');
+  assert.strictEqual(got[0].drive, undefined, 'an agent a round started shows under Working, not Coordinating');
   // An old log is gone from the sample.
   const none = sessions.readSessions({ root, logsDir: home, worktrees: [tree], now: Date.now() + 3 * 3600 * 1000 });
   assert.deepStrictEqual(none, []);
@@ -130,7 +131,7 @@ test('the app\'s own session id travels beside the runtime\'s, and a scheduled r
   assert.strictEqual(got[0].drive, 'timed');
 });
 
-test('a session acting as the drive by hand, which published or approved a round, is marked drive: open', () => {
+test('an agent a round started, noted "round" under its worktree, is not marked the coordinator', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-open-'));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-host-open-root-'));
   const tree = '/work/rooftop-garden/worktrees/watering';
@@ -140,7 +141,8 @@ test('a session acting as the drive by hand, which published or approved a round
   fs.mkdirSync(path.join(root, '.scratch', 'drive'), { recursive: true });
   fs.writeFileSync(path.join(root, '.scratch', 'drive', 'started-with.tsv'), 'watering\tround\n');
   const got = sessions.readSessions({ root, logsDir: home, worktrees: [tree], endedFile: path.join(home, 'none.tsv'), hostFile: path.join(home, 'none.tsv') });
-  assert.strictEqual(got[0].drive, 'open');
+  assert.strictEqual(got[0].startedWith, 'round');
+  assert.strictEqual(got[0].drive, undefined, 'it shows under Working on its issue');
   assert.strictEqual(got[0].appSession, undefined, 'no host session was noted, so none is sent');
 });
 
