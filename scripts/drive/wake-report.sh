@@ -15,7 +15,8 @@
 # --issue names the drive issue when more than one is open, or when none
 # carries the label right now; without it, the one open issue labeled
 # drive is used. --since DAYS drops any event older than that many days
-# (decimals allowed, e.g. 0.25 for six hours); without it, every comment
+# (decimals allowed, e.g. 0.25 for six hours); it reads every comment back to
+# that date and says when it could not; without it, every comment
 # the newest two pages hold is read (comment_pages, round-lib.sh -- the
 # same ~200-comment window every other drive/ script reads this issue
 # through, not the issue's whole history).
@@ -41,19 +42,39 @@ if [ -z "$issue" ]; then
 fi
 [ -n "$issue" ] || { echo "wake-report: no open issue is labeled drive; pass --issue N." >&2; exit 1; }
 
-count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')
-rows=""
-for page in $(comment_pages "$count"); do
-  rows="${rows}$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page" --jq '.[] | .created_at + "\t" + .user.login + "\t" + (.body | gsub("\t"; " ") | gsub("\r"; "") | gsub("\n"; "\\n"))' 2>/dev/null)
-"
-done
-
 since_epoch=0
 case "$since" in
   ''|*[!0-9.]*) ;;
   *) since_epoch=$(( $(date -u +%s) - $(awk -v d="$since" 'BEGIN { printf "%d", d * 86400 }') )) ;;
 esac
+
+jq_row='.[] | .created_at + "\t" + .user.login + "\t" + (.body | gsub("\t"; " ") | gsub("\r"; "") | gsub("\n"; "\\n"))'
+rows=""
+covered="the newest ~200 comments only (pass --since DAYS to read back further)"
+if [ "$since_epoch" -gt 0 ]; then
+  # Page back to the --since date: the comments API's since= keeps every
+  # comment updated after it, oldest first, so read pages until a short
+  # one, at most 60 (6000 comments).
+  since_iso=$(date -u -d "@$since_epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || since_iso=$(date -u -r "$since_epoch" +%Y-%m-%dT%H:%M:%SZ)
+  covered="the whole --since window"
+  page=1
+  while :; do
+    got=$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page&since=$since_iso" --jq "$jq_row" 2>/dev/null) || { covered="only part of the --since window: GitHub refused a page, so counts may be short"; break; }
+    rows="${rows}${got}
+"
+    n=$(printf '%s\n' "$got" | grep -c .)
+    [ "$n" -ge 100 ] || break
+    page=$((page + 1))
+    [ "$page" -le 60 ] || { covered="only the oldest 6000 comments after the --since date: later ones were not read, so counts may be short"; break; }
+  done
+else
+  count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')
+  for page in $(comment_pages "$count"); do
+    rows="${rows}$(gh api "repos/{owner}/{repo}/issues/$issue/comments?per_page=100&page=$page" --jq "$jq_row" 2>/dev/null)
+"
+  done
+fi
 now_epoch=$(date -u +%s)
 
-echo "Drive issue #$issue, $(date -u +%Y-%m-%dT%H:%M:%SZ):"
+echo "Drive issue #$issue, $(date -u +%Y-%m-%dT%H:%M:%SZ), read: $covered:"
 wake_report_lines "$(wake_report_rows "$rows")" "$since_epoch" "$now_epoch"
