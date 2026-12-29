@@ -91,18 +91,19 @@ export function compose(rows, gap = 8) {
   return { w, h, px };
 }
 
-function render(browser, url, [w, h], dark, file, profile) {
+// MORE: further arguments to the browser, such as a smaller device scale for a small picture.
+export function render(browser, url, [w, h], dark, file, profile, more = []) {
   // The browser names a socket inside its profile folder, and a socket's path may not pass about a hundred
   // characters: a deep working folder (a runner's) takes a short folder of its own, removed after.
   let short = null;
   // The browser also makes its socket folder in the temp folder (TMPDIR), so that is the short folder too.
   if (process.platform !== 'win32' && (path.resolve(profile).length > 60 || os.tmpdir().length > 40)) profile = short = fs.mkdtempSync('/tmp/sns-');
-  try { return renderIn(browser, url, [w, h], dark, file, profile, short); }
+  try { return renderIn(browser, url, [w, h], dark, file, profile, short, more); }
   finally { if (short) fs.rmSync(short, { recursive: true, force: true }); }
 }
 // No bus and no display reach the browser: it draws nothing and asks no desktop service for anything.
 function headlessEnv(e) { const o = { ...e }; for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY']) delete o[k]; return o; }
-function renderIn(browser, url, [w, h], dark, file, profile, short) {
+function renderIn(browser, url, [w, h], dark, file, profile, short, more) {
   const args = ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
     // A browser on Linux asks the desktop keyring for a key to its saved data and, with none made, draws a prompt: never here.
     '--password-store=basic', '--disable-features=DbusSecretPortal',
@@ -111,7 +112,7 @@ function renderIn(browser, url, [w, h], dark, file, profile, short) {
     // own theme otherwise, so "light" came out dark on a dark desktop
     `--blink-settings=preferredColorScheme=${dark ? 0 : 1}`];
   // The browser's own last words are kept, so a render that fails says why (a missing library, a sandbox it may not start).
-  try { execFileSync(browser, [...args, url], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000, env: headlessEnv(short ? { ...process.env, TMPDIR: short } : process.env) }); }
+  try { execFileSync(browser, [...args, ...more, url], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000, env: headlessEnv(short ? { ...process.env, TMPDIR: short } : process.env) }); }
   catch (e) { console.error(`${path.basename(browser)}: ${String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`); throw e; }
   return decodePng(fs.readFileSync(file));
 }

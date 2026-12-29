@@ -1,0 +1,68 @@
+# A small picture of every mock, light and dark, kept as one artifact,
+# "mock-pictures", for the Design map's frames at rest
+# (scripts/design/pictures.mjs says what is in it). It runs when the mocks
+# change on the default branch, and once a week so GitHub does not drop the
+# last one. A picture whose mock did not change is taken from the last
+# artifact, so a run draws only what changed. A project whose mocks.txt names
+# no mock ends at once.
+# Where it runs: where the project's CI runs. RUNS_ON and RUN_SHELL are
+# filled from .github/workflows/ci.yml by the bootstrap and the template sync.
+name: Mock pictures
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['design/**', 'scripts/ci/mocks.txt']
+  schedule:
+    - cron: '41 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # the last artifact, so unchanged mocks are not drawn again
+  actions: read
+
+# One at a time: a newer landing waits, and draws only what it changed.
+concurrency:
+  group: mock-pictures
+  cancel-in-progress: false
+
+jobs:
+  pictures:
+    if: github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch
+    runs-on: RUNS_ON
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # Only an artifact a run of the default branch kept. With none, or one that cannot be read, every mock is drawn.
+      - name: Take the last pictures
+        shell: RUN_SHELL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          prev="$RUNNER_TEMP/mock-pictures-prev"; zip="$prev.zip"
+          rm -rf "$prev" "$zip"
+          id=$(gh api "repos/$GH_REPO/actions/artifacts?name=mock-pictures&per_page=30" --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == \"$BRANCH\" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id // empty") || id=""
+          if [ -n "$id" ] && gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$zip"; then
+            unzip -q -o "$zip" -d "$prev" || echo "The last pictures could not be opened; every mock is drawn."
+          fi
+      - id: draw
+        name: Draw a picture of every mock that changed
+        shell: RUN_SHELL
+        run: |
+          out="$RUNNER_TEMP/mock-pictures"
+          rm -rf "$out"
+          echo "out=$out" >> "$GITHUB_OUTPUT"
+          code=0
+          node scripts/design/pictures.mjs "$out" --prev "$RUNNER_TEMP/mock-pictures-prev" || code=$?
+          [ ! -f "$out/manifest.json" ] || echo "drawn=yes" >> "$GITHUB_OUTPUT"
+          exit "$code"
+      # Kept even when a mock could not be drawn: the others still show.
+      - name: Keep the pictures
+        if: always() && steps.draw.outputs.drawn == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mock-pictures
+          path: ${{ steps.draw.outputs.out }}

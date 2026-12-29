@@ -299,6 +299,9 @@ scripts/design/design-lib.sh
 scripts/design/generate.mjs
 scripts/design/copy-extract.mjs
 scripts/design/screens.sh
+scripts/design/screens-diff.mjs
+scripts/design/pictures.mjs
+.github/workflows/mock-pictures.yml
 scripts/ci/design-check.sh
 scripts/ci/design-check.mjs
 scripts/ci/design-check-lines.mjs

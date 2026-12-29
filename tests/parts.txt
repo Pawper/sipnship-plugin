@@ -130,6 +130,7 @@ shell-6 the design check in node says what the shell says
 shell-5 copy from the mocks
 shell-1 token names a stylesheet defines for itself
 shell-6 a screen beside its mock
+shell-6 a picture of every mock for the design map
 shell-1 runner watch
 shell-6 deploys: keeping the host's build CPU down
 shell-1 drive skill scheduling
