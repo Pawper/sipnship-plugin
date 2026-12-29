@@ -22,7 +22,7 @@ set_repo_var() {
 }
 iso_utc() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
 
-say() { echo "$1" || true; printf '%s %s\n' "$(date '+%H:%M')" "$1" >> "$log_file" 2>/dev/null || true; }
+say() { q_saying=1; echo "$1" || true; q_saying=; printf '%s %s\n' "$(date '+%H:%M')" "$1" >> "$log_file" 2>/dev/null || true; }
 hhmm() { date -u -d "@$1" +%H:%M 2>/dev/null || date -u -r "$1" +%H:%M 2>/dev/null || echo "$1"; }
 
 # rate_budget, rate_guard, rate_stop and rate_ok: the REST budget guard and back-off, in
@@ -141,7 +141,7 @@ drain_retry_once() {
   return 0
 }
 
-queue_pipe_exit() { [ -z "${qe_in:-}" ] || return 0; printf 'closed pipe during: %s\n' "${queue_step:-starting}" > "$flaky_dir/pipe.step" 2>/dev/null || true; exit 141; } # this shell wrote to a pipe nobody reads: it keeps its step and ends as before (141), through the exit trap, which names it; inside the exit trap it only fails the write
+queue_pipe_exit() { [ -z "${qe_in:-}${q_saying:-}" ] || return 0; printf 'closed pipe during: %s\n' "${queue_step:-starting}" > "$flaky_dir/pipe.step" 2>/dev/null || true; exit 141; } # this shell wrote to a pipe nobody reads: it keeps its step and ends as before (141), through the exit trap, which names it; inside the exit trap, or in say (the line is in the log too), it only fails the write
 queue_exit() {
   qe_rc=$?; qe_in=yes # in the exit trap a write nobody reads fails and the shell leaves with its own status (queue_pipe_exit)
   # A batch ends with the run: nothing stale is drawn after it.

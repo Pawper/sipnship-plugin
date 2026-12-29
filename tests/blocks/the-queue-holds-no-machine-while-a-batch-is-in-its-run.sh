@@ -130,6 +130,20 @@ eq "a drain whose last lines nobody reads any more still ends with its own statu
 eq "and still says in its log that it is done and the lock released" "1" "$(grep -c 'queue done (exit 0); lock released' "$hw_xd/q/log" 2>/dev/null)"
 rm -rf "$hw_xd"
 
+# A line the queue says with nobody reading it does not end the run either: the line is in the log, and the work goes on
+# (a woken drain's check once ended 141 on the timing line it says after unsticking, with its landing already done).
+hw_sd=$(mktemp -d); mkdir -p "$hw_sd/q"
+{
+  printf 'set -e; flaky_dir=%s/q; log_file=%s/q/log; mode=serial; have_lock=yes; queue_step="unsticking one pull request"; here=.\n' "$hw_sd" "$hw_sd"
+  printf 'publish_now() { :; }; unlock() { have_lock=no; }; drain_retry_once() { :; }; set_repo_var() { :; }\n'
+  sed -n '/^queue_pipe_exit()/p;/^say()/p' "$hw_st"; sed -n '/^queue_exit() {/,/^}/p' "$hw_st"
+  printf 'trap queue_exit EXIT; trap queue_pipe_exit PIPE\nsay first; sleep 1; say second; say third; exit 0\n'
+} > "$hw_sd/said.sh"
+{ sh "$hw_sd/said.sh" 2>/dev/null; echo $? > "$hw_sd/rc"; } | head -n 1 > /dev/null
+eq "a line nobody reads in the middle of a run does not end it" "0" "$(cat "$hw_sd/rc" 2>/dev/null)"
+eq "and the lines after it are still in the log" "1 1" "$(grep -c ' second$' "$hw_sd/q/log" 2>/dev/null) $(grep -c ' third$' "$hw_sd/q/log" 2>/dev/null)"
+rm -rf "$hw_sd"
+
 # A red batch's halves are asked for the same way (#4413): the half's run is asked for and the queue ends; the run's finish
 # starts the next queue, which reads the half's result and goes on to the next half or names the change that broke it.
 # What is left to do is kept on the half's own pull request note, never in one process's memory. Maya's rooftop-garden
