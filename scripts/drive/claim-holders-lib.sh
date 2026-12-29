@@ -6,7 +6,7 @@
 # (the claim comments, the runs they name and the service's own claims) takes seconds, and the reads do not depend on each other.
 # Every read is the fresh one claim.sh makes; none is shared or kept. Without a directory, claimed_dispatches reads in turn.
 claim_holders_read() {
-  cd_dir=$(mktemp -d 2>/dev/null) || cd_dir=""
+  cd_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || cd_dir=""
   [ -n "$cd_dir" ] || return 0
   for cd_n in $(printf '%s\n' "$approved" | grep '^dispatch ' | while IFS= read -r cd_l; do goal_nums "$cd_l"; done | sort -u); do
     ( sh "$here/claim.sh" "$cd_n" holder 2>/dev/null | head -n 1 > "$cd_dir/$cd_n" ) &

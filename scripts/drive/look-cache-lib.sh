@@ -237,7 +237,7 @@ cond_get() {
   cg_key=$(cond_key "$@")
   cg_etag_f="$cg_dir/$cg_key.etag"; cg_body_f="$cg_dir/$cg_key.body"
   cg_etag=""; [ ! -f "$cg_etag_f" ] || IFS= read -r cg_etag < "$cg_etag_f" || :  # kept with no newline
-  cg_tmp=$(mktemp 2>/dev/null) || { gh "$@"; return $?; }
+  cg_tmp=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || { gh "$@"; return $?; }
   [ -f "$cg_body_f" ] || cg_etag=""
   if [ -n "$cg_etag" ]; then gh "$@" --include -H "If-None-Match: $cg_etag" > "$cg_tmp" 2>"$cg_tmp.err"; else gh "$@" --include > "$cg_tmp" 2>"$cg_tmp.err"; fi
   cg_rc=$?

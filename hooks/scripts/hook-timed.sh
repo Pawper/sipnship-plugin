@@ -27,7 +27,7 @@ if [ "$script" = "--refuse-late" ]; then late=1; script=$1; shift 2>/dev/null ||
 # A folder that is not a project set up with the plugin is let alone: the hook ends
 # at once, silent, before it logs or reads anything (hook-gate.sh).
 . "$here/hook-gate.sh"
-tmp_in=$(mktemp 2>/dev/null) || tmp_in=""
+tmp_in=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || tmp_in=""
 if [ -n "$tmp_in" ]; then cat > "$tmp_in"; in_text=$(head -c 4096 "$tmp_in" 2>/dev/null); else in_text=""; fi
 if ! project_set_up "$(hook_dir "$in_text")"; then rm -f "$tmp_in" 2>/dev/null; exit 0; fi
 

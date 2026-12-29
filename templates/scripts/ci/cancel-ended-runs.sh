@@ -35,7 +35,7 @@ open_count=$(printf '%s\n' "$open_list" | grep -c .)
 now=$(date +%s)
 cancelled=0
 # The loop reads from a file, not a pipe, so its count survives it.
-tmp=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/ended-runs.$$")
+tmp=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null || echo "${TMPDIR:-/tmp}/ended-runs.$$")
 printf '%s\n' "$rows" > "$tmp"
 while read -r id branch sha created; do
   [ -n "$id" ] && [ -n "$branch" ] || continue

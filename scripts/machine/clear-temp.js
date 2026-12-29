@@ -27,16 +27,20 @@ const FOLDERS = new RegExp('^(?:(?:bn|wc|pc|job-run|join-all|exemption|watchdog|
   + '|sipnship-'
   + '|(?:checks-local|rules)\\.)' + MADE + '$');
 const FILES = new RegExp('^(?:report-green|hot)\\.' + MADE + '$');
-// mktemp's own default name is not only ours. One is taken only when nothing of anyone's can be lost with it
-// (empty), or when it holds what our hook runner saved there (the input a hook was handed).
-const PLAIN = /^tmp\.[A-Za-z0-9]{10}$/;
+// The name our scripts give any temporary file or folder.
+const OWN = new RegExp('^sipnship\\.' + MADE + '(?:\\.err)?$');
+// mktemp's own default name is not only ours, though earlier versions of our scripts used it (they name their
+// own "sipnship." now). One is taken only when nothing of anyone's can be lost with it (empty), or when it holds
+// what those scripts saved there: the input a hook was handed, or the drive's rows of open pull requests.
+const PLAIN = /^tmp\.[A-Za-z0-9]{10}(?:\.err)?$/;
+const PLAN_ROW = /^pr\t\d+\t[^\t\n]*\t(?:green|red|pending)\t/;
 
-function hookInput(file) {
+function ours(file) {
   const buf = Buffer.alloc(4096);
   const fd = fs.openSync(file, 'r');
   try {
     const head = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
-    return head.startsWith('{') && head.includes('"hook_event_name"');
+    return (head.startsWith('{') && head.includes('"hook_event_name"')) || PLAN_ROW.test(head);
   } finally { fs.closeSync(fd); }
 }
 
@@ -59,7 +63,7 @@ function oldTree(dir, cutoff) {
 
 // The entries to remove for one name in the folder, or null to leave it alone.
 function due(folder, name, now) {
-  const kind = FOLDERS.test(name) ? 'folder' : FILES.test(name) ? 'file' : PLAIN.test(name) ? 'plain' : '';
+  const kind = OWN.test(name) ? 'own' : FOLDERS.test(name) ? 'folder' : FILES.test(name) ? 'file' : PLAIN.test(name) ? 'plain' : '';
   if (!kind) return null;
   const file = path.join(folder, name);
   const cutoff = now - UNTOUCHED;
@@ -72,7 +76,7 @@ function due(folder, name, now) {
     return [...under, { file, dir: true }];
   }
   if (!s.isFile() || kind === 'folder') return null;
-  if (kind === 'plain' && s.size && !hookInput(file)) return null;
+  if (kind === 'plain' && s.size && !ours(file)) return null;
   return [{ file, dir: false }];
 }
 

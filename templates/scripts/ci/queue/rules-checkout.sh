@@ -190,7 +190,7 @@ known_refresh() {
   kr_n=$(gitb -C "$kr_dir" diff --name-only "$2" HEAD -- plugin/templates/ 2>/dev/null | grep -vx 'plugin/templates/KNOWN.txt' | grep -c .) || true
   [ "${kr_n:-0}" -gt 0 ] || return 0
   # The script reads the committed list, so it writes outside the checkout first.
-  kr_new=$(mktemp) || return 0
+  kr_new=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX") || return 0
   (cd "$kr_dir" && sh plugin/scripts/sync/known-hashes.sh "$2..HEAD") > "$kr_new" 2>/dev/null || return 0
   mv "$kr_new" "$kr_dir/plugin/templates/KNOWN.txt" || return 0
   gitb -C "$kr_dir" diff --quiet -- plugin/templates/KNOWN.txt && return 0
@@ -233,7 +233,7 @@ manifest_refresh() {
 manifest_in_tree() {
   mt_gen=scripts/ci/gen-shipped-manifest.mjs; mt_out=plugin/shipped-manifest.json
   if ! command -v node >/dev/null 2>&1 || ! gitb cat-file -e "$1:$mt_gen" 2>/dev/null || ! gitb cat-file -e "$1:$mt_out" 2>/dev/null; then printf '%s\n' "$1"; return 0; fi
-  mt_dir=$(mktemp -d) || { printf '%s\n' "$1"; return 0; }
+  mt_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || { printf '%s\n' "$1"; return 0; }
   mt_new=""
   if gitb archive "$1" plugin/templates "$mt_gen" "$mt_out" | tar -x -C "$mt_dir" 2>/dev/null && (cd "$mt_dir" && node "$mt_gen") >/dev/null 2>&1; then
     if mt_blob=$(git hash-object -w "$mt_dir/$mt_out" 2>/dev/null) && [ "$mt_blob" != "$(gitb rev-parse "$1:$mt_out")" ] \

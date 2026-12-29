@@ -35,7 +35,7 @@ if [ -z "$cmd" ] || [ -z "$model" ]; then
   echo "usage: model-trial.sh --run 'COMMAND' MODEL: say the command that starts your agent (it reads the prompt on its input) and the model to try"
   exit 2
 fi
-dir=$(mktemp -d) || { echo "fail: could not make a folder for the trial"; exit 1; }
+dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || { echo "fail: could not make a folder for the trial"; exit 1; }
 mkdir -p "$dir/work" "$dir/home"
 fails=
 limit=${SIPNSHIP_TRIAL_SECONDS:-300}

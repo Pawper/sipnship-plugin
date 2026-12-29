@@ -13,7 +13,7 @@
 queue_log_post() {
   [ -n "${QUEUE_LOG_POST_LOADED:-}" ] || { [ -f "$here/log-post-lib.sh" ] && . "$here/log-post-lib.sh" && QUEUE_LOG_POST_LOADED=1; }
   if [ "${QUEUE_LOG_POST_LOADED:-}" = 1 ]; then
-    qlp_file=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/queue-log-post-$$")
+    qlp_file=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null || echo "${TMPDIR:-/tmp}/queue-log-post-$$")
     printf '%s\n' "$3" > "$qlp_file"
     log_post "$1" "$2" "$qlp_file" >/dev/null 2>&1 || true
     rm -f "$qlp_file" 2>/dev/null || true

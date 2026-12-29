@@ -99,7 +99,7 @@ bn_save() {
 }
 
 # One trap for both: a second EXIT trap replaces the first, which left the counting folder behind (#6445).
-bn_err=$(mktemp); trap 'rm -f "$bn_err"; [ -z "${bn_cdir:-}" ] || rm -rf "$bn_cdir"' EXIT
+bn_err=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX"); trap 'rm -f "$bn_err"; [ -z "${bn_cdir:-}" ] || rm -rf "$bn_cdir"' EXIT
 if bn_out=$(board_read 'statusCheckRollup{state}' 2>"$bn_err"); then
   printf '%s\n' "$bn_out"
   bn_save "$bn_out"

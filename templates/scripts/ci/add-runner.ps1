@@ -170,8 +170,9 @@ function Grant-WorktreesAccess([string]$Dir, [bool]$Dry) {
 }
 
 # TEMP and TMP for every runner already added under these roots, where its
-# environment file names neither. An idle runner's service is restarted so it
-# reads them; a busy one reads them at its next start, so no job is ended.
+# environment file names neither, or names the folder an earlier version gave
+# it, which nothing clears. An idle runner's service is restarted so it reads
+# them; a busy one reads them at its next start, so no job is ended.
 function Set-RunnerTemp([string[]]$Roots, [bool]$Dry) {
   $dirs = @($Roots | ForEach-Object { Get-ChildItem -Path $_ -Directory -ErrorAction SilentlyContinue } |
     ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -ErrorAction SilentlyContinue } |
@@ -180,12 +181,14 @@ function Set-RunnerTemp([string[]]$Roots, [bool]$Dry) {
     $dir = $runner.FullName
     $envFile = Join-Path $dir ".env"
     $have = @(if (Test-Path -LiteralPath $envFile) { Get-Content -LiteralPath $envFile })
-    if ($have -like "TEMP=*") { continue }
+    $never = Join-Path $dir "_work_temp"
+    if (($have -like "TEMP=*") -and ($have -notcontains "TEMP=$never")) { continue }
     if ($Dry) { Write-Output "Dry run: would give $($runner.Name) its own temporary folder."; continue }
-    $tempDir = Join-Path $dir "_work_temp"
+    $tempDir = Join-Path $dir "_work\_temp"
     New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
     # Written whole, so a file with no last line break never has a line glued onto it.
-    Set-Content -LiteralPath $envFile -Value (@($have) + @("TEMP", "TMP" | ForEach-Object { "$_=$tempDir" }))
+    $kept = @($have | Where-Object { $_ -ne "TEMP=$never" -and $_ -ne "TMP=$never" })
+    Set-Content -LiteralPath $envFile -Value ($kept + @("TEMP", "TMP" | ForEach-Object { "$_=$tempDir" }))
     $mark = Join-Path $dir ".service"
     $busy = @(Get-Process -Name "Runner.Worker" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" }).Count -gt 0
     if (-not $busy -and (Test-Path -LiteralPath $mark)) {
@@ -218,7 +221,8 @@ if ($ClearLeftovers) {
     $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run this from an elevated PowerShell; the build account's folder needs it" }
   }
-  Set-RunnerTemp @($(if ($Root) { $Root } else { "C:\actions-runner-*" })) $DryRun.IsPresent
+  $roots = $(if ($Root) { $Root } else { "C:\actions-runner-*" })
+  Set-RunnerTemp @($roots) $DryRun.IsPresent
   if (-not $BuildTemp) { $BuildTemp = Join-Path $env:SystemRoot "ServiceProfiles\NetworkService\AppData\Local\Temp" }
   $cleaner = Get-Cleaner $PSScriptRoot (Join-Path $env:USERPROFILE ".claude\plugins\installed_plugins.json")
   if (-not $cleaner -or -not (Get-Command node -ErrorAction SilentlyContinue)) { throw "The old files were not cleared: the SipNShip plugin or Node was not found on this machine" }
@@ -226,6 +230,12 @@ if ($ClearLeftovers) {
   $how = @("--folder", $BuildTemp, "--all") + @(if ($DryRun) { "--dry-run" })
   & node $cleaner @how
   if ($LASTEXITCODE -ne 0) { throw "The old files were not all cleared (exit code $LASTEXITCODE)" }
+  # And the folder an earlier version gave a runner, which nothing else clears.
+  foreach ($old in @(Get-Item -Path (Join-Path $roots "*\*\_work_temp") -ErrorAction SilentlyContinue)) {
+    $how[1] = $old.FullName
+    & node $cleaner @how
+    if ($LASTEXITCODE -ne 0) { throw "The old files were not all cleared (exit code $LASTEXITCODE)" }
+  }
   return
 }
 
@@ -393,9 +403,9 @@ foreach ($runnerName in $names) {
     # credential manager's prompting off, so a missing sign-in fails at once.
     $envFile = Join-Path $dir ".env"
     $have = if (Test-Path $envFile) { Get-Content $envFile } else { @() }
-    # TEMP and TMP point into the runner's own work folder, so every step of every job keeps its temporary files
-    # there (the runner clears that folder between jobs) and none pile up in the shared Temp folder.
-    $tempDir = Join-Path $dir "_work_temp"
+    # TEMP and TMP point at the runner's own job temporary folder, so every step of every job keeps its temporary
+    # files there (the runner empties it at the start and end of each job) and none pile up anywhere.
+    $tempDir = Join-Path $dir "_work\_temp"
     New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
     foreach ($line in @("GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "TEMP=$tempDir", "TMP=$tempDir")) {
       if ($have -notcontains $line) { Add-Content -Path $envFile -Value $line }

@@ -236,7 +236,7 @@ plan_ready_failed() {
 # plan_soft; adds to reasons the holds it found, and sets guesses, running, plan_listed, read_issues, asked_notes,
 # answer_led and answer_led_notes. FACTS keeps its order in everything made.
 plan_ready() {
-  pr_dir=$(mktemp -d) || return 1
+  pr_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || return 1
   guesses=""; running=""; plan_listed=""; read_issues=""; asked_notes=""; answer_led=""; answer_led_notes=""; left_reads=${left_reads:-0}
   held_rows_of "${pr_list:-}"
   plan_ready_program "$pr_dir/program.awk"

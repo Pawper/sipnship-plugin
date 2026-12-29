@@ -41,9 +41,9 @@ printf '%s\n' "$qg_what" >> "__TICKS__" 2>/dev/null
 qg_count() { mkdir -p "$(dirname "$qg_log")" 2>/dev/null && printf 'C\t%s\t__NAME__\n' "$qg_now" >> "$qg_log" 2>/dev/null; }
 # A conditional read GitHub answers 304 spends nothing, so it is counted only once its answer is known (#4021).
 qg_out=""
-case "$*" in *"If-None-Match: "*) qg_out=$(mktemp 2>/dev/null) || qg_out="" ;; esac
+case "$*" in *"If-None-Match: "*) qg_out=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || qg_out="" ;; esac
 [ -n "$qg_out" ] || qg_count
-qg_err=$(mktemp 2>/dev/null) || { [ -z "$qg_out" ] || { rm -f "$qg_out"; qg_count; }; exec "__REAL__" "$@"; }
+qg_err=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || { [ -z "$qg_out" ] || { rm -f "$qg_out"; qg_count; }; exec "__REAL__" "$@"; }
 if [ -n "$qg_out" ]; then
   "__REAL__" "$@" >"$qg_out" 2>"$qg_err"; qg_rc=$?
   qg_first=""; IFS= read -r qg_first < "$qg_out" || true

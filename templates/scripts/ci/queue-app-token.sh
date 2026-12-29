@@ -15,7 +15,7 @@ repo=${GH_REPO:-${GITHUB_REPOSITORY:-}}
 [ -n "$repo" ] || { echo "The repository is not named (GH_REPO)." >&2; exit 1; }
 
 umask 077
-tmp=$(mktemp -d 2>/dev/null) || { tmp=${RUNNER_TEMP:-.}/qat.$$; mkdir -p "$tmp"; }
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || { tmp=${RUNNER_TEMP:-.}/qat.$$; mkdir -p "$tmp"; }
 keyfile="$tmp/key.pem"
 trap 'rm -rf "$tmp"' EXIT
 printf '%s\n' "$QUEUE_APP_KEY" > "$keyfile"

@@ -41,7 +41,7 @@ issue_branches() {
 # read that fails leaves the column empty, and the areas still count. With no
 # folder to gather them in, they are read in turn.
 change_files() (  # a subshell of its own, so its wait is for its own reads alone
-  cf_dir=$(mktemp -d 2>/dev/null) || cf_dir=""
+  cf_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || cf_dir=""
   cf_i=0
   while IFS= read -r cf_line; do
     [ -n "$cf_line" ] || continue
@@ -66,7 +66,7 @@ change_file_line() {
 # evidence, a branch or a live claim, so a label left behind holds nothing. A unit with no file known prints nothing.
 unlanded_changes() {
   # Each unit's reads run at once with the others' (#6049), and the lines are printed in the units' order.
-  uc_dir=$(mktemp -d 2>/dev/null) || uc_dir=""
+  uc_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || uc_dir=""
   unlanded_units "$1" "$2" "$3" | {
     uc_i=0
     while IFS="$(printf '\t')" read -r uc_nums uc_kind; do

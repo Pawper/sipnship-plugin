@@ -51,7 +51,7 @@ signin_setup() {
 # one must fail at once. Returns 0 when git came back in time.
 signin_check() {
   command -v git >/dev/null 2>&1 || return 0
-  d=$(mktemp -d 2>/dev/null) || return 0
+  d=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || return 0
   start=$(date +%s)
   run=""
   command -v timeout >/dev/null 2>&1 && run="timeout -k 2 15"

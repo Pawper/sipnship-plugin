@@ -98,7 +98,7 @@ cached() {
 # The slots' folder. slot NAME FUNCTION runs the function in the background
 # with its lines going to the file NAME; the brief joins the files in name
 # order, so a slot's name is its place.
-pf=$(mktemp -d 2>/dev/null) || { pf="${TMPDIR:-/tmp}/session-brief-$$"; mkdir -p "$pf" || exit 0; }
+pf=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || { pf="${TMPDIR:-/tmp}/session-brief-$$"; mkdir -p "$pf" || exit 0; }
 slot() { ("$2" > "$pf/$1" 2>/dev/null) </dev/null & }
 add() { printf '%s\n' "$1"; }
 

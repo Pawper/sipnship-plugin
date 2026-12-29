@@ -100,7 +100,7 @@ known_heal() {
     [ -z "$kh_other" ] || return 0
     if [ "$(printf '%s\n' "$kh_conf" | grep -c .)" -gt 1 ]; then kh_what=lists; kh_verb=conflict; fi
     kh_cant="the generated $kh_what $kh_verb with main's, and the queue could not make $( [ "$kh_what" = list ] && echo it || echo them ) again; not merged, so main stays whole"
-    kh_ridx=$(mktemp -d) || return 0
+    kh_ridx=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || return 0
     kh_bad=""
     GIT_INDEX_FILE=$kh_ridx/i git read-tree "$kh_tree" 2>/dev/null || kh_bad=yes
     for kh_cp in $kh_conf; do
@@ -120,7 +120,7 @@ known_heal() {
   # the file leaves it removed. Retired with the file.
   kh_oldp=packages/service/src/shipped-manifest.generated.ts; kh_oldfix=""
   if kh_ob=$(gitb rev-parse -q --verify "$2:$kh_oldp" 2>/dev/null) && kh_ot=$(gitb rev-parse -q --verify "$kh_tree:$kh_oldp" 2>/dev/null) && [ "$kh_ob" != "$kh_ot" ]; then
-    kh_oidx=$(mktemp -d) || return 0
+    kh_oidx=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || return 0
     kh_ot=$(GIT_INDEX_FILE=$kh_oidx/i git read-tree "$kh_tree" 2>/dev/null && GIT_INDEX_FILE=$kh_oidx/i git update-index --add --cacheinfo "100644,$kh_ob,$kh_oldp" 2>/dev/null && GIT_INDEX_FILE=$kh_oidx/i git write-tree 2>/dev/null) || kh_ot=""
     rm -rf "$kh_oidx"
     [ -z "$kh_ot" ] || { kh_tree=$kh_ot; kh_oldfix=yes; }
@@ -141,7 +141,7 @@ known_heal() {
     printf '%s\n' "$kh_list" | grep -qxF "$kh_line" && continue
     kh_add=$(printf '%s\n%s' "$kh_add" "$kh_line"); kh_names="$kh_names $kh_p"
   done
-  kh_idx=$(mktemp -d) || return 0
+  kh_idx=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || return 0
   kh_new=$kh_tree
   if [ -n "$kh_add" ]; then
     kh_new=""

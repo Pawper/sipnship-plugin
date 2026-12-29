@@ -123,7 +123,7 @@ np_via_service() {
   command -v node >/dev/null 2>&1 || return 1
   [ -n "${QUEUE_SERVICE_AUTH_LOADED:-}" ] || { . scripts/ci/service-auth.sh; QUEUE_SERVICE_AUTH_LOADED=1; }
   service_sign_in || return 1
-  np_file=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/note-post-$$")
+  np_file=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null || echo "${TMPDIR:-/tmp}/note-post-$$")
   printf '%s\n' "$3" > "$np_file"
   np_json=$(node -e 'process.stdout.write(JSON.stringify({ issue: Number(process.argv[1]), body: require("fs").readFileSync(process.argv[2], "utf8"), agent: process.argv[3] }))' "$2" "$np_file" "$1" 2>/dev/null)
   rm -f "$np_file" 2>/dev/null || true

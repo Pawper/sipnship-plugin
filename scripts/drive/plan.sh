@@ -105,7 +105,7 @@ facts=$(facts_without_closed "$facts"); issue_reads_start "$facts" .scratch/driv
 rules=""
 [ -f scripts/ci/classes.txt ] && [ -f scripts/ci/lib.sh ] && rules=$(cat scripts/ci/classes.txt)
 tab=$(printf '\t'); us=$(printf '\037')
-tmp=$(mktemp)
+tmp=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 
 # Turn the facts into a snapshot (snapshot-rows-lib.sh).

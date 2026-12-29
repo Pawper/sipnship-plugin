@@ -20,7 +20,9 @@ fs.mkdirSync(t, { recursive: true });
 dir('bn-aB3dE9', { count: '1' }); dir('wc-Q1w2E3'); dir('pc-zz9Zz9'); dir('job-run-Ab12Cd'); dir('sns-hook-run-zeAv7L', { a: 'x' });
 dir('sipnship-round-zMTDn8'); dir('join-all-zDRBgF'); dir('rules.Ab12Cd');
 file('report-green.Xy12Za', 'x'); file('tmp.ZypL2fkaTg'); file('tmp.Hook0input', '{"session_id":"g","hook_event_name":"PreToolUse"}');
-dir('tmp.EmptyOne00');
+dir('tmp.EmptyOne00'); file('tmp.PlanRows00', 'pr\t12\tAdd the watering schedule\tpending\tmergeable\tapp\n');
+// Named by our own scripts.
+dir('sipnship.Ab12Cd', { rows: 'x' }); file('sipnship.Xy34Za', 'x'); file('sipnship.Xy34Za.err', 'x');
 // Read-only, as git leaves some of its files.
 const ro = dir('sns-repo-XAJtEG', { packed: 'x' }); fs.chmodSync(path.join(ro, 'packed'), 0o444); age(ro);
 // Not ours, or not clearly ours.
@@ -37,12 +39,12 @@ node "$(ct_win "$ct_d/make.js")" "$(ct_win "$ct_d/temp")"
 ct_js=$(ct_win "$root/scripts/machine/clear-temp.js")
 ct_left() { ls "$ct_d/temp" | LC_ALL=C sort | tr '\n' ' '; }
 ct_said=$(SIPNSHIP_HOME="$ct_d/home" node "$ct_js" --folder "$(ct_win "$ct_d/temp")" --all --dry-run | sed 's/ in .*//')
-eq "a dry run counts and removes nothing" "Would clear 13 old temporary files and folders 25" "$ct_said $(ls "$ct_d/temp" | wc -l | tr -d ' ')"
+eq "a dry run counts and removes nothing" "Would clear 17 old temporary files and folders 29" "$ct_said $(ls "$ct_d/temp" | wc -l | tr -d ' ')"
 eq "a pass stops at its limit" "4" "$(node -e 'console.log(require(process.argv[1]).clearPass(process.argv[2], { max: 4 }))' "$ct_js" "$(ct_win "$ct_d/temp")")"
 SIPNSHIP_HOME="$ct_d/home" node "$ct_js" --folder "$(ct_win "$ct_d/temp")" --all >/dev/null
 eq "only old entries with our tools' names go; foreign, fresh and linked ones stay" "AdobeARM bn-Fr3sh0 bn-aB3dF0 notes.txt sipnship-plugin sipnship-rounds sns-home-ZQjqqK sns-maya-VOKdRk tmp.Fresh00000 tmp.MineFolder tmp.MineKeepIt wc-toolongA1 " "$(ct_left | sed 's/  */ /g')"
 eq "what a link pointed at is untouched" "x" "$(cat "$ct_d/kept/work")"
-ct_note="Cleared 9 old temporary files and folders that SipNShip's tools had left, in the last day."
+ct_note="Cleared 13 old temporary files and folders that SipNShip's tools had left, in the last day."
 eq "the count is kept where the machine's health is read" "$ct_note" "$(cut -f2 "$ct_d/home/runner-watch/temp-said.txt")"
 eq "the Runners card says it" "$ct_note" "$(SIPNSHIP_HOME="$ct_d/home" node -e 'console.log(require(process.argv[1]).readRunnersCard(process.argv[2], null, Date.now() / 1000).note)' "$(ct_win "$root/console/runners.js")" "$(ct_win "$ct_d")")"
 
@@ -80,13 +82,20 @@ Set-RunnerTemp @((Join-Path $Roots "actions-runner-*")) $true
 Set-RunnerTemp @((Join-Path $Roots "actions-runner-*")) $false
 Set-RunnerTemp @((Join-Path $Roots "actions-runner-*")) $false
 ((Get-Content -LiteralPath $envFile) -replace "=.*\\rooftop-1\\", "=") -join ", "
+# A runner given the folder nothing clears is pointed at the one the runner empties.
+$never = Join-Path (Split-Path -Parent $envFile) "_work_temp"
+Set-Content -LiteralPath $envFile -Value @("GCM_INTERACTIVE=never", "TEMP=$never", "TMP=$never")
+Set-RunnerTemp @((Join-Path $Roots "actions-runner-*")) $false
+((Get-Content -LiteralPath $envFile) -replace "=.*\\rooftop-1\\", "=") -join ", "
 [bool](Get-Cleaner (Split-Path -Parent $Script) "no-list.json")
 CTPROBE
   # A last line with no line break, as a hand edit leaves it.
   printf 'GCM_INTERACTIVE=never' > "$ct_d/roots/actions-runner-rooftop/rooftop-1/.env"
   ct_got=$(MSYS_NO_PATHCONV=1 "$ct_ps" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ct_d/probe.ps1")" "$(cygpath -w "$root/templates/scripts/ci/add-runner.ps1")" "$(cygpath -w "$ct_d/roots")" 2>&1 | tr -d '\r' | tr '\n' '|')
-  eq "a runner added before gets its own folder, once; the dry run only says so" "Dry run: would give rooftop-1 its own temporary folder.|rooftop-1 will keep its temporary files in its own folder from its next restart.|GCM_INTERACTIVE=never, TEMP=_work_temp, TMP=_work_temp|True|" "$ct_got"
+  eq "a runner added before gets its own folder, once; the dry run only says so" "Dry run: would give rooftop-1 its own temporary folder.|rooftop-1 will keep its temporary files in its own folder from its next restart.|GCM_INTERACTIVE=never, TEMP=_work\\_temp, TMP=_work\\_temp|rooftop-1 will keep its temporary files in its own folder from its next restart.|GCM_INTERACTIVE=never, TEMP=_work\\_temp, TMP=_work\\_temp|True|" "$ct_got"
 fi
 rm -rf "$ct_d"
+# Every temporary file our scripts make carries a name of our own, so what one leaves behind can be told apart.
+eq "no script makes a temporary file under mktemp's default name" "" "$(grep -rnE '\$\(mktemp( -d)?( 2>/dev/null)?(\)| \|\|)' "$root/hooks" "$root/scripts" "$root/templates/scripts" | head -5)"
 unset ct_d ct_js ct_said ct_note ct_repo ct_first ct_second ct_n ct_ps ct_got
 unset -f ct_win ct_left ct_start

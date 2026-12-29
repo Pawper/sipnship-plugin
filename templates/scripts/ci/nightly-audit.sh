@@ -290,7 +290,7 @@ fi
 # so the builder is not the audit's standing issue's own author
 # (#2319); the one gh call as before when it is not, or the
 # service does not take it.
-audit_file=$(mktemp 2>/dev/null || echo "$RUNNER_TEMP/audit-comment.md")
+audit_file=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null || echo "$RUNNER_TEMP/audit-comment.md")
 printf '%s\n' "$body" > "$audit_file"
 if [ -f scripts/ci/log-post-lib.sh ]; then . scripts/ci/log-post-lib.sh && log_post audit "$tracking" "$audit_file" >/dev/null; else gh issue comment "$tracking" --body "$body"; fi
 rm -f "$audit_file" 2>/dev/null || true

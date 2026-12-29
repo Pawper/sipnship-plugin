@@ -26,7 +26,7 @@ pr=${1:?usage: pr-text.sh [--body] PR_NUMBER CHECK_NAME}; check=${2:-this check}
 if [ -n "${CHECKS_DONE:-}" ] && [ -f "$CHECKS_DONE/pr-$mode.txt" ]; then cat "$CHECKS_DONE/pr-$mode.txt"; exit 0; fi
 tries=${PR_TEXT_TRIES:-6}; wait_s=${PR_TEXT_WAIT:-5}
 repo=${GITHUB_REPOSITORY:-'{owner}/{repo}'}
-errf=$(mktemp 2>/dev/null) || errf=/dev/null
+errf=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || errf=/dev/null
 trap '[ "$errf" = /dev/null ] || rm -f "$errf"' EXIT
 i=1
 while [ "$i" -le "$tries" ]; do

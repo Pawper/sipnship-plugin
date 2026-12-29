@@ -233,7 +233,7 @@ family_take() {
   ft_p=$1; ft_tpl=$2
   [ -f "$ft_p" ] || { echo "  take:     $ft_p is not in this project." >&2; return 1; }
   [ -f "$ft_tpl/$ft_p" ] || { echo "  take:     the plugin does not ship $ft_p." >&2; return 1; }
-  ft_d=$(mktemp -d) || return 1
+  ft_d=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX") || return 1
   case "$ft_p" in
     .github/workflows/*.yml) filled_text "$(cat "$ft_tpl/$ft_p")" "$4" "$5" > "$ft_d/theirs" ;;
     *) cat "$ft_tpl/$ft_p" > "$ft_d/theirs" ;;

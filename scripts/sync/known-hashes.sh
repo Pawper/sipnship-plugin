@@ -23,7 +23,7 @@ here=$(dirname "$0")
 . "$here/known-lib.sh"
 [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"
 type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
-tmp=$(mktemp)
+tmp=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX")
 # A git ended before it answered stops the rebuild with nothing printed: a list
 # made from part of the history would make the sync call a plugin file a project's own.
 fail() { echo "known-hashes: $1 did not finish in time; nothing was written." >&2; : > "$tmp.failed"; exit 1; }

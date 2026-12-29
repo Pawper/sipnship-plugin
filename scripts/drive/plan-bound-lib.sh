@@ -130,7 +130,7 @@ plan_bound_run() {
   [ "${1:-}" != --errs ] || { pbr_errs=yes; shift; }
   pbr_secs=$1; pbr_out=$2; shift 2
   : > "$pbr_out" 2>/dev/null || true
-  pbr_tmp=$(mktemp 2>/dev/null) || pbr_tmp="$pbr_out.raw"
+  pbr_tmp=$(mktemp "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || pbr_tmp="$pbr_out.raw"
   if command -v timeout >/dev/null 2>&1; then
     # Backgrounded only to learn the group the bound holds; waited for at once,
     # so the look never polls and never outlasts the bound.
