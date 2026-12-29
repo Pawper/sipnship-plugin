@@ -1,6 +1,7 @@
 .claude/rules.txt 1bf46fb17a749cea89ea3194b5e74a375eefff29
 .claude/rules.txt 1ccf0921bede2792c7d819e547e619871b5dd63c
 .claude/rules.txt 302bcd5e29321b6f03639be2940432cea0f9816b
+.claude/rules.txt 330981c8fdff1ec5a55d3db0de95c2ef61fed122
 .claude/rules.txt 3596a4662b21b28dc67cfd6e5d1815a57c231b1b
 .claude/rules.txt 3d5a979e17c3b58d269719296f80906aaa4d283f
 .claude/rules.txt 40ddf9116756a368d8673468e557ce643ae3f5a9
@@ -417,6 +418,7 @@ scripts/ci/add-runner.ps1 3a9a9d75bb9e70cae7f50724b3d169a19267dffb
 scripts/ci/add-runner.ps1 4869b1e5060ce9b85c1b854954cb23a1ef33b95c
 scripts/ci/add-runner.ps1 4888e2e3acdc0ad3e0373b8a87f7119b0d5d4df1
 scripts/ci/add-runner.ps1 594a0847ecd0f902ebfa77eb13e84e44dcb0a0d3
+scripts/ci/add-runner.ps1 59cc66d2c27c8f4b37401ba9802ebb8c38016276
 scripts/ci/add-runner.ps1 721f00bcf6ab79a6d8a9aaa2ca14317722b42265
 scripts/ci/add-runner.ps1 a6a94bc7e67002f4d79f6229b4c5b503b9414444
 scripts/ci/add-runner.ps1 acee7e1e56ef8f4878d04f01c96d52683e8ed62d
@@ -508,6 +510,7 @@ scripts/ci/block-files.mjs dd84ae7092b4f7245111c4a2187a3317329bdae7
 scripts/ci/box.sh bdb3856e36f633df54dc87ddee9bd50a593617f9
 scripts/ci/built-audit.sh 4a646eb2bb9de603e33ca3cdfaa69f7b85145980
 scripts/ci/built-audit.sh c5184899883ab4d0992d3aa2252c381f5ef15070
+scripts/ci/cancel-ended-runs.sh 082df62d0e1180d47a0fca087ac00e17ac33ae6a
 scripts/ci/cancel-ended-runs.sh 11f1ac8bae14822249694f717431ec7de1549149
 scripts/ci/cancel-ended-runs.sh 1f077bcb7c6627c96c839c6f9f2e0daf1e0e94a4
 scripts/ci/cancel-ended-runs.sh a86d27d64592e7d6983670987377206f0a0f64de
@@ -948,6 +951,7 @@ scripts/ci/merge-queue.sh 8a99adbe260862cdd46b46a360a13acffeb750e5
 scripts/ci/merge-queue.sh 8f80b6a90477a5971294eeecfb0721193d98942d
 scripts/ci/merge-queue.sh 91bf780ead74536215a88c87e2050591179e0d51
 scripts/ci/merge-queue.sh 925843453f796853a6f683e568a492dde4cae454
+scripts/ci/merge-queue.sh 932e74f3e6f8ad71c89f37869cff3a35dd6bba2b
 scripts/ci/merge-queue.sh 94263d81798bd5e25024444b11a618718a72d643
 scripts/ci/merge-queue.sh 957763f655611b845156a5d5556948594f1808aa
 scripts/ci/merge-queue.sh 967cadb1919225ffc44aea41c7933256199cc34b
@@ -1046,6 +1050,7 @@ scripts/ci/nightly-audit.sh 53f296cfa53bde6321740fb3b081706937c2670c
 scripts/ci/nightly-audit.sh 634b0a060b25eccc637088d8a1dd4177f98571a4
 scripts/ci/nightly-audit.sh 7aff6c398663f79f44ec3ca7b114cdd25d44b777
 scripts/ci/nightly-audit.sh 88757a45ce541d0ddef745a71136e2e4d62d89c5
+scripts/ci/nightly-audit.sh b3f86e3d6709f118b3b9b73718ce299191de033e
 scripts/ci/nightly-audit.sh b5997ee04d4ffb27f590f822b8ecf2933c61169f
 scripts/ci/nightly-audit.sh c5f3b6c4cee965318133e82c713f237ae8c838dc
 scripts/ci/nightly-audit.sh c6d3a4067b30c8c3bad54dceba8fb44c10feff0c
@@ -1055,6 +1060,7 @@ scripts/ci/nightly-audit.sh f2983ce8ad442d96b8422f3f9fb1f3874e9b49ae
 scripts/ci/note-post-lib.sh 14fdd7696d0b4b95af638d216d4a0dc9582addf2
 scripts/ci/note-post-lib.sh 3568146ae24e13febfa7b0a7fa79ecce9b87b936
 scripts/ci/note-post-lib.sh 4696157677319193a0de768786f4e1e2e8e51fc6
+scripts/ci/note-post-lib.sh 64652a95d42cfe8e5d7c6ed62089ccf07c0869e7
 scripts/ci/note-post-lib.sh 82aac95c603eabfb8a6ee2304160012479b0f16e
 scripts/ci/note-post-lib.sh e054894a6da5279001de60ded56c3b46bade727e
 scripts/ci/numbering-check-shell.sh 40b87634b56903b9564a9cd38d904a46baa051c6
@@ -1083,6 +1089,7 @@ scripts/ci/pool-lib.sh 55d012ee70015e2ea6343ad6640bb5b8a201d9a7
 scripts/ci/pool-lib.sh 7e9aad475ffb3e64ff6fbbddf1cb563c27e49e01
 scripts/ci/pool-lib.sh a129024c2469d640ec1278aed12eb144f09e9835
 scripts/ci/pr-text.sh 0c7aed32c3e829e91634ad859d626262e09c2cfa
+scripts/ci/pr-text.sh 2b1aceeb59a8c6f2abbbe5d80fd954215bbac4cf
 scripts/ci/pr-text.sh 3dfd9bb6260f35e07129c1734f6f5b8eed738841
 scripts/ci/pr-text.sh b2e1823f49e108866cf48ebe4fc9bd53caea56f2
 scripts/ci/pr-text.sh e44b567664decd505f35309620561875fae6b27a
@@ -1180,6 +1187,7 @@ scripts/ci/publish-state.sh f79497a7d8cd744840b3031deaeafd4b0a4373ad
 scripts/ci/publish-state.sh f7e0c4382f51aedc68ecf27a5838e98be44a7429
 scripts/ci/publish-state.sh fecfbd6beab6a0f862fbe39241d0b5824ca15c5b
 scripts/ci/publish-state.sh ffd67b2557d7d09165e2d40b0ba424bb8d71ee93
+scripts/ci/queue-app-token.sh 47107bc6d5cb0109f0b9c32375e9e6c5c3385bc8
 scripts/ci/queue-app-token.sh f7a5df53a0c63238838a19783f5942d7bbf2eb0b
 scripts/ci/queue-landing-token.sh 479dde1b7da3781408158a1247826eeb12b4986e
 scripts/ci/queue-landing-token.sh b1dd6f4c659a6c02e37275f61eb25be4029038d2
@@ -1196,7 +1204,9 @@ scripts/ci/queue/answer.sh bea76e39f8b78b82991650a8e79f28a66fd86dee
 scripts/ci/queue/attention.sh 018af5e95a55df2387adb24e0e27b930a95e9af5
 scripts/ci/queue/attention.sh d62bd178cb2a900be6bdcc16af4a9effe74c6f64
 scripts/ci/queue/batch-held.sh 153b16cc93b9f7ba990d6b477ff5edab705cdd27
+scripts/ci/queue/batch-held.sh 15ee549279ff65b3721f9726d217a4ef3ccc2ec4
 scripts/ci/queue/batch-held.sh 30fef2198ab06a1fa83d066c79f3645fdc550d23
+scripts/ci/queue/batch-held.sh 5469dc4cbc27e1098da251dbf0a66f4fccd6ccbd
 scripts/ci/queue/batch-held.sh 55bb5d7e8e86bddef20cf68dc277f5847142ed49
 scripts/ci/queue/batch-held.sh 6e5c46734a7b2107005d82e559be3a5d1344821d
 scripts/ci/queue/batch-held.sh 89eca4c0f874454154f77c645ddf2cfd90057981
@@ -1419,6 +1429,7 @@ scripts/ci/queue/gh-count.sh 0021f2c562e94e46aae2cdb8c6e52cc6972954be
 scripts/ci/queue/gh-count.sh 5ab7b1f0d5724053395a5922276e7cd4e81c028f
 scripts/ci/queue/gh-count.sh 5de9adb95fdba9ed10ef54a99c67227b5c989c80
 scripts/ci/queue/gh-count.sh 7525d9a18ba955a0f111b1d6ec7a74436dd66a78
+scripts/ci/queue/gh-count.sh 8e790248d208a592e01a395786933017aa28095c
 scripts/ci/queue/gh-count.sh bca592008c934a7806ca8d105a4f96ca6f0fd762
 scripts/ci/queue/gh-count.sh ddd82d4ec54208d6614cce2807a00c5fb5fd0921
 scripts/ci/queue/halve.sh 094eb2b059d1869c1ccff7efc35729d85a53627f
@@ -1531,6 +1542,7 @@ scripts/ci/queue/lock.sh a5277a7f70e9da4f8038d35193fe22ed6163769e
 scripts/ci/queue/lock.sh c7de67a5eb3029841b2d4f6fd91aabd0fd4e43a8
 scripts/ci/queue/lock.sh d498322169c79a1b79691aa97ae6c5f59028839a
 scripts/ci/queue/lock.sh e8dbaedaf649d6b18f1c50c7a4f5a4e3f3ecfd7d
+scripts/ci/queue/log-post.sh 95e4c5d5d811c29d213f22ed0a5f6686213f3947
 scripts/ci/queue/log-post.sh acdd6d78c501c1a12991d5bea30b660948263b4a
 scripts/ci/queue/lone.sh 0e1782e22cdc0b62886ce067eb72922629dad821
 scripts/ci/queue/lone.sh 2e369f44a6d059c8bb4f4e8bf063e413dc5fe68f
@@ -1772,6 +1784,7 @@ scripts/ci/queue/rules-checkout.sh 42919dbc967de9f203ab7d925d9ed0d18bda86f0
 scripts/ci/queue/rules-checkout.sh 541cb49369c929294f34db251f987bb551ca03bd
 scripts/ci/queue/rules-checkout.sh 87f65d8cda06e63d753c5cf15f3006be606b1dbd
 scripts/ci/queue/rules-checkout.sh 8e3fd4c6cc56ae8e7c049f3445e508c97da48052
+scripts/ci/queue/rules-checkout.sh a6bcb2f756f50c42ad0ea88087824789691f8742
 scripts/ci/queue/rules-checkout.sh af3140decba40f3fb673cb3193d898b9d495d54c
 scripts/ci/queue/rules-checkout.sh bac9a722f601aa2d41909a50e5f588fd7118237f
 scripts/ci/queue/rules-checkout.sh d8d338620f796ea6660fb863352ee5a1c5bae6d5
@@ -1813,6 +1826,7 @@ scripts/ci/queue/rules-generated.sh 2d1b93ed9389aebdfc856ff2a3eb59322bf58eba
 scripts/ci/queue/rules-generated.sh 3382c6fbd239543dd7680a5f0cabc3f4cef68fac
 scripts/ci/queue/rules-generated.sh 468e6ecade2fa9932b44bf756cb2753981e8805e
 scripts/ci/queue/rules-generated.sh 52d52398e516f9b24a6fc153558147c7c6d39d07
+scripts/ci/queue/rules-generated.sh 58cf73d5eeeeb1fbacdb415c9a46cc39792b486c
 scripts/ci/queue/rules-generated.sh 64ab6d3959e1e7626d34ced5aad5d8177bfdaee7
 scripts/ci/queue/rules-generated.sh 70bc7c8b17b515a717b6f7e231c55c1c5dad6d98
 scripts/ci/queue/rules-generated.sh 7e1d901dc29379e1e43417a4e98f60ca4d7e6223
@@ -2148,6 +2162,8 @@ scripts/ci/queue/wake-batch.sh e8e1c35b8092b2aec37424c05217bffa5bd94520
 scripts/ci/queue/wake.sh 05d9c539ac644223e4a71abf2eac529ea0c72228
 scripts/ci/queue/wake.sh 4b867ee9d8075eb5124c05d1373145c947e12406
 scripts/ci/queue/wake.sh e9655d046d102a469c5e1edf9890bca9acb5d8d6
+scripts/ci/reading-check.sh 0a896f4ec43de310f42d577e4200d573049c5a50
+scripts/ci/reading-check.sh c8e802dc380720278101e8b8400c87c72bce56bf
 scripts/ci/red-lib.sh 9d86a01c827a610f752e48ee95c78a6be8630a57
 scripts/ci/remove-runner.ps1 20bc17d0f981845b8c8850dcedfea5084161800f
 scripts/ci/remove-runner.ps1 2de067a6af0d225d6f0fe93fe57294d443e85067
