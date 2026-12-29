@@ -105,6 +105,7 @@
 .github/workflows/line-lease.yml a13e7f3912aa9dad01e5eabe87cd76bbba91ce25
 .github/workflows/live.yml 12f262e2bb84cae8a7a15c2b0c24a97df06ce63c
 .github/workflows/live.yml b0a22b377c2aa8198b425f940406620837e9c3cd
+.github/workflows/mock-pictures.yml cf3819d5ef35862bed4633cc89c516cde5cae7e4
 .github/workflows/place-rescue.yml 13db43903148fa352ebe7a566a013538a69d0028
 .github/workflows/place-rescue.yml 3ff9b44fcb80d33fceabeb0230e6cfc3e8d479c6
 .github/workflows/place-rescue.yml 4e835ad61dfaab7e339893eec06b7f62851d343c
@@ -2376,6 +2377,8 @@ scripts/design/generate.mjs 1921b97d3d68b1a4ddd438a1fe8754a45e4df100
 scripts/design/generate.mjs 56a13f0096680f08251a1f49acb9ae5f7a548d27
 scripts/design/generate.mjs 782c85a6c0371101b0380c3beb32c21ef5745440
 scripts/design/generate.mjs 9ebe87bfb605aa30ba233b51cfe565a9dd987cbe
+scripts/design/pictures.mjs 06ac3ffeda3dd7143eead5d1eb4faa918d363ee3
+scripts/design/screens-diff.mjs 67c67eb9d2d8904c741c2e2737c4d4b81604eebc
 scripts/design/screens.sh 1ce20f0609e0e14bd8429f502fc5d174de8c65f3
 scripts/design/screens.sh 63f161f5144cd582f1895add72f394424f6ca24f
 scripts/design/screens.sh be00b709813befcc978e4ec99a8deaf61a660fdb
