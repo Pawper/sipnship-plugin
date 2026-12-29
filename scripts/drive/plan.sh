@@ -211,6 +211,9 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
   plan_listed="$plan_listed $findings_issues"; PLAN_LISTED=$plan_listed; export PLAN_LISTED; units=$(READ_ISSUES="$read_issues" PLAN_LISTED="$plan_listed" plan_units "$guesses" "$running")  # exported, so area_units reads it too: a listed issue is never held or bundled by area alone (#2452)
   [ -z "$findings_units" ] || units=$(findings_ahead "$(printf '%s\n%s\n' "$units" "$findings_units")" "$findings_issues")
   # The running round's areas, read as publish-round.sh reads them: an issue in an area a running unit owns is a hold behind it, and units sharing an area are one unit, so the proposal publishes as it stands.
+  # A running unit published over many areas is compared by its open pull request's files once it has one (#6784).
+  RUNNING_NARROWED=$(wide_running "$areas_text" "$drive_comments"); export RUNNING_NARROWED
+  UNPLACED_OPEN=$(printf '%s\n%s\n' "$pull_links" "$pull_parts" | awk -F'\t' '$2 != "yes" { gsub(/,/, " ", $3); printf "%s ", $3 }'); export UNPLACED_OPEN
   run_with_pr=$(RUNNING_WITH_PR=yes RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
   if [ -n "$areas_text" ]; then run_units=$(printf '%s\n' "$run_with_pr" | cut -f1,2 | sed '/^$/d')
     issue_titles=$(issue_titles_from_facts "$facts"); units=$(area_units "$areas_text" "$units" "$run_units" "$issue_titles" "$guesses"); units=$(hold_for_publish_view "$areas_text" "$units" "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$snapshot" "$run_units" "$issue_titles"); units=$(held_area_holds "$areas_text" "$units" "$(published_held_areas "$(printf '%s\n' "$drive_comments" | cut -f3-)")" "$published" "$issue_titles"); units=$(unplaced_holds "$units" "$guesses" "$run_units" "$issue_titles" "$(held_pull_of_issues "$pull_links")" "$areas_text")  # files on no area are held for an agent to name them, never a dispatch the approval holds on every look (#6529)
@@ -278,6 +281,8 @@ sized_said=$(sized_words "$(round_ready "$round")" "$(printf '%s\n' "$round" | g
 echo "rounds: at most $units_per_round units a round, one round at a time; each unit's agent on ${model:-the model the agent-model hook allows}${effort:+ at $effort effort}; the round itself on ${round_model:-the app's default model}; $aside_words"
 held_wait_note "${held_since:-}" "$(date +%s)"
 holds_said "$units"; summary_note
+PLAN_WIDEST=$(widest_hold "$round" "${issue_titles:-$(issue_titles_from_facts "$facts")}" "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "${RUNNING_NARROWED:-}"); export PLAN_WIDEST
+[ -z "$PLAN_WIDEST" ] || echo "widest: $PLAN_WIDEST"
 health_note
 wake_note
 # The proposal is published by this run itself, never left to the round's model (propose-lib.sh, #2101): the report carries this line. The publisher's running units and TITLES feed round_areas_safe's check inside publish_proposal (#2820).

@@ -107,6 +107,7 @@ if [ -n "$issue" ]; then
     inprog=$(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:in-progress&per_page=100" --jq '.[].number' 2>/dev/null)
     inprog="$inprog
 $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:%20in-progress&per_page=100" --jq '.[].number' 2>/dev/null)"
+    . "$here/running-files-lib.sh"; narrow_running "$list" "$bodies"  # a wide running unit is compared as the plan compared it (#6784)
     running=$(running_units "$bodies" "$inprog"); running_pr=$(RUNNING_WITH_PR=yes running_units "$bodies" "$inprog")
     ever=$(published_units "$bodies"); started=$(published_units "$(printf '%s\n' "$bodies" | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1)")
   fi
@@ -138,7 +139,7 @@ BEGIN {
   np0 = split(ENVIRON["OPEN_PRS"], prrows, "\n")
   for (r = 1; r <= np0; r++) { nf = split(prrows[r], pf, "\t"); if (nf < 2 || pf[1] !~ /^[0-9]+$/) continue; nc = split(pf[2], pc, ","); for (c = 1; c <= nc; c++) if (!(pc[c] in prof)) prof[pc[c]] = pf[1] }
 }
-BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; sized = ""; stall = ""; looked = ""; nu = 0; nh = 0 }
+BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; sized = ""; stall = ""; widest = ""; looked = ""; nu = 0; nh = 0 }
 /^[ \t]*(#|$)/ { next }
 /^looked:/ {
   looked = trim(substr($0, 8))
@@ -148,6 +149,7 @@ BEGIN { status = "proposed"; units = ""; held = ""; apart = ""; waits = ""; size
 /^waits:/ { waits = substr(trim(substr($0, 7)), 1, 200); next }
 /^waits-after:/ { waitsafter = ""; n = split(substr($0, 13), wa, /[ ,\t]+/); for (i = 1; i <= n; i++) { if (wa[i] == "") continue; if (wa[i] !~ /^[0-9]+$/) bad("waits-after names issue numbers: " $0); waitsafter = waitsafter (waitsafter == "" ? "" : ",") wa[i] }; next }
 /^stall:/ { stall = substr(trim(substr($0, 7)), 1, 200); next }
+/^widest:/ { widest = substr(trim(substr($0, 8)), 1, 200); next }
 /^sized:/ { sized = substr(trim(substr($0, 7)), 1, 160); next }
 /^status:/ { v = trim(substr($0, 8)); if (v != "proposed" && v != "started") bad("status is proposed or started, not " v); status = v; next }
 /^(unit|hold|apart):/ {
@@ -201,6 +203,7 @@ END {
   if (nu == 0 && status == "started") { print "error\tthe round has no unit line"; exit }
   if (waits != "") lines = lines "- Waits on: " waits "\n"
   if (stall != "") lines = lines "- Stalled: " stall "\n"
+  if (widest != "") lines = lines "- Holding the most: " widest "\n"
   if (looked == "") looked = now
   print "json\t{\"status\":\"" status "\",\"units\":[" units "]" (status == "proposed" ? ",\"looked\":\"" esc(looked) "\"" : "") ",\"held\":[" held "]" (apart != "" ? ",\"apart\":[" apart "]" : "") (waits != "" ? ",\"waits\":\"" esc(waits) "\"" : "") (waits != "" && waitsafter != "" ? ",\"waitsAfter\":[" waitsafter "]" : "") (sized != "" ? ",\"sized\":\"" esc(sized) "\"" : "") (stall != "" ? ",\"stall\":\"" esc(stall) "\"" : "") "}"
   print "open\t" open

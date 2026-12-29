@@ -156,6 +156,9 @@ stall_note() {
 # them, since the approval step would hold its dispatch on every look while the
 # unit runs; the hold's words are the ones name_files_goals follows with an
 # agent to name its files (#6529). Needs AREA_AWK (area-plan-lib.sh) for that.
+# UNPLACED_OPEN (environment, spaced) are the issues with an open change not held: an issue that lists its files by
+# their whole path (PLAN_LISTED) is compared with such a change by file (plan_change_holds), so a running unit that has
+# one no longer holds it for an unknown area (#6784).
 unplaced_holds() {
   if [ -z "$3" ]; then printf '%s\n' "$1"; return 0; fi
   up_off=""
@@ -168,16 +171,25 @@ unplaced_holds() {
     $1 == "G" && $2 != "" && $4 == "" { none[$2] = 1 }
     $1 == "O" && $2 != "" { none[$2] = 1; off[$2] = substr($3, 1, 120) }
     $1 == "H" && $2 != "" { hp[$2] = $3 }
-    $1 == "R" && $2 != "" && first == "" { first = $2; sub(/[ ,].*/, "", first); runall = $2; gsub(/[ ,]+/, " ", runall) }
+    $1 == "R" && $2 != "" { nr++; rr[nr] = $2 }
     $1 == "T" && $2 != "" { tt[$2] = $3 }
     $1 == "U" && $2 != "" { u[++n] = $0 }
+    function listed(x) { return index(" " ENVIRON["PLAN_LISTED"] " ", " " x " ") > 0 }
+    function whole(x,   w, k, j) { if (!(x in off)) return 0; k = split(off[x], w, " "); for (j = 1; j <= k; j++) if (!index(w[j], "/")) return 0; return listed(x) }
+    function open(r,   w, k, j) { k = split(r, w, /[ ,]+/); for (j = 1; j <= k; j++) if (w[j] != "" && index(" " ENVIRON["UNPLACED_OPEN"] " ", " " w[j] " ")) return 1; return 0 }
+    # The first running unit that holds: for an issue compared by file, the first with no open change.
+    function holder(byfile,   j) { for (j = 1; j <= nr; j++) if (!byfile || !open(rr[j])) return rr[j]; return "" }
     END {
-      run = (first in tt && tt[first] != "") ? "\"" tt[first] "\"" : "#" first
       for (i = 1; i <= n; i++) {
         split(u[i], f, "\t"); all = (f[2] == "unit")
         m = split(f[3], ns, " ")
         if (all) for (k = 1; k <= m; k++) if (!(ns[k] in none)) all = 0
-        if (!all) { print substr(u[i], 3); continue }
+        byfile = 1
+        for (k = 1; k <= m; k++) if ((ns[k] in hp) || !whole(ns[k])) byfile = 0
+        runall = holder(byfile)
+        if (!all || runall == "") { print substr(u[i], 3); continue }
+        first = runall; sub(/[ ,].*/, "", first); gsub(/[ ,]+/, " ", runall)
+        run = ((first in tt) && tt[first] != "") ? "\"" tt[first] "\"" : "#" first
         q = split(f[4], ts, " \\| ")
         for (k = 1; k <= m; k++) {
           if (ns[k] in hp) printf "hold\t%s\t%s\tIts pull request (#%s) is held for your read; no agent is started on it\n", ns[k], (q == m ? ts[k] : f[4]), hp[ns[k]]

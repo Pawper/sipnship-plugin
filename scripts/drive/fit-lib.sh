@@ -18,7 +18,8 @@ round_changes() {
   rc_m=$(printf '%s\n' "$1" | tr -d '\r' | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1 \
     | sed 's/.*sipnship-proposal {"status":"started",//; s/"held":.*//')
   [ -n "$rc_m" ] && [ -n "$2" ] || return 0
-  RC_OPEN=$2 RC_PULLS=$3 RC_MARK=$rc_m awk 'BEGIN {
+  RC_OPEN=$2 RC_PULLS=$3 RC_MARK=$rc_m RC_NARROW=${RUNNING_NARROWED:-} awk 'BEGIN {
+    n = split(ENVIRON["RC_NARROW"], a, "\n"); for (i = 1; i <= n; i++) if (split(a[i], nf, "\t") >= 1 && nf[1] != "") { gsub(/,/, " ", nf[1]); narrowed[nf[1]] = 1; nar[nf[1]] = nf[2] }
     n = split(ENVIRON["RC_OPEN"], a, /[ \t\r\n]+/); for (i = 1; i <= n; i++) if (a[i] != "") op[a[i]] = 1
     np = split(ENVIRON["RC_PULLS"], rows, "\n")
     k = split(ENVIRON["RC_MARK"], part, /\{"issues":/)
@@ -27,6 +28,7 @@ round_changes() {
       if (!match(u, /^\[[0-9, ]*\]/)) continue
       is = substr(u, 2, RLENGTH - 2); gsub(/ /, "", is); gsub(/,/, " ", is)
       ar = ""; if (match(u, /"areas":\[[^]]*\]/)) { ar = substr(u, RSTART + 9, RLENGTH - 10); gsub(/"/, "", ar) }
+      if (is in narrowed) ar = nar[is]
       split("", mine); m = split(is, ns, " "); for (i = 1; i <= m; i++) mine[ns[i]] = 1
       if (match(u, /"pr":[0-9]+/)) { pr = substr(u, RSTART + 5, RLENGTH - 5); if ((pr in op) && !(pr in said)) { said[pr] = 1; print pr "\t" is "\t" ar } }
       for (r = 1; r <= np; r++) {

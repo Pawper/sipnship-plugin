@@ -159,7 +159,7 @@ keep_placed_areas() {
 # the first bad line's number and fails (#2540).
 round_file_check() {
   awk '
-    /^(status|sized|stall): / { next }
+    /^(status|sized|stall|widest): / { next }
     /^(unit|hold): / {
       s = $0; n = gsub(/(unit|hold): [0-9]+[0-9 ]* \| /, "&", s)
       if (n > 1 || $0 !~ / \| areas: [^|]*(\| listed: yes)?$/) { printf "a damaged line (line %d)", NR; exit 1 }
@@ -257,6 +257,7 @@ publish_proposal() {
     pp_try=$((pp_try + 1))
     round_file "$pp_round" "$2" "$pp_list" "$(printf '%s\n' "$4" | awk -F'\t' '$1 == "issue" { print $2 }')" "$5" "${6:-}" > "$pp_tmp"
     if [ -n "$pp_list" ] && [ -n "${9:-}" ]; then keep_placed_areas "$9" "$pp_list" "${7:-}" < "$pp_tmp" > "$pp_tmp.kept" && mv -f "$pp_tmp.kept" "$pp_tmp"; fi
+    [ -z "${PLAN_WIDEST:-}" ] || printf 'widest: %s\n' "$(printf '%s' "$PLAN_WIDEST" | tr -d '\r' | cut -c1-200)" >> "$pp_tmp"  # the round's note says it once (#6784)
     round_file_check < "$pp_tmp" > /dev/null && pp_ok=yes
   done
   if [ "$pp_ok" = no ]; then echo "not published: the round file came out with $(round_file_check < "$pp_tmp"); the plan is read again next run"; return 0; fi

@@ -405,3 +405,4 @@
 . "$root/tests/blocks/a-kept-round-holds-an-issue-with-nothing-left-to-build-6704.sh"
 . "$root/tests/blocks/the-suites-setup-of-old-folders-and-queue-texts-is-done-in-node-6752.sh"
 . "$root/tests/blocks/every-look-reads-the-taken-notes-and-an-unread-one-holds-6803.sh"
+. "$root/tests/blocks/a-wide-touches-line-is-said-at-filing-and-stops-holding-by-area-6784.sh"

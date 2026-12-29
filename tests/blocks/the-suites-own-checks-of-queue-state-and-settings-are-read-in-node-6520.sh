@@ -26,4 +26,9 @@ eq "nothing is compared while a queue holds the checkout" "skipped|skipped||" \
   "$(guard_check "$sg_repo" "$sg_file" | tr '\n' '|')"
 eq "a check with nothing written down fails rather than passing" "1" \
   "$(guard_check "$sg_repo" "$sg_repo.none" >/dev/null 2>&1; echo $?)"
-rm -rf "$sg_repo" "$sg_file"
+guard_take "$sg_repo" "$sg_file"
+eq "with no file of what was sent, nothing was" "" "$(guard_check "$sg_repo" "$sg_file" "$sg_repo.sent" | sed -n 4p)"
+printf 'https://sipnship.dev/v1/a\nhttps://sipnship.dev/v1/b\n' > "$sg_repo.sent"
+eq "what was sent to the service is named on one line" "https://sipnship.dev/v1/a https://sipnship.dev/v1/b" \
+  "$(guard_check "$sg_repo" "$sg_file" "$sg_repo.sent" | sed -n 4p)"
+rm -rf "$sg_repo" "$sg_file" "$sg_repo.sent"

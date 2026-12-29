@@ -329,12 +329,12 @@ eq() {
 . "$root/tests/blocks.list"
 # --- end of blocks: the summary, kept in every part.
 # A check that could not be made says so on both lines, and they fail.
-{ IFS= read -r queue_before; IFS= read -r queue_after; IFS= read -r settings_changed; } <<EOF
-$(guard_check "$root" "$guard_file" || printf '%s\n' 'as it was' 'the guard could not be read' 'the guard could not be read')
+{ IFS= read -r queue_before; IFS= read -r queue_after; IFS= read -r settings_changed; IFS= read -r service_sent; } <<EOF
+$(guard_check "$root" "$guard_file" "$SUITE_TMP_ROOT/.sent" || printf '%s\n' 'as it was' 'the guard could not be read' 'the guard could not be read' 'the guard could not be read')
 EOF
 eq "no test wrote into the checkout's own queue state" "$queue_before" "$queue_after"
 eq "no test changed the git settings of the repository the suite runs from" "" "$settings_changed"
-eq "no test tried to send anything to the service" "" "$(cat "$SUITE_TMP_ROOT/.sent" 2>/dev/null)"
+eq "no test tried to send anything to the service" "" "$service_sent"
 eq "no process started by this suite is still running" "" "$(spawned_alive)"
 block_end
 stop_if_red

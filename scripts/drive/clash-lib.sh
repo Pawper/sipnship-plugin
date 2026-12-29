@@ -69,6 +69,35 @@ plan_change_holds() {
     { print }'
 }
 
+# widest_hold ROUND TITLES INPROG [NARROWED] (#6784): the in-progress issue the most others wait behind by area (a
+# hold naming an area, or an area not known), and how many, so what a wide line costs is seen. ROUND is the plan's
+# lines, TITLES "NUMBER<TAB>TITLE", INPROG issue numbers, NARROWED wide_running's lines: for those the files of the
+# open pull request have taken over, and that is said, whether or not anything still waits. One line, or nothing.
+widest_hold() {
+  { printf '%s\n' "$2" | sed 's/^/T\t/'; printf '%s\n' "${4:-}" | sed 's/^/N\t/'; printf '%s\n' "$1" | sed 's/^/R\t/'; } | tr -d '\r' \
+    | WH_IN="$(printf '%s' "$3" | tr '\n' ' ')" awk -F'\t' '
+    BEGIN { n = split(ENVIRON["WH_IN"], a, /[ \t]+/); for (i = 1; i <= n; i++) if (a[i] != "") live[a[i]] = 1 }
+    function name(k) { return ((k in tt) && tt[k] != "") ? "\"" tt[k] "\" (#" k ")" : "#" k }
+    $1 == "T" && $2 != "" { tt[$2] = $3; next }
+    $1 == "N" && $2 != "" { m = split($2, x, ","); for (i = 1; i <= m; i++) narrowed[x[i]] = 1; next }
+    $1 == "R" && $2 ~ /^hold [0-9]+$/ {
+      why = $4
+      if (why !~ /\[(pull request #[0-9-]+, )?area[ :]/ && why !~ /^Its area is not known/) next
+      if (!match(why, /\(after: [0-9]+/)) next
+      by = substr(why, RSTART + 8, RLENGTH - 8)
+      if ((by in live) && !((by, $2) in seen)) { seen[by, $2] = 1; c[by]++ }
+    }
+    END {
+      top = ""; for (k in c) if (top == "" || c[k] > c[top] || (c[k] == c[top] && k + 0 < top + 0)) top = k
+      if (top == "") {
+        for (k in narrowed) if ((k in live) && (top == "" || k + 0 < top + 0)) top = k
+        if (top != "") printf "%s is compared by the files of its open pull request now\n", name(top)
+        exit
+      }
+      printf "%s holds the most others by area: %d%s\n", name(top), c[top], ((top in narrowed) ? "; it is compared by the files of its open pull request now" : "")
+    }'
+}
+
 # holds_said UNITS: how many issues wait for other work, by what they share with it, so a small round explains itself
 # (#6728): "held for other work: 2 by a shared file, 5 by area". Nothing when none is held for either.
 holds_said() {

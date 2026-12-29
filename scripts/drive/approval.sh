@@ -69,6 +69,7 @@ for page in $(comment_pages "$count"); do
 done
 comments=$(without_bare_path_comments "$(printf '%s\n' "$comments" | sed '/^$/d')")  # a body that is only a file name is no reply
 comments=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$comments")  # a sample round a test run posted is read past (#5850)
+narrow_running "$(areas_read .claude/areas.txt)" "$comments"  # a wide running unit is compared as the plan compared it (#6784)
 ap_cut_gate; [ -n "$comments" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }
 ap_stage "comments read"
 proposal=""; proposal_at=""; reply=""; reply_by=""

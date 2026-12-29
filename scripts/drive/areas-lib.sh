@@ -247,16 +247,18 @@ main_fix_apart() {
 # found no evidence for (idle_in_progress, idle-lib.sh): a unit is running only while it has evidence, so
 # these count as not In progress here whatever their label still says, and a unit left with none of its
 # issues live or open is not running (#2451).
+# RUNNING_NARROWED (environment), wide_running's lines, when set, give the areas of the units it names (#6784).
 running_units() {
   ru_m=$(printf '%s\n' "$1" | tr -d '\r' | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1 \
     | sed 's/.*sipnship-proposal {"status":"started",//; s/"held":.*//')
   [ -n "$ru_m" ] || return 0
-  printf '%s\n' "$ru_m" | awk -v withpr="${RUNNING_WITH_PR:-}" -v haveall="${4+yes}" -v al="$(printf '%s\n' "${4:-}" | tr -d '\r' | tr '\n' ' ')" -v ip="$(printf '%s\n' "$2" | tr -d '\r' | tr '\n' ' ')" -v op="$(printf '%s\n' "${3:-}" | tr -d '\r' | tr '\n' ' ')" -v fr="$(printf '%s\n' "${RUNNING_FREED:-}" | tr -d '\r' | tr '\n' ' ')" '
+  printf '%s\n' "$ru_m" | RU_NARROW=${RUNNING_NARROWED:-} awk -v withpr="${RUNNING_WITH_PR:-}" -v haveall="${4+yes}" -v al="$(printf '%s\n' "${4:-}" | tr -d '\r' | tr '\n' ' ')" -v ip="$(printf '%s\n' "$2" | tr -d '\r' | tr '\n' ' ')" -v op="$(printf '%s\n' "${3:-}" | tr -d '\r' | tr '\n' ' ')" -v fr="$(printf '%s\n' "${RUNNING_FREED:-}" | tr -d '\r' | tr '\n' ' ')" '
     BEGIN {
       n = split(ip, a, " "); for (i = 1; i <= n; i++) if (a[i] != "") live[a[i]] = 1
       n = split(op, a, " "); for (i = 1; i <= n; i++) if (a[i] != "") opn[a[i]] = 1
       n = split(al, a, " "); for (i = 1; i <= n; i++) if (a[i] != "") alln[a[i]] = 1
       n = split(fr, a, " "); for (i = 1; i <= n; i++) if (a[i] != "") delete live[a[i]]  # evidence says it is freed, whatever the label still shows (#2451)
+      n = split(ENVIRON["RU_NARROW"], a, "\n"); for (i = 1; i <= n; i++) if (split(a[i], nf, "\t") >= 1 && nf[1] != "") { narrowed[nf[1]] = 1; nar[nf[1]] = nf[2] }
     }
     {
       k = split($0, part, /\{"issues":/)
@@ -266,6 +268,7 @@ running_units() {
         is = substr(u, 2, RLENGTH - 2); gsub(/ /, "", is)
         ar = ""
         if (match(u, /"areas":\[[^]]*\]/)) { ar = substr(u, RSTART + 9, RLENGTH - 10); gsub(/"/, "", ar) }
+        if (is in narrowed) ar = nar[is]  # the files of its open pull request say what it owns now (#6784)
         m = split(is, ns, ","); on = 0
         pr = ""; if (match(u, /"pr":[0-9]+/)) pr = substr(u, RSTART + 5, RLENGTH - 5)
         if (haveall == "yes" && pr != "" && !(pr in alln)) continue  # its pull request merged or closed: the unit has landed (#2104)

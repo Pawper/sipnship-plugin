@@ -1,9 +1,12 @@
-// suite-guard.mjs: the two things a suite run must leave as it found them, read before the first block and after the
-// last by guard_take and guard_check in tests/own-settings-lib.sh (#6520): the checkout's own queue state, and the
-// repository's own git settings.
+// suite-guard.mjs: what a suite run must leave as it found it, read before the first block and after the last by
+// guard_take and guard_check in tests/own-settings-lib.sh (#6520): the checkout's own queue state, and the
+// repository's own git settings; and what the run's guard curl wrote down as sent to the service (#6752).
 //   node suite-guard.mjs take ROOT FILE    write down both, in FILE
-//   node suite-guard.mjs check ROOT FILE   three lines: the queue's picture as written down, the picture now, and
-//                                          the names of the settings that changed (space separated, or empty)
+//   node suite-guard.mjs check ROOT FILE [SENT]
+//                                          three lines: the queue's picture as written down, the picture now, and
+//                                          the names of the settings that changed (space separated, or empty); with
+//                                          SENT a fourth, the addresses that file holds (space separated, or empty
+//                                          when there is none)
 // ROOT and FILE are given plain, so that Git Bash turns them into paths Node can open. A setting is written down as
 // its name and a hash of its line, never its value: a setting can hold a sign-in.
 import { execFileSync } from 'node:child_process';
@@ -53,17 +56,21 @@ export const changedNames = (before, after) => {
   return [...new Set([...count].filter(([, n]) => n !== 0).map(([line]) => line.split('\t', 1)[0]))].sort();
 };
 
+// The addresses the guard curl of tests/no-service-lib.sh refused, on one line; no file is none.
+export const sentLine = (file) =>
+  existsSync(file) ? readFileSync(file, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean).join(' ') : '';
+
 const queueDir = (root) => `${git(root, ['rev-parse', '--show-toplevel']).trim() || `${root}/..`}/.scratch/queue`;
 const settingsOf = (root) => settingLines(git(root, ['config', '--local', '--list']));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [mode, root, file] = process.argv.slice(2);
+  const [mode, root, file, sent] = process.argv.slice(2);
   if (mode === 'take' && file) {
     writeFileSync(file, JSON.stringify({ queue: queuePicture(queueDir(root)), settings: settingsOf(root) }));
   } else if (mode === 'check' && file) {
     const before = JSON.parse(readFileSync(file, 'utf8'));
     const now = before.queue === 'skipped' ? 'skipped' : queuePicture(queueDir(root));
-    process.stdout.write(`${before.queue}\n${now}\n${changedNames(before.settings, settingsOf(root)).join(' ')}\n`);
+    process.stdout.write(`${before.queue}\n${now}\n${changedNames(before.settings, settingsOf(root)).join(' ')}\n${sent ? `${sentLine(sent)}\n` : ''}`);
   } else {
     process.stderr.write('suite-guard.mjs: take|check ROOT FILE\n');
     process.exit(2);

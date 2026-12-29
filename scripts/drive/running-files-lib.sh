@@ -34,6 +34,43 @@ issue_branches() {
       if (index(nums, " " n " ")) print b }'
 }
 
+# wide_running LIST COMMENTS (#6784): a unit published in more than PLAN_BROAD_AREAS (6) areas owes that to a whole
+# package or folder on an issue's first line. Once it has an open pull request, the pull request's own files say what it
+# changes: one "ISSUES<TAB>AREAS" line (commas) for each such unit of the latest started round, the areas of those
+# files. A unit with no open change, or whose files are not all read, prints nothing and keeps what was published.
+# Nothing is read when no unit is that wide. Needs areas-lib.sh, area-plan-lib.sh and open-change-lib.sh.
+wide_running() {
+  [ -n "$1" ] || return 0
+  wr_units=$(printf '%s\n' "$2" | tr -d '\r' | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1 \
+    | sed 's/.*sipnship-proposal {"status":"started",//; s/"held":.*//' \
+    | awk -v max="${PLAN_BROAD_AREAS:-6}" '{ n = split($0, p, /\{"issues":/); for (i = 2; i <= n; i++) { u = p[i]; if (!match(u, /^\[[0-9, ]*\]/)) continue
+        is = substr(u, 2, RLENGTH - 2); gsub(/ /, "", is)
+        if (match(u, /"areas":\[[^]]*\]/) && split(substr(u, RSTART + 9, RLENGTH - 10), x, ",") > max + 0) print is } }')
+  [ -n "$wr_units" ] || return 0
+  wr_open=$(open_changes)
+  printf '%s\n' "$wr_units" | while IFS= read -r wr_is; do
+    wr_prs=$(printf '%s\n' "$wr_open" | awk -F'\t' -v is="$wr_is" 'BEGIN { n = split(is, a, ",") }
+      { for (i = 1; i <= n; i++) if (index("," $3 "," $7 ",", "," a[i] ",") || $4 ~ ("^issue-" a[i] "(-|$)")) { print $1; next } }')
+    [ -n "$wr_prs" ] || continue
+    wr_files=""
+    for wr_pr in $wr_prs; do
+      wr_one=$(change_file_line "$wr_pr" | cut -f2)
+      # An unread list, or one cut at its first hundred, would free what the change still holds.
+      if [ -z "$wr_one" ] || [ "$(printf '%s\n' "$wr_one" | awk -F, '{ print NF }')" -ge 100 ]; then wr_files=""; break; fi
+      wr_files="${wr_files:+$wr_files,}$wr_one"
+    done
+    [ -z "$wr_files" ] || printf '%s\t%s\n' "$wr_is" "$(unit_areas "$1" "$wr_files")"
+  done
+}
+
+# narrow_running LIST COMMENTS: RUNNING_NARROWED set to wide_running's lines and exported, unless the caller's look
+# already set it, so every reading of the running units in one look, and the scripts it starts, agree (#6784).
+narrow_running() {
+  [ -z "${RUNNING_NARROWED+x}" ] || return 0
+  command -v unit_areas >/dev/null 2>&1 || . "$here/area-plan-lib.sh"
+  RUNNING_NARROWED=$(wide_running "$1" "$2"); export RUNNING_NARROWED
+}
+
 # change_files CHANGES
 # round_changes' lines, each with the files its pull request changes as a fourth
 # column, comma separated. One REST read a change, all at once (one after another

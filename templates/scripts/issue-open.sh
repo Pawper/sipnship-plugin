@@ -24,7 +24,12 @@ io_tab=$(printf '\t')
 first_line=$(sed -n '1p' "$body_file" | tr -d '\r')
 trimmed=$(printf '%s' "$first_line" | sed "s/^[ ${io_tab}]*//")
 case "$trimmed" in
-  Touches:*) ;;
+  Touches:*)
+    # #6784: a whole package or top folder on this line makes rounds hold other work by area, so it is said where it is
+    # written. Not refused: a line can be honestly that wide. Read as the plan reads the line, as far as its last path.
+    io_wide=$(printf '%s\n' "${trimmed#Touches:}" | tr -d '\r' | awk '{ gsub(/[`,;()<>"]/, " "); for (i = 1; i <= NF; i++) { t = $i; sub(/[.:!?]+$/, "", t); sub(/^\.\//, "", t); if (t !~ /\// && t !~ /\.[A-Za-z0-9]+$/) break; if (t ~ /^packages\/([^\/]+(\/(src|test|tests))?)?\/?$/ || t ~ /^[^\/]+\/$/) out = out (out == "" ? "" : ", ") t } } END { print out }')
+    [ -z "$io_wide" ] || echo "The Touches line names a whole package or top folder ($io_wide), so rounds hold other work near it until this lands. Name the real files or a narrower folder if you can; it is filed as written." >&2
+    ;;
   *)
     [ -n "${ISSUE_OPEN_TOUCHES_LATER:-}" ] || { echo "An issue is filed with its first line naming what it touches: add \"Touches: PATH PATH\" (files, or an area's name) to the body before filing. An agent filing a leftover names the files it just worked in." >&2; exit 2; }
     ;;
