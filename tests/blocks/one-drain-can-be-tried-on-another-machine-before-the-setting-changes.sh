@@ -26,6 +26,8 @@ od_dir=$(mktemp -d "$root/../.scratch/od.XXXXXX"); mkdir -p "$od_dir/bin"
 od_g() { git -C "$od_dir/work" -c user.name=maya -c user.email=maya@example.invalid "$@" >/dev/null 2>&1; }
 git init -q --bare "$od_dir/origin.git"; git clone -q "$od_dir/origin.git" "$od_dir/work" 2>/dev/null
 printf '{"name":"rooftop-garden"}\n' > "$od_dir/work/package.json"; printf '{}\n' > "$od_dir/work/package-lock.json"; printf 'beds\n' > "$od_dir/work/beds.txt"
+printf '@maya:registry=https://packages.example.invalid\n' > "$od_dir/work/.npmrc"
+printf '{"node_modules/@maya/soil-sensor": {}}\n' > "$od_dir/work/package-lock.json"
 od_g add -A; od_g commit -qm garden; od_g push -q origin HEAD:main
 od_g checkout -qb change; printf 'herbs\n' > "$od_dir/work/herbs.txt"; od_g add -A; od_g commit -qm herbs; od_g push -q origin HEAD:refs/pull/7/head; od_g checkout -q main
 cat > "$od_dir/bin/gh" <<'ODGH'
@@ -37,7 +39,11 @@ case "$*" in
 esac
 ODGH
 cat > "$od_dir/install.sh" <<'ODIN'
-mkdir node_modules && echo "cache=${npm_config_cache##*/} token=${GH_TOKEN:-none}" >> "$OD_SEEN"
+mkdir -p node_modules/beds && : > node_modules/beds/package.json
+[ -n "$OD_NO_PRIVATE" ] || { mkdir -p node_modules/@maya/soil-sensor && : > node_modules/@maya/soil-sensor/package.json; }
+[ -n "$OD_NO_STORE" ] || { mkdir -p "$npm_config_cache" && : > "$npm_config_cache/beds.tgz"; }
+[ -z "$OD_PROGRESS" ] || echo "Progress: resolved 2, $OD_PROGRESS, added 2, done"
+echo "cache=${npm_config_cache##*/} token=${GH_TOKEN:-none} prompt=${COREPACK_ENABLE_DOWNLOAD_PROMPT:-unset}" >> "$OD_SEEN"
 ODIN
 cat > "$od_dir/check.sh" <<'ODTC'
 if [ -f herbs.txt ]; then echo herbs >> "$OD_SEEN"; else echo no-herbs >> "$OD_SEEN"; fi
@@ -48,9 +54,20 @@ od_re() { (cd "$od_dir/work" && PATH="$od_dir/bin:$PATH" GH_REPO=maya/garden GH_
   QUEUE_INSTALL_COMMAND="sh '$od_dir/install.sh'" QUEUE_TYPECHECK_COMMAND="sh '$od_dir/check.sh'" sh "$root/templates/scripts/ci/queue/rehearse.sh" "$1" 2>&1); }
 od_refs=$(git -C "$od_dir/origin.git" for-each-ref)
 : > "$od_dir/seen"; od_out=$(od_re main); od_rc=$?
-eq "main alone: packages fetched into an empty cache with no GitHub sign-in, and the type-check run" "0 cache=npm token=none;no-herbs; 1" "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c '^Rehearsal passed: .* main\.$')"
+eq "main alone: packages fetched into an empty cache with no GitHub sign-in, and the type-check run" "0 cache=npm token=none prompt=0;no-herbs; 1" "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c '^Rehearsal passed: .* main\.$')"
 : > "$od_dir/seen"; od_out=$(od_re '#7'); od_rc=$?
-eq "with an open change merged in, the type-check sees it" "0 cache=npm token=none;herbs; 1" "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c 'main with #7 merged in')"
+eq "with an open change merged in, the type-check sees it" "0 cache=npm token=none prompt=0;herbs; 1" "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c 'main with #7 merged in')"
+od_out=$(od_re main)
+eq "it says the packages came through the empty store, names the private one, and prints no stray error" "1 1 0" \
+  "$(printf '%s\n' "$od_out" | grep -c '^Installed 2 package(s) through an empty store') $(printf '%s\n' "$od_out" | grep -c 'private package @maya/soil-sensor was among them') $(printf '%s\n' "$od_out" | grep -ci 'cannot open\|no such file')"
+od_out=$(OD_PROGRESS='reused 0, downloaded 2'; export OD_PROGRESS; od_re main); od_rc=$?
+eq "where the package manager counts its fetch, the line says that number" "0 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c '^Fetched 2 package(s) into an empty store')"
+od_out=$(OD_PROGRESS='reused 2, downloaded 0'; export OD_PROGRESS; od_re main); od_rc=$?
+eq "a package reused from a store fails the rehearsal" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c 'were reused from a store')"
+od_out=$(OD_NO_STORE=1; export OD_NO_STORE; od_re main); od_rc=$?
+eq "an install that leaves the empty store untouched fails it" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c 'nothing was written to the rehearsal')"
+od_out=$(OD_NO_PRIVATE=1; export OD_NO_PRIVATE; od_re main); od_rc=$?
+eq "a private package the lockfile names and the install left out fails it" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c '@maya/soil-sensor is named by the lockfile and was not installed')"
 od_out=$(OD_RED=1; export OD_RED; od_re main); od_rc=$?
 eq "a red type-check fails the rehearsal and says so" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c 'the type-check went red')"
 eq "a change from another repository, a closed one and a made-up word are refused" "1 1 1" \
