@@ -231,6 +231,14 @@ eq "a cancel without the grant is refused" "1 grant.yml:13" "$(printf '      - u
 mkdir -p "$wf_dir/.github/workflows"
 printf '      - uses: actions/checkout@v4\n      - run: sh scripts/gone.sh\n' | wf_job > "$wf_dir/.github/workflows/gone.yml"
 eq "a script that is not in the repository is refused" "1" "$(cd "$wf_dir" && node "$wf_chk" 2>&1 | grep -c 'gone.yml:13: .*which is not in this repository')"
+# A step switched off by its own hashFiles test of a file that is absent never runs; an unguarded one still would.
+wf_guard() { printf '      - uses: actions/checkout@v4\n      - if: %s\n        run: sh scripts/gone.sh\n' "$1" | wf_job > "$wf_dir/.github/workflows/guard.yml"; ( cd "$wf_dir" && node "$wf_chk" .github/workflows/guard.yml >/dev/null 2>&1; echo $? ); }
+eq "a step guarded by a hashFiles test of an absent file passes, in either form" "0 0" "$(wf_guard "hashFiles('design/beds.json') != ''") $(wf_guard "\${{ hashFiles('design/beds.json') }}")"
+eq "an unguarded step, one guarded by something else, and one that runs when the file is absent are still refused" "1 1 1" "$(wf_guard "github.ref == 'main'") $(wf_guard "hashFiles('design/beds.json') == ''") $(wf_guard "github.ref == 'main' || hashFiles('design/beds.json') != ''")"
+eq "a comparison in another part, as the template writes it, does not hide the absent-file test" "0" "$(wf_guard "github.event_name == 'pull_request' && hashFiles('design/beds.json') != ''")"
+eq "a negated condition, and one whose file test means absent, are still refused" "1 1" "$(wf_guard "\${{ !cancelled() && hashFiles('design/beds.json') != '' }}") $(wf_guard "github.event_name == 'pull_request' && hashFiles('design/beds.json') == ''")"
+mkdir -p "$wf_dir/design"; : > "$wf_dir/design/beds.json"
+eq "the same guard on a file that is present does not hide a missing script" "1" "$(wf_guard "hashFiles('design/beds.json') != ''")"
 eq "every workflow here and every one the plugin ships passes, with no argument" "0" "$(cd "$root/.." && node "$wf_chk" >/dev/null 2>&1; echo $?)"
 eq "the checks job runs it, here and in the template, and the quick checks read it from there" "1 1" "$(grep -c 'workflows-check.mjs' "$root/../.github/workflows/ci.yml") $(grep -c 'workflows-check.mjs' "$root/templates/.github/workflows/ci.yml")"
 

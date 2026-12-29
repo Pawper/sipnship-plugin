@@ -276,6 +276,17 @@ function grants(node, scope, level) {
   return v === "write" || v === "write-all" || (level === "read" && (v === "read" || v === "read-all"));
 }
 
+/** Whether a step's own condition is a hashFiles('file') test of a file that is absent, so the step never runs here. */
+function switchedOff(cond, exists) {
+  if (typeof cond !== "string" || !exists) return false;
+  const c = cond.trim().replace(/^\$\{\{\s*|\s*\}\}$/g, "");
+  if (/\|\||!(?!=)/.test(c)) return false;
+  return c.split("&&").some((part) => {
+    const m = /^\s*hashFiles\(\s*'([^'*]+)'\s*\)\s*(?:!=\s*'')?\s*$/.exec(part);
+    return !!m && !exists(m[1]);
+  });
+}
+
 /** What a job's runs would fail on: a list of { line, msg }. `exists(path)`, when given, says a script is in the tree. */
 function wouldFail(top, name, job, exists) {
   const out = [], j = job.v, bad = (line, msg) => out.push({ line, msg });
@@ -295,6 +306,7 @@ function wouldFail(top, name, job, exists) {
       if (w instanceof Map && ["path", "repository", "ref"].some((k) => w.has(k))) elsewhere = true;
     }
     if (typeof run !== "string") continue;
+    if (switchedOff(s.v.get("if")?.v, exists)) continue;
     const code = run.split("\n").filter((l) => !/^\s*(#|echo\s)/.test(l)).join("\n");
     if (/\bgit\s+(clone|init|fetch)\b/.test(code)) checkedOut = true;
     const moved = s.v.has("working-directory") || /(^|[;&|]\s*)(cd|pushd)\s/m.test(code);

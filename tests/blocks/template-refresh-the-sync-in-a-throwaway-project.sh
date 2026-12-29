@@ -1,6 +1,6 @@
 section 'template refresh, the sync in a throwaway project'
 # Slow, and kept (#5632): the project is a throwaway, and no other job runs the sync end to end.
-. "$root/scripts/sync/sync-lib.sh"; . "$root/scripts/sync/sync-steps-lib.sh"
+. "$root/scripts/sync/sync-lib.sh"; . "$root/scripts/sync/sync-steps-lib.sh"; . "$root/scripts/sync/sync-runs-on.sh"
 . "$root/scripts/sync/known-lib.sh"
 fixtures_sync="$root/tests/fixtures/sync"
 ss_new() {
@@ -33,6 +33,18 @@ ss_dry=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" 2>&1)
 eq "the dry run names the step ci.yml lacks" "1" "$(printf '%s\n' "$ss_dry" | grep -c 'step:     .github/workflows/ci.yml job checks lacks the template.s step "Fail when a screen changes and its mock does not"')"
 (cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit >/dev/null 2>&1)
 eq "and --apply carries it into ci.yml, keeping its own step" "1 1" "$(grep -c 'Fail when a screen changes and its mock does not' "$ss_d/.github/workflows/ci.yml") $(grep -c 'Our own lint' "$ss_d/.github/workflows/ci.yml")"
+
+# A workflow's machines: the summary says each one it moved, and a project's own line keeps it where it is (Maya's roof).
+eq "a line in the declined-steps file names a workflow's own machines" "ubuntu-latest [self-hosted, windows]" "$(d=$(mktemp -d); mkdir -p "$d/.claude"; printf 'Pick the beds\nruns-on audit.yml ubuntu-latest\n' > "$d/.claude/declined-steps.txt"; cd "$d" && echo "$(workflow_runs_on .github/workflows/audit.yml '[self-hosted, windows]') $(workflow_runs_on .github/workflows/board-sync.yml '[self-hosted, windows]')"; rm -rf "$d")"
+eq "a workflow whose machines changed is said in plain words, one that stayed is not" "1 0" "$(runner_moved ubuntu-latest '[self-hosted, windows]' .github/workflows/audit.yml | grep -c 'audit.yml ran on ubuntu-latest and now runs on \[self-hosted, windows\]') $(runner_moved ubuntu-latest ubuntu-latest .github/workflows/audit.yml | wc -l | tr -d ' ')"
+ss_d=$(ss_new)
+mkdir -p "$ss_d/.claude"
+printf 'jobs:\n  checks:\n    runs-on: [self-hosted, windows]\n    defaults:\n      run:\n        shell: bash\n' > "$ss_d/.github/workflows/ci.yml"
+printf 'runs-on audit.yml ubuntu-latest\n' > "$ss_d/.claude/declined-steps.txt"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+ss_out=$(cd "$ss_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit --only audit,core,board 2>&1)
+eq "a kept choice is written as the project recorded it, and the other workflows follow ci.yml" "1 0" "$(grep -c 'runs-on: ubuntu-latest' "$ss_d/.github/workflows/audit.yml" 2>/dev/null) $(grep -c 'runs-on: ubuntu-latest' "$ss_d/.github/workflows/board-sync.yml" 2>/dev/null)"
+rm -rf "$ss_d"
 
 # A template step whose body is only a placeholder is not carried into a
 # copy that replaced it with its own steps; the report says so.

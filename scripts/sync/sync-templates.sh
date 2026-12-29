@@ -49,7 +49,7 @@
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; . "$here/sync-runs-on.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
 apply=no; force=no; only=""; no_commit=no; take=""
@@ -154,7 +154,7 @@ $p
   fi
   if [ ! -f "$p" ]; then missing="$missing $p"; continue; fi
   case "$p" in
-    .github/workflows/*.yml) want=$(filled_text "$(cat "$tpl/$p")" "$runs_on" "$run_shell") ;;
+    .github/workflows/*.yml) want=$(filled_text "$(cat "$tpl/$p")" "$(workflow_runs_on "$p" "$runs_on")" "$run_shell") ;;
     *) want=$(cat "$tpl/$p") ;;
   esac
   if [ "$(same_text "$(cat "$p")" "$want")" = yes ]; then current=$((current + 1)); else changed="$changed $p"; fi
@@ -213,7 +213,7 @@ report_steps
 # dry run and --apply both ask, so what one says the other does.
 refusal_of() {
   case "$1" in .github/workflows/*.yml) ;; *) return 0 ;; esac
-  r_text=$(filled_text "$(cat "$tpl/$1")" "$runs_on" "$run_shell")
+  r_text=$(filled_text "$(cat "$tpl/$1")" "$(workflow_runs_on "$1" "$runs_on")" "$run_shell")
   # Only the lines the fill touches: a comment keeps the placeholder names.
   if printf '%s\n' "$r_text" | grep -E '^[ 	]*(runs-on|shell):' | grep -qw 'RUNS_ON\|RUN_SHELL\|RUNS_ON_JSON\|RUN_SHELL_QUOTED'; then
     echo "needs to know where this project's jobs run, and ci.yml has no plain runs-on or shell to copy (none, or an expression); not written. Give ci.yml's first job a plain runs-on and shell, or write this file by hand."
@@ -339,13 +339,12 @@ for p in $changed $missing $defaults $newfiles; do
   case "$p" in
     .github/workflows/*.yml)
       case " $refused " in *" $p "*) continue ;; esac
-      w_text=$(filled_text "$(cat "$tpl/$p")" "$runs_on" "$run_shell")
+      w_runs=$(workflow_runs_on "$p" "$runs_on")
+      w_text=$(filled_text "$(cat "$tpl/$p")" "$w_runs" "$run_shell")
+      w_was=""; [ ! -f "$p" ] || w_was=$(ci_runs_on "$(cat "$p")")
       dir_of "$p"; [ -d "$do_d" ] || mkdir -p "$do_d"
       printf '%s\n' "$w_text" > "$p"
-      if [ -n "$runs_on" ] && grep -qw 'RUNS_ON' "$tpl/$p"; then echo "  filled:   RUNS_ON in $p from ci.yml ($runs_on)"; fi
-      if [ -n "$run_shell" ] && grep -qw 'RUN_SHELL' "$tpl/$p"; then echo "  filled:   RUN_SHELL in $p from ci.yml"; fi
-      needs=$(workflow_needs "$w_text")
-      [ -n "$needs" ] && echo "  needs:    $p reads $needs; set them in the repository before its first run" ;;
+      report_written "$p" "$tpl/$p" "$w_runs" "$runs_on" "$w_was" "$w_text" "$run_shell" ;;
     *)
       # A copy that cannot be made stops the sync and says so. It used to
       # be unchecked, and a sync that could not write a helper went on to
