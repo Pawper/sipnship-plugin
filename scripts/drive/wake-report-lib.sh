@@ -17,21 +17,23 @@
 # time cannot be read; the row is kept anyway, just unable to anchor a
 # duration.
 #
-# A comment carrying the sipnship-wake-passed marker instead (wake-lib.sh's
+# A comment carrying the sipnship-wake-passed marker instead (wake-passed-lib.sh's
 # wake_passed_comment, #3013) is a start a connected plugin wake heard and
 # did not take: its row's STATUS is "passed", WORD the marker's "by", and a
 # fifth field says why in the marker's own word (runner-wake-busy,
 # check-failed, agent-not-started, other) and, after a space and "on ", the
-# machine's name when the marker carries one.
+# machine's name when the marker carries one. A marker that carries "more"
+# (repeats that were never posted, #6763) gets that number as a sixth field.
 wake_report_rows() {
   printf '%s\n' "$1" | tr -d '\r' | while IFS="$(printf '\t')" read -r wr_iso wr_login wr_body; do
     [ -n "$wr_iso" ] || continue
-    wr_detail=""
+    wr_detail=""; wr_more=""
     if printf '%s' "$wr_body" | grep -qF 'sipnship-wake-passed {'; then
       wr_m=$(printf '%s' "$wr_body" | grep -o 'sipnship-wake-passed {[^}]*}' | tail -n 1)
       wr_word=$(printf '%s' "$wr_m" | sed -n 's/.*"by":"\([^"]*\)".*/\1/p')
       wr_why=$(printf '%s' "$wr_m" | sed -n 's/.*"why":"\([^"]*\)".*/\1/p')
       wr_mach=$(printf '%s' "$wr_m" | sed -n 's/.*"machine":"\([^"]*\)".*/\1/p')
+      wr_more=$(printf '%s' "$wr_m" | sed -n 's/.*"more":\([0-9][0-9]*\).*/\1/p')
       wr_status=passed; wr_detail=${wr_why:-other}
       [ -n "$wr_mach" ] && wr_detail="$wr_detail on $wr_mach"
       [ -n "$wr_word" ] || wr_word=wake
@@ -42,7 +44,8 @@ wake_report_rows() {
       printf '%s' "$wr_body" | grep -qF 'sipnship-proposal {"status":"started"' && wr_status=started
     fi
     wr_epoch=$(date -u -d "$wr_iso" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$wr_iso" +%s 2>/dev/null || true)
-    if [ -n "$wr_detail" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status" "$wr_detail"
+    if [ -n "$wr_more" ]; then printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status" "$wr_detail" "$wr_more"
+    elif [ -n "$wr_detail" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status" "$wr_detail"
     else printf '%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status"; fi
   done
 }
@@ -72,7 +75,7 @@ wake_report_lines() {
     NF == 0 || $2 == "" { next }
     {
       if (since > 0 && $1 != "" && ($1 + 0) < since) next
-      n++; ep[n] = $1; iso[n] = $2; word[n] = $3; status[n] = $4; detail[n] = $5
+      n++; ep[n] = $1; iso[n] = $2; word[n] = $3; status[n] = $4; detail[n] = $5; more[n] = $6 + 0
     }
     function because(d,   w, rest) {
       w = d; rest = ""
@@ -81,6 +84,9 @@ wake_report_lines() {
       else if (w == "check-failed") w = "the check could not run there"
       else if (w == "agent-not-started") w = "the coding agent could not be started there"
       else if (w == "nothing-started") w = "the look ended with no agent still working"
+      else if (w == "held-back") w = "nothing had changed there, or the GitHub allowance was nearly used"
+      else if (w == "signed-out") w = "the coding agent is signed out there"
+      else if (w == "did-not-finish") w = "the look there did not finish"
       else w = "not taken there"
       return w rest
     }
@@ -90,11 +96,11 @@ wake_report_lines() {
       passes = 0
       for (i = 1; i <= n; i++) {
         line = "  " iso[i] "  " status[i] "  by: " word[i]
-        tot[word[i], status[i]]++
+        tot[word[i], status[i]] += 1 + more[i]
         words[word[i]] = 1
         if (status[i] == "passed") {
-          passes++; r = because(detail[i]); sub(/, on .*/, "", r); if (!(r in why)) order[++nr] = r; why[r]++
-          line = line "  (" because(detail[i]) ")"
+          passes += 1 + more[i]; r = because(detail[i]); sub(/, on .*/, "", r); if (!(r in why)) order[++nr] = r; why[r] += 1 + more[i]
+          line = line "  (" because(detail[i]) (more[i] ? "; and " more[i] " more like it before this note" : "") ")"
         }
         if (status[i] == "started") {
           nxt = ""; nxtword = ""

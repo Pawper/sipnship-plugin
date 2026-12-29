@@ -222,7 +222,7 @@ function plainWhy(text) {
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
-async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null, hermes = null }) {
+async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null, hermes = null, press }) {
   const kind = look ? 'look' : 'wake';
   // A start this computer heard and did not take is left on the drive issue, with why, so the wake report can
   // count it beside the starts (#3013, #3017). Recording it never holds up or changes the wake's own outcome.
@@ -233,14 +233,14 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     } catch { return false; }
   };
   const busyRun = look ? 0 : await runnerWakeBusy(root, run);
-  if (busyRun) return { outcome: `the project's own wake (run ${busyRun}) is already working on it`, model: false, recorded: await passed('runner-wake-busy'), held: { runId: busyRun, ended: () => held.runEnded(root, busyRun, run) } };
+  if (busyRun) return { outcome: `the project's own wake (run ${busyRun}) is already working on it`, model: false, recorded: press !== false && await passed('runner-wake-busy'), held: { runId: busyRun, ended: () => held.runEnded(root, busyRun, run) } };
   // The gate (look-gate.sh, #3362): a look with nothing moved since the last quiet one, or with the hour's allowance
   // nearly spent, is not taken, and costs no more than a free reading; with the allowance low or the drive's share
   // used, a press reads less too, the quick check with no plan and no model unless a fix agent is owed.
   let quick = false;
   if (gate) {
     const g = await gate.check();
-    if (g.verdict === 'skip') return { outcome: `nothing to start: ${g.why}`, model: false };
+    if (g.verdict === 'skip') return { outcome: `nothing to start: ${g.why}`, model: false, ...(press ? { recorded: await passed('held-back') } : {}) };
     quick = g.verdict === 'light';
   }
   // The goals a past look left for started-check.sh are emptied first, so a look whose check does not run answers none (#3404).
@@ -270,11 +270,11 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   const why = plainWhy(r.stdout);
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   // Signed out is said apart from every other failure and is not tried again here: a look that succeeds later clears it.
-  if (signedOutOf(r.stdout, r.status)) return { outcome: `${AGENT_NAME} is signed out on this computer; sign in again there and the next look carries on`, model: true, counted: Object.keys(counting).length > 0, failed: true, signedOut: true, agent: AGENT_NAME };
+  if (signedOutOf(r.stdout, r.status)) return { outcome: `${AGENT_NAME} is signed out on this computer; sign in again there and the next look carries on`, model: true, counted: Object.keys(counting).length > 0, failed: true, signedOut: true, agent: AGENT_NAME, ...(press ? { recorded: await passed('signed-out') } : {}) };
   const refused = hermes && await hermes.after(r, Object.keys(counting).length > 0); if (refused) return refused; // out of usage: asked again here
   if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;
-  if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it" + (hm ? hm.before : ''), model: true, counted };
+  if (r.status !== 0) return { outcome: "the drive did not finish its look; your drive's next look takes it" + (hm ? hm.before : ''), model: true, counted, ...(press ? { recorded: await passed('did-not-finish') } : {}) };
   // "Started" is said only for what is still working now that the look has ended (#3404): an agent heard from lately (#5486).
   let said = { outcome: `started: ${v.why}`, unstarted: false };
   if (/goals?$/.test(v.why)) {
@@ -367,12 +367,12 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     t.running = true;
     t.pending = false;
     t.looks += 1;
-    const kind = t.kind;
-    t.kind = 'wake';
+    const kind = t.kind, press = !!t.press;
+    t.kind = 'wake'; t.press = false;
     report({ taken: true });
     note(`${kind === 'look' ? 'look' : 'wake'} taken; starting a look`);
     let result;
-    try { result = await tick(kind); } catch { result = { outcome: "the look could not run; your drive's next look takes it", model: false, failed: true }; }
+    try { result = await tick(kind, { press }); } catch { result = { outcome: "the look could not run; your drive's next look takes it", model: false, failed: true }; }
     if (lockPath) freeLock(lockPath);
     t.running = false;
     // A look that could not start is said apart from one that ended: the band tells the builder within the minute.
@@ -383,8 +383,8 @@ function ticker({ tick, report = () => {}, lockPath, now = Date.now, log = () =>
     t.signedOutAt = result && result.signedOut ? now() : 0;
     if (t.pending && !t.signedOutAt) await go();
   }
-  t.wake = (kind) => {
-    if (kind === 'look') t.kind = 'look';
+  t.wake = (kind, { own = false } = {}) => { // own: this computer's own look, not a press it heard
+    if (kind === 'look') t.kind = 'look'; if (!own) t.press = true;
     if (t.running) {
       if (!t.pending) report({ pending: true });
       t.pending = true;

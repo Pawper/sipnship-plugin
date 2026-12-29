@@ -261,7 +261,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
   const theLock = lockPath(root);
-  const looks = ticker({ tick: tick || ((kind) => measuredTick({ root, plugin, env, hermes: hermesStep(root), look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind, { press }) => measuredTick({ root, plugin, env, press, hermes: hermesStep(root), look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
 
   // A lock naming a process that no longer exists: the look it held was lost when that process ended, with no
   // "look ended" line ever written and no answer kept for it (#3492). Said once, cleared so it never holds a
@@ -365,7 +365,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     if (open) localModels({ env, repoId, root, fetchFn, now: now() }); // the card and local models, their own call, at most once a minute (./local-models)
     if (open && beats % 4 === 3) askInstructions('looked');
     // Held by the listener alone (no session), the connection looks on the usual beat, as a timed drive would.
-    if (++beats % LOOK_EVERY === 0 && !sessionsAlive(env, now()) && listenerAlive(env, now())) looks.wake();
+    if (++beats % LOOK_EVERY === 0 && !sessionsAlive(env, now()) && listenerAlive(env, now())) looks.wake('wake', { own: true });
     if (beats % CHECK_EVERY === 0) { await refusedNow(); if (!ended) checkRelease(); }
   }, BEAT_MS);
 

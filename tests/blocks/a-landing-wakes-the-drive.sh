@@ -174,6 +174,7 @@ eq "wake-tick.js never promises a timed drive this project may not have; it name
 eq "a woken tick stays for its agents on a builder's own machine too, not only the project's runner (#3418)" "1 1 0" "$(grep -c 'SIPNSHIP_WAKE_KIND. is set' "$root/skills/project-drive/SKILL.md") $(grep -c 'console/wake-tick.js' "$root/skills/project-drive/SKILL.md") $(grep -c 'headless session kills the background agents it started ten minutes' "$root/skills/project-drive/SKILL.md")"
 eq "the backstop names itself as the runner's alone, so a builder's own machine's tick leans on rule 1 instead" "1" "$(grep -c 'It catches only the project.s own runner' "$root/skills/project-drive/SKILL.md")"
 # #3013, #3017: a start a connected plugin wake heard and did not take, recorded with why.
+. "$root/scripts/drive/wake-passed-lib.sh"
 wk_pass=$(wake_passed_comment wake runner-wake-busy "Maya's laptop")
 eq "a pass is said in plain words and carries its marker: who heard it, why, and which machine" "Maya's laptop, connected to this project, heard a press and did not start the round: it was left to the project's own wake, which was already on it.
 

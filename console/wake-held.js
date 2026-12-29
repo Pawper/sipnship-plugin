@@ -74,7 +74,7 @@ function step(t, now, note, wake, blocked = false) {
     if (!over || t.held !== h) return;
     drop();
     note(`the project's own run ${h.runId} has ended; taking the held wake again`);
-    return wake('wake');
+    return wake('wake', { own: true }); // the same press still waiting, not a new one
   });
 }
 

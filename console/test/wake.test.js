@@ -678,3 +678,30 @@ test("the runner wake that is busy is named by its run, and a waiting run a comm
   assert.ok(asked.some((a) => /status=in_progress/.test(a) && !a.includes('issue_comment')), 'a run already going is always counted');
   assert.strictEqual(await runnerWakeBusy(root, async () => ({ status: 0, stdout: '4821\n' })), 4821);
 });
+
+test("meeting the runner wake records a press, and nothing for the computer's own look", async () => {
+  const root = home();
+  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'), 'name: Drive wake\n');
+  const calls = [];
+  const run = async (cmd) => { calls.push(cmd); return { status: 0, stdout: cmd === 'gh' ? '1\n' : '' }; };
+  const own = await runTick({ root, plugin: '/plugin', run, press: false });
+  assert.deepStrictEqual(calls, ['gh']);
+  assert.strictEqual(own.recorded, false);
+  assert.strictEqual((await runTick({ root, plugin: '/plugin', run, press: true })).recorded, true);
+  assert.deepStrictEqual(calls, ['gh', 'gh', 'sh']);
+});
+
+test('the runner wake aside, a press held back by the gate is recorded, and the ticker tells a press from a look of its own', async () => {
+  const calls = [];
+  const run = async (cmd, args) => { calls.push(args[1]); return { status: 0, stdout: '' }; };
+  const gate = { check: async () => ({ verdict: 'skip', why: 'nothing has moved' }) };
+  assert.strictEqual((await runTick({ root: home(), plugin: '/plugin', run, gate, press: true })).recorded, true);
+  await runTick({ root: home(), plugin: '/plugin', run, gate, press: false });
+  assert.deepStrictEqual(calls, ['held-back']);
+  const heard = [];
+  const t = ticker({ tick: async (kind, o) => { heard.push(o.press); return { outcome: 'nothing to start' }; } });
+  await t.wake('wake', { own: true });
+  await t.wake();
+  assert.deepStrictEqual(heard, [false, true]);
+});

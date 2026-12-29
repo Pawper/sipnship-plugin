@@ -78,3 +78,8 @@ now_epoch=$(date -u +%s)
 
 echo "Drive issue #$issue, $(date -u +%Y-%m-%dT%H:%M:%SZ), read: $covered:"
 wake_report_lines "$(wake_report_rows "$rows")" "$since_epoch" "$now_epoch"
+# A repeat of a note is only posted with the next one like it, so this computer may still hold some (#6763).
+if [ -f .scratch/drive/wake-passed-last.txt ]; then
+  waiting=$(awk -F'\t' -v i="$issue " 'index($1, i) == 1 { n += $3 } END { print n + 0 }' .scratch/drive/wake-passed-last.txt)
+  [ "$waiting" -eq 0 ] || echo "Not on the issue yet, so not counted above: $waiting more on this computer, each like an earlier note."
+fi
