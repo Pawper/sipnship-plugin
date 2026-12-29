@@ -8,9 +8,12 @@ qk_ev() { node "$root/tests/runs-on-eval.js" "$@"; }
 PLAIN='["self-hosted","windows"]'; PR='["self-hosted","windows","pr"]'
 GITBASH='C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'; BASH_='bash --noprofile --norc -eo pipefail {0}'
 
-# The queue's run and the release's publishing ask for the project's machines (the wake, the notice and the lease: see #4871), with
+# A release's publishing leaves the kept machines to a batch (#5385): the pull request machines while machines are kept, any machine otherwise.
+eq "the release's publishing asks for the pull request machines while machines are kept, any machine when none is, the variable says never or it is unset" "[self-hosted,windows,pr] [self-hosted,windows] [self-hosted,windows] [self-hosted,windows]" "$(for qk_v in CI_KEEP_RUNNER=on CI_KEEP_RUNNER=off CI_KEEP_RUNNER=never UNRELATED=1; do qk_ev "$qk_w/plugin-release.yml" publish runs-on x "$qk_v" | tr -d " \"" | tr "\n" " "; done | sed "s/ $//")"
+
+# The queue's run asks for the project's machines (the wake, the notice and the lease: see #4871), with
 # machines kept, none kept, the variable unset or "never".
-for qk_j in "queue-drain.yml drain-windows" "plugin-release.yml publish"; do
+for qk_j in "queue-drain.yml drain-windows"; do
   qk_f=${qk_j% *}; qk_n=${qk_j#* }
   eq "$qk_n ($qk_f): the project's machines whatever CI_KEEP_RUNNER says, never a label the keep step moves" "[self-hosted,windows] [self-hosted,windows] [self-hosted,windows] [self-hosted,windows]" "$(for qk_v in CI_KEEP_RUNNER=on CI_KEEP_RUNNER=off CI_KEEP_RUNNER=never UNRELATED=1; do qk_ev "$qk_w/$qk_f" "$qk_n" runs-on x "$qk_v" | tr -d " \"" | tr "\n" " "; done | sed "s/ $//")"
 done
