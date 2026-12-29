@@ -115,6 +115,7 @@ else wc_at=$(date +%s); plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
 wc_plan_stage=$(plan_bound_stage_of "$PLAN_STAGE_FILE")
+[ "$wc_catch" = yes ] || plan_publish_again .scratch/drive/plan.txt "$here"  # a publish cut for time is made now (#6785)
 [ "$wc_catch" = yes ] || plan_published_line "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$wc_plan_rc" "$wc_plan_secs" "$wc_plan_stage"
 # A finished plan is kept; one stopped for time is replaced by the last finished one, so the approval and the
 # owed requests below are still read against a plan (#3722), and a look never ends with nothing but the stop.

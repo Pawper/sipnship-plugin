@@ -388,6 +388,7 @@ shell-1 a batch the line failed where no change reaches is sent again once (6137
 shell-1 a project that is not connected sends nothing from the audit or the rules sync (#6057)
 shell-6 a question about a change that has landed or closed is over (drive, #6102)
 shell-5 a slow read never leaves a look with nothing started (drive, #6010)
+shell-5 an approval reads the round in one go, finishes past its limit once read, and a cut publish is made (drive, #6785)
 shell-6 the quick checks before a push try the Linux beside Windows first
 shell-1 a landing run gives way to the drain behind it, and a lap names its calls (6172)
 queue a drain that landed looks once more, and reads on while its picture is sent (6156)

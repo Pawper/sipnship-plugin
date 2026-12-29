@@ -207,6 +207,7 @@ approval_left_out() {
   if printf '%s\n' "$1" | grep -q '^dispatch '; then alo_releases=$(release_issues); fi
   if printf '%s\n' "$1" | grep -qE '^(dispatch|release|fix-main) '; then alo_changes=$(open_changes); fi
   alo_areas=""; [ ! -f .claude/areas.txt ] || alo_areas=$(cat .claude/areas.txt)
+  notes_read $(printf '%s\n' "$1" | awk -F'\t' '$1 ~ /^dispatch / { n = split(substr($1, 10), a, " "); for (i = 1; i <= n; i++) { sub(/:$/, "", a[i]); if (a[i] ~ /^[0-9]+$/) print a[i] } }')
   printf '%s\n' "$1" | while IFS= read -r alo_l; do
     alo_head=${alo_l%%	*}; alo_rest=${alo_l#"$alo_head"}
     case "$alo_head" in
@@ -242,10 +243,26 @@ approval_left_out() {
   done
 }
 
+# notes_read N...: the comments of those issues in ONE call (#6785), kept in NOTES_READ for nothing_left_to_build: a
+# "N<TAB>" line for each issue answered, then "N<TAB>BODY" a comment, oldest first. With one issue, or when the read fails,
+# nothing is kept and each is asked about on its own.
+notes_read() {
+  NOTES_READ=""; [ $# -gt 1 ] || return 0
+  nr_q=""; for nr_n in "$@"; do nr_q="$nr_q i$nr_n: issueOrPullRequest(number: $nr_n) { ... on Issue { number comments(last: 100) { nodes { body } } } }"; done
+  NOTES_READ=$(gh api graphql -F owner='{owner}' -F name='{repo}' -f query="query(\$owner:String!,\$name:String!){repository(owner:\$owner,name:\$name){$nr_q}}" \
+    --jq '.data.repository | to_entries[] | .value | select(. != null and .number != null) | (.number | tostring) as $n | "\($n)\t", (.comments.nodes[] | "\($n)\t\(.body | gsub("\r"; "") | gsub("\n"; "\\n"))")' 2>/dev/null | tr -d '\r') || NOTES_READ=""
+}
+
 # nothing_left_to_build N: "yes" when issue N's newest note says nothing is left to build, or only closing it is (left-lib.sh),
 # so a kept round does not start it again (#6704). Anything unread is "no".
 nothing_left_to_build() {
-  nl_c=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null) || nl_c=
+  nl_tab=$(printf '\t')
+  case "
+${NOTES_READ:-}" in
+    *"
+$1$nl_tab"*) nl_c=$(printf '%s\n' "$NOTES_READ" | awk -v p="$1$nl_tab" 'index($0, p) == 1 { l = substr($0, length(p) + 1); if (l != "") print l }') ;;
+    *) nl_c=$(gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null) || nl_c= ;;
+  esac
   [ -n "$nl_c" ] || { echo no; return 0; }
   [ "$(left_is_nothing "$(left_comments_say "$nl_c")")" != yes ] || { echo yes; return 0; }
   left_release_nothing "$nl_c"

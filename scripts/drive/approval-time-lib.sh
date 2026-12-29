@@ -6,9 +6,12 @@ ap_begin() { ap_t0=$(date +%s); rm -f .scratch/drive/approval-steps.txt 2>/dev/n
 
 # ap_stage NAME: say the step just finished and the seconds so far, in .scratch/drive/approval-steps.txt (and on stderr with
 # APPROVAL_SHOW set, so no caller that reads both streams sees them). Past APPROVAL_SECONDS the check ends with the step and
-# the time it took, never silently: a tick cut off from outside says only that the check ran past its limit.
+# the time it took, never silently: a tick cut off from outside says only that the check ran past its limit. Once the round
+# is settled the reading is done and what is left is short, so from there on the check finishes and starts what was approved
+# (#6785): ending there threw the whole read away for the next look to do again.
 ap_stage() {
   ap_el=$(( $(date +%s) - ap_t0 )); mkdir -p .scratch/drive 2>/dev/null; echo "approval: step $1, ${ap_el}s in" >> .scratch/drive/approval-steps.txt 2>/dev/null; [ -z "${APPROVAL_SHOW:-}" ] || echo "approval: step $1, ${ap_el}s in" >&2
+  case "$1" in "round settled"|"units fitted"|fitted|"worktree checked"|"commands checked") return 0 ;; esac
   [ "$ap_el" -lt "${APPROVAL_SECONDS:-90}" ] || { echo "nothing: the approval check ran out of time after ${ap_el}s, in the step \"$1\" (its limit is ${APPROVAL_SECONDS:-90}s); the proposal stays approved and the next tick reads it again"; exit 0; }
 }
 
@@ -47,6 +50,7 @@ AP_CUT_FILE=.scratch/drive/approval-cut.txt
 # ap_read_name ARGS...: what a cut read was reading, in plain words.
 ap_read_name() {
   case " $* " in
+    *" api graphql "*) echo "several issues at once" ;;
     *" api user "*) echo "who you are signed in as" ;;
     *labels=drive*) echo "the drive issue" ;;
     */comments*) arn="$*"; arn=${arn#*/issues/}; echo "the comments on #${arn%%/*}" ;;
@@ -64,7 +68,10 @@ ap_bound_reads() {
   case "$ap_gh_bin" in */*) ;; *) return 0 ;; esac
   command -v timeout >/dev/null 2>&1 || return 0
   gh() {
-    case " $* " in *" -f "*|*" -F "*|*" --field "*|*" --raw-field "*|*" --input "*|*" -X POST "*|*" -X PATCH "*|*" -X PUT "*|*" -X DELETE "*) "$ap_gh_bin" "$@"; return $? ;; esac
+    case " $* " in
+      *" api graphql "*"query=query("*) ;;  # a query only reads, so it is bounded as any read is
+      *" -f "*|*" -F "*|*" --field "*|*" --raw-field "*|*" --input "*|*" -X POST "*|*" -X PATCH "*|*" -X PUT "*|*" -X DELETE "*) "$ap_gh_bin" "$@"; return $? ;;
+    esac
     [ "${1:-}" = api ] || { "$ap_gh_bin" "$@"; return $?; }
     apg_t=${APPROVAL_READ_SECONDS:-20}; case " $* " in *" --paginate "*) [ "$apg_t" -ge 30 ] || apg_t=30 ;; esac
     apg_left=$(( ${APPROVAL_SECONDS:-90} - $(date +%s) + ap_t0 )); [ "$apg_left" -ge 5 ] || apg_left=5; [ "$apg_t" -le "$apg_left" ] || apg_t=$apg_left

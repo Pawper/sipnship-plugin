@@ -28,9 +28,27 @@ landed=$(started_units "$comments" | awk -F'\t' -v open="$all_open" 'BEGIN { n =
 scratch=.scratch/drive; mkdir -p "$scratch" 2>/dev/null
 kept="$scratch/settle-final.txt"
 [ "$(head -n 1 "$kept" 2>/dev/null | tr -d '\r')" = "$started_iso" ] || printf '%s\n' "$started_iso" > "$kept" 2>/dev/null
+# Every issue still to be asked about is read in ONE call (#6785): three calls an issue ran the approval past its limit on a
+# round that had just landed. One line each, "N<TAB>open|closed<TAB>STATE or -<TAB>noted yes|no<TAB>times reopened since".
+# An issue that read did not answer, or all of them when it fails, is asked about on its own, as before.
+ask=$(for n in $landed; do grep -qx "$n" "$kept" 2>/dev/null || echo "$n"; done)
+reads=""; q=""
+for n in $ask; do q="$q i$n: issueOrPullRequest(number: $n) { ... on Issue { number state labels(first: 50) { nodes { name } } comments(last: 100) { nodes { body createdAt } } timelineItems(last: 20, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } } } }"; done
+[ -z "$q" ] || reads=$(gh api graphql -F owner='{owner}' -F name='{repo}' -f query="query(\$owner:String!,\$name:String!){repository(owner:\$owner,name:\$name){$q}}" \
+  --jq ".data.repository | to_entries[] | .value | select(. != null and .number != null) | [(.number | tostring), (.state | ascii_downcase), ([.labels.nodes[].name | ascii_downcase | select(startswith(\"state:\"))] | first // \"\" | sub(\"^state: ?\"; \"\") | if . == \"\" then \"-\" else . end), (if ([.comments.nodes[] | select((.body | contains(\"<!-- sipnship-settled $started_iso -->\")) or (.createdAt >= \"$started_iso\" and (.body | test(\"(^|\\n)Settled:\"))))] | length) > 0 then \"yes\" else \"no\" end), ([.timelineItems.nodes[] | select(.createdAt >= \"$started_iso\")] | length | tostring)] | @tsv" 2>/dev/null | tr -d '\r')
 facts=""
-for n in $landed; do
-  ! grep -qx "$n" "$kept" 2>/dev/null || continue
+tab=$(printf '\t')
+for n in $ask; do
+  line=$(printf '%s\n' "$reads" | grep "^$n$tab")
+  if [ -n "$line" ]; then
+    set -- $line
+    [ "$2" = open ] || { echo "$n" >> "$kept"; continue; }
+    state=$3; [ "$state" != - ] || state=""; reopened=$5
+    [ "$4" != yes ] || { echo "$n" >> "$kept"; reopened=1; }
+    facts="${facts}${n}${tab}${state}${tab}$([ "$reopened" -gt 0 ] && echo yes || echo no)
+"
+    continue
+  fi
   row=$(gh api "repos/{owner}/{repo}/issues/$n" --jq 'select(.state == "open") | [.number, ([.labels[].name | ascii_downcase | select(startswith("state:"))] | first // "" | sub("^state: ?"; ""))] | @tsv' 2>/dev/null | tr -d '\r')
   [ -n "$row" ] || { echo "$n" >> "$kept"; continue; }
   noted=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq "[.[] | select((.body | contains(\"<!-- sipnship-settled $started_iso -->\")) or (.created_at >= \"$started_iso\" and (.body | test(\"(^|\\n)Settled:\"))))] | length" 2>/dev/null | tr -d '\r')

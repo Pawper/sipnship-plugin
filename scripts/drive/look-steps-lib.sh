@@ -74,3 +74,14 @@ release_beside_end() {
   case "$rb_rc" in 124|137) echo "cut: preparing a release did not finish in $rb_secs seconds, so the look went on without it; the next look takes it up" ;; esac
   tail -n 1 "$rb_out" 2>/dev/null | grep -v '^release: nothing to release' || true
 }
+
+# plan_publish_again PLAN_FILE DRIVE_DIR: a publish cut for time (#6785) is run once more from the round the plan saved,
+# outside the plan's bound, so a proposed round reaches the board in the look that made it; the plan's "not published:"
+# line then becomes what the publisher said. A second publish that fails leaves the line as it was.
+plan_publish_again() {
+  grep -q '^not published: the publish did not finish' "$1" 2>/dev/null || return 0
+  ppa_areas=.claude/areas.txt; [ -f "$ppa_areas" ] || ppa_areas=.scratch/drive/areas-guessed.txt
+  ppa_out=$(timeout "${PUBLISH_AGAIN_SECONDS:-90}" sh "${WAKE_PUBLISH:-$2/publish-round.sh}" --areas "$ppa_areas" .scratch/drive/round.txt 2>&1) || return 0
+  ppa_line="published: $(printf '%s\n' "$ppa_out" | sed -n 1p)"
+  awk -v l="$ppa_line" '/^not published: the publish did not finish/ { print l; next } { print }' "$1" > "$1.again" && mv -f "$1.again" "$1"
+}
