@@ -97,12 +97,14 @@ eq "the drain's settling asks it first, and settles by the old rule when it left
 hb_reset; hb_design 42; printf 'queue:hold,queue:paused,state:blocked' > "$hb_dir/lb-900"
 eq "a batch carrying marks of its own is still read and still closed" "rc=0 1" "$(hb_run 'batch_close_held 900' | tail -n 1) $(hb_wc 'state=closed' write.calls)"
 # A change another agent is reading, or sent back, is taken out of a batch that already carries it (#5078).
-hb_reset; printf '<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n' > "$hb_dir/cm-42"
+# The comments read answers author, kind, tie, what its app may do, mark: here the owner's own.
+hb_own() { while IFS= read -r hb_l; do printf 'maya\tUser\tOWNER\tnone\t%s\n' "$hb_l"; done; }
+hb_reset; printf '<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n' | hb_own > "$hb_dir/cm-42"
 hb_out=$(hb_run 'pr_field() { echo "sha$1"; }; settled=""; batch_close_held 900; echo "settled=[$settled]"')
 eq "a batch carrying a change sent back is closed, its run cancelled, the reason named, the others put together again" "rc=0 1 1 1 1" "$(printf '%s\n' "$hb_out" | tail -n 1) $(hb_wc 'state=closed' write.calls) $(hb_wc 'batch-900' cancelled) $(hb_wc 'sent it back with something to fix' notes) $(hb_has 'settled=[ 900]' "$hb_out")"
-hb_reset; printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n' > "$hb_dir/cm-42"
+hb_reset; printf '<!-- sipnship-reading head=sha42 state=reading findings=0 -->\n' | hb_own > "$hb_dir/cm-42"
 eq "one whose reading has not ended is taken out the same way" "rc=0 1" "$(hb_run 'pr_field() { echo "sha$1"; }; batch_close_held 900' | tail -n 1) $(hb_wc 'state=closed' write.calls)"
-hb_reset; printf '<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n<!-- sipnship-reading head=sha42 state=sound findings=0 -->\n' > "$hb_dir/cm-42"
+hb_reset; printf '<!-- sipnship-reading head=sha42 state=sent-back findings=2 -->\n<!-- sipnship-reading head=sha42 state=sound findings=0 -->\n' | hb_own > "$hb_dir/cm-42"
 eq "one read again and sound stays in its batch" "rc=1 0" "$(hb_run 'pr_field() { echo "sha$1"; }; batch_close_held 900' | tail -n 1) $(hb_wc 'state=closed' write.calls)"
 eq "and is found by its body's mark, never by its labels, so a run never leaves it behind" "1" "$(grep -c 'select(is_batch)' "$hb_q/turn.sh")"
 eq "turn_open_batches never reads labels" "0" "$(sed -n '/^turn_open_batches() {/,/^}/p' "$hb_q/turn.sh" | grep -c 'labels')"

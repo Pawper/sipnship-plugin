@@ -2,7 +2,8 @@
 # Fail a pull request whose latest reading of its head commit sent it back (specs/009-queue-requests, "A change is
 # read by another agent before it lands"). The drive leaves one mark on the change,
 # `<!-- sipnship-reading head=SHA state=reading|sound|sent-back findings=N -->`; the queue holds a change still being
-# read, so only "sent back" fails here. A mark of an earlier head says nothing, and a read that fails holds nothing.
+# read, so only "sent back" fails here. A mark of an earlier head says nothing, a mark from anyone who may not write to
+# the repository counts for nothing (reading_marks), and a read that fails holds nothing.
 # Usage: sh scripts/ci/reading-check.sh PR (no number, as before a push, checks nothing)
 here=$(dirname "$0")
 . "$here/rules-lib.sh"
@@ -11,9 +12,9 @@ pr=${1:-}
 [ -n "$pr" ] || { echo "No pull request yet, so there is no reading to check."; exit 0; }
 head=$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq .head.sha 2>/dev/null | tr -d '\r') ||
   { echo "The reading could not be read, so nothing was held."; exit 0; }
-bodies=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments?per_page=100" --jq '.[].body' 2>/dev/null) ||
+marks=$(reading_marks "$pr") ||
   { echo "The reading could not be read, so nothing was held."; exit 0; }
-state=$(printf '%s\n' "$bodies" | tr -d '\r' | awk -v head="$head" '
+state=$(printf '%s\n' "$marks" | awk -v head="$head" '
   /<!-- sipnship-reading / && index($0, "head=" head " ") { s = $0; sub(/.*state=/, "", s); sub(/ .*/, "", s); last = s }
   END { print last }')
 case "$state" in

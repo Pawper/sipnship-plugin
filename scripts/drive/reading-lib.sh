@@ -1,7 +1,7 @@
 #!/bin/sh
 # A change is read by another agent before it lands (specs/009-queue-requests, "A change is read by another agent before
 # it lands", #5078). The drive's part: which readers a change gets, the one line a reading leaves on the change, and which
-# findings stand. Sourced by the drive; functions only, no model and no gh.
+# findings stand. Sourced by the drive; functions only, no model, and only reading_comments calls gh.
 
 # reading_rule_on
 # Whether the rule "Another agent reads a change before it lands" is on here: off only when .claude/rules-off.txt names it.
@@ -34,8 +34,13 @@ reading_line() {
   printf '<!-- sipnship-reading head=%s state=%s findings=%s -->\n' "$1" "$2" "$3"
 }
 
+# reading_comments PR
+# The change's reading marks from those who may write to the repository, for reading_state; a mark from anyone else is
+# not a reading. Run from the project's root; the project's own reader (reading_marks, rules-lib.sh) decides.
+reading_comments() ( . "${QUEUE_RULES_LIB:-scripts/ci/rules-lib.sh}" && reading_marks "$1" )
+
 # reading_state COMMENTS HEAD
-# COMMENTS: the change's comments, one line each at least. Prints the state of the latest reading of HEAD, or none.
+# COMMENTS: what reading_comments printed. Prints the state of the latest reading of HEAD, or none.
 # A reading of an earlier head says nothing about this one.
 reading_state() {
   printf '%s\n' "$1" | awk -v head="$2" '

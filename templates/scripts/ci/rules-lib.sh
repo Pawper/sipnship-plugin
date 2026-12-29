@@ -48,6 +48,35 @@ rules_locked() {
   done
 }
 
+# reading_marks PR: the reading marks on change PR (`<!-- sipnship-reading ... -->`), one a line, oldest first, and only
+# those from someone who may write to the repository: its owner, a person GitHub gives write or more, or an app that may
+# write. Anyone may be able to comment, so a mark from anyone else is as if it were not there, or a stranger could hold a
+# change or release one. Fails when the comments cannot be read; a mark whose author's right cannot be read is not
+# counted. REST only.
+reading_marks() {
+  # An app's comment says what the app may do; a person's says only how they are tied to the repository, not what they may do.
+  rm_rows=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[] | [.user.login, .user.type, (.author_association // "NONE"), (.performed_via_github_app.permissions.contents // "none")] as $by | (.body // "") | split("\n")[] | select(contains("<!-- sipnship-reading ")) | $by + [.] | @tsv' 2>/dev/null) || return 1
+  rm_tab=$(printf '\t'); rm_known=" "
+  printf '%s\n' "$rm_rows" | tr -d '\r' | while IFS="$rm_tab" read -r rm_login rm_type rm_tie rm_app rm_mark; do
+    [ -n "$rm_mark" ] || continue
+    if [ "$rm_type" = Bot ]; then
+      [ "$rm_app" = write ] || [ "$rm_login" = "sipnship[bot]" ] || continue
+    elif [ "$rm_tie" != OWNER ]; then
+      case "$rm_known" in
+        *" $rm_login=yes "*) ;;
+        *" $rm_login=no "*) continue ;;
+        *)
+          rm_may=$(gh api "repos/{owner}/{repo}/collaborators/$rm_login/permission" --jq .permission </dev/null 2>/dev/null | tr -d '\r')
+          case "$rm_may" in
+            admin | maintain | write) rm_known="$rm_known$rm_login=yes " ;;
+            *) rm_known="$rm_known$rm_login=no "; continue ;;
+          esac ;;
+      esac
+    fi
+    printf '%s\n' "$rm_mark"
+  done
+}
+
 # The sync and the person's own switch (scripts/ci/rules-sync.sh, and
 # sh scripts/rules.sh off|on). Pure: they print, and touch nothing.
 #   rules_ids_of          stdin to its ids, one per line, sorted: from the

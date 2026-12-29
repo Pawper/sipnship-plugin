@@ -55,7 +55,7 @@ batch_member_hold_why() {
 # (specs/009-queue-requests, "A change is read by another agent before it lands", #5078). The drive leaves one mark on the
 # change a reading is made of (`<!-- sipnship-reading head=SHA state=reading|sound|sent-back findings=N -->`); the latest
 # mark for the change's current head counts, a mark of an earlier head says nothing. A change nothing has read, and one
-# whose reading is sound, is free, and with the rule off the queue lands on green as it did.
+# whose reading is sound, is free; only a mark from someone who may write to the repository counts (reading_marks); with the rule off the queue lands on green as it did.
 # QUEUE_READING_HOLD=off turns it off. Nothing when a read fails, since a failed read never holds anything. REST only.
 batch_reading_why() {
   [ "${QUEUE_READING_HOLD:-on}" != off ] || return 0
@@ -63,7 +63,7 @@ batch_reading_why() {
   ! ( . "${QUEUE_RULES_LIB:-scripts/ci/rules-lib.sh}" && rule_off_day change-read ) >/dev/null 2>&1 || return 0
   brw_head=$(pr_field "$1" 2 2>/dev/null) || brw_head=""
   [ -n "$brw_head" ] && [ "$brw_head" != null ] || return 0 # the head the round already read; no read of its own
-  brw_state=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null | tr -d '\r' | awk -v head="$brw_head" '
+  brw_state=$( . "${QUEUE_RULES_LIB:-${here:-scripts/ci}/rules-lib.sh}" && reading_marks "$1" | awk -v head="$brw_head" '
     /<!-- sipnship-reading / && index($0, "head=" head " ") { s = $0; sub(/.*state=/, "", s); sub(/ .*/, "", s); last = s }
     END { print last }') || brw_state=""
   case "$brw_state" in

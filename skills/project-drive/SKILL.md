@@ -873,8 +873,9 @@ builder turned the rule off on Rules.
   `reading_standing` keeps only what was not refuted. Post `reading_line HEAD STATE N` with one plain comment on the change
   (`reading` when started, then `sound` or `sent-back`); a standing finding goes to the building agent as that comment.
 - A finding that would not hurt a person, break something working, miss what was asked or land past a pause does not keep
-  the change back: file it as its own issue. A change whose `reading_state` for its head is `reading` or `sent-back`
-  is not put in a batch (`reading_holds`).
+  the change back: file it as its own issue. Read a change's marks only with `reading_comments N`, which keeps those
+  from people and apps that may write to the repository; anyone else's counts for nothing. A change whose
+  `reading_state` for its head is `reading` or `sent-back` is not put in a batch (`reading_holds`).
 
 ## d. Hangups while pursuing
 
