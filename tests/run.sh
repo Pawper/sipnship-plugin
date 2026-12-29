@@ -230,23 +230,11 @@ door_usual_block() {
   return $ub_rc
 }
 if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
-  if [ -z "$touched" ]; then printf 'touching: name at least one file\n'; exit 2; fi
-  ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
-  tp=$(set -f; suite_text "$root/tests/run.sh" | parts_touching $touched)
-  if [ -z "$tp" ]; then
-    printf 'touching: no part of the suite names those files; nothing to run (sh tests/run.sh --part NAME runs one part)\n'
-    exit 0
-  fi
-  printf 'touching: %s\n' "$(printf '%s' "$tp" | join_lines)"
-  tt_rc=0
-  for tt_part in $tp; do
-    tt_t=$(date +%s)
-    printf '\n== part %s\n' "$tt_part"
-    RUN_ROOT=$root sh "$root/tests/run.sh" --part "$tt_part" $ff || tt_rc=1
-    printf 'part  %s: %ss\n' "$tt_part" "$(( $(date +%s) - tt_t ))"
-  done
-  printf '\ntotal  %ss for the parts above\n' "$(( $(date +%s) - suite_start ))"
-  exit $tt_rc
+  # (one Node program, tests/run.mjs, #6838: it picks the parts and runs each, timed)
+  ff=no; [ "$fail_fast" = yes ] && ff=yes
+  SUITE_START_MS=$((suite_start * 1000)); export SUITE_START_MS
+  set -f; node "$root/tests/run.mjs" touching "$root" "$(parts_file)" "$ff" $touched
+  exit $?
 fi
 if [ -n "$block_only" ] && [ -z "$RUN_PART" ]; then
   if ! suite_text "$root/tests/run.sh" | suite_blocks | grep -qxF -- "$block_only"; then
