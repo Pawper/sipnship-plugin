@@ -108,6 +108,7 @@ drain_drop_waiting() {
       if [ -n "$h_why" ] && [ "$h_why" = "${PAUSED_WHY:-}" ]; then printf '%s\n' "$h_num" >> "$flaky_dir/paused.now"; fi
       if [ -n "$h_why" ]; then printf '%s ' "$h_num"; fi
     done)
+  ! command -v pause_words_look >/dev/null 2>&1 || pause_words_look # a paused change's waiting checks say so (#6253)
   # A change whose issue waits on the owner is held too, label or not (#2030).
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   if command -v prs_closing_waiting >/dev/null 2>&1; then

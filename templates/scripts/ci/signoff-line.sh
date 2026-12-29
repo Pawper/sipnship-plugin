@@ -48,7 +48,7 @@ case "$mode" in
     fi ;;
   settle)
     case "$newest" in
-      "pending	$waiting")
+      "pending	Waiting for SipNShip's line"*) # the plain words, or a paused change's (queue/pause.sh)
         if [ "${3:-}" = failed ]; then st=failure; why="Failed: a check in this run failed."; else st=success; why="Every check that ran is green."; fi
         signoff_write "$sha" "$st" "$why" || { echo "signoff-line: could not write the result on $sha." >&2; exit 1; }
         echo "The checks ran in this run, so its own result replaces the waiting one." ;;

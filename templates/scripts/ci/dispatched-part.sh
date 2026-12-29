@@ -100,6 +100,11 @@ part_carry() {
 # the words on SHA could not be read or one could not be posted.
 part_announce() {
   pa_have=$(gh api "repos/{owner}/{repo}/commits/$1/status?per_page=100" --jq '.statuses[] | .context') || return 1
+  # A change paused by the time this run began is sent nothing more until resumed (queue/pause.sh, PW_PART_PAUSED).
+  case ",${JOB_LABELS:-}," in
+    *,queue:paused,*) pa_word="Waiting because this change is paused; resume it and what is unsent is sent" ;;
+    *) pa_word="Waiting for a machine in line" ;;
+  esac
   for pa_part in $2; do
     [ "$pa_part" != checks ] || continue
     if printf '%s\n' "$pa_have" | tr -d '\r' | grep -qxF "CI part: $pa_part"; then continue; fi
@@ -108,7 +113,7 @@ part_announce() {
       gh api "repos/{owner}/{repo}/statuses/$1" -f state=success -f context="CI part: $pa_part" -f description="$pa_why" -f target_url="$run_url" >/dev/null || return 1
       continue
     fi
-    gh api "repos/{owner}/{repo}/statuses/$1" -f state=pending -f context="CI part: $pa_part" -f description="Waiting for a machine in line" >/dev/null || return 1
+    gh api "repos/{owner}/{repo}/statuses/$1" -f state=pending -f context="CI part: $pa_part" -f description="$pa_word" >/dev/null || return 1
   done
   return 0
 }

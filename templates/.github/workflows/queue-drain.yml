@@ -106,7 +106,7 @@ permissions:
   pull-requests: write
   actions: write
   checks: read
-  statuses: read
+  statuses: write # only to say that a paused change's waiting checks are paused (queue/pause.sh)
   id-token: write
 
 # One place in line for the triggered drains. A run a person starts for another machine, and each rehearsal, has a

@@ -114,6 +114,57 @@ requests_pause() {
   # A paused change's checks use no machines: with the line off, a run going on its current head is stopped, and
   # pause_restart starts it again when the change is resumed (#5518, #3794); with the line on, it runs to its end.
   if [ "$rp_out" = paused ]; then pause_stop "$3" || true; fi
+  [ -z "$rp_out" ] || pause_words "$3" || true
+  return 0
+}
+
+# The words of a check still waiting for SipNShip's line on a change's head, and its words while the change is paused:
+# the line sends a paused change nowhere, so "waiting for a machine" would not be true of it (#6253).
+PW_PART="Waiting for a machine in line"
+PW_PART_PAUSED="Waiting because this change is paused; resume it and what is unsent is sent"
+PW_SUM="Waiting for SipNShip's line to check this change"
+PW_SUM_PAUSED="Waiting for SipNShip's line, which sends nothing while this change is paused"
+
+# pause_words PR: an open change's waiting checks (pending, naming no run) are said as paused while it carries the
+# label, and as waiting again once it does not. Read from the change itself, so it is safe to run any number of
+# times. $flaky_dir/pause.words keeps the changes said as paused, so a label taken off by hand is put right too.
+# Written with this step's own token, then the queue's; never fatal.
+pause_words() {
+  pw_info=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq '"\(.state)\t\(.head.sha)\t\([.labels[].name] | join(","))"' 2>/dev/null | tr -d '\r') || return 0
+  case "$(printf '%s' "$pw_info" | cut -f1)" in
+    open) ;;
+    closed) record_by pause.words "$1"; return 0 ;;
+    *) return 0 ;;
+  esac
+  pw_sha=$(printf '%s' "$pw_info" | cut -f2)
+  pw_paused=no; ! printf '%s' "$pw_info" | cut -f3 | tr ',' '\n' | grep -qix 'queue:paused' || pw_paused=yes
+  pw_states=$(gh api "repos/{owner}/{repo}/commits/$pw_sha/status?per_page=100" --jq '.statuses[] | [.context, .state, (.target_url // ""), (.description // "")] | @tsv' 2>/dev/null | tr -d '\r') || return 0
+  pw_new=$(printf '%s\n' "$pw_states" | awk -F'\t' -v OFS='\t' -v paused="$pw_paused" -v p="$PW_PART" -v pp="$PW_PART_PAUSED" -v s="$PW_SUM" -v sp="$PW_SUM_PAUSED" '
+    $2 != "pending" || $3 != "" { next }
+    { if ($1 ~ /^CI part: /) { a = p; b = pp } else if ($1 == "CI passed") { a = s; b = sp } else next
+      if (paused == "yes" && $4 == a) print $1, b; else if (paused == "no" && $4 == b) print $1, a }')
+  pw_refused=""
+  while IFS="$(printf '\t')" read -r pw_context pw_word; do
+    [ -n "$pw_context" ] || continue
+    gh api "repos/{owner}/{repo}/statuses/$pw_sha" -f state=pending -f context="$pw_context" -f description="$pw_word" >/dev/null 2>&1 ||
+      gh_write api "repos/{owner}/{repo}/statuses/$pw_sha" -f state=pending -f context="$pw_context" -f description="$pw_word" >/dev/null 2>&1 || pw_refused=yes
+  done <<PW_EOF
+$pw_new
+PW_EOF
+  if [ -n "$pw_refused" ]; then say "pause: #$1's waiting checks could not be renamed; GitHub refused the write."; return 0; fi
+  if [ "$pw_paused" = yes ]; then record_by pause.words "$1" yes; else record_by pause.words "$1"; fi
+  return 0
+}
+
+# pause_words_look: once for each set of paused changes a round reads (paused.now), put the words right on those and
+# on the ones said as paused before: a change opened paused, or labelled or unlabelled by hand, asks no request.
+pause_words_look() {
+  pwl_now=$(tr '\n' ' ' 2>/dev/null < "$flaky_dir/paused.now" || true)
+  [ "${pwl_last-unread}" != "$pwl_now" ] || return 0
+  pwl_last=$pwl_now
+  for pwl_n in $({ printf '%s\n' $pwl_now; cut -f1 "$flaky_dir/pause.words" 2>/dev/null || true; } | awk 'NF && !s[$0]++'); do
+    pause_words "$pwl_n" || true
+  done
   return 0
 }
 

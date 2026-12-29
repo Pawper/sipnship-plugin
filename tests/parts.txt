@@ -20,6 +20,7 @@ shell-5 reading a run
 queue the queue on the service road (spec 006)
 shell-5 requests never stop the drain (queue)
 shell-6 a pause is seen before anything lands (queue)
+shell-6 a paused change says its waiting checks are paused (queue)
 shell-6 an off line says so and why in the queue log, a batch check line and the audit
 shell-1 the drain files rule requests (spec 016)
 shell-1 the queue leaves no issue In progress behind
