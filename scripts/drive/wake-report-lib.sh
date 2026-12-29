@@ -80,6 +80,7 @@ wake_report_lines() {
       if (w == "runner-wake-busy") w = "the runner wake was already on it"
       else if (w == "check-failed") w = "the check could not run there"
       else if (w == "agent-not-started") w = "the coding agent could not be started there"
+      else if (w == "nothing-started") w = "the look ended with no agent still working"
       else w = "not taken there"
       return w rest
     }
@@ -105,8 +106,13 @@ wake_report_lines() {
         print line
       }
       print "Totals (started / looked but nothing started / heard a press and did not take it):"
+      plugin = 0; for (w in words) if (w == "wake" || w == "look") plugin = 1
       for (w in words) printf "  %s: %d started, %d looked, %d passed\n", w, tot[w, "started"] + 0, tot[w, "looked"] + 0, tot[w, "passed"] + 0
-      if (passes == 0) { print "Plugin wake connected but did not take the start: none recorded in this window."; exit }
+      if (passes == 0) {
+        print "Plugin wake connected but did not take the start: none recorded in this window."
+        if (!plugin) print "No plugin wake started a round, looked, or recorded a pass here: no computer was connected, or one was and left no record."
+        exit
+      }
       print "Plugin wake connected but did not take the start: " passes " time" (passes == 1 ? "" : "s") ", because:"
       for (k = 1; k <= nr; k++) printf "  %s: %d\n", order[k], why[order[k]]
     }'

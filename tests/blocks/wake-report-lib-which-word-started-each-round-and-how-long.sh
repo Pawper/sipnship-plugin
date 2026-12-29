@@ -54,3 +54,7 @@ Plugin wake connected but did not take the start: 2 times, because:
   the runner wake was already on it: 1
   the coding agent could not be started there: 1" "$(wake_report_lines "$(wake_report_rows "$wr_rl")" 0 "$wr_now")"
 
+# #6763: a look that ended with no agent working is told apart, and a window with no plugin wake at all says so.
+wr_n1="2026-11-26T13:50:00Z	maya	$(wake_passed_comment look nothing-started "Maya's laptop" | tr '\n' '~' | sed 's/~/\\n/g')"
+eq "a pass with nothing started is named, not left as not taken there" "  2026-11-26T13:50:00Z  passed  by: look  (the look ended with no agent still working, on Maya's laptop)" "$(wake_report_lines "$(wake_report_rows "$wr_n1")" 0 "$wr_now" | grep 'passed  by')"
+eq "no plugin wake record at all says what that could mean" "No plugin wake started a round, looked, or recorded a pass here: no computer was connected, or one was and left no record." "$(wake_report_lines "$(wake_report_rows "$wr_c4")" 0 "$wr_now" | tail -n 1)"

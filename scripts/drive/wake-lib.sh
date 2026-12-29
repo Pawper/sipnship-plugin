@@ -289,6 +289,7 @@ wake_passed_comment() {
     runner-wake-busy) wpc_why=$2; wpc_say="it was left to the project's own wake, which was already on it" ;;
     check-failed) wpc_why=$2; wpc_say="the check could not run on that computer, so your drive's next look takes it" ;;
     agent-not-started) wpc_why=$2; wpc_say="the coding agent could not be started on that computer, so your drive's next look takes it" ;;
+    nothing-started) wpc_why=$2; wpc_say="the look ended with none of its agents still working, so your drive's next look takes it" ;;
     *) wpc_why=other; wpc_say="it was not taken there, so your drive's next look takes it" ;;
   esac
   wpc_m=$(printf '%s' "${3:-}" | tr -d '"\<>\r\n' | cut -c1-80)
