@@ -68,6 +68,7 @@ wide_running() {
 narrow_running() {
   [ -z "${RUNNING_NARROWED+x}" ] || return 0
   command -v unit_areas >/dev/null 2>&1 || . "$here/area-plan-lib.sh"
+  command -v open_changes >/dev/null 2>&1 || . "$here/open-change-lib.sh"  # wide_running reads the open changes (#6844)
   RUNNING_NARROWED=$(wide_running "$1" "$2"); export RUNNING_NARROWED
 }
 
