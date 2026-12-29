@@ -90,6 +90,6 @@ closes_notes() {
   for cn_n in $(closes_missing "$(closes_rows "$2")"); do
     ! printf '%s\n' "${3:-}" | grep -qx "$cn_n" || continue
     cn_title=$(printf '%s\n' "$1" | awk -F'\t' -v n="$cn_n" '$1 == "pr" && $2 == n { print $3; exit }')
-    printf 'closes: pull request #%s %swould fail the closes check: it names no issue it closes. Your agent gives it one; nothing is needed from you.\n' "$cn_n" "${cn_title:+“$cn_title” }"
+    printf 'closes: pull request #%s %swould fail the closes check: it names no issue it closes. The closes pass gives it one, or asks you which issue it closes.\n' "$cn_n" "${cn_title:+“$cn_title” }"
   done
 }

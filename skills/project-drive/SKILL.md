@@ -110,6 +110,11 @@ The drive works the ready list in rounds, so many issues land in little time wit
   whose last push (the head commit's time, never the pull request's update time) is under 10 minutes old when red, or under 30 when it conflicts, has an agent at work (a comment, your own post, a worktree or a check re-run never counts: none ends when the agent does),
   so the plan shows it on an unnumbered `busy` line instead of `merge-main` or `fix-pr`, and a later
   tick looks again.
+- **A `closes:` line in the plan is acted on by the coordinator, on the tick that prints it.** It means an open pull request
+  names no issue it closes, and it is not a numbered goal. Run `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/closes-pass.sh" --apply`:
+  a change that is only a spec and mocks, a design-only one held for the builder's read included (the hold stays), gets a small
+  issue filed In progress and a `Closes #N` line; any other change is listed for a person, so leave one ask on its issue (or on the
+  pull request when it names none) saying which issue it should close. It is safe to run again, and no agent is sent for it.
 
 ## a. Read the state and the standing approval
 
