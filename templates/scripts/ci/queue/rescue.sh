@@ -171,7 +171,16 @@ batch_proof_ok() {
   [ "$bpo_rc" -eq 0 ] || return 2
   bpo_miss=$(printf '%s\n' "$bpo_all" | while IFS= read -r bpo_l; do case " $bpo_own " in *" ${bpo_l%%:*} "*) printf '%s\n' "$bpo_l" ;; esac; done)
   [ -n "$bpo_miss" ] || return 0
-  bpo_said="The batch changes the checks themselves, and main's own rules call for test parts its run did not pass ($(printf '%s\n' "$bpo_miss" | sed 's/:.*//' | sed "s/^/$bpo_pre/; s/\$/$bpo_suf/" | paste -sd, - | sed 's/,/, /g')). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land."
+  # Each part by the name its page shows, with what was seen of it; why is not known here.
+  bpo_named=$(printf '%s\n' "$bpo_miss" | awk -v pre="$bpo_pre" -v suf="$bpo_suf" '{
+    n = $0; sub(/:.*/, "", n); w = "not passed"
+    if ($0 ~ /has not run on this commit/) w = "never ran"
+    else if (match($0, / is [a-z_]+ on this commit/)) {
+      w = substr($0, RSTART + 4, RLENGTH - 19)
+      if (w ~ /^(pending|queued|waiting|in_progress)$/) w = "not finished"; else if (w == "failure") w = "red"; else if (w == "error") w = "ended with no result"
+    }
+    o = o (o == "" ? "" : ", ") pre n suf " (" w ")" } END { print o }')
+  bpo_said="The batch changes the checks themselves, so every test part main's own rules call for must have passed on it, and these did not: $bpo_named. Nothing merged; the changes are tested again in smaller groups, and those that pass land."
   echo "$bpo_said"
   return 1
 }

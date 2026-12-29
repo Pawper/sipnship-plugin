@@ -39,7 +39,8 @@
 #     BASE, when set, is the commit of the base branch the line named for
 #     every part of one sending: the change joins that commit, not the base
 #     as it is now, its words carry it, and the sign-off counts a part's pass
-#     only when it was proved against the same one.
+#     only when it was proved against the same one. A run that finds its part
+#     already passed on that head and base ends at once, writing nothing.
 #   sh "$RUNNER_TEMP/line-ci/dispatched-run.sh" --ended [--part NAME] PR [RUN_URL]
 #     After the job, whatever happened: when a pending status was posted and
 #     no verdict followed (the run was cancelled, timed out or broke), posts
@@ -154,6 +155,8 @@ if [ -n "$want_head" ] && [ "$want_head" != "$sha" ]; then
   say "This commit is no longer the change's newest; its newer commit is checked on its own."; exit 0
 fi
 [ "$head_repo" = "$base_repo" ] || verdict failure "This change comes from another copy of the project, so only its own push checks it." 1
+# A second run of a part or the sign-off, starting after its twin passed, ends here (scripts/ci/dispatched-part.sh, #6709).
+if [ -n "$one" ] && . "$here/dispatched-part.sh" && part_passed_already; then say "\"$context\" already passed on this commit and base, so this run writes nothing."; exit 0; fi
 # Its one full run is the result: the status is made true (success), not left as an earlier writer's waiting or error word.
 if own_run_proved; then verdict success "Proven by this batch's own full run." 0; fi
 

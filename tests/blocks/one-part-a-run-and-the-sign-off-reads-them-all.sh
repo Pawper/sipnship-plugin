@@ -202,6 +202,20 @@ eq "and refuses a part proved against another commit of main, naming it" \
   "1|CI passed|pending|Reading the result of each part|$pb_url#on-$pb_sent;CI passed|failure|Checked against another version of main: beds. Passed: checks.|$pb_url#on-$pb_sent;" \
   "$(pb_run --part signoff 7 none "$pb_url" -- 'PB_MATRIX=["beds"]' "BASE=$pb_sent" "PB_STATES=$pb_on$pb_main")"
 eq "the repository's copy of the part's script is the template's" "same" "$(if [ ! -f "$root/../scripts/ci/dispatched-part.sh" ] || cmp -s "$root/templates/scripts/ci/dispatched-part.sh" "$root/../scripts/ci/dispatched-part.sh"; then echo same; fi)"
+# A part the line sent twice (GitHub held the first run): the run that starts after the other passed says nothing, so no
+# "pending" of its own hides that pass (#6709). The same for the sign-off and its "CI passed".
+pb_had() { printf '%s%s%s%s%s#on-%s' "$1" "$pb_tab" "$2" "$pb_tab" "${pb_runs}801" "${3:-$pb_sent}"; }
+pb_late() { pb_run --part "$1" 7 none "$pb_url" -- 'PB_MATRIX=["beds"]' "BASE=$pb_sent" "PB_STATES=$2"; }
+pb_said() { case "$1" in *'|success|'*|*'|failure|'*|*'|pending|'*) echo ran ;; *) echo "$1" ;; esac; }
+eq "a second run of a part that has passed on this head and base writes nothing" "0|" "$(pb_late beds "$(pb_had 'CI part: beds' success)")"
+eq "nor does a second sign-off after CI passed" "0|" "$(pb_late signoff "$(pb_had 'CI passed' success)")"
+eq "a pass under a later pending is still a pass" "0|" "$(pb_late beds "$(pb_had 'CI part: beds' pending)
+$(pb_had 'CI part: beds' success)")"
+eq "a part whose newest result is red runs" "ran" "$(pb_said "$(pb_late beds "$(pb_had 'CI part: beds' failure)
+$(pb_had 'CI part: beds' success)")")"
+eq "a sign-off that answered red runs again" "ran" "$(pb_said "$(pb_late signoff "$(pb_had 'CI passed' failure)")")"
+eq "a pass against another base does not count" "ran" "$(pb_said "$(pb_late beds "$(pb_had 'CI part: beds' success "$pb_main")")")"
+eq "another part's pass does not count" "ran" "$(pb_said "$(pb_late beds "$(pb_had 'CI part: app' success)")")"
 # The workflow: a part named makes the job's name carry it and the change,
 # its own concurrency group, and both steps pass it on.
 for pb_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$root/../.github/workflows/ci.yml"; do

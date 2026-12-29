@@ -17,6 +17,18 @@
 # and whose files the fix did not change, is not run again: the quick checks'
 # run says it passed, "Carried over from ...", and the sign-off names it.
 
+# part_passed_already: true when this run's word (context) already shows a pass on this head (sha) and base. The line sends a
+# part, or the sign-off, a second time when GitHub holds the first run (#5197); whichever starts after the other passed writes
+# nothing, since its "pending" would hide that pass from the queue (#6709). A newer failure, another base or words that
+# cannot be read are no pass, and the run goes on.
+part_passed_already() {
+  [ -n "$base" ] || return 1
+  ppa_words=$(gh api "repos/{owner}/{repo}/commits/$sha/statuses?per_page=100" --jq '.[] | [.context, .state, (.target_url // "")] | @tsv' 2>/dev/null) || return 1
+  printf '%s\n' "$ppa_words" | tr -d '\r' | awk -F'\t' -v c="$context" -v end="#on-$base" '
+    $1 == c && ($2 == "success" || $2 == "failure") { ok = $2 == "success" && substr($3, length($3) - length(end) + 1) == end; exit }
+    END { exit !ok }'
+}
+
 # part_count LIST: how many parts a list names. Pure.
 part_count() {
   set -f

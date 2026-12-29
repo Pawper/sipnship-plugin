@@ -129,21 +129,51 @@ line_parts_say() {
   [ -z "$lps_miss" ] || printf '%s\n' "$lps_miss"
 }
 
+# line_word_hides WORDS: "yes" when some part's pass lies under a newer "pending" or "error". WORDS is "context<TAB>state", newest first.
+line_word_hides() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 !~ /^CI part: / { next }
+    $2 == "pending" || $2 == "error" { over[$1] = 1; next }
+    $2 == "success" && over[$1] { print "yes"; exit }
+    { over[$1] = 0 }'
+}
+
+# line_word WORDS NAME: the state that stands for "CI part: NAME" in WORDS ("context<TAB>state<TAB>address", newest first),
+# "missing" for none. The newest, except over a pass whose address names the same base ("#on-SHA") as every newer
+# "pending" or "error": that pass stands. A "failure" newer than it decides as ever.
+line_word() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v n="CI part: $2" '
+    $1 != n { next }
+    { b = $3; if (!sub(/.*#on-/, "", b)) b = "" }
+    top == "" { top = $2 }
+    $2 == "pending" || $2 == "error" { if (b != "") over[b] = 1; next }
+    { last = $2; lastb = b; exit }
+    END {
+      if (top == "") { print "missing"; exit }
+      if (last == "success") { for (x in over) if (x != lastb) { print top; exit } print "success"; exit }
+      print top
+    }'
+}
+
 # line_parts_proof CLASSES RULES SHA [jobs]: for a head the line decided, what required_parts_say says for a head whose own run
 # ran its parts, read from the words the line wrote: each test part CLASSES calls for under RULES must show "CI part: NAME"
 # as success on exactly SHA. One line each for a part with no word or a word that is not a pass, in required_parts_say's
 # form (NAME first, then why), naming the check as the page shows it. Ends 2 when the words cannot be read, never "failed":
-# unreadable is not a verdict. The newest word of a name decides. With "jobs", "app" and "screens" are asked too where CLASSES call
+# unreadable is not a verdict. The newest word of a name decides, save that a "pending" or "error" over a pass of the same
+# base is a part's late second run, and the pass stands (#6709). With "jobs", "app" and "screens" are asked too where CLASSES call
 # for them (line_jobs_wanted), in the form proof_missing says them.
 line_parts_proof() {
   if reads_have status "$3" 2>/dev/null; then lpp_words=$(reads_contexts "$3"); else lpp_words=$(gh api "repos/{owner}/{repo}/commits/$3/statuses?per_page=100" --jq '.[] | [.context, .state] | @tsv' 2>/dev/null) || return 2; fi
+  # A pass lies under a later "pending" or "error": only the addresses say whether both are of one base.
+  if [ "$(line_word_hides "$lpp_words")" = yes ]; then
+    lpp_words=$(gh api "repos/{owner}/{repo}/commits/$3/statuses?per_page=100" --jq '.[] | [.context, .state, (.target_url // "")] | @tsv' 2>/dev/null) || return 2
+  fi
   printf '%s\n' "$(class_parts "$1" "$2")" | while IFS="$(printf '\t')" read -r lpp_name lpp_cmd; do
     [ -n "$lpp_name" ] || continue
     lpp_why=$(printf '%s\n' "$2" | tr -d '\r' | awk -v n="$lpp_name" '
       { sub(/#.*/, "") } $1 != "!parts" { next }
       { rest = $0; sub(/^[ \t]*!parts[ \t]+[^ \t]+[ \t]*/, "", rest); m = split(rest, ps, ";")
         for (i = 1; i <= m; i++) { p = ps[i]; gsub(/^[ \t]+/, "", p); if (index(p, n "=") == 1) { c = $2; gsub(/,/, ", ", c); print c; exit } } }')
-    lpp_state=$(printf '%s\n' "$lpp_words" | tr -d '\r' | awk -F'\t' -v n="CI part: $lpp_name" '$1 == n { print $2; f = 1; exit } END { if (!f) print "missing" }')
+    lpp_state=$(line_word "$lpp_words" "$lpp_name")
     case "$lpp_state" in
       success) ;;
       missing) echo "$lpp_name: its class ($lpp_why) calls for this test part, on its \"!parts\" line of classes.txt, but \"CI part: $lpp_name\" has not run on this commit" ;;
@@ -152,7 +182,7 @@ line_parts_proof() {
   done
   [ "${4:-}" = jobs ] || return 0
   for lpp_job in $(line_jobs_wanted "$1"); do
-    lpp_state=$(printf '%s\n' "$lpp_words" | tr -d '\r' | awk -F'\t' -v n="CI part: $lpp_job" '$1 == n { print $2; f = 1; exit } END { if (!f) print "missing" }')
+    lpp_state=$(line_word "$lpp_words" "$lpp_job")
     case "$lpp_state" in
       success) ;;
       missing) echo "$lpp_job: its classes call for the \"$lpp_job\" job, but \"CI part: $lpp_job\" has not run on this commit" ;;

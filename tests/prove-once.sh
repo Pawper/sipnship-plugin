@@ -168,7 +168,7 @@ eq "while a change not in the list stays in" "14" "$(. "$root/templates/scripts/
 po_bpo() { ( unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; batch_sha=batch0; QUEUE_PROOF_RETRY_SECONDS=0; po_rc=0; batch_proof_ok >/dev/null || po_rc=$?; echo "rc $po_rc${bpo_said:+: $bpo_said}" ) 2>&1; }
 po_case bpo 'scripts/ci/classes.txt
 src/beds.ts' "$(printf 'tests (web)\tsuccess\ntests (queue)\tskipped\nCI passed\tsuccess')"
-eq "a gate change whose batch skipped a part main's rules call for is refused" "rc 1: The batch changes the checks themselves, and main's own rules call for test parts its run did not pass (tests (queue)). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land." "$(po_bpo)"
+eq "a gate change whose batch skipped a part main's rules call for is refused" "rc 1: The batch changes the checks themselves, so every test part main's own rules call for must have passed on it, and these did not: tests (queue) (skipped). Nothing merged; the changes are tested again in smaller groups, and those that pass land." "$(po_bpo)"
 printf '%s\n' "$po_rules" | grep -v 'queue=' > "$PO_DIR/batch-rules"
 eq "a part the batch's own rules no longer name is not asked for" "rc 0" "$(po_bpo)"
 po_case bpo-ok 'scripts/ci/classes.txt' "$po_full"
@@ -190,11 +190,24 @@ src/beds.ts' "$po_line_checks"; printf 'success\tEvery check that ran is green.\
 po_line line-ok "$(printf 'CI part: web\tsuccess\nCI part: queue\tsuccess')"
 eq "a gate change the line passed, every part main's rules call for passed on its head, is proven" "rc 0" "$(po_bpo)"
 po_line line-missing "$(printf 'CI part: web\tsuccess')"
-eq "one needed part with no word on the head refuses, named as the page shows it" "rc 1: The batch changes the checks themselves, and main's own rules call for test parts its run did not pass (CI part: queue). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land." "$(po_bpo)"
+eq "one needed part with no word on the head refuses, named as the page shows it" "rc 1: The batch changes the checks themselves, so every test part main's own rules call for must have passed on it, and these did not: CI part: queue (never ran). Nothing merged; the changes are tested again in smaller groups, and those that pass land." "$(po_bpo)"
 po_line line-red "$(printf 'CI part: queue\tfailure\nCI part: web\tsuccess\nCI part: queue\tsuccess')"
-eq "one whose newest word is red refuses too, an older pass never standing in" "rc 1: The batch changes the checks themselves, and main's own rules call for test parts its run did not pass (CI part: queue). Nothing merged; the change that made them skip is found by testing the changes in smaller groups, and the rest land." "$(po_bpo)"
+eq "one whose newest word is red refuses too, an older pass never standing in" "rc 1: The batch changes the checks themselves, so every test part main's own rules call for must have passed on it, and these did not: CI part: queue (red). Nothing merged; the changes are tested again in smaller groups, and those that pass land." "$(po_bpo)"
 po_line line-pending "$(printf 'CI part: web\tsuccess\nCI part: queue\tpending')"
 eq "one still pending refuses, not passed" "rc 1" "$(po_bpo | cut -d: -f1)"
+# A part the line sent twice (GitHub held the first run): the second passed, then the first started and wrote over it (#6709).
+po_u=https://github.com/maya/rooftop-garden/actions/runs
+po_late() { printf 'CI part: queue\t%s\t%s\nCI part: web\tsuccess\t%s\nCI part: queue\t%s\t%s' "$1" "$po_u/801#on-$2" "$po_u/802#on-base1" "${3:-success}" "$po_u/803#on-base1"; }
+po_line line-late "$(po_late pending base1)"
+eq "a pass stands under a later pending of the same base" "rc 0" "$(po_bpo)"
+po_line line-late-error "$(po_late error base1)"
+eq "and under a later run that ended with no result" "rc 0" "$(po_bpo)"
+po_line line-late-base "$(po_late pending base2)"
+eq "a part being checked against another base is not taken as passed" "rc 1: The batch changes the checks themselves, so every test part main's own rules call for must have passed on it, and these did not: CI part: queue (not finished). Nothing merged; the changes are tested again in smaller groups, and those that pass land." "$(po_bpo)"
+po_line line-late-red "$(po_late pending base1 failure)"
+eq "a pending over a red part passes nothing" "rc 1" "$(po_bpo | cut -d: -f1)"
+po_line line-late-obl "$(po_late pending base1)"; printf 'batch-2026-12-04-020000\thead0\tmarked\n' > "$PO_DIR/batch-head"
+eq "and that batch lands" "landed 1" "$( ( unset here; PO_ROOT=$root; export PO_DIR; set -e; . "$root/tests/prove-once-queue.sh"; QUEUE_PROOF_RETRY_SECONDS=0; if old_batch_land 41 12 >/dev/null 2>&1; then echo landed; else echo held; fi ) 2>&1) $(po_merged 41)"
 po_line line-unread "$(printf 'CI part: web\tsuccess\nCI part: queue\tsuccess')"; echo 2 > "$PO_DIR/gh-fail-from"
 eq "words that cannot be read leave the batch open: cannot tell, never failed" "rc 2" "$(po_bpo)"
 po_line line-own "$(printf 'CI part: web\tsuccess')"; printf '%s\n' "$po_rules" | grep -v 'queue=' > "$PO_DIR/batch-rules"
