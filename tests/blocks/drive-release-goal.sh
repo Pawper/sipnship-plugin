@@ -53,6 +53,26 @@ eq "a deploy goal is a goal: the proposal is ready for approval" "deploy (1 land
 stop: proposal ready for approval" "$(add_deploy 'stop: nothing to propose' 'deploy (1 landed change is not live yet, the oldest for 12 minutes)')"
 eq "no deploy line leaves the round as it was" "stop: nothing to propose" "$(add_deploy 'stop: nothing to propose' '')"
 eq "a project with no deploy settings proposes nothing" "" "$(cd "$(mktemp -d)" && deploy_proposal)"
+# #7000: a branch that merged main in lists, against itself, files production already holds. Only files on
+# which production and main differ can still have to ship.
+nd=$(mktemp -d); mkdir -p "$nd/bin"; printf '#!/bin/sh\n' > "$nd/bin/gh"; chmod +x "$nd/bin/gh"
+(
+  GIT_AUTHOR_DATE='2026-01-01T12:00:00' GIT_COMMITTER_DATE='2026-01-01T12:00:00'; export GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+  git init -q -b main "$nd/repo" && cd "$nd/repo" || exit 1
+  git config user.email t@t && git config user.name t
+  git commit -q --allow-empty -m start && git branch side
+  echo one > app.js; git add app.js && git commit -q -m app
+  git update-ref refs/deploy/production HEAD && git remote add origin .
+  git checkout -q side; echo notes > notes.md; git add notes.md && git commit -q -m notes
+  git merge -q --no-ff -m 'main into the branch' main
+  git checkout -q main && git merge -q --no-ff -m land side
+  mkdir -p .claude scripts/ci; printf '{"path": "runner"}\n' > .claude/deploy.json
+  cp "$root/templates/scripts/ci/deploy-lib.sh" scripts/ci/deploy-lib.sh
+) >/dev/null 2>&1
+nd_ask() { (cd "$nd/repo" && PATH="$nd/bin:$PATH" RELEASE_REF=main deploy_proposal); }
+eq "a branch that merged main in and landed only files that never ship: no deploy is proposed" "" "$(nd_ask)"
+(cd "$nd/repo" && echo two > page.js && git add page.js && GIT_COMMITTER_DATE='2026-01-02T12:00:00' git commit -q -m page)
+eq "...and a file that ships, landed after it, is the one change counted" "deploy (1 landed change is" "$(nd_ask | cut -c1-26)"
 eq "plan.sh adds the deploy goal and the skill names it" "1 1" "$(grep -c 'add_deploy "\$round" "\$(deploy_proposal)"' "$root/scripts/drive/plan.sh") $(grep -c 'landed changes are not live yet' "$root/skills/project-drive/SKILL.md")"
 eq "plan script adds the release goal, read in release-lib" "1" "$(grep -q release_goal "$root/scripts/drive/release-lib.sh" && grep -q release_proposal "$root/scripts/drive/plan.sh" && echo 1 || echo 0)"
 

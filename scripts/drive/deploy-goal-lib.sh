@@ -22,6 +22,15 @@ deploy_goal() {
   printf 'deploy (%s %s not live yet, the oldest for %s minutes)\n' "$1" "$dg_w" "$dg_min"
 }
 
+# deploy_unshipped NET
+# Reads commits' file lists and keeps the "commit:" lines and the files named
+# in NET, one path a line: the files on which production and main differ.
+deploy_unshipped() {
+  { printf '%s\n' "$1"; echo 'end:net'; cat; } | tr -d '\r' | awk '
+    !listed { if ($0 == "end:net") listed = 1; else net[$0] = 1; next }
+    /^commit:/ || ($0 in net)'
+}
+
 # deploy_proposal
 # The one line the plan adds for a deploy, or nothing: read from the
 # project's own deploy settings (.claude/deploy.json) and its deploy helpers.
@@ -42,13 +51,18 @@ deploy_proposal() {
     else deployed=$(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git ls-remote origin refs/deploy/production 2>/dev/null | cut -f1); fi
     [ -n "$deployed" ] && [ "$deployed" != "$main" ] && git cat-file -e "$deployed^{commit}" 2>/dev/null || exit 0
     behind=0; oldest=""
+    # Only a file on which production and main differ can still have to ship. A merge of an older main into a
+    # branch also lists, against the branch, files production already holds; counted, they proposed a deploy of
+    # nothing (#7000).
+    net=$(gitb diff --name-only --no-renames "$deployed" "$main" 2>/dev/null)
+    [ -n "$net" ] || exit 0
     # One log and one program over every commit since production (deploy_behind); a project whose copy of
     # deploy-lib.sh is older than that walks them one at a time, as before.
     if command -v deploy_behind >/dev/null 2>&1; then
-      dp_b=$(gitb log --max-count=500 --reverse -m --no-renames --name-only --format='commit:%H %ct' "$deployed..$main" 2>/dev/null | deploy_behind "$app" "$extra" "$also")
+      dp_b=$(gitb log --max-count=500 --reverse -m --no-renames --name-only --format='commit:%H %ct' "$deployed..$main" 2>/dev/null | deploy_unshipped "$net" | deploy_behind "$app" "$extra" "$also")
       behind=${dp_b%%	*}; oldest=${dp_b#*	}
     else for c in $(gitb rev-list --max-count=500 --reverse "$deployed..$main" 2>/dev/null); do
-      if [ "$(deploy_skip "$(gitb diff-tree --no-commit-id --name-only -r -m "$c" 2>/dev/null)" "$app" "$extra" "$also")" = build ]; then
+      if [ "$(deploy_skip "$(gitb diff-tree --no-commit-id --name-only --no-renames -r -m "$c" 2>/dev/null | deploy_unshipped "$net")" "$app" "$extra" "$also")" = build ]; then
         behind=$((behind + 1)); [ -n "$oldest" ] || oldest=$(gitb log -1 --format=%ct "$c")
       fi
     done; fi
