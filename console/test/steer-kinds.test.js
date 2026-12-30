@@ -64,6 +64,23 @@ test('use-second moves the job waiting for room once, and nothing when none wait
   assert.strictEqual(local.takeSecond(root, NOW), false);
 });
 
+test('try-model runs the trial on the one model named, never while busy, and is done only when a result was saved', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const file = path.join(env.SIPNSHIP_HOME, 'models.json');
+  const runs = [];
+  const save = (at) => () => { fs.writeFileSync(file, JSON.stringify({ models: { 'qwen3:8b': { at, jobs: [] } } })); };
+  const base = ctxFor(env, null);
+  const trial = (busy, onRun) => ({ ...base, busy: async () => busy, runTrial: async (args) => { runs.push(args); if (onRun) onRun(); return true; } });
+  assert.strictEqual((await perform('try-model', 'qwen3:8b', trial('This computer is busy.'))).outcome, 'failed');
+  assert.strictEqual(runs.length, 0);
+  assert.strictEqual((await perform('try-model', 'qwen3:8b', trial(''))).outcome, 'failed');
+  assert.strictEqual((await perform('try-model', 'qwen3:8b', trial('', save(NOW + 5)))).outcome, 'done');
+  assert.strictEqual((await perform('try-model', 'qwen3:8b', trial('', save(NOW - 5)))).outcome, 'failed');
+  const args = runs[0];
+  assert.ok(args[0].endsWith('model-trial.sh') && args.includes('--jobs') && args[args.length - 1] === 'qwen3:8b');
+  assert.ok(args[args.indexOf('--run') + 1].includes('model-trial-agent.js'));
+});
+
 test('install-model and remove-model ask only the model server on this computer, for the one model named', async () => {
   const calls = [];
   const fetch = async (url, init) => { calls.push([url, init.method, JSON.parse(init.body)]); return { ok: true }; };

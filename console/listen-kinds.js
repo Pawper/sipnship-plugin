@@ -277,6 +277,7 @@ const KIND_RUNNERS = {
   'cut-release': (c) => cutRelease(c),
   'hand-off': (c) => handOffRequest(c),
   'stop-instruction': (c, p) => stopInstruction(c, p),
+  'try-model': (c, p) => require('./model-request').tryModel(c, p),
   'use-second': (c) => require('./model-request').useSecondChoice(c),
   'install-model': (c, p) => require('./model-request').installModel(c, p),
   'remove-model': (c, p) => require('./model-request').removeModel(c, p),
