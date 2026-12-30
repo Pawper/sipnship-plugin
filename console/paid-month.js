@@ -1,9 +1,10 @@
 'use strict';
-// A paid provider's spending this month, counted on this computer from what its jobs reported (spec 044-model-providers,
+// A paid provider's spending this month, counted on this computer from what its jobs reported and, through the project, on every other computer (spec 044-model-providers,
 // build step 1; #6292), and the one question asked before a paid job starts: does the month's spending plus the most one
 // job may cost fit under the limit Maya set. Only that provider stops; Claude and local jobs carry on. The rule is the same
 // as core's `mayUse` (a test holds the two equal on the same cases); nothing here sends a prompt, code or key anywhere.
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const USUAL = require('./workflow-recommended.json').kinds;
@@ -29,24 +30,54 @@ function readAllowed(line) {
   return out;
 }
 
-/** Every paid job's cost, by month and provider, kept in one small file. */
+/** This month's cost by provider, the jobs not yet sent and the project's last answer, kept in one small file. */
 const readLedger = (file) => { try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 
+/** This computer's own count, or, once the project has answered for this month, its total from every computer with this computer's jobs not yet sent; the larger of the two. */
 function spentThisMonth(file, provider, now) {
-  const month = readLedger(file)[monthOf(now)];
-  const n = month && has(month, provider) ? month[provider] : 0;
-  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
+  const ledger = readLedger(file);
+  const key = monthOf(now);
+  const count = (o) => { const n = o && has(o, provider) ? o[provider] : 0; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0; };
+  const here = count(ledger[key]);
+  const all = ledger.project;
+  if (!all || all.month !== key) return here;
+  const unsent = waiting(ledger).filter((e) => e.month === key && e.provider === provider).reduce((sum, e) => sum + e.cost, 0);
+  return Math.max(here, Math.round((count(all.spent) + unsent) * 1e6) / 1e6);
 }
 
-/** Adds one paid job's cost to the month; a job whose cost is not known counts as the most one job may cost. Local and Claude jobs add nothing. */
-function recordSpend(file, provider, cost, now) {
+/** A report not yet taken by the project is sent again until it is this old; the project keeps a job for 30 days. */
+const SEND_FOR_MS = 25 * 86400000;
+const MOST_WAITING = 100;
+const waiting = (ledger) => (Array.isArray(ledger.unsent) ? ledger.unsent : []);
+const writeLedger = (file, ledger) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(ledger)); };
+
+/** What to tell the project: this month, and each job's cost it has not taken yet. */
+function reportOf(file, now) {
+  return { month: monthOf(now), entries: waiting(readLedger(file)).filter((e) => now - e.at < SEND_FOR_MS) };
+}
+
+/** Keeps the project's answer, `{month, spent}`, and forgets the jobs it took; false when the answer is not that. */
+function answered(file, report, line) {
+  let o;
+  try { o = JSON.parse(line); } catch { return false; }
+  if (!o || o.month !== report.month || !o.spent || typeof o.spent !== 'object') return false;
+  const ledger = readLedger(file);
+  const took = new Set(report.entries.map((e) => e.id));
+  writeLedger(file, { ...ledger, unsent: waiting(ledger).filter((e) => !took.has(e.id)), project: { month: o.month, spent: o.spent } });
+  return true;
+}
+
+/** Adds one paid job's cost to the month, to be sent to the project; a job whose cost is not known counts as the most one job may cost. Local and Claude jobs add nothing. */
+function recordSpend(file, provider, cost, now, job) {
   if (!has(PAID, provider)) return 0;
   const add = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : MOST_ONE_JOB;
   const key = monthOf(now);
-  const month = { ...(readLedger(file)[key] || {}) };
+  const ledger = readLedger(file);
+  const month = { ...(ledger[key] || {}) };
   month[provider] = Math.round(((typeof month[provider] === 'number' ? month[provider] : 0) + add) * 1e6) / 1e6;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ [key]: month }));
+  const entry = { id: crypto.randomUUID(), month: key, at: now, provider, cost: add, ...(Number.isInteger(job) && job > 0 ? { job } : {}) };
+  const unsent = [...waiting(ledger), entry].slice(-MOST_WAITING);
+  writeLedger(file, { [key]: month, unsent, ...(ledger.project ? { project: ledger.project } : {}) });
   return month[provider];
 }
 
@@ -109,4 +140,4 @@ function paidParam(line) {
   return JSON.stringify({ v: 1, paid });
 }
 
-module.exports = { PAID, MOST_ONE_JOB, monthOf, readAllowed, paidParam, spentThisMonth, recordSpend, paidWhy, unpaidLine };
+module.exports = { PAID, MOST_ONE_JOB, monthOf, readAllowed, paidParam, spentThisMonth, recordSpend, reportOf, answered, paidWhy, unpaidLine };

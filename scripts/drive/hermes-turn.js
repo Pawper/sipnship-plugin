@@ -66,6 +66,7 @@ function sweep(dir, now = Date.now(), kill = round.killTree, who = identity.read
 const sh = (p) => p.replace(/\\/g, '/');
 const gh = (root, args) => ghProgram(root, args);
 const claimScript = path.join(__dirname, 'claim.sh');
+const paidScript = path.join(__dirname, 'paid-spend.sh');
 
 /** What claim.sh printed: the token of "claimed TOKEN" when it exited well, else nothing ("taken: WHY" is no claim). */
 const parseClaim = (status, stdout) => { const m = /^claimed (\S+)/m.exec(stdout || ''); return status === 0 && m ? m[1] : null; };
@@ -162,7 +163,16 @@ const real = {
     return Boolean(clean) && gh(root, ['api', '-X', 'PATCH', `${at}SIPNSHIP_WORKFLOW_MODELS`, '-f', `value=${clean}`]).status === 0;
   },
   spent: (root, provider, now) => paidMonth.spentThisMonth(scratch(root, 'paid-spending.json'), provider, now),
-  spend: (root, provider, cost, now) => paidMonth.recordSpend(scratch(root, 'paid-spending.json'), provider, cost, now),
+  spend: (root, provider, cost, now, job) => paidMonth.recordSpend(scratch(root, 'paid-spending.json'), provider, cost, now, job),
+  // Tells the project what paid jobs cost here and keeps its total from every computer. Only from a project's own folder; when
+  // the project cannot be reached, this computer's own count stands and the jobs are sent next time.
+  paidSync: (root, now) => {
+    if (!fs.existsSync(path.join(root, '.git'))) return false;
+    const file = scratch(root, 'paid-spending.json');
+    const report = paidMonth.reportOf(file, now);
+    const r = spawnSync('sh', [sh(paidScript)], { cwd: root, input: JSON.stringify(report), encoding: 'utf8', timeout: 20000 });
+    return r.status === 0 && paidMonth.answered(file, report, r.stdout);
+  },
   readIssue: (root, n) => round.realIssue(root, n),
   comments: (root, n) => { const r = gh(root, ['api', `repos/{owner}/{repo}/issues/${n}/comments?per_page=100`, '--jq', '[.[].body]']); try { return JSON.parse(r.stdout); } catch { return []; } },
   postNote: (root, n, body) => {
@@ -216,6 +226,7 @@ async function hermesTurn(root, opts = {}, d = {}) {
   // A paid provider takes a job only when Maya allowed it and the month's spending leaves room. With no allowance kept, none is
   // allowed: a copy of the saved choice made before the allowance existed may still name a paid model nobody allowed.
   const allowed = x.allowed(root) || {};
+  if (Object.keys(allowed).length) x.paidSync(root, now);
   const paidWhy = (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now));
   // A local job keeps to this computer's limits (spec 045): it waits for room, and goes to the second choice after five minutes.
   const local = await x.local(root, now, line);
@@ -298,7 +309,10 @@ async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan })
   // Only a job that ran and did not finish is a failed job. One set aside because the project's own folder moved is counted on
   // its own (someone else may have worked there meanwhile); a round that never started Hermes is counted apart and says why.
   // A paid job's reported cost goes into this month's count whether or not the job finished.
-  if (result && result.started) x.spend(root, turn.choice.provider, result.cost, now);
+  if (result && result.started) {
+    x.spend(root, turn.choice.provider, result.cost, now, job);
+    if (paidMonth.PAID[turn.choice.provider]) x.paidSync(root, now);
+  }
   const e = entry(issue);
   const earlier = e.copies.slice();
   if (result.copy) e.copies.push(result.copy);

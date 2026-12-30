@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { monthOf, readAllowed, spentThisMonth, recordSpend, paidWhy } = require('../paid-month.js');
+const { monthOf, readAllowed, spentThisMonth, recordSpend, reportOf, answered, paidWhy } = require('../paid-month.js');
 const { hermesTurn } = require('../../scripts/drive/hermes-turn.js');
 
 const scratch = path.resolve(__dirname, '..', '..', '..', '.scratch');
@@ -46,11 +46,39 @@ test('what Maya allowed is read only from the one shape', () => {
   assert.deepStrictEqual(readAllowed('{"v":1,"paid":{}}'), {});
 });
 
+test("the month counts every computer's jobs, and a job the project has not taken is sent until it is", () => {
+  const file = path.join(home(), 'spend.json');
+  recordSpend(file, 'nebius', 0.5, NOW, 37);
+  const report = reportOf(file, NOW);
+  assert.strictEqual(report.month, monthOf(NOW));
+  assert.deepStrictEqual(report.entries.map((e) => [e.provider, e.cost, e.job]), [['nebius', 0.5, 37]]);
+  assert.strictEqual(answered(file, report, 'no answer'), false);
+  assert.strictEqual(reportOf(file, NOW).entries[0].id, report.entries[0].id, 'the same job under the same name, so it counts once');
+  assert.strictEqual(answered(file, report, JSON.stringify({ month: report.month, spent: { nebius: 12 } })), true);
+  assert.deepStrictEqual(reportOf(file, NOW).entries, []);
+  assert.strictEqual(spentThisMonth(file, 'nebius', NOW), 12, 'what another computer spent counts here');
+  recordSpend(file, 'nebius', 0.25, NOW);
+  assert.strictEqual(spentThisMonth(file, 'nebius', NOW), 12.25, 'with what the project has not taken yet');
+  assert.strictEqual(spentThisMonth(file, 'nebius', NOW + 40 * 86400000), 0);
+});
+
+test('a drive asks the project for the month before a paid job, and another computer\'s spending stops it', async () => {
+  const root = home();
+  const file = path.join(root, '.scratch', 'drive', 'paid-spending.json');
+  const w = world(root, {
+    allowed: () => ({ nebius: { monthlyLimit: 20 } }),
+    paidSync: () => { const report = reportOf(file, NOW); return answered(file, report, JSON.stringify({ month: report.month, spent: { nebius: 19.5 } })); },
+  });
+  const h = await hermesTurn(root, { usage: OUT }, w.d);
+  assert.match(h.outcome, /this month's Nebius limit is reached/);
+  assert.deepStrictEqual(w.rounds, []);
+});
+
 function world(root, extra) {
   const w = { rounds: [], spent: [] };
   w.d = {
     readLine: () => LINE, now: () => NOW, machine: () => 'free', approved: () => [37], sent: () => [], readIssue: () => WATER, comments: () => [], postNote: () => {},
-    lane: () => 90, claim: () => 'tok', release: () => {}, sweep: () => [], stop: () => {}, keepCopy: () => false,
+    lane: () => 90, claim: () => 'tok', release: () => {}, sweep: () => [], stop: () => {}, keepCopy: () => false, paidSync: () => false,
     runRound: async (r, n, o) => { w.rounds.push(o.choice.provider); return { done: true, started: true, cost: 0.3, sentence: 'Opened the change.', copy: '/c' }; },
     ...extra,
   };
