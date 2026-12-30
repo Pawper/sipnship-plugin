@@ -160,7 +160,7 @@ queue_exit() {
   # done" that only the terminal saw.
   if [ "$have_lock" = yes ]; then
     unlock
-    [ "$qe_rc" -ne 0 ] || { echo "queue done; $(landed_say)" || true; } 2>/dev/null
+    { if [ "$qe_rc" -eq 0 ]; then echo "queue done; $(landed_say)"; else echo "queue stopped (exit $qe_rc); $(landed_say)"; fi || true; } 2>/dev/null
     printf '%s %s\n' "$(date '+%H:%M')" "queue done (exit $qe_rc); lock released; $(landed_say)" >> "$log_file" 2>/dev/null || true
   fi
   # The retry comes after the lock is gone: nothing it does can leave the

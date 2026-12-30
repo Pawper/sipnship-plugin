@@ -10,6 +10,12 @@ Any time two or more green pull requests are waiting. Run the queue with `--batc
 sh scripts/ci/merge-queue.sh --batch 41 42 45 47
 ```
 
+## A run that names pull requests takes only those
+
+`--serial N`, `--batch N N` and `N` alone never take a pull request they were not given, however many others are green: neither into the same batch, nor among those that turn green while the batch is put together (only a drain gathers those). A `--serial` run names the other green ones in the log and on the Queue tab as left where they are. A change not proven on its own checks still lands as a batch, a batch of only the named ones. Where each change waits for a yes before it lands, name the approved ones; `--drain` takes everything green that is not held.
+
+Every run ends with one line naming every pull request it landed: "queue done; landed #41 #42" or "queue done; landed nothing", and "queue stopped (exit N); landed #41" where the run ends with a failure after landing some.
+
 What happens, in order: an integration branch named for the day is cut from main; each pull request is merged with a merge commit, so the originals show as merged and close their issues; after each merge the type-check runs and then only the unit and component test files that pull request touched, one file at a time; a pull request that conflicts or goes red is dropped with one printed line and the branch goes back to the last good merge; the status page is rebuilt; one pull request is opened whose body carries a Closes line per pull request; the one full run happens; the batch merges with a merge commit; the dropped ones go through the serial queue afterward.
 
 ## Batch first: a pull request runs its rules, the batch runs the tests

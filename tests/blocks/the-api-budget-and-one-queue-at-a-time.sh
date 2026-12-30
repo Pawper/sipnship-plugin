@@ -28,6 +28,8 @@ eq "a running queue's status" "running: a --drain started 12 minute(s) ago is st
 eq "an idle queue's status" "idle; last line: 10:05 queue done (exit 0); lock released" "$(queue_status "" "10:05 queue done (exit 0); lock released")"
 eq "idle with no log yet" "idle" "$(queue_status "" "")"
 eq "the queue's last word goes to the log after the lock" "yes" "$(grep -q 'queue done (exit \$qe_rc); lock released' "$mq_all" && grep -c 'echo "queue done' "$mq_all" | awk '{ print ($1 == 1) ? "yes" : "no: " $1 }')"
+ql_say() { ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/landed.sh"; flaky_dir=$(mktemp -d); log_file=$flaky_dir/log; have_lock=yes; mode=serial; unlock() { :; }; publish_now() { :; }; landed_mark 48; trap queue_exit EXIT; exit "$1" ) 2>/dev/null | tail -n 1; }
+eq "a run's last line names what it landed, and also when it ends with a failure (#6912)" "queue done; landed #48|queue stopped (exit 1); landed #48" "$(ql_say 0)|$(ql_say 1)"
 eq "prose in a quoted body is not a merge" "" "$(batch_merge_reason "printf 'Run merge-queue.sh 1 2 3 4 5 or --force' > .scratch/issue.md && gh api repos/{owner}/{repo}/issues -f title=t -F body=@.scratch/issue.md")"
 eq "the real invocation beside the prose still counts" "3" "$(batch_merge_reason "echo 'merge-queue.sh is fine' && sh scripts/ci/merge-queue.sh 1 2 3")"
 eq "a quoted gh pr merge is prose" "" "$(direct_merge_reason "printf 'never run gh pr merge 12' >> notes.md")"

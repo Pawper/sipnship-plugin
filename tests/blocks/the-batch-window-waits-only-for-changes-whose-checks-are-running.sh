@@ -76,7 +76,7 @@ bw_more() (
   batch_assembly_over() { return 1; }; batch_max() { echo 8; }; batch_moment() { :; }
   sleep() { echo "slept $1"; BW_SLEPT=$((${BW_SLEPT:-0} + 1)); }
   gather_late() { :; }
-  carried="41"; gather_first=$(date +%s); b_merged=1; gather_have=""; QUEUE_HALVING=""; QUEUE_RUSH_ONLY=""
+  carried="41"; gather_first=$(date +%s); b_merged=1; gather_have=""; QUEUE_HALVING=""; QUEUE_RUSH_ONLY=""; QUEUE_IN_DRAIN=${BW_DRAIN-1}
   n=0
   gather_look() { n=$((n + 1)); if [ "$n" -ge 3 ]; then printf 'pending\t0\n'; else printf 'pending\t%s\n' "$BW_PEND"; [ -z "$BW_QUEUED" ] || printf 'queued\t%s\n' "$BW_QUEUED"; fi; }
   case "$BW_PEND" in 0) gather_look() { printf 'pending\t0\n'; [ -z "$BW_QUEUED" ] || printf 'queued\t%s\n' "$BW_QUEUED"; } ;; esac
@@ -85,4 +85,5 @@ bw_more() (
 eq "a window with only queued changes ends at once, says so, and sleeps no step" "No other change can join in time: 2 changes still waiting for a machine to start their quick checks, so the batch goes now." "$(BW_PEND=0 BW_QUEUED=2 bw_more)"
 eq "a window with nothing pending and nothing queued ends quietly" "" "$(BW_PEND=0 BW_QUEUED= bw_more)"
 eq "a window with a running change sleeps a step, then ends when it is no longer pending" "slept 30" "$(BW_PEND=1 BW_QUEUED= QUEUE_GATHER_SLEEP=30 bw_more | head -n 1)"
+eq "a batch a person names takes no one else: it reads no list and waits for nobody (#6912)" "" "$(BW_DRAIN= BW_PEND=1 BW_QUEUED= QUEUE_GATHER_SLEEP=30 bw_more)"
 eq "the copies are the same" "same same" "$( [ ! -f "$root/../scripts/ci/queue/gather.sh" ] && echo same || { cmp -s "$root/templates/scripts/ci/queue/gather.sh" "$root/../scripts/ci/queue/gather.sh" && echo same; } ) $( [ ! -f "$root/../scripts/ci/queue/gather.sh" ] && echo same || { [ "$(wc -l < "$root/templates/scripts/ci/queue/rules-batch.sh" | tr -d ' ')" -le 300 ] && echo same; } )"
