@@ -296,7 +296,7 @@ By choice, for a change that must land alone: a migration, a change to the deplo
 sh scripts/ci/merge-queue.sh --serial 48
 ```
 
-A `--serial` with no reason while other green pull requests are ready to land with it is not refused and dropped (one afternoon that refusal reached only the terminal that ran it, and nothing landed): they land together at once, as one batch, and the queue says so in its log and on the Queue tab ("Asked to land #48 alone, but 2 other green pull request(s) are ready to land with it (#50 #51); so they land together now, as one batch"). Give `--because` to land it alone. Two or fewer pull requests with no flag also run serially. More than two with no flag are refused, by the script and by the `require-batch-merge` hook, until you name the mode.
+**Asking for one lands one (#6912).** `--serial N` lands N and no other change, whether it merges it or (with `!prove-once`) tests it as a batch of only it, however many others are green. The log and the Queue tab name the others it left, and a drain lands them. Two or fewer pull requests with no flag also run serially. More than two with no flag are refused, by the script and by the `require-batch-merge` hook, until you name the mode.
 
 ## A change that moves runs-on
 

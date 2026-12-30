@@ -34,22 +34,6 @@ nearest_roots() {
     END { for (k in out) print k }' | sort
 }
 
-# serial_refusal READY BECAUSE
-# READY is the other open pull requests that are green and do not conflict
-# with main, space separated; BECAUSE is the reason given with --because.
-# Print why a serial merge is refused, or nothing when it may go: alone is
-# fine when nothing else is ready, and a named reason always is. One agent
-# hard-coded --serial into a landing script and copied it for every pull
-# request; five that were ready together each landed alone, with a full CI
-# run and a deploy apiece.
-serial_refusal() {
-  [ -z "$(printf '%s' "$2" | tr -d ' ')" ] || return 0
-  [ -n "$(printf '%s' "$1" | tr -d ' ')" ] || return 0
-  sr_n=$(printf '%s\n' $1 | wc -l | tr -d ' ')
-  sr_list=$(printf '#%s ' $1 | sed 's/ $//')
-  echo "$sr_n other green pull request(s) are ready to land with it ($sr_list); merge them together with --drain (or --batch), or give the reason this one must land alone: --serial N --because migration|conflict|must-land-alone|\"why\""
-}
-
 # serial_title TITLE NUMBER REASON
 # The squash commit title of a serial merge, carrying its reason, so the
 # nightly audit can read main's history: "Fix the chime (#79) [serial: alone]".

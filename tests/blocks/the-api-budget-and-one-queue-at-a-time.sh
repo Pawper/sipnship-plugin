@@ -190,11 +190,10 @@ wait "$rl_hp" 2>/dev/null
 eq "the holder, letting go, starts the next drain and clears the ask" "1 no" "$(grep -c '^dispatch .*queue-drain.yml/dispatches' "$rl/said" 2>/dev/null) $([ -f "$rl/owed" ] && echo yes || echo no)"
 eq "a GitHub drain turned away by a queue in a terminal leaves its ask too" "1" "$(grep -c 'remote_lock_owe' "$root/templates/scripts/ci/queue/lock.sh" | awk '{ print ($1 >= 2) ? 1 : 0 }')"
 eq "a local queue turned away by a running drain on GitHub leaves its ask" "1" "$(grep -c 'remote_lock_owe; queue_busy_say "$why"' "$root/templates/scripts/ci/queue/state.sh")"
-# A --serial that others are ready to land with lands with them as one batch, said on the Queue tab.
-sb_out=$(. "$root/templates/scripts/ci/queue/serial.sh"; say() { printf 'say %s\n' "$*"; }; queue_notice() { printf 'notice %s\n' "$*"; }; sh() { printf 'run %s\n' "$*"; }; prs=48; base=main; log_file=/dev/null; serial_as_batch "2 other green pull request(s) are ready to land with it (#50 #51); merge them together with --drain (or --batch), or give the reason" "50 51 ")
-eq "a refused --serial lands with the others as one batch" "1" "$(printf '%s\n' "$sb_out" | grep -c '^run .* --batch --base main 48 50 51$')"
-eq "and says so in the log and on the Queue tab" "2" "$(printf '%s\n' "$sb_out" | grep -c 'Asked to land #48 alone, but 2 other green pull request(s) are ready to land with it (#50 #51); so they land together now, as one batch: #48 #50 #51.')"
-eq "the serial mode no longer ends with a refusal nobody sees" "0 1" "$(grep -c 'Refused --serial' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'serial_as_batch "\$why" "\$s_ready"' "$root/templates/scripts/ci/queue/serial.sh")"
+# Asking for one lands one (#6912): with others green, --serial takes only what it was given, and names the others.
+sb_out=$(. "$root/templates/scripts/ci/queue/serial.sh"; say() { printf 'say %s\n' "$*"; }; queue_notice() { printf 'notice %s\n' "$*"; }; sh() { printf 'run %s\n' "$*"; }; gitb() { :; }; ready_others() { printf '50 51 '; }; serial_one() { printf 'one %s\n' "$1"; }; serial_unproven_batch() { :; }; main_gate_now() { :; }; deploy_if_due() { :; }; prs=48; base=main; because=""; QUEUE_IN_DRAIN=""; log_file=/dev/null; queue_serial)
+eq "asking for one lands one, however many others are green" "one 48 0" "$(printf '%s\n' "$sb_out" | grep '^one ') $(printf '%s\n' "$sb_out" | grep -c '^run ')"
+eq "and the others are named in the log and on the Queue tab as left where they are" "2" "$(printf '%s\n' "$sb_out" | grep -c 'Landing only #48, as asked. Also green and left where they are: #50 #51; a drain (--drain) lands them.')"
 eq "the Queue tab's sentence leads with the queue's notice" "1" "$(grep -c 'notice.tsv' "$root/templates/scripts/ci/publish-state.sh")"
 # A batch whose member landed meanwhile is closed, never merged a second time.
 bm_dir=$(mktemp -d); mkdir -p "$bm_dir/bin"

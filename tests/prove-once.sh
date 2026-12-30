@@ -53,7 +53,10 @@ eq "nor one whose own checks all passed" "0 unproven: 12" "$(po_merged 12) $(pri
 po_case chain 'src/beds.ts' "$po_full"
 po_out=$(QUEUE_CHAIN_PROVEN=yes po_serial_one 12)
 eq "a rush one proven on its test head merges, pinned to the head it read" "1 1" "$(po_merged 12) $(grep -c 'pulls/12/merge -f merge_method=squash -f sha=head0 ' "$PO_DIR/calls")"
-# Main moved since its run: a lone code change is never brought up to date for that; its batch is built on main's newest code.
+# A --serial by hand with others green: its batch is of that one alone (#6912).
+po_case named 'src/beds.ts' "$po_full"
+po_out=$(po_queue '' 12)
+eq "a change asked for by name goes into a batch that takes no one else" "batch 12 only=yes held-ok=" "$(grep '^batch ' "$PO_DIR/calls")"
 po_case moved 'src/beds.ts' "$po_full"; printf 'src/beds.ts\nsrc/pots.ts\n' > "$PO_DIR/main-files"
 po_out=$(po_serial_one 12)
 eq "a change behind main is not merged and not brought up to date: it goes to a batch" "0 0 unproven: 12" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^unproven:')"

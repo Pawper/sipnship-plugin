@@ -1,7 +1,4 @@
 section 'serial merges, enforced by the queue'
-eq "alone with nothing else ready may go" "" "$(serial_refusal '' '')"
-eq "a reason always may go" "" "$(serial_refusal '81 82 83' migration)"
-eq "others ready and no reason is refused, naming them" "3 other green pull request(s) are ready to land with it (#81 #82 #83); merge them together with --drain (or --batch), or give the reason this one must land alone: --serial N --because migration|conflict|must-land-alone|\"why\"" "$(serial_refusal '81 82 83 ' '')"
 ro_out=$( ( base=main; tab=$(printf '	'); . "$root/templates/scripts/ci/queue/rules-serial.sh"; . "$root/templates/scripts/ci/queue/choose.sh"
   gh() { case "$*" in
     *"pulls?state=open"*) printf '82\tfalse\tsha82\tmain\n83\tfalse\tsha83\tmain\n' ;;
