@@ -4,12 +4,18 @@ section 'setup finishes with one Windows prompt (6904)'
 # require the check; a second run asks Windows nothing. The remote is a folder on disk, and gh and powershell are
 # stand-ins, so no GitHub, no prompt and no machine is touched.
 sf_d=$(mktemp -d)
-mkdir -p "$sf_d/bin" "$sf_d/seed/scripts/ci" "$sf_d/state"
+mkdir -p "$sf_d/bin" "$sf_d/seed/scripts/ci" "$sf_d/seed/.github/workflows" "$sf_d/state"
+cp "$root/templates/.github/workflows/queue-drain.yml" "$sf_d/seed/.github/workflows/queue-drain.yml"
 cp "$root/templates/scripts/protect-main.sh" "$sf_d/seed/scripts/protect-main.sh"
 cp "$root/templates/scripts/ci/add-runner.ps1" "$root/templates/scripts/ci/runner-watch-install.ps1" "$sf_d/seed/scripts/ci/"
 cat > "$sf_d/bin/gh" <<'SFGH'
 #!/bin/sh
 case "$*" in
+  *actions/variables/QUEUE_LAND_WITH_WORKFLOW_TOKEN*)
+    [ -f "$SF_STATE/unread" ] && { echo 'gh: Server Error (HTTP 502)'; exit 1; }
+    cat "$SF_STATE/land" 2>/dev/null || { echo 'gh: Not Found (HTTP 404)'; exit 1; } ;;
+  "variable set QUEUE_LAND_WITH_WORKFLOW_TOKEN --body "*) echo landing >> "$SF_STATE/did"
+    for c do last=$c; done; echo "$last" > "$SF_STATE/land" ;;
   *actions/runners*) cat "$SF_STATE/machines" 2>/dev/null || echo 0 ;;
   *protection*) cat >/dev/null; echo protect >> "$SF_STATE/did"
     if [ -f "$SF_STATE/free-plan" ]; then echo 'Upgrade to GitHub Pro or make this repository public (HTTP 403)'; exit 1; fi
@@ -45,13 +51,22 @@ eq "the folder was brought up to date first" "yes" "$([ -f "$sf_d/garden/merged.
 
 mv "$sf_d/state/says-no" "$sf_d/state/said-no"; : > "$sf_d/state/did"
 sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
-eq "one prompt, then the watch, then the required check" "0 prompt watch protect" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//')"
-eq "each step says what it did" "Project folder: up to date.|Build machines: Windows asks once now. Press Yes.|Build machines: 3 added.|Runner watch: started.|Required check: GitHub now requires it on main." "$(printf '%s\n' "$sf_out" | tr '\n' '|' | sed 's/|$//')"
+eq "one prompt, then the watch, then the required check" "0 prompt watch protect landing yes" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//') $(cat "$sf_d/state/land")"
+eq "each step says what it did" "Project folder: up to date.|Build machines: Windows asks once now. Press Yes.|Build machines: 3 added.|Runner watch: started.|Required check: GitHub now requires it on main.|Self-landing: turned on, so green changes land without a command." "$(printf '%s\n' "$sf_out" | tr '\n' '|' | sed 's/|$//')"
 eq "the one prompt is for every machine, and keeps its window on a failure" "1" "$(grep -c -e 'add-runner.ps1" -Count 3 -KeepOpen' "$sf_d/state/asked")"
 
 : > "$sf_d/state/did"; : > "$sf_d/state/free-plan"
 sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
 eq "run again it asks Windows nothing; a free private plan is not a failure" "0 watch protect 1 1" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//') $(printf '%s\n' "$sf_out" | grep -c 'Windows is not asked again') $(printf '%s\n' "$sf_out" | grep -c 'free plan')"
+
+echo no > "$sf_d/state/land"; : > "$sf_d/state/did"
+sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
+eq "a landing setting the builder turned off is kept" "0 watch protect no 1" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//') $(cat "$sf_d/state/land") $(printf '%s\n' "$sf_out" | grep -c 'left as it was set')"
+
+: > "$sf_d/state/unread"; : > "$sf_d/state/did"
+sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
+eq "when GitHub cannot be read nothing is set, and it says so" "1 watch protect 1" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//') $(printf '%s\n' "$sf_out" | grep -c 'so it was not turned on. gh: Server Error')"
+mv "$sf_d/state/unread" "$sf_d/state/was-unread"; echo yes > "$sf_d/state/land"
 
 : > "$sf_d/state/did"
 sf_rc=0; sf_run --runners 0 >/dev/null || sf_rc=$?

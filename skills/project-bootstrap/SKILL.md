@@ -248,7 +248,7 @@ Run, from the project's main folder, with the builder's own `gh` sign-in:
 
 `sh "${CLAUDE_PLUGIN_ROOT}/scripts/setup/finish.sh" --runners N`
 
-It brings the folder up to date, adds the build machines, starts the runner watch and makes GitHub require the check, and prints a line for each; run it again after anything it says failed, since what is done stays done. Before you run it, tell the builder the one thing they will see: "Windows will ask once. Press Yes." That one prompt covers everything on this computer that needs an administrator: the machines and their landing place, the antivirus exclusions, the access to the worktrees folder and the key for the plugin check. Then run the doctor and the runner check once yourself.
+It brings the folder up to date, adds the build machines, starts the runner watch, makes GitHub require the check and turns on the queue's self-landing (so a green change lands with no command; a setting already there is kept), and prints a line for each; run it again after anything it says failed, since what is done stays done. Before you run it, tell the builder the one thing they will see: "Windows will ask once. Press Yes." That one prompt covers everything on this computer that needs an administrator: the machines and their landing place, the antivirus exclusions, the access to the worktrees folder and the key for the plugin check. Then run the doctor and the runner check once yourself.
 
 Say this plainly when the builder asks whether it is once per computer: it is once per project. A build machine registered on a personal GitHub account serves one repository, and installing one needs an administrator. Only a GitHub organization can share machines between repositories. The same project is not asked again.
 

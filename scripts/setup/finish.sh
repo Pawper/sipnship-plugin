@@ -2,7 +2,8 @@
 # What a project's setup does once its first pull request is merged, so the
 # person is handed no command: bring the project folder up to date, add the
 # build machines (the one step Windows asks the person about), start the
-# runner watch and make GitHub require the check on main. It says what it
+# runner watch, make GitHub require the check on main and turn on the queue's
+# self-landing, so a green change lands with no command. It says what it
 # did, and is safe to run again: machines already added raise no prompt.
 #
 # Usage, from the project folder on main:
@@ -74,5 +75,32 @@ else
       echo "Required check: it could not be set. $(printf '%s' "$out" | tail -n 1)"
       failed=1 ;;
   esac
+fi
+
+# A queue with no sign-in of its own (no SipNShip connection, queue App or
+# QUEUE_TOKEN) lands nothing until this variable says yes. A sign-in still
+# comes first when there is one. A value already there is the person's: kept.
+land=QUEUE_LAND_WITH_WORKFLOW_TOKEN
+if grep -qs "$land" .github/workflows/queue-drain.yml; then
+  if out=$(gh api "repos/{owner}/{repo}/actions/variables/$land" --jq .value 2>&1); then
+    if [ "$out" = yes ]; then
+      echo "Self-landing: already on."
+    else
+      echo "Self-landing: left as it was set ($land is not yes), so it was not turned on."
+    fi
+  else
+    case "$out" in
+      *"HTTP 404"*)
+        if out=$(gh variable set "$land" --body yes 2>&1); then
+          echo "Self-landing: turned on, so green changes land without a command."
+        else
+          echo "Self-landing: it could not be turned on. $(printf '%s' "$out" | tail -n 1)"
+          failed=1
+        fi ;;
+      *)
+        echo "Self-landing: GitHub could not be read, so it was not turned on. $(printf '%s' "$out" | tail -n 1)"
+        failed=1 ;;
+    esac
+  fi
 fi
 exit $failed
