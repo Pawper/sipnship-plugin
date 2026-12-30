@@ -178,6 +178,28 @@ jobs:
               echo "skip=yes" >> "$GITHUB_OUTPUT"
             fi
           fi
+      # Spec 048, "Noticing": has the product a newer release than the one this project is on? Asked on the ten-minute
+      # schedule, before the checkout and whatever the skip above says, since a project with nothing open is the one that
+      # falls behind. Two REST reads, and SipNShip is not asked. The sync records the release it left a project on.
+      - name: Notice a newer release
+        id: release
+        if: ${{ (github.event_name == 'schedule' && github.event.schedule != '7 */2 * * *') || inputs.scheduled == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          on=$(gh api "repos/$GH_REPO/contents/.claude/sipnship-release.txt" -H 'Accept: application/vnd.github.raw+json' 2>/dev/null | tr -d '\r' | sed -n 1p) || on=""
+          case "$on" in ''|*[!0-9.]*) echo "No release is recorded for this project yet, or it could not be read."; exit 0 ;; esac
+          newest=$(gh api repos/Pawper/sipnship-plugin/releases/latest --jq .tag_name 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//') || newest=""
+          case "$newest" in ''|*[!0-9.]*) echo "The newest release could not be read."; exit 0 ;; esac
+          top=$(printf '%s\n%s\n' "$on" "$newest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          if [ "$on" != "$newest" ] && [ "$top" = "$newest" ]; then
+            echo "A newer release is out: $newest. This project is on $on."
+            echo "newer=$newest" >> "$GITHUB_OUTPUT"
+          else
+            echo "This project is on $on; no newer release is out."
+          fi
       # Main as it is when the run starts, never the commit it was asked for at: a run that waited in line for a machine
       # once used the queue's rules from before a landing that changed them, and built over a batch already open.
       # The runner line's switch (CI_LINE) needs the checkout too, whatever the skip above says.
