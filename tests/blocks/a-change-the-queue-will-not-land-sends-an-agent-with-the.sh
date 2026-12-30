@@ -37,6 +37,8 @@ calls to the stand-in:
 $(cat "$rf_dir/calls" 2>&1)
 recorded as told:
 $(cat "$rf_dir/q/refused-told.tsv" 2>&1)
+errors the step kept:
+$(cat "$rf_dir/q/refused-tell.err" 2>&1)
 trace of the step:
 $(tail -n 80 "$rf_dir/tell.trace" 2>&1)"
 eq "the queue leaves one note on the change it refused, once for its head commit, and none for a wait" "1 0" "$rf_left"

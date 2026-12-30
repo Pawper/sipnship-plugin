@@ -186,7 +186,8 @@ refused_tell() {
     grep -qx "$rt_n	$rt_sha" "$flaky_dir/refused-told.tsv" 2>/dev/null && continue
     if ! gh api "repos/{owner}/{repo}/issues/$rt_n/comments?per_page=100" --jq '.[].body' 2>/dev/null </dev/null | grep -q "<!-- queue-refused [a-z-]* $rt_sha -->"; then
       command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }
-      queue_note_post "$rt_n" "$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>&1 </dev/null || continue
+      # A note that did not land leaves its reason in refused-tell.err (#6416), not nowhere: the step once failed with no word of why.
+      queue_note_post "$rt_n" "$(refused_note "$rt_p" "$rt_sha")" >/dev/null 2>>"$flaky_dir/refused-tell.err" </dev/null || { printf 'refused note on #%s for %s not left (exit %s)\n' "$rt_n" "$rt_sha" "$?" >> "$flaky_dir/refused-tell.err" 2>/dev/null; continue; }
     fi
     printf '%s\t%s\n' "$rt_n" "$rt_sha" >> "$flaky_dir/refused-told.tsv" 2>/dev/null || true
   done
