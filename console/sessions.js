@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const claudeCode = require('./claude-code'), { logFolder } = claudeCode;
-const touches = require('./session-touches'), sessionHost = require('./session-host'), sessionTokens = require('./session-tokens');
+const touches = require('./session-touches'), sessionHost = require('./session-host'), sessionTokens = require('./session-tokens'), sessionActs = require('./session-acts');
 
 const WORDS_MAX = 12;
 const SESSIONS_MAX = 20;
@@ -160,7 +160,7 @@ function issuesInBody(tree) {
 function readSession(logText, name, { localModels = [] } = {}) {
   let started; let model; let effort; let branch; let cwd; let title; let last = ''; let issues = []; let given;
   const used = sessionTokens.tally();
-  const seen = touches.tally();
+  const seen = touches.tally(), acts = sessionActs.tally();
   let pushed;
   for (const raw of String(logText).split('\n')) {
     if (!raw.trim()) continue;
@@ -168,7 +168,7 @@ function readSession(logText, name, { localModels = [] } = {}) {
     try { e = JSON.parse(raw); } catch { continue; }
     if (!e || typeof e !== 'object') continue;
     if (!started && e.timestamp) started = e.timestamp;
-    seen.add(e);
+    seen.add(e); acts.add(e, issuesIn);
     if (e.gitBranch) branch = e.gitBranch;
     // The folder it started in is its worktree; a later cd into another folder does not move it.
     if (e.cwd && !cwd) cwd = e.cwd;
@@ -207,7 +207,7 @@ function readSession(logText, name, { localModels = [] } = {}) {
   if (!Number.isNaN(seen.last)) s.lastActiveAt = new Date(seen.last).toISOString();
   // The numbers its entries touched and the ones it was given, for its spans; read by readSessions, never sent as they are.
   if (pushed) Object.defineProperty(s, 'pushed', { value: pushed, enumerable: false });
-  Object.defineProperty(s, 'touches', { value: seen.touches, enumerable: false });
+  Object.defineProperty(s, 'touches', { value: seen.touches, enumerable: false }); Object.defineProperty(s, 'acts', { value: acts, enumerable: false });
   Object.defineProperty(s, 'given', { value: given && given.length ? given : named, enumerable: false });
   // A local model costs nothing: the figure is stated, not left out.
   if (model && isLocal(s.model)) s.spend = 0;
@@ -373,6 +373,7 @@ function readSessions({ root, logsDir, worktrees, localModels, now = Date.now(),
       if (note.how) s.startedWith = note.how;
       if (note.category) s.category = note.category;
       sessionHost.markHost(s, hosts, Boolean(log.parent)); // the app's own id, and whether it is the drive (specs/025-drive-wake)
+      sessionActs.mark(s, s.acts, { agent: Boolean(log.parent), own: sessionActs.ownsIssue(s, issuesInBody(s.worktree.path)) }); // whether it managed the work, read from what it ran
       if (!isLocal(s.model)) Object.assign(s, billing);
       out.push({ ...s, _at: at });
     }

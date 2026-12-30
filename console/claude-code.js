@@ -23,6 +23,12 @@ const logFolder = (cwd) => String(cwd).replace(/[^A-Za-z0-9]/g, '-');
 /** The file its subscription sign-in is kept in. */
 const credentialsFile = (home = os.homedir()) => path.join(home, '.claude', '.credentials.json');
 
+/** Its tools that start another session or send one a message, its tools that start an agent, and the one that writes a file
+ * (specs/025-drive-wake, "What makes an open session a coordinator"). */
+const SESSION_TOOLS = /^mcp__(ccd_session__(start_session|send_message)|ccd_session_mgmt__(start_session|send_message)|dispatch__(start_task|start_code_task|send_message))$/;
+const AGENT_TOOLS = /^(Agent|Task)$/;
+const WRITE_TOOL = 'Write';
+
 // mergeSettings(existing, allow): the settings with every rule in allow
 // added once to permissions.allow; every other key and rule is kept.
 function mergeSettings(existing, allow) {
@@ -34,4 +40,4 @@ function mergeSettings(existing, allow) {
   return out;
 }
 
-module.exports = { NAME, HOOKS_FILE, SETTINGS_FILE, settingsPath, logsDir, logFolder, credentialsFile, mergeSettings };
+module.exports = { SESSION_TOOLS, AGENT_TOOLS, WRITE_TOOL, NAME, HOOKS_FILE, SETTINGS_FILE, settingsPath, logsDir, logFolder, credentialsFile, mergeSettings };
