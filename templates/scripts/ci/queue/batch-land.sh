@@ -147,3 +147,21 @@ batch_flake_record() {
 ${bfr_tests:-Flaky test: not named, since the red run kept no failed test name}" >/dev/null 2>&1 || true
   gh_write api -X POST "repos/{owner}/{repo}/issues/$1/labels" -f "labels[]=flaky-test" >/dev/null 2>&1 || true
 }
+
+# batch_open_refused ERRFILE: success when GitHub's answer to opening the batch's pull request says the token may not
+# open pull requests (the repository's "Allow GitHub Actions to create and approve pull requests" is off, #6971).
+batch_open_refused() {
+  case "$(tr -d '\r' < "$1" 2>/dev/null)" in
+    *"not permitted to create or approve pull requests"*|*"Resource not accessible by integration"*) return 0 ;;
+  esac
+  return 1
+}
+
+# batch_refused_land: the batch's pull request could not be opened (batch_open_refused), so the members land one at a
+# time, and one line says why. The pushed batch branch stays; nothing is deleted.
+batch_refused_land() {
+  echo "The batch pull request could not be opened with the workflow's own token, because this repository does not let Actions open pull requests; landing the changes one at a time instead."
+  : > "$flaky_dir/batch.state" 2>/dev/null || true
+  because="batch pull request not allowed"
+  for pr in $(printf '%s' "$carried" | cut -f1) $dropped; do serial_one "$pr"; done
+}

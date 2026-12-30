@@ -18,7 +18,7 @@ pos_setup() {
   mkdir -p "$pos_d/seed/scripts" "$pos_d/seed/src" "$pos_d/seed/docs"
   cp -R "$root/templates/scripts/ci" "$pos_d/seed/scripts/ci"
   printf '%s\n' '!rerun-free docs' '!prove-once' '!parts app web=npx vitest run packages/web' 'ci     .github/* scripts/ci/*' 'app    src/*' 'docs   docs/* *.md' > "$pos_d/seed/scripts/ci/classes.txt"
-  printf 'export const beds = 3;\n' > "$pos_d/seed/src/beds.ts"; printf 'The beds.\n' > "$pos_d/seed/docs/beds.md"
+  printf 'export const beds = 3;\n' > "$pos_d/seed/src/beds.ts"; printf 'The beds.\n' > "$pos_d/seed/docs/beds.md"; printf 'The rota.\n' > "$pos_d/seed/docs/rota.md"
   ( cd "$pos_d/seed" && git add -A && git -c user.name=Maya -c user.email=maya@example.com commit -q -m "Rooftop garden" && git push -q "$pos_d/origin.git" HEAD:refs/heads/main )
   git clone -q "$pos_d/origin.git" "$pos_d/work"
   git -C "$pos_d/work" config user.name Queue; git -C "$pos_d/work" config user.email queue@example.com
@@ -40,7 +40,7 @@ pos_pr() {
 # head is the newest batch- branch the queue pushed to origin.
 POS_GH='#!/bin/sh
 S=$POS_DIR/gh; printf "%s\n" "$*" >> "$S/calls"
-if [ -s "$S/fail.txt" ]; then while IFS= read -r p; do case "$*" in *"$p"*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac; done < "$S/fail.txt"; fi
+if [ -s "$S/fail.txt" ]; then while IFS= read -r p; do case "$*" in *"$p"*) if [ -s "$S/fail-msg" ]; then cat "$S/fail-msg" >&2; else echo "HTTP 502: Bad Gateway" >&2; fi; exit 1 ;; esac; done < "$S/fail.txt"; fi
 batch_ref() { git --git-dir="$POS_DIR/origin.git" for-each-ref --format="%(refname:short)" "refs/heads/batch-*" | tail -n 1; }
 batch_sha() { b=$(batch_ref); [ -z "$b" ] || git --git-dir="$POS_DIR/origin.git" rev-parse "$b"; }
 n=$(printf "%s" "$*" | sed -n "s#.*/pulls/\([0-9][0-9]*\).*#\1#p")

@@ -11,6 +11,7 @@ pos_setup "$po_l_base/seed" >/dev/null 2>&1
 pos_pr "$po_l_base/seed" 12 src/beds.ts 'export const beds = 4;' 'Water the rooftop beds on a timer' >/dev/null
 printf '14:%s\n' "$(pos_pr "$po_l_base/seed" 14 docs/beds.md 'The beds, watered.' 'Say how the beds are watered')" > "$po_l_base/seed/gh/open-list"
 pos_pr "$po_l_base/seed" 16 src/beds.ts 'export const beds = 5;' 'Add a fifth bed' >/dev/null
+po_l_s18=$(pos_pr "$po_l_base/seed" 18 docs/rota.md 'The watering rota.' 'Write down the watering rota')
 printf 'checks\tsuccess\nclassify\tsuccess\napp\tsuccess\nscreens\tsuccess\ntests (web)\tsuccess\nCI passed\tsuccess\n' > "$po_l_base/seed/gh/checks-batch"
 : > "$po_l_base/seed/gh/calls"
 
@@ -30,6 +31,14 @@ po_l_red() {
   po_l_red_batch "$1"; o=$(po_l_now "$1")
   echo "$(po_l_said "$1" "$o") $(printf '%s\n' "$o" | grep -c '^The batch run is not green')" > "$1/actual"
   cut -f1 "$1/work/.scratch/queue/suspects.tsv" 2>/dev/null | grep -cx 12 > "$1/actual2"
+}
+# The workflow's own token is refused when the batch's pull request is opened (#6971): both changes land on their own.
+po_l_refused() {
+  printf '14:%s\n18:%s\n' "$(cut -f2 "$1/gh/pr-14")" "$(cut -f2 "$1/gh/pr-18")" > "$1/gh/open-list"
+  printf 'X POST repos/{owner}/{repo}/pulls -f base\n' > "$1/gh/fail.txt"
+  printf 'gh: GitHub Actions is not permitted to create or approve pull requests. (HTTP 403)\n' > "$1/gh/fail-msg"
+  o=$(QUEUE_IN_DRAIN=1 QUEUE_OWN_TOKEN=yes pos_queue "$1" --batch 14 18)
+  echo "squashed=$(pos_serial_merges "$1") said=$(printf '%s\n' "$o" | grep -c 'landing the changes one at a time') asked=$(po_l_calls "$1" 'X POST repos/{owner}/{repo}/pulls -f base') $(printf '%s\n' "$o" | tail -n 1)" > "$1/actual"
 }
 po_l_ghfail() { printf 'check-runs\n' > "$1/gh/fail.txt"; o=$(QUEUE_IN_DRAIN=1 pos_queue "$1" --serial 12); po_l_said "$1" "$o" > "$1/actual"; }
 po_l_redfix_red() {
@@ -80,7 +89,7 @@ po_l_woken_live() {
 }
 
 # Side by side, a bounded number at a time; each waited for by its own process number, never "wait" for all.
-po_l_cases="lone landnow redfix last red ghfail redfix_red redfix_base base_stop in_run left woken woken_red woken_live"
+po_l_cases="refused lone landnow redfix last red ghfail redfix_red redfix_base base_stop in_run left woken woken_red woken_live"
 po_l_pids=""; po_l_n=0
 for po_l_c in $po_l_cases; do
   po_l_copy "$po_l_c"
@@ -107,4 +116,5 @@ eq "for real: the next drain, another process, lands the green batch and opens n
 eq "for real: and it writes the run's length for Cost from the batch's own note" "run=set" "$(po_l_got woken actual2)"
 eq "for real: the next drain finds a red batch closed and halves it" "12=no 14=no 16=no alone=0 rc 0 closed=1 halved=1" "$(po_l_got woken_red actual)"
 eq "for real: a drain that starts while the left batch is in its run makes no second batch, closes nothing, restarts nothing" "12=no 14=no 16=no alone=0 rc 0 second=1 closed=0 cancelled=0 said=1" "$(po_l_got woken_live actual)"
+eq "for real: with the workflow's token refused the batch's pull request, two green changes land one at a time, with one line saying why" "squashed=2 said=1 asked=1 rc 0" "$(po_l_got refused actual)"
 rm -rf "$po_l_base"
