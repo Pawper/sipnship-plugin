@@ -139,6 +139,7 @@ jobs:
       win_parts: ${{ steps.linux.outputs.win }}
       linux_parts: ${{ steps.linux.outputs.linux }}
       win_max: ${{ steps.linux.outputs.win_max }}
+      linux_max: ${{ steps.linux.outputs.linux_max }}
     steps:
       - uses: actions/checkout@v4
       - id: decide
@@ -177,18 +178,18 @@ jobs:
           fi
       - id: linux
         name: Place the parts on the Linux machine when one is online
-        # Decided now, as the run starts: a part named in scripts/ci/linux-parts.txt goes to the
-        # project's Linux machine only while one is online and idle; otherwise every part runs
-        # where it always ran. A project with no such machine, no list or no token reads "no".
+        # A part named in scripts/ci/linux-parts.txt goes to the project's Linux machines whenever one is online, busy
+        # or not, so it waits for Linux and never takes a Windows machine from a waiting change; with none online, or
+        # no list or token, every part runs where it always ran.
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN || secrets.QUEUE_TOKEN }}
           PARTS: ${{ steps.decide.outputs.parts }}
-          # Main's run is a background check: when every Linux machine is only busy at this second, read again
-          # for up to a minute and a half before giving the parts to Windows, so one busy moment does not fill them.
-          LINUX_IDLE_WAIT: '90'
+          # Main's run is a background check: a busy Linux machine counts, its parts wait for it (#6880).
+          LINUX_BUSY_OK: 'yes'
         run: |
-          # One machine fewer than are online runs this check at once, so the queue's own job always has one (#6128).
+          # One machine of each kind fewer than are online runs this check at once, so a waiting job always has one (#6128, #6880).
           [ ! -f scripts/ci/linux-machine.sh ] || echo "win_max=$(sh scripts/ci/linux-machine.sh share)" >> "$GITHUB_OUTPUT"
+          [ ! -f scripts/ci/linux-machine.sh ] || echo "linux_max=$(sh scripts/ci/linux-machine.sh share linux)" >> "$GITHUB_OUTPUT"
           if [ -f scripts/ci/linux-machine.sh ] && split=$(sh scripts/ci/linux-machine.sh split "$PARTS") && [ -n "$split" ]; then
             echo "$split" >> "$GITHUB_OUTPUT"
             echo "$split"
@@ -631,6 +632,8 @@ jobs:
     if: ${{ !cancelled() && (needs.classify.outputs.linux_parts || needs.gate.outputs.linux_parts || '[]') != '[]' }}
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
+      # Main's own check only, as in "tests" above: one Linux machine stays free for changes (#6880).
+      max-parallel: ${{ fromJSON(needs.gate.outputs.linux_max || '256') }}
       matrix:
         part: ${{ fromJSON(needs.classify.outputs.linux_parts || needs.gate.outputs.linux_parts || '[]') }}
     name: tests

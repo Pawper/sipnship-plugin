@@ -2,15 +2,16 @@
 # Which test parts run on the project's Linux build machine, decided when a run starts, never fixed in the
 # workflow. A project with no such machine is untouched: the list of parts is empty, or the machine is not
 # online and idle, and every part runs where it always ran.
-#   sh scripts/ci/linux-machine.sh share              how many parts main's check may run at once on the project's own machines:
-#       one fewer than are online, so the queue's own job is never left waiting behind it; nothing when unread
+#   sh scripts/ci/linux-machine.sh share [linux]      how many parts main's check may run at once on the project's own machines
+#       (with "linux", on its Linux ones): one fewer than are online, never under 1; nothing when unread
 #   sh scripts/ci/linux-machine.sh online            yes when a runner with the Linux label is online and idle
 #   sh scripts/ci/linux-machine.sh split PARTS_JSON   two lines, win=[...] and linux=[...]: the matrix's parts
 #       split by scripts/ci/linux-parts.txt, all of them to win when no Linux machine is online
 #   sh scripts/ci/linux-machine.sh door [NAME]        the Linux door: "linux" or "windows", the kind of machine NAME (or anything, with no name) goes to now
 #   sh scripts/ci/linux-machine.sh placed NAME        yes when NAME (a job such as "checks") is in that list and a Linux machine is online and idle
 # The read needs a token that may list the repository's runners (GH_TOKEN); with none, or when the read fails,
-# the answer is no. The label is LINUX_RUNNER_LABEL, "linux-build" unless said otherwise. The parts list is
+# the answer is no. With LINUX_BUSY_OK=yes (main's own check, #6880) a busy Linux machine counts as well as an idle one:
+# its parts wait for Linux and never go to Windows while a Linux machine is online. The label is LINUX_RUNNER_LABEL, "linux-build" unless said otherwise. The parts list is
 # LINUX_PARTS_FILE, scripts/ci/linux-parts.txt: one part name a line, "#" starts a comment.
 here=$(dirname "$0")
 label=${LINUX_RUNNER_LABEL:-linux-build}
@@ -30,7 +31,7 @@ online_once() {
   rows=$(printf '%s\n' "$rows" | tr -d '\r')
   [ -z "$rows" ] || echo "Linux machine: read these runners: $(printf '%s\n' "$rows" | awk -F '\t' '{ printf "%s(%s, busy %s) ", $1, $2, $3 }')" >&2
   rm -f "${TMPDIR:-/tmp}/lm-err.$$"
-  seen=$(printf '%s\n' "$rows" | awk -F '\t' -v l="$label" '$2 == "online" && $3 == "false" && index("," $4 ",", "," l ",") { print $1; exit }')
+  seen=$(printf '%s\n' "$rows" | awk -F '\t' -v l="$label" -v b="${LINUX_BUSY_OK:-}" '$2 == "online" && ($3 == "false" || b == "yes") && index("," $4 ",", "," l ",") { print $1; exit }')
   [ -n "$seen" ] && { echo yes; return 0; }
   echo "Linux machine: none online and idle with the label $label." >&2
   echo no
@@ -50,22 +51,22 @@ online() {
   done
 }
 
-# share: the online machines the parts that stay off Linux run on (labels self-hosted and, on a Windows or Linux
-# runner of the project's own, not the Linux build label), less one, never under 1. Nothing when they cannot be read.
+# share [linux]: the online machines the parts run on (labels self-hosted and, for the parts that stay off Linux, not the
+# Linux build label; with "linux", with it), less one, never under 1. Nothing when they cannot be read.
 share() {
   [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || return 0
   repo=${GITHUB_REPOSITORY:-}
   [ -n "$repo" ] || repo='{owner}/{repo}'
   rows=$(timeout 20 gh api "repos/$repo/actions/runners?per_page=100" \
     --jq '.runners[] | [.name, .status, (.busy | tostring), ([.labels[].name] | join(","))] | @tsv' 2>/dev/null) || return 0
-  printf '%s\n' "$rows" | tr -d '\r' | awk -F '\t' -v l="$label" '
-    { have = "," tolower($4) "," }
-    $2 == "online" && index(have, ",self-hosted,") && !index(have, "," tolower(l) ",") { n++ }
+  printf '%s\n' "$rows" | tr -d '\r' | awk -F '\t' -v l="$label" -v kind="${1:-}" '
+    { have = "," tolower($4) ","; lin = index(have, "," tolower(l) ",") > 0 }
+    $2 == "online" && index(have, ",self-hosted,") && lin == (kind == "linux") { n++ }
     END { if (n) print (n > 1 ? n - 1 : 1) }'
 }
 
 case "$1" in
-  share) share ;;
+  share) share "${2:-}" ;;
   online) online ;;
   split)
     parts=${2:-[]}
@@ -93,5 +94,5 @@ case "$1" in
     on=${LINUX_ONLINE:-}
     [ -n "$on" ] || on=$(online)
     [ "$on" = yes ] && echo linux || echo windows ;;
-  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME | door [NAME] | share" >&2; exit 2 ;;
+  *) echo "usage: linux-machine.sh online | split PARTS_JSON | placed NAME | door [NAME] | share [linux]" >&2; exit 2 ;;
 esac

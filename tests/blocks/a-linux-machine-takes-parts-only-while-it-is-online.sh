@@ -25,6 +25,13 @@ eq "a busy one is not, so a part never waits behind another" "no" "$(LM_RUNNERS=
 eq "a busy one is read again for the wait it is given, and an idle moment then counts" "yes" "$(printf '#!/bin/sh\nn=$(cat "$LM_COUNT" 2>/dev/null || echo 0); echo $((n+1)) > "$LM_COUNT"\nif [ "$n" -ge 1 ]; then printf "garden-7\\tonline\\tfalse\\tlinux-build\\n"; else printf "garden-7\\tonline\\ttrue\\tlinux-build\\n"; fi\n' > "$lm_dir/bin/gh"; rm -f "$lm_dir/count"; LM_COUNT="$lm_dir/count" LINUX_IDLE_WAIT=5 LINUX_IDLE_STEP=1 lm_online)"
 eq "a busy one is still no when no wait is given" "no" "$(LINUX_IDLE_WAIT= LM_COUNT="$lm_dir/count0" lm_online)"
 printf '#!/bin/sh\n[ "${LM_GH_FAILS:-}" = yes ] && exit 1\nprintf "%%b" "${LM_RUNNERS:-}"\n' > "$lm_dir/bin/gh"
+# Main's own check (#6880): a busy Linux machine counts, so its listed parts wait for Linux; only none online is no.
+eq "for main's own check a busy machine counts, without waiting" "yes" "$(LINUX_BUSY_OK=yes LINUX_IDLE_WAIT=60 LM_RUNNERS='garden-7\tonline\ttrue\tself-hosted,linux,linux-build\n' lm_online)"
+eq "and with none online its parts run where they always ran" "no" "$(LINUX_BUSY_OK=yes LM_RUNNERS='garden-7\toffline\tfalse\tself-hosted,linux,linux-build\ngarden-1\tonline\tfalse\tself-hosted,windows\n' lm_online)"
+lm_share() { PATH="$lm_dir/bin:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=maya/garden sh "$lm" share ${1:-}; }
+lm_shed='garden-1\tonline\ttrue\tself-hosted,windows\ngarden-2\tonline\tfalse\tself-hosted,windows\nshed-1\tonline\ttrue\tself-hosted,linux,linux-build\nshed-2\tonline\tfalse\tself-hosted,linux,linux-build\nshed-3\tonline\tfalse\tself-hosted,linux,linux-build\n'
+eq "main's check runs on one machine of each kind fewer than are online" "1 2" "$(LM_RUNNERS=$lm_shed lm_share) $(LM_RUNNERS=$lm_shed lm_share linux)"
+eq "and on the one there is" "1" "$(LM_RUNNERS='shed-1\tonline\tfalse\tself-hosted,linux,linux-build\n' lm_share linux)"
 eq "an offline one is not" "no" "$(LM_RUNNERS='garden-7\toffline\tfalse\tself-hosted,linux,linux-build\n' lm_online)"
 eq "a Windows machine without the label is not" "no" "$(LM_RUNNERS='garden-1\tonline\tfalse\tself-hosted,windows,x64\n' lm_online)"
 eq "a read that fails, or no token, or an empty list says no" "no no no" "$(LM_GH_FAILS=yes lm_online) $(LM_TOKEN= LM_RUNNERS='garden-7\tonline\tfalse\tlinux-build\n' lm_online) $(LM_FILE=$lm_dir/none.txt LM_RUNNERS='garden-7\tonline\tfalse\tlinux-build\n' lm_online)"
@@ -42,6 +49,8 @@ eq "with no name the door answers for the machine alone" "linux windows" "$(lm_d
 # The workflow: the Linux job exists beside the tests job under the same check name, asks for the label, reads its
 # parts from the split, and the gate and the classify job both make that split.
 lm_ci="$root/templates/.github/workflows/ci.yml"
+eq "the gate counts a busy Linux machine and caps the Linux parts" "1 1 1" \
+  "$(grep -c "LINUX_BUSY_OK: 'yes'" "$lm_ci") $(grep -cF 'sh scripts/ci/linux-machine.sh share linux' "$lm_ci") $(grep -cF "max-parallel: \${{ fromJSON(needs.gate.outputs.linux_max || '256') }}" "$lm_ci")"
 eq "ci.yml has a Linux job named like the tests job, on the Linux label, reading the Linux parts" "1 1 2" \
   "$(grep -c '^  tests-linux:' "$lm_ci") $(grep -c 'runs-on: \[self-hosted, linux, linux-build\]' "$lm_ci") $(grep -c 'needs.classify.outputs.linux_parts || needs.gate.outputs.linux_parts' "$lm_ci")"
 eq "the tests job takes only the rest, and both the gate and the classify job make the split" "2 2 2" \
@@ -102,5 +111,5 @@ ls_share() { PATH="$ls_dir:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=maya/garden sh "$
 eq "main's check gets one machine fewer than are online, never none, and no number when they cannot be read" "2 1 |" \
   "$(LM_RUNNERS=$ls_rows ls_share) $(LM_RUNNERS='g1\tonline\tfalse\tself-hosted,windows\n' ls_share) $(LM_GH_FAILS=yes ls_share)|"
 eq "the gate says that number and the tests job keeps to it, a change's own run untouched" "1 1 1" \
-  "$(grep -c 'win_max: ${{ steps.linux.outputs.win_max }}' "$lm_ci") $(grep -c 'sh scripts/ci/linux-machine.sh share' "$lm_ci") $(grep -cF "max-parallel: \${{ fromJSON(needs.gate.outputs.win_max || '256') }}" "$lm_ci")"
+  "$(grep -c 'win_max: ${{ steps.linux.outputs.win_max }}' "$lm_ci") $(grep -c 'sh scripts/ci/linux-machine.sh share)' "$lm_ci") $(grep -cF "max-parallel: \${{ fromJSON(needs.gate.outputs.win_max || '256') }}" "$lm_ci")"
 rm -rf "$ls_dir"
