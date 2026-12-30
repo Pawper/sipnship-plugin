@@ -217,17 +217,11 @@ spawned_alive() {
   [ -f "$SUITE_TMP_ROOT/.spawned" ] || return 0
   node "$root/tests/suite-guard.mjs" alive "$SUITE_TMP_ROOT/.spawned" "$$" "$PPID"
 }
-# door_usual_block NAME: one block the usual way, in this machine's own shell;
-# its output and exit code are the block's own.
+# door_usual_block NAME: one block the usual way, in this machine's own shell; its output and exit code are the block's
+# own. (one Node program, tests/run.mjs, #6838: it names an unknown block, makes the block's script and runs it)
 door_usual_block() {
-  ub_file=$(mktemp)
-  suite_text "$root/tests/run.sh" | block_script "$1" > "$ub_file"
-  ub_ff=; [ "$fail_fast" = yes ] && ub_ff=--fail-fast
-  SUITE_ERR_FILE="$ub_file.err" RUN_ROOT=$root RUN_PART="block:$1" sh "$ub_file" $ub_ff
-  ub_rc=$?
-  err_left "$ub_file.err"
-  mv "$ub_file" "$ub_file.done" 2>/dev/null || true
-  return $ub_rc
+  ub_ff=no; [ "$fail_fast" = yes ] && ub_ff=yes
+  node "$root/tests/run.mjs" block "$root" "$1" "$ub_ff"
 }
 if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
   # (one Node program, tests/run.mjs, #6838: it picks the parts and runs each, timed)
@@ -237,12 +231,8 @@ if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
   exit $?
 fi
 if [ -n "$block_only" ] && [ -z "$RUN_PART" ]; then
-  if ! suite_text "$root/tests/run.sh" | suite_blocks | grep -qxF -- "$block_only"; then
-    printf 'unknown block: %s (the name its section line gives)\n' "$block_only"
-    exit 2
-  fi
   # The machine's own Linux first, when it has one (tests/linux-door.sh); the usual way judges.
-  if door_place; then
+  if door_place && suite_text "$root/tests/run.sh" | suite_blocks | grep -qxF -- "$block_only"; then
     door_run_blocks "$root" block "$block_only"; block_rc=$?
     [ "$block_rc" -ne 98 ] && exit "$block_rc"
   fi
