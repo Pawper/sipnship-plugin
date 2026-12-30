@@ -22,6 +22,7 @@ eq "neither is started" "0" "$(printf '%s\n' "$us_out" | grep -cE '^dispatch 4[1
 eq "the issue still Ready starts" "1" "$(printf '%s\n' "$us_out" | grep -c '^dispatch 42')"
 . "$root/scripts/drive/unready-lib.sh"
 eq "blocked, parked and paused take no start" "it is now blocked|it is now parked|it is now paused" "$(unready_why OPEN 'state: blocked')|$(unready_why OPEN 'state:parked')|$(unready_why open 'state:ready,queue:paused')"
+eq "an issue set to waiting on you takes no start, whichever waiting label the board gave it (#6963)" "it is now waiting on you|it is now waiting on you" "$(unready_why open 'state:waiting-on-you')|$(unready_why OPEN 'State: Waiting on you,state:ready')"
 eq "ready, in progress and unlabelled ones do" "||" "$(unready_why open state:ready)|$(unready_why open state:in-progress)|$(unready_why open '')"
 # The one call fails: each issue is read on its own, and one that cannot be read is not held.
 cat > "$us_d/bin/gh" <<'FAKE'

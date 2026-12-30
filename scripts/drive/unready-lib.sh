@@ -9,7 +9,7 @@ unready_why() {
   [ "$(printf '%s' "$1" | tr 'A-Z' 'a-z')" != closed ] || { echo "it has been closed"; return 0; }
   uw=",$(printf '%s' "$2" | tr -d '\r' | tr 'A-Z' 'a-z' | sed 's/state: /state:/g; s/ /-/g'),"
   case "$uw" in
-    *,state:waiting-on-owner,*) echo "it is now waiting on you" ;;
+    *,state:waiting-on-owner,*|*,state:waiting-on-you,*) echo "it is now waiting on you" ;;
     *,state:waiting-on-service,*) echo "it is now waiting on an outside service" ;;
     *,state:blocked,*) echo "it is now blocked" ;;
     *,state:parked,*) echo "it is now parked" ;;
