@@ -108,6 +108,15 @@ lk_k() { look_kept_key "$1" api "repos/{owner}/{repo}/issues/comments?since=$(lk
 lk_h=1795996800
 eq "a window cut to the hour is the same request just before and just after a half hour, and an hour" "yes yes yes" "$([ "$(lk_k $((lk_h + 1790)))" = "$(lk_k $((lk_h + 1810)))" ] && echo yes || echo no) $([ "$(lk_k $((lk_h + 3590)))" = "$(lk_k $((lk_h + 3610)))" ] && echo yes || echo no) $([ "$(lk_k $((lk_h + 10)))" = "$(lk_k $((lk_h + 3500)))" ] && echo yes || echo no)"
 eq "...and a longer window is still another request" "no" "$([ "$(lk_k $((lk_h + 10)))" = "$(look_kept_key $((lk_h + 10)) api "repos/{owner}/{repo}/issues/comments?since=$(lk_win $((lk_h + 10 - 7200)))&per_page=100")" ] && echo yes || echo no)"
+# One look has one clock (#6956): a script cuts its window from one reading and the kept answer is named from a later one, so
+# an hour turning between them named the same list by an hour more and read it again. The clock is fixed on each side here.
+. "$root/scripts/drive/taken-lib.sh"
+# lk_look BEGAN ASKED NAMED: the name a look begun at BEGAN gives the comment list whose window a script cuts at ASKED and which is named at NAMED.
+lk_look() { mkdir -p "$lc_dir/clock"; echo "$1" > "$lc_dir/clock/now"; ( SIPNSHIP_LOOK_CACHE="$lc_dir/clock"; look_kept_key "$3" api "repos/{owner}/{repo}/issues/comments?since=$(recent_since "$2")&per_page=100" ); }
+lk_one=$(lk_look $((lk_h + 10)) $((lk_h + 10)) $((lk_h + 10)))
+eq "a look the hour turns in, between cutting the window and naming it, finds the answer the look before kept" "yes yes" "$([ "$(lk_look $((lk_h + 3590)) $((lk_h + 3590)) $((lk_h + 3610)))" = "$lk_one" ] && echo yes || echo no) $([ "$(lk_look $((lk_h + 3590)) $((lk_h + 3610)) $((lk_h + 3610)))" = "$lk_one" ] && echo yes || echo no)"
+eq "...every script of one look asks from the same time, either side of the hour" "$(SIPNSHIP_LOOK_CACHE="$lc_dir/clock"; recent_since $((lk_h + 3590)))" "$(SIPNSHIP_LOOK_CACHE="$lc_dir/clock"; recent_since $((lk_h + 3610)))"
+eq "...and a look keeps the time it began for them" "yes" "$( (unset SIPNSHIP_LOOK_CACHE; PATH="$fx/look-count:$PATH"; SIPNSHIP_HOME="$lc_dir/home-6956"; look_cache_begin "$root/scripts/drive"; lk_n=$(cat "$SIPNSHIP_LOOK_CACHE/now" 2>/dev/null); look_cache_end; case "$lk_n" in ''|*[!0-9]*) echo no ;; *) echo yes ;; esac) )"
 # Two scripts of one look asking the same request at once: one real call, counted once (#6015).
 pr_dir=$(mktemp -d); mkdir -p "$pr_dir/cache"
 cat > "$pr_dir/gh" <<'FAKE'

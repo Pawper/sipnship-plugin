@@ -31,9 +31,11 @@ look_kept() {
 # hours passed, never rounded up, so a window asked a look later, even one that starts at the top of its hour, is
 # the same request. The sighting notes' read (comments newest first, plan-holds-lib.sh) asks from where its last read
 # left off, so its time does not count at all: while the project has not moved, an earlier answer holds everything a
-# later time would.
+# later time would. In a look the age is counted from the time the look began, which recent_since cut the window from, not
+# from NOW: read after an hour had turned, NOW made the age an hour more and the kept answer was not found (#6956).
 look_kept_key() {
-  lk_now=$1; shift
+  lk_now=""; { read -r lk_now < "${SIPNSHIP_LOOK_CACHE:-/nonexistent}/now"; } 2>/dev/null || lk_now=$1
+  shift
   lk_all="$PWD $*"
   case "$lk_all" in *'issues/comments?since='*'sort=updated&direction=desc'*) lk_all=$(printf '%s' "$lk_all" | sed 's/since=[0-9][0-9T:-]*Z/since=kept/') ;; esac
   lk_since=$(printf '%s' "$lk_all" | sed -n 's/.*since=\([0-9][0-9T:-]*Z\).*/\1/p' | head -n 1)

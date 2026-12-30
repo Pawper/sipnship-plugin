@@ -63,10 +63,12 @@ EOF_TH
 
 # recent_since NOW: the "since" time every script of a look asks for the repository's recent comments from, for claims and
 # "Taken by" notes alike: the longer of the two windows, from the start of its hour, so their requests are one request and
-# the look reads it once (#5563). Each reader drops what is older than its own window.
+# the look reads it once (#5563). Each reader drops what is older than its own window. In a look NOW is the time the look
+# began, so the hour turning while it runs never makes two requests of one (#6956).
 recent_since() {
   rs_ttl=${TAKEN_TTL:-86400}; [ "${CLAIM_TTL:-14400}" -le "$rs_ttl" ] || rs_ttl=$CLAIM_TTL
-  rs_at=$(( ($1 - rs_ttl) / 3600 * 3600 ))
+  rs_now=""; { read -r rs_now < "${SIPNSHIP_LOOK_CACHE:-/nonexistent}/now"; } 2>/dev/null || rs_now=$1
+  rs_at=$(( (rs_now - rs_ttl) / 3600 * 3600 ))
   date -u -d "@$rs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$rs_at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null
 }
 
