@@ -38,18 +38,44 @@ const keepBlocks = (suite, chosen) => {
 // The script of one part. With SUITE_BLOCKS set (the names a change runs, one a line) only those of its blocks; with
 // SUITE_DEALT_PART set too, that one part runs every chosen block dealt to its job, from whatever part, and the
 // others run none.
-export const partScript = (suite, partOf, part, env) => {
+export const partChooses = (partOf, part, env) => {
   const only = 'SUITE_BLOCKS' in env;
   const wanted = new Set((env.SUITE_BLOCKS ?? '').split('\n'));
   const dealt = only ? (env.SUITE_DEALT_PART ?? '') : '';
-  return keepBlocks(suite, (name) =>
+  return (name) =>
     dealt
       ? partOf.has(name) && part === dealt && wanted.has(name)
-      : partOf.get(name) === part && (!only || wanted.has(name)),
-  );
+      : partOf.get(name) === part && (!only || wanted.has(name));
 };
 
+export const partScript = (suite, partOf, part, env) => keepBlocks(suite, partChooses(partOf, part, env));
+
 export const blockScript = (suite, want) => keepBlocks(suite, (name) => name === want);
+
+// The script of one block's shell in a part: the prelude, what the blocks before it load, the block, the summary. A
+// library is loaded once, at its last place, so what is defined stays the same; one only a later block names is left
+// out, as it would be loaded after the block had ended. With no name (the shell that closes a part), no block and no
+// block's library. Loading every library line of every block cost a block's shell most of a second on Windows (#6838).
+export const sharedBlockScript = (suite, want) => {
+  const prelude = [];
+  const earlier = [];
+  const mine = [];
+  const summary = [];
+  let at = prelude;
+  let passed = false;
+  for (const line of suite) {
+    const name = sectionName(line);
+    if (line.startsWith('# --- end of blocks')) at = summary;
+    else if (name !== null) {
+      at = name === want ? mine : null;
+      passed ||= name === want;
+    }
+    if (at) at.push(line);
+    else if (want !== null && !passed && libraryLine.test(line)) earlier.push(...line.split(/(?<="); /).filter(Boolean));
+  }
+  const once = [...new Set(earlier.reverse())].reverse();
+  return [...prelude, ...once, ...mine, ...summary];
+};
 
 // The parts, each once, in the file's order.
 export const partNames = (data) => [...new Set(data.map((d) => d.part))];

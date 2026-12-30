@@ -18,7 +18,7 @@ printf '%s\n' 'bwrap --tmpfs /tmp --tmpfs /home/agent "$@"' > "$tt_fake/template
 eq "the copy projects get of the sandbox script is held to the same words, and nothing wider" "1 0" "$(tt_system_tmp "$tt_fake" | grep -c 'other.sh:1:') $(tt_system_tmp "$tt_fake" | grep -c 'templates/scripts/ci/box.sh')"
 mkdir -p "$TMPDIR/keep-me"
 eq "the clean-up refuses a folder that is not a run's root" "yes" "$(SUITE_TMP_ROOT="$TMPDIR/keep-me" suite_tmp_clean; [ -d "$TMPDIR/keep-me" ] && echo yes)"
-tt_runs() { ls "$(dirname "$TMPDIR")" | grep -c '^run-'; }
+tt_runs() { ls "$(dirname "$SUITE_TMP_ROOT")" | grep -c '^run-'; }
 tt_before=$(tt_runs)
 env -u SUITE_TMP_ROOT -u RUN_PART sh "$root/tests/run.sh" --part nothing-here >/dev/null 2>&1
 eq "a run that ends removes its own root, even when it fails" "$tt_before" "$(tt_runs)"

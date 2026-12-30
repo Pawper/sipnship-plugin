@@ -2,6 +2,8 @@
 # Tests for the pure part of every script in this repository.
 # Run from the repository root with: sh tests/run.sh
 # Needs sh, awk and Node: a part or block is put together by tests/suite-script.mjs.
+# A part runs each of its blocks in a shell of its own (tests/run.mjs): a block's shell reads this file's setup and
+# that one block, and the checks on the whole run are made once, after the last.
 #
 #   --fail-fast   end at the first block with a failure, naming it and its
 #                 failing lines (a pull request's run; main runs everything)
@@ -103,6 +105,13 @@ suite_pick_set=${SUITE_BLOCKS+x}; suite_pick=${SUITE_BLOCKS:-}
 suite_dealt_set=${SUITE_DEALT_PART+x}; suite_dealt=${SUITE_DEALT_PART:-}
 unset SUITE_BLOCKS SUITE_DEALT_PART TOUCHED_OWN TEST_TOUCHED_FILES
 
+# Set by tests/run.mjs for the shells of a part (#6838): the door's own record of what the run must leave alone
+# (with it, the run-wide setup is already done), where a block's shell writes its counts, the folder that is this
+# block's own, and the counts the closing checks start from. Taken here, so that no suite a block starts reads them.
+suite_shared=${SUITE_SHARED:-}; suite_result=${SUITE_RESULT_FILE:-}
+suite_block_tmp=${SUITE_BLOCK_TMP:-}; suite_totals=${SUITE_TOTALS_FILE:-}
+unset SUITE_SHARED SUITE_RESULT_FILE SUITE_BLOCK_TMP SUITE_TOTALS_FILE
+
 # One temp root for the whole run, inside the project's ignored scratch
 # area (which a machine's antivirus exclusions cover), never the system
 # Temp folder: every file a test makes there leaves kernel records for as
@@ -135,10 +144,10 @@ if [ -z "$SUITE_TMP_ROOT" ]; then
   trap 'suite_tmp_clean' EXIT
   trap 'exit 130' INT TERM HUP
 fi
-TMPDIR=$SUITE_TMP_ROOT
+TMPDIR=${suite_block_tmp:-$SUITE_TMP_ROOT}
 # Node and other Windows programs read TEMP and TMP, never TMPDIR: without these two, what they make lands in the
 # machine's Temp folder and stays there (#6445).
-TEMP=$SUITE_TMP_ROOT; TMP=$SUITE_TMP_ROOT
+TEMP=$TMPDIR; TMP=$TMPDIR
 export TEMP TMP
 # Where each block's stderr is kept (tests/parts-lib.sh, #6402). The run that starts this one names the file, so it can
 # print what a block that ended the shell left there; never passed on to a suite a block starts.
@@ -154,8 +163,8 @@ COMMANDS_REFUSED_FILE="$SUITE_TMP_ROOT/commands-refused.tsv"; export COMMANDS_RE
 export SIPNSHIP_CLEAR_TEMP=no SIPNSHIP_RUNNER_ROOTS="$SUITE_TMP_ROOT/no-runners"
 # What the run must leave as it found it, the checkout's queue state and the repository's git settings, is written
 # down here and compared at the end (tests/own-settings-lib.sh).
-guard_file=$SUITE_TMP_ROOT/guard.$$
-guard_take "$root" "$guard_file"
+guard_file=${suite_shared:-$SUITE_TMP_ROOT/guard.$$}
+[ -n "$suite_shared" ] || guard_take "$root" "$guard_file"
 # The root sits inside the project's own checkout; a folder a test makes there
 # must not find that checkout as its parent repository.
 GIT_CEILING_DIRECTORIES=$SUITE_TMP_ROOT
@@ -174,7 +183,7 @@ GH_CONFIG_DIR="$SUITE_TMP_ROOT/no-gh-config"; export GH_CONFIG_DIR
 # order, then the main script (so a function is defined before its call).
 mq_all=$SUITE_TMP_ROOT/merge-queue.all.sh
 bl_all=$SUITE_TMP_ROOT/batch-lib.all.sh
-node "$root/tests/suite-setup.mjs" merge "$root" "$mq_all" "$bl_all"
+[ -n "$suite_shared" ] || node "$root/tests/suite-setup.mjs" merge "$root" "$mq_all" "$bl_all"
 
 # bounded SECONDS COMMAND...: run a command the suite starts (a nested suite
 # above all) with a time bound, wait for it, and end it and its children when
@@ -260,15 +269,17 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
       [ "$part_rc" -ne 98 ] && exit "$part_rc"
     fi
   fi
-  part_file=$(mktemp)
-  # The chosen list is read by the part's own script maker alone (parts-lib.sh), so it gets it here and nothing else does.
-  suite_text "$root/tests/run.sh" | ( [ -z "$suite_pick_set" ] || { SUITE_BLOCKS=$suite_pick; export SUITE_BLOCKS; }; [ -z "$suite_dealt_set" ] || { SUITE_DEALT_PART=$suite_dealt; export SUITE_DEALT_PART; }; part_script "$part" ) > "$part_file"
-  ff=; [ "$fail_fast" = yes ] && ff=--fail-fast
-  SUITE_ERR_FILE="$part_file.err" RUN_ROOT=$root RUN_PART=$part sh "$part_file" $ff
-  part_rc=$?
-  err_left "$part_file.err"
-  mv "$part_file" "$part_file.done" 2>/dev/null || true
-  exit $part_rc
+  # (one Node program, tests/run.mjs, #6838: a shell for each block, then the run's own checks once)
+  ff=no; [ "$fail_fast" = yes ] && ff=yes
+  # The chosen list is read by the runner alone, so it gets it here and nothing else does.
+  (
+    [ -z "$suite_pick_set" ] || { SUITE_BLOCKS=$suite_pick; export SUITE_BLOCKS; }
+    [ -z "$suite_dealt_set" ] || { SUITE_DEALT_PART=$suite_dealt; export SUITE_DEALT_PART; }
+    SUITE_SHARED=$guard_file; SUITE_START=$suite_start
+    export SUITE_SHARED SUITE_START
+    exec node "$root/tests/run.mjs" part "$root" "$(parts_file)" "$part" "$ff"
+  )
+  exit $?
 fi
 
 pass=0
@@ -296,6 +307,16 @@ eq() {
 
 . "$root/tests/blocks.list"
 # --- end of blocks: the summary, kept in every part.
+# In a part, a block's shell ends here: its counts, and its failing lines last, go to the runner.
+if [ -n "$suite_result" ]; then
+  block_end
+  { printf '%s\n%s\n%s\n%s\n' "$pass" "$fail" "${block_count:-0}" "${slow_blocks:-}"; printf '%s' "$block_fails"; } > "$suite_result"
+  exit 0
+fi
+# The shell that closes a part starts from what its blocks counted, then makes the checks on the whole run.
+if [ -n "$suite_totals" ]; then
+  { IFS= read -r pass; IFS= read -r fail; IFS= read -r block_count; IFS= read -r slow_blocks; IFS= read -r suite_start; IFS= read -r block; } < "$suite_totals"
+fi
 # A check that could not be made says so on both lines, and they fail.
 { IFS= read -r queue_before; IFS= read -r queue_after; IFS= read -r settings_changed; IFS= read -r service_sent; } <<EOF
 $(guard_check "$root" "$guard_file" "$SUITE_TMP_ROOT/.sent" || printf '%s\n' 'as it was' 'the guard could not be read' 'the guard could not be read' 'the guard could not be read')
