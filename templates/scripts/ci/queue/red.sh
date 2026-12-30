@@ -73,6 +73,7 @@ red_suspects() {
   rs_held=$({ cat "$flaky_dir/suspects.tsv" 2>/dev/null || true; red_refs redhold | sed 's|^refs/queue/redhold/||'; } | awk -F'\t' 'NF >= 2 && !s[$0]++')
   [ -n "$rs_held" ] || return 0
   red_again "$rs_held" >&2 || true
+  red_pair_free "$rs_held" >&2 || true
   rs_free=$(red_refs redfree | awk -F'\t' '{ n = split($1, p, "/"); print p[n-1] "\t" p[n] }')
   printf '%s\n' "$rs_held" | grep -vxF -e "$rs_free" || true
 }
@@ -84,14 +85,18 @@ red_batch_mark() {
   [ -n "${batch_sha:-}" ] || return 0
   rmk_heads=$(red_heads)
   [ -n "$rmk_heads" ] || return 0
-  for rmk_ref in $({ red_refs redat; red_refs redfree; } | cut -f1); do
+  for rmk_ref in $({ red_refs redat; red_refs redfree; red_refs redwith; } | cut -f1); do
     rmk_pr=${rmk_ref#refs/queue/red*/}; rmk_pr=${rmk_pr%%/*}
     if ! printf '%s\n' "$rmk_heads" | cut -f1 | grep -qx "$rmk_pr"; then red_ref_drop "$rmk_ref"; continue; fi
-    case "$rmk_ref" in refs/queue/redat/*) case " $1 " in *" $rmk_pr "*) red_ref_drop "$rmk_ref" ;; esac ;; esac
+    case "$rmk_ref" in refs/queue/redat/*|refs/queue/redwith/*) case " $1 " in *" $rmk_pr "*) red_ref_drop "$rmk_ref" ;; esac ;; esac
   done
   for rmk_pr in $1; do
     rmk_head=$(printf '%s\n' "$rmk_heads" | awk -F'\t' -v n="$rmk_pr" '$1 == n { print $2 }')
     [ -z "$rmk_head" ] || gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redat/$rmk_pr/$rmk_head" -f sha="$batch_sha" >/dev/null 2>&1 || true
+    # Who it was red with (#6919): the other members, by number in the ref's name, pointing at this head, so a change
+    # dropped from a batch it clashed in is tried again once one of them has landed.
+    rmk_with=$(printf '%s\n' $1 | grep -vx "$rmk_pr" | sort -n | tr '\n' '-' | sed 's/-$//')
+    [ -z "$rmk_head" ] || [ -z "$rmk_with" ] || gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redwith/$rmk_pr/$rmk_with" -f sha="$rmk_head" >/dev/null 2>&1 || true
   done
   rmk_live=$(red_refs redat | cut -f2)
   red_refs redasked | while IFS="$(printf '\t')" read -r rmk_ref rmk_sha; do
@@ -162,7 +167,8 @@ red_again_ask() {
   return 0
 }
 
-# red_free PR HEAD: what failed passed when run again: PR is no longer held, here or anywhere, and is told.
+# red_free PR HEAD [NOTE]: what failed passed when run again (or, with NOTE, the change it was red with has landed): PR is
+# no longer held, here or anywhere, and is told.
 red_free() {
   gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redfree/$1/$2" -f sha="$2" >/dev/null 2>&1 || return 0
   red_ref_drop "refs/queue/redhold/$1"
@@ -171,8 +177,57 @@ red_free() {
     awk -F'\t' -v p="$1" -v h="$2" '!($1 == p && $2 == h)' "$rf_file" > "$rf_file.new" 2>/dev/null && mv "$rf_file.new" "$rf_file"
   done
   echo "#$1 is no longer held: what failed passed when it was run again." >&2
-  queue_note_post "$1" "What failed passed when it was run again, so this change is no longer set aside. It goes into a later batch with no new push.
+  queue_note_post "$1" "${3:-What failed passed when it was run again, so this change is no longer set aside. It goes into a later batch with no new push.}
 <!-- merge-queue:red-freed $2 -->" >/dev/null 2>&1 || true
+}
+
+# red_with PR HEAD: the numbers of the changes PR was red with at HEAD (its newest red batch's other members), space apart.
+red_with() {
+  red_refs redwith | awk -F'\t' -v r="refs/queue/redwith/$1/" -v h="$2" 'index($1, r) == 1 && $2 == h { n = split($1, p, "/"); gsub("-", " ", p[n]); print p[n]; exit }'
+}
+
+# red_with_names PR HEAD: those changes by title, for the note a dropped change gets: "Title" (#N), "Title" (#M). Nothing when unknown.
+red_with_names() {
+  rwn_out=""
+  for rwn_p in $(red_with "$1" "$2"); do
+    rwn_t=$(gh api "repos/{owner}/{repo}/pulls/$rwn_p" --jq .title 2>/dev/null | tr -d '\r') || rwn_t=""
+    rwn_out="${rwn_out:+$rwn_out, }\"${rwn_t:-change $rwn_p}\" (#$rwn_p)"
+  done
+  printf '%s' "$rwn_out"
+}
+
+# red_with_say PR: red_with_names for PR's current head; what a dropped change's note says it was red with, "" when unknown.
+red_with_say() {
+  rws_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || rws_head=""
+  [ -z "$rws_head" ] || red_with_names "$1" "$rws_head"
+}
+
+# red_pair_free HELD: HELD is "number<TAB>head" lines. A change dropped from a red batch because it went red with others
+# is tried again by itself once one of them has landed, with nobody pushing (#6919): the clash is then on main, so what
+# failed may be gone. It is no longer held, so the next round brings it up to date with main and gives it its checks;
+# green, it joins the next batch, and red, that red is its own and its agent is sent as for any red change. The cost is
+# one more full run in a batch it shares with others, a few machine minutes; the wait for a push that has nothing to
+# fix has no end. Reads only the refs of held changes; a change not held or not open costs nothing.
+red_pair_free() {
+  rpf_tab=$(printf '\t')
+  rpf_heads=$(red_heads); [ -n "$rpf_heads" ] || return 0
+  while IFS="$rpf_tab" read -r rpf_pr rpf_head; do
+    [ -n "$rpf_pr" ] || continue
+    printf '%s\n' "$rpf_heads" | grep -qxF "$rpf_pr$rpf_tab$rpf_head" || continue
+    rpf_with=$(red_with "$rpf_pr" "$rpf_head"); [ -n "$rpf_with" ] || continue
+    for rpf_p in $rpf_with; do
+      rpf_st=$(gh api "repos/{owner}/{repo}/pulls/$rpf_p" --jq '"\(.state) \(.merged) \(.title)"' 2>/dev/null | tr -d '\r') || rpf_st=""
+      case "$rpf_st" in
+        "closed true "*)
+          red_free "$rpf_pr" "$rpf_head" "\"${rpf_st#closed true }\" (#$rpf_p), the change this one was red with, has landed, so this change is tried again by itself: it is brought up to date with main and given its checks, and joins the next batch when they pass. Nobody needs to push."
+          for rpf_ref in $(red_refs redwith | cut -f1 | grep "^refs/queue/redwith/$rpf_pr/" || true); do red_ref_drop "$rpf_ref"; done
+          break ;;
+      esac
+    done
+  done <<EOF
+$1
+EOF
+  return 0
 }
 
 # red_streak_note: a top-level batch went red for its members' reasons; count it. A half of a halving is one

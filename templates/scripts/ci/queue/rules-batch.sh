@@ -221,10 +221,10 @@ halving_next() {
   esac
 }
 
-# halving_say PR WHERE: the one line a member dropped by halving gets, with
-# the failing test named when it is known.
+# halving_say PR WHERE [WITH]: the one line a member dropped by halving gets, with
+# the failing test named when it is known, and the changes it was red with (#6919).
 halving_say() {
-  printf '#%s was dropped from the batch: the full run went red with it and green without it%s. It lands in a later batch once a new push fixes it.\n' "$1" "${2:+ ($2)}"
+  printf '#%s was dropped from the batch: the full run went red with it and green without it%s.%s It lands in a later batch once a new push fixes it, or, if the clash was with another change, once that one has landed.\n' "$1" "${2:+ ($2)}" "${3:+ It went red together with $3.}"
 }
 
 # batch_cancel_step ROLLUP TRIES LIMIT: what the batch does about a run that

@@ -27,7 +27,7 @@ eq "a running drain refuses a second queue" "a --drain started 12 minute(s) ago 
 eq "a running queue's status" "running: a --drain started 12 minute(s) ago is still running (pid 4242); last line: 10:02 merged #51" "$(queue_status "a --drain started 12 minute(s) ago is still running (pid 4242)" "10:02 merged #51")"
 eq "an idle queue's status" "idle; last line: 10:05 queue done (exit 0); lock released" "$(queue_status "" "10:05 queue done (exit 0); lock released")"
 eq "idle with no log yet" "idle" "$(queue_status "" "")"
-eq "the queue's last word goes to the log after the lock" "yes" "$(grep -q 'queue done (exit \$qe_rc); lock released' "$mq_all" && grep -c 'echo "queue done"' "$mq_all" | awk '{ print ($1 == 1) ? "yes" : "no: " $1 }')"
+eq "the queue's last word goes to the log after the lock" "yes" "$(grep -q 'queue done (exit \$qe_rc); lock released' "$mq_all" && grep -c 'echo "queue done' "$mq_all" | awk '{ print ($1 == 1) ? "yes" : "no: " $1 }')"
 eq "prose in a quoted body is not a merge" "" "$(batch_merge_reason "printf 'Run merge-queue.sh 1 2 3 4 5 or --force' > .scratch/issue.md && gh api repos/{owner}/{repo}/issues -f title=t -F body=@.scratch/issue.md")"
 eq "the real invocation beside the prose still counts" "3" "$(batch_merge_reason "echo 'merge-queue.sh is fine' && sh scripts/ci/merge-queue.sh 1 2 3")"
 eq "a quoted gh pr merge is prose" "" "$(direct_merge_reason "printf 'never run gh pr merge 12' >> notes.md")"

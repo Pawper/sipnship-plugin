@@ -36,7 +36,7 @@ batch_culprit() {
 
 # culprit_say PR WHERE: the card of a member the failed tests named.
 culprit_say() {
-  printf 'Its tests failed when tested with the others, so it was taken out and its agent is fixing it. The rest are landing.%s\n' "${2:+ (The failing test: $2.)}"
+  printf 'Its tests failed when tested with the others, so it was taken out and its agent is fixing it. The rest are landing.%s%s\n' "${2:+ (The failing test: $2.)}" "${3:+ It went red together with $3; once one of them has landed it is tried again by itself.}"
 }
 
 # batch_failed_why BRANCH: why the batch's latest run went red, in one line:
@@ -161,7 +161,7 @@ batch_red() {
   if [ -n "$br_cul" ]; then
     br_rest=$(printf '%s\n' $br_members | grep -vx "$br_cul" | tr '\n' ' '); br_rest=${br_rest% }
     echo "The failed tests follow the files of #$br_cul, so it is taken out; the rest, #$(printf '%s' "$br_rest" | sed 's/ / #/g'), run once as the batch."
-    queue_note_post "$br_cul" "$(culprit_say "$br_cul" "$br_test")" >/dev/null 2>&1 || true
+    queue_note_post "$br_cul" "$(culprit_say "$br_cul" "$br_test" "$(red_with_say "$br_cul")")" >/dev/null 2>&1 || true
     batch_suspect "$br_cul" "${br_why:-its tests failed when tested with the others}" # proven by its files, so held whether or not the failure can be read
     batch_line "$br_cul" "dropped" "its tests failed when tested with the others${br_test:+ ($br_test)}"
     batch_line "$br_cul" "waits for a new push" "its agent is sent to fix it; it goes into a later batch when the fix is pushed"
@@ -182,7 +182,7 @@ batch_red() {
   if [ "$br_wake" = yes ]; then :
   elif [ "$br_rc" -eq 0 ] && [ "$br_single" = yes ] && [ ! -f "$flaky_dir/half.setaside" ]; then
     # The first half is green with every member run and the other is one pull request: it is the one (#5173: not when a member was set aside).
-    queue_note_post "$br_b" "$(halving_say "$br_b" "$br_test")" >/dev/null 2>&1 || true
+    queue_note_post "$br_b" "$(halving_say "$br_b" "$br_test" "$(red_with_say "$br_b")")" >/dev/null 2>&1 || true
     batch_suspect "$br_b" "${br_why:-the batch went red with it and green without it}" # proven by the comparison, so held whether or not the failure can be read
     batch_line "$br_b" "dropped" "the batch went red with it and green without it${br_test:+ ($br_test)}"
     batch_line "$br_b" "waits for a new push" "it is not landed on its pull request checks alone; they do not run the tests"

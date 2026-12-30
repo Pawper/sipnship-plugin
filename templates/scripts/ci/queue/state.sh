@@ -160,8 +160,8 @@ queue_exit() {
   # done" that only the terminal saw.
   if [ "$have_lock" = yes ]; then
     unlock
-    [ "$qe_rc" -ne 0 ] || { echo "queue done" || true; } 2>/dev/null
-    printf '%s %s\n' "$(date '+%H:%M')" "queue done (exit $qe_rc); lock released" >> "$log_file" 2>/dev/null || true
+    [ "$qe_rc" -ne 0 ] || { echo "queue done; $(landed_say)" || true; } 2>/dev/null
+    printf '%s %s\n' "$(date '+%H:%M')" "queue done (exit $qe_rc); lock released; $(landed_say)" >> "$log_file" 2>/dev/null || true
   fi
   # The retry comes after the lock is gone: nothing it does can leave the
   # lock behind, and the drain it starts finds the lock free.
@@ -205,7 +205,7 @@ EOF_RUN
   remote_lock_take
   printf '%s\n' "$(( $(date +%s) - tl_lock_begin ))" > "$flaky_dir/lock-wait.seconds" 2>/dev/null || true
   queue_lock_claim || queue_lock_lost
-  have_lock=yes
+  have_lock=yes; rm -f "$flaky_dir/landed.run" 2>/dev/null || true # what this run lands is named in its last line (#6912)
   printf '%s %s\n' "$(date '+%H:%M')" "lock taken by --$mode (pid $$)" >> "$log_file" 2>/dev/null || true
   QUEUE_LOCKED=1; export QUEUE_LOCKED
   trap queue_exit EXIT; trap queue_pipe_exit PIPE

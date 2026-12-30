@@ -185,7 +185,7 @@ eq "a red half with several members is halved again" "again 41 42" "$(halving_ne
 eq "a red half that is one pull request is the culprit" "culprit 41" "$(halving_next red '41' '42 45')"
 eq "a green half sends the search to the other half" "other 45 47" "$(halving_next green '41 42' '45 47')"
 eq "a green half beside a lone member names that member" "culprit 47" "$(halving_next green '41 42 45' '47')"
-eq "a member dropped by halving is told which test" "#42 was dropped from the batch: the full run went red with it and green without it (the watering test). It lands in a later batch once a new push fixes it." "$(halving_say 42 'the watering test')"
+eq "a member dropped by halving is told which test" "#42 was dropped from the batch: the full run went red with it and green without it (the watering test). It lands in a later batch once a new push fixes it, or, if the clash was with another change, once that one has landed." "$(halving_say 42 'the watering test')"
 # A batch whose checks were only stopped, nothing ever failing, is retried rather than halved (#2776): twice in
 # forty minutes the drain closed a batch as "not green" when its checks job had cancelled its own run after a real
 # check failed inside it; that already reads as a failure (job_outcome, rest_rollup_named), so batch_cancel_step
