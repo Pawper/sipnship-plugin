@@ -70,12 +70,17 @@ board_body_facts() {
 # are never exec'd as an argument anywhere in this path and so are not at risk the same way.
 hold_reasons() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v heldonly=" $(printf '%s' "${2:-}" | tr '\n' ' ') " "$WAIT_AWK"'
-    function refof(k,   s, r) {
-      s = tolower(text[k])
-      if (match(s, wait_re())) { r = substr(s, RSTART, RLENGTH); match(r, /[0-9]+/); return substr(r, RSTART, RLENGTH) }
+    # The first issue the text says it waits for that is still open: an earlier wait that has ended hides no later one (#6929).
+    function refof(k,   s, t, r) {
+      s = tolower(text[k]); t = s
+      while (match(t, wait_re())) {
+        r = substr(t, RSTART, RLENGTH); t = substr(t, RSTART + RLENGTH)
+        match(r, /[0-9]+/); r = substr(r, RSTART, RLENGTH)
+        if ((r in open) && r != num[k]) return r
+      }
       while (match(s, slice_re())) {
         r = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
-        if (RLENGTH <= 60) { sub(/.*#/, "", r); return r }
+        if (RLENGTH <= 60) { sub(/.*#/, "", r); if ((r in open) && r != num[k]) return r }
       }
       return ""
     }

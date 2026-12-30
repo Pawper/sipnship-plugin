@@ -17,6 +17,7 @@
 #   A  an asked-for note      N  an answered note      L  a number the builder just answered
 #   R  a number whose change will be held for the builder's read
 #   P  a number whose first line lists its files
+#   F  number, stamp          the release note and the issue text a wait for a new failure was held on, or "" (#6954)
 # No apostrophe may appear in it.
 PLAN_READY_MAIN='
   function slurp(path,   l, s, first) {
@@ -79,6 +80,11 @@ PLAN_READY_MAIN='
     }
     return 0
   }
+  # A short number for text S: enough to tell that it was edited.
+  function text_stamp(s,   i, n, h) {
+    n = length(s); h = n; for (i = 1; i <= n; i++) h = (h * 31 + ord[substr(s, i, 1)]) % 1000003
+    return n "." h
+  }
   # 1 when a design W names by number has all landed: none of them is still an open issue or pull request (#6593).
   function design_landed(w,   a, n, i, named) {
     n = split(design_refs(tolower(w)), a, ",")
@@ -86,7 +92,7 @@ PLAN_READY_MAIN='
     return named + 0
   }
   BEGIN {
-    listing = (ENVIRON["PR_MODE"] == "list")
+    listing = (ENVIRON["PR_MODE"] == "list"); for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i  # for text_stamp
     facts = slurp(ENVIRON["PR_FACTS"]); reasons = "\n" slurp(ENVIRON["PR_REASONS"]) "\n"
     first = ENVIRON["PR_FIRST"]; gsub(/\n/, " ", first)
     if (!listing) {
@@ -97,6 +103,8 @@ PLAN_READY_MAIN='
       for (i = 1; i <= nm; i++) { if (M[i] ~ /^@@ /) when = substr(M[i], 4) + 0; else if (M[i] != "" && when > moved[M[i]] + 0) moved[M[i]] = when }
       nw = split(slurp(ENVIRON["PR_WAITS"]), W, "\n")
       for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) kept[wf[1]] = wf[2]
+      nw = split(slurp(ENVIRON["PR_FAILS"]), W, "\n")
+      for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) failed[wf[1]] = wf[2]
     }
     nf = split(facts, F, "\n")
     for (x = 1; x <= nf; x++) {
@@ -159,6 +167,10 @@ PLAN_READY_MAIN='
       # #5212). Two in a row hold it until someone writes on it, next piece or not (#6502). A note that names a read it
       # waits for is the read hold s, and ends when that lands.
       nb = read && !must && noted == "" ? built_nothing(notes) : ""
+      # The issue own text, never its updated time, which the drive own status note and labels move (#6954). A look that
+      # did not read the comments holds what an earlier one held, while the text is the same.
+      stamp = text_stamp(c[3] "\n" body "\n" paths "\n" touches); waiting_why = "It waits for the next failure: nothing is left to do until one happens, so no agent is started on it; it is proposed again when one is recorded here or the issue changes"
+      if (!read && !must && (num in failed)) { split(failed[num], fw, "|"); if (fw[2] == stamp) { hold(num, title, waiting_why); continue } }
       # What is left is only design calls: held until the issue or its files change, or the design it names lands (#6593).
       if (nb != "" && (left_design_only(left_words(say)) || note_design_only(nbfull))) {
         lw = left_words(say); if (lw == "") { lw = nb; sub(/^Nothing was built here:[ \t]*/, "", lw) }
@@ -171,9 +183,11 @@ PLAN_READY_MAIN='
       if (nb != "" && nbk < 2 && say != "" && !waits_for_failure(say) && !opens_waiting(nbfull) && !(waits_for_failure(nb) && nbfull !~ /\\nLeft:/)) nb = ""  # a newest release that says it waits for a new failure and names no piece of its own holds, whatever an older note left (#6823)
       # A note that says the issue waits for a new failure is held until the issue itself changes, which a new failure does when it is
       # recorded on it; what main did meanwhile does not start another agent on it (#6413).
-      if (nb != "" && waits_for_failure(nbfull) && !changed_since(nbat, nskip ? "" : upd, "")) {
-        hold(num, title, "It waits for the next failure: nothing is left to do until one happens, so no agent is started on it; it is proposed again when one is recorded here or the issue changes"); continue
-      }
+      if (nb != "" && waits_for_failure(nbfull)) {
+        note = text_stamp(nbat " " nbfull); split(failed[num], fw, "|")
+        if (fw[1] != note || fw[2] == stamp) { print "F\t" num "\t" note "|" stamp; hold(num, title, waiting_why); continue }
+        print "F\t" num "\t" failed[num]; nb = ""  # the text was edited since it was held
+      } else if (read && (num in failed)) print "F\t" num "\t"
       if (nb != "" && !changed_since(nbat, nbk >= 2 && nskip ? "" : upd, nbk >= 2 ? "" : g)) {
         if (nbk < 2) sub(/^Nothing was built here:[ \t]*/, "", nb)
         if (length(nb) > 160) nb = substr(nb, 1, 157) "..."
@@ -209,14 +223,15 @@ plan_ready_read() {
   return 0
 }
 
-# plan_read_waits_keep PLACED FILE: FILE's "issue<TAB>numbers," lines brought up to date from PLACED's W lines: an issue
-# whose notes were read this look has what they say now, another keeps what it had (#5179).
+# plan_read_waits_keep PLACED FILE [TAG]: FILE's "issue<TAB>value" lines brought up to date from PLACED's TAG lines (W,
+# the waits noted, #5179; F, the failure waited for, #6954): an issue whose notes were read this look has what they say
+# now, another keeps what it had.
 plan_read_waits_keep() {
-  prw_new=$(awk -F'\t' '$1 == "W"' "$1")
+  prw_new=$(awk -F'\t' -v t="${3:-W}" '$1 == t' "$1")
   [ -n "$prw_new" ] || return 0
   prw_old=""; [ ! -f "$2" ] || prw_old=$(cat "$2")
   mkdir -p "$(dirname "$2")" 2>/dev/null
-  printf '%s\n' "$prw_new" "$prw_old" | awk -F'\t' '$1 == "W" { seen[$2] = 1; if ($3 != "") print $2 "\t" $3; next } NF == 2 && !($1 in seen)' > "$2" 2>/dev/null || true
+  printf '%s\n' "$prw_new" "$prw_old" | awk -F'\t' -v t="${3:-W}" '$1 == t && NF == 3 { seen[$2] = 1; if ($3 != "") print $2 "\t" $3; next } NF == 2 && !($1 in seen)' > "$2" 2>/dev/null || true
 }
 
 # plan_ready_failed RC ERRFILE PLACEDFILE: a placing program that failed (a nonzero code, or words on its error stream
@@ -257,9 +272,9 @@ plan_ready() {
   printf '%s' "$hr_rows" > "$pr_dir/rows"; printf '%s\n' "${pr_list:-}" > "$pr_dir/prs"
   PR_FACTS="$pr_dir/facts" PR_REASONS="$pr_dir/reasons" PR_MOCKS="$pr_dir/mocks" PR_PAST="$pr_dir/past" PR_AREAS="$pr_dir/areas" \
   PR_ROWS="$pr_dir/rows" PR_MOVED="$pr_dir/moved" PR_PRS="$pr_dir/prs" PR_NOTES=$pr_dir PR_FIRST=$plan_first PR_OWNER_ASKS=$plan_owner_asks PR_SENT_BACK=$sent_back \
-  PR_WAITS=.scratch/drive/read-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed" 2> "$pr_dir/placed.err"; pr_rc=$?
+  PR_WAITS=.scratch/drive/read-waits.tsv PR_FAILS=.scratch/drive/failure-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed" 2> "$pr_dir/placed.err"; pr_rc=$?
   plan_ready_failed "$pr_rc" "$pr_dir/placed.err" "$pr_dir/placed"
-  plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv
+  plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv; plan_read_waits_keep "$pr_dir/placed" .scratch/drive/failure-waits.tsv F
   pr_holds=""
   while IFS= read -r pr_line; do
     pr_rest=${pr_line#??}

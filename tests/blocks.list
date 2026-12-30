@@ -407,6 +407,7 @@
 . "$root/tests/blocks/the-suites-setup-of-old-folders-and-queue-texts-is-done-in-node-6752.sh"
 . "$root/tests/blocks/every-look-reads-the-taken-notes-and-an-unread-one-holds-6803.sh"
 . "$root/tests/blocks/a-wide-touches-line-is-said-at-filing-and-stops-holding-by-area-6784.sh"
+. "$root/tests/blocks/a-finished-wait-a-failure-wait-and-a-folder-line-6929-6954-6967.sh"
 . "$root/tests/blocks/a-unit-the-newest-look-holds-is-not-started-from-a-kept-round-6835.sh"
 . "$root/tests/blocks/an-approved-start-is-held-when-its-issue-has-left-ready-6899.sh"
 . "$root/tests/blocks/narrowing-the-running-units-reads-the-open-changes-6844.sh"

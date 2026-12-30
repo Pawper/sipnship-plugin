@@ -56,6 +56,14 @@ The drive works the ready list in rounds, so many issues land in little time wit
   the same rule: `publish-round.sh` refuses a unit in an area the running round owns.
 - **Bundles rank before loose issues**: a round fills with the units that carry the most issues first, up to
   `unitsPerRound`. Splitting one big issue into parts is not a bundle.
+- **Only work that can clash holds other work.** A change that edits code, or an agent building, holds what
+  shares its files; a design held for the builder's read lands nothing and holds nothing. A whole folder on an
+  issue's `Touches:` line (`plugin/`, `packages/service/src/`) holds nobody either: that issue holds by the
+  files it names and by what its open change really edits. The round's note says when a folder line would have
+  held others back ("name the files"), and when one issue is holding back more than a few.
+- **A wait is read from the issue's own words.** Every "It waits on #N" counts until that issue closes. An
+  issue released as waiting for a new failure stays held until its text is edited or someone comments on it,
+  such as to record the failure; an updated time alone never proposes it again.
 - **A hold takes no slot twice.** An issue the drive published as a `hold:` in its last round, while its
   reason is still true (what it waits on is still open, its pull request still open), is left out of the next
   plan's slots, so they go to the next ready unit, after the project's `priorities`. The `defer` line says how

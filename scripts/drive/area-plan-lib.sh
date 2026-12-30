@@ -37,6 +37,18 @@ AREA_AWK='
     }
     return out
   }
+  # A whole folder named where files are asked for (#6967): a path ending in a slash (a spec own folder is one feature, so
+  # it is not), a package or its source or test folder, or a top folder by its bare name. named_only is FILES without them.
+  function whole_folder(p) {
+    gsub(/^[ \t]+|[ \t]+$/, "", p); sub(/^\.\//, "", p)
+    if (p ~ /^specs\/[^\/]+\/$/) return 0
+    return p ~ /\/$/ || p ~ /^packages\/[^\/]+(\/(src|test|tests))?$/ || p ~ /^(plugin|packages|scripts|specs|design|docs|\.github)$/
+  }
+  function named_only(files,   F, n, i, out) {
+    n = split(files, F, /,/)
+    for (i = 1; i <= n; i++) if (F[i] != "" && !whole_folder(F[i])) out = out (out == "" ? "" : ",") F[i]
+    return out
+  }
   function broad_free(files,   F, n, i, out) {
     n = split(files, F, /[,\n]/)
     for (i = 1; i <= n; i++) if (F[i] != "" && F[i] !~ /^(\.\/)?docs(\/|$)/ && F[i] !~ /^[ \t]*(\.\/)?packages\/[^\/]+(\/(src|test|tests))?\/?[ \t]*$/) out = out (out == "" ? "" : ",") F[i]
@@ -214,7 +226,9 @@ dispatch_area_holds() {
       nums = f[1]; sub(/^dispatch /, "", nums)
       area = ""; files = ""
       if (nums in ufil) { files = ufil[nums]; area = unit_areas(ENVIRON["AREA_LIST"], files) }
-      lst = listed_all(nums); won = ""; how = ""  # two listed dispatches are held only for a file they share, never by area alone (#2535)
+      lst = listed_all(nums); won = ""; how = ""; holds = files; harea = area
+      if (lst) { holds = named_only(files); if (holds != files) harea = unit_areas(ENVIRON["AREA_LIST"], holds) }  # a whole folder on its own first line holds nobody behind it (#6967)
+      # two listed dispatches are held only for a file they share, never by area alone (#2535)
       for (g = 1; g <= ng && won == ""; g++) {
         if (lst && glst[g]) { if ((am = sharefile(files, gfil[g])) != "") { won = g; how = "shares: " am } }
         else if (area != "" && (am = meet(area, garea[g])) != "") { won = g; how = "area: " am }
@@ -224,7 +238,7 @@ dispatch_area_holds() {
         for (k = 1; k <= m; k++) printf "hold %s\t%s\tAfter: %s [%s] (after: %s)\n", ns[k], (q == m ? ts[k] : f[2]), gtitle[won], how, gnums[won]
         next
       }
-      ng++; garea[ng] = area; gfil[ng] = files; glst[ng] = lst; gtitle[ng] = f[2]; sub(/ \| .*/, "", gtitle[ng]); gnums[ng] = nums
+      ng++; garea[ng] = harea; gfil[ng] = holds; glst[ng] = lst; gtitle[ng] = f[2]; sub(/ \| .*/, "", gtitle[ng]); gnums[ng] = nums
       print line
     }'
 }

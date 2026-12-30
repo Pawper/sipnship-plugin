@@ -37,7 +37,8 @@ issue_branches() {
 # wide_running LIST COMMENTS (#6784): a unit published in more than PLAN_BROAD_AREAS (6) areas owes that to a whole
 # package or folder on an issue's first line. Once it has an open pull request, the pull request's own files say what it
 # changes: one "ISSUES<TAB>AREAS" line (commas) for each such unit of the latest started round, the areas of those
-# files. A unit with no open change, or whose files are not all read, prints nothing and keeps what was published.
+# files. One whose files are not all read prints nothing and keeps what was published. One with no open change yet that
+# names a whole folder prints the areas of the files it names, and "folder" (#6967).
 # Nothing is read when no unit is that wide. Needs areas-lib.sh, area-plan-lib.sh and open-change-lib.sh.
 wide_running() {
   [ -n "$1" ] || return 0
@@ -51,7 +52,13 @@ wide_running() {
   printf '%s\n' "$wr_units" | while IFS= read -r wr_is; do
     wr_prs=$(printf '%s\n' "$wr_open" | awk -F'\t' -v is="$wr_is" 'BEGIN { n = split(is, a, ",") }
       { for (i = 1; i <= n; i++) if (index("," $3 "," $7 ",", "," a[i] ",") || $4 ~ ("^issue-" a[i] "(-|$)")) { print $1; next } }')
-    [ -n "$wr_prs" ] || continue
+    if [ -z "$wr_prs" ]; then  # being built: a whole folder on a first line holds nothing, the files it names do (#6967)
+      command -v unit_files >/dev/null 2>&1 || continue
+      wr_all=$(unit_files "$(printf '%s' "$wr_is" | tr ',' ' ')"); [ -n "$wr_all" ] || continue
+      wr_named=$(NF_FILES=$wr_all awk "$AREA_AWK"'BEGIN { print named_only(ENVIRON["NF_FILES"]) }')
+      [ "$wr_named" = "$wr_all" ] || printf '%s\t%s\tfolder\n' "$wr_is" "$(unit_areas "$1" "$wr_named")"
+      continue
+    fi
     wr_files=""
     for wr_pr in $wr_prs; do
       wr_one=$(change_file_line "$wr_pr" | cut -f2)
@@ -126,6 +133,6 @@ unlanded_line() {
     for uc_n in $uc_nums; do listed_files "$(gh api "repos/{owner}/{repo}/issues/$uc_n" --jq '.body // ""' 2>/dev/null | tr -d '\r')"; echo; done
     for uc_b in $uc_branches; do gh api "repos/{owner}/{repo}/compare/main...$uc_b" --jq '.files[].filename' 2>/dev/null | tr -d '\r'; done
   )
-  uc_files=$(printf '%s\n' "$uc_files" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | tr '\n' ',')
+  uc_files=$(printf '%s\n' "$uc_files" | tr ',' '\n' | sed '/^$/d' | awk "$AREA_AWK"'!whole_folder($0) && !seen[$0]++' | tr '\n' ',')  # a whole folder named holds nothing (#6967)
   [ -z "${uc_files%,}" ] || printf -- '-\t%s\tnone\t%s\n' "$uc_nums" "${uc_files%,}"
 }

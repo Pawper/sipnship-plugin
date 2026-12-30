@@ -79,7 +79,7 @@ widest_hold() {
     BEGIN { n = split(ENVIRON["WH_IN"], a, /[ \t]+/); for (i = 1; i <= n; i++) if (a[i] != "") live[a[i]] = 1 }
     function name(k) { return ((k in tt) && tt[k] != "") ? "\"" tt[k] "\" (#" k ")" : "#" k }
     $1 == "T" && $2 != "" { tt[$2] = $3; next }
-    $1 == "N" && $2 != "" { m = split($2, x, ","); for (i = 1; i <= m; i++) narrowed[x[i]] = 1; next }
+    $1 == "N" && $2 != "" { if ($4 == "folder") next; m = split($2, x, ","); for (i = 1; i <= m; i++) narrowed[x[i]] = 1; next }
     $1 == "R" && $2 ~ /^hold [0-9]+$/ {
       why = $4
       if (why !~ /\[(pull request #[0-9-]+, )?area[ :]/ && why !~ /^Its area is not known/) next
