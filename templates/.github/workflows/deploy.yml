@@ -24,16 +24,16 @@
 # this file, so the sync can keep it current:
 #   DEPLOY_RUNNER    the runner path's build machine, a JSON array such as
 #                    ["self-hosted","Linux"]
-# The plan and the Vercel-built deploy run where the project's CI runs:
-# RUNS_ON and RUN_SHELL, filled from .github/workflows/ci.yml by the
-# bootstrap and the template sync, so the runner and its shell always agree.
-# The DEPLOY_JOBS_ON variable this file once read is gone: a variable can
-# choose the runner but never the shell, and on a Windows runner a bare
-# "bash" is the WSL stub, which failed one project's every deploy.
+# The plan and the Vercel-built deploy run where the project's CI runs
+# (RUNS_ON_JSON, filled from .github/workflows/ci.yml by the bootstrap and the
+# template sync). Where that is the project's own machines, they ask for any of
+# them, Windows, Linux or macOS, so a deploy never waits for one kind. Their
+# first step puts Git's bash ahead on Windows, where a bare "bash" is the WSL
+# stub, which once failed one project's every deploy.
 # With intervalMinutes 0 in .claude/deploy.json the queue deploys after each
 # landing, and the scheduled run ends at once.
 # The interval comes from .claude/deploy.json; the schedule only wakes the
-# plan. Every step runs in bash on Linux or macOS; nothing needs jq.
+# plan. Every step runs in bash; nothing needs jq.
 #
 # The Vercel target needs repository secrets VERCEL_TOKEN, VERCEL_ORG_ID
 # and VERCEL_PROJECT_ID; the Cloudflare target CLOUDFLARE_API_TOKEN and
@@ -74,13 +74,22 @@ jobs:
     # waiting. A timed run's job is named "plan", so a look is never shown as
     # a deploy under way.
     name: ${{ github.event_name == 'schedule' && vars.DEPLOY_INTERVAL_MINUTES != '60' && 'plan' || 'deploy' }}
-    runs-on: RUNS_ON
+    runs-on: ${{ contains(fromJSON('RUNS_ON_JSON'), 'self-hosted') && fromJSON('["self-hosted"]') || fromJSON('RUNS_ON_JSON') }}
     outputs:
       deploy: ${{ steps.plan.outputs.deploy }}
       path: ${{ steps.plan.outputs.path }}
       sha: ${{ steps.plan.outputs.sha }}
     timeout-minutes: 30
     steps:
+      # Whichever of the project's machines is free takes this job (#6905), so its shell must be one every kind has.
+      # On Windows "bash" alone is the WSL stub, so Git's own folder goes first on the path.
+      - name: Put Git's bash on the path
+        shell: node {0}
+        run: |
+          if (process.platform === "win32") {
+            const git = require("child_process").execSync("git --exec-path").toString().trim();
+            require("fs").appendFileSync(process.env.GITHUB_PATH, require("path").resolve(git, "../../../bin") + "\n");
+          }
       - name: Check out main
         uses: actions/checkout@v4
         with:
@@ -90,7 +99,7 @@ jobs:
       # the runners; without it the plan uses ADMIN_TOKEN, as before.
       - name: Sign in as the queue App
         id: app
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}
@@ -102,7 +111,7 @@ jobs:
           fi
       - name: Plan the deploy
         id: plan
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         env:
           GH_TOKEN: ${{ github.token }}
           ADMIN_TOKEN: ${{ steps.app.outputs.token || secrets.ADMIN_TOKEN }}
@@ -200,7 +209,7 @@ jobs:
         if: steps.plan.outputs.deploy == 'yes' && steps.plan.outputs.path == 'cloudflare'
         # pnpm comes through corepack (no machine-wide install), at the
         # version package.json's packageManager names; npx is the fallback.
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         run: |
           if [ -f pnpm-lock.yaml ]; then
             pv=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"+]*\).*/\1/p' package.json 2>/dev/null | head -1); pv=${pv:-9}
@@ -216,7 +225,7 @@ jobs:
         if: steps.plan.outputs.deploy == 'yes' && steps.plan.outputs.path == 'cloudflare'
         # The order is the workers list in .claude/deploy.json; a folder
         # with an "assets" script builds them before its deploy.
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -230,7 +239,7 @@ jobs:
       # The service knows a run sent something by this step having run.
       - name: Record the deployed commit
         if: steps.plan.outputs.deploy == 'yes' && steps.plan.outputs.path == 'cloudflare'
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.plan.outputs.sha }}
@@ -274,30 +283,39 @@ jobs:
     # The fallback: the path is vercel, or the runner build failed.
     needs: [deploy, build-on-runner]
     if: always() && needs.deploy.outputs.deploy == 'yes' && (needs.deploy.outputs.path == 'vercel' || needs.build-on-runner.result == 'failure')
-    runs-on: RUNS_ON
+    runs-on: ${{ contains(fromJSON('RUNS_ON_JSON'), 'self-hosted') && fromJSON('["self-hosted"]') || fromJSON('RUNS_ON_JSON') }}
     timeout-minutes: 30
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
+      # Whichever of the project's machines is free takes this job (#6905), so its shell must be one every kind has.
+      # On Windows "bash" alone is the WSL stub, so Git's own folder goes first on the path.
+      - name: Put Git's bash on the path
+        shell: node {0}
+        run: |
+          if (process.platform === "win32") {
+            const git = require("child_process").execSync("git --exec-path").toString().trim();
+            require("fs").appendFileSync(process.env.GITHUB_PATH, require("path").resolve(git, "../../../bin") + "\n");
+          }
       - name: Check out the commit to deploy
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.deploy.outputs.sha }}
       - name: Say so when this is a fallback
         if: needs.build-on-runner.result == 'failure'
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         run: |
           echo "::warning title=Deploy fell back to a Vercel build::The runner build failed, so this deploy is built on Vercel and bills its build minutes. Look at the build-on-runner job; the nightly audit repeats this until a runner build succeeds."
       - name: Deploy, built on Vercel
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         run: |
           set -- --prod --yes --token="$VERCEL_TOKEN"
           if [ -f scripts/ci/build-id.sh ]; then bid=$(sh scripts/ci/build-id.sh HEAD); echo "Build $bid"; set -- "$@" --build-env NEXT_PUBLIC_BUILD_ID="$bid" --env NEXT_PUBLIC_BUILD_ID="$bid"; fi
           npx --yes vercel@latest deploy "$@"
       - name: Record the deployed commit
-        shell: RUN_SHELL
+        shell: bash --noprofile --norc -eo pipefail {0} # "bash" written out: Git's on Windows, by the first step
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.deploy.outputs.sha }}

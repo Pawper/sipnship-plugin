@@ -79,6 +79,8 @@ eq "the plugin's Deploy starts from the queue alone, with no second start when a
 eq "a deploy started by a finished drain is not held back by interval 0" "1" "$(grep -c '"$interval" = 0 \] && \[ "$GITHUB_EVENT_NAME" = schedule' "$root/templates/.github/workflows/deploy.yml")"
 dp_yml="$root/templates/.github/workflows/deploy.yml"
 eq "a scheduled Deploy with no key ends quietly, and a run by hand or a landing's start still fails" "3 1" "$(grep -c '^ *lacking$' "$dp_yml") $(grep -c 'if \[ "$GITHUB_EVENT_NAME" = schedule \]; then echo "Deploys wait for their key' "$dp_yml")"
+eq "the deploy's two jobs that follow ci.yml ask for any of the project's own machines (#6905)" "2" "$(grep -c "runs-on: .*'self-hosted') && fromJSON('\[\"self-hosted\"\]')" "$dp_yml")"
+eq "each puts Git's bash on the path first, and neither takes a shell only one kind of machine has" "2 0" "$(grep -c "name: Put Git's bash on the path" "$dp_yml") $(grep -c 'shell: RUN_SHELL' "$dp_yml")"
 eq "a scheduled deploy with interval 0 does nothing" "1" "$(grep -c 'intervalMinutes is 0' "$root/templates/.github/workflows/deploy.yml")"
 # --- The sync judges a file by its content against every released version.
 eq "unfill puts a project's runner back to its placeholder" "    runs-on: RUNS_ON

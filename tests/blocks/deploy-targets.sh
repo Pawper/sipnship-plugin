@@ -10,8 +10,8 @@ eq "a timed run's job is named plan, so its look is never a deploy under way" "1
 eq "the workers in deploy order" "packages/service packages/web" "$(. "$root/templates/scripts/ci/deploy-lib.sh"; json_words '{"target": "cloudflare", "workers": ["packages/service", "packages/web"]}' workers)"
 eq "each Worker deploys with wrangler in its folder, assets first when it has the script" "1 1" "$(dt_job deploy "$dt_tpl" | grep -c '(cd "$w" && deploy_with_retry)') $(dt_job deploy "$dt_tpl" | grep -c '(cd "$w" && npm run assets)')"
 eq "the Cloudflare deploy step has both secrets" "2" "$(dt_job deploy "$dt_tpl" | grep -cE 'CLOUDFLARE_(API_TOKEN|ACCOUNT_ID): \$\{\{ secrets')"
-eq "rendered for Windows, the job that deploys names Git's bash in every step" "5/5" "$(for j in deploy; do t=$(dt_job $j "$dt_win"); printf '%s/%s ' "$(printf '%s\n' "$t" | grep -c 'shell:.*Git\\bin\\bash.exe')" "$(printf '%s\n' "$t" | grep -c 'shell:')"; done | sed 's/ $//')"
-eq "and never a bare bash there" "0" "$(dt_job deploy "$dt_win" | grep -cE 'shell:[[:space:]]*(bash|RUN_SHELL)')"
+eq "the job that deploys asks for any of the project's own machines, so it never waits for one kind (#6905)" "1" "$(dt_job deploy "$dt_win" | grep -c "runs-on: .*fromJSON('\[\"self-hosted\"\]')")"
+eq "its first step puts Git's bash on the path, and every step after it is plain bash, which every kind has" "Put Git's bash on the path 0" "$(dt_job deploy "$dt_win" | sed -n 's/^      - name: //p' | head -1) $(dt_job deploy "$dt_win" | grep -E '^        shell:' | grep -vcE 'shell: (node \{0\}|bash )')"
 eq "the sync takes a rendered copy as current, CRLF or not" "yes yes" "$(. "$root/scripts/sync/sync-lib.sh"; same_text "$dt_win" "$(filled_text "$dt_tpl" "$(ci_runs_on "$dt_ci")" "$(ci_shell "$dt_ci")")" | tr -d '\n'; printf ' '; same_text "$(printf '%s\n' "$dt_win" | sed 's/$/\r/')" "$dt_win")"
 # A scheduled plan with no deploy set up (no deploy-lib.sh, or an older one) ends green.
 dt_plan=$(dt_job deploy "$dt_tpl" | awk '/name: Plan the deploy/ {f=1} r && /^      [-#]/ {exit} f && /^        run: \|/ {r=1; next} r' | sed 's/^          //')

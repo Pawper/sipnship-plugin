@@ -65,6 +65,7 @@ eq "a change's check cannot take it" "" "$(er_free_for self-hosted,windows,pr)"
 eq "the deploy's labels find it free" "garden-3" "$(er_free_for self-hosted,windows,kept)"
 if [ -f "$root/../.github/workflows/deploy.yml" ]; then
   eq "the deploy's one job asks for the kept machine while one is kept" "1" "$(grep -c 'runs-on: .*CI_KEEP_RUNNER.*"self-hosted","windows","kept"' "$root/../.github/workflows/deploy.yml")"
+  eq "and any of the project's machines otherwise, with no shell only Windows has (#6905)" "1 0" "$(grep -c "runs-on: .*|| '\[\"self-hosted\"\]') }}" "$root/../.github/workflows/deploy.yml") $(grep -c 'PROGRA~1' "$root/../.github/workflows/deploy.yml")"
 fi
 mv "$er_dir" "$er_dir.done" 2>/dev/null || true
 block_end
