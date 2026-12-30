@@ -1438,13 +1438,13 @@ function mediaWidths(text5) {
   }
   return [...found].filter((w) => w >= LOWEST && w <= HIGHEST).sort((a, b) => a - b);
 }
-function ownWidths(texts, platforms) {
-  const queried = [...new Set(texts.flatMap(mediaWidths))].sort((a, b) => a - b);
+function ownWidths(texts, platforms, known) {
+  const queried = [.../* @__PURE__ */ new Set([...texts.flatMap(mediaWidths), ...known])].sort((a, b) => a - b);
   if (queried.length) return { widths: thin(queried), from: "query" };
   return { widths: [...new Set(platforms.map((p) => MOCK_WIDTH[p]))].sort((a, b) => a - b), from: "mock" };
 }
-function readSizes(texts, platforms) {
-  const own = ownWidths(texts, platforms);
+function readSizes(texts, platforms, known = []) {
+  const own = ownWidths(texts, platforms, known);
   const all = [.../* @__PURE__ */ new Set([...STANDARD_WIDTHS, ...own.widths])].sort((a, b) => a - b);
   return all.map((w) => make(w, own.widths.includes(w) ? own.from : "standard", own.widths.includes(w)));
 }
@@ -1499,11 +1499,21 @@ function designFlowLines(r) {
   if (r.screens.length) out.push("", "Screens");
   for (const s of r.screens) {
     out.push(`  ${s.title} [${s.id}]: ${frames(s)}`);
+    if (s.part) out.push(`    Part of ${s.part.set}, ${s.part.n} of ${s.part.of}${s.part.note ? `: ${s.part.note}` : ""}`);
     if (s.mocks.length) out.push(`    Mock files: ${s.mocks.join(", ")}`);
     out.push(`    Spec: ${s.specSay}${s.alsoIn.length ? `; also in ${s.alsoIn.map((x) => x.title).join(", ")}` : ""}`);
     out.push(`    ${s.lifecycle.say}${s.lifecycle.here ? ` ${s.lifecycle.here === "new" ? "New here." : "Changed here."}` : ""}`);
     out.push(`    Stories: ${s.stories.length ? s.stories.map((x) => `${x.story}, step ${x.step}`).join("; ") : "none"}`);
     out.push(`    Place: ${s.place.shelf ? "on the shelf" : `column ${(s.place.column ?? 0) + 1}, at ${Math.round(s.place.x)}, ${Math.round(s.place.y)}`}`);
+  }
+  if (r.sets?.length) {
+    const title = new Map(r.screens.map((s) => [s.id, s.title]));
+    out.push("", "Pages of screens");
+    for (const s of r.sets) {
+      out.push(`  ${s.name} [${s.id}]: ${s.screens.length} screens`);
+      if (s.about) out.push(`    About this set: ${s.about}`);
+      for (const l of s.lines) out.push(`    ${title.get(l.from)} to ${title.get(l.to)}: ${l.words}`);
+    }
   }
   out.push(...sizeLines(r));
   if (r.specs?.length) {
