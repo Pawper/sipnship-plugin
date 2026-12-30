@@ -71,6 +71,15 @@ eq "the next look starts with the one left over" "fix-agent 42" "$(FIX_OWED_SECO
 rm -f "$aw_dir/slow"
 eq "the wake check gives the search room past its usual time and past what earlier steps used" "1" "$(grep -c 'WAKE_PRE_SECONDS=100000 look_step "looking for red changes" 90 ' "$root/scripts/drive/wake-check.sh")"
 
+# A change that closes nothing and says "Part of #302: what is left" of a taken issue is not owed either (#6885).
+printf '43%sccc%s%s%s%sharvest-log%s302\n' "$aw_us" "$aw_us" "$aw_us" "$aw_us" "$aw_us" "$aw_us" > "$aw_dir/pulls"
+printf "302\t%s\tTaken by the coordinator's session.\n" "$(date +%s)" > "$aw_dir/notes"
+aw_out=$(aw_look)
+eq "a red change that is part of a taken issue is waiting, with who has it, and not owed" "0 1" "$(printf '%s\n' "$aw_out" | grep -c '^fix-agent ') $(printf '%s\n' "$aw_out" | grep -c "^fix-waits 43: its issue is marked as taken (Taken by the coordinator's session.)")"
+: > "$aw_dir/notes"
+eq "and is owed once the note is gone" "fix-agent 43" "$(aw_look | grep '^fix-agent ')"
+eq "the look reads the Part of lines from each open change" "1" "$(grep -c 'part of #(\[0-9\]+):' "$root/scripts/drive/fix-owed.sh")"
+
 # A fix agent turned away at its claim does not count as asked.
 eq "claim.sh keeps the time it turned one away and a release, for the look" "1 1" "$(grep -c 'claim_mark turned-away "\$fixpr"' "$root/scripts/drive/claim-worktrees-lib.sh") $(grep -c 'claim_mark released "\$issue"' "$root/scripts/drive/claim.sh")"
 . "$root/scripts/drive/comments-page-lib.sh"

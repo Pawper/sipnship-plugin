@@ -164,10 +164,10 @@ taken_reason() {
   printf 'its issue is marked as taken (%s), so no agent is sent until that note ends\n' "$1"
 }
 
-# taken_reds SNAPSHOT PR_LIST STANDING: SNAPSHOT with each red or conflicting change whose closing issue a "Taken by" note
-# holds read as waiting, never as owed a fix or merge-main goal (#5847), as claimed_reds does for a live claim: the word
+# taken_reds SNAPSHOT PR_LIST STANDING: SNAPSHOT with each red or conflicting change whose closing issue, or one it says
+# "Part of #N: <what is left>" of (#6885), a "Taken by" note holds read as waiting, never as owed a fix or merge-main goal (#5847), as claimed_reds does for a live claim: the word
 # "waiting" and the reason, naming the note, as the 15th field. STANDING is taken_standing's lines; PR_LIST fields are split
-# by \037, number first, closes sixth. A change that is held or already has a word of its own keeps it. Pure.
+# by \037, number first, closes sixth, parts eighth. A change that is held or already has a word of its own keeps it. Pure.
 taken_reds() {
   [ -n "$3" ] || { printf '%s\n' "$1"; return 0; }
   printf '%s\n' "$1" | TR_LIST=$2 TR_TAKEN=$3 TR_PRE="$(taken_reason "@@")" TR_UNREAD="$(taken_reason unread)" awk -F'\t' -v OFS='\t' '
@@ -176,7 +176,7 @@ taken_reds() {
       for (i = 1; i <= n; i++) { split(c[i], f, "\t"); if (f[1] != "") note[f[1]] = f[3] }
       m = split(ENVIRON["TR_LIST"], l, "\n")
       for (i = 1; i <= m; i++) {
-        split(l[i], f, "\037"); k = split(f[6], cl, ",")
+        split(l[i], f, "\037"); k = split(f[6] "," f[8], cl, ",")
         for (j = 1; j <= k; j++) if (cl[j] in note) hit[f[1]] = note[cl[j]]
       }
     }
@@ -193,8 +193,8 @@ taken_reds() {
 # change is red or conflicting and unheld.
 plan_red_taken() {
   [ -n "$(printf '%s\n' "$1" | awk -F'\t' '$1 == "pr" && ($4 == "red" || $5 == "conflicting") && $8 != "yes" { print "x"; exit }')" ] || { printf '%s\n' "$1"; return 0; }
-  # With the notes unread, every issue a change closes counts as noted "unread" (#6803).
-  prt_s=$(taken_board_standing) || prt_s=$(printf '%s\n%s\n' "$prt_s" "$(printf '%s\n' "$2" | awk -F"$(printf '\037')" '{ k = split($6, c, ","); for (i = 1; i <= k; i++) if (c[i] != "") print c[i] "\t0\tunread" }')")
+  # With the notes unread, every issue a change closes or is part of counts as noted "unread" (#6803).
+  prt_s=$(taken_board_standing) || prt_s=$(printf '%s\n%s\n' "$prt_s" "$(printf '%s\n' "$2" | awk -F"$(printf '\037')" '{ k = split($6 "," $8, c, ","); for (i = 1; i <= k; i++) if (c[i] != "") print c[i] "\t0\tunread" }')")
   [ -n "$(printf '%s' "$prt_s" | tr -d '\n')" ] || { printf '%s\n' "$1"; return 0; }
   taken_reds "$1" "$2" "$prt_s"
 }

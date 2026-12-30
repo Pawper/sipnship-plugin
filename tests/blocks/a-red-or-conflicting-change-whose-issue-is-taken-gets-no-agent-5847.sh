@@ -19,6 +19,13 @@ eq "with a taken note on its closing issue, the red change gets no fix goal and 
 eq "a red change whose issue is not taken keeps its fix goal" "1" "$(tk_goals "$tk_held" | grep -c '^fix-pr 42')"
 eq "a conflicting change whose issue is taken gets no merge-main goal, and its neighbour keeps one" "0 1" "$(tk_goals "$tk_held" | grep -c '^merge-main 43') $(tk_goals "$tk_held" | grep -c '^merge-main 44')"
 eq "with no note anywhere nothing changes" "$tk_snap" "$(taken_reds "$tk_snap" "$tk_list" "")"
+# A change that only says "Part of #304: what is left" (the eighth field) is held by that issue's note too (#6885).
+tk_psnap="pr${tk_t}45${tk_t}Rain gauge${tk_t}red${tk_t}mergeable${tk_t}app${tk_t}1${tk_t}no${tk_t}no${tk_t}no${tk_t}none"
+tk_plist="45${tk_us}issue-304${tk_us}eee${tk_us}${tk_us}${tk_us}${tk_us}304${tk_us}304"
+tk_note="304${tk_t}12${tk_t}Taken by the coordinator's session."
+tk_part() { propose_round "$(taken_reds "$tk_psnap" "$tk_plist" "$1")" 4 4 2 | grep -E '^(fix-pr|merge-main|busy) '; }
+eq "a red change that is part of a taken issue gets no fix goal, and the line says who has it" "0 1" "$(tk_part "$tk_note" | grep -c '^fix-pr 45') $(tk_part "$tk_note" | grep -c "^busy 45${tk_t}Rain gauge${tk_t}its issue is marked as taken (Taken by the coordinator's session.)")"
+eq "and keeps it with no note" "1" "$(tk_part "" | grep -c '^fix-pr 45')"
 eq "the plan reads the notes before it proposes" "1" "$(grep -c 'plan_red_taken' "$root/scripts/drive/plan.sh")"
 eq "the quick look for owed fix agents reads the notes the same way" "1" "$(grep -c 'taken_reds' "$root/scripts/drive/fix-owed.sh")"
 block_end

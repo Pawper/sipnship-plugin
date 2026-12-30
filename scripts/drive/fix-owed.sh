@@ -20,7 +20,8 @@
 # (#3379): one line "fix-conflict N: WORDS", the queue's own words as the brief, when nobody reads as on it (a claim not
 # released, or, with none made, a push under fifteen minutes old) and no agent was asked since that note.
 #
-# An owed agent the claim would turn away is not listed (#5859, #5874): where an issue the change closes is marked as taken,
+# An owed agent the claim would turn away is not listed (#5859, #5874): where an issue the change closes, or says
+# "Part of #N: <what is left>" of (#6885), is marked as taken,
 # or another folder of this checkout has its branch out with work not yet sent, the line is "fix-waits N: WHY" instead. Unsent
 # commits whose agent released its claim after making them are sent, to the change's branch or else its side branch, and
 # the line is "fix-sent N: WORDS". The search keeps its own time, FIX_OWED_SECONDS (75), and lists what it found when that
@@ -94,15 +95,15 @@ send_unsent() {
   gitb -C "$4" push -q origin "HEAD:refs/heads/$(fix_side_branch "$1")" >/dev/null 2>&1 || return 1
   echo "its side branch"
 }
-# turned_away N ISSUES BRANCH: sets "away" to why an agent sent to change N would be refused its claim, or to nothing, and
-# "sent" to where unsent work went when this look sent it. The "Taken by" notes are read once, and only for a change that
+# turned_away N ISSUES BRANCH [PARTS]: sets "away" to why an agent sent to change N would be refused its claim, or to nothing, and
+# "sent" to where unsent work went when this look sent it. PARTS are the issues the change says "Part of" of. The "Taken by" notes are read once, and only for a change that
 # would otherwise get an agent (#5847, #5877). The folder is read as the claim reads it (claim-worktrees-lib.sh).
 turned_away() {
   away=""; sent=""
-  if [ -n "$2" ]; then
+  if [ -n "$2${4:-}" ]; then
     [ -n "${taken_read:-}" ] || { taken_read=yes; taken_failed=; taken_now=$(taken_board_standing) || taken_failed=yes; }
     [ -z "$taken_failed" ] || { away=$(taken_reason unread); return 0; }
-    [ -z "$taken_now" ] || away=$(taken_reds "pr${tab}$1${tab}t${tab}red${tab}x${tab}x${tab}0${tab}no" "$1$us$us$us$us$us$2" "$taken_now" | awk -F'\t' '$11 == "waiting" { print $15 }')
+    [ -z "$taken_now" ] || away=$(taken_reds "pr${tab}$1${tab}t${tab}red${tab}x${tab}x${tab}0${tab}no" "$1$us$us$us$us$us$2,${4:-}" "$taken_now" | awk -F'\t' '$11 == "waiting" { print $15 }')
     [ -z "$away" ] || return 0
   fi
   case "$3" in ''|main|master) return 0 ;; esac
@@ -119,7 +120,7 @@ keep() {
   kp_line=$2
   case "$2" in
     "fix-agent "*|"fix-refused "*|"fix-conflict "*|"fix-findings "*)
-      turned_away "$n" "$closes" "$head_ref"
+      turned_away "$n" "$closes" "$head_ref" "$parts"
       if [ -n "$sent" ]; then kp_line="fix-sent $n: work an ended agent left unsent is now on $sent"
       elif [ -n "$away" ]; then kp_line="fix-waits $n: $away"; fi ;;
   esac
@@ -146,7 +147,7 @@ landed_closers() {
 # One query for every read of a change's comments here (the newest 100, newest first), so a look reads them once, not once a question (#3181).
 cq="per_page=100&sort=created&direction=desc"
 tab=$(printf '\t')
-list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, ([.labels[].name] | join(",")), ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // ""), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), (if .head.repo.full_name == .base.repo.full_name then .head.ref else "" end)] | join("\u001f")' 2>/dev/null | tr -d '\r')
+list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.sha, ([.labels[].name] | join(",")), ((.body // "") | [splits("\r?\n")] | map(select(test("^Queue: hold"; "i"))) | first // ""), ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(",")), (if .head.repo.full_name == .base.repo.full_name then .head.ref else "" end), ((.body // "") | [scan("(?i)(?:^|\n)[ \t]*part of #([0-9]+):[ \t]*[^ \t\r\n]") | .[0]] | join(","))] | join("\u001f")' 2>/dev/null | tr -d '\r')
 round_text=$(cat .scratch/drive/round.txt 2>/dev/null)
 batch_rows=$(cat .scratch/queue/red-batches.tsv 2>/dev/null)
 main_sha=""; [ -z "$batch_rows" ] || main_sha=$(git rev-parse -q --verify origin/main 2>/dev/null)
@@ -179,7 +180,7 @@ if [ "$only" != --findings ]; then
   rm -f .scratch/drive/fix-owed-from 2>/dev/null
 fi
 fo_t0=$(date +%s); fo_done=0; fo_cut=""; fo_sides_read=""
-while IFS="$us" read -r n sha labels hold closes head_ref; do
+while IFS="$us" read -r n sha labels hold closes head_ref parts; do
   [ -n "$n" ] && [ -n "$sha" ] || continue
   if [ "$only" != --findings ] && [ "$fo_done" -gt 0 ] && [ $(( $(date +%s) - fo_t0 )) -ge "${FIX_OWED_SECONDS:-75}" ]; then
     mkdir -p .scratch/drive 2>/dev/null && printf '%s\n' "$n" > .scratch/drive/fix-owed-from
@@ -274,7 +275,7 @@ while IFS="$us" read -r n sha labels hold closes head_ref; do
   [ -z "$asked" ] || [ -z "$away_at" ] || [ "$away_at" -lt "$(( asked - 900 ))" ] || asked=""
   row="${n}${tab}yes${tab}no${tab}${pushed}${tab}${asked}${tab}${waiters}"
   [ -n "$(wake_fix_owed "$(date +%s)" "$row")" ] || { fo_pair="$fo_pair $n"; continue; }
-  turned_away "$n" "$closes" "$head_ref"
+  turned_away "$n" "$closes" "$head_ref" "$parts"
   if [ -n "$sent" ]; then stood="${stood}fix-sent $n: work an ended agent left unsent is now on $sent
 "
   elif [ -n "$away" ]; then stood="${stood}fix-waits $n: $away
