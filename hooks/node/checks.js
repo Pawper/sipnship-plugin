@@ -120,8 +120,21 @@ function heldAskFix(pull) {
   return shellValue((r.stdout || '').replace(/\r/g, ''));
 }
 
+// A report from a user of the app is not set to In progress by hand (spec 035): the shell reader decides, run only
+// for a command that names that state.
+function reportStart(command) {
+  if (!/in[- ]progress/i.test(command)) return '';
+  const hooks = path.join(__dirname, '..', 'scripts').replace(/\\/g, '/');
+  const script = 'REPORT_LIB_FROM="$1/report-state-lib.sh"; . "$1/lib.sh"; . "$1/bounded-lib.sh"; . "$REPORT_LIB_FROM"; report_start_refusal "$(cat)"';
+  // The command goes on standard input: quotes in an argument do not survive every Windows shell.
+  const r = spawnSync('sh', ['-c', script, 'sh', hooks], { input: command, encoding: 'utf8', windowsHide: true });
+  return shellValue((r.stdout || '').replace(/\r/g, ''));
+}
+
 function stateLabel(ctx) {
   if (!ctx.cmd) return null;
+  const report = reportStart(ctx.cmd);
+  if (report) return report;
   const asks = fs.existsSync(path.join(__dirname, '..', '..', 'templates', 'scripts', 'ci', 'ask-lib.sh'));
   const waiting = asks ? R.waitingOnOwnerIssue(ctx.cmd) : '';
   if (waiting && ruleOn('ask-recommends-one')) {

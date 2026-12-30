@@ -38,6 +38,12 @@ elif [ -n "$waiting" ]; then
   [ -z "$(ask_fix "$(ask_of_issue "$waiting")")" ] || rule_off_note ask-recommends-one
 fi
 
+# A report from a user of the app is not set to In progress by hand (spec 035, report-state-lib.sh).
+REPORT_LIB_FROM="$here/report-state-lib.sh"
+. "$REPORT_LIB_FROM"
+report_no=$(report_start_refusal "$cmd")
+if [ -n "$report_no" ]; then printf '%s\n' "$report_no" >&2; exit 2; fi
+
 # A hold put on a pull request carries its ask readable too (#4287): an ask left on it is checked as a waiting issue's is.
 holding=""
 [ "$asks" = no ] || holding=$(holding_pull "$cmd")

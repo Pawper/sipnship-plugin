@@ -52,3 +52,21 @@ eq "the plan holds one that also reads Ready, and no other" "hold 9 1" "$(. "$ro
 fa_old=$(. /dev/null; FEEDBACK_AUDIT_NOW=$((40 * 86400)); GH_REPO=maya/garden; export FEEDBACK_AUDIT_NOW GH_REPO; fa_bin=$(mktemp -d); printf '#!/bin/sh\nprintf "3\\t%s\\n4\\t%s\\n5\\t%s\\n"\n' $((40 * 86400 - 30 * 86400 - 60)) $((40 * 86400 - 32 * 86400)) $((40 * 86400 - 86400)) > "$fa_bin/gh"; chmod +x "$fa_bin/gh"; PATH="$fa_bin:$PATH" sh "$root/templates/scripts/ci/feedback-audit.sh"; mv "$fa_bin" "$fa_bin.done")
 eq "the audit names only the report that just passed 30 days" "A report from a user of your app, #3, has waited 30 days with no answer." "$fa_old"
 eq "the nightly audit runs it" "1" "$(grep -c 'sh scripts/ci/feedback-audit.sh' "$root/templates/scripts/ci/nightly-audit.sh")"
+# Nor is a report set to In progress by hand, with no claim: the state hook refuses the label, in shell and in Node.
+. "$root/hooks/scripts/bounded-lib.sh"; REPORT_LIB_FROM="$root/hooks/scripts/report-state-lib.sh"; . "$REPORT_LIB_FROM"
+rh_forms=""
+for rh_c in 'gh issue edit 9 --add-label state:in-progress --remove-label state:from-users' "gh issue edit --add-label 'state: in progress' 9" \
+  "gh api -X POST repos/{owner}/{repo}/issues/9/labels -f 'labels[]=state:in-progress'" 'gh api -X PATCH repos/maya/garden/issues/9 -f labels[]=bug -f labels[]=state:in-progress' \
+  'sh scripts/state.sh 4 maya 9 "In progress"' 'gh issue edit 9 --add-label state:ready --remove-label state:in-progress' \
+  'gh api repos/maya/garden/issues/9/comments -f body=labels=state:in-progress' 'gh issue list --label state:in-progress'; do
+  rh_forms="$rh_forms $(in_progress_issue "$rh_c" | grep . || echo -)"
+done
+eq "every way of typing In progress names the issue, and nothing else does" " 9 9 9 9 9 - - -" "$rh_forms"
+mkdir -p "$rf_dir/rh"
+printf '#!/bin/sh\ncase "$*" in *"/issues/9 "*) echo "enhancement,state:from-users" ;; *"/issues/10 "*) echo state:ready ;; *) exit 1 ;; esac\n' > "$rf_dir/rh/gh"; chmod +x "$rf_dir/rh/gh"
+rh_hook() { printf '{"tool_input":{"command":"gh issue edit %s --add-label \\"state: in progress\\"","description":"x"}}' "$1" | (cd "$rf_dir" && export PATH="$rf_dir/rh:$PATH" CLAUDE_PROJECT_DIR="$rf_dir" HOOK_LOG=0 && if [ "$2" = sh ]; then sh "$root/hooks/scripts/require-state-label.sh" 2>&1; else node "$root/hooks/node/run.js" pre-bash --only require-state-label 2>&1; fi; echo "rc=$?"); }
+rh_no=$(rh_hook 9 sh)
+eq "setting a user's report to In progress is refused with why" "1 rc=2" "$(printf '%s\n' "$rh_no" | grep -c '^Blocked setting #9 to In progress, because it is a report from a user of your app') $(printf '%s\n' "$rh_no" | tail -n 1)"
+eq "the Node check says the same words" "$rh_no" "$(rh_hook 9 node)"
+eq "a ready issue is let through, and so is one GitHub cannot be asked about" "rc=0 rc=0 rc=0 rc=0" "$(echo $(rh_hook 10 sh) $(rh_hook 10 node) $(rh_hook 11 sh) $(rh_hook 11 node))"
+unset -f rh_hook
