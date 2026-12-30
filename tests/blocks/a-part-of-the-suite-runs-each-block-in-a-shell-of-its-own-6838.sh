@@ -24,7 +24,7 @@ fi
 printf '%s passed, %s failed over %s blocks\n' "$pass" "$fail" "$count"; [ "$fail" -eq 0 ]
 PSEOF
 printf '%s\n' 'roof garden beds' 'roof watering schedule' 'roof frost warning' > "$ps_d/parts.txt"
-ps_run() { bounded 120 node "$root/tests/run.mjs" part "$ps_d" "$ps_d/parts.txt" roof "$1" 2>&1; echo "rc $?"; }
+ps_run() { bounded 120 env SUITE_TURN=off SIPNSHIP_TEST_PLACE=usual node "$root/tests/run.mjs" part "$ps_d" "$ps_d/parts.txt" roof "$1" 2>&1; echo "rc $?"; }
 ps_out=$(ps_run no)
 eq "nothing a block sets reaches the next one" "1" "$(printf '%s\n' "$ps_out" | grep -c '^the bed is not known here$')"
 eq "a block that ends its shell fails by name" "1" "$(printf '%s\n' "$ps_out" | grep -c '^FAIL  the block "watering schedule" ended its shell (exit 7) before it finished$')"
@@ -39,3 +39,9 @@ printf '%s\n' 'tiny json_field' 'tiny split_commands' > "$ps_d/tiny.txt"
 ps_out=$(bounded 600 env -u SUITE_TMP_ROOT -u RUN_PART -u RUN_ROOT PARTS_FILE="$ps_d/tiny.txt" SUITE_TURN=off SIPNSHIP_TEST_PLACE=usual sh "$root/tests/run.sh" --part tiny 2>&1; echo "rc $?")
 eq "a part of the real suite passes, one summary for both blocks" "rc 0 1 1" "$(printf '%s\n' "$ps_out" | tail -n 1) $(printf '%s\n' "$ps_out" | grep -c '^total  [0-9]*s over 2 blocks') $(printf '%s\n' "$ps_out" | grep -Ec '^[1-9][0-9]* passed, 0 failed$')"
 eq "the checks on the whole run are made once, after the last block" "1 1" "$(printf '%s\n' "$ps_out" | grep -c '^ok    no test wrote into') $(printf '%s\n' "$ps_out" | grep -c '^ok    no process started by this suite is still running$')"
+# The runner starts a block's shell with the pipe signal at its default, though the run that started the runner
+# ignored it, as a Linux CI step does: a writer into a closed pipe ends, so no shell starts itself again for it (#6838).
+if [ "$(uname -s)" = Linux ]; then
+  ps_sig=$( trap '' PIPE; node -e 'process.stdout.write(require("child_process").spawnSync("sh", ["-c", "grep SigIgn /proc/self/status"]).stdout)' | awk '{ print $2 }' )
+  eq "a shell the runner starts does not inherit an ignored pipe signal" "0" "$(( 0x${ps_sig:-1000} & 0x1000 ))"
+fi

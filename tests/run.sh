@@ -21,15 +21,6 @@
 # the run says which. Nothing is installed or set up. SIPNSHIP_TEST_PLACE=usual
 # runs everything the usual way. See tests/linux-door.sh.
 
-# A Linux CI runner starts its steps with SIGPIPE ignored, which a person's terminal never does: a writer into a
-# pipe that closed then gets "I/O error" and goes on, where it should end, and a block that leans on the trap
-# (a loop piped into head) never ends. The suite runs as a person's shell does, with the signal at its default;
-# run.sh starts itself once again that way where env can (coreutils 8.31 or later), and says nothing.
-if [ -z "${SIPNSHIP_PIPE_RESET:-}" ] && [ "$(uname -s 2>/dev/null)" = Linux ]; then
-  SIPNSHIP_PIPE_RESET=1; export SIPNSHIP_PIPE_RESET
-  if env --default-signal=PIPE true >/dev/null 2>&1; then exec env --default-signal=PIPE "${BASH:-sh}" "$0" "$@"; fi
-fi
-
 # A sandbox the suite makes with git init names its first branch as the machine's own settings say, "master" on a
 # fresh Linux and "main" on a configured one; a clone of a bare repository then has no branch to check out. The suite
 # says it once for every git it starts, unless the run was handed settings of its own.
@@ -43,7 +34,7 @@ root=${RUN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$root/templates/scripts/ci/lib.sh"
 . "$root/templates/scripts/ci/git-bounded-lib.sh"
 . "$root/tests/parts-lib.sh"
-. "$root/tests/turn-lib.sh"
+. "$root/hooks/scripts/lock-lib.sh"
 . "$root/tests/set-up-lib.sh"
 . "$root/tests/linux-door.sh"
 . "$root/tests/no-service-lib.sh"
@@ -226,12 +217,6 @@ spawned_alive() {
   [ -f "$SUITE_TMP_ROOT/.spawned" ] || return 0
   node "$root/tests/suite-guard.mjs" alive "$SUITE_TMP_ROOT/.spawned" "$$" "$PPID"
 }
-# door_usual_block NAME: one block the usual way, in this machine's own shell; its output and exit code are the block's
-# own. (one Node program, tests/run.mjs, #6838: it names an unknown block, makes the block's script and runs it)
-door_usual_block() {
-  ub_ff=no; [ "$fail_fast" = yes ] && ub_ff=yes
-  node "$root/tests/run.mjs" block "$root" "$1" "$ub_ff"
-}
 if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
   # (one Node program, tests/run.mjs, #6838: it picks the parts and runs each, timed)
   ff=no; [ "$fail_fast" = yes ] && ff=yes
@@ -240,12 +225,9 @@ if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
   exit $?
 fi
 if [ -n "$block_only" ] && [ -z "$RUN_PART" ]; then
-  # The machine's own Linux first, when it has one (tests/linux-door.sh); the usual way judges.
-  if door_place && suite_text "$root/tests/run.sh" | suite_blocks | grep -qxF -- "$block_only"; then
-    door_run_blocks "$root" block "$block_only"; block_rc=$?
-    [ "$block_rc" -ne 98 ] && exit "$block_rc"
-  fi
-  door_usual_block "$block_only"
+  # (one Node program, tests/run.mjs, #6838: the machine's own Linux first, when it has one, and the usual way judges)
+  ff=no; [ "$fail_fast" = yes ] && ff=yes
+  node "$root/tests/run.mjs" block "$root" "$block_only" "$ff"
   exit $?
 fi
 if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
@@ -253,23 +235,8 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
     printf 'unknown part: %s (one of: %s)\n' "$part" "$(part_names | join_lines)"
     exit 2
   fi
-  # A whole part takes the machine's turn (tests/turn-lib.sh), and ends with the reason when it cannot.
-  turn_take || exit 3
-  trap 'turn_give; [ "$suite_tmp_owner" = yes ] && suite_tmp_clean; true' EXIT
-  trap 'exit 130' INT TERM HUP
-  # One door for a whole part. A chosen list (SUITE_BLOCKS: a change runs only some blocks) is made by the usual
-  # road, never the Linux door: a few blocks are not worth a copy of the working tree made inside the Linux.
-  if [ -z "$suite_pick_set" ] && door_place; then
-    # Block by block: the Linux where a block passes there, the usual way where not.
-    part_names_list=$(part_blocks "$part")
-    if [ -n "$part_names_list" ]; then
-      set -f; IFS='
-'; set -- $part_names_list; unset IFS; set +f
-      door_run_blocks "$root" part "$@"; part_rc=$?
-      [ "$part_rc" -ne 98 ] && exit "$part_rc"
-    fi
-  fi
-  # (one Node program, tests/run.mjs, #6838: a shell for each block, then the run's own checks once)
+  # (one Node program, tests/run.mjs, #6838: the machine's turn, the Linux first where there is one, else a
+  # shell for each block and the run's own checks once)
   ff=no; [ "$fail_fast" = yes ] && ff=yes
   # The chosen list is read by the runner alone, so it gets it here and nothing else does.
   (

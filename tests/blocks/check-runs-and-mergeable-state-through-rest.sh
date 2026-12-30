@@ -200,24 +200,28 @@ rf_empty=$(
   (set -e; redmain_found 1900 1820; echo survived)
 )
 eq "a run link found nowhere returns cleanly rather than aborting the drain under set -e" "survived" "$(printf '%s\n' "$rf_empty" | tail -n 1)"
-# A whole part runs one at a time on a machine, and never beside a runner's job (tests/turn-lib.sh).
+# A whole part runs one at a time on a machine, and never beside a runner's job (tests/suite-turn.mjs).
 tn_dir=$(mktemp -d)/turn
+tn() { node "$root/tests/suite-turn.mjs" "$@"; }
 eq "the first whole run takes the turn; the second, started beside it, ends with the reason" "0 1 yes" "$(
-  (GITHUB_ACTIONS= SUITE_RUNNER_BUSY=no SUITE_TURN_DIR=$tn_dir; export SUITE_TURN_DIR GITHUB_ACTIONS SUITE_RUNNER_BUSY
-   turn_take >/dev/null; a=$?
-   turn_take > "$tn_dir.say"; b=$?
-   grep -q 'Another whole part of the suite is running' "$tn_dir.say" && s=yes || s=no
-   turn_give; echo "$a $b $s"))"
+  (GITHUB_ACTIONS= SUITE_TURN= SUITE_RUNNER_BUSY=no SUITE_TURN_DIR=$tn_dir; export SUITE_TURN SUITE_TURN_DIR GITHUB_ACTIONS SUITE_RUNNER_BUSY
+   tn take 4100 >/dev/null; a=$?
+   tn take 4200 > "$tn_dir.say"; b=$?
+   grep -q 'Another whole part of the suite is running on this machine (pid 4100,' "$tn_dir.say" && s=yes || s=no
+   tn give 4200; [ -f "$tn_dir" ] || s=lost
+   tn give 4100; echo "$a $b $s"))"
 eq "the turn is free again once the first run gives it back" "yes" "$([ ! -e "$tn_dir" ] && echo yes || echo no)"
 eq "a whole run does not start while a runner job works, and names the block and the push" "1 yes yes" "$(
-  (GITHUB_ACTIONS= SUITE_RUNNER_BUSY=yes SUITE_TURN_DIR=$tn_dir; export SUITE_TURN_DIR GITHUB_ACTIONS SUITE_RUNNER_BUSY
-   turn_take > "$tn_dir.say"; a=$?
+  (GITHUB_ACTIONS= SUITE_TURN= SUITE_RUNNER_BUSY=yes SUITE_TURN_DIR=$tn_dir; export SUITE_TURN SUITE_TURN_DIR GITHUB_ACTIONS SUITE_RUNNER_BUSY
+   tn take 4100 > "$tn_dir.say"; a=$?
    grep -q 'run the one block' "$tn_dir.say" && b=yes || b=no
    grep -q 'Push and read the checks' "$tn_dir.say" && c=yes || c=no
    echo "$a $b $c"))"
-eq "a turn left by a run that died is taken over after the part's bound" "yes no" "$(turn_stale 1000 3000 1200) $(turn_stale 1000 1500 1200)"
-eq "CI's own run never takes a turn" "0" "$(GITHUB_ACTIONS=true SUITE_RUNNER_BUSY=yes turn_take >/dev/null; echo $?)"
-eq "a whole part takes the turn before it runs" "1" "$(grep -c "^  turn_take || exit 3" "$root/tests/run.sh")"
+eq "a turn left by a run that died is taken over after the part's bound" "yes no" "$(tn stale 1000 3000 1200) $(tn stale 1000 1500 1200)"
+printf '999999999\n%s\nnode\n' "$(date +%s)" > "$tn_dir"
+eq "a turn whose runner was stopped before it could give it back is taken at once" "0 4100" "$(GITHUB_ACTIONS= SUITE_TURN= SUITE_RUNNER_BUSY=no SUITE_TURN_DIR=$tn_dir tn take 4100 >/dev/null; printf '%s ' "$?"; sed -n 1p "$tn_dir")"
+eq "CI's own run never takes a turn" "0" "$(GITHUB_ACTIONS=true SUITE_RUNNER_BUSY=yes tn take 4100 >/dev/null; echo $?)"
+eq "a whole part takes the turn before it runs" "3 yes" "$(tn_o=$(bounded 120 env -u RUN_PART -u RUN_ROOT GITHUB_ACTIONS= SUITE_TURN= SUITE_RUNNER_BUSY=yes sh "$root/tests/run.sh" --part "$(part_names | head -n 1)" 2>&1); printf '%s ' "$?"; case "$tn_o" in *'A runner job is working'*) echo yes ;; esac)"
 eq "a block's starts are the difference of two readings, less the reading" "6 " "$(block_starts 100 107) $(block_starts 107 100)"
 eq "every block says how many processes it started" "1" "$(grep -c "starts  %s: %s processes" "$root/tests/parts-lib.sh")"
 cc_crash=$(mktemp); cc_assert=$(mktemp); cc_mixed=$(mktemp); cc_clean=$(mktemp)

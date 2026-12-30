@@ -1,11 +1,15 @@
 // run.mjs: the suite runner's own program; tests/run.sh is a door to it, one mode at a time (specs/046, step 2, #6838).
 //   node run.mjs block ROOT NAME FAIL_FAST(yes|no)
-//     the one block called NAME the usual way, in this machine's own shell: its output and exit code are the block's own;
-//     2 with "unknown block" when no section line gives that name.
+//     the one block called NAME, in the machine's Linux first where it has one (tests/suite-door.mjs), else as "usual".
+//   node run.mjs usual ROOT NAME FAIL_FAST(yes|no)
+//     the block the usual way, in this machine's own shell: its output and exit code are the block's own; 2 with
+//     "unknown block" when no section line gives that name.
 //   node run.mjs part ROOT PARTS_FILE PART FAIL_FAST(yes|no)
-//     the part's blocks in the suite's order (with SUITE_BLOCKS and SUITE_DEALT_PART, only the chosen ones), each in a
-//     shell of its own with a temporary folder of its own, then one shell that makes the checks on the whole run and
-//     prints the total. A block that ends its shell fails by name and the rest still run. 1 when anything failed.
+//     takes the machine's turn (tests/suite-turn.mjs; 3 with the reason when it cannot). Without SUITE_BLOCKS, the
+//     Linux first where there is one. Else the part's blocks in the suite's order (with SUITE_BLOCKS and
+//     SUITE_DEALT_PART, only the chosen ones), each in a shell of its own with a temporary folder of its own, then one
+//     shell that makes the checks on the whole run and prints the total. A block that ends its shell fails by name and
+//     the rest still run. 1 when anything failed.
 //   node run.mjs touching ROOT PARTS_FILE FAIL_FAST(yes|no) FILE...
 //     the parts with a block that names any of the files (what tests/parts-touching.mjs says), each run by
 //     "sh tests/run.sh --part NAME" with its time printed, then the total; the exit code is 1 when any part failed.
@@ -16,8 +20,10 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, statSync, writeFileS
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { blockScript, partChooses, partsOf, sharedBlockScript } from './suite-script.mjs';
+import { doorPlace, runBlocks } from './suite-door.mjs';
+import { blocksOfPart, blockScript, partChooses, partsOf, sharedBlockScript } from './suite-script.mjs';
 import { blockNames, suiteText } from './suite-text.mjs';
+import { turnTake } from './suite-turn.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const seconds = (since) => Math.floor((Date.now() - since) / 1000);
@@ -144,6 +150,44 @@ export const part = (root, partsFile, want, failFast) => {
   return run(file).status ?? 1;
 };
 
+// A block the usual way from inside a run that goes to the Linux first: a runner of its own, its output kept.
+const usualBlock = (root, failFast) => (name) => {
+  const args = [fileURLToPath(import.meta.url), 'usual', root, name, failFast];
+  const ran = spawnSync(process.execPath, args, { stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8' });
+  return { status: ran.status ?? 1, out: ran.stdout || '' };
+};
+
+export const oneBlock = (root, name, failFast) => {
+  if (doorPlace() && blockNames(suiteText(join(root, 'tests', 'run.sh')).lines).includes(name)) {
+    const rc = runBlocks(root, 'block', [name], failFast, usualBlock(root, failFast));
+    if (rc !== 98) return rc;
+  }
+  return block(root, name, failFast);
+};
+
+export const wholePart = (root, partsFile, want, failFast) => {
+  const turn = turnTake(process.env, process.pid, true);
+  if (!turn.ok) {
+    process.stdout.write(turn.said);
+    return 3;
+  }
+  try {
+    // A chosen list (SUITE_BLOCKS: a change runs only some blocks) is made the usual way, never in the Linux: a few
+    // blocks are not worth a copy of the working tree made inside it.
+    if (process.env.SUITE_BLOCKS === undefined && doorPlace()) {
+      delete process.env.SUITE_DEALT_PART;
+      const names = blocksOfPart(partsOf(partsFile), want);
+      if (names.length) {
+        const rc = runBlocks(root, 'part', names, failFast, usualBlock(root, failFast));
+        if (rc !== 98) return rc;
+      }
+    }
+    return part(root, partsFile, want, failFast);
+  } finally {
+    turn.give();
+  }
+};
+
 export const touching = (root, partsFile, failFast, files, start) => {
   if (!files.length) {
     process.stdout.write('touching: name at least one file\n');
@@ -173,13 +217,15 @@ export const touching = (root, partsFile, failFast, files, start) => {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, root, partsFile, failFast, ...files] = process.argv.slice(2);
   if (mode === 'block') {
+    process.exitCode = oneBlock(root, partsFile, failFast);
+  } else if (mode === 'usual') {
     process.exitCode = block(root, partsFile, failFast);
   } else if (mode === 'part') {
-    process.exitCode = part(root, partsFile, failFast, files[0]);
+    process.exitCode = wholePart(root, partsFile, failFast, files[0]);
   } else if (mode === 'touching') {
     process.exitCode = touching(root, partsFile, failFast, files, Number(process.env.SUITE_START_MS) || Date.now());
   } else {
-    process.stderr.write('run.mjs: block ROOT NAME FAIL_FAST | part ROOT PARTS_FILE PART FAIL_FAST | touching ROOT PARTS_FILE FAIL_FAST FILE...\n');
+    process.stderr.write('run.mjs: block|usual ROOT NAME FAIL_FAST | part ROOT PARTS_FILE PART FAIL_FAST | touching ROOT PARTS_FILE FAIL_FAST FILE...\n');
     process.exitCode = 2;
   }
 }

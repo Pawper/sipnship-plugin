@@ -1,5 +1,5 @@
 section 'the suite tries a Linux beside Windows first, and the usual way judges'
-# The door (tests/linux-door.sh) with a stand-in wsl.exe and uname on the path: the stand-in's
+# The door (tests/linux-door.sh, and the choice in tests/suite-door.mjs) with a stand-in wsl.exe and uname on the path: the stand-in's
 # "Linux" is this machine's own sh, so nothing here needs a real Linux. A tiny fixture plugin
 # stands in for the suite: its runner passes or fails a block by name, and by where it runs
 # (the original folder holds a file the copy never gets, because git ignores it).
@@ -34,6 +34,7 @@ case "$2" in
   names-node) [ "$here" = usual ] && pass=1 ;;
   sees-the-tree) [ "$(cat data.txt)" = edited ] && [ -f new.txt ] && [ ! -e gone.txt ] && pass=1 ;;
 esac
+[ "$here" != usual ] || [ -z "$LD_USUAL" ] || echo used > "$LD_USUAL"
 printf '\n# %s (%s)\n' "$2" "$here"
 if [ "$pass" = 1 ]; then printf 'ok    a\n\n1 passed, 0 failed\n'; exit 0
 elif [ "$pass" = 0 ]; then printf 'FAIL  a\n\n0 passed, 1 failed\n'; exit 1
@@ -48,7 +49,7 @@ printf 'old\n' > "$ld/repo/plugin/data.txt"; printf 'x\n' > "$ld/repo/plugin/gon
   && git add -A && git commit -q -m base && printf 'edited\n' > plugin/data.txt && printf 'n\n' > plugin/new.txt \
   && : > plugin/ONLY-HERE && rm plugin/gone.txt )
 ld_fx=$ld/repo/plugin
-# ld_run PLACE KIND NAME...: the door as run.sh drives it, in a shell of its own; prints what it printed, then rc=N and whether the usual way ran.
+# ld_run PLACE KIND NAME...: the door as the runner drives it (tests/suite-door.mjs), in a shell of its own; prints what it printed, then rc=N and whether the usual way ran.
 # The probe's bound is over every look at wsl.exe, the ones that answer too, so a bound of a few seconds would end an answering stand-in on a
 # busy machine and read as no Linux (#5622). Only the hanging one is given 2 s, which the stand-in timeout below records and ends at once; the
 # others are given a bound no real start comes near. LD_SLOW makes each of them late.
@@ -58,10 +59,8 @@ ld_run() {
   (
     unset SIPNSHIP_DOOR_DISTRO RUN_PART; SIPNSHIP_TEST_PLACE=${LD_PLACE:-auto}; export SIPNSHIP_TEST_PLACE; PATH=$ld_bin:$PATH; LD_WSL=$ld_w; LD_LOG=$ld/log; LD_NODE=${LD_NODE:-yes}; export LD_WSL LD_LOG LD_NODE
     SIPNSHIP_DOOR_PROBE_SECONDS=600; [ "$ld_w" != hang ] || SIPNSHIP_DOOR_PROBE_SECONDS=2; LD_SLOW=${LD_SLOW:-}; export SIPNSHIP_DOOR_PROBE_SECONDS LD_SLOW
-    fail_fast=no
-    door_usual_block() { echo used > "$ld/usual"; ( cd "$ld_fx" && sh tests/run.sh --block "$1" ); }
-    if door_place; then door_run_blocks "$ld_fx" "$ld_k" "$@"; ld_rc=$?; [ "$ld_rc" -ne 98 ] && exit "$ld_rc"; fi
-    door_usual_block "$1"
+    LD_USUAL=$ld/usual; export LD_USUAL
+    node "$root/tests/suite-door.mjs" "$ld_fx" "$ld_k" no "$@"
   ) 2>&1
   echo "rc=$?"
 }
