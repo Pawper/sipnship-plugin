@@ -56,6 +56,23 @@ EOF_HEAD_JOBS
   return 0
 }
 
+# pr_failed_runs BRANCH (#6910): pfr_rows, the failed pull request runs of BRANCH as "ID<TAB>SHA<TAB>EPOCH" lines. One
+# read of the repository's failed runs serves every red change of the look (a call a change took a minute of on a large
+# board); a read that came back full (100 rows) may have left a branch's runs out, so that branch is asked alone, as it
+# was before. Called without a subshell, so the one read is kept for the look (pfr_bulk, pfr_bulk_read).
+pr_failed_runs() {
+  if [ -z "${pfr_bulk_read:-}" ]; then
+    pfr_bulk=$(gh api "repos/{owner}/{repo}/actions/runs?event=pull_request&status=failure&per_page=100" --jq '.workflow_runs[] | [(.id | tostring), .head_sha, (.created_at | fromdateiso8601 | tostring), (.head_branch // "")] | @tsv' 2>/dev/null | tr -d '\r')
+    pfr_bulk_read=yes
+  fi
+  pfr_rows=""
+  if [ "$(printf '%s\n' "$pfr_bulk" | grep -c .)" -lt 100 ]; then
+    pfr_rows=$(printf '%s\n' "$pfr_bulk" | PFR_B=$1 awk -F'\t' '$4 == ENVIRON["PFR_B"] { print $1 "\t" $2 "\t" $3 }')
+    return 0
+  fi
+  pfr_rows=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$1&event=pull_request&status=failure&per_page=100" --jq '.workflow_runs[] | [(.id | tostring), .head_sha, (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
+}
+
 read_open_pull_requests() {
   rest_lines=""; pr_shas=""; unread_prs=0
   # The changes the builder pressed Land on, from the queue's own lists: a waiting issue does not hold one of those.
@@ -127,7 +144,7 @@ read_open_pull_requests() {
     fi
     p_mainred=none; p_redsay=""; p_mainn=0
     if [ "$p_ci" = red ] && [ "$p_dropped" = no ] && [ "$p_paused" = no ]; then
-      p_runs=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$p_ref&event=pull_request&status=failure&per_page=100" --jq '.workflow_runs[] | [(.id | tostring), .head_sha, (.created_at | fromdateiso8601 | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
+      pr_failed_runs "$p_ref"; p_runs=$pfr_rows
       p_reds=$(red_count "$(printf '%s\n' "$p_runs" | cut -f2)")
       p_redsay=$(printf '%s\n' "$p_runs" | cut -f2)
       # A red that main itself had at the time (the same check failing there) is not the pull request's own: it does not count

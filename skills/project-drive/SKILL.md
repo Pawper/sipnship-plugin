@@ -1204,6 +1204,10 @@ AGENTS.md, the plugin, or the project's hooks. It never force-pushes, never dele
 is not green, and never changes a State the owner set to waiting on owner except back to ready when the owner
 has answered on the issue.
 
+Work that loosens what an unattended agent may do (its permissions, allowed commands or safety checks) is never
+approved for an unattended agent, Auto Drive on or off: the plan holds it, and the round says it needs a session
+the builder is in.
+
 ## Scheduling
 
 Two ways to run it. A timed wake costs tokens even when nothing changed; the first step is cheap on purpose so

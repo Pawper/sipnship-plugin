@@ -61,6 +61,18 @@ not_before_ready_holds() {
   not_before_holds "$1" "$nb_dates" "$(date +%Y-%m-%d)"
 }
 
+# loosening_ready_holds FACTS (#6887): the hold line for each Ready issue whose title or opening words ask to loosen what
+# an unattended agent run may do (its permissions, allowed commands or safety checks). Auto Drive never approves such work
+# for an agent that runs alone: it waits for a session the builder is in. Pure, read from the facts alone.
+loosening_ready_holds() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v OFS='\t' '
+    $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ {
+      t = tolower($3 " " $6); gsub(/\036/, " ", t)
+      if (t ~ /(loosen|widen|relax|broaden|expand|weaken|lift|bypass|disable|remove|skip|turn off|drop)[a-z]* [^.;]{0,60}(permission|allowlist|allow list|safety check|safety rule|guard|sandbox|refusal|deny rule)/ || t ~ /(loosen|widen|relax|broaden)[a-z]* what (an |the |unattended )*(unattended )?agent[a-z ]* (may|can) do/)
+        print "hold", $2, $3, "Loosens what an agent may do on its own, so it waits for a session you are in"
+    }'
+}
+
 # leftover_holds FACTS ROWS (#5865): the hold line for each Ready issue of FACTS an open change names as its leftover: it
 # can be built only once that change is in. ROWS are "ISSUE<TAB>PULL<TAB>CLOSES" lines, CLOSES comma separated. Pure.
 leftover_holds() {

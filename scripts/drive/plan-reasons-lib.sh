@@ -27,6 +27,8 @@ plan_ready_hold_reasons() {
   PLAN_SIGHTING_CACHE=.scratch/drive/sighting-marks.tsv; PLAN_SIGHTING_BODY_KEPT=.scratch/drive/sighting-bodies-kept.tsv; reasons=$(printf '%s\n%s\n' "$reasons" "$(plan_hold_read_or sighting_kept_holds sighting_ready_holds "$facts")" | sed '/^$/d')
   # A dispatch the approval would drop as already done is held until its issue changes, so it takes no place in the round and holds nothing behind it (plan-holds-lib.sh, #5272).
   reasons=$(printf '%s\n%s\n' "$reasons" "$(done_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
+  # Work that loosens what an unattended agent may do is never approved for one: it waits for a session the builder is in (plan-holds-lib.sh, #6887).
+  reasons=$(printf '%s\n%s\n' "$reasons" "$(loosening_ready_holds "$facts")" | awk -F'\t' 'NF == 0 { next } $1 == "hold" && seen[$2]++ { next } { print }')
   # A Ready issue whose branch already exists with work and no open pull request is one the claim would refuse: held, never proposed (claim-lib.sh, #5181).
   branch_names=$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null); reasons=$(printf '%s\n%s\n' "$reasons" "$(if [ "$(plan_is_late_by_soft)" = yes ]; then BRANCH_UNREAD_FILE=.scratch/drive/branch-unread.tsv BRANCH_HOLD_UNREAD=yes branch_ready_holds "$(branched_facts "$facts" "$branch_names")" "$branch_names"; else branch_ready_holds "$(branched_facts "$facts" "$branch_names")" "$branch_names"; fi)" | sed '/^$/d')
   # The holds the drive published in its last round, with their reasons still true, take no slot again (held-round-lib.sh): the slots go to the next ready unit.
