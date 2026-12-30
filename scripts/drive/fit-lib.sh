@@ -147,7 +147,7 @@ EOF_AF
 # project's list (or the guessed one), and the units the round published.
 fit_list() {
   ap_list=""; ap_areas=.claude/areas.txt; [ -f "$ap_areas" ] || ap_areas=.scratch/drive/areas-guessed.txt
-  [ ! -f "$ap_areas" ] || ap_list=$(areas_read "$ap_areas")
+  [ ! -f "$ap_areas" ] || ap_list=$(areas_own "$(areas_read "$ap_areas")" "$(areas_named "${comments:-}")")
 }
 
 # publish_running COMMENTS: the units publish-round.sh would count as running if the round were published now (#6248):

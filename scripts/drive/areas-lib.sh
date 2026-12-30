@@ -42,7 +42,7 @@ areas_read() {
 
 # without_sample_rounds LIST LINES: LINES (comments, one a line) less every round whose named areas are all unknown to
 # LIST. A published round names its areas from the project's own list, so such a round is a sample a test run posted
-# (#5850), and a look reads past it. A round that names no area, and every round where there is no list, stays.
+# (#5850), and a look reads past it. A round that names no area, or a path (unlisted-lib.sh), and every round where there is no list, stays.
 without_sample_rounds() {
   [ -n "$1" ] || { printf '%s\n' "$2"; return 0; }
   printf '%s\n' "$2" | AREA_LIST=$1 awk '
@@ -54,7 +54,7 @@ without_sample_rounds() {
       s = $0; named = 0; hit = 0
       while (match(s, /"areas":\[[^]]*\]/)) {
         a = substr(s, RSTART + 9, RLENGTH - 10); s = substr(s, RSTART + RLENGTH); gsub(/[\\"]/, "", a)
-        k = split(a, x, ","); for (i = 1; i <= k; i++) if (x[i] != "") { named++; if (x[i] in known) hit = 1 }
+        k = split(a, x, ","); for (i = 1; i <= k; i++) if (x[i] != "") { named++; if (x[i] in known || index(x[i], "/")) hit = 1 }
       }
       if (named && !hit) next
     }

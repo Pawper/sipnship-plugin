@@ -35,7 +35,7 @@ here=$(dirname "$0")
 . "$here/round-words-lib.sh"
 . "$here/round-sizing-lib.sh"
 . "$here/round-state-lib.sh"
-. "$here/areas-lib.sh"; . "$here/join-round-lib.sh"
+. "$here/areas-lib.sh"; . "$here/unlisted-lib.sh"; . "$here/join-round-lib.sh"
 . "$here/area-plan-lib.sh"
 . "$here/fit-lib.sh"; . "$here/clash-lib.sh"; . "$here/running-files-lib.sh"
 . "$here/name-files-lib.sh"
@@ -212,7 +212,7 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
   [ -z "$findings_units" ] || units=$(findings_ahead "$(printf '%s\n%s\n' "$units" "$findings_units")" "$findings_issues")
   # The running round's areas, read as publish-round.sh reads them: an issue in an area a running unit owns is a hold behind it, and units sharing an area are one unit, so the proposal publishes as it stands.
   # A running unit published over many areas is compared by its open pull request's files once it has one (#6784).
-  RUNNING_NARROWED=$(wide_running "$areas_text" "$drive_comments"); export RUNNING_NARROWED
+  areas_text=$(areas_own "$areas_text" "$(printf '%s\n' "$guesses" | cut -f3) $(areas_named "$drive_comments")"); RUNNING_NARROWED=$(wide_running "$areas_text" "$drive_comments"); export RUNNING_NARROWED  # a file no line holds is an area of its own for this look (#6895)
   UNPLACED_OPEN=$(printf '%s\n%s\n' "$pull_links" "$pull_parts" | awk -F'\t' '$2 != "yes" { gsub(/,/, " ", $3); printf "%s ", $3 }'); export UNPLACED_OPEN
   run_with_pr=$(RUNNING_WITH_PR=yes RUNNING_FREED=$idle running_units "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$(without_issues "$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $4 == "in-progress" { print $2 }')" "$held_only $idle")" "$(without_issues "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)" "$(held_pull_numbers "$pull_links")")" "$(printf '%s\n' "$pr_list" | cut -d"$us" -f1)")  # a unit whose pull request is held for the owner is not running (#2055); nor one with no evidence left, read fresh this same look (#2451)
   if [ -n "$areas_text" ]; then run_units=$(printf '%s\n' "$run_with_pr" | cut -f1,2 | sed '/^$/d')

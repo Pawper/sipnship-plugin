@@ -34,7 +34,7 @@ here=$(dirname "$0")
 . "$here/drive-lib.sh"
 . "$here/auto-lib.sh"
 . "$here/round-lib.sh"
-. "$here/areas-lib.sh"
+. "$here/areas-lib.sh"; . "$here/unlisted-lib.sh"
 . "$here/join-round-lib.sh"
 . "$here/comment-lib.sh"; . "$here/no-goal-lib.sh"
 . "$here/round-state-lib.sh"

@@ -60,7 +60,7 @@
 here=$(dirname "$0")
 . "$here/../../hooks/scripts/lib.sh"
 . "$here/round-lib.sh"
-. "$here/areas-lib.sh"
+. "$here/areas-lib.sh"; . "$here/unlisted-lib.sh"
 . "$here/join-round-lib.sh"
 . "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"
 . "$here/rollover-lib.sh"
@@ -82,7 +82,7 @@ done
 [ -n "$file" ] && [ -f "$file" ] || { echo "Usage: publish-round.sh [--issue N] [--areas FILE] [--dry-run] [--no-labels] [--claim TOKEN]... ROUND_FILE" >&2; exit 2; }
 
 # The areas each line names, as names from the project's list, or the first thing wrong.
-list=""; [ -f "$areas_file" ] && list=$(areas_read "$areas_file")
+list=""; [ -f "$areas_file" ] && list=$(areas_own "$(areas_read "$areas_file")" "$(areas_named "$(cat "$file")")")
 round=$(round_areas "$list" "$(cat "$file")" "$areas_file")
 err=$(printf '%s\n' "$round" | sed -n 's/^error\t//p' | head -n 1)
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi

@@ -52,3 +52,22 @@ eq "a spec folder no line holds has an area of its own; a held one, or one partl
 eq "so a build that names only its spec folder is on an area, and publishes" "unit: 7 | areas: spec-002-bed-map" "$(round_areas "$dc_list" 'unit: 7 | areas: specs/002-bed-map/')"
 eq "a project that keeps no list is not given one" "" "$(cd "$dc_dir" && areas_read .claude/none.txt)"
 eq "the plan and the publish read the list the same way" "1 1" "$(grep -c 'areas_read .claude/areas.txt' "$root/scripts/drive/plan.sh") $(grep -c 'areas_read "$areas_file"' "$root/scripts/drive/publish-round.sh")"
+
+# #6895: a file named whole that no line holds is an area of its own for the look, so nobody edits the list to place it.
+. "$root/scripts/drive/unlisted-lib.sh"; . "$root/scripts/drive/area-plan-lib.sh"; . "$root/scripts/drive/propose-lib.sh"
+mkdir -p "$dc_dir/notes" && : > "$dc_dir/notes/beds.txt" && : > "$dc_dir/README.md"
+dc_own=$(cd "$dc_dir" && areas_own "$dc_list" "notes/beds.txt,src/water/timer.ts ./notes/beds.txt notes/gone.txt README.md")
+eq "only a whole path that exists and no line holds gets a line, once" "notes/beds.txt notes/beds.txt" "$(printf '%s\n' "$dc_own" | sed -n '6,$p')"
+eq "a project that keeps no list is given none" "" "$(cd "$dc_dir" && areas_own "" "notes/beds.txt")"
+dc_units=$(printf 'unit\t41\tWater the beds\t\tsrc/water/timer.ts,notes/beds.txt\n')
+dc_file=$(PLAN_LISTED=41 round_file "$(printf 'dispatch 41\tWater the beds\nstop: x\n')" "$dc_units" "$dc_own" 41 "")
+eq "a unit with one held file and one unheld one says nothing about the list" "unit: 41 | areas: watering, notes/beds.txt | listed: yes" "$(printf '%s\n' "$dc_file" | grep '^unit:')"
+dc_two=$(printf 'unit: 7 | areas: notes/beds.txt\nunit: 8 | areas: notes/beds.txt\n')
+eq "two units naming the same unheld file are refused side by side" "1" "$(area_problem "$(round_areas "$dc_own" "$dc_two")" "" | grep -c 'are two units in one area, notes/beds.txt')"
+eq "one waits behind the running unit that owns the file" "hold${dc_t}8${dc_t}Label the beds${dc_t}After: Water the beds [area: notes/beds.txt] (after: 41)" "$(area_units "$dc_own" "$(printf 'unit\t8\tLabel the beds\t\tnotes/beds.txt\n')" "$(printf '41\tnotes/beds.txt\n')" "$(printf '41\tWater the beds\n')")"
+dc_round='<!-- sipnship-proposal {"status":"started","units":[{"issues":[41],"areas":["notes/beds.txt"]}],"held":[]} -->'
+eq "a round on such a file alone is not read past as a sample" "$dc_round" "$(without_sample_rounds "$dc_list" "$dc_round")"
+eq "the areas a round names are read from a published round and from a round file" '"notes/beds.txt"| watering, notes/beds.txt|' "$(areas_named "$(printf '%s\nunit: 7 | areas: watering, notes/beds.txt\n' "$dc_round")" | tr '\n' '|')"
+printf '%s\n' "$dc_file" > "$dc_dir/round.txt"
+eq "publishing accepts the round" "0" "$(cd "$dc_dir" && PATH="$dc_dir/bin:$PATH" sh "$root/scripts/drive/publish-round.sh" --dry-run round.txt >/dev/null 2>&1; echo $?)"
+eq "the look reads the list with the files it names" "1" "$(grep -c 'areas_own "$areas_text"' "$root/scripts/drive/plan.sh")"
