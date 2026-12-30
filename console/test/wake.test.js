@@ -671,15 +671,16 @@ test('exec() actually ends a hung command\'s grandchild when it times out (#3434
   assert.strictEqual(first, second, 'the grandchild is no longer running once exec() has given up on the command');
 });
 
-test("the runner wake that is busy is named by its run, and a waiting run a comment started that will be skipped is not counted (#3646)", async () => {
+test("the runner wake that is busy is named by its run; a run still waiting for a runner and the scheduled quick look are not counted (#6958)", async () => {
   const root = home();
   fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
   fs.writeFileSync(path.join(root, '.github', 'workflows', 'drive-wake.yml'), 'name: Drive wake\n');
   const { runnerWakeBusy } = require('../wake-tick');
   const asked = [];
   assert.strictEqual(await runnerWakeBusy(root, async (cmd, args) => { asked.push(args.join(' ')); return { status: 0, stdout: '0\n' }; }), 0);
-  assert.ok(asked.some((a) => /status=queued/.test(a) && a.includes('select(.event != "issue_comment")')), 'a waiting run that a comment started is left out');
-  assert.ok(asked.some((a) => /status=in_progress/.test(a) && !a.includes('issue_comment')), 'a run already going is always counted');
+  assert.strictEqual(asked.length, 1, 'one read');
+  assert.match(asked[0], /status=in_progress/, 'only a run that has started has arrived first');
+  assert.ok(asked[0].includes('select(.event != "schedule")'), 'the scheduled quick look never takes a press');
   assert.strictEqual(await runnerWakeBusy(root, async () => ({ status: 0, stdout: '4821\n' })), 4821);
 });
 

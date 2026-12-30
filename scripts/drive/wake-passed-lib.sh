@@ -9,7 +9,7 @@
 # and did not take the start (#3013, #3017): WORD is which of its two kinds
 # heard it ("wake" or "look", as wake_started_by prints them; anything else
 # reads as "wake"); WHY is one of runner-wake-busy (the project's own runner
-# wake had a run going or waiting, so it was left to that run), check-failed
+# wake had a run going, so it was left to that run), check-failed
 # (the plain-script check could not run on that computer) or agent-not-started
 # (the coding agent could not be started there); any other reason is kept as
 # "other". MACHINE is the connected computer's own name, as the builder gave it
