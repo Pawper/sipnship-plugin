@@ -86,3 +86,16 @@ wr_m="2026-11-26T13:20:00Z	maya	$(wake_passed_comment wake runner-wake-busy '' 2
 eq "the report counts a note that carries repeats as each of them" "Plugin wake connected but did not take the start: 3 times, because:
   the runner wake was already on it: 3" "$(wake_report_lines "$(wake_report_rows "$wr_m")" 0 "$wr_now" | tail -n 2)"
 rm -rf "$wr_dir"
+# #6958: presses and landings are counted, and a long window reads in seconds, not minutes.
+wr_q1='2026-11-26T13:30:00Z	maya	Queue request: start-round by maya'
+wr_q2='2026-11-26T13:31:00Z	maya	Queue request: start-now #0 by maya: Start now\nmore'
+wr_q3='2026-11-26T13:32:00Z	drive-bot	Queue ahead: #12 abc1234 before #13 #14'
+wr_qrows=$(wake_report_rows "$wr_q1$wr_nl$wr_q2$wr_nl$wr_q3$wr_nl$wr_c4")
+eq "a press and a landing are rows of their own, not starts" "press press landing started" "$(printf '%s\n' "$wr_qrows" | cut -f4 | tr '\n' ' ' | sed 's/ $//')"
+eq "the events list leaves presses and landings out" "1 event(s) on record in this window:" "$(wake_report_lines "$wr_qrows" 0 "$wr_now" | head -n 1)"
+eq "the counts line says how many of each" "Presses and landings in this window: 2 presses of Start this round or Start now, 1 landing announced by the service (a Queue ahead line)." "$(wake_report_counts "$wr_qrows" 0)"
+eq "the counts line honours --since" "Presses and landings in this window: 1 press of Start this round or Start now, 1 landing announced by the service (a Queue ahead line)." "$(wake_report_counts "$wr_qrows" "$(date -u -d 2026-11-26T13:30:30Z +%s)")"
+wr_big=""; wr_i=0
+while [ $wr_i -lt 1500 ]; do wr_big="$wr_big$wr_c3$wr_nl"; wr_i=$((wr_i + 1)); done
+wr_t0=$(date +%s); wr_nrows=$(wake_report_rows "$wr_big" | wc -l | tr -d ' '); wr_t1=$(date +%s)
+eq "1500 comments read in under 20 seconds" "1500 yes" "$wr_nrows $([ $((wr_t1 - wr_t0)) -lt 20 ] && echo yes || echo no)"

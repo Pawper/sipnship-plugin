@@ -25,29 +25,59 @@
 # machine's name when the marker carries one. A marker that carries "more"
 # (repeats that were never posted, #6763) gets that number as a sixth field.
 wake_report_rows() {
-  printf '%s\n' "$1" | tr -d '\r' | while IFS="$(printf '\t')" read -r wr_iso wr_login wr_body; do
-    [ -n "$wr_iso" ] || continue
-    wr_detail=""; wr_more=""
-    if printf '%s' "$wr_body" | grep -qF 'sipnship-wake-passed {'; then
-      wr_m=$(printf '%s' "$wr_body" | grep -o 'sipnship-wake-passed {[^}]*}' | tail -n 1)
-      wr_word=$(printf '%s' "$wr_m" | sed -n 's/.*"by":"\([^"]*\)".*/\1/p')
-      wr_why=$(printf '%s' "$wr_m" | sed -n 's/.*"why":"\([^"]*\)".*/\1/p')
-      wr_mach=$(printf '%s' "$wr_m" | sed -n 's/.*"machine":"\([^"]*\)".*/\1/p')
-      wr_more=$(printf '%s' "$wr_m" | sed -n 's/.*"more":\([0-9][0-9]*\).*/\1/p')
-      wr_status=passed; wr_detail=${wr_why:-other}
-      [ -n "$wr_mach" ] && wr_detail="$wr_detail on $wr_mach"
-      [ -n "$wr_word" ] || wr_word=wake
-    else
-      printf '%s' "$wr_body" | grep -qF 'sipnship-started-by' || continue
-      wr_word=$(printf '%s' "$wr_body" | sed 's/.*sipnship-started-by //; s/ -->.*//')
-      wr_status=looked
-      printf '%s' "$wr_body" | grep -qF 'sipnship-proposal {"status":"started"' && wr_status=started
-    fi
-    wr_epoch=$(date -u -d "$wr_iso" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$wr_iso" +%s 2>/dev/null || true)
-    if [ -n "$wr_more" ]; then printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status" "$wr_detail" "$wr_more"
-    elif [ -n "$wr_detail" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status" "$wr_detail"
-    else printf '%s\t%s\t%s\t%s\n' "${wr_epoch:-}" "$wr_iso" "$wr_word" "$wr_status"; fi
-  done
+  # One awk over every comment, no process per comment: a multi-day window of
+  # over a thousand comments took minutes when each one forked grep, sed and
+  # date several times (#6958). The ISO time becomes an epoch here by hand.
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '
+    function epoch(iso,   p, y, m, d, yy, era, yoe, doy, doe, days) {
+      if (iso !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/) return ""
+      split(iso, p, /[-T:Z]/)
+      y = p[1] + 0; m = p[2] + 0; d = p[3] + 0
+      yy = y - (m <= 2 ? 1 : 0); era = int(yy / 400); yoe = yy - era * 400
+      doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1
+      doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+      days = era * 146097 + doe - 719468
+      return days * 86400 + p[4] * 3600 + p[5] * 60 + p[6]
+    }
+    # the text from the last occurrence of NEEDLE on, or ""
+    function lastfrom(body, needle,   i, rest, out) {
+      out = ""; rest = body
+      while ((i = index(rest, needle)) > 0) { out = substr(rest, i); rest = substr(rest, i + length(needle)) }
+      return out
+    }
+    function jstr(m, key) {
+      if (match(m, "\"" key "\":\"[^\"]*\"")) return substr(m, RSTART + length(key) + 4, RLENGTH - length(key) - 5)
+      return ""
+    }
+    NF < 3 || $1 == "" { next }
+    {
+      iso = $1; body = $3
+      for (k = 4; k <= NF; k++) body = body "\t" $k
+      detail = ""; more = ""
+      if (index(body, "sipnship-wake-passed {") > 0) {
+        m = lastfrom(body, "sipnship-wake-passed {")
+        sub(/\}.*/, "}", m)
+        word = jstr(m, "by"); why = jstr(m, "why"); mach = jstr(m, "machine")
+        if (match(m, /"more":[0-9]+/)) more = substr(m, RSTART + 7, RLENGTH - 7)
+        status = "passed"; detail = (why != "" ? why : "other")
+        if (mach != "") detail = detail " on " mach
+        if (word == "") word = "wake"
+      } else if (index(body, "sipnship-started-by") > 0) {
+        t = lastfrom(body, "sipnship-started-by ")
+        word = substr(t, length("sipnship-started-by ") + 1)
+        if (index(word, " -->") > 0) word = substr(word, 1, index(word, " -->") - 1)
+        status = "looked"
+        if (index(body, "sipnship-proposal {\"status\":\"started\"") > 0) status = "started"
+      } else if (body ~ /^Queue request: (start-round|start-now|start-next)/) {
+        word = body; sub(/^Queue request: /, "", word); sub(/[ #:].*/, "", word); status = "press"
+      } else if (body ~ /^Queue ahead: #/) {
+        word = "queue"; status = "landing"
+      } else next
+      ep = epoch(iso)
+      if (more != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", ep, iso, word, status, detail, more
+      else if (detail != "") printf "%s\t%s\t%s\t%s\t%s\n", ep, iso, word, status, detail
+      else printf "%s\t%s\t%s\t%s\n", ep, iso, word, status
+    }'
 }
 
 # wake_report_lines ROWS SINCE_EPOCH NOW_EPOCH
@@ -75,6 +105,7 @@ wake_report_lines() {
     NF == 0 || $2 == "" { next }
     {
       if (since > 0 && $1 != "" && ($1 + 0) < since) next
+      if ($4 == "press" || $4 == "landing") next
       n++; ep[n] = $1; iso[n] = $2; word[n] = $3; status[n] = $4; detail[n] = $5; more[n] = $6 + 0
     }
     function because(d,   w, rest) {
@@ -122,4 +153,17 @@ wake_report_lines() {
       print "Plugin wake connected but did not take the start: " passes " time" (passes == 1 ? "" : "s") ", because:"
       for (k = 1; k <= nr; k++) printf "  %s: %d\n", order[k], why[order[k]]
     }'
+}
+
+# wake_report_counts ROWS SINCE_EPOCH
+# One line: how many presses of Start this round or Start now, and how many
+# landings the service announced (its "Queue ahead" line, the one record a
+# landing leaves on the drive issue), in the same window as the report (#6958).
+wake_report_counts() {
+  printf '%s\n' "$1" | awk -F'\t' -v since="${2:-0}" '
+    NF == 0 || $2 == "" { next }
+    since + 0 > 0 && $1 != "" && ($1 + 0) < since + 0 { next }
+    $4 == "press" { p++ }
+    $4 == "landing" { l++ }
+    END { printf "Presses and landings in this window: %d press%s of Start this round or Start now, %d landing%s announced by the service (a Queue ahead line).\n", p + 0, (p == 1 ? "" : "es"), l + 0, (l == 1 ? "" : "s") }'
 }
