@@ -215,6 +215,9 @@ function Get-Cleaner([string]$Here, [string]$List) {
   return ""
 }
 
+# An elevated window can open in Windows' own folder whatever its caller asked: go to the project this script sits in.
+if ($PWD.Path -like "$env:SystemRoot*") { Set-Location -LiteralPath (Join-Path $PSScriptRoot "..\..") }
+
 if ($ClearLeftovers) {
   if ($Name -or $Count -gt 0 -or $Landing -or $GrantWorktreesOnly) { throw "-ClearLeftovers installs no runner: run it on its own." }
   if (-not $DryRun) {

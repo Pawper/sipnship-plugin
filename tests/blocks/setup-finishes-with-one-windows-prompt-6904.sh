@@ -1,0 +1,79 @@
+section 'setup finishes with one Windows prompt (6904)'
+# Maya's rooftop-garden app has its setup merged on GitHub and the project folder one merge behind. One run brings the
+# folder up to date, adds the build machines behind the one Windows prompt, starts the runner watch and makes GitHub
+# require the check; a second run asks Windows nothing. The remote is a folder on disk, and gh and powershell are
+# stand-ins, so no GitHub, no prompt and no machine is touched.
+sf_d=$(mktemp -d)
+mkdir -p "$sf_d/bin" "$sf_d/seed/scripts/ci" "$sf_d/state"
+cp "$root/templates/scripts/protect-main.sh" "$sf_d/seed/scripts/protect-main.sh"
+cp "$root/templates/scripts/ci/add-runner.ps1" "$root/templates/scripts/ci/runner-watch-install.ps1" "$sf_d/seed/scripts/ci/"
+cat > "$sf_d/bin/gh" <<'SFGH'
+#!/bin/sh
+case "$*" in
+  *actions/runners*) cat "$SF_STATE/machines" 2>/dev/null || echo 0 ;;
+  *protection*) cat >/dev/null; echo protect >> "$SF_STATE/did"
+    if [ -f "$SF_STATE/free-plan" ]; then echo 'Upgrade to GitHub Pro or make this repository public (HTTP 403)'; exit 1; fi
+    echo '{}' ;;
+esac
+SFGH
+cat > "$sf_d/bin/powershell" <<'SFPS'
+#!/bin/sh
+case "$*" in
+  *RunAs*)
+    echo prompt >> "$SF_STATE/did"
+    printf '%s\n' "$*" > "$SF_STATE/asked"
+    [ -f "$SF_STATE/says-no" ] && exit 1
+    n=$(printf '%s' "$*" | sed -n 's/.* -Count \([0-9]*\) .*/\1/p')
+    echo $(( $(cat "$SF_STATE/machines" 2>/dev/null || echo 0) + n )) > "$SF_STATE/machines" ;;
+  *runner-watch-install*) echo watch >> "$SF_STATE/did" ;;
+esac
+SFPS
+chmod +x "$sf_d/bin/gh" "$sf_d/bin/powershell"
+(
+  cd "$sf_d/seed" && git init -q . && git add -A && git -c user.name=maya -c user.email=maya@example.test commit -qm setup
+  git clone -q --bare . "$sf_d/remote.git"
+  git clone -q "$sf_d/remote.git" "$sf_d/garden"
+  git clone -q "$sf_d/remote.git" "$sf_d/other"
+  cd "$sf_d/other" && echo merged > merged.txt && git add -A && git -c user.name=maya -c user.email=maya@example.test commit -qm merge && git push -q origin HEAD
+) >/dev/null 2>&1
+sf_run() { (cd "$sf_d/garden" && SF_STATE="$sf_d/state" PATH="$sf_d/bin:$PATH" sh "$root/scripts/setup/finish.sh" "$@" 2>&1); }
+
+: > "$sf_d/state/says-no"
+sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
+eq "a No at the prompt is said, and nothing after it runs" "1 Build machines: 0 of 3 are added. Run this again and press Yes when Windows asks. prompt" "$sf_rc $(printf '%s\n' "$sf_out" | tail -n 1) $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//')"
+eq "the folder was brought up to date first" "yes" "$([ -f "$sf_d/garden/merged.txt" ] && echo yes || echo no)"
+
+mv "$sf_d/state/says-no" "$sf_d/state/said-no"; : > "$sf_d/state/did"
+sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
+eq "one prompt, then the watch, then the required check" "0 prompt watch protect" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//')"
+eq "each step says what it did" "Project folder: up to date.|Build machines: Windows asks once now. Press Yes.|Build machines: 3 added.|Runner watch: started.|Required check: GitHub now requires it on main." "$(printf '%s\n' "$sf_out" | tr '\n' '|' | sed 's/|$//')"
+eq "the one prompt is for every machine, and keeps its window on a failure" "1" "$(grep -c -e 'add-runner.ps1" -Count 3 -KeepOpen' "$sf_d/state/asked")"
+
+: > "$sf_d/state/did"; : > "$sf_d/state/free-plan"
+sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
+eq "run again it asks Windows nothing; a free private plan is not a failure" "0 watch protect 1 1" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//') $(printf '%s\n' "$sf_out" | grep -c 'Windows is not asked again') $(printf '%s\n' "$sf_out" | grep -c 'free plan')"
+
+: > "$sf_d/state/did"
+sf_rc=0; sf_run --runners 0 >/dev/null || sf_rc=$?
+eq "a project with no machines of its own gets no prompt and no watch" "0 protect" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//')"
+
+(cd "$sf_d/garden" && git checkout -q -b side) >/dev/null 2>&1
+: > "$sf_d/state/did"
+sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?
+eq "away from main nothing is done" "1 0" "$sf_rc $(wc -l < "$sf_d/state/did" | tr -d ' ')"
+
+# The command Windows PowerShell is handed reads as one: the real one parses it, with a stand-in for the elevation.
+sf_ps=$(command -v powershell || command -v pwsh || true)
+if [ -n "$sf_ps" ]; then
+  (cd "$sf_d/garden" && git checkout -q -) >/dev/null 2>&1
+  printf '#!/bin/sh\ncase "$*" in\n  *RunAs*) for c do last=$c; done; exec "%s" -NoProfile -Command "function Start-Process { \\$args -join [char]10 }; $last" > "$SF_STATE/parsed" ;;\nesac\n' "$sf_ps" > "$sf_d/bin/powershell"
+  rm -f "$sf_d/state/machines"
+  sf_run --runners 2 >/dev/null || :
+  eq "the elevated window gets the project folder and the runner script" "1 1" "$(tr -d '\r' < "$sf_d/state/parsed" | grep -c -x -- '-ExecutionPolicy Bypass -File ".*[\\/]garden\\scripts\\ci\\add-runner.ps1" -Count 2 -KeepOpen') $(tr -d '\r' < "$sf_d/state/parsed" | grep -c -x -- 'RunAs')"
+fi
+# Setup's own words end with one step and its button, and run the finish themselves.
+sf_skill="$root/skills/project-bootstrap/SKILL.md"
+eq "setup ends on the merge and runs the finish itself" "1 1 0" "$(grep -c 'press Merge pull request' "$sf_skill") $(grep -c -F 'scripts/setup/finish.sh" --runners N' "$sf_skill") $(grep -c -F 'sh scripts/protect-main.sh' "$sf_skill")"
+rm -rf "$sf_d"
+unset sf_d sf_rc sf_out sf_ps sf_skill
+unset -f sf_run

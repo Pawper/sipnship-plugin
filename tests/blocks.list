@@ -412,3 +412,4 @@
 . "$root/tests/blocks/narrowing-the-running-units-reads-the-open-changes-6844.sh"
 . "$root/tests/blocks/a-red-that-is-a-changes-own-is-not-brought-up-again-6867.sh"
 . "$root/tests/blocks/a-part-of-the-suite-runs-each-block-in-a-shell-of-its-own-6838.sh"
+. "$root/tests/blocks/setup-finishes-with-one-windows-prompt-6904.sh"

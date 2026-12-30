@@ -421,3 +421,4 @@ shell-1 an approved start is held when its issue has left Ready since the round 
 shell-1 narrowing the running units reads the open changes (6844)
 shell-1 a red that is the change itself is not brought up to main again, and its fix is owed (#6867)
 shell-1 a part of the suite runs each block in a shell of its own (6838)
+shell-1 setup finishes with one Windows prompt (6904)
