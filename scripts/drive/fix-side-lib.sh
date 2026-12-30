@@ -29,18 +29,23 @@ fix_refusal_words() {
 # pull request the push waits on. The first line is the marker fix-side.sh reads.
 fix_side_note() {
   printf 'Fix waits: #%s | side: %s\n' "$3" "$(fix_side_branch "$1")"
+  printf '<!-- sipnship-fix-waits %s -->\n' "$3"
   printf 'My fix for this change is finished and pushed to the side branch %s, because %s. It waits on #%s. When that lands, the drive merges the side branch into this change'"'"'s branch with no agent; if that fails, a fix agent is asked again, starting from the side branch.\n' "$(fix_side_branch "$1")" "$(fix_refusal_words "$2")" "$3"
 }
 
-# fix_side_waits COMMENTS: the number the newest "Fix waits:" line names, from COMMENTS (comment bodies, newest last), or nothing.
+# fix_side_waits COMMENTS: the number the newest "Fix waits:" line names, from COMMENTS (comment bodies, newest last, a
+# status note's entries too: left_comment_lines), or nothing. A status note drops its oldest words and keeps their hidden
+# marks, so the mark is read when no line is left (#5754).
 fix_side_waits() {
-  printf '%s\n' "$1" | tr -d '\r' | sed -n 's/^Fix waits: *#\([0-9][0-9]*\).*/\1/p' | tail -n 1
+  fsw=$(printf '%s\n' "$1" | tr -d '\r' | sed -n 's/^Fix waits: *#\([0-9][0-9]*\).*/\1/p' | tail -n 1)
+  [ -n "$fsw" ] || fsw=$(printf '%s\n' "$1" | tr -d '\r' | sed -n 's/.*<!-- sipnship-fix-waits \([0-9][0-9]*\) -->.*/\1/p' | head -n 1)
+  [ -z "$fsw" ] || printf '%s\n' "$fsw"
 }
 
 # fix_side_failed_note SIDE: the one comment left when the side branch could not be merged; fix_side_failed COMMENTS says
 # whether it is there (yes or no), so the merge is tried once and the fix agent takes over from the side branch.
-fix_side_failed_note() { printf 'Fix side failed: the fix on %s could not be merged into this change'"'"'s branch on its own, so a fix agent is asked, starting from that side branch.\n' "$1"; }
-fix_side_failed() { if printf '%s\n' "$1" | grep -q '^Fix side failed:'; then echo yes; else echo no; fi; }
+fix_side_failed_note() { printf 'Fix side failed: the fix on %s could not be merged into this change'"'"'s branch on its own, so a fix agent is asked, starting from that side branch.\n<!-- sipnship-fix-side-failed -->\n' "$1"; }
+fix_side_failed() { if printf '%s\n' "$1" | grep -qE '^Fix side failed:|<!-- sipnship-fix-side-failed -->'; then echo yes; else echo no; fi; }
 
 # fix_side_action PR_STATE WAITS_STATE: what to do for a side branch. PR_STATE is open, closed or merged (the change's);
 # WAITS_STATE open, closed, merged or none (what its note names; none when it names nothing or cannot be read).

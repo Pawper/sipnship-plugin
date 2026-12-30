@@ -6,7 +6,8 @@
 # line on stdout, the issues it could not settle (each also said plainly on stderr); the round is not over while any is.
 #
 # A "Settled:" note names its round in a hidden mark, so it is found inside the issue's one status note, which the
-# service edits in place and whose own time is older than the round (#5285). A note with no mark is read by its time.
+# service edits in place and whose own time is older than the round (#5285, #5754). A note with no mark, written by an
+# older copy of this script, is read by its time.
 #
 # Usage, from the project root: sh settle-round.sh COMMENTS_FILE OPEN_PULLS_FILE
 # COMMENTS_FILE is the drive issue's comments (started_units' shape), OPEN_PULLS_FILE every open pull request's number.
@@ -66,7 +67,7 @@ for n in $todo; do
   said=$(left_comments_say "$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null)")
   case "$(left_is_nothing "$said"):$said" in
     yes:*)  # its own note says nothing is left: closed, never filed again as what is left (#5332)
-      printf 'Settled: its last note says nothing is left to build, so it is closed.\n' > "$scratch/settle-$n-note.md"
+      printf 'Settled: its last note says nothing is left to build, so it is closed.\n<!-- sipnship-settled %s -->\n' "$started_iso" > "$scratch/settle-$n-note.md"
       sh "$here/comment.sh" "$n" "$scratch/settle-$n-note.md" >/dev/null 2>&1 && gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed -f state_reason=completed >/dev/null 2>&1 \
         && { printf '%s\t\n' "$n" >> "$moved"; echo "settle: #$n closed, nothing is left to build" >&2; } || { echo "settle: could not close #$n" >&2; echo "$n"; }
       ;;

@@ -164,6 +164,12 @@ LEFT_AWK='
   }
 '
 
+# left_comment_lines COMMENTS: COMMENTS as left_comments_say reads them, given back as plain lines, a status note's
+# entries oldest first, for a reader that goes by the newest line (#5754).
+left_comment_lines() {
+  LC_SAID=$1 awk "$LEFT_AWK"'BEGIN { s = note_unfold(ENVIRON["LC_SAID"]); n = split(s, L, "\n"); for (i = 1; i <= n; i++) { m = split(L[i], ln, /\\n/); for (j = 1; j <= m; j++) print ln[j] } }'
+}
+
 # left_comments_say COMMENTS
 # COMMENTS is one comment per line, oldest first, a line end inside a comment
 # written as the two characters "\n" (gh's --jq does this). Prints

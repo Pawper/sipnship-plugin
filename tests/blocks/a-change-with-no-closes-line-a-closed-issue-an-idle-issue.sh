@@ -9,7 +9,7 @@ section 'a change with no closes line, a closed issue, an idle issue and a refus
 . "$root/scripts/drive/closes-lib.sh"
 . "$root/scripts/drive/closed-lib.sh"
 . "$root/scripts/drive/idle-lib.sh"
-. "$root/scripts/drive/fix-side-lib.sh"
+. "$root/scripts/drive/fix-side-lib.sh"; . "$root/scripts/drive/left-lib.sh"
 cl_t=$(printf '\t'); cl_us=$(printf '\037')
 # Maya's rooftop-garden app: a spec draft opened before the closes rule says "Part of" and no "Closes".
 eq "a change that says Part of and no Closes is one the check would fail" "201" "$(closes_missing "$(printf '201\tspec-bed-map\t\n202\tissue-5\t5\n203\tbatch-2026-11-21\t\n')")"
@@ -279,6 +279,10 @@ cl_note=$(fix_side_note 318 check 2301)
 eq "the note's first line names what the push waits on and the side branch" "Fix waits: #2301 | side: fixside/pr-318" "$(printf '%s\n' "$cl_note" | sed -n 1p)"
 eq "and says in words who refused" "1" "$(printf '%s\n' "$cl_note" | grep -c "the project's own check before a push refused it")"
 eq "the next agent reads what it waits on from the comments" "2301" "$(fix_side_waits "$(printf 'Looked at this.\n%s\n' "$cl_note")")"
+fs_status='<!-- sipnship-status -->\n<!-- sipnship-entry Dec 29, 9:00 AM -->\nFix waits: #2400 | side: fixside/pr-318\n\n<!-- sipnship-earlier -->\n<!-- sipnship-entry Dec 28, 9:00 AM -->\nFix waits: #2301 | side: fixside/pr-318'
+eq "inside a status note the newest wait is the one read" "2400" "$(fix_side_waits "$(left_comment_lines "$fs_status")")"
+eq "a wait whose words were trimmed is read from its hidden mark" "2301" "$(fix_side_waits "$(printf '%s\n' "$cl_note" | grep '^<!--')")"
+eq "so is a failed merge" "yes" "$(fix_side_failed "$(fix_side_failed_note fixside/pr-318 | grep '^<!--')")"
 eq "a change that ended removes its side branch" "remove" "$(fix_side_action merged open)"
 eq "what it waited on landing merges it" "merge" "$(fix_side_action open closed)"
 eq "still waiting waits" "wait" "$(fix_side_action open open)"

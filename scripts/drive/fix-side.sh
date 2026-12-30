@@ -12,6 +12,7 @@
 # Usage, from the project root: sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/fix-side.sh" [--apply]
 here=$(dirname "$0")
 . "$here/fix-side-lib.sh"
+. "$here/left-lib.sh"
 apply=no; [ "${1:-}" = --apply ] && apply=yes
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
 refs=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/fixside/" --jq '.[].ref' 2>/dev/null | tr -d '\r' | sed 's#^refs/heads/##')
@@ -22,7 +23,8 @@ for side in $refs; do
   [ -n "$info" ] || { echo "fix-side: could not read pull request #$pr; $side is left as it is."; continue; }
   state=$(printf '%s' "$info" | cut -f1); merged=$(printf '%s' "$info" | cut -f2); head=$(printf '%s' "$info" | cut -f3)
   [ "$merged" = true ] && state=merged
-  comments=$(gh api "repos/{owner}/{repo}/issues/$pr/comments?per_page=100" --jq '.[].body' 2>/dev/null)
+  # A status note's entries are read as notes of their own, the newest last (#5754).
+  comments=$(left_comment_lines "$(gh api "repos/{owner}/{repo}/issues/$pr/comments?per_page=100" --jq '.[] | .body | gsub("\r"; "") | gsub("\n"; "\\n")' 2>/dev/null)")
   waits=$(fix_side_waits "$comments")
   wstate=none
   if [ -n "$waits" ]; then
