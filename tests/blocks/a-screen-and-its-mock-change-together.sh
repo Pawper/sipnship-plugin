@@ -128,3 +128,37 @@ eq "the CI template runs the mock check where mocks.txt exists" "1" "$(grep -c "
 eq "the template mocks.txt has no live lines" "" "$(mock_lines "$(cat "$root/templates/scripts/ci/mocks.txt")")"
 eq "the brief has a stale-mock line" "1" "$(grep -c 'mock-check.sh" --stale' "$root/hooks/scripts/session-brief-slow.sh")"
 
+# A mock page says which screens it holds (spec 020): an added page has two or more parts or says data-mock="screen";
+# a changed page's parts are each named once, a dark file holds its light file's parts, a data-step paragraph stands
+# between two parts, and a page nobody touched is never failed. One sample project: Maya's rooftop garden.
+mp=$(mktemp -d)
+(
+  cd "$mp" && git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
+  cp -r "$root/tests/fixtures/mocks/." . && cp "$root/templates/scripts/ci/mock-check.sh" "$root/templates/scripts/ci/mock-check.mjs" "$root/templates/scripts/ci/mock-check-shell.sh" "$root/templates/scripts/ci/mock-lib.sh" scripts/ci/
+  printf '<body><h1>Beds</h1><figure><figcaption>1. Pick a bed</figcaption><p>Maya picks.</p></figure><p data-step>She taps water.</p><figure><figcaption>2. Water it</figcaption></figure></body>\n' > design/mocks/Beds.dc.html
+  printf '<body><figure><figcaption>Pick a bed</figcaption></figure><figure><figcaption>Water it</figcaption></figure></body>\n' > design/mocks/BedsDark.dc.html
+  printf '<body><h1>Old</h1><figure><figcaption>Same</figcaption></figure><figure><figcaption>Same</figcaption></figure></body>\n' > design/mocks/Untouched.dc.html
+  git add -A && git commit -qm base && git tag start
+  # page_case NAME FILE CONTENT: a branch off start that writes the file, then the check's words
+  page_case() { git checkout -q -b "$1" start; printf '%s\n' "$3" > "$2"; git add -A && git commit -qm c; sh scripts/ci/mock-check.sh start HEAD 2>&1 | tr '\n' ' '; echo; }
+  page_case a-one-bare design/mocks/Sun.dc.html '<body><h1>Sun</h1></body>'
+  page_case a-one-marked design/mocks/Sun.dc.html '<body data-mock="screen"><figure><figcaption>A</figcaption></figure><figure><figcaption>B</figcaption></figure></body>'
+  page_case a-two design/mocks/Sun.dc.html '<body><figure><figcaption>A</figcaption></figure><figure><figcaption>B</figcaption></figure></body>'
+  page_case a-parts design/mocks/Sun.dc.html '<body><section data-part="Morning"></section><section data-part="Noon"></section></body>'
+  page_case a-shared design/mocks/Beds.dc.html '<body><figure><figcaption>1. Same</figcaption></figure><figure><figcaption>2. Same</figcaption></figure></body>'
+  page_case a-nameless design/mocks/Beds.dc.html '<body><figure><figcaption>A</figcaption></figure><figure><figcaption> </figcaption></figure></body>'
+  page_case a-dark-short design/mocks/BedsDark.dc.html '<body><figure><figcaption>Pick a bed</figcaption></figure><figure><figcaption>Drain it</figcaption></figure></body>'
+  page_case a-step-first design/mocks/Beds.dc.html '<body><p data-step>First</p><figure><figcaption>A</figcaption></figure><figure><figcaption>B</figcaption></figure></body>'
+  page_case a-step-between design/mocks/Beds.dc.html '<body><figure><figcaption>Pick a bed</figcaption></figure><p data-step>Then</p><figure><figcaption>Water it</figcaption></figure></body>'
+) > "$mp.out" 2>&1
+eq "an added page with one screen and no mark fails and says both fixes" "1 1 1" "$(sed -n 1p "$mp.out" | grep -c 'data-mock="screen"') $(sed -n 1p "$mp.out" | grep -c 'figcaption') $(sed -n 1p "$mp.out" | grep -c 'Sun.dc.html')"
+eq "an added page marked as one screen passes" "Mock check passed. " "$(sed -n 2p "$mp.out")"
+eq "an added page of two figures passes" "Mock check passed. " "$(sed -n 3p "$mp.out")"
+eq "an added page of data-part sections passes" "Mock check passed. " "$(sed -n 4p "$mp.out")"
+eq "a name two parts share fails, the number dropped" "1" "$(sed -n 5p "$mp.out" | grep -c 'Beds.dc.html has parts that share a name: Same')"
+eq "a part with no name fails" "1" "$(sed -n 6p "$mp.out" | grep -c 'Beds.dc.html has 1 part with no name')"
+eq "a dark file missing a part its light file holds fails, naming it" "1" "$(sed -n 7p "$mp.out" | grep -c 'BedsDark.dc.html lacks parts.*Water it')"
+eq "a data-step paragraph before the first part fails" "1" "$(sed -n 8p "$mp.out" | grep -c 'data-step paragraph that does not stand between two parts')"
+eq "a data-step paragraph between two parts passes" "Mock check passed. " "$(sed -n 9p "$mp.out")"
+eq "a page nobody touched is never failed, though it breaks the rule" "0" "$(grep -c 'Untouched' "$mp.out")"
+rm -rf "$mp" "$mp.out"

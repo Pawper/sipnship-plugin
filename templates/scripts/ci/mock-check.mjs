@@ -135,6 +135,86 @@ export function mockTooltips(diff, allowRe) {
   return out;
 }
 
+// The parts of a mock page (spec 020, "What makes a part"): a figure with a figcaption, or anything marked
+// data-part="Name"; a part never holds another part. body data-mock="screen" is one screen whatever it holds.
+// Returns { screen, parts: [names], count, nameless, misplacedSteps }; a step is a paragraph marked data-step.
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+export function mockParts(html) {
+  const src = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '');
+  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+  const attr = (a, n) => {
+    const m = new RegExp(`(?:^|[\\s"'])${n}(?:\\s*=\\s*("([^"]*)"|'([^']*)'|[^\\s>"']*))?(?=[\\s/]|$)`, 'i').exec(a);
+    return m ? (m[2] ?? m[3] ?? (m[1] || '')) : null;
+  };
+  const stack = [];
+  const events = [];
+  let screen = false;
+  let cur = null;
+  for (let m; (m = re.exec(src));) {
+    const tag = m[2].toLowerCase();
+    if (m[1]) {
+      const i = stack.map((e) => e.tag).lastIndexOf(tag);
+      if (i < 0) continue;
+      for (const e of stack.splice(i)) {
+        if (cur && e === cur.capEl) cur.name = src.slice(e.start, m.index).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\d+\s*[.):-]?\s+/, '');
+        if (cur && e === cur.el) cur = null;
+      }
+      continue;
+    }
+    const e = { tag, start: m.index + m[0].length };
+    if (!VOID.has(tag) && !m[3].trimEnd().endsWith('/')) stack.push(e);
+    if (tag === 'body' && attr(m[3], 'data-mock') === 'screen') screen = true;
+    if (cur) {
+      if (tag === 'figcaption' && cur.kind === 'figure' && !cur.capEl) cur.capEl = e;
+      if (attr(m[3], 'data-step') !== null) events.push({ step: true, inside: true });
+      continue;
+    }
+    const dp = attr(m[3], 'data-part');
+    if (dp !== null) { cur = { el: e, kind: 'part', name: dp.trim() }; events.push({ part: cur }); }
+    else if (tag === 'figure') { cur = { el: e, kind: 'figure', name: '' }; events.push({ part: cur }); }
+    else if (attr(m[3], 'data-step') !== null) events.push({ step: true });
+  }
+  const seq = events.filter((v) => v.step || v.part.kind === 'part' || v.part.capEl);
+  const names = seq.filter((v) => v.part).map((v) => v.part.name);
+  const misplaced = seq.filter((v, i) => v.step && (v.inside || !seq.slice(0, i).some((x) => x.part) || !seq.slice(i + 1).some((x) => x.part))).length;
+  return { screen, parts: names.filter(Boolean), count: names.length, nameless: names.filter((n) => !n).length, misplacedSteps: misplaced };
+}
+
+const isMockPage = (p) => /^design\/mocks\/.+\.html$/.test(p);
+const darkOf = (p) => { const i = p.lastIndexOf('/') + 1; const d = p.indexOf('.', i); return d < 0 ? null : p.slice(0, d) + 'Dark' + p.slice(d); };
+const lightOf = (p) => { const m = /^(.*\/[^./]*?)Dark(\..*)$/.exec(p); return m ? m[1] + m[2] : null; };
+
+// mockPageProblems ADDED CHANGED READ: one line for each page in the pull request that breaks the rule for writing
+// a mock. ADDED are the pages it adds, CHANGED the pages it adds or changes, READ(path) a page's text at the head
+// (or null). Pages the pull request did not touch are never judged.
+export function mockPageProblems(added, changed, read) {
+  const out = [];
+  const page = new Map();
+  const get = (p) => { if (!page.has(p)) { const t = read(p); page.set(p, t === null || t === undefined ? null : mockParts(t)); } return page.get(p); };
+  for (const p of added.filter(isMockPage)) {
+    const r = get(p);
+    if (r && !r.screen && r.count < 2) out.push(`${p} is a new mock page with fewer than two parts. Mark it as one screen with <body data-mock="screen">, or show each screen as a figure with a figcaption (or mark it data-part="Name").`);
+  }
+  for (const p of changed.filter(isMockPage)) {
+    const r = get(p);
+    if (!r || r.screen || r.count < 2) continue;
+    if (r.nameless) out.push(`${p} has ${r.nameless} part${r.nameless > 1 ? 's' : ''} with no name. Give each figure a figcaption, or each data-part a name.`);
+    const dup = [...new Set(r.parts.filter((n, i) => r.parts.indexOf(n) !== i))];
+    if (dup.length) out.push(`${p} has parts that share a name: ${dup.join(', ')}. Name each part once.`);
+    if (r.misplacedSteps) out.push(`${p} has a data-step paragraph that does not stand between two parts. Put it after one part and before the next.`);
+  }
+  const lights = new Set(changed.filter(isMockPage).map((p) => lightOf(p) || p));
+  for (const l of lights) {
+    const d = darkOf(l);
+    const a = get(l);
+    const b = d ? get(d) : null;
+    if (!a || !b || a.screen || a.count < 2 || b.screen) continue;
+    const miss = a.parts.filter((n) => !b.parts.includes(n));
+    if (miss.length) out.push(`${d} lacks parts its light file ${l} holds: ${miss.join(', ')}. Draw each in the dark file too.`);
+  }
+  return out;
+}
+
 const git = (args) => {
   const r = spawnSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
   return r.status === 0 ? r.stdout.replace(/\n+$/, '') : null;
@@ -194,6 +274,13 @@ export function main(argv) {
   const unmapped = mockUnmapped(added, text);
   if (unmapped.length) {
     console.error(`These UI files sit beside mocked screens, but no line in scripts/ci/mocks.txt names them: ${unmapped.join(', ')}. Map each to its mock (NAME UI_PATH MOCK_PATH), or declare it with a line: unmocked PATH`);
+    fail = 1;
+  }
+  const newPages = names(git(['diff', '--name-only', '--diff-filter=A', base, head]) || '').filter(Boolean);
+  const pageProblems = mockPageProblems(newPages, names(added).filter(Boolean), (p) => git(['show', `${head}:${p}`]));
+  if (pageProblems.length) {
+    console.error('A mock page says which screens it holds:');
+    console.error(pageProblems.map((t) => '  ' + t).join('\n'));
     fail = 1;
   }
   if (existsSync('scripts/ci/mock-tooltip-allow.txt')) {
