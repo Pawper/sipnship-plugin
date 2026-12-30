@@ -133,3 +133,20 @@ say('limit-checks', localBusy({ ...reading, checksBuilding: 4 }) === 'Waiting fo
   && localBusy({ ...reading, freeSystemGb: 2 }) === 'This computer is busy.'
   && localBusy({ ...reading, card: { otherWorking: true } }) === 'Another program is using the graphics card.'
   && localBusy(reading) === '', 0);
+
+// Claude's weekly usage, read from the rate_limit_event line of a run already made (spec 044, step 2).
+const { weeklyUsage, pastUsageLine } = require('../console/usage-words.js');
+const RESET = NOW + 3 * 24 * HOUR;
+const event = (info) => JSON.stringify({ type: 'rate_limit_event', rate_limit_info: info });
+const seen = event({ status: 'allowed_warning', resetsAt: Math.floor(RESET / 1000), rateLimitType: 'seven_day', utilization: 0.8, isUsingOverage: false });
+const out = `{"type":"system"}\n${seen}\n{"type":"result"}\n`;
+const got = weeklyUsage(out, NOW);
+say('weekly-usage-read', got && got.fraction === 0.8 && got.resetAt === Math.floor(RESET / 1000) * 1000 && got.status === 'allowed_warning', got);
+say('weekly-usage-flat-line', weeklyUsage(JSON.stringify({ type: 'rate_limit_event', rateLimitType: 'seven_day', utilization: 0.5 }), NOW).fraction === 0.5, 0);
+say('weekly-usage-none-is-null', weeklyUsage('{"type":"result"}\nhello', NOW) === null && weeklyUsage('', NOW) === null
+  && weeklyUsage(event({ rateLimitType: 'seven_day' }), NOW) === null && weeklyUsage('{ rate_limit_event', NOW) === null, 0);
+say('weekly-usage-only-the-week', weeklyUsage(event({ rateLimitType: 'five_hour', utilization: 0.9 }), NOW) === null, 0);
+say('weekly-usage-bad-reset-dropped', weeklyUsage(event({ rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 1 }), NOW).resetAt === null, 0);
+say('weekly-usage-past-line', pastUsageLine(got, 0.75, NOW).past === true && pastUsageLine(got, 0.75, NOW).until === got.resetAt && pastUsageLine(got, 0.85, NOW).past === false, 0);
+say('weekly-usage-off-or-unread-does-nothing', pastUsageLine(got, undefined, NOW).past === false && pastUsageLine(null, 0.75, NOW).past === false && pastUsageLine(got, 0.5, NOW).past === false, 0);
+say('weekly-usage-returns-after-reset', pastUsageLine(got, 0.75, RESET + 1).past === false, 0);

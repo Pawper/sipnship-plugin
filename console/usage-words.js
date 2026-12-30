@@ -69,4 +69,43 @@ function outOfUsage(text, status, now = Date.now()) {
   return { resetAt: reset, retryAt: reset === null ? now + HOUR : Math.min(reset, now + HOUR), words: line.length > 200 ? `${line.slice(0, 197)}...` : line };
 }
 
-module.exports = { outOfUsage, resetAt, HOUR, MAX_AHEAD };
+/**
+ * Claude's weekly usage, from the `rate_limit_event` line a headless run printed with `--output-format stream-json --verbose`
+ * (spec 044-model-providers, step 2). Read only from a run already made, never asked for. Returns the last weekly reading as
+ * { fraction, resetAt, status } (fraction is 0 to 1, resetAt an instant or null), or null when the run printed none. A run
+ * with no number is treated as below every line, so the caller does nothing. Only the seven-day window was proven.
+ */
+function weeklyUsage(text, now = Date.now()) {
+  let found = null;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line.startsWith('{') || !line.includes('rate_limit_event')) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { continue; }
+    if (!o || o.type !== 'rate_limit_event') continue;
+    const info = o.rate_limit_info && typeof o.rate_limit_info === 'object' ? o.rate_limit_info : o;
+    if (info.rateLimitType !== 'seven_day') continue;
+    const u = info.utilization;
+    if (typeof u !== 'number' || !Number.isFinite(u) || u < 0 || u > 1) continue;
+    let at = typeof info.resetsAt === 'number' && Number.isFinite(info.resetsAt) ? info.resetsAt : null;
+    if (at !== null && at < 1e11) at *= 1000; // seconds
+    if (at !== null && !(at > now && at <= now + MAX_AHEAD)) at = null;
+    found = { fraction: u, resetAt: at, status: typeof info.status === 'string' ? info.status : '' };
+  }
+  return found;
+}
+
+/** The lines Settings offers for rule 1, as fractions: Off until Maya chooses. */
+const USAGE_LINES = [0.75, 0.85, 0.95];
+
+/**
+ * Rule 1: whether Claude's weekly usage is past the line Maya chose. `line` is a fraction from USAGE_LINES, or undefined for
+ * Off; a reading that is missing, or whose reset has passed, never holds. Returns { past, until } with `until` the reset.
+ */
+function pastUsageLine(reading, line, now = Date.now()) {
+  if (!USAGE_LINES.includes(line) || !reading) return { past: false, until: null };
+  if (reading.resetAt !== null && reading.resetAt <= now) return { past: false, until: null };
+  return reading.fraction >= line ? { past: true, until: reading.resetAt } : { past: false, until: null };
+}
+
+module.exports = { outOfUsage, resetAt, weeklyUsage, pastUsageLine, USAGE_LINES, HOUR, MAX_AHEAD };
