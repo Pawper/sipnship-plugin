@@ -69,6 +69,15 @@ eq "a look short of time holds an issue whose branch has work, even with a pull 
 hold${gr_tab}220${gr_tab}Plant tags" "$(gr_late | cut -f1-3)"
 eq "and says it was short of time" "2" "$(gr_late | grep -c 'short of time to check')"
 
+# A branch left unread for three looks running is read at the next, however short of time it is (#6870).
+gr_count="$gr_dir/branch-unread.tsv"; rm -f "$gr_count"
+gr_late_n() { (cd "$gr_dir" && FAKE="$gr_dir" PATH="$gr_dir/bin:$PATH" BRANCH_UNREAD_FILE="$gr_count" BRANCH_HOLD_UNREAD=yes branch_ready_holds "$gr_facts" "$gr_refs"); }
+printf 'issue-220\tclosed\t220\n' > "$gr_dir/branch-prs"
+eq "the first short look holds both issues as unread" "2" "$(gr_late_n | grep -c 'short of time')"
+gr_late_n >/dev/null; gr_late_n >/dev/null
+eq "the look after three reads the branch: an ended pull request frees one, the other says its branch has work" "hold${gr_tab}218${gr_tab}Shade map" "$(gr_late_n | cut -f1-3)"
+eq "and the look after that is short of time again" "2" "$(gr_late_n | grep -c 'short of time')"
+
 # The plan hands the holds only the issues a branch is named for, so a board of many Ready issues costs no more (#5541).
 . "$root/scripts/drive/idle-lib.sh"
 gr_names=$(printf 'refs/heads/issue-218\norigin/issue-219-seed-list\nfix-220\nmain\nissue-2170\nfix-217-notes\n')

@@ -215,6 +215,12 @@ branch_ready_holds() {
     brh_bs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | awk -v n="$brh_n" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n' | sort -u)
     [ -n "$brh_bs" ] || continue
     brh_prs=""; brh_live=""
+    brh_unread=${BRANCH_HOLD_UNREAD:-}
+    if [ -n "$brh_unread" ] && [ -n "${BRANCH_UNREAD_FILE:-}" ]; then  # a branch left unread for BRANCH_UNREAD_LOOKS looks running is read at the next one however short of time it is, so a long plan never holds an issue for good (#6870)
+      brh_seen=$(awk -F'\t' -v n="$brh_n" '$1 == n { print $2 }' "$BRANCH_UNREAD_FILE" 2>/dev/null | tr -d '\r' | head -n 1); brh_seen=${brh_seen:-0}
+      if [ "$brh_seen" -ge "${BRANCH_UNREAD_LOOKS:-3}" ] 2>/dev/null; then brh_unread=""; brh_seen=0; else brh_seen=$((brh_seen + 1)); fi
+      mkdir -p "$(dirname "$BRANCH_UNREAD_FILE")" 2>/dev/null; { awk -F'\t' -v n="$brh_n" '$1 != n && NF' "$BRANCH_UNREAD_FILE" 2>/dev/null; [ "$brh_seen" -eq 0 ] || printf '%s\t%s\n' "$brh_n" "$brh_seen"; } > "$BRANCH_UNREAD_FILE.tmp" 2>/dev/null && mv "$BRANCH_UNREAD_FILE.tmp" "$BRANCH_UNREAD_FILE"
+    fi
     for brh_b in $brh_bs; do
       brh_own=""
       for brh_ref in "refs/heads/$brh_b" "refs/remotes/origin/$brh_b"; do
@@ -224,14 +230,14 @@ branch_ready_holds() {
       done
       [ -n "$brh_own" ] || continue
       brh_pr=""
-      if [ -z "${BRANCH_HOLD_UNREAD:-}" ]; then brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null | tr -d '\r') || continue; fi
+      if [ -z "$brh_unread" ]; then brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null | tr -d '\r') || continue; fi
       brh_live="$brh_live$brh_b
 "
       brh_prs="$brh_prs$brh_pr
 "
     done
     [ -n "$brh_live" ] || continue
-    if [ -n "${BRANCH_HOLD_UNREAD:-}" ]; then  # a look short of time cannot ask whether the branch's pull requests ended (#6814): the branch holds the issue, and the line says so
+    if [ -n "$brh_unread" ]; then  # a look short of time cannot ask whether the branch's pull requests ended (#6814): the branch holds the issue, and the line says so
       brh_nm=$(printf '%s' "$brh_live" | head -n 1)
       printf 'hold\t%s\t%s\tThe branch %s already has work on it; this look was short of time to check whether its pull request ended, so the issue is held until a later look reads it\n' "$brh_n" "$brh_title" "$brh_nm"
       continue
