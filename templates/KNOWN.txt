@@ -1044,6 +1044,7 @@ scripts/ci/mock-check-shell.sh bf5023bb9b5d98c1be3cca430091727e068a17b0
 scripts/ci/mock-check-shell.sh dbaa6a4c7410c47cb4b3657113d90f8dc4040c82
 scripts/ci/mock-check.mjs 341b4703cce92eb1b565bfb71a79c099dd109469
 scripts/ci/mock-check.mjs 3cda8138df945776023b7f802390ad2e2ed38528
+scripts/ci/mock-check.mjs 3e2933a5105bc43f9c5bc829aec2043d30270719
 scripts/ci/mock-check.sh 50e37e2b1c6a541db356a007862b29290b83a8af
 scripts/ci/mock-check.sh 589de0922c88f2462088ad13b92a0651294cb61d
 scripts/ci/mock-check.sh 7302182cf90eba8d1dad60b72e157fd2ec07432b
