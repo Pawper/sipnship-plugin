@@ -407,6 +407,7 @@
 . "$root/tests/blocks/every-look-reads-the-taken-notes-and-an-unread-one-holds-6803.sh"
 . "$root/tests/blocks/a-wide-touches-line-is-said-at-filing-and-stops-holding-by-area-6784.sh"
 . "$root/tests/blocks/a-unit-the-newest-look-holds-is-not-started-from-a-kept-round-6835.sh"
+. "$root/tests/blocks/an-approved-start-is-held-when-its-issue-has-left-ready-6899.sh"
 . "$root/tests/blocks/narrowing-the-running-units-reads-the-open-changes-6844.sh"
 . "$root/tests/blocks/a-red-that-is-a-changes-own-is-not-brought-up-again-6867.sh"
 . "$root/tests/blocks/a-part-of-the-suite-runs-each-block-in-a-shell-of-its-own-6838.sh"

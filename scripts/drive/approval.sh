@@ -45,7 +45,7 @@ here=$(dirname "$0")
 . "$here/settle-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 . "$here/comments-page-lib.sh"; . "$here/idle-lib.sh"; . "$here/press-lib.sh"
-. "$here/left-lib.sh"; . "$here/open-change-lib.sh";. "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/claim-holders-lib.sh"; . "$here/approval-time-lib.sh"; . "$here/fit-lib.sh"; . "$here/clash-lib.sh"; . "$here/running-files-lib.sh"; . "$here/fix-head-lib.sh"
+. "$here/left-lib.sh"; . "$here/open-change-lib.sh";. "$here/reply-lib.sh"; . "$here/area-plan-lib.sh"; . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/claim-holders-lib.sh"; . "$here/approval-time-lib.sh"; . "$here/fit-lib.sh"; . "$here/clash-lib.sh"; . "$here/running-files-lib.sh"; . "$here/fix-head-lib.sh"; . "$here/unready-lib.sh"
 
 . "$here/gh-limit-lib.sh"
 gh_out=$(gh_signed_out_why); [ -z "$gh_out" ] || { echo "nothing: $gh_out"; exit 0; }
@@ -213,7 +213,7 @@ if [ -z "$approved" ]; then
   fi
   exit 0
 fi
-ap_stage "goals read"; approval_leave_out  # what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
+ap_stage "goals read"; approved=$(unready_left_out "$approved"); approval_leave_out  # an issue that left Ready (#6899), what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
 # One round at a time: while the latest started round still has issues in
 # progress, its dispatches wait (one more REST call). "Start this round"
 # starts it now, since the drive planned it against the running files.
