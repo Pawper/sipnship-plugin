@@ -89,6 +89,7 @@
 . "$root/tests/blocks/a-branch-named-like-a-batch-is-an-ordinary-change-and-a-marked-batch-is-a-batch.sh"
 . "$root/tests/blocks/a-green-pull-request-starts-the-drain.sh"
 . "$root/tests/blocks/the-queues-look-notices-a-newer-release.sh"
+. "$root/tests/blocks/a-newer-release-is-made-into-one-update.sh"
 . "$root/tests/blocks/a-scheduled-run-with-nothing-to-do-ends-green-and-quiet.sh"
 . "$root/tests/blocks/the-queue-holds-no-machine-while-a-batch-is-in-its-run.sh"
 . "$root/tests/blocks/a-batch-that-failed-where-no-change-reaches-is-tried-once-more-6126.sh"

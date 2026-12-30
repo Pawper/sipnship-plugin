@@ -84,7 +84,9 @@ function main() {
   // "Part of #N: <what is still to build>": only a first piece is built, so #N stays open (#6088).
   const parts = body.flatMap((l) => /^\s*part of #([0-9]+):\s*\S/i.exec(l)?.[1] ?? []);
 
-  if (!closes.length && !parts.length) {
+  // The update the queue opens for a newer release has no issue behind it (spec 048): its branch and its line say so.
+  const update = /^template-sync(-[0-9.]+)?$/.test(env.GITHUB_HEAD_REF ?? '') && body.some((l) => /^\s*Plugin update: *[0-9]+\.[0-9]+\.[0-9]+\s*$/.test(l));
+  if (!closes.length && !parts.length && !update) {
     fail('This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If only a first piece of the ask is built, leave the issue open and write this line instead: Part of #N: what is still to build. If the main ask is built and something small is left, file a new issue for it and add the line Leftover: #M. A Refs line, or a Part of line that does not say what is still to build, does not count.');
   } else {
     // A commit with a closing word for an issue the description does not close would close it on landing (#4118).

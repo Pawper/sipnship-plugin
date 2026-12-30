@@ -96,7 +96,10 @@ fail=0
 closes_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*\(closes\|fixes\|resolves\)[[:space:]]\+#\([0-9][0-9]*\).*/\2/Ip')
 # "Part of #N: <what is still to build>": only a first piece is built, so #N stays open (#6088).
 parts_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*part of #\([0-9][0-9]*\):[[:space:]]*[^[:space:]].*/\1/Ip')
-if [ -z "$closes_list$parts_list" ]; then
+# The update the queue opens for a newer release has no issue behind it (spec 048): its branch and its line say so.
+update=""
+if printf '%s\n' "${GITHUB_HEAD_REF:-}" | grep -qE '^template-sync(-[0-9.]+)?$' && printf '%s\n' "$body" | grep -qE '^[[:space:]]*Plugin update: *[0-9]+\.[0-9]+\.[0-9]+[[:space:]]*$'; then update=yes; fi
+if [ -z "$closes_list$parts_list$update" ]; then
   echo "This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If only a first piece of the ask is built, leave the issue open and write this line instead: Part of #N: what is still to build. If the main ask is built and something small is left, file a new issue for it and add the line Leftover: #M. A Refs line, or a Part of line that does not say what is still to build, does not count." >&2
   fail=1
 fi

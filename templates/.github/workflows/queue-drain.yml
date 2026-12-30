@@ -204,7 +204,7 @@ jobs:
       # once used the queue's rules from before a landing that changed them, and built over a batch already open.
       # The runner line's switch (CI_LINE) needs the checkout too, whatever the skip above says.
       - uses: actions/checkout@v4
-        if: steps.recent.outputs.skip != 'yes' || vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
+        if: steps.recent.outputs.skip != 'yes' || steps.release.outputs.newer != '' || vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
         with:
           ref: ${{ github.event.repository.default_branch || github.ref_name }}
           fetch-depth: 0
@@ -227,6 +227,23 @@ jobs:
           fi
           moved=""; [ -z "$now_sha" ] || [ "$now_sha" = "$ASKED_AT" ] || moved=" Main moved while it waited (it was asked for at $(printf '%s' "$ASKED_AT" | cut -c1-8)); it uses main as it is now."
           echo "This run uses the queue's rules from main at $(printf '%s' "$now_sha" | cut -c1-8); $waited.$moved"
+      # Spec 048, "Making it": the newer release noticed above becomes one change, opened with the queue's sign-in, which
+      # this project's checks and queue land as any other. The variable SIPNSHIP_UPDATES set to off turns it off.
+      - name: Make and open the update
+        if: steps.release.outputs.newer != ''
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NEWER: ${{ steps.release.outputs.newer }}
+          UPDATE_SWITCH: ${{ vars.SIPNSHIP_UPDATES }}
+          UPDATE_HOURS: ${{ vars.SIPNSHIP_UPDATE_HOURS }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "No update is started: the queue has no sign-in of its own, and a change the workflow's token opens starts no checks."; exit 0; }
+          git config user.name "merge-queue"
+          git config user.email "merge-queue@users.noreply.github.com"
+          sh scripts/ci/queue/update.sh
       # On the frequent schedule only: is a drain owed (queue/due.sh)? Every
       # other kind of run goes on. The steps below read its skip output.
       - name: Ask whether a drain is owed
@@ -246,7 +263,7 @@ jobs:
       # token.
       - name: Sign in as the queue
         id: app
-        if: steps.recent.outputs.skip != 'yes' || vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
+        if: steps.recent.outputs.skip != 'yes' || steps.release.outputs.newer != '' || vars.CI_LINE == 'on' || (vars.CI_LINE_UNTIL != '' && vars.CI_LINE_UNTIL != 'none')
         env:
           QUEUE_APP_ID: ${{ secrets.QUEUE_APP_ID }}
           QUEUE_APP_KEY: ${{ secrets.QUEUE_APP_KEY }}

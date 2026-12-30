@@ -354,3 +354,11 @@ Before the queue holds changes for a red main, `drain_main_rerun` (`queue/main-r
 ## A dropped change is tried again when the change it clashed with lands (#6919)
 
 A batch that goes red because two members disagree (each green alone) drops one of them. Each red batch records, on GitHub, who each member was red with (`refs/queue/redwith/PR/OTHERS`, pointing at the member's head). When one of those has landed, `red_pair_free` (in `queue/red.sh`, called from `red_suspects`) frees the dropped change at that head and tells it, naming the change that landed: the next round brings it up to date with main and gives it its checks, and it joins the next batch when they pass. Red, that red is its own and its agent is sent as for any red change. A push is not needed. It costs one more full run in a batch it shares with others, a few machine minutes, against a wait with no end for a push that has nothing to fix. The note on the dropped change names the change it was red with (`red_with_names`). Every run's closing line, "queue done; landed #1 #2" (or "landed nothing"), names every change it landed (`landed_say` in `queue/state.sh`, #6912).
+
+## A newer release updates the project
+
+The ten-minute look notices a newer SipNShip release, and `queue/update.sh` opens one change that brings the
+project up to it, with the queue's own sign-in. Files you changed are left as they are. The project's checks and
+queue land it as any change. One update is open at a time; a later release is added to it; a new one starts at
+most every six hours, and one you close without landing is not opened again. Repository variables:
+`SIPNSHIP_UPDATES=off` turns updates off, `SIPNSHIP_UPDATE_HOURS` changes the six hours.

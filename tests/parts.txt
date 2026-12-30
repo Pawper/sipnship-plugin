@@ -53,6 +53,7 @@ shell-1 waits for a runner and the machine line
 shell-1 a failed add of a build machine never looks finished
 shell-1 a green pull request starts the drain
 shell-1 the queue notices a newer release
+shell-1 a newer release is made into one update
 shell-1 a scheduled run with nothing to do ends green and quiet
 shell-5 the queue holds no machine while a batch is in its run
 queue a landing a drain starts never ends without a word, and a finished check on main starts a drain

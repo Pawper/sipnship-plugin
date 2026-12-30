@@ -33,6 +33,12 @@ EOF
     export PR_OPENED_AT=2026-10-10T00:00:00Z COMMIT_MESSAGES_CMD= GH_TOKEN= GITHUB_TOKEN= GITHUB_REF=
     export ISSUE_LABELS_CMD="sh $cn/labels"
     cn_both report 'Closes #40'
+    export GITHUB_HEAD_REF=template-sync-1.2.0
+    cn_both update 'Plugin update: 1.2.0'
+    cn_both update-no-line 'Brings the files up to date.'
+    export GITHUB_HEAD_REF=fix-the-beds
+    cn_both update-other-branch 'Plugin update: 1.2.0'
+    unset GITHUB_HEAD_REF
     cn_both answered 'Closes #40\nFeedback: answered, the bed map says so now'
     cn_both empty-answer 'Closes #40\nFeedback: answered,  '
     cn_both none 'Part of #5'
@@ -66,7 +72,8 @@ EOF
     [ "$cn_a" = "$cn_b" ] || printf 'differs:\n  node:  %s\n  shell: %s\n' "$cn_a" "$cn_b"
   done < "$cn/out"
   eq "each of the closes check's cases gives the same words and exit as the shell" "$cn_n" "$cn_same"
-  eq "and there were cases to compare" "24" "$cn_n"
+  eq "and there were cases to compare" "27" "$cn_n"
+  eq "the queue's own update needs no closing line, only its branch and its line" "1 1 1" "$(grep '^update ' "$cn/out" | head -n 1 | grep -c 'rc 0$') $(grep '^update-no-line ' "$cn/out" | head -n 1 | grep -c 'rc 1$') $(grep '^update-other-branch ' "$cn/out" | head -n 1 | grep -c 'rc 1$')"
   eq "a change closing nothing fails in node too" "yes" "$(grep -q '^none .*closes no issue.* rc 1$' "$cn/out" && echo yes || echo no)"
   eq "a first piece that says what is left passes with no Closes line, and a bare or closed Part of does not" "1 1 1 1" "$(grep '^piece ' "$cn/out" | head -n 1 | grep -c 'rc 0$') $(grep '^blank ' "$cn/out" | head -n 1 | grep -c 'closes no issue.*rc 1$') $(grep '^piece-closed ' "$cn/out" | head -n 1 | grep -c 'not an open issue.*rc 1$') $(grep '^piece-batch ' "$cn/out" | head -n 1 | grep -c 'rc 0$')"
   eq "and a commit's stray closing word is named" "yes" "$(grep -q '^stray .*closing word for #4.*#31.* rc 1$' "$cn/out" && echo yes || echo no)"
