@@ -155,8 +155,8 @@ if [ -n "$want_head" ] && [ "$want_head" != "$sha" ]; then
   say "This commit is no longer the change's newest; its newer commit is checked on its own."; exit 0
 fi
 [ "$head_repo" = "$base_repo" ] || verdict failure "This change comes from another copy of the project, so only its own push checks it." 1
-# A second run of a part or the sign-off, starting after its twin passed, ends here (scripts/ci/dispatched-part.sh, #6709).
-if [ -n "$one" ] && . "$here/dispatched-part.sh" && part_passed_already; then say "\"$context\" already passed on this commit and base, so this run writes nothing."; exit 0; fi
+# A second run of a part or the sign-off, starting after it passed, ends here (scripts/ci/dispatched-part.sh, #6709).
+if [ -n "$one" ] && . "$here/dispatched-part.sh" && part_passed_already; then part_say_again; exit 0; fi
 # Its one full run is the result: the status is made true (success), not left as an earlier writer's waiting or error word.
 if own_run_proved; then verdict success "Proven by this batch's own full run." 0; fi
 

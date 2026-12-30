@@ -18,15 +18,24 @@
 # run says it passed, "Carried over from ...", and the sign-off names it.
 
 # part_passed_already: true when this run's word (context) already shows a pass on this head (sha) and base. The line sends a
-# part, or the sign-off, a second time when GitHub holds the first run (#5197); whichever starts after the other passed writes
-# nothing, since its "pending" would hide that pass from the queue (#6709). A newer failure, another base or words that
-# cannot be read are no pass, and the run goes on.
+# part, or the sign-off, a second time when GitHub holds the first run (#5197); whichever starts after the other passed runs
+# nothing and says no "pending", which would hide that pass from the queue (#6709). A newer failure, another base or words that
+# cannot be read are no pass, and the run goes on. Leaves the pass's own words in ppa_said, for this run to say again.
 part_passed_already() {
+  ppa_said=""
   [ -n "$base" ] || return 1
-  ppa_words=$(gh api "repos/{owner}/{repo}/commits/$sha/statuses?per_page=100" --jq '.[] | [.context, .state, (.target_url // "")] | @tsv' 2>/dev/null) || return 1
-  printf '%s\n' "$ppa_words" | tr -d '\r' | awk -F'\t' -v c="$context" -v end="#on-$base" '
-    $1 == c && ($2 == "success" || $2 == "failure") { ok = $2 == "success" && substr($3, length($3) - length(end) + 1) == end; exit }
-    END { exit !ok }'
+  ppa_words=$(gh api "repos/{owner}/{repo}/commits/$sha/statuses?per_page=100" --jq '.[] | [.context, .state, (.target_url // ""), (.description // "")] | @tsv' 2>/dev/null) || return 1
+  ppa_said=$(printf '%s\n' "$ppa_words" | tr -d '\r' | awk -F'\t' -v c="$context" -v end="#on-$base" '
+    $1 == c && ($2 == "success" || $2 == "failure") { ok = $2 == "success" && substr($3, length($3) - length(end) + 1) == end; said = $4; exit }
+    END { if (ok) print said; exit !ok }')
+}
+
+# part_say_again: the pass found on the head, said again from this run's own
+# address, so the line that sent this run hears it and waits no longer (#6940).
+# Uses dispatched-run.sh's say and post.
+part_say_again() {
+  say "\"$context\" already passed on this commit and base, so nothing is run again."
+  [ -z "$run_url" ] || post success "$ppa_said" || say "Could not post \"$context\" on $sha."
 }
 
 # part_count LIST: how many parts a list names. Pure.
