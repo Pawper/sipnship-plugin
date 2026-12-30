@@ -90,6 +90,7 @@ drain_drop_waiting() {
   # however green.
   [ -f "${here:-scripts/ci}/waiting-hold-lib.sh" ] && . "${here:-scripts/ci}/waiting-hold-lib.sh"
   : > "$flaky_dir/paused.now" 2>/dev/null || true
+  : > "$flaky_dir/unpressed.now" 2>/dev/null || true
   held_pairs=""
   held=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | "\(.number)\u001f\([.labels[].name] | join(","))\u001f\((.body // "") | gsub("[\r\n]+"; " | "))"' 2>/dev/null \
     | while IFS="$(printf '\037')" read -r h_num h_labels h_body; do
@@ -106,6 +107,7 @@ drain_drop_waiting() {
       esac
       # A pause is said as a pause in the log (#3897): noted here, read below.
       if [ -n "$h_why" ] && [ "$h_why" = "${PAUSED_WHY:-}" ]; then printf '%s\n' "$h_num" >> "$flaky_dir/paused.now"; fi
+      if [ -n "$h_why" ] && [ "$h_why" = "${APPROVAL_WHY:-}" ]; then printf '%s\n' "$h_num" >> "$flaky_dir/unpressed.now"; fi
       if [ -n "$h_why" ]; then printf '%s ' "$h_num"; fi
     done)
   ! command -v pause_words_look >/dev/null 2>&1 || pause_words_look # a paused change's waiting checks say so (#6253)
@@ -118,10 +120,12 @@ drain_drop_waiting() {
   fi
   if [ -n "$held" ]; then
     if [ "$held" != "${last_held:-}" ]; then
-      dh_held=""; dh_paused=""
+      dh_held=""; dh_paused=""; dh_unpressed=""
       for dh_n in $held; do
-        if grep -qx "$dh_n" "$flaky_dir/paused.now" 2>/dev/null; then dh_paused="$dh_paused $dh_n"; else dh_held="$dh_held $dh_n"; fi
+        if grep -qx "$dh_n" "$flaky_dir/paused.now" 2>/dev/null; then dh_paused="$dh_paused $dh_n"
+        elif grep -qx "$dh_n" "$flaky_dir/unpressed.now" 2>/dev/null; then dh_unpressed="$dh_unpressed $dh_n"; else dh_held="$dh_held $dh_n"; fi
       done
+      [ -z "$dh_unpressed" ] || say "round $round: not merged until you press Land:$(printf ' #%s' $dh_unpressed)"
       if [ -n "$dh_held" ]; then
         if command -v held_each >/dev/null 2>&1; then record_keep hold.by "$dh_held"; say "round $round: held, not merged:$(held_each "$dh_held" "${held_pairs:-}")"; else say "round $round: held, not merged:$(printf ' #%s' $dh_held)"; fi
       fi

@@ -185,10 +185,20 @@ conflict_notice() {
 # request, but held for orchestration, not for a read, so the callers that ask
 # the owner (settle_held, hold_designs) pass it by. A hold label is said first.
 PAUSED_WHY='paused, asking nobody'
+# Where the builder turned on "I approve each landing" (spec 009, "The builder approves each landing"; the word
+# travels with the rule switches), a change without the label "queue:approved" is held too, in the words
+# APPROVAL_WHY: it waits for a press on Land, so it joins no batch, holds no deploy and blocks no change behind
+# it, and nobody is asked anything. The queue's own batch and rush changes, known by their mark, never wait.
+APPROVAL_WHY='it waits for you to press Land'
+approval_asked() { ( . "${QUEUE_RULES_LIB:-${here:-scripts/ci}/rules-lib.sh}" && rule_off_day approve-each-landing ) >/dev/null 2>&1; }
 held_reason() {
   if printf '%s\n' "$1" | tr -d '\r' | grep -qixE 'queue:hold|hold'; then echo "held by its label"; return 0; fi
   if printf '%s\n' "$1" | tr -d '\r' | grep -qix 'queue:paused'; then echo "$PAUSED_WHY"; return 0; fi
-  if printf '%s\n' "$2" | tr -d '\r' | grep -qiE '^[[:space:]]*queue:[[:space:]]*hold'; then echo 'held by its "Queue: hold" line'; fi
+  if printf '%s\n' "$2" | tr -d '\r' | grep -qiE '^[[:space:]]*queue:[[:space:]]*hold'; then echo 'held by its "Queue: hold" line'; return 0; fi
+  approval_asked || return 0
+  if printf '%s\n' "$1" | tr -d '\r' | grep -qix 'queue:approved'; then return 0; fi
+  case "$2" in *'<!-- merge-queue:batch -->'* | *'<!-- merge-queue:rush -->'* | 'One integration run for the pull requests below'*) return 0 ;; esac
+  echo "$APPROVAL_WHY"
   return 0
 }
 

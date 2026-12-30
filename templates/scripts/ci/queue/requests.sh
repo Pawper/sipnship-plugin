@@ -12,7 +12,7 @@
 # nothing else. Bounded, never fatal: a request that cannot be read is said
 # once and the queue goes on without it.
 req_road=""; req_id=""; req_token=""; req_issue=""
-[ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"
+[ ! -f "$here/queue/rule-issues.sh" ] || . "$here/queue/rule-issues.sh"; [ ! -f "$here/queue/approve.sh" ] || . "$here/queue/approve.sh"
 [ ! -f "$here/queue/pause.sh" ] || . "$here/queue/pause.sh"; [ ! -f "$here/queue/pause-look.sh" ] || . "$here/queue/pause-look.sh"; [ ! -f "$here/queue/release-note.sh" ] || . "$here/queue/release-note.sh"; [ ! -f "$here/queue/answer.sh" ] || . "$here/queue/answer.sh"; [ ! -f "$here/queue/line-off.sh" ] || . "$here/queue/line-off.sh"
 requests_road_set() {
   # Asked at each tick: an identity token lives only minutes (service-auth.sh).
@@ -53,6 +53,9 @@ requests_open() {
   esac
   return 0
 }
+
+# requests_stands PR: its labels, a \001, then its text, as they are now; nothing when it cannot be read.
+requests_stands() { gh api "repos/{owner}/{repo}/pulls/$1" --jq '([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null || true; }
 
 # requests_waiting MEMBERS: a batch is being built, which reads no requests
 # for as long as its members take. So a land request hears what it waits on
@@ -153,6 +156,8 @@ requests_tick_body() {
   # Unread is not "nothing asked": every rush, pause and restart stays as it was until a read succeeds.
   [ ! -f "$flaky_dir/requests.unread" ] || return 0
   [ "$1" != drain ] || requests_unbatched # "after the batch" only while there is one (queue/answer.sh)
+  # Where the builder approves each landing, the builder's press is kept on the change itself, so every later run sees it.
+  if [ -n "$rt_lines" ] && approval_asked; then rt_at "keeping the builder's yes on the change (requests_approve)"; requests_approve "$rt_lines"; fi
   # A land request on a held or paused change is answered and dropped before anything is stopped for a rush (#3897).
   if [ -n "$rt_lines" ] && command -v requests_drop_held >/dev/null 2>&1; then
     rt_at "setting aside land requests on held or paused changes (requests_drop_held)"
@@ -193,13 +198,15 @@ requests_tick_body() {
       release)
         # The one release: the hold comes off wherever it is written, its labels and the "Queue: hold" line in
         # its own text, and "released" is said only when none is left (#2514).
+        rq_stood=""; ! approval_asked || rq_stood=$(requests_stands "$rq_pr")
         for rq_lab in queue:hold hold; do gh_write api -X DELETE "repos/{owner}/{repo}/issues/$rq_pr/labels/$rq_lab" >/dev/null 2>&1 || true; done
         rq_body=$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq '(.body // "") | gsub("\r"; "")' 2>/dev/null || true)
-        if [ -n "$(held_reason '' "$rq_body")" ]; then
+        if [ -n "$(held_reason queue:approved "$rq_body")" ]; then
           rq_new=$(hold_line_stripped "$rq_body")
           gh_write api -X PATCH "repos/{owner}/{repo}/pulls/$rq_pr" -f body="$rq_new" >/dev/null 2>&1 || true
         fi
-        rq_now=$(gh api "repos/{owner}/{repo}/pulls/$rq_pr" --jq '([.labels[].name] | join("\n")) + "\u0001" + ((.body // "") | gsub("\r"; ""))' 2>/dev/null || true)
+        ! approval_asked || requests_release_yes "$rq_pr" "$rq_stood"
+        rq_now=$(requests_stands "$rq_pr")
         [ -n "$rq_now" ] || continue
         rq_out=$(release_outcome "${rq_now%%$(printf '\001')*}" "${rq_now#*$(printf '\001')}")
         if [ "$rq_out" = released ]; then

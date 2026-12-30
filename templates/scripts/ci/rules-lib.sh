@@ -175,7 +175,9 @@ rules_sync_title() {
   # The reading rule's choice is carried as words that name no rule: alone, the change is said as what it is.
   rt_only=yes
   for rt_i in "$@"; do case "$rt_i" in reads-every-change | reads-shared-only) ;; *) rt_only=no ;; esac; done
-  if [ "$#" -gt 0 ] && [ "$rt_only" = yes ]; then
+  if [ "$#" = 1 ] && [ "$1" = approve-each-landing ]; then
+    if [ -n "$rt_new" ]; then printf 'Your rules: finished changes wait for you to press Land\n'; else printf 'Your rules: finished changes land by themselves again\n'; fi
+  elif [ "$#" -gt 0 ] && [ "$rt_only" = yes ]; then
     printf 'Your rules: what another agent reads before it lands changed\n'
   elif [ "$#" = 1 ]; then
     if [ -n "$rt_new" ]; then rt_st=off; else rt_st=on; fi

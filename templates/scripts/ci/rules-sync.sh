@@ -72,5 +72,7 @@ for old in $(printf '%s\n' "$open" | cut -d' ' -f1); do
   gh api -X PATCH "repos/{owner}/{repo}/pulls/$old" -f state=closed >/dev/null
 done
 
+# The builder turned the switch themselves, so this change never waits for a press on Land.
+gh api -X POST "repos/{owner}/{repo}/issues/$pr/labels" -f 'labels[]=queue:approved' >/dev/null 2>&1 || true
 ci_note "$pr" "Queue request: land-now #$pr by rules-sync: First because it changes a rule" >/dev/null
 echo "Asked the queue to land #$pr first."

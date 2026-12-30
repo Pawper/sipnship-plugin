@@ -50,6 +50,10 @@ update_body() {
   [ -z "$2" ] || printf '\nDeletes: the release no longer ships %s\n' "$(printf '%s' "$2" | tr '\n' ' ' | sed 's/ *$//')"
 }
 
+# update_busy DEFAULT: reads the branches of the runs now queued or going, one a line; succeeds when one is the
+# builder's own work, which is any branch but DEFAULT and the update's own.
+update_busy() { tr -d '\r' | grep -v -e "^$1\$" -e '^template-sync' -e '^$' | grep -q .; }
+
 update_cleanup() {
   [ -z "${up_tmp:-}" ] || { git worktree remove --force "$up_tmp/copy" >/dev/null 2>&1; rm -rf "$up_tmp"; git worktree prune >/dev/null 2>&1; }
 }
@@ -71,6 +75,12 @@ update_main() {
   esac
   default=$(gh api "repos/$repo" --jq .default_branch 2>/dev/null | tr -d '\r') || default=""
   [ -n "$default" ] || default=main
+  # A new update waits while the line is busy with the builder's own work (spec 048, "Bundling"); an open one is
+  # still added to. Runs that cannot be read hold nothing back.
+  if [ -z "$number" ] && { gh api "repos/$repo/actions/runs?status=in_progress&per_page=100" --jq '.workflow_runs[].head_branch' 2>/dev/null
+      gh api "repos/$repo/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[].head_branch' 2>/dev/null; } | update_busy "$default"; then
+    echo "No update is started: the line is busy with your own changes."; return 0
+  fi
   git_bounded 300 fetch -q origin "$default" || { echo "The newest $default could not be fetched; the update waits for the next look."; return 0; }
   # A branch already there (an open update, or one pushed whose change could not be opened) is added to, never replaced.
   base="origin/$default"

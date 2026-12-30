@@ -30,6 +30,8 @@ case "$*" in
   *"pulls?state=all"*) cat "$MU_PULLS" ;;
   *"-X POST"*) echo 12 ;;
   *"-X PATCH"*) echo 12 ;;
+  *"actions/runs?status=in_progress"*) cat "$MU_RUNS" 2>/dev/null ;;
+  *"actions/runs?status=queued"*) ;;
   *) echo main ;;
 esac
 FX
@@ -46,10 +48,13 @@ git clone -q "$mu/origin.git" "$mu/project" 2>/dev/null
 ) >/dev/null 2>&1
 : > "$mu/pulls"; : > "$mu/log"
 mu_run() {
-  ( cd "$mu/project" && PATH="$mu/bin:$PATH" MU_LOG="$mu/log" MU_PULLS="$mu/pulls" GH_REPO=maya/rooftop-garden \
+  ( cd "$mu/project" && PATH="$mu/bin:$PATH" MU_LOG="$mu/log" MU_PULLS="$mu/pulls" MU_RUNS="$mu/runs" GH_REPO=maya/rooftop-garden \
     NEWER="$1" UPDATE_SWITCH="${2:-}" UPDATE_PLUGIN_DIR="$mu/plugin" RUNNER_TEMP="$mu" sh "$mu_sh" 2>&1 )
 }
 eq "turned off, nothing is asked or made" "Updates are turned off for this project (SIPNSHIP_UPDATES is off).|" "$(mu_run 1.2.0 off)|$(cat "$mu/log")"
+printf 'main\nfix-the-beds\n' > "$mu/runs"
+eq "a new update waits while the builder's own work is running" "No update is started: the line is busy with your own changes." "$(mu_run 1.2.0 | tail -n 1)"
+printf 'main\ntemplate-sync-1.1.0\n' > "$mu/runs"; : > "$mu/log"
 eq "a newer release opens one change" "Change 12 brings this project to release 1.2.0." "$(mu_run 1.2.0 | tail -n 1)"
 eq "on a branch of its own, pushed" "1.2.0" "$(git -C "$mu/origin.git" show template-sync-1.2.0:.claude/sipnship-release.txt)"
 eq "titled for the release" "1" "$(grep -c -- '-X POST repos/maya/rooftop-garden/pulls -f title=Update SipNShip to release 1.2.0 -f head=template-sync-1.2.0 -f base=main' "$mu/log")"
