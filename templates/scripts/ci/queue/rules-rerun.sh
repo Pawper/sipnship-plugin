@@ -175,7 +175,40 @@ red_behind_marks() {
   printf '%s\n' "$1" | tr -d '\r' | sed -n 's/.*<!-- merge-queue:brought-up \([0-9a-fA-F]*\) -->.*/\1/p'
 }
 
-# red_behind_note MAINSHA: the comment left when a red change is brought up to main, with the hidden mark.
+# red_behind_note MAINSHA [OWN HEAD PARTS]: the comment left when a red change is brought up to main, with the hidden
+# mark; with PARTS, what failed on HEAD while the change's newest commit of its own was OWN (red_own reads it back).
 red_behind_note() {
   printf 'Main has landed a change since this pull request last ran red, so it was brought up to main and its checks start again.\n\n<!-- merge-queue:brought-up %s -->\n' "$1"
+  [ -z "${4:-}" ] || printf '<!-- merge-queue:red-parts %s %s %s -->\n' "$2" "$3" "$4"
+}
+
+# red_parts_of STATUSES CHECKS [SUMMARY]: what failed on a commit, as one comma-separated list, each name once, sorted.
+# STATUSES is "context<TAB>state", newest first: a part the line ran says "CI part: NAME", and only its newest word
+# counts ("error" is a part that never ran, not a failure). CHECKS is check_lines' "name<TAB>outcome..."; the summary
+# job is not a part. Pure.
+red_parts_of() {
+  { printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' 'index($1, "CI part: ") == 1 && !seen[$1]++ && $2 == "failure" { print substr($1, 10) }'
+    printf '%s\n' "$2" | tr -d '\r' | awk -F'\t' -v sum="${3:-CI passed}" 'NF >= 2 && $1 != sum && tolower($2) ~ /failure|timed_out|startup_failure/ { print $1 }'
+  } | LC_ALL=C sort -u | awk '{ printf "%s%s", (n++ ? "," : ""), $0 }'
+}
+
+# red_part_marks COMMENTS: "OWN<TAB>HEAD<TAB>PARTS" for each bring-up a pull request's comments record.
+red_part_marks() {
+  printf '%s\n' "$1" | tr -d '\r' | sed -n 's/.*<!-- merge-queue:red-parts \([0-9a-fA-F]*\) \([0-9a-fA-F]*\) \(.*\) -->.*/\1\t\2\t\3/p'
+}
+
+# red_own MARKS HEAD OWN PARTS: "yes" when the red on HEAD is the change's own: it was already brought up to main with
+# these same commits of its own (OWN, the newest) and every part failing now had failed before that, on an earlier
+# head. Bringing main in again cannot help until it has a new commit. A part that had not failed before, or nothing
+# read, is "no": main may be the cause. Pure.
+red_own() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v head="$2" -v own="$3" -v parts="$4" '
+    own != "" && $1 == own && $2 != head { m = split($3, a, ","); for (i = 1; i <= m; i++) seen[a[i]] = 1; marked = 1 }
+    END { k = split(parts, p, ","); r = (marked && k > 0); for (i = 1; i <= k; i++) if (!(p[i] in seen)) r = 0; print r ? "yes" : "no" }'
+}
+
+# red_own_note OWN PARTS: said once when a red change is the change's own. Its mark is what the drive's look reads, so
+# a fix is owed whether or not the change's checks are running again (scripts/drive/own-push-lib.sh).
+red_own_note() {
+  printf 'The same checks failed again after main was brought in (%s), so the failure is this change'\''s own. It is not brought up to main again until it has a new commit, and it is owed a fix.\n\n<!-- merge-queue:own-red %s -->\n' "$(printf '%s' "$2" | sed 's/,/, /g')" "$1"
 }

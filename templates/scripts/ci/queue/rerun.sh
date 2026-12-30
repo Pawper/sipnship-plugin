@@ -54,7 +54,8 @@ drain_rerun_one() {
 
 # drain_red_behind: a red change whose branch is behind main by a landing newer than its red run is brought up to
 # main (GitHub's update-branch, a merge, never a rebase) so it runs again, once per landing, one change at a time,
-# never a held or paused one (#5052). Reads $open from the drain and $base. QUEUE_RED_BEHIND=off turns it off.
+# never a held or paused one (#5052), and never one whose red is its own (red_own, #6867). Reads $open from the drain
+# and $base. QUEUE_RED_BEHIND=off turns it off.
 drain_red_behind() {
   [ "${QUEUE_RED_BEHIND:-on}" != off ] || return 0
   [ -z "${QUEUE_HALVING:-}" ] || return 0
@@ -66,13 +67,25 @@ drain_red_behind() {
   rb_main=$(gh api "repos/{owner}/{repo}/commits/$base" --jq '.sha + "\t" + .commit.committer.date' 2>/dev/null | tr -d '\r')
   rb_sha=${rb_main%%"$rb_tab"*}; rb_mepoch=$(iso_epoch "${rb_main#*"$rb_tab"}")
   [ -n "$rb_sha" ] && [ "$rb_mepoch" -gt 0 ] || return 0
-  rb_rows=""
+  rb_rows=""; rb_facts=""
   for rb_pr in $rb_reds; do
     rb_head=$(pr_field "$rb_pr" 2); rb_rb=$(pr_field "$rb_pr" 1)
     rb_cmp=$(gh api "repos/{owner}/{repo}/compare/$base...$rb_head" --jq '.behind_by' 2>/dev/null | tr -d '\r')
     [ "${rb_cmp:-0}" -gt 0 ] 2>/dev/null || continue
     rb_ran=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?branch=$rb_rb&per_page=20" --jq '[.workflow_runs[] | select(.head_sha == "'"$rb_head"'" and .status == "completed")][0].updated_at // ""' 2>/dev/null | tr -d '\r')
-    rb_marks=$(red_behind_marks "$(gh api "repos/{owner}/{repo}/issues/$rb_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null)")
+    rb_said=$(gh api "repos/{owner}/{repo}/issues/$rb_pr/comments?per_page=100" --jq '.[].body' 2>/dev/null)
+    # What failed now, against what had failed when it was brought up with these same commits of its own (#6867).
+    rb_own=$(gh api "repos/{owner}/{repo}/pulls/$rb_pr/commits?per_page=100" --jq '.[] | select((.parents | length) < 2) | .sha' 2>/dev/null | tr -d '\r' | tail -n 1)
+    rb_parts=$(red_parts_of "$(gh api "repos/{owner}/{repo}/commits/$rb_head/statuses?per_page=100" --jq '.[] | [.context, .state] | @tsv' 2>/dev/null)" "$(check_lines "$rb_head" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}")
+    if [ "$(red_own "$(red_part_marks "$rb_said")" "$rb_head" "$rb_own" "$rb_parts")" = yes ]; then
+      if ! printf '%s\n' "$rb_said" | grep -qF "merge-queue:own-red $rb_own "; then
+        queue_note_post "$rb_pr" "$(red_own_note "$rb_own" "$rb_parts")" >/dev/null 2>&1 || true
+        say "round $round: #$rb_pr failed the same checks again after main was brought in; its red is its own, so it is not brought up again."
+      fi
+      continue
+    fi
+    rb_facts=$(printf '%s\n%s\t%s\t%s' "$rb_facts" "$rb_pr" "$rb_own" "$rb_parts")
+    rb_marks=$(red_behind_marks "$rb_said")
     rb_marked=-; if printf '%s\n' "$rb_marks" | grep -qxF "$rb_sha"; then rb_marked=$rb_sha; fi
     rb_held=no; [ -z "$(pr_held "$rb_pr")" ] || rb_held=yes
     rb_rows=$(printf '%s\n%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$rb_rows" "$rb_pr" yes "$rb_mepoch" "$(iso_epoch "$rb_ran")" "$rb_marked" "$rb_sha" "$rb_held")
@@ -82,7 +95,8 @@ drain_red_behind() {
   rb_old=$(pr_field "$rb_pick" 2)
   if gh_write api -X PUT "repos/{owner}/{repo}/pulls/$rb_pick/update-branch" >/dev/null 2>&1; then
     update_inflight_record "$rb_pick" "$rb_old"
-    queue_note_post "$rb_pick" "$(red_behind_note "$rb_sha")" >/dev/null 2>&1 || true
+    rb_fact=$(printf '%s\n' "$rb_facts" | awk -F'\t' -v n="$rb_pick" '$1 == n { print; exit }')
+    queue_note_post "$rb_pick" "$(red_behind_note "$rb_sha" "$(printf '%s' "$rb_fact" | cut -f2)" "$rb_old" "$(printf '%s' "$rb_fact" | cut -f3)")" >/dev/null 2>&1 || true
     say "round $round: #$rb_pick was red before main's newest landing; brought up to main and running again."
   fi
 }

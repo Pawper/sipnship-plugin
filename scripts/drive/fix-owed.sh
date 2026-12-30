@@ -47,6 +47,7 @@ only=${1:-}
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"
 . "$here/open-change-lib.sh"
 . "$here/claim-worktrees-lib.sh"
+. "$here/own-push-lib.sh"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-30}" git "$@"; else git "$@"; fi; }
 
 command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || exit 0
@@ -244,15 +245,16 @@ while IFS="$us" read -r n sha labels hold closes head_ref; do
     keep refused "$(refused_owed "$n" "$kind" "$(printf '%s' "$asks" | cut -f1)" "$(printf '%s' "$asks" | cut -f2)" "$waits" "$(printf '%s' "$ref" | cut -f3)")"
     continue
   fi
-  # Settled red, or, with ready work waiting on it, one check failed while others still run.
-  [ "$gowed" = yes ] || [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || continue
+  # Settled red, or, with ready work waiting on it, one check failed while others still run, or a red the queue found to
+  # be the change's own, whatever its checks are doing now (#6867).
+  [ "$gowed" = yes ] || [ "$(settled_red "$checks")" = yes ] || { [ "$waiters" -gt 0 ] && [ "$(any_failed "$checks")" = yes ]; } || own_red "$n" || continue
   # A fix already waits on a side branch (fix-side-lib.sh): fix-side.sh frees it, and asks again only if that fails (#2260).
   # One list of every side branch, the one fix-side.sh reads just before, not one read a red change (#5877).
   [ -n "$fo_sides_read" ] || { fo_sides_read=yes; fo_sides=$(gh api "repos/{owner}/{repo}/git/matching-refs/heads/fixside/" --jq '.[].ref' 2>/dev/null | tr -d '\r'); }
   if printf '%s\n' "$fo_sides" | grep -qx "refs/heads/$(fix_side_branch "$n")"; then
     [ "$(fix_side_failed "$(gh api "repos/{owner}/{repo}/issues/$n/comments?$(comments_page $n)" --jq 'reverse | .[].body' 2>/dev/null)")" = yes ] || continue
   fi
-  pushed=$(gh api "repos/{owner}/{repo}/commits/$sha" --jq '.commit.committer.date | fromdateiso8601' 2>/dev/null | tr -d '\r')
+  pushed=$(pushed_at "$n" "$sha")  # a bring-up of main is no push of the builder's (own-push-lib.sh)
   # A fix agent is not sent to a change somebody is on (#3084): the same
   # claim the round's own dispatch reads (claim-lib.sh, idle-lib.sh's own
   # TTL), checked on the pull request and on each issue it closes, or a
