@@ -197,6 +197,7 @@ scripts/ci/queue/line-lease.sh
 scripts/ci/queue/line-batch.sh
 scripts/ci/queue/line-read.sh
 scripts/ci/queue/release-alone.sh
+scripts/ci/queue/lone-full-check.sh
 scripts/ci/queue/pressed-release.sh
 scripts/ci/run-lib.sh
 scripts/ci/drain-unmatched-lib.sh

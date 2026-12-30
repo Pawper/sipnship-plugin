@@ -93,7 +93,13 @@ eq "a manifest rewritten to one line is more than a version, so a full run" "no"
 eq "no change in either file is nothing but a version change" "yes" "$(release_version_only "$ra_proven" "$ra_proven")"
 eq "the rule asks nothing of a title, a body, an author or a label" "0" "$(grep -cE "gh api|pr_field|labels" "$nt/queue/release-alone.sh")"
 eq "serial_one asks it only where the proof is missing, after the line's own read, and the queue loads it" "1 1 1" "$(grep -c 'release_proof_waive' "$nt/queue/serial.sh") $(grep -c 'queue/release-alone.sh' "$nt/merge-queue.sh") $(grep -c 'po_miss=$(line_proof_missing' "$nt/queue/serial.sh")"
-eq "the repository's scripts and the templates' are the same files" "" "$(for f in queue/release-alone.sh queue/serial.sh merge-queue.sh; do cmp -s "$nt/$f" "$root/../scripts/ci/$f" || echo "$f differs"; done)"
+# Which lone changes keep landing at once (#6880): a release of only its own files, and docs alone; code does not.
+. "$nt/required-parts-lib.sh"; . "$nt/queue/lone-full-check.sh"
+eq "a release of only its own files keeps landing at once" "yes" "$(lone_release "$ra_proven" "$ra_release" && echo yes || echo no)"
+eq "one that carries code, or a hook in the manifest, has its full check before it lands" "no no" "$(lone_release "$ra_proven" "$ra_liar" && echo yes || echo no) $(lone_release "$ra_proven" "$ra_hook" && echo yes || echo no)"
+ra_rules=$(printf '!parts app web=true\napp    src/*\ndocs   docs/* *.md')
+eq "docs alone keeps landing at once, and code does not" "yes no" "$(lone_docs docs "$ra_rules" && echo yes || echo no) $(lone_docs app "$ra_rules" && echo yes || echo no)"
+eq "the repository's scripts and the templates' are the same files" "" "$(for f in queue/release-alone.sh queue/serial.sh queue/lone-full-check.sh merge-queue.sh; do cmp -s "$nt/$f" "$root/../scripts/ci/$f" || echo "$f differs"; done)"
 rm -rf "$ra_dir"; printf 'END\037%s\n' "$ra_c"
 ) > "$ra_res" 2>/dev/null
 ra_us=$(printf '\037'); ra_rs=$(printf '\036')

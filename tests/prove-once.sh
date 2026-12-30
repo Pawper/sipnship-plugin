@@ -3,6 +3,9 @@
 # the real merge-queue.sh and batch.sh in a git sandbox are tests/prove-once-landings.sh, a block of their own. The
 # rule they hold: under "!prove-once" nothing lands on its quick checks alone; it lands where the tests its files need
 # passed on exactly its content, its batch's run or its own full run. A project without the line keeps the older rule.
+# Since #6880 a lone code change goes into a batch even when its own checks passed; docs alone, a release and a rush one
+# proven on its test head land at once. The cases of the older proof (main moved, the pinned head) run as a rush one or
+# as docs, which still read it.
 . "$root/templates/scripts/ci/required-parts-lib.sh"; . "$root/templates/scripts/ci/queue/gather.sh"
 po_base=$(pwd)/.scratch/prove-once.$$
 po_rules='!rerun-free docs
@@ -16,6 +19,7 @@ po_tab=$(printf '\t')
 po_quick=$(printf 'checks\tsuccess\nclassify\tsuccess\napp\tskipped\ntests\tskipped\nscreens\tskipped\nCI passed\tsuccess')
 po_full=$(printf 'checks\tsuccess\nclassify\tsuccess\napp\tsuccess\nscreens\tsuccess\ntests (web)\tsuccess\ntests (queue)\tsuccess\nCI passed\tsuccess')
 po_said_refusal="#12 not merged: its tests have not run on this exact version yet, and a change lands only where they passed; it goes into a batch, whose one full run tests it (checks not yet passed: tests (web), app, screens)"
+po_said_batched="#12 batched: it lands as a batch of its own, whose one full run tests it before it lands"
 # po_case NAME FILES CHECKS [RULES]: a fresh scenario folder, named in PO_DIR.
 po_case() {
   PO_DIR=$po_base/$1; mkdir -p "$PO_DIR"; : > "$PO_DIR/calls"
@@ -39,39 +43,35 @@ po_merged() { grep -c "pulls/$1/merge" "$PO_DIR/calls" || true; }
 # serial_one called directly on a change whose test jobs were skipped: refused, whatever called it.
 po_case skipped 'src/beds.ts' "$po_quick"
 po_out=$(po_serial_one 12)
-eq "serial_one refuses a change whose test jobs were skipped, in plain words, the checks named last" "$po_said_refusal" "$(printf '%s\n' "$po_out" | grep '^#12 ')"
+eq "serial_one does not merge a lone code change whose test jobs were skipped, and says where it goes" "$po_said_batched" "$(printf '%s\n' "$po_out" | grep '^#12 ')"
 eq "and merges nothing, ending 0 under set -e" "0 rc 0" "$(po_merged 12) $(printf '%s\n' "$po_out" | tail -n 1)"
-# The same change after its tests passed on its head (its own full run, asked for with ci:full): merged at that head.
+# The same change after its own checks passed on its head: still a batch of one, its full check before it lands (#6880).
 po_case passed 'src/beds.ts' "$po_full"
 po_out=$(po_serial_one 12)
-eq "serial_one merges a change whose test parts, app and screens passed on its head" "1 #12 merged serially: main moved only outside its classes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^#12 ')"
-eq "and the merge is pinned to the head whose proof it read, so a later push cannot ride along" "1" "$(grep -c 'pulls/12/merge -f merge_method=squash -f sha=head0 ' "$PO_DIR/calls")"
-# Main moved in its classes since that run, in none of the change's own files (#5628): under !prove-once it is never merged on the older
-# proof, and its own checks are not run again either (2026-12-23: a lone green change was brought up to date and run for an hour, then
-# another, then a batch of one for a third): it goes into a batch, whose one full run on main's newest code is the proof, and the log says the rule.
-po_case moved 'src/beds.ts' "$po_full"; printf 'src/pots.ts\n' > "$PO_DIR/main-files"
+eq "nor one whose own checks all passed" "0 unproven: 12" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^unproven:')"
+# A rush one already tested in full on main plus the one ahead merges on that run, at the head it read.
+po_case chain 'src/beds.ts' "$po_full"
+po_out=$(QUEUE_CHAIN_PROVEN=yes po_serial_one 12)
+eq "a rush one proven on its test head merges, pinned to the head it read" "1 1" "$(po_merged 12) $(grep -c 'pulls/12/merge -f merge_method=squash -f sha=head0 ' "$PO_DIR/calls")"
+# Main moved since its run: a lone code change is never brought up to date for that; its batch is built on main's newest code.
+po_case moved 'src/beds.ts' "$po_full"; printf 'src/beds.ts\nsrc/pots.ts\n' > "$PO_DIR/main-files"
 po_out=$(po_serial_one 12)
-eq "a proven change whose main moved in its classes is not merged, not brought up to date, and goes to a batch" "0 0 unproven: 12" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^unproven:' | tr -s ' ')"
-eq "and the log names the rule that sent it round" "yes" "$(printf '%s\n' "$po_out" | grep -q '^#12 batched: main moved in its classes .* in no file this change changes; a batch.s full run on main.s newest code proves it, so its own checks are not run again (rule: proven once, #5628)' && echo yes)"
+eq "a change behind main is not merged and not brought up to date: it goes to a batch" "0 0 unproven: 12" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep '^unproven:')"
 po_case moved-lone 'src/beds.ts' "$po_full"; printf 'src/pots.ts\n' > "$PO_DIR/main-files"
 po_out=$(po_queue drain 12 1)
 eq "a drain's lone green change behind main goes to a batch of one at once, and is never updated" "0 0 batch 12 only= held-ok=" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(grep '^batch ' "$PO_DIR/calls")"
-# The one re-run that stays: main changed a file the change changes too, where a batch's run could be red for it.
-po_case moved-own 'src/beds.ts' "$po_full"; printf 'src/beds.ts\nsrc/pots.ts\n' > "$PO_DIR/main-files"
-po_out=$(po_serial_one 12)
-eq "a change whose own file main changed is brought up to date and tested again, as before, and the log names that rule" "0 1 yes" "$(po_merged 12) $(grep -c 'pulls/12/update-branch' "$PO_DIR/calls") $(printf '%s\n' "$po_out" | grep -q '^#12 updated: .*(rule: main changed a file this change also changes; #5628)' && echo yes)"
 eq "the paths two lists share, none when they share none" "src/beds.ts|" "$(. "$root/templates/scripts/ci/queue/rules-serial.sh"; echo "$(serial_overlap "$(printf 'src/beds.ts\nsrc/a.ts')" "$(printf 'src/pots.ts\nsrc/beds.ts')")|$(serial_overlap 'src/a.ts' 'src/b.ts')")"
 # A change to the gate itself needs the gate's own tests.
 po_case gate 'scripts/ci/merge-queue.sh' "$po_quick"
 po_out=$(po_serial_one 12)
-eq "a change to the gate itself is refused until its own tests passed" "0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep -q '(checks not yet passed: tests (queue))' && echo yes)"
+eq "a change to the gate itself is not merged on its own checks either" "0 unproven: 12" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^unproven:')"
 # A change whose files call for no test merges on its checks: there is nothing to run.
 po_case docs 'docs/beds.md' "$po_quick"
 eq "a change of docs alone needs no test and merges" "1" "$(po_serial_one 12 >/dev/null; po_merged 12)"
 # GitHub refusing the read of its checks never merges an unproven change, and never stops the queue.
 po_case ghfail 'src/beds.ts' "$po_quick"; echo 2 > "$PO_DIR/gh-fail-from"
 po_out=$(po_serial_one 12)
-eq "with GitHub failing at the proof read, nothing merges and the landing ends 0" "0 rc 0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | tail -n 1) $(printf '%s\n' "$po_out" | grep -q '^#12 not merged' && echo yes)"
+eq "with GitHub failing, nothing merges and the landing ends 0" "0 rc 0" "$(po_merged 12) $(printf '%s\n' "$po_out" | tail -n 1)"
 
 # A dropped member (batch.sh and halve.sh call serial_one for it): refused, no batch run for it there, and no second
 # line, so the reason it was dropped is the one kept.
@@ -101,7 +101,7 @@ po_queue "the owner read it" 12 >/dev/null
 eq "a by-hand --serial with a reason carries it past a hold into its batch of only it" "0 batch 12 only=yes held-ok=12" "$(po_merged 12) $(grep '^batch ' "$PO_DIR/calls")"
 po_case proven 'src/beds.ts' "$po_full"
 po_queue "landing now at the request of maya" 12 1 >/dev/null
-eq "a change proven on its own full run lands serially, with no batch" "1 0" "$(po_merged 12) $(grep -c '^batch ' "$PO_DIR/calls")"
+eq "Land now on a code change whose own checks passed goes into a batch of one too" "0 1" "$(po_merged 12) $(grep -c '^batch ' "$PO_DIR/calls")"
 # No batch of one opens while another batch is in its run, or while the open batches cannot be read.
 po_unproven() { PO_ROOT=$root PO_DIR=$PO_DIR PO_MODE=1 QUEUE_IN_DRAIN=1 sh "$root/tests/prove-once-queue.sh" --unproven "$@" 2>&1; }
 po_case gate-open 'src/beds.ts' "$po_quick"; : > "$PO_DIR/batch-in-run"
@@ -259,7 +259,7 @@ po_lined() { po_case "$1" "$2" "$po_line_checks"; printf 'success\tEvery check t
 po_lined_all=$(printf 'CI part: checks\tsuccess\nCI part: web\tsuccess\nCI part: app\tsuccess\nCI part: screens\tsuccess')
 po_lined 4607-quick 'src/beds.ts' "$(printf 'CI part: checks\tsuccess')"
 po_out=$(po_serial_one 12)
-eq "a change the line passed on its quick checks alone is refused, its parts named as the page shows them" "#12 not merged: its tests have not run on this exact version yet, and a change lands only where they passed; it goes into a batch, whose one full run tests it (checks not yet passed: CI part: web, CI part: app, CI part: screens)" "$(printf '%s\n' "$po_out" | grep '^#12 ')"
+eq "a code change the line passed on its quick checks alone is told where it goes" "$po_said_batched" "$(printf '%s\n' "$po_out" | grep '^#12 ')"
 eq "and merges nothing, and is left for the batch of one, ending 0" "0 unproven: 12 rc 0" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^unproven:') $(printf '%s\n' "$po_out" | tail -n 1)"
 po_out=$(po_queue drain 12 1)
 eq "run as the queue runs it, that refusal ends in a batch of one for it, which takes no one else only when main is red" "1 batch 12 only= held-ok=" "$(grep -c '^batch ' "$PO_DIR/calls") $(grep '^batch ' "$PO_DIR/calls")"
@@ -267,20 +267,9 @@ echo 77 > "$PO_DIR/red-main"; : > "$PO_DIR/calls"; po_out=$(po_queue drain 12 1)
 eq "and with main red, it is a batch of one that takes no one else, still never merged on its quick checks" "0 batch 12 only=yes held-ok=" "$(po_merged 12) $(grep '^batch ' "$PO_DIR/calls")"
 po_lined 4607-full 'src/beds.ts' "$po_lined_all"
 po_out=$(po_serial_one 12)
-eq "a change whose own full run passed on that head still lands alone, with no second run" "1 #12 merged serially: main moved only outside its classes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^#12 ')"
-po_lined 4607-red 'src/beds.ts' "$(printf 'CI part: checks\tsuccess\nCI part: web\tsuccess\nCI part: app\tfailure\nCI part: screens\tsuccess')"
-po_out=$(po_serial_one 12)
-eq "a part whose word is not a pass refuses, whatever the others say" "0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep -q 'checks not yet passed: CI part: app)' && echo yes)"
-po_lined 4607-old 'src/beds.ts' "$(printf 'CI part: checks\tsuccess\nCI part: web\tsuccess\nCI part: app\tsuccess\nCI part: screens\tsuccess\nCI part: app\tfailure')"
-eq "the newest word of a part decides, as the statuses list them" "1" "$(po_serial_one 12 >/dev/null; po_merged 12)"
+eq "and one whose own full run passed on that head goes into a batch of one too" "0 unproven: 12" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep '^unproven:')"
 po_lined 4607-docs 'docs/beds.md' "$(printf 'CI part: checks\tsuccess')"
 eq "a change of docs alone still lands alone, as it does now" "1" "$(po_serial_one 12 >/dev/null; po_merged 12)"
-po_lined 4607-unread 'src/beds.ts' "$po_lined_all"; : > "$PO_DIR/statuses-fail"
-po_out=$(po_serial_one 12)
-eq "words that cannot be read are no pass: nothing merges, every part is said as not read, and the landing ends 0" "0 rc 0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | tail -n 1) $(printf '%s\n' "$po_out" | grep -q 'checks not yet passed: CI part: web, CI part: app, CI part: screens)' && echo yes)"
-po_lined 4607-gate 'scripts/ci/merge-queue.sh' "$(printf 'CI part: checks\tsuccess')"
-po_out=$(po_serial_one 12)
-eq "a change to the gate itself, read by the line, is refused until its own test part passed on that head" "0 yes" "$(po_merged 12) $(printf '%s\n' "$po_out" | grep -q 'checks not yet passed: CI part: queue)' && echo yes)"
 # The other readers of the line's green (#4607): the audit of a part skipped says it from the same words, for a change that must
 # prove its own parts (a full run, or a class on the own-run line).
 po_lps() { ( unset here; PO_ROOT=$root; export PO_DIR; . "$root/tests/prove-once-queue.sh"; line_parts_say "$1" "$po_rules" "$(check_lines head0)" head0 ) 2>&1 | cut -d: -f1 | tr '\n' ' '; }

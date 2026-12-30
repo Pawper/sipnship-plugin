@@ -41,6 +41,7 @@ eq "and main holds the copy built from the merged sources" "A2B2" "$(sc_at "$sc_
 sc_d=$sc_base/lone; sc_seed "$sc_d"
 sed -i '/!prove-once/d' "$sc_d/seed/scripts/ci/classes.txt"
 ( cd "$sc_d/seed" && git -c user.name=Maya -c user.email=maya@example.com commit -q -am "Checks on each change" && git push -q "$sc_d/origin.git" HEAD:refs/heads/main )
+git -C "$sc_d/work" fetch -q origin main; git -C "$sc_d/work" reset -q --hard FETCH_HEAD
 sc_head=$(sc_change "$sc_d" 12 a A2 A2B)
 ( cd "$sc_d/seed" && git checkout -q main && echo B2 > packages/core/b.ts && git -c user.name=Maya -c user.email=maya@example.com commit -q -am "More beds" && git push -q "$sc_d/origin.git" HEAD:refs/heads/main )
 : > "$sc_d/gh/calls"
