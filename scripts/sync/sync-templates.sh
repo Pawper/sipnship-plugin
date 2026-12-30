@@ -43,13 +43,15 @@
 #     (or of an edited plugin workflow) lacks is carried in by step name
 #     with --apply, after the step before it in the template; the rest of
 #     the file is kept.
+#   - The release: a whole sync (not --only) writes the plugin's version to
+#     .claude/sipnship-release.txt, so a project says which release it is on.
 #
 # --apply needs a clean working tree. It makes a branch named
 # template-sync-<date> from the current commit, writes the files there and
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; . "$here/sync-runs-on.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; . "$here/sync-runs-on.sh"; . "$here/sync-refusal.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
 apply=no; force=no; only=""; no_commit=no; take=""
@@ -209,31 +211,6 @@ fi
 bring_needed
 willwrite=" $changed $missing $defaults $newfiles "
 report_steps
-# refusal_of PATH: why a workflow cannot be written here, or nothing. The
-# dry run and --apply both ask, so what one says the other does.
-refusal_of() {
-  case "$1" in .github/workflows/*.yml) ;; *) return 0 ;; esac
-  r_text=$(filled_text "$(cat "$tpl/$1")" "$(workflow_runs_on "$1" "$runs_on")" "$run_shell")
-  # Only the lines the fill touches: a comment keeps the placeholder names.
-  if printf '%s\n' "$r_text" | grep -E '^[ 	]*(runs-on|shell):' | grep -qw 'RUNS_ON\|RUN_SHELL\|RUNS_ON_JSON\|RUN_SHELL_QUOTED'; then
-    echo "needs to know where this project's jobs run, and ci.yml has no plain runs-on or shell to copy (none, or an expression); not written. Give ci.yml's first job a plain runs-on and shell, or write this file by hand."
-    return 0
-  fi
-  r_missing=""
-  for r_s in $(sourced_scripts "$r_text"); do
-    [ -f "$r_s" ] && continue
-    case "$willwrite" in *" $r_s "*) continue ;; esac
-    r_missing="$r_missing $r_s"
-  done
-  if [ -n "$r_missing" ]; then
-    echo "runs$r_missing, which this project does not have and the plugin does not ship; not written, since it would fail on every run."
-    return 0
-  fi
-  if [ "$(control_bytes "$r_text")" = yes ]; then
-    echo "would hold a control character after filling; not written. Check the shell line in ci.yml."
-  fi
-  return 0
-}
 refused=""
 for p in $changed $missing; do
   if [ "$force" = no ]; then case " $edited " in *" $p "*) continue ;; esac; fi
@@ -292,8 +269,15 @@ done
 
 report_numbering_deploys
 
+# The release this sync leaves the project on. A sync of some features
+# leaves the record where it was.
+record=""; was=$(release_recorded)
+[ -n "$only" ] || [ -z "$version" ] || [ "$was" = "$version" ] || record=$release_file
+
 work=$(printf '%s%s%s%s%s' "$changed" "$missing" "$defaults" "$newfiles" "$carry$page" | tr -d ' ')
-if [ -z "$work" ]; then echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."; exit 0; fi
+[ -n "$work" ] || echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."
+[ -z "$record" ] || echo "  release:  $record records ${was:-no release}; --apply records $version"
+[ -n "$work$record" ] || exit 0
 # A project that still passes --deploy (gone in 0.16.0) wanted a deploy
 # after every landing: intervalMinutes 0 is that, unless another pull
 # request is green.
@@ -365,7 +349,11 @@ for p in $changed $missing $defaults $newfiles; do
   written="$written $p"
 done
 [ -z "$w_exec" ] || chmod +x $w_exec 2>/dev/null || true
-[ -n "$(printf '%s' "$written$remove$page" | tr -d ' ')" ] || { echo "Nothing written: every differing file was edited here or refused above."; git checkout -q -; exit 0; }
+# Forced, since it is the sync's own file and a project may ignore .claude/.
+if [ -n "$record" ]; then
+  { mkdir -p .claude && printf '%s\n' "$version" > "$record" && git add -f -- "$record"; } || { echo "The sync could not record the release in $record, so it stops here. Check that the path is writable, then run it again." >&2; exit 1; }
+fi
+[ -n "$(printf '%s' "$written$remove$page$record" | tr -d ' ')" ] || { echo "Nothing written: every differing file was edited here or refused above."; git checkout -q -; exit 0; }
 # Scripts must stay LF: a repository that checks out CRLF breaks every
 # shell script it copies. Pin the types the sync writes, once.
 lf_add=""

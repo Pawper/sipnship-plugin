@@ -36,3 +36,10 @@ keep_shipped() {
   printf '{"head":"%s","version":"%s","older":%s,"edited":%s,"missing":%s,"leftOut":%s,"keptFamily":%s%s}\n' \
     "$(git rev-parse HEAD 2>/dev/null)" "$version" "$ks_older" "$ks_edited" "$ks_missing" "$ks_leftout" "$ks_kept" "$([ "$ks_purpose" -gt 0 ] && printf ",\"keptOnPurpose\":%s" "$ks_purpose")" > .git/sipnship-shipped.json 2>/dev/null || true
 }
+
+# The release the last whole sync left this project on (specs/048-keeps-current):
+# one line, committed with the sync, so the project's own machines can see that
+# a newer release is out without asking the service.
+release_file=.claude/sipnship-release.txt
+# release_recorded: that version, or nothing where no sync has recorded one.
+release_recorded() { [ ! -f "$release_file" ] || head -n 1 "$release_file" | tr -d ' \t\r'; }

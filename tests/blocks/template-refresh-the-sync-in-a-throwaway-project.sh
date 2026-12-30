@@ -260,3 +260,30 @@ rm -rf "$ks_d/scripts"
 eq "no known list on this machine: beyond the list, not a guessed count" "{\"head\":\"$ks_head\",\"version\":\"9.9.9\",\"older\":0,\"edited\":0,\"beyondList\":true}" "$(ks_json '')"
 rm -rf "$ks_d"
 
+
+# The release a sync left (#6716): a tracked line the project's queue can read to see that a newer one is out.
+# A stand-in plugin of one owned script, so each sync here takes seconds.
+rr_q=$(mktemp -d)
+cp -R "$root/scripts" "$root/.claude-plugin" "$rr_q/"
+mkdir -p "$rr_q/templates/scripts"
+cp "$root/templates/.gitattributes" "$root/templates/.gitignore" "$rr_q/templates/"
+cp "$root/templates/scripts/board-lib.sh" "$rr_q/templates/scripts/"
+printf 'feature board\nscripts/board-lib.sh\n' > "$rr_q/templates/OWNED.txt"
+rr_v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json" | head -n 1)
+rr_sync() { (cd "$ss_d" && sh "$rr_q/scripts/sync/sync-templates.sh" "$@" 2>&1); }
+ss_d=$(ss_new)
+printf '.claude/\n' > "$ss_d/.gitignore"
+git -C "$ss_d" add -A; git -C "$ss_d" commit -q -m start
+ss_dry=$(rr_sync)
+eq "the dry run says the release would be recorded, and records nothing" "1 no" "$(printf '%s\n' "$ss_dry" | grep -c "release:  .*$rr_v") $([ -f "$ss_d/.claude/sipnship-release.txt" ] && echo yes || echo no)"
+rr_sync --apply --only board >/dev/null
+eq "a sync of some features only leaves the recorded release alone" "no" "$([ -f "$ss_d/.claude/sipnship-release.txt" ] && echo yes || echo no)"
+rr_sync --apply >/dev/null
+eq "--apply commits the release it left, where the project ignores that folder too" "$rr_v" "$(git -C "$ss_d" show HEAD:.claude/sipnship-release.txt 2>/dev/null)"
+ss_out=$(rr_sync --apply)
+eq "once current and recorded there is nothing to write" "0 1" "$(printf '%s\n' "$ss_out" | grep -c 'release:') $(printf '%s\n' "$ss_out" | grep -c 'Everything the plugin owns is current')"
+printf '0.0.1\r\n' > "$ss_d/.claude/sipnship-release.txt"; git -C "$ss_d" commit -q -a -m older
+ss_head=$(git -C "$ss_d" rev-parse HEAD)
+rr_sync --apply >/dev/null
+eq "a newer release that changes no file here still moves the record, and nothing else" "$rr_v .claude/sipnship-release.txt" "$(git -C "$ss_d" show HEAD:.claude/sipnship-release.txt 2>/dev/null) $(git -C "$ss_d" diff --name-only "$ss_head" HEAD | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "$ss_d" "$rr_q"
