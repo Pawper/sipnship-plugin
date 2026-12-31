@@ -203,6 +203,12 @@ case "$1" in
     echo "Machine probe: $(machine_probe)"
     # A part that ends failed says why in one line, so one with no failing test is never a mystery.
     touched_blocks "$cmd" "$2"
+    # A part the change chose no block for has nothing to run: it says so and marks it for the verdict, never a bare pass.
+    if [ "${SUITE_BLOCKS+set}" = set ] && [ -z "$SUITE_BLOCKS" ]; then
+      echo "Part $2: nothing to run for this change."
+      [ -z "${PART_IDLE_FILE:-}" ] || : > "$PART_IDLE_FILE"
+      exit 0
+    fi
     if [ "$CI_FULL_RUN" = yes ] && [ -n "${TEST_TOUCHED_FILES:-}" ]; then
       # Main's full check: a block that fails is looked up in the lists of the changes that landed (a miss).
       pl=${TMPDIR:-/tmp}/part-log.$$

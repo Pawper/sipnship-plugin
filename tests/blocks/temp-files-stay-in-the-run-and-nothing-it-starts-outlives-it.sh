@@ -39,9 +39,13 @@ printf '%s\t%s\t%s\n' "$tt_pid" "Thu Jan  1 00:00:00 1970 not-this-one" "a proce
 eq "a number that now belongs to another process is not ours to name" "" "$(spawned_alive)"
 eq "and the other process is left running, never ended" "yes" "$(kill -0 "$tt_pid" 2>/dev/null && echo yes)"
 kill -9 "$tt_pid" 2>/dev/null
-printf '%s\t%s\t%s\n' "$$" "" "this shell" >> "$SUITE_TMP_ROOT/.spawned"
-printf '%s\t%s\t%s\n' "$PPID" "" "the shell that started this one" >> "$SUITE_TMP_ROOT/.spawned"
-eq "the shell running the check and the one that started it are never named or ended" "" "$(spawned_alive)"
+# These two go in a list of their own, never the run's: a line with no written identity matches any live process of
+# that number, and a suite a later block starts reads the run's list and would end the part's own runner (exit 137).
+tt_list=$(mktemp -d)
+printf '%s\t%s\t%s\n' "$$" "" "this shell" >> "$tt_list/.spawned"
+printf '%s\t%s\t%s\n' "$PPID" "" "the shell that started this one" >> "$tt_list/.spawned"
+eq "the shell running the check and the one that started it are never named or ended" "" "$(SUITE_TMP_ROOT=$tt_list; spawned_alive)"
+eq "and the run's own list holds neither, so no later suite can end them" "0" "$(awk -F '\t' -v a="$$" -v b="$PPID" '($1 == a || $1 == b) && $2 == ""' "$SUITE_TMP_ROOT/.spawned" | grep -c .)"
 # Node reads TEMP and TMP, never TMPDIR, on Windows (#6445).
 if command -v node >/dev/null 2>&1; then
   eq "a folder Node makes in its temp folder is inside the run's own root" "yes" "$(case "$(node -e 'const fs=require("fs"),os=require("os"),p=require("path");process.stdout.write(fs.mkdtempSync(p.join(os.tmpdir(),"tt-node-")))' | tr '\\' '/')" in */.scratch/tests-tmp/run-*/tt-node-*) echo yes ;; *) echo no ;; esac)"

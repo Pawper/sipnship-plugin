@@ -26,7 +26,7 @@
 // change runs only the blocks whose files it touched".
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { dirname, resolve, basename } from 'node:path'
+import { dirname, resolve, basename, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -144,6 +144,12 @@ function closure(seed, skip) {
   for (const g of leaves) seen.add(g)
   return seen
 }
+const globRe = /(?<=\$\{?root\}?"?\/)(?:[A-Za-z0-9_.@-]+\/)+[A-Za-z0-9_.@-]*\*[A-Za-z0-9_.*@/-]*/g
+const globsOf = (text) => [...new Set(text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').match(globRe) || [])].map((m) => {
+  const pat = posix.normalize(joinRel(baseRel, m)), dir = posix.dirname(pat)
+  const re = new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$'), up = /[/]tests?$/.test(dir) ? posix.dirname(dir) + '/' : ''
+  return { pattern: m, files: tracked.filter((f) => re.test(f)), code: up.length > 2 ? tracked.filter((f) => f.startsWith(up)) : [] }
+})
 // A block that looks through whole folders, or the repository's own file list, cannot name its files.
 const dynamic = [
   /\bfind\s+["'$]/, /\bgit\b[^\n]*\b(?:ls-files|ls-tree|grep)\b/, /\bgit\s+-C\s+"?\$(?:root|top|repo_root)"?\s+(?:log|diff|show|rev-list)/,
@@ -159,6 +165,7 @@ function derive() {
     if (dyn >= 0) { always.push(b.name + "  [rule " + dyn + "]"); continue }
     const seed = new Set([b.file])
     for (const f of namedBy(new Set(b.text.match(tokenRe) || []))) seed.add(f)
+    for (const g of globsOf(b.text)) for (const f of [...g.files, ...g.code]) seed.add(f)
     out.set(b.name, [...seed].filter((f) => !glob.has(f)).sort())
   }
   return { blocks, glob: [...glob].sort(), out, always }
@@ -244,6 +251,11 @@ if (cmd === 'derive') {
     const have = new Set(files)
     for (const f of want) if (!have.has(f)) say(`block "${n}" loads ${f} and its list does not name it (node tests/block-files.mjs derive --write)`)
   }
+  const reach = new Set(d.glob); for (const b of d.blocks) { // every wildcard matches a file; every plugin test file belongs to a block
+    for (const g of globsOf(b.text)) if (!g.files.length) say(`block "${b.name}" names ${g.pattern}, which matches no file`)
+    for (const f of closure(new Set(d.out.get(b.name) || []), gl)) reach.add(f)
+  }
+  for (const f of tracked) if (f.startsWith(joinRel(baseRel, '')) && !reach.has(f) && /[.]test[.](?:js|mjs|cjs|ts)$/.test(f)) say(`${f} is a test file that no block runs: name it in a block`)
   console.log(bad ? `${bad} problems` : `block lists ok: ${list.size - 1} blocks name their files`)
   process.exit(bad ? 1 : 0)
 } else if (cmd === 'select' || cmd === 'count') {

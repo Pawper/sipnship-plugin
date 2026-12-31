@@ -261,7 +261,7 @@ fi
 # A change's own run of the tests of what it touched (the classify job said so, #4989): its parts run on the files it changed.
 own_flag=""; own_files=""
 if [ "$(said touched_own)" = yes ] && git diff --name-only HEAD^1 HEAD > "$state/own-files.txt" 2>/dev/null; then own_flag=yes; own_files="$state/own-files.txt"; fi
-carried=""
+carried=""; idle=""
 failed=""
 cannot=""
 unfinished=""
@@ -284,7 +284,8 @@ for part in "$@"; do
       case "$known_jobs" in
         *" $part "*) JOB_SECRETS="$job_secrets" JOB_VARS="$job_vars" node "$here/job-run.mjs" run .github/workflows/ci.yml "$part" || code=$?
           [ "$code" -ne 2 ] || { cannot="$cannot $part"; continue; } ;;
-        *) own_run env TOUCHED_OWN="$own_flag" TEST_TOUCHED_FILES="$own_files" sh scripts/ci/test-parts.sh run "$part" || code=$? ;;
+        *) rm -f "$state/idle-$part"; own_run env TOUCHED_OWN="$own_flag" TEST_TOUCHED_FILES="$own_files" PART_IDLE_FILE="$state/idle-$part" sh scripts/ci/test-parts.sh run "$part" || code=$?
+          if [ "$code" -eq 0 ] && [ -f "$state/idle-$part" ]; then idle="$idle $part"; continue; fi ;;
       esac ;;
   esac
   if [ "$code" -eq 0 ]; then carried="$carried $part"
@@ -295,4 +296,5 @@ done
 [ -z "$failed$cannot" ] || verdict failure "${failed:+Failed:$failed. }${cannot:+Could not be run in a run like this:$cannot. }Passed:${carried:- none}." 1
 [ -z "$notrun" ] || verdict failure "Some checks can run only in the change's own run, so this one is not checked: $notrun." 1
 [ -z "$unfinished" ] || verdict error "Did not finish in time (not a failure):$unfinished. Passed:${carried:- none}." 1
+[ -z "$idle" ] || verdict success "${carried:+Passed:$carried. }Nothing to run for this change:$idle." 0
 verdict success "Passed:$carried" 0

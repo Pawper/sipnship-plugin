@@ -100,6 +100,11 @@ export const part = (root, partsFile, want, failFast) => {
   const lines = suiteText(join(root, 'tests', 'run.sh')).lines;
   const chooses = partChooses(new Map(partsOf(partsFile).map((d) => [d.name, d.part])), want, process.env);
   const names = [...new Set(blockNames(lines))].filter(chooses);
+  // A change that chose none of this part's blocks has nothing to run here, and says so: never a bare pass.
+  if (process.env.SUITE_BLOCKS !== undefined && !names.length) {
+    process.stdout.write('nothing to run for this change\n');
+    return 0;
+  }
   // The chosen list is this program's alone: a block's fixtures answer the same whatever its job was told.
   delete process.env.SUITE_BLOCKS;
   delete process.env.SUITE_DEALT_PART;
