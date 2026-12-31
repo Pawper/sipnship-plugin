@@ -21,7 +21,7 @@ const path = require('path');
 const { spawnSync } = require('../../console/child');
 const { turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX, WAIT_BEFORE_SECOND_MS } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
-const { switchWhy, readRun, keptReading, readsUsage } = require('../../console/usage-words.js');
+const { switchWhy, readRun, keptReading, readsUsage, HOUR } = require('../../console/usage-words.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
 const paidMonth = require('../../console/paid-month.js');
@@ -45,6 +45,19 @@ function clearUsage(root) { try { fs.unlinkSync(scratch(root, 'claude-usage.json
 /** The switch rules Maya chose, as the project last answered them, and Claude's usage as its own runs last reported it. */
 const readRules = (root) => readJson(scratch(root, 'switch-rules.json'));
 const readWeekly = (root) => readJson(scratch(root, 'claude-weekly.json'));
+
+/**
+ * A hosted provider that refused a job for its limit is not asked again until the time it gave, an hour at most, and an hour
+ * when it gave none (spec 044, rule 2 and "Switching back").
+ */
+const limitsFile = (root) => scratch(root, 'provider-limits.json');
+const heldUntil = (root, provider, now) => { const at = (readJson(limitsFile(root)) || {})[provider]; return typeof at === 'number' && at > now && at <= now + HOUR ? at : 0; };
+function holdLimit(root, provider, resetsAt, now) {
+  const until = typeof resetsAt === 'number' && resetsAt > now ? Math.min(resetsAt, now + HOUR) : now + HOUR;
+  writeJson(limitsFile(root), { ...(readJson(limitsFile(root)) || {}), [provider]: until });
+  return until;
+}
+const providerName = (provider) => paidMonth.PAID[provider] || 'The provider';
 
 /**
  * Ends a Hermes agent a tick that ended left behind: a job not ended and older than its own time allows. Only a process
@@ -174,7 +187,9 @@ const real = {
   paidSync: (root, now) => {
     if (!fs.existsSync(path.join(root, '.git'))) return false;
     const file = scratch(root, 'paid-spending.json');
-    const report = paidMonth.reportOf(file, now);
+    // Claude's last reported weekly usage goes with it, for Settings to show (spec 044, "Where the usage number comes from").
+    const { weekly } = readWeekly(root) || {};
+    const report = { ...paidMonth.reportOf(file, now), ...(weekly ? { usage: weekly } : {}) };
     const r = spawnSync('sh', [sh(paidScript)], { cwd: root, input: JSON.stringify(report), encoding: 'utf8', timeout: 20000 });
     if (r.status !== 0 || !paidMonth.answered(file, report, r.stdout)) return false;
     // The same answer carries the switch rules (spec 044, rules 1 and 4); unreachable, the last ones told stand.
@@ -239,7 +254,7 @@ async function hermesTurn(root, opts = {}, d = {}) {
   const allowed = x.allowed(root) || {};
   x.paidSync(root, now);
   const moveOff = switchWhy(x.rules(root), x.weekly(root), now);
-  const paidWhy = (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now));
+  const paidWhy = (c) => (heldUntil(root, c.provider, now) ? `${providerName(c.provider)}'s limit is reached` : paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now)));
   // A local job keeps to this computer's limits (spec 045): it waits for room, and goes to the second choice after five minutes.
   const local = await x.local(root, now, line);
   const turnOn = (own, to) => turnFor(own, KIND, { outOfUsage, machine, paidWhy, ...(local ? { local } : {}), ...(to === 'claude' ? {} : { moveOff }) });
@@ -326,12 +341,14 @@ async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan })
     x.spend(root, turn.choice.provider, result.cost, now, job);
     if (paidMonth.PAID[turn.choice.provider]) x.paidSync(root, now);
   }
+  // A provider that refused for its limit is left alone for a while and the job goes to the next helper; nothing is counted against it.
+  const held = result && result.limit ? holdLimit(root, turn.choice.provider, result.limit.resetsAt, now) : 0;
   const e = entry(issue);
   const earlier = e.copies.slice();
   if (result.copy) e.copies.push(result.copy);
   if (result.done) delete tries[job];
   else {
-    if (result.stopped || result.unready) { /* a person stopped it, or this machine could not name the model or key or take the profile: nothing is counted against the job */ } else if (result.setAside) e.setAside += 1;
+    if (result.stopped || result.unready || held) { /* a person stopped it, this machine could not name the model or key or take the profile, or the provider's limit is reached: nothing is counted against the job */ } else if (result.setAside) e.setAside += 1;
     else if (!result.started) e.notStarted += 1;
     else {
       e.failed = true;
@@ -342,7 +359,8 @@ async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan })
   }
   writeJson(triesFile, tries);
   const kept = !result.done && earlier.length ? ` Earlier tries are kept in ${earlier.join(', ')}.` : '';
-  return said(`${result.sentence}${kept}`);
+  const later = held ? ` ${providerName(turn.choice.provider)} is not asked again until ${atWords(held)}.` : '';
+  return said(`${result.sentence}${kept}${later}`);
 }
 
 /** The step a tick calls: bound to a project, with the same stand-ins for tests. */

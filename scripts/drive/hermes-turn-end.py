@@ -44,11 +44,21 @@ def watch_the_money(out, job, agent):
     agent.step_callback = before_each_call
 
 
+# Hermes's own names for a hosted provider saying a limit is reached (spec 044-model-providers, rule 2).
+LIMIT_REASONS = ("rate_limit", "upstream_rate_limit", "billing")
+
+
 def why_unfinished(out, job, done):
     """Why a turn Hermes gave back is not a finished one: (kind, plain words), from the result's own fields."""
     reason = str(done.get("turn_exit_reason") or "")
     if out.get("money_stopped"):
         return "money", f"it reached its limit of ${float(job.get('money_limit') or 0):.2f} before it answered"
+    # A billing verdict Hermes could not confirm may be something else, so it is an ordinary error.
+    if (job.get("provider") != "ollama" and done.get("failed") and done.get("failure_reason") in LIMIT_REASONS
+            and not done.get("billing_unverified")):
+        if isinstance(done.get("failure_resets_at"), (int, float)):
+            out["limit_resets_at"] = done["failure_resets_at"]
+        return "limit", "the provider says its limit is reached"
     if reason.startswith("max_iterations_reached") or reason.startswith("error_near_max_iterations"):
         return "steps", f"it used up its {int(job['max_turns'])} steps before it answered"
     if reason == "budget_exhausted" or "budget" in reason:

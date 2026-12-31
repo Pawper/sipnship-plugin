@@ -94,3 +94,41 @@ test('past the line a small change goes to the other helper, and an issue sent t
     assert.deepStrictEqual(w.rounds, expected);
   }
 });
+
+test('a provider that says its limit is reached is left alone for an hour at most, and the job goes to the next helper', async () => {
+  const nebiusFirst = JSON.stringify({ ...JSON.parse(LINE), kinds: { ...JSON.parse(LINE).kinds, 'small-change': pair(nebius, claude('haiku')) } });
+  for (const [resetsAt, held] of [[null, HOUR], [NOW + 60000, 60000], [NOW + 5 * HOUR, HOUR]]) {
+    const root = home();
+    const w = world(WATER);
+    let clock = NOW;
+    const notes = [];
+    const d = { ...w.d, readLine: () => nebiusFirst, now: () => clock, postNote: (r, n, body) => notes.push(body),
+      runRound: async (r, n, o) => { w.rounds.push(o.choice.provider); return { done: false, started: true, cost: 0, sentence: 'Hermes did not finish the job: the provider says its limit is reached.', limit: { resetsAt } }; } };
+    const first = await stepFor(root, d).turn({});
+    assert.strictEqual(first.handled, false, 'Claude takes the round');
+    assert.match(first.said, /Nebius is not asked again until /);
+    clock = NOW + held - 1;
+    assert.deepStrictEqual(await stepFor(root, d).turn({}), { handled: false });
+    assert.deepStrictEqual([w.rounds, notes], [['nebius'], []]);
+    clock = NOW + held;
+    await stepFor(root, d).turn({});
+    assert.deepStrictEqual(w.rounds, ['nebius', 'nebius'], 'the job was not counted as failed');
+  }
+});
+
+test('the last reported usage goes to the project with the paid jobs report', () => {
+  const root = home();
+  fs.mkdirSync(path.join(root, '.git'));
+  keep(root, 'claude-weekly.json', { weekly: { fraction: 0.8, resetAt: RESET, at: NOW } });
+  const sent = [];
+  const child = require('../child');
+  const spawnSync = child.spawnSync;
+  child.spawnSync = (cmd, args, o) => { sent.push(JSON.parse(o.input)); return { status: 1, stdout: '' }; };
+  try {
+    delete require.cache[require.resolve('../../scripts/drive/hermes-turn.js')];
+    require('../../scripts/drive/hermes-turn.js').real.paidSync(root, NOW);
+  } finally {
+    child.spawnSync = spawnSync;
+  }
+  assert.deepStrictEqual(sent.map((s) => s.usage), [{ fraction: 0.8, resetAt: RESET, at: NOW }]);
+});

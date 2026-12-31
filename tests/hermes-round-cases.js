@@ -107,6 +107,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   say('network-sets-aside', net.setAside === true && !net.done && /reached for an address it may not use/.test(net.sentence), net);
   const none = await asRunner(43, {});
   say('no-name-is-ended-mid-turn-not-a-set-aside', none.setAside !== true && !none.done && /ended before it answered/.test(none.sentence), none);
+  const limited = await asRunner(52, { outcome: 'unfinished', reason: 'limit', why: 'the provider says its limit is reached', limit_resets_at: 1800000000 });
+  say('a-provider-at-its-limit-is-named-with-the-time-it-gave', !limited.done && limited.limit && limited.limit.resetsAt === 1800000000000 && limited.setAside !== true && bad.limit === undefined && /its limit is reached/.test(limited.sentence), limited);
   const quit = await asRunner(44, { outcome: 'finished' });
   say('finished-is-opened-whatever-the-exit-code', quit.done === true, quit);
   opens = opened.length; // that one opened a change: the cases after count from here

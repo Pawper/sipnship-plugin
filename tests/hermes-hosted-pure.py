@@ -125,3 +125,11 @@ local_block = hosted.round_workspace_block(BLOCK, False)
 say("the-sentence-about-pushing-goes-from-every-round", "push" not in hosted_block and "push" not in local_block and "PR" not in local_block and "C:\\Users\\Maya\\work\\copy" in local_block and "other agents" in local_block, local_block)
 say("a-folder-left-in-a-built-prompt-is-found-in-any-spelling", hosted.folders_in_prompt("see c:/users/maya/work/copy/x and more", ["C:\\Users\\Maya\\work\\copy", "D:\\other"]) == ["C:\\Users\\Maya\\work\\copy"]
     and hosted.folders_in_prompt("see C:\\\\Users\\\\Maya\\\\work", ["C:\\Users\\Maya\\work"]) != [] and hosted.folders_in_prompt("a dot . and Root: .", ["C:\\Users\\Maya\\work\\copy", "", None]) == [], "no")
+espec = importlib.util.spec_from_file_location("ends", os.path.join(HERE, "..", "scripts", "drive", "hermes-turn-end.py"))
+ends = importlib.util.module_from_spec(espec)
+espec.loader.exec_module(ends)
+refused = {"failed": True, "error": "HTTP 429", "failure_reason": "rate_limit", "failure_resets_at": 1800000000}
+kept = {}
+say("a-hosted-providers-limit-is-named-with-its-time", ends.why_unfinished(kept, {"provider": "nebius", "max_turns": 40}, refused)[0] == "limit" and kept == {"limit_resets_at": 1800000000}, kept)
+say("a-local-model-or-an-unsure-billing-refusal-is-an-ordinary-error", ends.why_unfinished({}, {"provider": "ollama", "max_turns": 40}, refused)[0] == "error"
+    and ends.why_unfinished({}, {"provider": "nebius", "max_turns": 40}, {**refused, "failure_reason": "billing", "billing_unverified": True})[0] == "error", "no")

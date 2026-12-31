@@ -360,7 +360,9 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   // An unfinished round that changed files says which, and what the agent itself said was left; the copy stays, for whoever takes the job next.
   if (run.outcome === 'unfinished') {
     const did = whatItDid(copy, run);
-    return said2(`Hermes did not finish the job: ${run.why || 'it ended without an answer'}, so nothing was sent to GitHub.${did.words}${cost} The work so far stays in ${copy}, and whoever takes the job next can start from it.`, { copy, unfinished: run.reason || 'other', changed: did.files, last: did.last, kept: did.files.length ? keptOf(copy, names, run, did.files) : null, cost: run.cost === undefined ? null : run.cost });
+    // A provider refusing for its limit is not the job failing; when it gave a time (in seconds) the turn holds it until then.
+    const limit = run.reason === 'limit' && hosted ? { limit: { resetsAt: typeof run.limit_resets_at === 'number' ? run.limit_resets_at * 1000 : null } } : {};
+    return said2(`Hermes did not finish the job: ${run.why || 'it ended without an answer'}, so nothing was sent to GitHub.${did.words}${cost} The work so far stays in ${copy}, and whoever takes the job next can start from it.`, { ...limit, copy, unfinished: run.reason || 'other', changed: did.files, last: did.last, kept: did.files.length ? keptOf(copy, names, run, did.files) : null, cost: run.cost === undefined ? null : run.cost });
   }
   if (run.outcome !== 'finished') {
     const did = whatItDid(copy, run);
