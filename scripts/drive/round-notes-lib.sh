@@ -115,6 +115,6 @@ plugin_behind_note() {
 # plugin_note: the line above for the copy this plan runs from, one REST call.
 plugin_note() {
   pn_have=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$here/../../package.json" 2>/dev/null | head -n 1)
-  pn_rel=$(gh api repos/Pawper/sipnship-plugin/releases/latest --jq .tag_name 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//')
+  pn_rel=$(gh api --paginate 'repos/Pawper/sipnship-plugin/tags?per_page=100' --jq '.[].name' 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
   plugin_behind_note "$pn_have" "$pn_rel"
 }

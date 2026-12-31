@@ -143,7 +143,7 @@ if [ "$have_gh" = yes ]; then
     pcache=$(dirname "$(dirname "$(dirname "$pr")")")
     copies=""
     [ "$(basename "$pcache")" = cache ] && copies=$(plugin_copies_read "$(dirname "$pcache")/installed_plugins.json" "$pname@$pmkt")
-    rel=$(run_bounded "$bound" gh api repos/Pawper/sipnship-plugin/releases/latest --jq .tag_name 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//')
+    rel=$(run_bounded "$bound" gh api --paginate 'repos/Pawper/sipnship-plugin/tags?per_page=100' --jq '.[].name' 2>/dev/null | tr -d '\r' | sed 's/^plugin-//; s/^v//' | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
     [ -z "$rel$copies" ] || printf 'released=%s %s\n' "$rel" "$copies"
   ) | keep plugin-versions &
 fi
