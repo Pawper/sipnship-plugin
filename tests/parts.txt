@@ -310,6 +310,7 @@ queue a change pressed Start this next to the released part is released by the b
 shell-1 the queue jobs ask for the project machines, and the scheduled run of main leaves the kept ones alone (#4844)
 shell-1 the landing step has a place of its own, and is never left queued for one that has gone (#5721)
 shell-1 the landing place can be added alone
+shell-1 the queue's look tries the faster place by itself, and moves nothing (spec 047)
 shell-1 a build machine run makes the machine key
 shell-1 the wake, the notice and the lease start on any of the project machines, with one step for Windows and one for the rest (#4871)
 shell-1 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)

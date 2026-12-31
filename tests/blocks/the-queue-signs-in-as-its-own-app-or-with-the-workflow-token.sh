@@ -192,7 +192,7 @@ eq "every sign-in header is written through the stand-in git, never the real one
 si_stop() { : > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out LAND_WITH_OWN_TOKEN="$1" sh -e step.sh >/dev/null 2>&1 ); sed -n 's/^stop=//p' "$si_dir/out"; }
 eq "no queue identity: the drain stops, and a project that opts in lands with the workflow's token" "yes|" "$(si_stop '')|$(si_stop yes)"
 eq "a sign-in with a token sets no stop" "" "$(: > "$si_dir/out"; ( cd "$si_dir" && PATH="$si_dir/bin:$PATH" GIT_DIR="$si_dir/no-repository" GITHUB_OUTPUT=out SI_MAIN=main sh -e step.sh >/dev/null 2>&1 ); sed -n "s/^stop=//p" "$si_dir/out")"
-eq "the drain and the keeping step wait on that stop" "2" "$(grep -c "steps.app.outputs.stop != 'yes'" "$root/templates/.github/workflows/queue-drain.yml")"
+eq "the drain, the keeping step and the faster place's try wait on that stop" "3" "$(grep -c "steps.app.outputs.stop != 'yes'" "$root/templates/.github/workflows/queue-drain.yml")"
 # A token for each thing the queue does (#5294): the helper says what it wants and takes only that back.
 pu_dir="$ap_dir/purpose"; mkdir -p "$pu_dir/bin"
 printf '#!/bin/sh\ncat >/dev/null\nprintf "%%s\\n" "$*" >> "$PU_DIR/log"\nprintf "%%s\\n" "$PU_BODY"\n' > "$pu_dir/bin/curl"; chmod +x "$pu_dir/bin/curl"

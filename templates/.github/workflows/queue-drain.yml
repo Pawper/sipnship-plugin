@@ -365,6 +365,18 @@ jobs:
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
           sh scripts/ci/queue/keep.sh
+      # Spec 047, "How it moves", step 1: where this computer has a Linux landing place standing idle, the look starts
+      # the rehearsal below on it by itself, at most once a day (queue/place-try.sh). Nothing is moved.
+      - name: Try the faster place for the queue's run
+        if: steps.app.outputs.stop != 'yes' && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip == 'yes'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_MERGE_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.event.repository.default_branch || github.ref_name }}
+          QUEUE_RUNS_ON: ${{ vars.QUEUE_RUNS_ON }}
+        run: sh scripts/ci/queue/place-try.sh
       # The drive hears a drain that did the queue's work (#5821): a landing is the drain's, so the drain says so itself
       # when it ends, instead of every drain run that ends, cancelled while it waited or skipped, starting a Drive wake of its
       # own. A drain that only skipped (one ran a moment ago, none was owed) changed nothing for the drive to look at. A

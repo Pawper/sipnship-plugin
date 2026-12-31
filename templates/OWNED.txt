@@ -181,6 +181,7 @@ scripts/ci/queue/due.sh
 scripts/ci/queue/wake.sh
 scripts/ci/queue/rehearse.sh
 scripts/ci/queue/keep.sh
+scripts/ci/queue/place-try.sh
 scripts/ci/cancel-ended-runs.sh
 scripts/ci/queue/rescue.sh
 scripts/ci/queue/wait.sh
