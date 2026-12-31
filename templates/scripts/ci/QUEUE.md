@@ -372,5 +372,6 @@ The ten-minute look notices a newer SipNShip release, and `queue/update.sh` open
 project up to it, with the queue's own sign-in. Files you changed are left as they are. The project's checks and
 queue land it as any change. One update is open at a time; a later release is added to it; a new one starts at
 most every six hours, waits while checks of your own changes are running, and one you close without landing is
-not opened again. Repository variables:
+not opened again. A release marked as a fix for something broken waits for neither, and an open update whose
+checks fail gets them one more try after an hour. Repository variables:
 `SIPNSHIP_UPDATES=off` turns updates off, `SIPNSHIP_UPDATE_HOURS` changes the six hours.

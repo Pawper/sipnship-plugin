@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bump the plugin to a new version in one step.
 #
-#   sh plugin/scripts/release/bump.sh X.Y.Z [--all] [--no-known]
+#   sh plugin/scripts/release/bump.sh X.Y.Z [--all] [--no-known] [--fix]
 #
 # Sets VERSION in .claude-plugin/plugin.json, package.json and every
 # occurrence on the version badge line of README.md (the alt text and the
@@ -18,15 +18,21 @@
 # workflow on that tag publishes the plugin.
 #
 # --no-known  skip regenerating KNOWN.txt (the tests use this).
+# --fix       mark this release as a fix for something broken: connected
+#             projects take it without waiting (specs/048-keeps-current). It
+#             is marked by itself when a plugin commit since the last version
+#             change says "Release-fix: yes" on a line of its own.
 set -e
 
 version=
 known=yes
 all=no
+fix=no
 for a in "$@"; do
   case "$a" in
     --no-known) known=no ;;
     --all) all=yes ;;
+    --fix) fix=yes ;;
     *) version=$a ;;
   esac
 done
@@ -44,6 +50,11 @@ swap() {
   sed -e "$2" "$1" > "$1.new"
   if cmp -s "$1" "$1.new"; then rm -f "$1.new"; else cat "$1.new" > "$1"; rm -f "$1.new"; fi
 }
+
+# The commits this release carries, read before the version is written.
+since=$(cd "$repo" && git log -1 --format=%H -G'"version"' -- plugin/.claude-plugin/plugin.json 2>/dev/null || true)
+if [ -n "$since" ] && (cd "$repo" && git log --format=%B "$since..HEAD" -- plugin/ 2>/dev/null) | tr -d '\r' | grep -qiE '^Release-fix: *yes *$'; then fix=yes; fi
+[ "$fix" != yes ] || printf '%s\n' "$version" > "$plugin/.claude-plugin/last-fix.txt"
 
 swap "$plugin/.claude-plugin/plugin.json" '/^  "version":/s/"version": *"[^"]*"/"version": "'"$version"'"/'
 swap "$plugin/package.json" '/^  "version":/s/"version": *"[^"]*"/"version": "'"$version"'"/'

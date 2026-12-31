@@ -8,13 +8,60 @@
 #   UPDATE_SWITCH       "off" turns updates off (the repository variable SIPNSHIP_UPDATES)
 #   UPDATE_HOURS        the least time between two updates, 6 unless set (SIPNSHIP_UPDATE_HOURS)
 #   UPDATE_PLUGIN_DIR   a plugin already on disk, instead of fetching the release
+# A release marked as a fix for something broken does not wait: the public repository's .claude-plugin/last-fix.txt
+# names the newest one. An open update whose checks failed an hour ago or more gets them one more try.
+#   ACTIONS_TOKEN       the workflow's own token, which may run failed checks again; GH_TOKEN when unset
 # It works in a folder of its own beside the checkout, so the drain's checkout is never moved. The sync writes only what
 # it always writes: a file the project changed is never replaced. Every way out says why and ends green.
 
-# update_next NEWER HOURS NOW: reads this project's earlier changes on standard input, newest first, one a line:
+# update_older A B: succeeds when release A is older than release B.
+update_older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]; }
+
+# update_urgent ON NEWER FIX: succeeds when FIX, the newest release marked as a fix, is one this project (on ON) does
+# not have and that NEWER carries. Anything that is not a release number marks nothing.
+update_urgent() {
+  for uu_v in "$1" "$3"; do case "$uu_v" in ''|*[!0-9.]*) return 1 ;; esac; done
+  update_older "$1" "$3" && ! update_older "$2" "$3"
+}
+
+# update_newest: the newest release the public repository has tagged (no GitHub Release object is made for one), or
+# nothing when it cannot be read.
+update_newest() {
+  gh api repos/Pawper/sipnship-plugin/git/matching-refs/tags/v --jq '.[].ref' 2>/dev/null | tr -d '\r' | sed 's#^refs/tags/v##' |
+    grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
+}
+
+# update_retry_pick NOW: reads runs on standard input, one a line: id, status, conclusion ("none" while going), attempt,
+# when it last changed. Prints the ids of those that failed on their first try an hour ago or more.
+update_retry_pick() {
+  ur_tab=$(printf '\t')
+  while IFS="$ur_tab" read -r ur_id ur_status ur_end ur_try ur_at; do
+    [ "$ur_status" = completed ] && [ "$ur_try" = 1 ] || continue
+    case "$ur_end" in failure|timed_out) ;; *) continue ;; esac
+    ur_then=$(date -u -d "$ur_at" +%s 2>/dev/null) || continue
+    if [ $(( $1 - ur_then )) -ge 3600 ]; then echo "$ur_id"; fi
+  done
+}
+
+# update_retry REPO NUMBER: gives the open update's failed checks their one more try. GitHub counts the tries, so
+# nothing is recorded here and there is never a third.
+update_retry() {
+  ry_sha=$(gh api "repos/$1/pulls/$2" --jq .head.sha 2>/dev/null | tr -d '\r') || return 0
+  [ -n "$ry_sha" ] || return 0
+  gh api "repos/$1/actions/runs?head_sha=$ry_sha&per_page=100" --jq '.workflow_runs[] | [.id, .status, (.conclusion // "none"), .run_attempt, .updated_at] | @tsv' 2>/dev/null |
+    tr -d '\r' | update_retry_pick "$(date -u +%s)" | while read -r ry_id; do
+      if GH_TOKEN=${ACTIONS_TOKEN:-${GH_TOKEN:-}} gh api -X POST "repos/$1/actions/runs/$ry_id/rerun-failed-jobs" </dev/null >/dev/null 2>&1; then
+        echo "The checks of change $2 failed; they are given one more try."
+      else
+        echo "The checks of change $2 failed and could not be started again; the next look tries."
+      fi
+    done
+}
+
+# update_next NEWER HOURS NOW [URGENT]: reads this project's earlier changes on standard input, newest first, one a line:
 # number, branch, state, created at, merged (yes or no), title. Prints "add NUMBER BRANCH", "new BRANCH" or "wait: why".
 update_next() {
-  un_newer=$1; un_hours=$2; un_now=$3
+  un_newer=$1; un_hours=$2; un_now=$3; un_urgent=${4:-}
   un_tab=$(printf '\t'); un_last=""; un_open=""; un_hand=""; un_refused=""
   while IFS="$un_tab" read -r un_n un_ref un_state un_at un_merged un_title; do
     case "$un_ref" in
@@ -34,7 +81,7 @@ update_next() {
   if [ -n "$un_open" ]; then echo "add $un_open"; return 0; fi
   if [ -n "$un_hand" ]; then echo "wait: an update opened by hand is still open (change $un_hand); one is open at a time."; return 0; fi
   if [ -n "$un_refused" ]; then echo "wait: the update to $un_newer was closed without landing (change $un_refused), so it is not opened again."; return 0; fi
-  if [ -n "$un_last" ]; then
+  if [ -n "$un_last" ] && [ "$un_urgent" != yes ]; then
     un_then=$(date -u -d "$un_last" +%s 2>/dev/null) || un_then=""
     if [ -n "$un_then" ] && [ $(( un_now - un_then )) -lt $(( un_hours * 3600 )) ]; then
       echo "wait: the last update was started less than $un_hours hours ago."; return 0
@@ -66,7 +113,11 @@ update_main() {
   hours=${UPDATE_HOURS:-6}; case "$hours" in ''|*[!0-9]*) hours=6 ;; esac
   repo=${GH_REPO:?GH_REPO names the project}
   list=$(gh api "repos/$repo/pulls?state=all&per_page=100&sort=created&direction=desc" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | [.number, .head.ref, .state, .created_at, (if .merged_at then "yes" else "no" end), .title] | @tsv') || { echo "The project's changes could not be read; the update waits for the next look."; return 0; }
-  next=$(printf '%s\n' "$list" | tr -d '\r' | update_next "$newer" "$hours" "$(date -u +%s)")
+  on_now=$(tr -d ' \r' < .claude/sipnship-release.txt 2>/dev/null | sed -n 1p)
+  fix=$(gh api repos/Pawper/sipnship-plugin/contents/.claude-plugin/last-fix.txt -H 'Accept: application/vnd.github.raw+json' 2>/dev/null | tr -d ' \r' | sed -n 1p)
+  urgent=""
+  if update_urgent "$on_now" "$newer" "$fix"; then urgent=yes; echo "Release $fix fixes something broken, so this update does not wait."; fi
+  next=$(printf '%s\n' "$list" | tr -d '\r' | update_next "$newer" "$hours" "$(date -u +%s)" "$urgent")
   number=""
   case "$next" in
     wait:*) echo "No update is started: ${next#wait: }"; return 0 ;;
@@ -77,7 +128,7 @@ update_main() {
   [ -n "$default" ] || default=main
   # A new update waits while the line is busy with the builder's own work (spec 048, "Bundling"); an open one is
   # still added to. Runs that cannot be read hold nothing back.
-  if [ -z "$number" ] && { gh api "repos/$repo/actions/runs?status=in_progress&per_page=100" --jq '.workflow_runs[].head_branch' 2>/dev/null
+  if [ -z "$number" ] && [ -z "$urgent" ] && { gh api "repos/$repo/actions/runs?status=in_progress&per_page=100" --jq '.workflow_runs[].head_branch' 2>/dev/null
       gh api "repos/$repo/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[].head_branch' 2>/dev/null; } | update_busy "$default"; then
     echo "No update is started: the line is busy with your own changes."; return 0
   fi
@@ -88,14 +139,14 @@ update_main() {
     git_bounded 300 fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" || { echo "The update's branch could not be fetched; it waits for the next look."; return 0; }
     base="origin/$branch"
     on=$(MSYS_NO_PATHCONV=1 git_bounded 60 show "$base:.claude/sipnship-release.txt" 2>/dev/null | tr -d ' \r' | sed -n 1p)
-    if [ -n "$number" ] && [ "$on" = "$newer" ]; then echo "Change $number already brings this project to $newer."; return 0; fi
+    if [ -n "$number" ] && [ "$on" = "$newer" ]; then update_retry "$repo" "$number"; echo "Change $number already brings this project to $newer."; return 0; fi
   fi
   up_tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/sipnship-update.XXXXXX") || { echo "No folder could be made for the update."; return 0; }
   trap update_cleanup EXIT
   plugin=${UPDATE_PLUGIN_DIR:-}
   if [ -z "$plugin" ]; then
-    tag=$(gh api repos/Pawper/sipnship-plugin/releases/latest --jq .tag_name 2>/dev/null | tr -d '\r') || tag=""
-    case "$tag" in *"$newer") ;; *) echo "Release $newer is no longer the newest; the next look takes the newest."; return 0 ;; esac
+    [ "$(update_newest)" = "$newer" ] || { echo "Release $newer is no longer the newest; the next look takes the newest."; return 0; }
+    tag="v$newer"
     plugin="$up_tmp/plugin"
     git_bounded 300 -C "$up_tmp" clone -q --depth 1 --branch "$tag" -c core.autocrlf=false https://github.com/Pawper/sipnship-plugin.git plugin || { echo "Release $newer could not be fetched; the update waits for the next look."; return 0; }
   fi
