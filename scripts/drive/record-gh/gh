@@ -1,0 +1,21 @@
+#!/bin/sh
+# The gh of a recorded look (plan-record-lib.sh). Recording, it passes the call to the real gh and keeps the answer in
+# PLAN_RECORD/gh, one file a request (the last answer of a repeated one). With PLAN_REPLAY set it answers from those
+# files and calls nothing; a request never recorded fails, which every reader takes as not known.
+[ -n "${PLAN_RECORD:-}" ] || { echo "gh: no recorded look is named (PLAN_RECORD)" >&2; exit 127; }
+rg_ok=
+rg_key=$(printf '%s\037' "$@" | cksum); rg_key=${rg_key%% *}
+rg_f="$PLAN_RECORD/gh/$rg_key"
+if [ -n "${PLAN_REPLAY:-}" ]; then
+  [ -f "$rg_f.rc" ] || { echo "gh: no recorded answer for: gh $*" >&2; exit 1; }
+  cat "$rg_f.out"
+  IFS= read -r rg_rc < "$rg_f.rc"; exit "$rg_rc"
+fi
+# Only a path, never this file and never a bare name: a bare "gh" is found on the path as this file again, for ever.
+case "${SIPNSHIP_RECORD_GH:-}" in */record-gh/gh) ;; */*) rg_ok=yes ;; esac
+[ "${rg_ok:-}" = yes ] || { echo "gh: the recording named no gh to pass its calls to" >&2; exit 127; }
+"$SIPNSHIP_RECORD_GH" "$@" > "$rg_f.out.$$"; rg_rc=$?
+cat "$rg_f.out.$$"
+printf '%s\n' "$*" > "$rg_f.args"
+mv -f "$rg_f.out.$$" "$rg_f.out" && printf '%s\n' "$rg_rc" > "$rg_f.rc"
+exit "$rg_rc"

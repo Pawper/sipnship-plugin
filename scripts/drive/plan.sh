@@ -11,7 +11,7 @@
 # Reads .claude/project-drive.json when present: runners (an optional cap on
 # the agents at once; with none, the runners GitHub lists online and free decide),
 # maxAgents (4), maxMinutes (90), queueLogGlob, ownerDecisions, and the
-# round's choices drive_settings reads (round-lib.sh): unitsPerRound (2),
+# round's choices (node/settings.mjs): unitsPerRound (2),
 # dispatchModel, setAsideAfterReds (2), summaryAt, healthNote.
 # Open pull requests are read again over REST (round-lib.sh, overlay_rest): one
 # conflicting with main is merge-main, one red too often is set-aside.
@@ -19,6 +19,9 @@ here=$(dirname "$0")
 # The whole run is bounded, and the bound and its words live in plan-bound-lib.sh with the ones the look
 # that bounds this run from outside uses (#1937, #3541). Returns only inside the bounded run itself.
 . "$here/plan-bound-lib.sh"; plan_bound_self "$0" "$@"; PLAN_T0=$(date +%s)  # the run's own start, for a shell with no SECONDS (plan_elapsed)
+# A look can be recorded and replayed (PLAN_RECORD names a folder under .scratch/). Before anything here defines a gh of
+# its own, so the recording is put in front of the real program.
+. "$here/plan-record-lib.sh"; plan_record_start "$here"
 
 . "$here/../../hooks/scripts/lib.sh"; . "$here/../../hooks/scripts/budget-rest-lib.sh"; [ -z "${SIPNSHIP_DRIVE_TOKEN:-}" ] || export GH_TOKEN="$SIPNSHIP_DRIVE_TOKEN"; budget_floor_stop "$(budget_read_logged .)" "$(date +%s)"  # #2863: an identity of the drive's own where the owner set one, and the floor budget-rest-lib.sh keeps for a look the single-call guard cannot see once it has started
 . "$here/../../hooks/scripts/session-brief-lib.sh"
@@ -75,18 +78,9 @@ while [ $# -gt 0 ]; do
 done
 
 runners=2; runners_cap=0; max_agents=4; max_minutes=90; queue_glob=""; owner_phrases=""; priorities=""
-wm_var=$(workflow_models_variable)
-settings=$(workflow_models_fill "$(drive_settings '{}')" '{}' "$wm_var")
-if [ -f .claude/project-drive.json ]; then
-  cfg=$(cat .claude/project-drive.json)
-  n=$(json_number "$cfg" runners); [ -n "$n" ] && runners_cap=$n
-  n=$(json_number "$cfg" maxAgents); [ -n "$n" ] && max_agents=$n
-  n=$(json_number "$cfg" maxMinutes); [ -n "$n" ] && max_minutes=$n
-  queue_glob=$(json_field "$cfg" queueLogGlob)
-  settings=$(workflow_models_fill "$(drive_settings "$cfg")" "$cfg" "$wm_var"); priorities=$(drive_priorities "$cfg")
-  owner_phrases=$(printf '%s' "$cfg" | awk 'BEGIN { RS = "\001" } { i = index($0, "\"ownerDecisions\""); if (!i) exit; s = substr($0, i); j = index(s, "["); k = index(s, "]"); if (!j || !k) exit; print substr(s, j + 1, k - j - 1) }' \
-    | tr ',' '\n' | sed 's/^[ \t"]*//;s/[ \t"]*$//' | sed '/^$/d')
-fi
+. "$here/plan-settings-lib.sh"  # the project's settings, read in one Node start (node/settings.mjs, #6838)
+wm_var=$(workflow_models_variable); plan_record workflow-models "$wm_var"
+plan_settings "$wm_var" || { echo "not published: the drive's settings could not be read (it needs Node.js 18 or later)."; exit 0; }
 
 if [ -n "$facts_file" ] && [ -f "$facts_file" ]; then
   facts=$(cat "$facts_file")
@@ -100,7 +94,7 @@ if [ -z "$facts" ]; then
 fi
 grep -q "can't read check results" "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null && plan_say "this token can't read check results; the checks are read from the Actions runs and commit statuses instead"
 rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
-facts=$(facts_without_closed "$facts"); issue_reads_start "$facts" .scratch/drive/issue-reads; plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
+plan_record facts "$facts"; facts=$(facts_without_closed "$facts"); issue_reads_start "$facts" .scratch/drive/issue-reads; plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
 
 rules=""
 [ -f scripts/ci/classes.txt ] && [ -f scripts/ci/lib.sh ] && rules=$(cat scripts/ci/classes.txt)

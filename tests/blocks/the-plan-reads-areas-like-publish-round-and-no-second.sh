@@ -183,7 +183,7 @@ gh() {
   case "$*" in *--paginate*) sm_n=150 ;; *) sm_n=100 ;; esac
   seq 1 "$sm_n" | while read -r sm_i; do if [ "$sm_i" -eq 130 ]; then printf 'Summary for %s, written on the second page\n' "$sm_today"; else printf 'Watering note %s\n' "$sm_i"; fi; done
 }
-sm_run() ( settings=$(drive_settings '{"summaryAt":"00:00"}'); auto="on 77"; summary_note )
+sm_run() ( settings=$(node "$root/scripts/drive/node/settings.mjs" settings '{"summaryAt":"00:00"}'); auto="on 77"; summary_note )
 eq "a summary on the second page of 150 comments is seen, so none is due" "" "$(sm_run)"
 gh() { seq 1 150 | sed 's/^/Watering note /'; }
 eq "no summary in the day still says it is due" "1" "$(sm_run | grep -c '^summary: due; post today')"

@@ -36,7 +36,7 @@ eq "a question, then its withdrawal, is answered; a question alone is open" "yes
 eq "a question, its answer and the drive's reading of it are answered" "yes" "$(ask_answered 'q a r')"
 # A summary under a heading mark is still today's summary (#1869).
 rn_today=$(date +%Y-%m-%d)
-rn_run() ( settings=$(drive_settings '{"summaryAt":"00:00"}'); auto="on 77"; summary_note )
+rn_run() ( settings=$(node "$root/scripts/drive/node/settings.mjs" settings '{"summaryAt":"00:00"}'); auto="on 77"; summary_note )
 gh() { printf '## Summary for %s\nWatering done.\n' "$rn_today"; }
 eq "a summary written under a heading mark is found, so none is due" "" "$(rn_run)"
 gh() { printf 'Watering note\n'; }

@@ -1,5 +1,6 @@
 section 'the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)'
 . "$root/scripts/drive/priority-lib.sh"
+pz_read() { node "$root/scripts/drive/node/settings.mjs" priorities "$1"; }
 . "$root/scripts/drive/ask-gate-lib.sh"
 . "$root/scripts/drive/done-lib.sh"
 . "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
@@ -11,14 +12,14 @@ section 'the drive puts priority work first and keeps a hopeless ask-fix quiet (
 pz_t=$(printf '\t')
 pz_cfg='{"ownerDecisions": ["prices"], "priorities": ["review: it unblocks your reviews", "queue: it makes your rounds faster"], "unitsPerRound": 2}'
 eq "the config's priorities are read in order, each with its words" "review${pz_t}it unblocks your reviews
-queue${pz_t}it makes your rounds faster" "$(drive_priorities "$pz_cfg")"
-eq "no priorities key, no entries" "" "$(drive_priorities '{"unitsPerRound": 2}')"
+queue${pz_t}it makes your rounds faster" "$(pz_read "$pz_cfg")"
+eq "no priorities key, no entries" "" "$(pz_read '{"unitsPerRound": 2}')"
 pz_areas="review specs/024/ packages/web/src/review-
 queue packages/core/src/queue-
 beds packages/web/src/beds-"
 pz_guess=$(printf '1\tTint the beds\tpackages/web/src/beds-card.ts\n2\tShow the review drawer\tpackages/web/src/review-drawer.ts\n3\tFaster queue\tpackages/core/src/queue-rows.ts\n4\tWater schedule\tpackages/web/src/beds-water.ts\n')
 pz_facts=$(printf 'issue\t1\tTint\tstate:ready\t2026-11-14T00:00:00Z\tb\nissue\t2\tDrawer\tstate:ready\t2026-11-14T00:00:00Z\tb\nissue\t3\tQueue\tstate:ready\t2026-11-14T00:00:00Z\tb\nissue\t4\tWater\tstate:ready,Garden\t2026-11-14T00:00:00Z\tb\n')
-pz_pri=$(priority_issues "$(drive_priorities "$pz_cfg")" "$pz_guess" "$pz_facts" "$pz_areas")
+pz_pri=$(priority_issues "$(pz_read "$pz_cfg")" "$pz_guess" "$pz_facts" "$pz_areas")
 eq "an issue in a priority area gets its entry's place and words, one outside gets none" "2${pz_t}1${pz_t}it unblocks your reviews
 3${pz_t}2${pz_t}it makes your rounds faster" "$pz_pri"
 eq "a priority can be a label" "4${pz_t}1${pz_t}it matters" "$(priority_issues "$(printf 'garden%sit matters\n' "$pz_t")" "$pz_guess" "$pz_facts" "$pz_areas")"
@@ -34,9 +35,9 @@ eq "a fix for main still leads a priority" "dispatch 1${pz_t}Tint the beds${pz_t
 dispatch 2${pz_t}Show the review drawer${pz_t}First: it unblocks your reviews" "$(apply_units "$pz_round" "$pz_units" 2 ' 1 ' "$pz_pri" | grep '^dispatch')"
 eq "an approved dispatch that went First is not held behind the running round" "dispatch 2${pz_t}Drawer${pz_t}First: it unblocks your reviews
 held: 1 dispatch goal(s) wait for the running round (#9) to land" "$(hold_dispatch "$(printf 'dispatch 2\tDrawer\tFirst: it unblocks your reviews\ndispatch 3\tBeds\n')" 9)"
-eq "plan.sh reads the config's priorities and hands them to the units" "1 1" "$(grep -c 'drive_priorities "$cfg"' "$root/scripts/drive/plan.sh") $(grep -c 'priority_issues "$priorities"' "$root/scripts/drive/plan.sh")"
+eq "plan.sh reads the config's priorities and hands them to the units" "1 1" "$(cd "$(mktemp -d)" && mkdir .claude && printf '%s' "$pz_cfg" > .claude/project-drive.json && . "$root/scripts/drive/plan-settings-lib.sh" && here="$root/scripts/drive" && plan_settings '' && printf '%s\n' "$priorities" | grep -c "^review${pz_t}") $(grep -c 'priority_issues "$priorities"' "$root/scripts/drive/plan.sh")"
 if [ -f "$root/../.claude/project-drive.json" ]; then
-  pz_pri_cfg=$(drive_priorities "$(cat "$root/../.claude/project-drive.json")")
+  pz_pri_cfg=$(pz_read "$(cat "$root/../.claude/project-drive.json")")
   eq "this project's config names review and speed work first" "review 1 1" "$(printf '%s\n' "$pz_pri_cfg" | head -n 1 | cut -f1) $(printf '%s\n' "$pz_pri_cfg" | grep -c 'it unblocks your reviews' | awk '$1 > 0 { print 1 }') $(printf '%s\n' "$pz_pri_cfg" | grep -c 'it makes your rounds faster' | awk '$1 > 0 { print 1 }')"
 fi
 if [ -f "$root/../scripts/ci/cross-cutting.txt" ]; then

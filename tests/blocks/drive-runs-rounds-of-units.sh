@@ -5,40 +5,40 @@ section 'drive runs rounds of units'
 . "$root/scripts/drive/hold-reasons-lib.sh"
 . "$root/scripts/drive/round-lib.sh"
 . "$root/scripts/drive/workflow-models-lib.sh"
+rd_settings() { node "$root/scripts/drive/node/settings.mjs" settings "$1" "${2:-}"; }
 . "$root/scripts/drive/round-notes-lib.sh"
 . "$root/scripts/drive/round-sizing-lib.sh"
 . "$root/scripts/drive/round-state-lib.sh"
 . "$root/scripts/drive/plan-read-lib.sh"
-rd_defaults=$(drive_settings '{}')
+rd_defaults=$(rd_settings '{}')
 eq "every round key has its default" "2||2|||" "$(for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthCommand healthAbove; do printf '%s|' "$(setting "$rd_defaults" $k)"; done | sed 's/|$//')"
 rd_cfg='{"unitsPerRound": 5, "dispatchModel": "sonnet", "setAsideAfterReds": 3, "summaryAt": "07:00", "healthNote": {"command": "echo 9.5", "name": "free disk (GB)", "above": 8}}'
-rd_set=$(drive_settings "$rd_cfg")
+rd_set=$(rd_settings "$rd_cfg")
 rd_wf='{"unitsPerRound": 3, "workflowModels": {"round": "haiku", "dispatch": "sonnet"}}'
-rd_fill() { workflow_models_fill "$(drive_settings "$1")" "$1"; }
+rd_fill() { rd_settings "$1"; }
 eq "the saved choice fills the model lines a project left empty" "haiku|sonnet" "$(rd_w=$(rd_fill "$rd_wf"); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
 eq "a model written by hand wins over the saved choice" "opus|opus" "$(rd_w=$(rd_fill '{"roundModel": "opus", "dispatchModel": "opus", "workflowModels": {"round": "haiku", "dispatch": "sonnet"}}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
 eq "a project with no saved choice keeps both model lines empty" "|" "$(rd_w=$(rd_fill '{}'); printf '%s|%s' "$(setting "$rd_w" roundModel)" "$(setting "$rd_w" dispatchModel)")"
-here="$root/scripts/drive"  # where the variable's reader is found, as plan.sh sets it
 rd_var=$(cat "$root/tests/fixtures/workflow-line-claude.txt")  # the whole saved choice: coordinate on Sonnet (low), a small change on Opus (high)
 rd_vard=$(cat "$root/tests/fixtures/workflow-line.txt")  # the recommended one: Hermes coordinates, so Haiku (low) is second; Haiku (medium) for a small change
-rd_fillv() { workflow_models_fill "$(drive_settings "$1")" "$1" "$rd_var"; }
+rd_fillv() { rd_settings "$1" "$rd_var"; }
 rd_models() { printf '%s|%s' "$(setting "$1" roundModel)" "$(setting "$1" dispatchModel)"; }
 eq "the repository variable fills the model lines when the project's file has no choice" "sonnet|opus" "$(rd_models "$(rd_fillv '{}')")"
 rd_eff() { printf '%s|%s' "$(setting "$1" roundEffort)" "$(setting "$1" dispatchEffort)"; }
 eq "the variable's effort goes with the model it was chosen for" "low|high" "$(rd_eff "$(rd_fillv '{}')")"
-eq "a Hermes first choice falls to the Claude second choice" "haiku|haiku" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' "$rd_vard")")"
-eq "and takes that choice's effort" "low|medium" "$(rd_eff "$(workflow_models_fill "$(drive_settings '{}')" '{}' "$rd_vard")")"
+eq "a Hermes first choice falls to the Claude second choice" "haiku|haiku" "$(rd_models "$(rd_settings '{}' "$rd_vard")")"
+eq "and takes that choice's effort" "low|medium" "$(rd_eff "$(rd_settings '{}' "$rd_vard")")"
 eq "no effort is set beside a model written by hand" "|" "$(rd_eff "$(rd_fillv '{"roundModel": "haiku", "dispatchModel": "haiku"}')")"
 eq "no effort is set beside the file's own saved models" "|" "$(rd_eff "$(rd_fillv "$rd_wf")")"
-eq "a variable that is not the saved shape changes nothing" "|" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' '{"round":"sonnet","dispatch":"opus"}')")"
-eq "a saved choice the list does not offer changes nothing" "|" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' "$(printf '%s' "$rd_var" | sed 's/"sonnet"/"gpt-9"/')")")"
+eq "a variable that is not the saved shape changes nothing" "|" "$(rd_models "$(rd_settings '{}' '{"round":"sonnet","dispatch":"opus"}')")"
+eq "a saved choice the list does not offer changes nothing" "|" "$(rd_models "$(rd_settings '{}' "$(printf '%s' "$rd_var" | sed 's/"sonnet"/"gpt-9"/')")")"
 eq "the file's own saved choice wins over the variable" "haiku|sonnet" "$(rd_models "$(rd_fillv "$rd_wf")")"
 eq "a roundModel written by hand is never overridden by the variable" "haiku|opus" "$(rd_models "$(rd_fillv '{"roundModel": "haiku"}')")"
 eq "a dispatchModel written by hand is never overridden by the variable" "sonnet|haiku" "$(rd_models "$(rd_fillv '{"dispatchModel": "haiku"}')")"
 eq "both written by hand: the variable changes nothing" "haiku|haiku" "$(rd_models "$(rd_fillv '{"roundModel": "haiku", "dispatchModel": "haiku"}')")"
-eq "no variable and no file choice: both lines stay empty" "|" "$(rd_models "$(workflow_models_fill "$(drive_settings '{}')" '{}' '')")"
+eq "no variable and no file choice: both lines stay empty" "|" "$(rd_models "$(rd_settings '{}' '')")"
 eq "the environment's own variable is read without a network call" "$rd_var" "$(SIPNSHIP_WORKFLOW_MODELS="$rd_var" workflow_models_variable)"
-eq "the project's file is not touched: filling is text in, text out" "yes" "$(grep -q 'printf' "$root/scripts/drive/workflow-models-lib.sh" && ! grep -qE '> *\.claude|project-drive\.json *$|sed -i' "$root/scripts/drive/workflow-models-lib.sh" && echo yes)"
+eq "the project's file is not touched: filling is text in, text out" "yes" "$(! grep -qE 'writeFile|appendFile' "$root/scripts/drive/node/settings.mjs" && echo yes)"
 eq "the saved choice does not disturb the other round keys" "3" "$(setting "$(rd_fill "$rd_wf")" unitsPerRound)"
 eq "a project's choices are read" "5|sonnet|3|07:00|echo 9.5|free disk (GB)|8" "$(for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthCommand healthName healthAbove; do printf '%s|' "$(setting "$rd_set" $k)"; done | sed 's/|$//')"
 eq "the template's example config names every round key" "yes" "$(t=$(cat "$root/templates/.claude/project-drive.json"); for k in unitsPerRound dispatchModel setAsideAfterReds summaryAt healthNote; do printf '%s' "$t" | grep -q "\"$k\"" || { echo "no $k"; exit; }; done; echo yes)"

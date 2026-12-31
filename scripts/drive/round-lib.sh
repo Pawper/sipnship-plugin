@@ -3,42 +3,10 @@
 # choices, what REST says of each open pull request, landing through the
 # queue, the daily summary, the health note, and the one-round-at-a-time
 # rule. Nothing here runs git or gh; every function takes text and prints
-# text, and tests/run.sh covers each. drive_settings needs json_field
-# (hooks/scripts/lib.sh) and json_number (hooks/scripts/session-brief-lib.sh).
+# text, and tests/run.sh covers each. The round's choices themselves are read
+# by node/settings.mjs.
 
-# drive_settings JSON
-# The round's choices from .claude/project-drive.json, each with its
-# default, one "KEY<TAB>VALUE" line each, in this order:
-#   unitsPerRound      the most units one round holds (default 2)
-#   dispatchModel      the model each unit's agent runs on (default empty:
-#                      the model the agent-model hook allows for its tier)
-#   setAsideAfterReds  a pull request red this many times is set aside
-#                      (default 2; 0 never)
-#   summaryAt          local HH:MM for the once-a-day summary (default
-#                      empty: no summary)
-#   healthCommand      healthNote.command, which prints one number
-#                      (default empty: no health note)
-#   healthName         healthNote.name: what the number is, in plain words
-#   healthAbove        healthNote.above: over this, a restart is recommended
-drive_settings() {
-  ds_n=$(json_number "$1" unitsPerRound); [ -n "$ds_n" ] || ds_n=2
-  ds_r=$(json_number "$1" setAsideAfterReds); [ -n "$ds_r" ] || ds_r=2
-  ds_h=$(printf '%s' "$1" | awk 'BEGIN { RS = "\001" } { i = index($0, "\"healthNote\""); if (!i) exit; s = substr($0, i); j = index(s, "{"); k = index(s, "}"); if (!j || !k || k < j) exit; print substr(s, j, k - j + 1) }')
-  printf 'unitsPerRound\t%s\n' "$ds_n"
-  printf 'dispatchModel\t%s\n' "$(json_field "$1" dispatchModel)"
-  printf 'setAsideAfterReds\t%s\n' "$ds_r"
-  printf 'summaryAt\t%s\n' "$(json_field "$1" summaryAt)"
-  ds_cmd=""; ds_name=""; ds_above=""
-  if [ -n "$ds_h" ]; then
-    ds_cmd=$(json_field "$ds_h" command)
-    ds_name=$(json_field "$ds_h" name); [ -n "$ds_name" ] || ds_name="the machine's health figure"
-    ds_above=$(json_number "$ds_h" above)
-  fi
-  printf 'healthCommand\t%s\nhealthName\t%s\nhealthAbove\t%s\n' "$ds_cmd" "$ds_name" "$ds_above"
-}
-
-# setting SETTINGS KEY
-# One value from drive_settings' output.
+# One value from the round's choices (node/settings.mjs).
 setting() {
   printf '%s\n' "$1" | awk -F'\t' -v k="$2" '$1 == k { sub(/^[^\t]*\t/, ""); print; exit }'
 }
