@@ -79,5 +79,5 @@ refused_asked_comment() {
 # refused_ask_body TITLE WORDS: the ask left on the change's issue once two agents could not get it landed, in the shape
 # every ask takes: what happened, the question on one line, numbered choices, one recommended for the builder's benefit.
 refused_ask_body() {
-  printf '%s “%s”, and the queue still will not land it. %s\n\nWho should take the step that lets this change land?\n\n1. I will: you take the step yourself, and the queue lands the change on its next look. Recommended. Two agents could not do it, so your own hand gets it landed soonest.\n2. One more agent: your drive sends a third agent with the same step to take.\n' "$REFUSED_ASK_HEAD" "$1" "$2"
+  printf '%s “%s”, and the queue still will not land it. %s\n\nWho should take the step that lets this change land?\n\n1. I will: you take the step yourself, and the queue lands the change on its next look. Recommended. Two agents could not do it, so your own hand gets it landed soonest.\n2. One more agent: your drive sends a third agent with the same step to take.\n' "$REFUSED_ASK_HEAD" "$1" "${2%% What the queue saw:*}"
 }

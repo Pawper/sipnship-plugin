@@ -240,7 +240,10 @@ drain_passed_over() {
 # passed.tsv for the Queue tab, adds to the pick any it has no reason to
 # leave, and sets passed_n for the round's last line.
 passed_round() {
+  pr_red=$(! command -v redmerged_held >/dev/null 2>&1 || redmerged_held) # red when merged, left until it or main moves (queue/red-merged.sh, #7035)
+  [ -z "$pr_red" ] || pick=$(redmerged_without "$pick" "$pr_red" "${rush_now:-}")
   pr_lines=$(drain_passed_over "$open" "$base" "$pick" "$tried" "$(printf '%s' "${rush_now:-}" | awk '{ print $1 }')" "${rm_issue:-}" "$(cat "$flaky_dir/tried-why.tsv" 2>/dev/null)")
+  [ -z "$pr_red" ] || pr_lines=$(redmerged_say "$pr_lines" "$pr_red")
   pr_at=$(date -d "@$(( $(date +%s) + ${QUEUE_DUE_STUCK_MINUTES:-10} * 60 ))" '+%-I:%M %p' 2>/dev/null)
   pr_lines=$(passed_could_not "$(printf '%s\n' "$pr_lines" | awk -F'\t' '$2 != ""')" "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "${pr_at:-soon}"; printf '%s\n' "$pr_lines" | awk -F'\t' 'NF >= 1 && $1 != "" && $2 == ""')
   printf '%s\n' "$pr_lines" | awk -F'\t' '$2 != ""' > "$flaky_dir/passed.tsv" 2>/dev/null || true
@@ -281,6 +284,7 @@ drain_again_wanted() {
 drain_again_if_stuck() {
   [ -n "$(printf '%s' "$2" | tr -d ' \n')" ] || return 0
   [ "$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1)" = "$1" ] || return 0
+  ! command -v redmerged_held >/dev/null 2>&1 || set -- "$1" "$(redmerged_without "$2" "$(redmerged_held)" "")"; [ -n "$2" ] || return 0
   [ "$(drain_again_wanted "$(cat "$flaky_dir/tries.tsv" 2>/dev/null)" "$2" "${PASSED_TRIES_LIMIT:-3}")" = yes ] || { say "Green changes were tried and did not land, and no next drain is started: each has used its ${PASSED_TRIES_LIMIT:-3} tries, or none was recorded as tried; the schedule or a person starts one."; return 0; }
   [ -f "${QUEUE_DRAIN_WORKFLOW:-.github/workflows/queue-drain.yml}" ] || { say "Green changes did not land and main did not move; run --drain again."; return 0; }
   command -v gh_write >/dev/null 2>&1 || gh_write() { GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh "$@"; }

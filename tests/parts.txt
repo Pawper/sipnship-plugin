@@ -226,6 +226,7 @@ shell-1 a red or conflicting change whose closing issue carries a plain taken no
 shell-5 an agent the claim would turn away is not owed, unsent work of an ended one is sent, and a slow search lists what it found (#5859, #5874, #5877, #5910)
 shell-1 an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
 queue a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
+queue a change red only once the queue merged it gets one note for its head and is left alone until it or main moves (#7035)
 shell-1 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
 shell-5 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
 shell-6 a drive look reads each GitHub answer once (#2863)

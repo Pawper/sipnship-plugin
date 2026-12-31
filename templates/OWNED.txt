@@ -190,6 +190,7 @@ scripts/ci/queue/halving.sh
 scripts/ci/queue/gather-time.sh
 scripts/ci/queue/batch-land.sh
 scripts/ci/queue/passed.sh
+scripts/ci/queue/red-merged.sh
 scripts/ci/queue/attention.sh
 scripts/ci/queue/budget.sh
 scripts/ci/queue/lock.sh

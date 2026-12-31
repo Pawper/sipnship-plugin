@@ -200,14 +200,14 @@ package-lock.json"*|*"/package-lock.json"*|*"pnpm-lock.yaml"*|*"yarn.lock"*|*"
 package.json"*|*"/package.json"*) ensure_modules ;; esac
   if [ -n "$typecheck" ] && [ "${tc_redfix:-}" != yes ] && ! typecheck_ok "$changed" "$wt"; then
     git -C "$wt" reset -q --hard "$good"
-    batch_out "$pr" "dropped" "the type-check went red after merging it: $(head -n 1 "$flaky_dir/typecheck.err" 2>/dev/null | tr -d '\r')"
+    batch_out "$pr" "dropped" "the type-check went red after merging it: $(head -n 1 "$flaky_dir/typecheck.err" 2>/dev/null | tr -d '\r')"; ! command -v redmerged_tell >/dev/null 2>&1 || redmerged_tell "$pr" "$head" "the type-check went red after merging it" "$typecheck" "$flaky_dir/typecheck.err"
     dropped="$dropped $pr"
     continue
   fi;   b_lap "#$pr: type-check"
   red=""; not_run=""
   for f in $(tests_for_diff "$changed"); do
     [ -f "$wt/$f" ] || continue
-    rc=0; (cd "$wt" && $test_one "$f") >/dev/null 2>"$flaky_dir/test.err" || rc=$?
+    rc=0; (cd "$wt" && $test_one "$f") >"$flaky_dir/test.out" 2>"$flaky_dir/test.err" || rc=$?
     if [ "$rc" -eq 3 ]; then
       # Its runner could not be told: not run here, never red.
       not_run="$not_run $f"
@@ -223,13 +223,13 @@ package.json"*|*"/package.json"*) ensure_modules ;; esac
     fi
     if [ "$rc" -ne 0 ]; then
       red=$f
-      [ -s "$flaky_dir/test.err" ] && echo "  $(tail -n 3 "$flaky_dir/test.err" | tr '\r\n' '  ')"
+      ! command -v redmerged_error >/dev/null 2>&1 || redmerged_error "$flaky_dir/test.err" "$flaky_dir/test.out" | sed 's/^/  /'
       break
     fi
   done
   if [ -n "$red" ]; then
     git -C "$wt" reset -q --hard "$good"
-    batch_out "$pr" "dropped" "$red went red after merging it"
+    batch_out "$pr" "dropped" "$red went red after merging it"; ! command -v redmerged_tell >/dev/null 2>&1 || redmerged_tell "$pr" "$head" "$red went red after merging it" "$(redmerged_command "$red")" "$flaky_dir/test.err" "$flaky_dir/test.out"
     dropped="$dropped $pr"
     continue
   fi;   b_lap "#$pr: its test files"

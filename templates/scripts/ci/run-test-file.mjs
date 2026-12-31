@@ -79,7 +79,7 @@ process.chdir(root);
 const relative = path.relative(root, absolute).split(path.sep).join('/');
 
 if (runner === 'node') {
-  const r = spawnSync(process.execPath, ['--test', relative], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const r = spawnSync(process.execPath, ['--test', relative], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.error) {
     process.stderr.write(`node --test could not start for ${relative} (${r.error.message}).\n`);
     process.exit(2);
