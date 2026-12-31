@@ -81,6 +81,18 @@ ap_bound_reads() {
   }
 }
 
+# ap_claim_read N (#7074): one issue's holder, as `claim.sh N blocked` prints it, but never past the check's own time. These reads
+# run after the round is settled, where the check no longer stops itself, so on a large board one slow read held the whole look until
+# it was cut from outside at the "units fitted" step with nothing started. A read cut here is noted like any other cut read, and
+# ap_cut_gate holds the goals that start an agent, saying so, so the look ends in its own words and the next one reads again.
+ap_claim_read() {
+  command -v timeout >/dev/null 2>&1 || { sh "$here/claim.sh" "$1" blocked 2>/dev/null; return 0; }
+  apc_left=$(( ${APPROVAL_SECONDS:-90} - $(date +%s) + ap_t0 )); [ "$apc_left" -ge "${APPROVAL_CLAIM_MIN:-10}" ] || apc_left=${APPROVAL_CLAIM_MIN:-10}
+  timeout -k 5 "$apc_left" sh "$here/claim.sh" "$1" blocked 2>/dev/null; apc_rc=$?
+  case "$apc_rc" in 124|137) echo "the holders of the work to start" >> "$AP_CUT_FILE" 2>/dev/null ;; esac
+  return 0
+}
+
 # ap_cut_reads: the reads cut so far, "A, B"; nothing when none. Under Auto Drive who is signed in decides
 # nothing (approval.sh's $auto), so that one is not counted.
 ap_cut_reads() {

@@ -25,4 +25,8 @@ printf 'mkdir -p .scratch/drive; echo "approval: step comments read, 3s in" >> .
 printf 'echo "proposal for Friday"\n' > "$sr_d/plan.sh"; : > "$sr_d/none.sh"
 sr_wake=$( cd "$sr_d" && rm -rf .scratch && WAKE_APPROVAL_SECONDS=3 WAKE_FIX_SIDE="$sr_d/none.sh" WAKE_CLAIM_STALE="$sr_d/none.sh" WAKE_FIX_OWED="$sr_d/none.sh" WAKE_FIX_MAIN_OWED="$sr_d/none.sh" WAKE_AHEAD="$sr_d/none.sh" WAKE_SPEND="$sr_d/none.sh" WAKE_UPDATE="$sr_d/none.sh" WAKE_PREPARE="$sr_d/none.sh" WAKE_PLAN="$sr_d/plan.sh" WAKE_APPROVAL="$sr_d/slow.sh" WAKE_REQUESTS="$sr_d/none.sh" PATH="$sr_d/bin:$PATH" sh "$root/scripts/drive/wake-check.sh" 2>/dev/null )
 eq "an approval stopped at its bound names the step it got to" "1" "$(printf '%s\n' "$sr_wake" | grep -c '^nothing: the approval did not finish in 3 seconds (the last step it finished was "comments read")')"
+# A holder read that never comes back is cut at the check's own time and named, so the look ends in its own words (#7074).
+mkdir -p "$sr_d/slowclaim"; printf 'sleep 30\n' > "$sr_d/slowclaim/claim.sh"
+sr_cut=$( cd "$sr_d" && rm -rf .scratch && . "$root/scripts/drive/approval-time-lib.sh" && mkdir -p .scratch/drive && here="$sr_d/slowclaim" && ap_t0=$(date +%s) && APPROVAL_SECONDS=1 && APPROVAL_CLAIM_MIN=1 && ap_claim_read 214 >/dev/null; ap_cut_reads )
+eq "a holder read past the check's time is cut and named" "the holders of the work to start" "$sr_cut"
 rm -rf "$sr_d"
