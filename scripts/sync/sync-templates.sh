@@ -277,7 +277,7 @@ record=""; was=$(release_recorded)
 work=$(printf '%s%s%s%s%s' "$changed" "$missing" "$defaults" "$newfiles" "$carry$page" | tr -d ' ')
 [ -n "$work" ] || echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."
 [ -z "$record" ] || echo "  release:  $record records ${was:-no release}; --apply records $version"
-[ -n "$work$record" ] || exit 0
+[ -n "$work$record" ] || { report_landing; exit 0; } # already current: the queue check reads the repository, not the files (#7023)
 report_deploy_hints
 report_variables
 report_landing
