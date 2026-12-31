@@ -7,7 +7,7 @@
 #
 #   sh scripts/ci/add-linux-runner.sh --check
 #       says what is missing (Node, git, curl, tar, jq, the libraries the runner needs) and changes nothing
-#   RUNNER_TOKEN=... sh scripts/ci/add-linux-runner.sh --repo OWNER/REPO --name NAME [--labels A,B] [--root DIR]
+#   RUNNER_TOKEN=... sh scripts/ci/add-linux-runner.sh --repo OWNER/REPO --name NAME [--labels A,B] [--no-default-labels] [--root DIR]
 #       downloads the current runner into DIR/NAME (default ~/actions-runner-REPO/NAME), registers it with the
 #       labels self-hosted,linux,x64,linux-build (the label ci.yml's Linux job asks for), and writes its .env
 #
@@ -17,7 +17,7 @@
 # a job uses the token GitHub gives that job. To start the runner and keep it up, see add-linux-runner.ps1
 # (without systemd the runner's own run.sh is the process; with it, WSL stays awake while that process runs).
 set -u
-mode=install; repo=; name=; labels=self-hosted,linux,x64,linux-build; root=
+mode=install; repo=; name=; labels=self-hosted,linux,x64,linux-build; root=; only=
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) mode=check ;;
@@ -26,6 +26,7 @@ while [ $# -gt 0 ]; do
     --repo) repo=$2; shift ;;
     --name) name=$2; shift ;;
     --labels) labels=$2; shift ;;
+    --no-default-labels) only=--no-default-labels ;;
     --root) root=$2; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -110,7 +111,7 @@ mv "$dir/runner.tar.gz" "$dir/runner.tar.gz.downloaded"
 printf 'GIT_TERMINAL_PROMPT=0\n' >> "$dir/.env"
 cd "$dir" || exit 1
 ./config.sh --unattended --url "https://github.com/$repo" --token "$RUNNER_TOKEN" --name "$name" \
-  --labels "$labels" --work _work --replace >/dev/null || { echo "The runner could not register (config.sh failed)." >&2; exit 1; }
+  --labels "$labels" $only --work _work --replace >/dev/null || { echo "The runner could not register (config.sh failed)." >&2; exit 1; }
 start_script "$dir" > "$dir/start.sh"
 chmod +x "$dir/start.sh"
 echo "Runner $name is registered in $dir. Start it with: $dir/start.sh"

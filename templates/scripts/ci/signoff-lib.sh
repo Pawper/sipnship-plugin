@@ -39,7 +39,7 @@ signoff_runner_var() {
 signoff_build_runners() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v m="$2" '
     BEGIN { n = split(m, mk, ",") }
-    NF == 0 || index("," $4 ",", ",landing,") { next }
+    NF == 0 || index("," $4 ",", ",landing,") || index("," $4 ",", ",linux-landing,") { next }
     { ok = n > 0; for (i = 1; i <= n; i++) if (index("," $4 ",", "," mk[i] ",") == 0) ok = 0; if (!ok) print }'
 }
 
@@ -48,13 +48,21 @@ signoff_build_runners() {
 # queue's run never asks for a place that has gone, where queue-drain.yml names the setting. A failed read (OK not
 # yes) leaves it as it was; a refused write is said once. A run already waiting for a place that went is wake.sh's to
 # start again. The place is never counted as a build machine (signoff_build_runners above). Ends 0.
+# The Linux place (the mark "linux-landing", added by add-linux-runner.sh) is kept the same way in CI_LINUX_LANDING.
 landing_runner_keep() {
-  [ "$1" = yes ] && grep -q 'vars.CI_LANDING_RUNNER' .github/workflows/queue-drain.yml 2>/dev/null || return 0
-  lk_cur=$(gh_write api "repos/{owner}/{repo}/actions/variables/CI_LANDING_RUNNER" --jq .value 2>/dev/null | tr -d '\r' || true)
-  lk_set=$(signoff_runner_var "$2" "$lk_cur" landing)
+  [ "$1" = yes ] || return 0
+  landing_place_keep CI_LANDING_RUNNER landing "the landing place" "$2"
+  landing_place_keep CI_LINUX_LANDING linux-landing "the Linux landing place" "$2"
+}
+
+# landing_place_keep VARIABLE MARK WORDS RUNNERS: one place's setting, where queue-drain.yml names it. Ends 0.
+landing_place_keep() {
+  grep -q "vars\.$1 " .github/workflows/queue-drain.yml 2>/dev/null || return 0
+  lk_cur=$(gh_write api "repos/{owner}/{repo}/actions/variables/$1" --jq .value 2>/dev/null | tr -d '\r' || true)
+  lk_set=$(signoff_runner_var "$4" "$lk_cur" "$2")
   [ -n "$lk_set" ] || return 0
-  if set_repo_var CI_LANDING_RUNNER "$lk_set"; then say "runners: the landing place is $lk_set."
-  elif [ "${lk_refused:-}" != "$lk_set" ]; then lk_refused=$lk_set; say "runners: the landing place should be $lk_set; the queue may not set it."; fi
+  if set_repo_var "$1" "$lk_set"; then say "runners: $3 is $lk_set."
+  elif [ "${lk_refused:-}" != "$1=$lk_set" ]; then lk_refused="$1=$lk_set"; say "runners: $3 should be $lk_set; the queue may not set it."; fi
   return 0
 }
 

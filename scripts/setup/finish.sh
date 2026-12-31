@@ -38,7 +38,7 @@ fi
 # The build machines GitHub lists, the queue's landing place left out.
 machines() {
   gh api 'repos/{owner}/{repo}/actions/runners?per_page=100' \
-    --jq '[.runners[] | select([.labels[].name] | index("landing") | not)] | length' 2>/dev/null
+    --jq '[.runners[] | select([.labels[].name] | (index("landing") or index("linux-landing")) | not)] | length' 2>/dev/null
 }
 
 if [ "$runners" -gt 0 ]; then

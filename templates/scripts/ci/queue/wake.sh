@@ -14,7 +14,7 @@
 # nothing ready ends in seconds and starts nothing. Never fatal.
 #
 # First, a drain left waiting QUEUE_LANDING_STUCK_MINUTES (default 5) for the landing place (a runner carrying only the
-# mark "landing", which is then off or gone) is asked for again on any machine and its waiting run stopped, so the queue
+# mark "landing" or "linux-landing", which is then off or gone) is asked for again on any machine and its waiting run stopped, so the queue
 # is never queued for good for a place nothing offers.
 #
 # Usage: sh scripts/ci/queue/wake.sh now|notice   (GH_TOKEN, GH_REPO, REF)
@@ -27,7 +27,7 @@ runs=$(gh api "repos/$repo/actions/workflows/$wf/runs?per_page=10" --jq '.workfl
 queued=$(printf '%s\n' "$runs" | awk -F'\t' '$1 == "queued" || $1 == "waiting" || $1 == "pending" { n++ } END { print n + 0 }')
 if [ "$queued" -gt 0 ]; then
   for id in $(gh api "repos/$repo/actions/workflows/$wf/runs?status=queued&per_page=5" --jq '.workflow_runs[].id' 2>/dev/null | tr -d '\r' | grep -x '[0-9][0-9]*'); do
-    since=$(gh api "repos/$repo/actions/runs/$id/jobs" --jq '.jobs[] | select(.status == "queued") | [.created_at, (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' '$2 == "landing" { print $1; exit }')
+    since=$(gh api "repos/$repo/actions/runs/$id/jobs" --jq '.jobs[] | select(.status == "queued") | [.created_at, (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' '$2 == "landing" || $2 == "linux-landing" { print $1; exit }')
     [ -n "$since" ] || continue
     at=$(date -u -d "$since" +%s 2>/dev/null) || continue
     [ $(( $(date -u +%s) - at )) -ge $(( ${QUEUE_LANDING_STUCK_MINUTES:-5} * 60 )) ] || continue

@@ -119,7 +119,10 @@ jobs:
   drain:
     if: ${{ (inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows'))) && !inputs.rehearse && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
     # A value written as a list (`["self-hosted","windows"]`) is read as a list, a plain label as one label (#2778).
-    runs-on: ${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
+    # While CI_LINUX_LANDING is "on", a Linux label's run takes the Linux landing place (a runner carrying only the mark
+    # "linux-landing", added by add-linux-runner.ps1), which no test part can (#6983). Off or unset, or asked for with
+    # anywhere=true, it takes the label: a Linux queue is never sent to Windows.
+    runs-on: ${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || (vars.CI_LINUX_LANDING == 'on' && inputs.anywhere != 'true' && contains(vars.QUEUE_RUNS_ON, 'linux') && !startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON('["linux-landing"]')) || vars.QUEUE_RUNS_ON || 'self-hosted' }}
     timeout-minutes: 60
     defaults:
       run:

@@ -5,20 +5,29 @@ lp_w="$root/templates/.github/workflows/queue-drain.yml"; lp_q="$root/templates/
 lp_on() { node "$root/tests/runs-on-eval.js" "$lp_w" drain-windows runs-on x "$@" | tr -d ' "'; }
 eq "the run takes the landing place only while the setting is on" "[landing] [self-hosted,windows] [self-hosted,windows]" "$(lp_on CI_LANDING_RUNNER=on) $(lp_on CI_LANDING_RUNNER=off) $(lp_on UNRELATED=1)"
 eq "a project that named another machine for the queue keeps it" "[self-hosted,shed]" "$(lp_on CI_LANDING_RUNNER=on 'QUEUE_RUNS_ON=["self-hosted","shed"]')"
-eq "the rescue's way back skips the place" "1" "$(grep -c "inputs.anywhere != 'true' &&" "$lp_w")"
+eq "the rescue's way back skips the place" "2" "$(grep -c "inputs.anywhere != 'true' &&" "$lp_w")"
+
+# A Linux label (#6983) takes a Linux place of its own while that is on, and otherwise the label, never Windows.
+lp_lin() { node "$root/tests/runs-on-eval.js" "$lp_w" drain runs-on x inputs.runs_on= QUEUE_RUNS_ON=linux-build "$@" | tr -d ' "'; }
+eq "a Linux queue takes the Linux place only while its setting is on" "[linux-landing] linux-build linux-build" "$(lp_lin CI_LINUX_LANDING=on) $(lp_lin CI_LINUX_LANDING=off) $(lp_lin CI_LANDING_RUNNER=on)"
+eq "asked for anywhere, a Linux queue keeps its label" "linux-build" "$(lp_lin CI_LINUX_LANDING=on inputs.anywhere=true)"
+eq "a Linux queue is never the Windows job's" "false" "$(node "$root/tests/runs-on-eval.js" "$lp_w" drain-windows if x inputs.runs_on= QUEUE_RUNS_ON=linux-build CI_LANDING_RUNNER=on CI_LINUX_LANDING=on | tr -d ' ')"
+unset -f lp_lin
 
 # The place is never counted as a build machine, with or without a sign-off place.
-lp_runners=$(printf '1\tgarden-1\tonline\tself-hosted,windows\n2\tgarden-landing\tonline\tlanding\n')
+lp_runners=$(printf '1\tgarden-1\tonline\tself-hosted,windows\n2\tgarden-landing\tonline\tlanding\n3\tgarden-linux-landing\toffline\tlinux-landing\n')
 eq "the landing place is left out of the build machines" "garden-1" "$( . "$lp_q/signoff-lib.sh"; signoff_build_runners "$lp_runners" "" | cut -f2)"
 
 # The queue keeps the setting with the machines: on while the place is online, off once it is not, nothing when it agrees.
 lp_dir=$(mktemp -d "$root/../.scratch/lp.XXXXXX"); mkdir -p "$lp_dir/.github/workflows" "$lp_dir/bin"
 cp "$lp_w" "$lp_dir/.github/workflows/queue-drain.yml"
 lp_keep() { # CURRENT RUNNERS: the variable's writes
-  (cd "$lp_dir" && . "$lp_q/signoff-lib.sh" && say() { :; } && set_repo_var() { printf '%s=%s' "$1" "$2"; } && gh_write() { printf '%s\n' "$lp_cur"; } && lp_cur=$1 && signoff_runner_keep yes "$2")
+  (cd "$lp_dir" && . "$lp_q/signoff-lib.sh" && say() { :; } && set_repo_var() { printf '%s=%s' "$1" "$2"; } && gh_write() { case "$*" in *CI_LINUX*) printf '%s\n' "$lp_lcur" ;; *) printf '%s\n' "$lp_cur" ;; esac; } && lp_cur=$1 && signoff_runner_keep yes "$2")
 }
 lp_gone=$(printf '1\tgarden-1\tonline\tself-hosted,windows\n2\tgarden-landing\toffline\tlanding\n')
 eq "the setting follows the place" "CI_LANDING_RUNNER=on CI_LANDING_RUNNER=off  " "$(lp_keep '' "$lp_runners") $(lp_keep on "$lp_gone") $(lp_keep on "$lp_runners") $(lp_keep '' "$lp_gone")"
+lp_linux=$(printf '1\tgarden-7\tonline\tself-hosted,linux,linux-build\n2\tgarden-linux-landing\tonline\tlinux-landing\n')
+eq "the Linux setting follows the Linux place" "CI_LINUX_LANDING=on CI_LINUX_LANDING=off" "$(lp_keep '' "$lp_linux") $(lp_lcur=on; lp_keep '' "$lp_gone")"
 
 # A run left waiting for the place is asked for again on any machine, then stopped; a young one is left to wait.
 cat > "$lp_dir/bin/gh" <<'LPGH'
@@ -38,7 +47,8 @@ eq "a run that has just been asked for is left to wait" "" "$(lp_wake '-1 minute
 # The one administrator run adds the place with its one mark and no other, and turns the setting on.
 lp_ps1="$lp_q/add-runner.ps1"
 eq "the install gives the place its one mark and no default label, and turns the setting on" "1 1" "$(grep -c -F '@("--labels", "landing", "--no-default-labels")' "$lp_ps1") $(grep -c -F 'gh variable set CI_LANDING_RUNNER --repo $repo --body on' "$lp_ps1")"
+eq "the Linux install gives the place its one mark and no default label, and turns its setting on" "1 1" "$(grep -c -F '$only = @(if ($Labels -eq $mark) { "--no-default-labels" })' "$lp_q/add-linux-runner.ps1") $(grep -c -F 'gh variable set CI_LINUX_LANDING --repo $repo --body on' "$lp_q/add-linux-runner.ps1")"
 eq "removing the place turns the setting off first" "1" "$(grep -c -F 'gh variable set CI_LANDING_RUNNER --repo $repo --body off' "$lp_q/remove-runner.ps1")"
 rm -rf "$lp_dir"
-unset lp_w lp_q lp_runners lp_dir lp_gone
+unset lp_w lp_q lp_runners lp_dir lp_gone lp_linux
 unset -f lp_on lp_keep lp_wake
