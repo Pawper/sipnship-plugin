@@ -2,7 +2,7 @@
 # The check runs on a pull request's head, through REST: one line per
 # check run, name and outcome, then, for a failed run, one plain line naming
 # what broke (the rule and the file for a size failure), then the one-word
-# rollup the merge queue reads (none, red, pending or green). A check that
+# rollup the merge queue reads (none, red, pending or green; never green before the required check reports). A check that
 # failed and then cancelled its own run is recorded cancelled, but its own
 # annotation names the failed step, so it counts as the failure it is.
 # gh pr checks goes through GraphQL, whose secondary limit trips first; this
@@ -88,6 +88,14 @@ EOF
 printf '%s' "$seen" | awk -F'\t' 'NF { printf "  %-40s %s\n", $1, $2 }'
 # The CI summary passing means a cancelled job of another workflow (the queue wake) is not the change's.
 rollup=$(rest_rollup "$(printf '%s' "$seen" | awk -F'\t' -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" 'NF { l[++n] = $2; if ($1 == sum && $2 == "success") ok = 1 } END { for (i = 1; i <= n; i++) if (!(ok && l[i] == "cancelled")) print l[i] }')")
+# Right after a push a head can carry only quick runs that already ended. Until the required check itself has reported,
+# that is pending, as the queue reads it (required_check), never green.
+rq_name=${QUEUE_SUMMARY_CHECK:-CI passed}
+if [ "$rollup" = green ] && ! printf '%s' "$seen" | awk -F'\t' -v n="$rq_name" '$1 == n && ($2 == "success" || $2 == "neutral" || $2 == "skipped") { f = 1 } END { exit !f }'; then
+  rollup=pending
+  why="$why$rq_name has not reported on this commit yet, so it is not green.
+"
+fi
 [ -z "$why" ] || printf '%s' "$why"
 # A change whose checks were left to SipNShip's line (its own sign-off handed over): the line's word decides, read by the
 # queue's own reading (queue/line-read.sh, #4560), never a second copy of its rule. Nothing for any other change, and

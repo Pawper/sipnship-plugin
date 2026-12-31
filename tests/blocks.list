@@ -257,6 +257,7 @@
 . "$root/tests/blocks/a-sign-off-the-line-checked-hands-over-and-the-line-decides-the-merge.sh"
 . "$root/tests/blocks/pr-checks-gives-the-lines-word-for-a-change-it-checked.sh"
 . "$root/tests/blocks/pr-checks-keeps-a-pending-reading-a-few-minutes.sh"
+. "$root/tests/blocks/pr-checks-says-pending-until-the-required-check-reports.sh"
 . "$root/tests/blocks/the-line-lease-is-looked-at-in-a-small-run-of-its-own.sh"
 . "$root/tests/blocks/an-off-line-says-so-and-why-5130.sh"
 . "$root/tests/blocks/one-part-a-run-and-the-sign-off-reads-them-all.sh"
