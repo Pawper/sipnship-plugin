@@ -339,7 +339,7 @@ async function sendBrief({ text, session = '', repo, env = process.env, now = ne
     // An ask from the dashboard for this machine's own question (#2753): it goes up on this screen, in a run of its own.
     try { await require('./listen').hearAsk({ env, cwd: root, repo, reply }); } catch { /* the next brief carries the ask again */ }
     refusals.acknowledge(root, sent, reply); require('./plugin-challenge').keep(env, entry.repoId, reply);
-    return questions.lineFor(env, entry.repoId, session, repo, __filename) || (sent.length ? refusals.noticeOnce(env, entry.repoId) : '');
+    return questions.lineFor(env, entry.repoId, session, repo, __filename) || (sent.length ? refusals.noticeOnce(env, entry.repoId) : '') || require('./listen-launch').sayRefused(env);
   }
   if (outcome === 'rate_limited') return '';
   if (same && mem.said) return '';

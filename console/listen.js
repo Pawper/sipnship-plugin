@@ -159,7 +159,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   // A sign-in task left pointing at a specific release (the shape before #3459) is put right once here, at
   // startup, never on every poll; opt-in (io.fixTask) since only the real CLI command should ever touch the
   // machine's own Task Scheduler.
-  if (io.fixTask) { try { if ((io.fixStaleTask || fixStaleTask)({ env })) say('The sign-in task pointed at an old release; it now starts the newest one, with no step from you.'); } catch { /* the next startup tries again */ } }
+  if (io.fixTask) { try { if ((io.fixStaleTask || fixStaleTask)({ env })) say('The sign-in task was out of date; it now starts the newest release with no window, with no step from you.'); } catch { /* the next startup tries again */ } }
   let stuck = '';
   // What this machine found is looked up again every ten minutes, not at every poll.
   const memo = new Map();
@@ -173,7 +173,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
       memo.set(full, { at: Date.now(), f });
       return f;
     },
-    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, repoId: entry.repoId, exec, elevated: require('./exemption-prompt').withKey(elevated, { env }), step, sleep, now: Date.now, home: tokens.home(env), env, machine: entry.machine, moveListener: moveNow }),
+    ctxFor: (entry, step) => ({ root: readState(env).roots[String(entry.repoId)] || process.cwd(), fullName: entry.fullName, repoId: entry.repoId, exec, elevated: require('./exemption-prompt').withKey(launcher.withTaskFix(elevated, { env }), { env }), step, sleep, now: Date.now, home: tokens.home(env), env, machine: entry.machine, moveListener: moveNow }),
     ...io,
   };
   let down = false;
