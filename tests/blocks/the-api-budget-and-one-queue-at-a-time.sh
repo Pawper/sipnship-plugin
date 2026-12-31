@@ -10,10 +10,10 @@ eq "a reset a second away waits one second" "1" "$(rate_wait "0	1001" 1000)"
 # the one a landing or a push would send) until it woke, so a green change sat for two hours. A short
 # wait still sleeps it out as before.
 rg_now=$(date +%s)
-rg1_out=$( ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/rate-lib.sh"; flaky_dir=/tmp; log_file=/dev/null; rate_budget() { printf '100\t%s\n' "$((rg_now + 100))"; }; sleep() { echo "slept $1"; }; rate_guard ); echo "RC=$?")
+rg1_out=$( ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/rate-lib.sh"; flaky_dir=/tmp; log_file=/dev/null; rate_budget() { printf '100\t%s\n' "$((rg_now + 100))"; }; sleep() { echo "slept $1"; }; rate_guard ); echo "RC=$?")
 eq "a short wait still sleeps it out, for the seconds rate_wait says" "yes
 0" "$(printf '%s' "$rg1_out" | grep -Eq '^slept (99|100)$' && echo yes || echo no; printf '%s' "$rg1_out" | sed -n 's/^RC=//p')"
-rg2_out=$( ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/rate-lib.sh"; flaky_dir=/tmp; log_file=/dev/null; rate_budget() { printf '100\t%s\n' "$((rg_now + 1000))"; }; sleep() { echo "SLEPT-WRONGLY $1"; }; rate_guard ); echo "RC=$?")
+rg2_out=$( ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/rate-lib.sh"; flaky_dir=/tmp; log_file=/dev/null; rate_budget() { printf '100\t%s\n' "$((rg_now + 1000))"; }; sleep() { echo "SLEPT-WRONGLY $1"; }; rate_guard ); echo "RC=$?")
 eq "a wait past the cap ends the drain instead of sleeping through it, naming when it resumes" "yes
 no
 0" "$(printf '%s' "$rg2_out" | grep -qi 'ending this drain now' && echo yes || echo no; printf '%s' "$rg2_out" | grep -q 'SLEPT-WRONGLY' && echo yes || echo no; printf '%s' "$rg2_out" | sed -n 's/^RC=//p')"
@@ -28,7 +28,7 @@ eq "a running queue's status" "running: a --drain started 12 minute(s) ago is st
 eq "an idle queue's status" "idle; last line: 10:05 queue done (exit 0); lock released" "$(queue_status "" "10:05 queue done (exit 0); lock released")"
 eq "idle with no log yet" "idle" "$(queue_status "" "")"
 eq "the queue's last word goes to the log after the lock" "yes" "$(grep -q 'queue done (exit \$qe_rc); lock released' "$mq_all" && grep -c 'echo "queue done' "$mq_all" | awk '{ print ($1 == 1) ? "yes" : "no: " $1 }')"
-ql_say() { ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/landed.sh"; flaky_dir=$(mktemp -d); log_file=$flaky_dir/log; have_lock=yes; mode=serial; unlock() { :; }; publish_now() { :; }; landed_mark 48; trap queue_exit EXIT; exit "$1" ) 2>/dev/null | tail -n 1; }
+ql_say() { ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/landed.sh"; flaky_dir=$(mktemp -d); log_file=$flaky_dir/log; have_lock=yes; mode=serial; unlock() { :; }; publish_now() { :; }; landed_mark 48; trap queue_exit EXIT; exit "$1" ) 2>/dev/null | tail -n 1; }
 eq "a run's last line names what it landed, and also when it ends with a failure (#6912)" "queue done; landed #48|queue stopped (exit 1); landed #48" "$(ql_say 0)|$(ql_say 1)"
 eq "prose in a quoted body is not a merge" "" "$(batch_merge_reason "printf 'Run merge-queue.sh 1 2 3 4 5 or --force' > .scratch/issue.md && gh api repos/{owner}/{repo}/issues -f title=t -F body=@.scratch/issue.md")"
 eq "the real invocation beside the prose still counts" "3" "$(batch_merge_reason "echo 'merge-queue.sh is fine' && sh scripts/ci/merge-queue.sh 1 2 3")"
@@ -134,7 +134,7 @@ eq "a lock older than three hours is taken over, whoever held it" "yes" "$(rl_b=
 eq "the holder's words read as the file lock's do" "a --drain started 12 minute(s) ago is still running (pid 4242) on GARDEN-PC, Queue drain run 77" "$(. "$root/templates/scripts/ci/queue/rules-drain.sh"; . "$root/templates/scripts/ci/queue/lock.sh"; remote_lock_reason "$(remote_lock_message drain 4242 GARDEN-PC 77 1 1000)" 1720 yes)"
 eq "a finished Queue drain run is no holder" "" "$(. "$root/templates/scripts/ci/queue/rules-drain.sh"; . "$root/templates/scripts/ci/queue/lock.sh"; remote_lock_reason "$(remote_lock_message drain 4242 GARDEN-PC 77 1 1000)" 1720 no)"
 rm -f "$rl/owed"
-eq "the lock is released only by the queue that holds it" "gone kept" "$(cd "$rl/a" && . "$root/templates/scripts/ci/queue/state.sh" && . "$root/templates/scripts/ci/queue/lock.sh" && PATH="$rl/bin:$PATH" RL_DIR="$rl" && export PATH RL_DIR && { echo mine > "$rl/ref"; remote_lock_sha=mine; remote_lock_release; [ -f "$rl/ref" ] && printf 'kept' || printf 'gone'; echo theirs > "$rl/ref"; remote_lock_sha=mine; remote_lock_release; printf ' '; [ -f "$rl/ref" ] && printf 'kept' || printf 'gone'; })"
+eq "the lock is released only by the queue that holds it" "gone kept" "$(cd "$rl/a" && . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh" && . "$root/templates/scripts/ci/queue/lock.sh" && PATH="$rl/bin:$PATH" RL_DIR="$rl" && export PATH RL_DIR && { echo mine > "$rl/ref"; remote_lock_sha=mine; remote_lock_release; [ -f "$rl/ref" ] && printf 'kept' || printf 'gone'; echo theirs > "$rl/ref"; remote_lock_sha=mine; remote_lock_release; printf ' '; [ -f "$rl/ref" ] && printf 'kept' || printf 'gone'; })"
 eq "the merge queue and its unlock load and release it" "1 1 1" "$(grep -c 'queue/lock.sh' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'remote_lock_take' "$root/templates/scripts/ci/queue/state.sh") $(grep -c 'remote_lock_release' "$root/templates/scripts/ci/queue/state.sh")"
 # A lock a crash left behind ends at the drain's own bound, not three hours later.
 rl_msg=$(. "$root/templates/scripts/ci/queue/lock.sh"; remote_lock_message drain 4242 GARDEN-PC - 1 1000)

@@ -147,7 +147,7 @@ hv_main=$(
 )
 eq "a batch that is red while main is already red blames no member, halves nothing and lands nothing" "yes" "$(printf '%s' "$hv_main" | grep -q 'Main is already red (issue #77)' && ! printf '%s' "$hv_main" | grep -q 'ran:\|serial\|line' && echo yes)"
 mg_dir=$(mktemp -d)
-mg_run() { ( . "$root/templates/scripts/ci/queue/state.sh"; flaky_dir=$mg_dir; base=main; say() { echo "said: $*"; }; gh_write() { echo "$*" >> "$mg_dir/calls"; }; "$@" ) 2>&1 | tr '\n' '|'; }
+mg_run() { ( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; flaky_dir=$mg_dir; base=main; say() { echo "said: $*"; }; gh_write() { echo "$*" >> "$mg_dir/calls"; }; "$@" ) 2>&1 | tr '\n' '|'; }
 eq "a landing with nothing marked starts no run of main" "" "$(mg_run main_gate_now)"
 mg_run serial_landed_note > /dev/null
 eq "a change that landed on its checks alone starts main's full run at once, and says why" "yes" "$(mg_run main_gate_now | grep -q "Started main's full run now" && grep -q 'workflows/ci.yml/dispatches -f ref=main' "$mg_dir/calls" && echo yes)"

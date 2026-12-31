@@ -29,6 +29,26 @@ red_heads() {
   gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq "$QUEUE_BATCH_JQ"'.[] | select(is_batch | not) | "\(.number)\t\(.head.sha)"' 2>/dev/null | tr -d '\r' || true
 }
 
+# red_tested_head PR: the head of PR that the red batch tested, never the one it has now: a fix pushed while the red
+# was being worked out is not what failed (#7042). From the batch's own merge of PR; where this batch does not carry it
+# (a half's sibling named after a wake), from the mark its red batch left (refs/queue/redat/PR/HEAD); else its head now.
+red_tested_head() {
+  rth=$(red_batch_head "$1")
+  [ -n "$rth" ] || rth=$(red_refs redat | cut -f1 | awk -F/ -v n="$1" '$4 == n { print $5; exit }')
+  [ -n "$rth" ] || rth=$(red_head_now "$1")
+  printf '%s\n' "$rth"
+}
+
+# red_batch_head PR: the head of PR the batch at batch_sha merged, or nothing.
+red_batch_head() {
+  [ -n "${batch_sha:-}" ] || return 0
+  [ "${#batch_sha}" -ne 40 ] || git cat-file -e "$batch_sha^{commit}" 2>/dev/null || gitb fetch -q origin "$batch_sha" 2>/dev/null || true
+  gitb log --merges -n 1 --grep="^Merge PR #$1 into batch-" --format=%P "$batch_sha" 2>/dev/null | awk '{ print $2 }' || true
+}
+
+# red_head_now PR: PR's head commit as GitHub has it now.
+red_head_now() { gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r' || true; }
+
 # red_remote_hold PR SHA: PR is held while its head is SHA, for every drain.
 red_remote_hold() {
   # A change freed at this commit and blamed again, by a later batch, is held again.
@@ -85,13 +105,16 @@ red_batch_mark() {
   [ -n "${batch_sha:-}" ] || return 0
   rmk_heads=$(red_heads)
   [ -n "$rmk_heads" ] || return 0
+  # What the batch merged for each member, read once.
+  rmk_tested=$(for rmk_pr in $1; do printf '%s\t%s\n' "$rmk_pr" "$(red_batch_head "$rmk_pr")"; done)
   for rmk_ref in $({ red_refs redat; red_refs redfree; red_refs redwith; } | cut -f1); do
     rmk_pr=${rmk_ref#refs/queue/red*/}; rmk_pr=${rmk_pr%%/*}
     if ! printf '%s\n' "$rmk_heads" | cut -f1 | grep -qx "$rmk_pr"; then red_ref_drop "$rmk_ref"; continue; fi
     case "$rmk_ref" in refs/queue/redat/*|refs/queue/redwith/*) case " $1 " in *" $rmk_pr "*) red_ref_drop "$rmk_ref" ;; esac ;; esac
   done
   for rmk_pr in $1; do
-    rmk_head=$(printf '%s\n' "$rmk_heads" | awk -F'\t' -v n="$rmk_pr" '$1 == n { print $2 }')
+    rmk_head=""; ! printf '%s\n' "$rmk_heads" | cut -f1 | grep -qx "$rmk_pr" || rmk_head=$(printf '%s\n' "$rmk_tested" | awk -F'\t' -v n="$rmk_pr" '$1 == n && $2 != "" { print $2 }')
+    [ -n "$rmk_head" ] || rmk_head=$(printf '%s\n' "$rmk_heads" | awk -F'\t' -v n="$rmk_pr" '$1 == n { print $2 }') # not found in the batch: its head now
     [ -z "$rmk_head" ] || gh_write api -X POST "repos/{owner}/{repo}/git/refs" -f ref="refs/queue/redat/$rmk_pr/$rmk_head" -f sha="$batch_sha" >/dev/null 2>&1 || true
     # Who it was red with (#6919): the other members, by number in the ref's name, pointing at this head, so a change
     # dropped from a batch it clashed in is tried again once one of them has landed.
@@ -181,55 +204,6 @@ red_free() {
 <!-- merge-queue:red-freed $2 -->" >/dev/null 2>&1 || true
 }
 
-# red_with PR HEAD: the numbers of the changes PR was red with at HEAD (its newest red batch's other members), space apart.
-red_with() {
-  red_refs redwith | awk -F'\t' -v r="refs/queue/redwith/$1/" -v h="$2" 'index($1, r) == 1 && $2 == h { n = split($1, p, "/"); gsub("-", " ", p[n]); print p[n]; exit }'
-}
-
-# red_with_names PR HEAD: those changes by title, for the note a dropped change gets: "Title" (#N), "Title" (#M). Nothing when unknown.
-red_with_names() {
-  rwn_out=""
-  for rwn_p in $(red_with "$1" "$2"); do
-    rwn_t=$(gh api "repos/{owner}/{repo}/pulls/$rwn_p" --jq .title 2>/dev/null | tr -d '\r') || rwn_t=""
-    rwn_out="${rwn_out:+$rwn_out, }\"${rwn_t:-change $rwn_p}\" (#$rwn_p)"
-  done
-  printf '%s' "$rwn_out"
-}
-
-# red_with_say PR: red_with_names for PR's current head; what a dropped change's note says it was red with, "" when unknown.
-red_with_say() {
-  rws_head=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || rws_head=""
-  [ -z "$rws_head" ] || red_with_names "$1" "$rws_head"
-}
-
-# red_pair_free HELD: HELD is "number<TAB>head" lines. A change dropped from a red batch because it went red with others
-# is tried again by itself once one of them has landed, with nobody pushing (#6919): the clash is then on main, so what
-# failed may be gone. It is no longer held, so the next round brings it up to date with main and gives it its checks;
-# green, it joins the next batch, and red, that red is its own and its agent is sent as for any red change. The cost is
-# one more full run in a batch it shares with others, a few machine minutes; the wait for a push that has nothing to
-# fix has no end. Reads only the refs of held changes; a change not held or not open costs nothing.
-red_pair_free() {
-  rpf_tab=$(printf '\t')
-  rpf_heads=$(red_heads); [ -n "$rpf_heads" ] || return 0
-  while IFS="$rpf_tab" read -r rpf_pr rpf_head; do
-    [ -n "$rpf_pr" ] || continue
-    printf '%s\n' "$rpf_heads" | grep -qxF "$rpf_pr$rpf_tab$rpf_head" || continue
-    rpf_with=$(red_with "$rpf_pr" "$rpf_head"); [ -n "$rpf_with" ] || continue
-    for rpf_p in $rpf_with; do
-      rpf_st=$(gh api "repos/{owner}/{repo}/pulls/$rpf_p" --jq '"\(.state) \(.merged) \(.title)"' 2>/dev/null | tr -d '\r') || rpf_st=""
-      case "$rpf_st" in
-        "closed true "*)
-          red_free "$rpf_pr" "$rpf_head" "\"${rpf_st#closed true }\" (#$rpf_p), the change this one was red with, has landed, so this change is tried again by itself: it is brought up to date with main and given its checks, and joins the next batch when they pass. Nobody needs to push."
-          for rpf_ref in $(red_refs redwith | cut -f1 | grep "^refs/queue/redwith/$rpf_pr/" || true); do red_ref_drop "$rpf_ref"; done
-          break ;;
-      esac
-    done
-  done <<EOF
-$1
-EOF
-  return 0
-}
-
 # red_streak_note: a top-level batch went red for its members' reasons; count it. A half of a halving is one
 # search for a member, never counted again.
 red_streak_note() {
@@ -263,7 +237,15 @@ red_told() { gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq 
 
 # red_hold PR WHY: a change proven red: its card says so, once per head commit (the note carries the commit).
 red_hold() {
-  rh_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r') || true
+  rh_sha=$(red_tested_head "$1")
+  rh_now=$(red_head_now "$1")
+  if [ -n "$rh_now" ] && [ -n "$rh_sha" ] && [ "$rh_now" != "$rh_sha" ]; then
+    # Pushed since the batch was tested: nothing waits for another push, and the note says so instead.
+    rh_mark="<!-- merge-queue:red-pushed-since $rh_sha -->"
+    red_told "$1" "$rh_mark" || queue_note_post "$1" "The tests failed on an earlier version of this change. It has been updated since, so it goes into the next batch. Nothing more is needed.
+$rh_mark" >/dev/null 2>&1 || true
+    return 0
+  fi
   rh_mark="<!-- merge-queue:red $rh_sha${batch_sha:+ batch $batch_sha} -->"
   red_told "$1" "$rh_mark" && return 0
   queue_note_post "$1" "$(red_held_say "$2")

@@ -1,6 +1,6 @@
 section 'a change proven red is not batched again until it is pushed (queue)'
 pk_q="$root/templates/scripts/ci/queue"
-. "$root/templates/scripts/ci/batch-lib.sh"; . "$pk_q/rules-serial.sh"; . "$pk_q/rules-red.sh"; . "$pk_q/halve.sh"; . "$pk_q/halving.sh"; . "$pk_q/red.sh"
+. "$root/templates/scripts/ci/batch-lib.sh"; . "$pk_q/rules-serial.sh"; . "$pk_q/rules-red.sh"; . "$pk_q/halve.sh"; . "$pk_q/halving.sh"; . "$pk_q/red.sh"; . "$pk_q/red-with.sh"
 pk_dir=$(mktemp -d); pk_t=$(printf '\t')
 # The rooftop-garden app: 41 (frost alerts) was proven red at c41b; 42 (watering plan) and 43 (bed photos) are fine.
 # A small GitHub in $pk_dir: refs (one "ref<TAB>sha" a line), each change's head, a failing write switch, and a log of calls.

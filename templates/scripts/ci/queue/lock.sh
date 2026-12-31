@@ -228,6 +228,29 @@ remote_lock_release() {
   remote_lock_owed
 }
 
+# queue_cannot_land: why this run could not land anything, in plain words, or nothing. One read with the sign-in a
+# landing would use: only GitHub refusing it counts, so a lost network or a spent budget never stops a run (#7055).
+queue_cannot_land() {
+  qcl_err=$(GH_TOKEN="${QUEUE_MERGE_TOKEN:-${GH_TOKEN:-}}" gh api "repos/{owner}/{repo}" --jq .full_name 2>&1 >/dev/null) && return 0
+  case "$qcl_err" in
+    *"Bad credentials"*|*"HTTP 401"*) ;;
+    *"HTTP 404"*) [ -n "${QUEUE_MERGE_TOKEN:-}" ] || return 0 ;;
+    *) return 0 ;;
+  esac
+  echo "GitHub refused the sign-in the queue lands with, so this run cannot land anything. It took no lock and is in nobody's way. Replace the stored queue token, or connect the project to SipNShip."
+}
+
+# queue_check_can_land: before the lock. A run that cannot land says so once and ends; on GitHub it ends as passed, so
+# every finished check does not send another failure. A landing a drain started has been checked already.
+queue_check_can_land() {
+  [ -z "${QUEUE_LOCKED:-}" ] || return 0
+  qcc_why=$(queue_cannot_land)
+  [ -n "$qcc_why" ] || return 0
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::warning::$qcc_why"; exit 0; fi
+  echo "$qcc_why"
+  exit 1
+}
+
 # batch_members_open BATCH_PR MEMBERS: just before a batch merges, by the run that
 # built it (batch.sh) or a later run that finds it open (old_batch_land), every
 # member must still be open and free to land, as the batch's own building asks

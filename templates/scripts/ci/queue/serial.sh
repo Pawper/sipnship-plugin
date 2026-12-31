@@ -128,6 +128,7 @@ serial_one() {
   ms_say=$ms; [ "$ms" != none ] || ms_say="not running, and no run was ever found for it; it is brought in now instead of waiting on one"
   merged_why="main moved only outside its classes"
   [ "$nr" = yes ] && merged_why="main moved in its classes, but it merges cleanly and main is green; the full run on main is the gate"
+  [ "$ms" != unchecked ] || merged_why="main moved in its classes; main's own check is waiting for the hourly one, so it lands as on a green main"
   # A rush one tested on main plus those ahead, now landed: that run is its result.
   if [ "${QUEUE_CHAIN_PROVEN:-}" = yes ]; then nr=no; merged_why="tested on main plus the rush change ahead of it, which has landed; it merges on that result"; fi
   # Bounded (#3305): one run of main's check waited on past

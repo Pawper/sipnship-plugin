@@ -51,22 +51,22 @@ exit 0
 GH
 chmod +x "$ap_dir/bin/gh"
 : > "$ap_dir/gh.log"
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=yes QUEUE_MERGE_TOKEN= ci_dispatch batch-2026-11-03 ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=yes QUEUE_MERGE_TOKEN= ci_dispatch batch-2026-11-03 ) >/dev/null
 eq "with the workflow's own token the queue dispatches CI on the ref" "1" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=batch-2026-11-03' "$ap_dir/gh.log")"
 : > "$ap_dir/gh.log"
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch main ) >/dev/null
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN= QUEUE_MERGE_TOKEN= ci_dispatch main ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch main ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN= QUEUE_MERGE_TOKEN= ci_dispatch main ) >/dev/null
 eq "landing on main always starts its check, whatever token landed it: ci.yml has no push trigger to catch it otherwise (#2973)" "2" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=main' "$ap_dir/gh.log")"
 : > "$ap_dir/gh.log"
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch batch-2026-11-03 ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" QUEUE_OWN_TOKEN=no QUEUE_MERGE_TOKEN=app ci_dispatch batch-2026-11-03 ) >/dev/null
 eq "a fresh batch branch is not dispatched with a real token: opening its pull request already starts CI" "0" "$(wc -l < "$ap_dir/gh.log" | tr -d ' ')"
 # #3117: a dispatch for main itself marks it, so a second place does not
 # start another full check for the same landing (main_gate_now, below).
 md_dir=$(mktemp -d)
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; flaky_dir="$md_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" ci_dispatch main ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; base=main; flaky_dir="$md_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" ci_dispatch main ) >/dev/null
 eq "dispatching main's own check marks it dispatched" "yes" "$([ -f "$md_dir/main-dispatched" ] && echo yes || echo no)"
 rm -rf "$md_dir"; md_dir=$(mktemp -d)
-( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; base=main; flaky_dir="$md_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" ci_dispatch batch-2026-11-03 ) >/dev/null
+( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; base=main; flaky_dir="$md_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" ci_dispatch batch-2026-11-03 ) >/dev/null
 eq "dispatching a batch branch marks nothing for main" "no" "$([ -f "$md_dir/main-dispatched" ] && echo yes || echo no)"
 rm -rf "$md_dir"
 # main_wait_state: a live read of main's own current head, starting its check when none is running (#2973).
@@ -81,7 +81,7 @@ case "$*" in
 esac
 GH
 chmod +x "$ap_dir/bin/gh"
-eq "a finished check on main's own head reads straight through" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state abc123 )"
+eq "a finished check on main's own head reads straight through" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state abc123 )"
 # A batch's full run stands as main's check when the merge leaves main with the very tree it tested (#3695).
 bp_repo=$(mktemp -d); bp_g() { git -C "$bp_repo" -c core.autocrlf=false -c user.name=maya -c user.email=maya@example.com "$@"; }
 bp_g init -q -b main; echo beds > "$bp_repo/beds.txt"; bp_g add -A; bp_g commit -q -m "the beds"
@@ -89,25 +89,25 @@ bp_g checkout -q -b batch-1; echo frost > "$bp_repo/frost.txt"; bp_g add -A; bp_
 bp_g checkout -q main; bp_g merge -q --no-ff -m "the batch" batch-1; bp_merge=$(bp_g rev-parse HEAD)
 bp_g checkout -q -b batch-2 "$bp_batch"; echo pump > "$bp_repo/pump.txt"; bp_g add -A; bp_g commit -q -m "the pump"; bp_late=$(bp_g rev-parse HEAD)
 bp_g checkout -q main; echo seeds > "$bp_repo/seeds.txt"; bp_g add -A; bp_g commit -q -m "seeds, landed meanwhile"; bp_g merge -q --no-ff -m "a batch onto a main that moved" batch-2; bp_moved=$(bp_g rev-parse HEAD)
-eq "main merged from a batch whose run passed, with the very same tree, is proven and is not checked again" "yes" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; batch_proves "$bp_merge" && echo yes || echo no )"
-eq "a batch merged onto a main that had moved is not the code its run tested, and is checked" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo green; }; batch_proves "$bp_moved" && echo yes || echo no )"
-eq "a plain commit on main, as a serial landing leaves, is never proven by a batch" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo green; }; batch_proves "$bp_batch" && echo yes || echo no )"
-eq "a batch whose own run did not pass proves nothing" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo red; }; batch_proves "$bp_merge" && echo yes || echo no )"
-eq "main's own head reads green from the batch's run, and no second check is started for it" "green|" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; started=""; ci_dispatch() { started=yes; }; say() { :; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; printf '%s|' "$(main_wait_state "$bp_merge")"; printf '%s' "$started" )"
+eq "main merged from a batch whose run passed, with the very same tree, is proven and is not checked again" "yes" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; batch_proves "$bp_merge" && echo yes || echo no )"
+eq "a batch merged onto a main that had moved is not the code its run tested, and is checked" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo green; }; batch_proves "$bp_moved" && echo yes || echo no )"
+eq "a plain commit on main, as a serial landing leaves, is never proven by a batch" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo green; }; batch_proves "$bp_batch" && echo yes || echo no )"
+eq "a batch whose own run did not pass proves nothing" "no" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; pr_rollup() { echo red; }; batch_proves "$bp_merge" && echo yes || echo no )"
+eq "main's own head reads green from the batch's run, and no second check is started for it" "green|" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; gitb() { git -C "$bp_repo" "$@"; }; started=""; ci_dispatch() { started=yes; }; say() { :; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo green; }; printf '%s|' "$(main_wait_state "$bp_merge")"; printf '%s' "$started" )"
 eq "the batch asks before it starts main's check after its merge" "1" "$(grep -c 'if batch_proves "$merged_sha"; then say' "$root/templates/scripts/ci/queue/batch.sh")"
 # ol_case ROLLUP MAIN: a batch left green by an earlier run, landed by the settling path, in the queue's own call form (#3891).
-ol_case() { ( set -e; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; ol_r=$1; ol_n="$bp_repo/dispatched"; : > "$ol_n"
+ol_case() { ( set -e; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/old-batch.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; ol_r=$1; ol_n="$bp_repo/dispatched"; : > "$ol_n"
   gh() { case "$*" in *"/pulls/7/merge"*) echo "$bp_merge" ;; *dispatches*) echo started >> "$ol_n" ;; esac; }; pr_rollup() { [ "$1" = "$bp_batch" ] && echo "$ol_r"; }
   if [ "$2" = down ]; then gitb() { return 128; }; fetch_base() { return 1; }; else gitb() { git -C "$bp_repo" "$@"; }; fetch_base() { return 0; }; fi
   x=$(old_batch_land 7 ""); printf '%s|%s' "$x" "$(grep -c started "$ol_n")" ) 2>/dev/null; }
 eq "a settled batch that proves main starts no second check, and prints only the merge's sha" "$bp_merge|0" "$(ol_case green up)"
 eq "a settled batch that does not prove main starts main's check once" "$bp_merge|1" "$(ol_case red up)"
 eq "a settled batch whose main cannot be read starts main's check once, never skipped on a guess" "$bp_merge|1" "$(ol_case green down)"
-eq "a check already running on main's own head is pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state def456 )"
+eq "a check already running on main's own head is pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state def456 )"
 : > "$ap_dir/gh.log"
-eq "nothing has checked main's own head yet: it reads as pending once started" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state ghi789 )"
+eq "nothing has checked main's own head yet: it reads as pending once started" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state ghi789 )"
 eq "starting it dispatches CI on the branch (a workflow_dispatch's ref is a branch, not a sha)" "1" "$(grep -c 'actions/workflows/ci.yml/dispatches -f ref=main' "$ap_dir/gh.log")"
-eq "with no head to ask about there is nothing to wait for" "" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state )"
+eq "with no head to ask about there is nothing to wait for" "" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state )"
 # #3073: the rollup is empty, but the run list itself shows a run truly
 # queued for that head; trust the run list, never guess, and never dispatch again.
 cat > "$ap_dir/bin/gh" <<'GH'
@@ -121,7 +121,7 @@ esac
 GH
 chmod +x "$ap_dir/bin/gh"
 : > "$ap_dir/gh.log"
-eq "a run truly queued on the run list is pending, even with an empty rollup" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$ap_dir/mw1"; mkdir -p "$flaky_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state mno654 )"
+eq "a run truly queued on the run list is pending, even with an empty rollup" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$ap_dir/mw1"; mkdir -p "$flaky_dir"; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state mno654 )"
 eq "trusting the run list dispatches nothing more" "0" "$(grep -c 'dispatches -f ref=main' "$ap_dir/gh.log")"
 # #3073: nothing at all, on the rollup or the run list. The first look
 # dispatches and trusts it for one round; a second look with still nothing
@@ -137,8 +137,8 @@ GH
 chmod +x "$ap_dir/bin/gh"
 : > "$ap_dir/gh.log"
 mw2_dir="$ap_dir/mw2"; mkdir -p "$mw2_dir"
-eq "the first look finds nothing, dispatches once and trusts it: pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
-eq "the second look still finds nothing, on the run list either: none, not waited on again" "none" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
+eq "the first look finds nothing, dispatches once and trusts it: pending" "pending" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
+eq "the second look still finds nothing, on the run list either: none, not waited on again" "none" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw2_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state jkl321 )"
 eq "the second look dispatches no further run" "1" "$(grep -c 'dispatches -f ref=main' "$ap_dir/gh.log")"
 # #3144: that "none" used to come from an awk pipeline's exit code handed
 # straight to a bare assignment (mw_busy=$(... && echo yes)); under set -e,
@@ -149,7 +149,7 @@ eq "the second look dispatches no further run" "1" "$(grep -c 'dispatches -f ref
 # earlier hit this every time: main's own check had already finished, so a
 # later look always found nothing busy.
 mw3_dir="$ap_dir/mw3"; mkdir -p "$mw3_dir"; : > "$mw3_dir/mainwait-xyz999"
-eq "a 'none' read, under the set -e the real queue runs under, still returns a word instead of ending the run silently" "none" "$(set -e; . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw3_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state xyz999)"
+eq "a 'none' read, under the set -e the real queue runs under, still returns a word instead of ending the run silently" "none" "$(set -e; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw3_dir"; say() { :; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state xyz999)"
 # #3305: main's head carries a finished green run of its own check, while the
 # queue's own drain job and the drive's look job are in flight on the same
 # commit. Those are never main's check: main reads green, and a change lands.
@@ -165,13 +165,13 @@ esac
 GH
 chmod +x "$ap_dir/bin/gh"
 mw5_dir="$ap_dir/mw5"; mkdir -p "$mw5_dir"
-eq "drain and look jobs in flight on main's head do not hide its finished green check" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw5_dir"; say() { :; }; job_real_outcome() { echo "$2"; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state fin305 )"
-eq "a run of main's own check truly in flight is waited on, and its number is kept" "pending 813" "$( . "$root/templates/scripts/ci/queue/state.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw5_dir"; say() { :; }; job_real_outcome() { echo "$2"; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state fly305 ) $(cat "$mw5_dir/mainwait-run")"
+eq "drain and look jobs in flight on main's head do not hide its finished green check" "green" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw5_dir"; say() { :; }; job_real_outcome() { echo "$2"; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state fin305 )"
+eq "a run of main's own check truly in flight is waited on, and its number is kept" "pending 813" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; log_file=/dev/null; gh_err=/dev/null; base=main; flaky_dir="$mw5_dir"; say() { :; }; job_real_outcome() { echo "$2"; }; AP_DIR="$ap_dir" PATH="$ap_dir/bin:$PATH" main_wait_state fly305 ) $(cat "$mw5_dir/mainwait-run")"
 eq "a wait on main's run is bounded by minutes, and past the bound the change is brought in" "2 1" "$(grep -c 'QUEUE_MAIN_WAIT_MINUTES:-45' "$root/templates/scripts/ci/queue/serial.sh" | tr -d ' ') $(grep -c 'ms=none; ms_say=none' "$root/templates/scripts/ci/queue/serial.sh")"
 eq "the wait line names the run it waits on" "1" "$(grep -c 'main.s own check is \$ms_word\${ms_run:+ (run \$ms_run)}' "$root/templates/scripts/ci/queue/serial.sh")"
 printf 'refusing to allow an integration to create or update workflow without workflows permission\n' > "$ap_dir/err"
-eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
-eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
+eq "a refused workflow change is said to wait for a drain on a machine" "1" "$(QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; workflow_wait_note "$ap_dir/err" | grep -c 'waits for a drain run on your machine')"
+eq "the note is silent with an App, or for another refusal" "00" "$( . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; QUEUE_OWN_TOKEN=no workflow_wait_note "$ap_dir/err" | wc -c | tr -d ' ')$( printf 'not mergeable\n' > "$ap_dir/err2"; QUEUE_OWN_TOKEN=yes; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; workflow_wait_note "$ap_dir/err2" | wc -c | tr -d ' ')"
 eq "a dispatched run always runs the gate (the proof the check counts rests on this)" "run" "$(sed -n '/workflow_dispatch/p' "$root/templates/scripts/ci/gate-lib.sh" | grep -q 'echo run' && echo run)"
 eq "the batch and serial merges start CI after a landing (old-batch.sh's own dispatch, queue/old-batch.sh, is shared by the drain's settling and batch.sh's landing an earlier green batch instead of closing it, #3576)" "1 1 1 1" "$(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/serial.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$branch"' "$root/templates/scripts/ci/queue/batch.sh") $(grep -c 'ci_dispatch "\$base"' "$root/templates/scripts/ci/queue/old-batch.sh")"
 eq "the audit and Deploy sign in as the queue App and fall back to their old tokens" "1 1" "$(grep -c 'steps.app.outputs.token || secrets.RUNNER_WATCH_TOKEN' "$root/templates/.github/workflows/audit.yml") $(grep -c 'steps.app.outputs.token || secrets.ADMIN_TOKEN' "$root/templates/.github/workflows/deploy.yml")"
@@ -202,7 +202,7 @@ eq "a token that does not say the purpose asked for is not taken" "" "$(pu_ask '
 eq "with no purpose it asks for a landing's, as before" "t-land" "$(pu_ask '{"token":"t-land"}' '')"
 # Every workflow the queue starts: SipNShip's dispatch token first, else the queue's write token.
 printf '#!/bin/sh\n[ -z "$PU_TOKEN" ] || echo "$PU_TOKEN"\n' > "$pu_dir/queue-landing-token.sh"; mkdir -p "$pu_dir/queue"
-pu_start() { ( here="$pu_dir"; base=main; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/deploy.sh" 2>/dev/null; gh() { echo "$GH_TOKEN" >> "$pu_dir/started"; [ "$PU_REFUSE" != yes ] || [ "$GH_TOKEN" != sip ]; }
+pu_start() { ( here="$pu_dir"; base=main; . "$root/templates/scripts/ci/queue/state.sh"; . "$root/templates/scripts/ci/queue/main-run.sh"; . "$root/templates/scripts/ci/queue/deploy.sh" 2>/dev/null; gh() { echo "$GH_TOKEN" >> "$pu_dir/started"; [ "$PU_REFUSE" != yes ] || [ "$GH_TOKEN" != sip ]; }
   QUEUE_MERGE_TOKEN=write; : > "$pu_dir/started"; PU_TOKEN=$1 PU_REFUSE=$2 ACTIONS_ID_TOKEN_REQUEST_URL=$3 GH_TOKEN=wf; export PU_TOKEN; eval "$4" >/dev/null; tr '\n' ' ' < "$pu_dir/started" ); }
 eq "Deploy is started with SipNShip's own token where it hands one out" "sip " "$(pu_start sip no url deploy_start)"
 eq "a refused start falls back to the queue's write token" "sip write " "$(pu_start sip yes url deploy_start)"

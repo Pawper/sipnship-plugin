@@ -32,6 +32,15 @@ runs_of() {
   gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$1&per_page=20" --jq ".workflow_runs[] | select($2) | .id" 2>/dev/null | tr -d '\r'
 }
 
+# replaced_run RUN_ID SHA: "yes" when a newer run of the ci workflow on SHA took this one's place: not cancelled
+# itself, and not a line's run for one change. A replaced run judged nothing (#7056).
+replaced_run() {
+  for rp_id in $(runs_of "$2" '.conclusion != "cancelled" and ((.display_title // "") | test("^dispatched \\(.*\\) for #[0-9]+$") | not)'); do
+    [ "$rp_id" -le "$1" ] 2>/dev/null || { echo yes; return 0; }
+  done
+  echo no
+}
+
 # main_moved_to SHA: main's newest commit when it is no longer SHA; nothing
 # when main is still there or cannot be read.
 main_moved_to() {

@@ -1,6 +1,6 @@
 section 'a held change is freed when what failed passes on a second run (queue)'
 ag_q="$root/templates/scripts/ci/queue"
-. "$root/templates/scripts/ci/batch-lib.sh"; . "$ag_q/rules-serial.sh"; . "$ag_q/rules-red.sh"; . "$ag_q/halve.sh"; . "$ag_q/red.sh"; . "$ag_q/rules-batch.sh"; . "$ag_q/landed.sh"
+. "$root/templates/scripts/ci/batch-lib.sh"; . "$ag_q/rules-serial.sh"; . "$ag_q/rules-red.sh"; . "$ag_q/halve.sh"; . "$ag_q/red.sh"; . "$ag_q/red-with.sh"; . "$ag_q/rules-batch.sh"; . "$ag_q/landed.sh"
 ag_dir=$(mktemp -d); ag_t=$(printf '\t')
 # The rooftop-garden app: 41 (frost alerts) is held after a batch went red on a slow test; 42 (watering plan) is fine.
 # A small GitHub in $ag_dir: refs, the open heads, the batch commit's statuses, its own run and that run's failed jobs.

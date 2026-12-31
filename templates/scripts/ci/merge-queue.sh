@@ -64,11 +64,11 @@ fi
 . "$here/numbering-lib.sh"
 # One library a step, in this order; each holds functions only. Read from the
 # queue's own folder, which is beside this script wherever it runs from.
-. "$here/queue/state.sh"; . "$here/queue/landed.sh"; . "$here/queue/lock.sh"; . "$here/queue/gh-count.sh"; queue_count_gh_begin "$here/queue"
+. "$here/queue/state.sh"; . "$here/queue/main-run.sh"; . "$here/queue/landed.sh"; . "$here/queue/lock.sh"; . "$here/queue/gh-count.sh"; queue_count_gh_begin "$here/queue"
 . "$here/queue/requests.sh"
 . "$here/queue/rush.sh"
 . "$here/queue/runs.sh"; . "$here/queue/line-read.sh"; . "$here/queue/quiet-main.sh"
-. "$here/queue/choose.sh"; . "$here/queue/lone-full-check.sh"; . "$here/queue/behind.sh"; . "$here/queue/held.sh"; . "$here/queue/batch-held.sh"; . "$here/queue/red.sh"; . "$here/queue/batch-refusals.sh"; . "$here/queue/release-alone.sh"; [ ! -f "$here/queue/pressed-release.sh" ] || . "$here/queue/pressed-release.sh"
+. "$here/queue/choose.sh"; . "$here/queue/lone-full-check.sh"; . "$here/queue/behind.sh"; . "$here/queue/held.sh"; . "$here/queue/batch-held.sh"; . "$here/queue/red.sh"; . "$here/queue/red-with.sh"; . "$here/queue/batch-refusals.sh"; . "$here/queue/release-alone.sh"; [ ! -f "$here/queue/pressed-release.sh" ] || . "$here/queue/pressed-release.sh"
 . "$here/queue/rerun.sh"; . "$here/queue/main-rerun.sh"; . "$here/queue/rescue.sh"
 . "$here/queue/serial.sh"
 . "$here/queue/batch.sh"
@@ -186,7 +186,7 @@ log_file=$flaky_dir/log
 # or older than three hours, is a crash's leftover and is taken over.
 lock_file=$flaky_dir/lock
 have_lock=no
-queue_step="starting"
+queue_step="starting"; queue_check_can_land # a run that could not land takes no lock (#7055)
 # Drain: merge everything that is green, round after round, so nobody
 # writes their own loop. Each round reads every open pull request in one
 # call and lands every green one at once (as a batch whenever two or more are

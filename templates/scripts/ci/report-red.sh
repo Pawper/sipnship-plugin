@@ -116,6 +116,10 @@ case "$1" in
   result)
     pre_kind=$(red_kind "$2" "$3" "$4")
     [ -n "$pre_kind" ] || { echo "Run $5 was not red."; exit 0; }
+    case " $2 $3 $4 " in
+      *" failure "*) ;;
+      *) if command -v replaced_run >/dev/null && [ "$(replaced_run "$5" "$6")" = yes ]; then echo "Run $5 was replaced by a newer run on the same commit, so it says nothing about main; not reported."; exit 0; fi ;;
+    esac
     if command -v lost_say >/dev/null; then
       if lost_say "$5" "$6" || moved_past "$5" "$6"; then exit 0; fi
     fi

@@ -105,6 +105,7 @@ scripts/ci/batch-lib.sh
 scripts/ci/queue/answer.sh
 scripts/ci/queue/approve.sh
 scripts/ci/queue/state.sh
+scripts/ci/queue/main-run.sh
 scripts/ci/queue/landed.sh
 scripts/ci/queue/log-post.sh
 scripts/ci/queue/note-post.sh
@@ -149,6 +150,7 @@ scripts/ci/queue/open-batches.sh
 scripts/ci/queue/gather.sh
 scripts/ci/queue/halve.sh
 scripts/ci/queue/red.sh
+scripts/ci/queue/red-with.sh
 scripts/ci/queue/rules-red.sh
 scripts/ci/queue/timing.sh
 scripts/ci/queue/shared-batch.sh

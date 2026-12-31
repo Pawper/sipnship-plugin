@@ -1,6 +1,6 @@
 section 'a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)'
 rr_q="$root/templates/scripts/ci/queue"
-. "$root/templates/scripts/ci/batch-lib.sh"; . "$rr_q/rules-serial.sh"; . "$rr_q/rules-red.sh"; . "$rr_q/halve.sh"; . "$rr_q/red.sh"
+. "$root/templates/scripts/ci/batch-lib.sh"; . "$rr_q/rules-serial.sh"; . "$rr_q/rules-red.sh"; . "$rr_q/halve.sh"; . "$rr_q/red.sh"; . "$rr_q/red-with.sh"
 rr_dir=$(mktemp -d); rr_t=$(printf '\t')
 # The rooftop-garden app: 41 is red alone, 42 is stacked on it, 43 stands apart.
 rr_commits=$(printf '41\tc41a c41b\n42\tc41a c41b c42a\n43\tc43a\n')

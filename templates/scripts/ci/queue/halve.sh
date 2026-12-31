@@ -50,7 +50,7 @@ batch_failed_why() {
 }
 
 # batch_suspect PR [WHY]: the failure points at this change, so it waits for a
-# new push, or for what failed to pass when run again (red_again). Its head commit goes in refs/queue/redhold/PR (queue/red.sh) and the local cache suspects.tsv; the drain leaves out
+# new push, or for what failed to pass when run again (red_again). The head its batch tested (red_tested_head) goes in refs/queue/redhold/PR (queue/red.sh) and the local cache suspects.tsv; the drain leaves out
 # a change whose head is still that commit (drop_suspects), so the same
 # change is not tried again, together with the others, for the same failure.
 # Beside it, red-batches.tsv keeps "PR, head commit, main's commit, WHY" so the
@@ -59,7 +59,7 @@ batch_failed_why() {
 # failing test, as the cause.
 batch_suspect() {
   [ "$(red_blames "$2")" = yes ] || return 0
-  bs_sha=$(gh api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha 2>/dev/null | tr -d '\r')
+  bs_sha=$(red_tested_head "$1")
   [ -n "$bs_sha" ] || return 0
   printf '%s\t%s\n' "$1" "$bs_sha" >> "$flaky_dir/suspects.tsv" 2>/dev/null || true; red_remote_hold "$1" "$bs_sha" # and on GitHub, where every drain reads it
   # || true: a base the checkout has not fetched (a shallow or renamed

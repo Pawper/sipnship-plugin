@@ -227,8 +227,13 @@ iso_epoch() { # ISO 8601 -> epoch seconds, GNU or BSD date
 # starts it. The run is reported on that commit like any other, so the
 # batch's required check counts it (scripts/ci/QUEUE.md, "With no queue App").
 ci_dispatch() {
+  ci_unstarted=""
   if [ "$1" != "$base" ]; then
     [ "${QUEUE_OWN_TOKEN:-}" = yes ] && [ -z "${QUEUE_MERGE_TOKEN:-}" ] || return 0
+  elif command -v main_run_of_push >/dev/null 2>&1 && main_run_of_push; then
+    say "The push to $1 started its own check; nothing more started."
+    ! command -v main_run_mark >/dev/null 2>&1 || main_run_mark
+    return 0
   fi
   if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches" -f ref="$1" >/dev/null 2>&1; then
     say "Started CI on $1."
@@ -236,58 +241,13 @@ ci_dispatch() {
     # check again for the same landing (main_gate_now) stands down instead
     # (#3117: two full checks a minute apart, for one commit, held every
     # green change behind a stale red-main issue for over an hour).
-    [ "$1" != "$base" ] || { [ -z "${flaky_dir:-}" ] || { mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$flaky_dir/main-dispatched" 2>/dev/null || true; }; }
+    [ "$1" != "$base" ] || ! command -v main_run_mark >/dev/null 2>&1 || main_run_mark
   elif [ "$1" = "$base" ] && ! grep -v '^[[:space:]]*#' .github/workflows/ci.yml 2>/dev/null | grep -q workflow_dispatch && grep -q '^  push:' .github/workflows/ci.yml 2>/dev/null; then say "ci.yml has no workflow_dispatch trigger, so nothing was started on $1; its own push run checks it."
+  elif [ "$1" = "$base" ]; then
+    ci_unstarted=yes
+    say "Could not start CI on $1; it is waiting for the hourly check. $1 is not red."
   else
     say "Could not start CI on $1; start it from the Actions page."
-  fi
-}
-
-# main_wait_state HEAD: "pending" while HEAD's check truly runs, read from
-# the rollup or the run list itself (#3073); "green"/"red" with a result;
-# "" with no HEAD; "none" on a second look with still nothing, never
-# waited on forever (#2973, #3073). Only the check workflow's own runs count,
-# never the drain's or the drive's look in flight on the commit (#3305); the
-# run waited on is kept by number in $flaky_dir/mainwait-run.
-main_wait_state() {
-  [ -n "${1:-}" ] || { echo ""; return 0; }
-  mw_r=$(pr_rollup "$1")
-  case "$mw_r" in green|red) echo "$mw_r"; return 0 ;; esac; if command -v batch_proves >/dev/null 2>&1 && batch_proves "$1"; then echo green; return 0; fi # the batch's own run proved this code (#3695, queue/old-batch.sh)
-  mw_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$1&per_page=10" --jq '.workflow_runs[] | [(.id | tostring), .status, (.conclusion // ""), (.run_number | tostring)] | @tsv' 2>/dev/null | tr -d '\r')
-  mw_run=$(printf '%s\n' "$mw_rows" | awk -F'\t' '$2 != "" && $2 != "completed" { print ($4 != "" ? $4 : $1); exit }')
-  if [ -n "$mw_run" ]; then [ -z "${flaky_dir:-}" ] || printf '%s\n' "$mw_run" > "$flaky_dir/mainwait-run" 2>/dev/null || true; echo pending; return 0; fi
-  case $(printf '%s\n' "$mw_rows" | awk -F'\t' '$2 == "completed" { print $3; exit }') in success) echo green; return 0 ;; failure|timed_out) echo red; return 0 ;; esac
-  if [ "$mw_r" = pending ] && [ -z "$mw_rows" ]; then echo pending; return 0; fi
-  mw_mark=""; [ -z "${flaky_dir:-}" ] || mw_mark="$flaky_dir/mainwait-$1"
-  if [ -n "$mw_mark" ]; then [ ! -f "$mw_mark" ] || { echo none; return 0; }; mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$mw_mark" 2>/dev/null || true; fi
-  ci_dispatch "$base"; say "Started main's own check on $1: it had none running yet."; echo pending
-}
-
-# A change that lands one at a time lands on its pull request checks, which do
-# not run the tests; the batch's one full run is the tests' gate and a serial
-# landing has none. Main's own full run is the net: started at once after the
-# last serial landing (not waiting for the hourly gate and its quiet time), so
-# a red main opens the red-main issue within one run instead of an hour and a
-# half later. serial_landed_note marks a landing; main_gate_now starts the run
-# once, and only when a landing was marked. With the workflow's own token, or
-# when serial_one's own ci_dispatch already started one for this landing
-# (marked in ci_dispatch itself, read and spent here), nothing more is
-# started: two full checks for the same commit, a minute apart, once held
-# every green change behind a stale red-main issue for over an hour (#3117).
-serial_landed_note() { : > "$flaky_dir/serial-landed" 2>/dev/null || true; }
-main_gate_now() {
-  [ -f "$flaky_dir/serial-landed" ] || return 0
-  rm -f "$flaky_dir/serial-landed" 2>/dev/null || true
-  [ "${QUEUE_OWN_TOKEN:-}" = yes ] && [ -z "${QUEUE_MERGE_TOKEN:-}" ] && return 0
-  if [ -f "$flaky_dir/main-dispatched" ]; then
-    rm -f "$flaky_dir/main-dispatched" 2>/dev/null || true
-    say "Main's own check for this landing was already started directly; nothing more started."
-    return 0
-  fi
-  if gh_write api -X POST "repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches" -f ref="$base" >/dev/null 2>&1; then
-    say "Started main's full run now: a change landed on its pull request checks alone, and a red main should be seen within one run."
-  else
-    say "Could not start main's full run after a change landed on its checks alone; the hourly gate will run it."
   fi
 }
 

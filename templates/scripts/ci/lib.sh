@@ -38,7 +38,7 @@ EOF
 # red, pending (truly running, from the run list), or none (a second look
 # finds no run at all, #3073). Print "merge", "update" or "wait".
 #
-# Green main: merge without a second run, even when main moved in its
+# Green or unchecked (its check waits for the hourly one, #7055): merge without a second run, even when main moved in its
 # classes; main's own full run is the gate (opens red-main if both fail).
 # Red or none: re-run, since the pull request alone may be fine, or no
 # check was ever truly asked for (#2973, #3073). Pending: wait for that
@@ -47,7 +47,7 @@ EOF
 rerun_decision() {
   [ "$1" = yes ] || { echo merge; return 0; }
   [ "${3:-green-main}" = classes ] && { echo update; return 0; }
-  case "$2" in green) echo merge ;; red|none) echo update ;; *) echo wait ;; esac
+  case "$2" in green|unchecked) echo merge ;; red|none) echo update ;; *) echo wait ;; esac
 }
 
 # state_labels_json CURRENT NEW

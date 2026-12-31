@@ -58,6 +58,7 @@ shell-1 a scheduled run with nothing to do ends green and quiet
 shell-5 the queue holds no machine while a batch is in its run
 queue a landing a drain starts never ends without a word, and a finished check on main starts a drain
 shell-1 the queue signs in as its own App or with the workflow token
+shell-1 a queue that cannot land takes no lock, and an unchecked main is not a red one (queue)
 shell-1 the drain reads with its own token and merges with the queue token
 shell-1 builds that find a place, and the rescue of a build stuck on a machine that went offline
 shell-1 a part of main's own check that overruns is ended and tried again (#3092)
@@ -162,6 +163,7 @@ shell-6 test parts: only for the classes touched, side by side, stopping at the 
 shell-1 the plugin-only email notice, while the project is not connected (#2116)
 queue a failing job says what failed, and a failed check cancels the run
 shell-1 main is gated by one full run after a quiet hour
+shell-1 main is checked once a landing, and a replaced run is not read as red (queue)
 shell-1 full runs of main stand aside only when safe
 shell-1 the red main notice is not filed for a lost machine or a passed commit
 shell-1 a hook that runs out of time is named, bounded and logged
@@ -261,6 +263,7 @@ shell-7 the plan names the files of a held change once (drive)
 shell-1 a change to the rules gets a full run and every caller agrees
 shell-1 a change on a branch named like a batch is no batch, and a real batch on any branch is
 shell-5 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)
+shell-5 a red change is held at the head its batch tested, not one pushed since (queue)
 shell-1 a change proven red is not batched again until it is pushed (queue)
 shell-6 a held change is freed when what failed passes on a second run (queue)
 shell-1 a batch never carries a change held for a read, is never held itself, and closes at the first failed check (queue)
