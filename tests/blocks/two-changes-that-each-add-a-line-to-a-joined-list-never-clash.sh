@@ -83,6 +83,17 @@ pr_tsv() { printf 'b\t%s\tt\tfalse\tdirty\tmain\topen\t\n' "$JL_H"; }
 JL_H=$(h pr3); fact word_union "$(pr_field 7 5)"
 JL_H=$(h real); fact word_real "$(pr_field 7 5)"
 JL_H=$(h real2); fact word_real2 "$(pr_field 7 5)"
+# the round's own read (queue/reads.sh): GitHub says dirty for both a joined-list change and a real clash, both green
+. "$JL_ROOT/templates/scripts/ci/queue/reads.sh"
+pr_tsv() { cat "$flaky_dir/pr-$1.tsv"; }; rm -f "$flaky_dir"/pr-*.tsv "$flaky_dir"/join-* "$flaky_dir"/noticed
+gh_err=$JL_DIR/gh.err
+reads_pr() { case "$1" in 31) rp_b=pr3 ;; *) rp_b=real ;; esac; printf '%s\t%s\tt\tfalse\tdirty\tmain\topen\t\n' "$rp_b" "$(h "$rp_b")" > "$flaky_dir/pr-$1.tsv"; }
+reads_head() { printf 'CI passed\tsuccess\t1\tcompleted\tsuccess\t-\t-\n' > "$reads_dir/$1.runs"; }
+notify_conflict() { printf '%s: %s\n' "$1" "$(printf '%s' "$2" | tr '\n' ' ')" >> "$JL_DIR/notes"; }
+drain_read_open "$(printf '31\tfalse\t%s\tmain\n32\tfalse\t%s\tmain\n' "$(h pr3)" "$(h real)")"
+fact rows "$(printf '%s' "$open" | cut -f1,3,4 | tr '\t\n' ' _')"
+fact notes "$(cat "$JL_DIR/notes" 2>/dev/null | tr '\n' '|')"
+git for-each-ref --format='%(refname)' refs/queue | while read -r jl_ref; do git update-ref -d "$jl_ref"; done # the read's own refs, not the join's
 # the two changes that move one block to different parts: joined cleanly, the block then named twice
 mt=$(git merge-tree --write-tree mover other | head -n 1)
 git show "$mt:plugin/tests/parts.txt" | sed 's/^[a-z]* //' | sort | uniq -d > "$JL_DIR/dupes-bad"
@@ -107,6 +118,8 @@ eq "a joined list with every block once passes the check that each block is in e
 eq "a change that merges plainly is no business of the join" "no" "$(jl_f plainjoin)"
 eq "a real clash is still one, and a list clashing beside it does not hide it" "no no" "$(jl_f real)"
 eq "a clash that is real says which files, the lists beside it included" "plugin/tests/parts.txt src/beds.ts " "$(jl_f realfiles)"
+eq "the round reads the joined-list change as ready for a batch, and the real clash as conflicting" "31 MERGEABLE green_32 CONFLICTING green_" "$(jl_f rows)"
+eq "only the real clash is told once, in the round that read it, naming its files" "32: plugin/tests/parts.txt src/beds.ts|" "$(jl_f notes)"
 eq "GitHub's dirty reads as behind for a change that joins by the rules, and stays dirty for a real clash" "behind dirty dirty" "$(jl_f word_union) $(jl_f word_real) $(jl_f word_real2)"
 eq "two changes that move one block to different parts join cleanly, and then the block is named twice, which the check fails" "read the sensors" "$(cat "$jl_dir/dupes-bad")"
 eq "alone, the push says what it did and the branch moves onto a merge of the change and main" "yes 3 yes yes" "$(case "$(jl_f said)" in *"joined main into the branch"*) echo yes ;; *) echo "no: $(jl_f said)" ;; esac) $(jl_f pushed)"

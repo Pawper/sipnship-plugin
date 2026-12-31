@@ -129,9 +129,9 @@ reads_head() {
 # reads_rows_awk: the round's rows, "number<TAB>draft<TAB>mergeable<TAB>rollup<TAB>base", from the listing on
 # stdin. The same words as mergeable_word, pr_rollup_kept (rest_rollup_named, line_roll) and carried_rollup.
 reads_rows_awk() {
-  CARRIED=${carried_list:-} awk -F'\t' -v OFS='\t' -v dir="$reads_dir" -v flaky="$flaky_dir" -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" -v waits="Waiting for SipNShip's line" '
+  CARRIED=${carried_list:-} JOINED=${reads_joined:-} awk -F'\t' -v OFS='\t' -v dir="$reads_dir" -v flaky="$flaky_dir" -v sum="${QUEUE_SUMMARY_CHECK:-CI passed}" -v waits="Waiting for SipNShip's line" '
     function pr(n,   f, l) { f = flaky "/pr-" n ".tsv"; l = ""; if ((getline l < f) < 0) l = ""; close(f); sub(/\r$/, "", l); return l }
-    function mergeable(s) { s = tolower(s); return s == "dirty" ? "CONFLICTING" : (s == "" || s == "unknown") ? "UNKNOWN" : "MERGEABLE" }
+    function mergeable(s, n) { s = tolower(s); if (s == "dirty" && index(" " ENVIRON["JOINED"] " ", " " n " ")) s = "behind"; return s == "dirty" ? "CONFLICTING" : (s == "" || s == "unknown") ? "UNKNOWN" : "MERGEABLE" }
     function rollup(sha,   f, l, c, n, i, name, out, o, ok, canc, red, pend, can, m, word, bad, skip, ran, said, first, st, desc, parts, p) {
       f = dir "/" sha ".runs"; n = 0
       while ((getline l < f) > 0) { split(l, c, "\t"); n++; name[n] = c[1]; out[n] = tolower(c[2])
@@ -165,7 +165,7 @@ reads_rows_awk() {
       if (held && (sha in kept)) word = "green"
       else { word = rollup(sha); if (held && word == "green") { print sha >> k; close(k); kept[sha] = 1 } }
       if ((word == "cancelled" || word == "pending" || word == "none") && (($1 " " sha) in carried)) word = "green"
-      print $1, $2, mergeable(r[5]), word, $4
+      print $1, $2, mergeable(r[5], $1), word, $4
     }'
 }
 
@@ -210,8 +210,31 @@ DRO_LISTED
     reads_head "$dro_sha"
   done
   [ -z "$dro_marks" ] || rm -f $dro_marks
+  # GitHub calls a change dirty when it clashes in a list that joins line by line (merge=union), which it does not honour;
+  # the queue tries that join itself, and only a clash that stays is dirty (queue/join.sh, #7141).
+  reads_joined=""
+  for dro_i in $dro_all; do
+    reads_line "${dro_i%%:*}"; reads_col "$reads_row" 5
+    [ "$reads_v" != dirty ] || [ "$(pr_field "${dro_i%%:*}" 5)" != behind ] || reads_joined="$reads_joined ${dro_i%%:*}"
+  done
   open=$(reads_rows_awk <<DRO_ROWS
 $1
 DRO_ROWS
   )
+  reads_clash_notes
+}
+
+# reads_clash_notes: a green change that clashes with main for real is told so, once for its head, naming the files, in the
+# round that read it, so it never waits in silence for a drain's end. A clash only in the generated lists has its own road.
+reads_clash_notes() {
+  printf '%s\n' "$open" | awk -F'\t' '$2 == "false" && $3 == "CONFLICTING" && $4 == "green" { print $1 }' > "$flaky_dir/clash.list"
+  [ -s "$flaky_dir/clash.list" ] || return 0
+  gitb fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" 2>/dev/null || return 0
+  while IFS= read -r rcn_n; do
+    rcn_h=$(fetch_pr_head "$rcn_n") || continue
+    rcn_f=$(merge_tree_plain --write-tree --name-only "origin/$base" "$rcn_h" 2>/dev/null | sed -n '2,$p' | sed '/^$/,$d' | tr -d '\r') || true
+    [ -n "$rcn_f" ] || continue
+    [ "$(generated_lists_only "$rcn_f")" != yes ] || continue
+    notify_conflict "$rcn_n" "$rcn_f" main || true
+  done < "$flaky_dir/clash.list"
 }
