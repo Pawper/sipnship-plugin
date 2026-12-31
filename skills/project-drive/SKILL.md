@@ -32,7 +32,8 @@ The drive works the ready list in rounds, so many issues land in little time wit
   by name or by a path inside one, so two units in the same files are seen as such whatever words they use.
   `publish-round.sh` refuses two units that share an area, with what to do: bundle them, or hold one behind
   the other. When two issues in one area must still run side by side, an `apart:` line says why, and the
-  Work tab shows it.
+  Work tab shows it. A project with no such list needs none written and nobody is asked for one: a unit names
+  the files it changes, or names none and takes its issues' `Touches` lines.
 - **File to fit one change.** An issue is written to fit one pull request: when a request has more than a few
   unrelated points, split it into issues at filing (`scripts/issue-open.sh`), one per change, so none is built in
   pieces and left open. A leftover is filed the same way, before the pull request that leaves it opens.

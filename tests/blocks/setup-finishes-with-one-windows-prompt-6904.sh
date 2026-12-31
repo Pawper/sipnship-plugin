@@ -86,9 +86,9 @@ if [ -n "$sf_ps" ]; then
   sf_run --runners 2 >/dev/null || :
   eq "the elevated window gets the project folder and the runner script" "1 1" "$(tr -d '\r' < "$sf_d/state/parsed" | grep -c -x -- '-ExecutionPolicy Bypass -File ".*[\\/]garden\\scripts\\ci\\add-runner.ps1" -Count 2 -KeepOpen') $(tr -d '\r' < "$sf_d/state/parsed" | grep -c -x -- 'RunAs')"
 fi
-# Setup's own words end with one step and its button, and run the finish themselves.
+# Setup's own words land the first change and run the finish themselves; the button is only for a runtime that refuses.
 sf_skill="$root/skills/project-bootstrap/SKILL.md"
-eq "setup ends on the merge and runs the finish itself" "1 1 0" "$(grep -c 'press Merge pull request' "$sf_skill") $(grep -c -F 'scripts/setup/finish.sh" --runners N' "$sf_skill") $(grep -c -F 'sh scripts/protect-main.sh' "$sf_skill")"
+eq "setup lands its own first change, then runs the finish itself" "1 1 1 0" "$(grep -c -F 'scripts/setup/land-first.sh" PR --runners N' "$sf_skill") $(grep -c 'press Merge pull request' "$sf_skill") $(grep -c -F 'scripts/setup/finish.sh" --runners N' "$sf_skill") $(grep -c -F 'sh scripts/protect-main.sh' "$sf_skill")"
 rm -rf "$sf_d"
 unset sf_d sf_rc sf_out sf_ps sf_skill
 unset -f sf_run

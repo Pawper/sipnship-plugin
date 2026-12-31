@@ -45,8 +45,8 @@
 #                             the plan's words when it holds every ready issue
 #                             with runners free; the Work tab says it, not a quiet round
 # No two units may share an issue, and no two may share an area of the list the project keeps
-# (.claude/areas.txt, or --areas FILE; scripts/drive/areas-lib.sh gives its form) unless an apart
-# line says why, or one side is `listed: yes` (#2452): bundle them or hold one behind the other,
+# (.claude/areas.txt, or --areas FILE; scripts/drive/areas-lib.sh gives its form; a project with no list has its
+# files as areas, no-list-lib.sh) unless an apart line says why, or one side is `listed: yes` (#2452): bundle them or hold one behind the other,
 # and post nothing. A unit in an area a running unit owns (the latest started round on the drive
 # issue, with an issue still In progress) is refused the same way, `listed: yes` excepted: new
 # work goes to that unit, or waits behind it. A round published by hand is held to this as much
@@ -64,7 +64,7 @@ here=$(dirname "$0")
 . "$here/join-round-lib.sh"
 . "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"; . "$here/round-said-lib.sh"
 . "$here/rollover-lib.sh"
-. "$here/claim-lib.sh"; . "$here/taken-lib.sh"
+. "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/no-list-lib.sh"
 
 issue=""; issue_given=no; dry=no; labels=yes; file=""; areas_file=.claude/areas.txt; claims=""
 while [ $# -gt 0 ]; do
@@ -81,9 +81,8 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$file" ] && [ -f "$file" ] || { echo "Usage: publish-round.sh [--issue N] [--areas FILE] [--dry-run] [--no-labels] [--claim TOKEN]... ROUND_FILE" >&2; exit 2; }
 
-# The areas each line names, as names from the project's list, or the first thing wrong.
-list=""; [ -f "$areas_file" ] && list=$(areas_own "$(areas_read "$areas_file")" "$(areas_named "$(cat "$file")")")
-round=$(round_areas "$list" "$(cat "$file")" "$areas_file")
+# The areas each line names, as names from the project's list (with none of its own, the files, no-list-lib.sh), or the first thing wrong.
+list=""; [ -f "$areas_file" ] && list=$(areas_own "$(areas_read "$areas_file")" "$(areas_named "$(cat "$file")")"); round_in_areas "$file" "$areas_file" "$here"
 err=$(printf '%s\n' "$round" | sed -n 's/^error\t//p' | head -n 1)
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 
@@ -107,12 +106,13 @@ if [ -n "$issue" ]; then
     inprog=$(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:in-progress&per_page=100" --jq '.[].number' 2>/dev/null)
     inprog="$inprog
 $(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:%20in-progress&per_page=100" --jq '.[].number' 2>/dev/null)"
-    . "$here/running-files-lib.sh"; narrow_running "$list" "$bodies"  # a wide running unit is compared as the plan compared it (#6784)
+    . "$here/running-files-lib.sh"; [ "$nolist" = yes ] || narrow_running "$list" "$bodies"  # a wide running unit is compared as the plan compared it (#6784)
     running=$(running_units "$bodies" "$inprog"); running_pr=$(RUNNING_WITH_PR=yes running_units "$bodies" "$inprog")
     ever=$(published_units "$bodies"); started=$(published_units "$(printf '%s\n' "$bodies" | grep -F 'sipnship-proposal {"status":"started"' | tail -n 1)")
   fi
 fi
-err=$(publish_problem "$round" "$running" "$started" "$ever")
+checked_round
+err=$(publish_problem "$checked" "$running" "$started" "$ever")
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 given=$round
 [ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr"); ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(unstarted_holds "$round" "${bodies:-}" "$here")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)

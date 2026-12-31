@@ -14,7 +14,8 @@ collide on. Decide the homes and the enforcement first, then let agents build.
 Do not copy a file until these are answered. Look in the repository first (the remote URL, a `.gitlab-ci.yml`
 or `.github/`, the package manifest, an existing `specs/` or `docs/` folder, a `CLAUDE.md`), state what you
 found, and ask only what you could not tell. Ask in one message, as a short list, with your inference as the
-default for each. In Claude Code use the question tool so the person can pick rather than type.
+default for each. In Claude Code use the question tool so the person can pick rather than type. Say in that
+message that setup lands its own first change once its checks pass, so their answer covers it.
 
 | Question | Why it matters | Changes |
 |---|---|---|
@@ -241,7 +242,7 @@ waits on the owner. The plugin's SessionStart hook prints that in one block of a
 tells it where the queue logs and the memory folder are; without it, the brief still prints the git and gh
 sections.
 
-13. The end: hand the builder one step, then the one button to press: the setup pull request's link, and "press Merge pull request". Its checks may still be waiting for the build machines, which do not exist yet; say that is expected. List no other step and no command. After the merge, do "After the first merge" below.
+13. The end: land the first change yourself; the builder has no step here. The project has no queue until this change is on main, so nothing else can land it. From the setup's folder run `sh "${CLAUDE_PLUGIN_ROOT}/scripts/setup/land-first.sh" PR --runners N`. It merges once the checks pass, or, before the project has a build machine, when the only checks left are waiting for one; it refuses a failed check, and refuses once main has the queue. While it says the checks are not finished, run it again in a few minutes; when a check failed, fix it, push, and run it again. Then switch the project's main folder to main and go straight on with "After the first merge" below. Only when your runtime refuses the command itself, do not try another way: hand the builder that one button, the setup pull request's link and "press Merge pull request", with no other step and no command.
 
 ## After the first merge
 

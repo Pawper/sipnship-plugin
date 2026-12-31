@@ -136,6 +136,8 @@ shell-1 a screen beside its mock
 shell-5 a picture of every mock for the design map
 shell-5 runner watch
 shell-6 deploys: keeping the host's build CPU down
+queue a project with no areas list publishes its round (#7066)
+shell-7 setup lands its own first change (#6962)
 shell-6 drive skill scheduling
 shell-6 the hermes drive skill starts everything ready and asks only on a conflict
 shell-6 drive release goal
