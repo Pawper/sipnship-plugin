@@ -40,5 +40,12 @@ eq "letting a held change land is a yes" "1" "$(grep -c -- '-X POST repos/{owner
 al_run service "requests_release_yes 48 \"\$(printf 'queue:approved\\001Fix the beds')\""
 eq "cancelling a landing takes the yes back" "1" "$(grep -c -- '-X DELETE repos/{owner}/{repo}/issues/48/labels/queue:approved' "$al/log")"
 
+# The published picture says a change waits for Land only when it is otherwise finished.
+al_pub() { ( . "$root/templates/scripts/ci/queue/rules-serial.sh"; shown_hold "$1" "$2" "$APPROVAL_WHY" ); }
+eq "a finished change waits for the press" "it waits for you to press Land" "$(al_pub MERGEABLE green)"
+eq "a red, running or clashing one says so instead" "" "$(al_pub MERGEABLE red)$(al_pub MERGEABLE running)$(al_pub CONFLICTING green)"
+
+eq "any other hold is said whatever the checks say" "held by its label" "$( . "$root/templates/scripts/ci/queue/rules-serial.sh"; shown_hold CONFLICTING red 'held by its label' )"
+
 eq "the switch's own change is named plainly" "Your rules: finished changes wait for you to press Land" "$( . "$root/templates/scripts/ci/rules-lib.sh"; rules_sync_title '' approve-each-landing )"
 rm -rf "$al"

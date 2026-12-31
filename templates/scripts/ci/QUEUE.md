@@ -359,7 +359,8 @@ A batch that goes red because two members disagree (each green alone) drops one 
 
 Settings has a switch, "I approve each landing", off until you turn it on. While it is on, a finished change lands
 only after you press Land on it (Land next or Land now, or Let it land on a held one). The queue keeps your press on
-the change as the label `queue:approved` (`queue/approve.sh`); Cancel takes it back. A change without it is left out
+the change as the label `queue:approved` (`queue/approve.sh`); Cancel takes it back. A finished change that waits for your press says so on its
+card and is listed under Needs you. A change without it is left out
 of every drain and batch, holds no deploy and no change behind it, and the drain says "not merged until you press
 Land". An agent's own request to land is refused. By hand, `--serial PR --because "why"` still merges one, as for a
 held change. The label stays on the change when more is pushed to it. The choice travels with the rule switches, as

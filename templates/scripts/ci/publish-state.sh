@@ -72,8 +72,8 @@ open_tsv=$(printf '%s\n' "$rows" | sed '/^$/d' | while IFS="$tab" read -r n d mw
   labels=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $3; exit }')
   body=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $4; exit }')
   ref=$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $6; exit }'); [ "$(is_batch_pr "$ref" "$body")" != yes ] || continue; case "$ref" in rush-[0-9]*-on-*) case "$body" in *"<!-- merge-queue:rush -->"*) continue ;; esac ;; esac # a queue-made change is known by its branch and its mark together (#5616)
-  held=$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
-/g')")
+  held=$(shown_hold "$mw" "$roll" "$(held_reason "$(printf '%s' "$labels" | tr ',' '\n')" "$(printf '%s' "$body" | sed 's/ | /\
+/g')")")
   if [ "$d" = true ]; then s=draft; say="a draft, not queued"
   elif [ "$held" != "${PAUSED_WHY:-}" ] && rush_paused_pr "$n" "$(printf '%s\n' "$titles" | awk -F'\t' -v n="$n" '$1 == n { print $5; exit }')"; then s=paused; say=$(turn_paused_say "$n") # checks stopped for a rush (#3897)
   elif [ -n "$held" ]; then s=held; say="held on purpose ($held); it waits until the hold is removed"; [ "$held" != "${APPROVAL_WHY:-}" ] || { s=green; say="finished; it waits for you to press Land"; }; [ "$held" != "${PAUSED_WHY:-}" ] || { s=paused-on-purpose; say="paused on purpose; it joins no batch and goes on once it is resumed"; }

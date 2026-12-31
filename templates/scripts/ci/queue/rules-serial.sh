@@ -202,6 +202,10 @@ held_reason() {
   return 0
 }
 
+# shown_hold MERGEABLE CHECKS WHY: the hold the published picture says. Only a finished change waits for Land: a red,
+# running or clashing one says that instead.
+shown_hold() { [ "$3" != "$APPROVAL_WHY" ] || { [ "$1" != CONFLICTING ] && [ "$2" = green ]; } || return 0; printf '%s' "$3"; }
+
 # serial_overlap OWN MAIN: the paths in both lists (a change's own files and the files main changed since the change branched), one a
 # line; none when they share none (#5628). Pure.
 serial_overlap() {
