@@ -8,7 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 
 const MAX_STEPS = 20;
 const BUDGET_SECONDS = 270; // under model-trial.sh's own 300-second limit

@@ -6,7 +6,7 @@
 // runs (Node does, just after it starts), so there the identity is the start ticks and the boot they were counted in.
 
 const fs = require('fs');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 
 const LINUX_FORM = 'linux:';
 

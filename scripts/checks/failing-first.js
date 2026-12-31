@@ -13,7 +13,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 const { runVitest, defaultBase, TEST, CODE } = require('./run-tests.js');
 const noRun = require('./no-run-here.js');
 const sandbox = require('./box.js');

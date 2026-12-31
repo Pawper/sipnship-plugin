@@ -8,7 +8,7 @@
 // not exported, what a function does inside, an export made another way (`export * from`), a test written another way, and any file that is not script or test code.
 // A name that went and another that came in the same file may be a rename; it cannot tell the two apart, so it says "removed or renamed".
 
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 const fs = require('fs');
 const path = require('path');
 

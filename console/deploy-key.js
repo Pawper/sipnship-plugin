@@ -17,7 +17,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { execFileSync, spawn } = require('child_process');
+const { execFileSync, spawn } = require('./child');
 const { remoteRepo } = require('./connect');
 const { readHidden } = require('./secret-prompt');
 

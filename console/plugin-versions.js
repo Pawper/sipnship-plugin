@@ -53,7 +53,7 @@ function shippedFrom(root, installed) {
   try {
     const kept = JSON.parse(fs.readFileSync(path.join(root, '.git', 'sipnship-shipped.json'), 'utf8'));
     if (!installed || kept.version !== installed) return undefined;
-    const head = require('child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, timeout: 3000, encoding: 'utf8' }).trim();
+    const head = require('./child').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, timeout: 3000, encoding: 'utf8' }).trim();
     if (!head || kept.head !== head) return undefined;
     const whole = (n) => Number.isInteger(n) && n >= 0 && n < 100000;
     if (!whole(kept.older) || !whole(kept.edited)) return undefined;

@@ -15,7 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('./child');
 const tokens = require('./tokens');
 const requestLog = require('./request-log');
 const rules = require('./request-rules');

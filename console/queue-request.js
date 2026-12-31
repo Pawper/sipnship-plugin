@@ -11,7 +11,7 @@
 // within two minutes and never merges anything red. When SipNShip cannot
 // be reached, prints the comment to post on the Merge queue issue instead,
 // which the queue reads on the issue road.
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 const { base } = require('./brief-send');
 const { remoteRepo } = require('./connect');
 

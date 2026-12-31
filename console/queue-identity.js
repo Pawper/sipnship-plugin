@@ -16,7 +16,7 @@
 
 const http = require('http');
 const crypto = require('crypto');
-const { execFileSync, spawn } = require('child_process');
+const { execFileSync, spawn } = require('./child');
 const { remoteRepo } = require('./connect');
 const tokens = require('./tokens');
 const { base: serviceBase } = require('./brief-send');

@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 
 const SCRIPT = path.join(__dirname, 'box.sh').replace(/\\/g, '/');
 

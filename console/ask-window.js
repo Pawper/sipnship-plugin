@@ -8,7 +8,7 @@
 // machine with no desktop, a system with no window tool) nothing is asked and
 // the answer is No.
 
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('./child');
 const fs = require('fs');
 const path = require('path');
 
@@ -82,6 +82,8 @@ function askResult({ machine, env = process.env, platform = process.platform, ru
   // Another of this machine's own questions (join-all) brings its own words; the answer rules stay the same.
   const c = windowCommand(title || titleFor(machine), sentence || SENTENCE, platform);
   if (!c) return { failed: 'this system has no tool to draw a window' };
+  // The one call that does not ask for a hidden window (#7033): what it starts is the question itself, which a
+  // person has to see, and a hidden start could hide it with the console.
   const exec = run || ((cmd, args) => {
     const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10 * 60000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: false });
     return { status: r.status === null ? -1 : r.status, stdout: r.stdout || '', code: r.error && r.error.code };

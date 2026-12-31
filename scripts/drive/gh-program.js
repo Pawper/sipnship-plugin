@@ -4,7 +4,7 @@
 // that is a shell script (a recorded look's, a test's): Node on Windows cannot start one found on the path, so it is
 // run with sh.
 
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 
 let program = null;
 

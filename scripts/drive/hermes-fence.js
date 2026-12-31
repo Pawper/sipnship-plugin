@@ -6,7 +6,7 @@
 // what this was read against is kept, so a different version is visible, and is asked again, never assumed.
 
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 
 const PROBE = path.join(__dirname, 'hermes-fence-probe.py');
 /** The Hermes this was read against (its install stamp's commit, first ten characters). */

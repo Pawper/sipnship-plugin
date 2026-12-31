@@ -9,7 +9,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('./child');
 
 const NAME = /^[A-Za-z0-9._-]{1,64}$/;
 const MOST = 30;

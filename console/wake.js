@@ -20,7 +20,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync } = require('./child');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 const { ticker, measuredTick, shellGate, spentWords } = require('./wake-tick');

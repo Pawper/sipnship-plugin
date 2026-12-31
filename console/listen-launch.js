@@ -9,7 +9,7 @@
 // listener").
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('./child');
 const { versionOf } = require('./plugin-versions');
 
 const exec = (cmd, args, { cwd, timeoutMs = 60000 } = {}) => {

@@ -11,7 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile } = require('./child');
 
 const DAY = 86400000;
 const WINDOW_DAYS = 14;

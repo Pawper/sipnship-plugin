@@ -6,7 +6,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile } = require('./child');
 const tokens = require('./tokens');
 const { serverAddress, askSecond } = require('./local-models');
 

@@ -430,3 +430,4 @@ shell-1 a large board reads fewer calls, and work that loosens what an agent may
 shell-1 an update reports a queue that cannot land by itself (6890)
 shell-1 a project where the builder approves each landing (queue)
 shell-1 the plan reads its settings in Node and replays a recorded look (drive)
+shell-2 the listener starts no program with a visible window

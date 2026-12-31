@@ -11,7 +11,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 const noSignIn = require('../../hooks/node/no-sign-in.js');
 const noRun = require('./no-run-here.js');
 const sandbox = require('./box.js');

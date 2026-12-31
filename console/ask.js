@@ -12,7 +12,7 @@
 // machine's person approves it on the dashboard, where it waits as a card.
 // There is no form of this command for granting permissions: an agent never
 // grants itself permissions.
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 const { base } = require('./brief-send');
 const { remoteRepo } = require('./connect');
 const tokens = require('./tokens');

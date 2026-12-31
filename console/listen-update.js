@@ -5,7 +5,7 @@
 // look beside this copy for a newer release, and start the listener again from it.
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn } = require('./child');
 const { versionOf } = require('./plugin-versions');
 
 const VERSION = /^\d{1,4}\.\d{1,5}\.\d{1,6}$/;

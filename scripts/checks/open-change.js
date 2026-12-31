@@ -14,7 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('../../console/child');
 const { check: runTests, defaultBase } = require('./run-tests.js');
 const { check: failingFirst, changedFiles } = require('./failing-first.js');
 const noRun = require('./no-run-here.js');

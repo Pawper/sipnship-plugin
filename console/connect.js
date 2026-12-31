@@ -10,7 +10,7 @@
 // forgets it here. Nothing here prints a token.
 
 const os = require('os');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 

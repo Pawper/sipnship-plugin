@@ -17,7 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync } = require('./child');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 

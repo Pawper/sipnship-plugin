@@ -2,7 +2,7 @@
 // Running one command for the drive's wake (specs/025-drive-wake) without holding up the connection, and ending all it
 // started when it runs too long. Moved out of wake-tick.js, which re-exports both.
 
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync } = require('./child');
 
 /**
  * A command's whole process tree ends when the command itself does (#3434): on Windows, `child.kill()` alone signals

@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 const claudeCode = require('./claude-code'), { logFolder } = claudeCode;
 const touches = require('./session-touches'), sessionHost = require('./session-host'), sessionTokens = require('./session-tokens'), sessionActs = require('./session-acts');
 

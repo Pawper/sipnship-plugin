@@ -8,7 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 const { SETTINGS_FILE, settingsPath, mergeSettings } = require('./claude-code');
 
 const COMMAND = 'node console/cli.js permissions';

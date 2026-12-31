@@ -8,7 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 
 function home(env = process.env) {
   return env.SIPNSHIP_HOME || path.join(env.HOME || env.USERPROFILE || os.homedir(), '.sipnship');

@@ -15,7 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('./child');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
 
