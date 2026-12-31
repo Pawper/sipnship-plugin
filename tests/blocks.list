@@ -418,3 +418,4 @@
 . "$root/tests/blocks/a-part-of-the-suite-runs-each-block-in-a-shell-of-its-own-6838.sh"
 . "$root/tests/blocks/setup-finishes-with-one-windows-prompt-6904.sh"
 . "$root/tests/blocks/a-large-board-reads-fewer-calls-and-loosening-work-is-held-6887-6910.sh"
+. "$root/tests/blocks/an-update-reports-a-queue-that-cannot-land-by-itself-6890.sh"

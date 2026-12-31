@@ -432,7 +432,7 @@ The goal lines and what each means:
 
 - **`merge N` or `merge-batch N N N`.** Land through the project's queue: `sh scripts/ci/merge-queue.sh
   --serial N`, or `--batch N N N` for the batch. See `scripts/ci/QUEUE.md`. Never merge anything that is not
-  green at the moment of merging, whatever the proposal said.
+  green at the moment of merging, whatever the proposal said. This is for a project whose queue does not land by itself; where the drain and wake are on, leave a green change to them and run no queue command from the session, which the desktop app's safety check refuses (an update's change included).
 - **`landing N N: ...`** (unnumbered). In a project whose queue drains by itself, green pull requests are
   left to it; nothing to do. When the `queue` fact reads `batch N`, an open pull request carries the queue's
   batch marker and its members are already landing: no drain is proposed while it is open.

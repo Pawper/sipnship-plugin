@@ -225,3 +225,18 @@ report_old_runner_variable() {
     echo "  deploy:   the repository variable DEPLOY_JOBS_ON is no longer read; Deploy's plan runs where ci.yml's jobs run. Once this sync is merged, remove it: gh variable delete DEPLOY_JOBS_ON"
   fi
 }
+
+# report_deploy_hints: what the deploy settings and old flags should say now.
+report_deploy_hints() {
+  # A project that still passes --deploy (gone in 0.16.0) wanted a deploy
+  # after every landing: intervalMinutes 0 is that, unless another pull
+  # request is green.
+  if [ -f .claude/deploy.json ] && git grep -qE 'merge-queue\.sh.*--deploy|--drain-then-deploy' -- . ':(exclude)scripts/ci/merge-queue.sh' ':(exclude)scripts/ci/QUEUE.md' 2>/dev/null; then
+    echo "  deploys:  files here still pass --deploy, which 0.16.0 removed; the queue deploys from state now. For a deploy after every landing (unless another pull request is green), set \"intervalMinutes\": 0 in .claude/deploy.json, and drop the flag."
+  fi
+  # Releases listed with no releaseOn, on a deploy after every landing.
+  if [ -f .claude/deploy.json ] && grep -q '"releases"' .claude/deploy.json && ! grep -q '"releaseOn"' .claude/deploy.json && grep -qE '"intervalMinutes"[[:space:]]*:[[:space:]]*0[^0-9]' .claude/deploy.json; then
+    echo "  releases: .claude/deploy.json lists release workflows with intervalMinutes 0 and no releaseOn, so the queue starts them after every landing that ships. To hold them until asked, add \"releaseOn\": \"ask\" and start them with merge-queue.sh --release."
+  fi
+  return 0
+}
