@@ -291,7 +291,9 @@ EOF
 eq "no test wrote into the checkout's own queue state" "$queue_before" "$queue_after"
 eq "no test changed the git settings of the repository the suite runs from" "" "$settings_changed"
 eq "no test tried to send anything to the service" "" "$service_sent"
-eq "no process started by this suite is still running" "" "$(spawned_alive)"
+# (in a part, the runner looked once after the last block, ended what it found and wrote it down: tests/run.mjs, #7151)
+if [ -n "$SUITE_LEFT_FILE" ]; then spawn_left=$(cat "$SUITE_LEFT_FILE"); else spawn_left=$(spawned_alive); fi
+eq "no process started by this suite is still running" "" "$spawn_left"
 block_end
 stop_if_red
 printf '\ntotal  %ss over %s blocks%s\n' "$(( $(date +%s) - suite_start ))" "${block_count:-0}" "${slow_blocks:+; slow (over two minutes): $slow_blocks}"

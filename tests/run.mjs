@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { doorPlace, runBlocks } from './suite-door.mjs';
+import { spawnedAlive } from './suite-guard.mjs';
 import { blocksOfPart, blockScript, partChooses, partsOf, sharedBlockScript } from './suite-script.mjs';
 import { blockNames, suiteText } from './suite-text.mjs';
 import { turnTake } from './suite-turn.mjs';
@@ -143,8 +144,16 @@ export const part = (root, partsFile, want, failFast) => {
       return 1;
     }
   }
+  // What the blocks started and left running, looked for once after the last block and ended by this runner: the
+  // closing shell prints what was found as its "nothing left running" line (#7151).
+  const spawned = join(process.env.SUITE_TMP_ROOT || temp, '.spawned');
+  const left = existsSync(spawned)
+    ? spawnedAlive(readFileSync(spawned, 'utf8'), String(process.pid), String(process.ppid))
+    : [];
   // The checks on the whole run, once: the suite's own summary, in a shell that runs no block.
   const file = join(dir, 'closing.sh');
+  writeFileSync(`${file}.left`, left.map((line) => `${line}\n`).join(''));
+  process.env.SUITE_LEFT_FILE = shellPath(`${file}.left`);
   script(file, lines, null, sharedBlockScript);
   const start = process.env.SUITE_START || String(Math.floor(Date.now() / 1000));
   const totals = [sum.pass, sum.fail, sum.count, sum.slow.join(', '), start, sum.last];
