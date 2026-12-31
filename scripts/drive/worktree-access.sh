@@ -18,10 +18,9 @@ conf=""
 main=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's#/\.git/*$##')
 [ -n "$main" ] || main=$(pwd)
 dir=$(worktrees_dir_pick "$conf" "$(git worktree list --porcelain 2>/dev/null)" "$main")
-probe=$(worktree_probe "$dir")
-# Then what an agent does first: make a worktree.
-[ "$probe" != ok ] || probe=$(worktree_git_probe "$(pwd)" "$dir")
+# The folder, then what an agent does first: make a worktree. Tried twice.
+report=$(worktree_check "$(pwd)" "$dir" "$(whoami 2>/dev/null)")
 # On Windows the worktrees and batch folders go out of the search index here,
 # with no step for the builder (scripts/search-index/search-index.sh).
-[ "$probe" = ok ] && sh "$here/../search-index/search-index.sh" exclude >/dev/null 2>&1
-worktree_access_report "$probe" "$dir" "$(whoami 2>/dev/null)"
+[ "$report" = ok ] && sh "$here/../search-index/search-index.sh" exclude >/dev/null 2>&1
+printf '%s\n' "$report"

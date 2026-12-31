@@ -15,7 +15,7 @@ eq "a folder that takes files is still denied when git cannot make a worktree" "
 mkdir -p "$wg_dir/plain"
 eq "a folder with no repository has nothing to ask" "ok" "$(GIT_CEILING_DIRECTORIES="$wg_dir" worktree_git_probe "$wg_dir/plain" "$wg_dir/trees")"
 eq "the detail says it was git" "1" "$(worktree_access_report denied-git C:/Maya/trees x | grep -c '^detail: git could not make a worktree in C:/Maya/trees as x')"
-eq "a claim is refused with the plain reason" "no agent can be started from here yet, because this machine's scheduled run is not allowed to make working folders" "$(cd "$wg_dir/shed" && WORKTREE_ACCESS_CHECK= worktree_claim_hold "$root/scripts/drive" 2>/dev/null)"
+eq "a claim is refused with the plain reason" "no agent can be started from here yet, because this machine could not make a working folder just now" "$(cd "$wg_dir/shed" && WORKTREE_ACCESS_CHECK= WORKTREE_ACCESS_PAUSE=0 worktree_claim_hold "$root/scripts/drive" 2>/dev/null)"
 eq "with the check off a claim goes on" "no" "$(worktree_claim_hold "$root/scripts/drive" >/dev/null && echo yes || echo no)"
 eq "claim.sh checks before it claims" "1" "$(grep -c 'worktree_claim_hold "$here"' "$root/scripts/drive/claim.sh")"
 # The standing round is written back as the round file, unit for unit.

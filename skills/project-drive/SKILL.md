@@ -504,7 +504,8 @@ The goal lines and what each means:
   service account, which may not reach the folder worktrees live in, and every agent it started would fail at its
   first step. `approval.sh` runs `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/worktree-access.sh"` and drops `dispatch`,
   `merge-main`, `fix`, `start-next` and `start-now` goals with one `held:` line when it prints `held:`, `waits:` and
-  `detail:` lines instead of `ok`. It tries what an agent does first, making a worktree, and `claim.sh` runs
+  `detail:` lines instead of `ok`. It tries what an agent does first, making a worktree, twice before holding (the
+  `held:` line says "not allowed" only for a refusal), and `claim.sh` runs
   it too, so a claim from such a run is refused with `taken:` whatever road the starter came by; run it yourself before starting an agent by any other road. On a `held:`, start no
   agent, set no issue In progress, and put the `waits:` line in the published round (the Work tab shows it, in plain
   words) and the `detail:` line in a secondary line of the proposal comment; landing, proposing and tidying go on.

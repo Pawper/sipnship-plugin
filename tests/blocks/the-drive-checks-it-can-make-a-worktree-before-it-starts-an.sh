@@ -39,6 +39,35 @@ eq "no access, goals that need a worktree become one held line" "merge 41
 drain
 held: 2 goal(s) not started, no agent can be started from here yet, because this machine's scheduled run is not allowed to make working folders" "$(hold_no_worktree "$wa_goals" "$wa_denied")"
 eq "no access and only landing goals changes nothing" "merge 41" "$(hold_no_worktree "merge 41" "$wa_denied")"
+# A try that fails once is made again before anything is held; a held result keeps why (#7079).
+git init -q "$wa_dir/garden"
+git -C "$wa_dir/garden" -c user.name=maya -c user.email=maya@example.test commit -q --allow-empty -m start
+# Git fails the first $wa_fails tries at a worktree, saying $wa_says.
+wa_look() {
+  ( : > "$wa_dir/tries"
+    git() {
+      case " $* " in *" worktree add "*)
+        echo x >> "$wa_dir/tries"
+        [ "$(wc -l < "$wa_dir/tries")" -gt "$wa_fails" ] || { echo "$wa_says" >&2; return 128; } ;;
+      esac
+      command git "$@"
+    }
+    WORKTREE_ACCESS_PAUSE=0 worktree_check "$wa_dir/garden" "$wa_dir/trees" maya )
+}
+wa_tries() { wc -l < "$wa_dir/tries" | tr -d ' '; }
+wa_fails=0; wa_says=''
+eq "a try that works is not made again" "ok 1" "$(wa_look) $(wa_tries)"
+wa_fails=1; wa_says='fatal: resource temporarily unavailable'
+eq "one failed try holds nothing" "ok 2" "$(wa_look) $(wa_tries)"
+wa_fails=2
+wa_busy=$(wa_look)
+eq "two failed tries are held, and no more are made" "2" "$(wa_tries)"
+eq "a failure that is no refusal is not called one" "0 1" "$(printf '%s\n' "$wa_busy" | grep -c 'not allowed') $(printf '%s\n' "$wa_busy" | grep -c '^held: .*could not make a working folder just now$')"
+eq "the detail keeps what the try said" "1" "$(printf '%s\n' "$wa_busy" | grep -c '^detail: .*(it said: fatal: resource temporarily unavailable); the next look tries again$')"
+eq "a held approval keeps that reason on the error stream" "1" "$(hold_no_worktree 'dispatch 4' "$wa_busy" 2>&1 >/dev/null | grep -c '^note: .*resource temporarily unavailable')"
+wa_says="fatal: could not create work tree dir 'beds': Permission denied"
+wa_refused=$(wa_look)
+eq "a real refusal still says the run is not allowed, and keeps why" "1 1" "$(printf '%s\n' "$wa_refused" | grep -c '^held: .*not allowed to make working folders$') $(printf '%s\n' "$wa_refused" | grep -c '^detail: .*Permission denied); the fix is in SETUP.md$')"
 # Where the folder is read from.
 eq "the existing worktrees' shared parent is the folder" "C:/Maya/trees/garden" "$(worktrees_dir_from "$wa_porc")"
 eq "the config's folder wins" "D:/trees" "$(worktrees_dir_pick "D:/trees" "$wa_porc" "C:/Maya/garden")"
