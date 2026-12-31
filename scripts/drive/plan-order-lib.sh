@@ -42,6 +42,11 @@ plan_unread_sized() {
   printf 'the notes of the work in flight could not be read, so nothing starts this time\n'
 }
 
+# plan_unread_stall: the note's first line when the work in flight could not be read.
+plan_unread_stall() {
+  printf 'stall: this look could not read what is already being worked on, so it starts nothing; the next look tries again\n'
+}
+
 # plan_drive_read_word DRIVE_LINE COMMENTS: "yes" when the drive issue and its comments were read (or there is no drive
 # issue), "no" when the lookup failed or a page of comments could not be read. Not read is never read as no comments: the
 # started units, the asked issues and the round's start all come from them (#3876).
@@ -70,11 +75,15 @@ plan_settle_note() {
 }
 
 # plan_keep_looked ROUND DRIVE_READ: ROUND, or when the drive issue could not be read ROUND with no start proposed at
-# all and a note that says why.
+# all, each issue it would have started held with the reason, and a note that says why: a start is never dropped without
+# a line (#7121). A hold that names nothing it waits on is not carried into the next round (held-round-lib.sh).
 plan_keep_looked() {
   pkl=$1
   if [ "${2:-yes}" != yes ]; then
-    pkl=$(printf '%s\n' "$pkl" | awk '!/^dispatch [0-9]/')
+    pkl=$(printf '%s\n' "$pkl" | awk -F'\t' '
+      !/^dispatch [0-9]/ { print; next }
+      { n = $1; sub(/^dispatch /, "", n); k = split(n, id, " "); m = split($2, t, " \\| ")
+        for (i = 1; i <= k; i++) printf "hold %s\t%s\tNot started: this look could not read what is already being worked on; the next look tries again\n", id[i], (m == k ? t[i] : $2) }')
     pkl=$(add_release "$pkl" "note: $(plan_unread_sized)")
   fi
   printf '%s\n' "$pkl"

@@ -95,6 +95,12 @@ fi
 grep -q "can't read check results" "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null && plan_say "this token can't read check results; the checks are read from the Actions runs and commit statuses instead"
 rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
 plan_record facts "$facts"; facts=$(facts_without_closed "$facts"); issue_reads_start "$facts" .scratch/drive/issue-reads; plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
+# What the rest of the look cannot do without is read first, before any step long enough to pass the late mark (#7121):
+# the drive issue's comments, read once (the started round's units and the time it started), and the pull requests of
+# each branch a Ready issue is named for (claim-lib.sh).
+drive_line=$(drive_issue_line)
+drive_comments=$(read_drive_comments "$drive_line"); plan_drive_read=$(plan_drive_read_word "$drive_line" "$drive_comments"); [ "$plan_drive_read" = yes ] || drive_comments=$(printf '%s\n' "$drive_comments" | grep -vx "$DRIVE_UNREAD_MARK")  # not read is never read as no comments (#3876)
+BRANCH_PRS_AHEAD=$(branch_prs_ahead "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)")
 
 rules=""
 [ -f scripts/ci/classes.txt ] && [ -f scripts/ci/lib.sh ] && rules=$(cat scripts/ci/classes.txt)
@@ -116,15 +122,12 @@ plan_stage "board read"
 snapshot=$(cat "$tmp"); plan_open_threads  # and how many comments each open thread has, and which issues wait on the builder (issue-reads-lib.sh)
 # Every open pull request keeps moving (pr-read-lib.sh): its state, red count and busy flag are overlaid on the snapshot.
 read_open_pull_requests
+plan_stage "pull requests read"
 [ "$show_snapshot" = yes ] && { echo "snapshot:"; printf '%s\n' "$snapshot"; echo; }
 # What the saved digest adds: goals that labels alone miss, such as an
 # issue still labeled waiting on owner that the owner has answered. Only
 # summaries that are current count.
 extra=""
-# The drive issue's comments, read once: the started round's units and the time it started.
-plan_stage "pull requests read"
-drive_line=$(drive_issue_line)
-drive_comments=$(read_drive_comments "$drive_line"); plan_drive_read=$(plan_drive_read_word "$drive_line" "$drive_comments"); [ "$plan_drive_read" = yes ] || drive_comments=$(printf '%s\n' "$drive_comments" | grep -vx "$DRIVE_UNREAD_MARK")  # not read is never read as no comments (#3876)
 [ "${plan_prs_read:-yes}" = yes ] || plan_drive_read=no  # nor an open pull request list that could not be read: the work in flight is not known, so nothing is set right or started
 if [ -f .scratch/board/digest.tsv ] && [ -f "$here/../board/board-lib.sh" ]; then
   . "$here/../board/board-lib.sh"
@@ -224,7 +227,7 @@ if [ -n "$guesses" ] || [ -n "$reasons" ] || [ -n "$findings_units" ]; then
   # The proposal is the next round: up to unitsPerRound units (within
   # maxAgents), planned against the running round's files. It starts only
   # once the running round lands (approval.sh holds its dispatches).
-  slots=$(round_slots "$units_per_round" "$max_agents")  # the builder's limit alone: never free runners (#2084), never the health note (#2129)
+  slots=$(round_slots "$units_per_round" "$max_agents"); [ "$plan_drive_read" = yes ] || slots=9999  # the builder's limit alone: never free runners (#2084), never the health note (#2129); with the work in flight unread nothing starts, so every unit gets its own held line (#7121)
   round=$(apply_units "$round" "$units" 9999 "$MAINFIX_ISSUES" "$(priority_issues "$priorities" "$guesses" "$facts" "$areas_text")" "$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments") $findings_issues")  # asked-for issues lead after a fix for main, then a project's priority areas (#2122)
   round=$(dispatch_area_holds "$round" "$units" "$areas_text"); at_work=$(agents_at_work "$run_with_pr"); round=$(round_limit "$round" "$slots" "$at_work"); round=$(name_files_goals "$round" "$max_agents" "$(name_files_busy "$snapshot" "$held_only $idle" .scratch/drive/declined.tsv "$(date +%s)")" "$facts" .scratch/drive/declined.tsv)  # a held change whose files are not known gets one agent to name them, once until it changes, within the builder's limit (name-files-lib.sh, #3759); two dispatches apply_units kept can still share one area; the later holds behind the earlier so the round always publishes (#2136)
   round=$(defer_note "$round" "$published_count")  # a small round says which holds kept their issues out of it
@@ -260,7 +263,8 @@ round=$(drop_moved_fixes "$(lead_red_main "$round")" busy)  # a red main's goal 
 run_units=$(publisher_running "$(printf '%s\n' "$drive_comments" | cut -f3-)" "$facts")
 [ -z "$run_units" ] || round=$(round_areas_safe "$round" "${units:-}" "$areas_text" "$run_units" "${issue_titles:-$(issue_titles_from_facts "$facts")}")
 round=$(drop_closed_goals "$round")  # a goal for an issue this look closed is never proposed (closed-lib.sh, #6680)
-number_proposal "$round"; [ "${PLAN_PUBLISH:-yes}" = no ] || { plan_goals_keep "$round"; plan_holds_keep "$round"; }; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
+round=$(place_every_ready "$round" "$facts")  # no Ready issue is left out of the note without a line (round-bound-lib.sh, #7121)
+number_proposal "$round"; [ "${PLAN_PUBLISH:-yes}" = no ] || { plan_goals_keep "$round"; plan_holds_keep "$round"; }; stall_said=$(red_wait_stall "$round" "$snapshot" "$pull_links" "$(stall_note "$(plan_without_holds "$round" "$findings_issues")" "$runners_online")"); [ "$plan_drive_read" = yes ] || stall_said=$(plan_unread_stall); [ -z "$stall_said" ] || printf '%s\n' "$stall_said"  # every ready issue held: said as a stall naming what frees the most (#2055)
 # Auto Drive, from the drive issue's label drive:auto: one REST call. On is a
 # standing approval; off, the proposal is posted and waits for a reply.
 auto=$(auto_drive_state "$drive_line")

@@ -36,6 +36,26 @@ round_limit() {
     END { if (!said) say() }'
 }
 
+# place_every_ready ROUND FACTS: ROUND with a held line for each Ready issue of FACTS that no line names (a goal or a
+# hold by its number, any line by "#N"), so none is silently left out of the round's note (#7121). The drive issue and
+# the audit issue are never work.
+place_every_ready() {
+  printf '%s\n' "$1" | PER_FACTS=$2 awk -F'\t' "$(labels_awk)"'
+    { line[NR] = $0
+      if ($1 ~ /^[a-z][a-z-]* #?[0-9]/) { h = $1; gsub(/[^0-9]+/, " ", h); k = split(h, a, " "); for (i = 1; i <= k; i++) said[a[i]] = 1 }
+      s = $0; while (match(s, /#[0-9]+/)) { said[substr(s, RSTART + 1, RLENGTH - 1)] = 1; s = substr(s, RSTART + RLENGTH) } }
+    END {
+      n = split(ENVIRON["PER_FACTS"], fl, "\n")
+      for (i = 1; i <= n; i++) {
+        sub(/\r$/, "", fl[i]); split(fl[i], f, "\t"); if (f[1] != "issue" || (f[2] in said)) continue
+        label_facts(f[4]); if (st != "ready" || standing || red) continue
+        add = add "hold " f[2] "\t" f[3] "\tThis look placed it in no round; the next look places it again\n"
+      }
+      for (i = 1; i <= NR; i++) { if (add != "" && !put && line[i] ~ /^stop:/) { printf "%s", add; put = 1 }; print line[i] }
+      if (add != "" && !put) printf "%s", add
+    }'
+}
+
 # round_ready ROUND: the units ready and free of conflict: the ones that start and the ones the limit left out.
 round_ready() {
   printf '%s\n' "$1" | awk '/^dispatch / { n++ } /^defer [0-9]+ unit/ { n += $2 } END { print n + 0 }'

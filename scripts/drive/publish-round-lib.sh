@@ -255,12 +255,13 @@ WC_END
   printf '%s' "$1" | tr ',' '\n' | awk -v idle="$wc_idle" 'BEGIN { n = split(idle, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } $1 != "" && !($1 in skip)' | tr '\n' ',' | sed 's/,$//'
 }
 
-# round_head STATUS AGENTS WAITING HELD: the round comment's first line, left in head; its count of agents in words in agents.
+# round_head STATUS AGENTS WAITING HELD [STALL]: the round comment's first line, left in head; its count of agents in words in agents.
 round_head() {
   status=$1; count=$2; waiting=$3; nheld=$4
   agents="$count agent"; [ "$count" = 1 ] || agents="${agents}s"; [ "$count" != 0 ] || [ "$status" != started ] || agents="no agent"; wait_say=""; [ "${waiting:-0}" -le 0 ] || wait_say=", $waiting change$([ "$waiting" = 1 ] || echo s) waiting to land"  # a change whose agent has left is waiting in the line, never an agent at work (#4003)
   if [ "$status" = started ]; then head="Round started: $agents at work$wait_say."
   elif [ "$count" = 0 ] && [ "$nheld" = 0 ]; then head="Proposed next round: nothing to start; your drive looked and found no ready work."
+  elif [ "$count" = 0 ] && [ -n "${5:-}" ]; then head="Proposed next round: nothing starts; $5."
   elif [ "$count" = 0 ]; then head="Proposed next round: nothing starts yet, $nheld held back."
   else head="Proposed next round: $agents."; fi
 }

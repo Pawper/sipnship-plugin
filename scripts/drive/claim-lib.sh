@@ -201,6 +201,24 @@ claim_held_lines() {
   done
 }
 
+# branch_prs BRANCH: its pull requests, "REF<TAB>STATE<TAB>CARRIES" a line; fails when GitHub did not answer.
+branch_prs() {
+  bp_out=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$1&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null) || return 1
+  printf '%s\n' "$bp_out" | tr -d '\r' | sed '/^$/d'
+}
+
+# branch_prs_ahead FACTS REFS: that read for every branch a Ready issue of FACTS is named for, made at the start of a
+# look so a slow one never holds an issue unread (#7121): "BRANCH<TAB>read" for each branch that answered, then
+# "BRANCH<TAB>REF<TAB>STATE<TAB>CARRIES" for each of its pull requests.
+branch_prs_ahead() {
+  bpa_refs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | sort -u)
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v refs="$bpa_refs" 'BEGIN { m = split(refs, r, "\n") } $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { n = $2; for (i = 1; i <= m; i++) if (r[i] == "issue-" n || index(r[i], "issue-" n "-") == 1 || r[i] == "fix-" n) print r[i] }' | while IFS= read -r bpa_b; do
+    bpa_prs=$(branch_prs "$bpa_b") || continue
+    printf '%s\tread\n' "$bpa_b"
+    [ -z "$bpa_prs" ] || printf '%s\n' "$bpa_prs" | awk -v b="$bpa_b" '{ print b "\t" $0 }'
+  done
+}
+
 # branch_ready_holds FACTS REFS: the plan's hold line for each Ready issue of FACTS (board-now.sh's lines) that a branch
 # named for it keeps from being claimed (#5181): claim.sh refuses an issue whose branch (issue-N, issue-N-*, fix-N) has work
 # main lacks and no pull request still open on it, so a plan that proposed it took a slot, started no agent, and proposed it
@@ -214,7 +232,7 @@ branch_ready_holds() {
     [ -n "$brh_n" ] || continue
     brh_bs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | awk -v n="$brh_n" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n' | sort -u)
     [ -n "$brh_bs" ] || continue
-    brh_prs=""; brh_live=""
+    brh_prs=""; brh_live=""; brh_short=""
     brh_unread=${BRANCH_HOLD_UNREAD:-}
     if [ -n "$brh_unread" ] && [ -n "${BRANCH_UNREAD_FILE:-}" ]; then  # a branch left unread for BRANCH_UNREAD_LOOKS looks running is read at the next one however short of time it is, so a long plan never holds an issue for good (#6870)
       brh_seen=$(awk -F'\t' -v n="$brh_n" '$1 == n { print $2 }' "$BRANCH_UNREAD_FILE" 2>/dev/null | tr -d '\r' | head -n 1); brh_seen=${brh_seen:-0}
@@ -230,14 +248,16 @@ branch_ready_holds() {
       done
       [ -n "$brh_own" ] || continue
       brh_pr=""
-      if [ -z "$brh_unread" ]; then brh_pr=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$brh_b&state=all&per_page=100" --jq "$CLAIM_CARRIES_JQ"'.[] | [.head.ref, .state, carries] | @tsv' 2>/dev/null | tr -d '\r') || continue; fi
+      if printf '%s\n' "${BRANCH_PRS_AHEAD:-}" | grep -qx "$brh_b	read"; then brh_pr=$(printf '%s\n' "$BRANCH_PRS_AHEAD" | awk -F'\t' -v b="$brh_b" '$1 == b && $2 != "read" { sub(/^[^\t]*\t/, ""); print }')
+      elif [ -z "$brh_unread" ]; then brh_pr=$(branch_prs "$brh_b")
+      else brh_short=yes; fi
       brh_live="$brh_live$brh_b
 "
       brh_prs="$brh_prs$brh_pr
 "
     done
     [ -n "$brh_live" ] || continue
-    if [ -n "$brh_unread" ]; then  # a look short of time cannot ask whether the branch's pull requests ended (#6814): the branch holds the issue, and the line says so
+    if [ -n "$brh_short" ]; then  # a look short of time cannot ask whether the branch's pull requests ended (#6814): the branch holds the issue, and the line says so
       brh_nm=$(printf '%s' "$brh_live" | head -n 1)
       printf 'hold\t%s\t%s\tThe branch %s already has work on it; this look was short of time to check whether its pull request ended, so the issue is held until a later look reads it\n' "$brh_n" "$brh_title" "$brh_nm"
       continue

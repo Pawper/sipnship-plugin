@@ -205,7 +205,7 @@ END {
   if (stall != "") lines = lines "- Stalled: " stall "\n"
   if (widest != "") lines = lines "- Holding the most: " widest "\n"
   if (looked == "") looked = now
-  print "json\t{\"status\":\"" status "\",\"units\":[" units "]" (status == "proposed" ? ",\"looked\":\"" esc(looked) "\"" : "") ",\"held\":[" held "]" (apart != "" ? ",\"apart\":[" apart "]" : "") (waits != "" ? ",\"waits\":\"" esc(waits) "\"" : "") (waits != "" && waitsafter != "" ? ",\"waitsAfter\":[" waitsafter "]" : "") (sized != "" ? ",\"sized\":\"" esc(sized) "\"" : "") (stall != "" ? ",\"stall\":\"" esc(stall) "\"" : "") "}"
+  print "stall\t" stall; print "json\t{\"status\":\"" status "\",\"units\":[" units "]" (status == "proposed" ? ",\"looked\":\"" esc(looked) "\"" : "") ",\"held\":[" held "]" (apart != "" ? ",\"apart\":[" apart "]" : "") (waits != "" ? ",\"waits\":\"" esc(waits) "\"" : "") (waits != "" && waitsafter != "" ? ",\"waitsAfter\":[" waitsafter "]" : "") (sized != "" ? ",\"sized\":\"" esc(sized) "\"" : "") (stall != "" ? ",\"stall\":\"" esc(stall) "\"" : "") "}"
   print "open\t" open
   print "status\t" status
   print "count\t" (nu - npr) "\t" (npr + 0)  # agents at work, then changes whose agent has left and which wait in the line (#4003)
@@ -222,7 +222,7 @@ open=$(printf '%s\n' "$out" | sed -n 's/^open\t//p')
 list=$(printf '%s\n' "$out" | sed -n '/^lines\t/,$p' | sed '1s/^lines\t//')
 if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ]; then open=$(without_idle_carried "$open" "$given" "$round" "$open_prs" "$here"); fi
 
-nheld=$(printf '%s\n' "$out" | sed -n 's/^held\t//p'); round_head "$status" "$count" "${waiting:-0}" "$nheld"
+nheld=$(printf '%s\n' "$out" | sed -n 's/^held\t//p'); round_head "$status" "$count" "${waiting:-0}" "$nheld" "$(printf '%s\n' "$out" | sed -n 's/^stall\t//p')"
 body_file="${TMPDIR:-/tmp}/publish-round.$$.md"
 {
   printf '%s\n\n%s\n\n' "$head" "$list"
