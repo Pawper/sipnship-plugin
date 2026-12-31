@@ -254,6 +254,12 @@ run `auto-ask.sh round`: it puts the same question on the drive issue, once, and
 `auto on` or `auto off` (the wake does this itself when the proposal has no reply). Any other line it prints means
 there is nothing to ask. Never turn Auto Drive on without the builder's own answer.
 
+**How rounds are switched on, and what the switch means (#7094).** Rounds that start by themselves are the Auto Drive
+label `drive:auto`, and this skill sets it: the question above is the builder's one decision, answered in the session
+with `auto-ask.sh on`, so it is never a switch only the builder can press, and never a reason to wait without asking.
+Once it is on, a round starts as soon as the one before it has landed, so do not ask whether to start the next one;
+ask only about a real conflict. With it off, say once how to turn it on and that a round waits for a reply.
+
 **Requests from the Work tab.** SipNShip's app also leaves `Queue request: start-next #N by LOGIN` and
 `Queue request: start-now #N by LOGIN` and `Queue request: hold-agent #N by LOGIN` and `Queue request: send-agent
 #N by LOGIN` on the drive issue. They are a person's word about one issue, so they
