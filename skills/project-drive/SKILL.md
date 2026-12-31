@@ -411,7 +411,9 @@ itself, and the wake check does it before anything else (`release/update-if-behi
 started the tick: no model judges what kind of session this is). Its
 `plugin:` line says which release the copy moved to, or that the update could not run and why; put it in the
 report. When it says the update could not run, run `sh <plugin path>/scripts/release/update-installed.sh`
-once yourself. The new scripts apply from the next start; this tick finishes on the ones it began with.
+once yourself. The new scripts apply from the next start: when the copy the look runs was just replaced, the look
+ends with `nothing: the plugin moved from X to Y ...` and the next look acts. A look that a newer version has
+already published past approves nothing from its own plan.
 
 ## b. Propose, or pursue
 

@@ -99,6 +99,30 @@ newer_look_posted() {
   [ -n "$nl_v" ] && [ -n "$2" ] && [ "$nl_v" != "$2" ] && [ "$(printf '%s\n%s\n' "$nl_v" "$2" | sort -V | tail -n 1)" = "$nl_v" ]
 }
 
+# refused_as_older PLANTEXT: succeeds when the plan's publish was refused because a newer plugin version had proposed.
+refused_as_older() { printf '%s\n' "$1" | grep -q '^published: A look made by a newer plugin version '; }
+
+# moved_end LINE VERSION: when the update step's LINE says the copy running this look (VERSION) was replaced by another,
+# says the next look acts and ends this one with nothing started (#7046). A look run from any other copy goes on.
+moved_end() {
+  [ -n "$2" ] || return 0
+  case "$1" in "plugin: moved from $2 to "*) ;; *) return 0 ;; esac
+  me_why="the plugin moved from $2 to ${1##* to } during this look, so it starts nothing and the next look acts with the new copy"
+  : > .scratch/drive/started-goals.txt 2>/dev/null || true
+  echo "nothing: $me_why"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=$me_why" >> "$GITHUB_OUTPUT"; fi
+  exit 0
+}
+
+# plugin_update_step DIR: the look's first step (DIR is this folder): the plugin is brought up to the published version and
+# the step's one line said; a look whose own copy was replaced ends there, so nothing is judged by older scripts (#7046).
+# Needs look_step (look-steps-lib.sh).
+plugin_update_step() {
+  pu_line=$(look_step "the plugin update" 60 "${WAKE_UPDATE:-$1/../release/update-if-behind.sh}" 2>/dev/null | tail -n 1)
+  [ -z "$pu_line" ] || echo "$pu_line"
+  moved_end "$pu_line" "$(look_version "$1")"
+}
+
 # look_version DIR: the version of the plugin this look runs as, from the package file two folders above DIR.
 look_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1/../../package.json" 2>/dev/null | head -n 1 | tr -d '\r'; }
 
@@ -117,10 +141,26 @@ standing_round_keep() {
 # round as it stands, removes BODYFILE and succeeds; otherwise fails and says nothing.
 skip_for_newer_look() {
   [ "$2" = proposed ] && [ -n "$1" ] || return 1
-  if newer_look_posted "$1" "$(look_version "$5")"; then rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands."
+  if newer_look_posted "$1" "$(look_version "$5")"; then rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands, approves nothing from its own plan, and the next look on the newer copy acts."
+    standing_round_keep "$1" "${6:-}" "$5"; own_plan_set_aside "${6:-}"
   elif partial_look_posted "$1" "$(date +%s)"; then rm -f "$3"; echo "This look ran short of time and planned only part of the board; the whole round proposed minutes ago on #$4 stands as it is."
+    standing_round_keep "$1" "${6:-}" "$5"
   else return 1; fi
-  standing_round_keep "$1" "${6:-}" "$5"
+}
+
+# own_plan_set_aside ROUNDFILE: after a look refused as older (#7046), nothing its own plan kept is left for the approval:
+# its goals that are not starts are emptied, and its holds are replaced by those of the standing round, which
+# standing_round_keep has just written to ROUNDFILE, so a piece that round holds back is not started.
+own_plan_set_aside() {
+  case "$1" in *.scratch/drive/round.txt) ;; *) return 0 ;; esac
+  op_dir=${1%/*}
+  : > "$op_dir/plan-goals.txt" 2>/dev/null
+  { [ ! -f "$1" ] || tr -d '\r' < "$1"; } | awk -F'|' '
+    /^hold:/ {
+      why = "no reason given"; for (i = 2; i <= NF; i++) if ($i ~ /^ *why: /) { why = $i; sub(/^ *why: /, "", why); sub(/ +$/, "", why) }
+      nums = $1; sub(/^hold:/, "", nums); n = split(nums, a, /[ ,#]+/)
+      for (i = 1; i <= n; i++) if (a[i] != "") printf "hold %s\t\t%s\n", a[i], why
+    }' > "$op_dir/plan-holds.txt" 2>/dev/null
 }
 
 # partial_look_posted ROWS NOW: succeeds when this look planned only part of the board (the plan sets PLAN_PARTIAL=yes when it

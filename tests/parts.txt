@@ -331,6 +331,7 @@ shell-7 a change another batch has already landed is never put in a new batch (#
 shell-7 a batch asks for its full run while its picture is still being sent, and a refused landing note is tried again (#6119)
 shell-7 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
 shell-5 an older look leaves the round a newer look proposed as it stands (drive, #4217)
+shell-5 a look on an older copy starts nothing of its own (drive, #7046)
 shell-1 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
 shell-1 an issue asked for with start next stays first after its request is out of reach, and the round says it was asked for (drive, #5366)
 shell-1 an issue two rounds built nothing on is named by the nightly audit, and the drive log says a round that built nothing (drive, #5364)

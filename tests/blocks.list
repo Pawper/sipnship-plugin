@@ -323,6 +323,7 @@
 . "$root/tests/blocks/a-change-already-in-main-is-never-put-in-a-new-batch-4845.sh"
 . "$root/tests/blocks/a-batch-that-failed-on-the-line-is-closed-with-the-failing-part-named-4846.sh"
 . "$root/tests/blocks/an-older-look-leaves-a-newer-looks-round-as-it-stands-4217.sh"
+. "$root/tests/blocks/a-look-on-an-older-copy-starts-nothing-of-its-own-7046.sh"
 . "$root/tests/blocks/a-start-asked-for-and-answered-not-started-stays-first-4130.sh"
 . "$root/tests/blocks/a-hermes-helpers-work-copy-has-its-own-git-folder-4823.sh"
 . "$root/tests/blocks/a-folder-every-change-adds-a-file-to-never-puts-all-the-work-in-one-line.sh"

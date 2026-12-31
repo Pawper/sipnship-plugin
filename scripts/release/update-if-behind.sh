@@ -8,7 +8,7 @@
 #   plugin: current at 0.43.123, the newest the marketplace has; 0.43.180 is released but not published yet, so it cannot be updated
 #   plugin: could not update from 0.43.50 to 0.43.54 (why)
 #   plugin: not checked (why)
-# The new scripts apply from the next start; this run finishes on the ones it began with.
+# The new scripts apply from the next start; a wake check whose own copy moved ends and leaves it to the next look.
 #
 #   sh plugin/scripts/release/update-if-behind.sh
 #

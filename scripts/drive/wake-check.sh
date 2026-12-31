@@ -24,6 +24,7 @@ here=$(dirname "$0")
 . "$here/plan-bound-lib.sh"
 . "$here/commands-access-lib.sh"; . "$here/look-steps-lib.sh"  # every other step bounded and timed (#5378)
 . "$here/short-looks-lib.sh"  # a look after one cut short carries on, and cut looks are said (#5923)
+. "$here/publish-round-lib.sh"  # plugin_update_step and refused_as_older (#7046)
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
@@ -44,8 +45,8 @@ wc_sync=$(checkout_level_with_main)
 # shows the drive, the agents and check polling beside the app's own reads. Never a gate: a repository that
 # cannot sign in, or a send that fails, is skipped quietly, with no call of its own to GitHub either way.
 look_step "sending the call counts" 15 "${WAKE_SPEND:-$here/spend-send.sh}" >/dev/null 2>&1 || true
-# First thing, by script: a copy behind the published version is brought up, whoever started this run.
-look_step "the plugin update" 60 "${WAKE_UPDATE:-$here/../release/update-if-behind.sh}" 2>/dev/null | tail -n 1
+# First thing, by script (release/update-if-behind.sh): a copy behind the published version is brought up, whoever started this run.
+plugin_update_step "$here"
 # And a release is prepared by script when plugin changes sit on main with no release open; nothing is printed when there is none.
 # A project that holds the plugin's own source runs the step from its own checkout, never an installed
 # copy that may be older and cannot mend itself through the very release it would need to prepare
@@ -219,7 +220,7 @@ if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
   exit 0
 fi
 # Goals approved from an older posted proposal that the plan no longer prints start nothing, and the tick says so (#2104).
-stale=""; [ "$wc_unfinished" = yes ] || stale=$(approved_not_planned "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$out")
+stale=""; [ "$wc_unfinished" = yes ] || refused_as_older "$(cat .scratch/drive/plan.txt 2>/dev/null)" || stale=$(approved_not_planned "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$out")
 # A plan that ran out of time says nothing about what is still true: what it holds is the last round it finished, so a goal
 # it does not print is not one it dropped. The approval already read the round on the board by its issues, so that round
 # starts, and the look says why (#3789). Only a plan that finished may take a goal back.
