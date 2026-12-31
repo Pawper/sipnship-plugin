@@ -99,7 +99,11 @@ parts_list=$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*part of #\([0-9][0-9
 # The update the queue opens for a newer release has no issue behind it (spec 048): its branch and its line say so.
 update=""
 if printf '%s\n' "${GITHUB_HEAD_REF:-}" | grep -qE '^template-sync(-[0-9.]+)?$' && printf '%s\n' "$body" | grep -qE '^[[:space:]]*Plugin update: *[0-9]+\.[0-9]+\.[0-9]+[[:space:]]*$'; then update=yes; fi
-if [ -z "$closes_list$parts_list$update" ]; then
+# The queue's own batch is known by its marker and its branch together (#5616); a batch of only first pieces may carry
+# no closing line, so it is not failed for that (#7073).
+batch=""
+if printf '%s\n' "${GITHUB_HEAD_REF:-}" | grep -qE '^(batch-[0-9]{4}-|rush-[0-9]+-on-)' && printf '%s\n' "$body" | grep -qE '<!-- merge-queue:(batch|rush) -->|^One integration run for the pull requests below'; then batch=yes; fi
+if [ -z "$closes_list$parts_list$update$batch" ]; then
   echo "This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If only a first piece of the ask is built, leave the issue open and write this line instead: Part of #N: what is still to build. If the main ask is built and something small is left, file a new issue for it and add the line Leftover: #M. A Refs line, or a Part of line that does not say what is still to build, does not count." >&2
   fail=1
 fi

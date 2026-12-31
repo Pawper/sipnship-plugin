@@ -276,3 +276,14 @@ $rsd_st
 EOF
   drop_members "$1" "$(printf '%s\n' "$rsd_st" | cut -f1)"
 }
+
+# batch_body_failed BRANCH: succeeds, saying so, when the only steps that failed in the batch's latest run read the
+# pull request's own text (a body rule): the batch's own description is wrong, not main and not a member, so the caller
+# holds no member, counts no red batch and opens no red-main issue (#7073).
+batch_body_failed() {
+  bbf_run=$(latest_run "$1"); bbf_id=${bbf_run%%	*}
+  [ -n "$bbf_id" ] || return 1
+  bbf_steps=$(gh api "repos/{owner}/{repo}/actions/runs/$bbf_id/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .steps[]? | select(.conclusion == "failure") | .name' 2>/dev/null | tr -d '\r')
+  [ "$(red_body_rule "$bbf_steps")" = yes ] || return 1
+  echo "The batch's own description failed a check ($(printf '%s' "$bbf_steps" | tr '\n' ';' | sed 's/;$//')); main and its members are not the cause. Nothing merged; no member is held and no red-main issue is opened."
+}

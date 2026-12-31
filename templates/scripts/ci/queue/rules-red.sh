@@ -69,3 +69,12 @@ red_stop_say() {
 red_failed_checks() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v sum="${2:-CI passed}" 'NF >= 2 && $1 != sum && tolower($2) ~ /failure|timed_out|startup_failure/ { printf "%s%s", (n++ ? ", " : "job "), $1 }'
 }
+
+# red_body_rule STEPS: "yes" when every step that failed, STEPS one name a line, is a check that reads the pull
+# request's own text (the delete check, the closes check), so the batch's own body failed and neither main nor a member
+# is red. "no" when STEPS is empty or any other step failed. Pure (#7073).
+red_body_rule() {
+  printf '%s\n' "$1" | tr -d '\r' | awk '
+    NF { n++; if ($0 ~ /closes no issue|deleted without a stated reason/) b++ }
+    END { print (n > 0 && n == b) ? "yes" : "no" }'
+}

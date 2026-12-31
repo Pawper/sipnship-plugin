@@ -439,3 +439,4 @@ shell-1 the plan reads its settings in Node and replays a recorded look (drive)
 shell-2 the listener starts no program with a visible window
 shell-1 a placeholder design path is never read as an area (drive, #7067)
 shell-1 an update says what a project owes to have rounds (7070)
+shell-1 a batch of only first pieces passes the closes check, and a body rule is not main red (7073)

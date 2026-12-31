@@ -86,7 +86,10 @@ function main() {
 
   // The update the queue opens for a newer release has no issue behind it (spec 048): its branch and its line say so.
   const update = /^template-sync(-[0-9.]+)?$/.test(env.GITHUB_HEAD_REF ?? '') && body.some((l) => /^\s*Plugin update: *[0-9]+\.[0-9]+\.[0-9]+\s*$/.test(l));
-  if (!closes.length && !parts.length && !update) {
+  // The queue's own batch is known by its marker and its branch together (#5616); a batch of only first pieces may carry
+  // no closing line, so it is not failed for that (#7073).
+  const batch = /^(batch-[0-9]{4}-|rush-[0-9]+-on-)/.test(env.GITHUB_HEAD_REF ?? '') && body.some((l) => l.includes('<!-- merge-queue:batch -->') || l.includes('<!-- merge-queue:rush -->') || l.startsWith('One integration run for the pull requests below'));
+  if (!closes.length && !parts.length && !update && !batch) {
     fail('This pull request closes no issue. One change closes its issue: add a line to the body, written exactly so: Closes #N. If only a first piece of the ask is built, leave the issue open and write this line instead: Part of #N: what is still to build. If the main ask is built and something small is left, file a new issue for it and add the line Leftover: #M. A Refs line, or a Part of line that does not say what is still to build, does not count.');
   } else {
     // A commit with a closing word for an issue the description does not close would close it on landing (#4118).

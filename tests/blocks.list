@@ -430,3 +430,4 @@
 . "$root/tests/blocks/the-listener-starts-no-program-with-a-visible-window-7033.sh"
 . "$root/tests/blocks/a-placeholder-design-path-is-never-read-as-an-area-7067.sh"
 . "$root/tests/blocks/an-update-says-what-a-project-owes-to-have-rounds-7070.sh"
+. "$root/tests/blocks/a-batch-of-only-first-pieces-passes-the-closes-check-7073.sh"
