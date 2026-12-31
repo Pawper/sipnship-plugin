@@ -141,6 +141,7 @@ queue drive release goal
 shell-1 drive bundles issues by the files they touch
 queue drive publishes its rounds
 shell-1 drive reads Auto Drive
+shell-1 the builder is asked once about Auto Drive
 shell-1 drive sets right an In progress issue nobody works
 shell-5 an approved change is not put back to waiting by a look that began before the approval
 queue drive runs rounds of units

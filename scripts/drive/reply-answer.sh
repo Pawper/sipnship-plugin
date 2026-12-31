@@ -7,6 +7,8 @@
 # a note for that reply is already there) and posts as the app, through the one road every note of the drive takes.
 # REPLY_ANSWER_POST (tests) names a command that is given the issue and the text instead.
 here=$(dirname "$0")
+# A look waiting on a reply also puts the Auto Drive question, once, or reads its answer (auto-ask.sh, #7047).
+if printf '%s\n' "$1" | grep -q '^nothing: the latest proposal on issue [0-9]* has no reply yet'; then sh "$here/auto-ask.sh" round >/dev/null 2>&1 || true; fi
 f=.scratch/drive/reply-answer.txt
 [ -f "$f" ] || exit 0
 line=$(printf '%s\n' "$1" | head -n 1)

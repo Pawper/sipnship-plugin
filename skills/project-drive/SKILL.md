@@ -233,6 +233,23 @@ never claims an issue and walks away: one that ends with a claim of its own and 
 claim and sets the issue back to Ready before it ends (`claim-stale.sh --apply`, the workflow's last step), with one
 note saying nothing was built, and its summary and the log say what it claimed and that it built nothing.
 
+**Asking about Auto Drive, once.** A project whose drive issue has never had the question answered is asked,
+not left waiting for a reply every round. Before posting a proposal, or waiting on one, run:
+
+```bash
+sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/auto-ask.sh"
+```
+
+`ask N` means the question is owed on drive issue N. In a session, ask it with the question tool, as one decision
+with two choices and one recommended: "Start by themselves: each round starts as soon as the one before it has
+landed. Recommended. Your project keeps moving while you are away." and "Wait for me: each round waits for your
+reply." Say with it that "on" also needs something that wakes the drive on a timer (a computer that is on and
+connected, or a scheduled session) and changes that may land by themselves once their checks pass, and say which
+of the two this project has. Record their answer with `auto-ask.sh on` or `auto-ask.sh off`. With nobody there,
+run `auto-ask.sh round`: it puts the same question on the drive issue, once, and a later look reads the reply
+`auto on` or `auto off` (the wake does this itself when the proposal has no reply). Any other line it prints means
+there is nothing to ask. Never turn Auto Drive on without the builder's own answer.
+
 **Requests from the Work tab.** SipNShip's app also leaves `Queue request: start-next #N by LOGIN` and
 `Queue request: start-now #N by LOGIN` and `Queue request: hold-agent #N by LOGIN` and `Queue request: send-agent
 #N by LOGIN` on the drive issue. They are a person's word about one issue, so they

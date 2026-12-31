@@ -49,6 +49,26 @@ From the output, identify:
 - An issue needs builder input (waiting-on-owner with an open question)
 - A PR is red and fixing it would conflict with starting new work
 
+## Ask about Auto Drive, once
+
+A round that would wait for the builder's reply first checks whether they were ever asked whether rounds
+should start by themselves:
+
+```
+terminal(command="sh <plugin folder>/scripts/drive/auto-ask.sh", workdir="<the project's folder>")
+```
+
+On `ask N`, ask with `clarify()`, as one decision, "Should your rounds of work start by themselves?":
+
+1. Start by themselves: each round starts as soon as the one before it has landed. Recommended. Your project keeps moving while you are away.
+2. Wait for me: each round waits for your reply before anything starts.
+
+Say with it that "on" also needs something that wakes the drive on a timer (a computer that is on and
+connected, or a scheduled session) and changes that may land by themselves once their checks pass. Record
+the answer with `auto-ask.sh on` or `auto-ask.sh off`. With nobody there, run `auto-ask.sh round` instead: it
+puts the question on the drive issue once, and reads the reply later. Any other line means there is nothing
+to ask, so a builder who said no is not asked again. Never turn it on without their answer.
+
 ## Step 3: Start work (default path)
 
 When no conflict applies, start every unit in one pass and say so in one line,
