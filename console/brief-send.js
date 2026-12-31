@@ -360,6 +360,8 @@ async function main() {
     return;
   }
   const sampleOnly = argv.includes('--sample');
+  // The background sample also sends the names of projects not added, hourly, when the builder said Yes (./set-up-names).
+  if (sampleOnly) await require('./set-up-names').maybePass({ env });
   const text = sampleOnly ? '' : fs.readFileSync(0, 'utf8');
   let runners;
   const machineFile = arg('--machine-file');

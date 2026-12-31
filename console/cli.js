@@ -31,6 +31,7 @@ function usage() {
   sipnship deploy-key [--repo OWNER/NAME] [--host cloudflare|vercel] [--terminal]   open a page on this machine that takes the hosting key once and sets the deploy secrets (--terminal: a hidden prompt instead, for a machine with no screen)
   sipnship listen [on|off|status]  carry out what you approve on the dashboard (off until turned on here)
   sipnship join-all [on --folder PATH ...|folders --folder PATH ...|off|status|join OWNER/NAME|undo OWNER/NAME]   join the projects you added to SipNShip that are in those folders, and fetch new ones (off until turned on here)
+  sipnship project-names [on --folder PATH ...|off|status]   tell SipNShip the names of your projects set up but not added, from those folders (off until turned on here)
   sipnship instruction say ID working|answered|stopped [--asks]   tell the dashboard what you are doing, or your answer, for an instruction it sent (your words on standard input)
   sipnship wake [status]         whether a press on the dashboard starts your drive on this machine now (it listens while a session or your timed drive runs)
   sipnship ask add-runner [NAME | --count N] | remove-runner NAME | migrate [PR] | deploy | scan-skip | scan-again | record-antivirus
@@ -120,6 +121,16 @@ async function main() {
     else if (rest[0] === 'join' && rest[1]) { await j.pass({ only: rest[1] }); process.exitCode = j.status(); }
     else if (rest[0] === 'undo' && rest[1]) process.exitCode = await j.undo({ repo: rest[1] });
     else process.exitCode = j.status();
+    return;
+  }
+  if (args.command === 'project-names') {
+    // on: the question is a window on this machine's screen; nothing an agent types can answer it.
+    const rest = process.argv.slice(3);
+    const n = require('./set-up-names');
+    const folders = rest.flatMap((a, i) => (a === '--folder' && rest[i + 1] ? [rest[i + 1]] : []));
+    if (rest[0] === 'on') process.exitCode = n.turnOn({ folders }) ? 0 : 1;
+    else if (rest[0] === 'off') process.exitCode = await n.turnOff();
+    else process.exitCode = n.status();
     return;
   }
   if (args.command === 'wake') {

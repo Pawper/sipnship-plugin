@@ -19,7 +19,7 @@ Until you connect a machine, only what you already send by using Claude Code and
 
 ## Once you connect a machine
 
-Nothing here is sent until you run `npx sipnship connect --repo` on a machine and approve the code it shows on the dashboard. Connecting is the one switch; a machine that was never connected sends nothing.
+Nothing here is sent until you run `npx sipnship connect --repo` on a machine and approve the code it shows on the dashboard. Connecting is the first switch; a machine that was never connected sends nothing.
 
 **What is sent, to where.** After each session brief, and at the end of each merge queue drain, the plugin sends one small message to the SipNShip service (`sipnship.dev`, or the address in `SIPNSHIP_URL`), signed with a token that belongs to that repository and that machine alone. The token only lets the machine write its own brief and its own rule reports, and read its own approved requests; it cannot read anything else. The brief carries:
 
@@ -34,6 +34,8 @@ Nothing here is sent until you run `npx sipnship connect --repo` on a machine an
 - the models you declared as local in your services file, by name;
 - the answers your agent gave to questions the dashboard asked it, in one sentence each;
 - which kinds of request this machine's listener carries out, while the listener is on (see below).
+
+**Names of projects you have not added, off until you say yes.** A connected machine can tell SipNShip which of your projects are set up with the plugin and not added to it, so your repositories page can name them. It is its own setting: once, in a window on that machine's own screen (No is the default), or with `npx sipnship project-names on --folder PATH`, which asks in the same window. With it on, the machine looks only at the folders directly inside the ones you named, and counts one only when it holds the plugin's rules file (`.claude/rules.txt`) and its GitHub repository is under your own account, never an organization's. Nothing else in it is read and nothing is run. At most once an hour it sends the machine's name and those repositories' names, nothing else (no folder, path or file), with your own GitHub CLI sign-in, never in a brief, which other people with a repository can see. The service keeps one list for each machine, for you alone, and drops it when the machine is disconnected, when you run `npx sipnship project-names off`, and after seven days unheard.
 
 **Local models.** If this machine runs a local model server (Ollama), the plugin also sends one small report of its own when the reading changes, at most once a minute: the graphics card's name, memory, memory in use and how hard it is working, the processor's core count and load, the free system memory, the names of the installed models and what each loaded one takes. It reads them from the card's own tool, the operating system and the model server on this machine's own address only; no model is asked. The service keeps only the latest reading for each machine. A machine with no local model server sends none of this.
 

@@ -200,6 +200,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
     if (reachedAny) writeState({ ...readState(env), can, aliveAt: new Date().toISOString() }, env);
     // With "Join all my projects" on (it can only be turned on at this screen), join and fetch what is on SipNShip; every ten minutes at most.
     if (!once && !io.noJoin) { try { for (const l of await require('./join-all').maybePass({ env })) say(`join-all: ${l.kind}${l.fullName ? ` ${l.fullName}` : ''}`); } catch { /* the next pass tries again */ } }
+    if (!once && !io.noJoin) await require('./set-up-names').maybePass({ env });
     // The listener the builder said Yes to also holds the wake for every project it serves, with no session open (#2791).
     if (reachedAny && !once && !io.noWake) { try { require('./wake').startAll({ env, out }); } catch { /* the next poll tries again */ } }
     if (movedTo) { say(`A newer plugin release, ${movedTo}, is installed: moving to it. Nothing you said Yes to is asked again.`); return 0; }

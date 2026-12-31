@@ -89,7 +89,7 @@ async function askDashboard({ url, fullName, gh, machine, code, pause }) {
   return 'waiting';
 }
 
-async function connect({ repo, token, env = process.env, out = process.stdout, cwd = process.cwd(), machine = os.hostname(), run = defaultRun, pollMs, approveMs, offer, joinWindow }) {
+async function connect({ repo, token, env = process.env, out = process.stdout, cwd = process.cwd(), machine = os.hostname(), run = defaultRun, pollMs, approveMs, offer, joinWindow, namesWindow }) {
   const fullName = repo || remoteRepo(cwd);
   if (!fullName || !/^[^/\s]+\/[^/\s]+$/.test(fullName)) {
     out.write('Name the repository: sipnship connect --repo OWNER/NAME\n');
@@ -149,6 +149,8 @@ async function connect({ repo, token, env = process.env, out = process.stdout, c
   await require('./listen').offerOn({ env, out, cwd, repo: fullName, ask: offer }).catch(() => false);
   // The second question, once, in a window on this machine's own screen: join all of the builder's projects (spec 012). No unless a person here says Yes.
   try { require('./join-all').offerAtConnect({ env, out, cwd, machine, window: joinWindow }); } catch { /* the offer is never what stops a connect */ }
+  // And once, its own window: may this machine send the names of projects set up but not added (spec 005). No unless a person here says Yes.
+  try { require('./set-up-names').offerAtConnect({ env, out, cwd, machine, window: namesWindow }); } catch { /* the offer is never what stops a connect */ }
   // Reads the checklist itself, with this machine's own new token (#2759), so an agent has nothing left to work
   // out: just the next step, in the checklist's own words. A failed read says nothing more; the agent still has
   // "sipnship setup" to ask again.

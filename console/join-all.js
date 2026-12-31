@@ -358,4 +358,4 @@ async function maybePass({ env = process.env, now = Date.now(), io, every = PASS
   try { return await pass({ env, now, ...(io ? { io } : {}) }); } catch { return []; }
 }
 
-module.exports = { pass, maybePass, undo, turnOn, turnOff, status, briefJoinAll, canFacts, request, setFolders, offerAtConnect, shortPath, readState, writeState, folderRefusal, fetchOne, cloneEnv, SENTENCE, titleFor, DAILY_LIMIT, FULL_NAME };
+module.exports = { pass, maybePass, undo, turnOn, turnOff, status, briefJoinAll, canFacts, request, setFolders, offerAtConnect, shortPath, readState, writeState, folderRefusal, findGh, onSipnship, realIo, fetchOne, cloneEnv, SENTENCE, titleFor, DAILY_LIMIT, FULL_NAME };
