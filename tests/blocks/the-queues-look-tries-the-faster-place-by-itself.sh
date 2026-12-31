@@ -38,8 +38,16 @@ eq "one that did not pass is not repeated the same day" "" "$(pt_run PT_REFS="$p
 eq "a day later it is tried again, and the old mark goes" "mark refs/queue/place-tried-N;unmark refs/queue/place-tried-N;start -f ref=main -f inputs[rehearse]=main -f inputs[runs_on]=linux-landing;" "$(pt_run PT_REFS="$pt_old")"
 eq "a passing rehearsal on the place is remembered" "mark refs/queue/place-passed;" "$(pt_run PT_REFS="$pt_new" PT_PASSED=88 PT_LABELS=linux-landing)"
 eq "a pass on some other machine is not" "" "$(pt_run PT_REFS="$pt_new" PT_PASSED=88 PT_LABELS=shed)"
-pt_run PT_REFS=refs/queue/place-passed >/dev/null
-eq "after the pass the look reads one thing and does nothing" "1 0 " "$(grep -c . "$pt_dir/asked") $pt_rc $(cat "$pt_dir/did")"
+pt_run PT_REFS="refs/queue/place-passed $pt_new" >/dev/null
+eq "for a day after the pass the look reads one thing and does nothing" "1 0 " "$(grep -c . "$pt_dir/asked") $pt_rc $(cat "$pt_dir/did")"
+eq "a queue still on Windows a day after the pass takes it away and rehearses again" \
+  "unmark refs/queue/place-passed;mark refs/queue/place-tried-N;unmark refs/queue/place-tried-N;start -f ref=main -f inputs[rehearse]=main -f inputs[runs_on]=linux-landing;" \
+  "$(pt_run PT_REFS="refs/queue/place-passed $pt_old" PT_PASSED=88 PT_LABELS=linux-landing)"
+eq "an old pass goes even while the place is off" "unmark refs/queue/place-passed;" \
+  "$(pt_run PT_REFS="refs/queue/place-passed $pt_old" PT_RUNNERS="$(printf 'offline\tfalse\tlinux-landing')")"
+eq "and an old rehearsal never brings it back" "" \
+  "$(pt_run PT_REFS="$pt_old" PT_PASSED=88 PT_LABELS=linux-landing PT_RUNNERS="$(printf 'online\ttrue\tlinux-landing')")"
+eq "a pass with no time of its own is left alone" "" "$(pt_run PT_REFS=refs/queue/place-passed)"
 eq "the look runs it only when no drain is owed" "1" "$(grep -A2 -F 'name: Try the faster place' "$pt_w" | grep -cF "steps.due.outputs.skip == 'yes'")"
 eq "it never writes the place setting" "0" "$(grep -c 'variable set\|actions/variables' "$pt_s")"
 eq "the script and the workflow here are the templates'" "same same" \
