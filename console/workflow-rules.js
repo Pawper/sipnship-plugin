@@ -189,7 +189,7 @@ function localBusy(r) {
  * slowed by; a hosted one does not wait for it, because the model work is elsewhere and a busy computer is the very
  * reason the second choice exists. A computer whose busyness cannot be read starts no Hermes agent at all.
  */
-function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '', local } = {}) {
+function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '', local, moveOff = '' } = {}) {
   const canon = workflowParam(line);
   const k = canon && JSON.parse(canon).kinds[kind];
   if (!k) return null;
@@ -212,6 +212,12 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy 
   if (!blocked.first && !blocked.second && k.first.harness === 'claude' && machine === 'busy') return answer('second', 'this computer is busy');
   // The first choice is local and waiting for room: the job waits, nothing is retried, until five minutes have passed.
   if (local && local.busy && k.first.provider === 'local' && !(local.waitedMs >= WAIT_BEFORE_SECOND_MS)) return { who: 'none', choice: undefined, hermes: false, waiting: true, why: local.busy };
+  // A switch rule (spec 044, rules 1 and 4) moves the job off Claude only when the row's other helper is not Claude and can
+  // take it now; a row that is Claude only, or whose other helper cannot, stays where it was.
+  if (moveOff) {
+    const to = ['first', 'second'].find((w, i, both) => k[w].harness !== 'claude' && !blocked[w] && k[both[1 - i]].harness === 'claude');
+    if (to) return answer(to, moveOff);
+  }
   if (!blocked.first) return answer('first', 'first choice');
   if (!blocked.second) return answer('second', blocked.first);
   return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };

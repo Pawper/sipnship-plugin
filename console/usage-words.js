@@ -108,4 +108,64 @@ function pastUsageLine(reading, line, now = Date.now()) {
   return reading.fraction >= line ? { past: true, until: reading.resetAt } : { past: false, until: null };
 }
 
-module.exports = { outOfUsage, resetAt, weeklyUsage, pastUsageLine, USAGE_LINES, HOUR, MAX_AHEAD };
+/** A reset time as an instant, when it is ahead and within MAX_AHEAD; else null. */
+function eventReset(value, now) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const at = value < 1e11 ? value * 1000 : value;
+  return at > now && at <= now + MAX_AHEAD ? at : null;
+}
+
+/**
+ * A headless run printed with `--output-format stream-json --verbose`, read back: `text` is what a plain run would have
+ * printed (the result's words, and any line that is not the run's own JSON), `weekly` the weekly usage it reported, and
+ * `credits` { on, resetAt } when it said whether usage credits are being spent. Null for what the run did not say.
+ */
+function readRun(raw, now = Date.now()) {
+  const said = [];
+  let credits = null;
+  for (const line of String(raw || '').split(/\r?\n/)) {
+    let o = null;
+    if (line.startsWith('{')) try { o = JSON.parse(line); } catch { /* a plain line */ }
+    if (!o || typeof o.type !== 'string') { if (line.trim()) said.push(line); continue; }
+    if (o.type === 'result' && typeof o.result === 'string') said.push(o.result);
+    if (o.type !== 'rate_limit_event') continue;
+    const info = o.rate_limit_info && typeof o.rate_limit_info === 'object' ? o.rate_limit_info : o;
+    if (typeof info.isUsingOverage === 'boolean') credits = { on: info.isUsingOverage, resetAt: eventReset(info.resetsAt, now) };
+  }
+  return { text: said.join('\n'), weekly: weeklyUsage(raw, now), credits };
+}
+
+/** The lines of such a run worth keeping while it runs: its result, its usage, and anything that is not its own JSON. */
+const runLine = (line) => !line.startsWith('{') || /"type"\s*:\s*"(result|rate_limit_event)"/.test(line);
+
+/**
+ * What is kept after a run: each reading it made replaces the one before; what it did not say stays until its own reset,
+ * since a week's usage only rises.
+ */
+function keptReading(before, run, now = Date.now()) {
+  const next = { ...(before || {}) };
+  if (run.weekly) next.weekly = { fraction: run.weekly.fraction, resetAt: run.weekly.resetAt, at: now };
+  if (run.credits) {
+    if (run.credits.on) next.credits = { resetAt: run.credits.resetAt, at: now };
+    else delete next.credits;
+  }
+  return next;
+}
+
+/**
+ * Why the switch rules move a job off Claude now (spec 044, rules 1 and 4), or '' when none does. `rules` is what Maya chose,
+ * { usageLine: 75 | 85 | 95, usedUp: 'next' }; `kept` the last readings. A reading holds until its reset, an hour when it gave none.
+ */
+function switchWhy(rules, kept, now = Date.now()) {
+  if (!rules || !kept) return '';
+  const holds = (r) => Boolean(r) && now < (typeof r.resetAt === 'number' ? r.resetAt : r.at + HOUR);
+  if (rules.usedUp === 'next' && holds(kept.credits)) return 'Your Claude plan is used up';
+  const line = typeof rules.usageLine === 'number' ? rules.usageLine / 100 : undefined;
+  if (holds(kept.weekly) && pastUsageLine(kept.weekly, line, now).past) return `Claude's weekly usage is past ${rules.usageLine}%`;
+  return '';
+}
+
+/** Whether a rule needs the usage read at all. */
+const readsUsage = (rules) => Boolean(rules && (USAGE_LINES.includes(rules.usageLine / 100) || rules.usedUp === 'next'));
+
+module.exports = { outOfUsage, resetAt, weeklyUsage, pastUsageLine, readRun, runLine, keptReading, switchWhy, readsUsage, USAGE_LINES, HOUR, MAX_AHEAD };

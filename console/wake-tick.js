@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process'); const held = require('./wake-held');
+const { killTree, exec } = require('./run-command.js'); const held = require('./wake-held');
 
 /** The longest a look may run, as the runner wake allows: its agents work for up to ninety minutes. */
 const TICK_MAX_MS = 100 * 60000;
@@ -47,41 +47,6 @@ function lookAllowedTools(plugin, platform) {
   const list = [...new Set(rules)];
   return ['--allowedTools', ...(platform === 'win32' ? list.map((x) => `"${x}"`) : list)];
 }
-
-/**
- * A command's whole process tree ends when the command itself does (#3434): on Windows, `child.kill()` alone signals
- * only the one process it names, which with `shell: true` (the look's own `claude` call) is the `cmd.exe` wrapper,
- * never the coding agent it started, and never whatever the agent itself spawned (a background shell command, a
- * nested look). Those are left running, invisibly spending the machine's own time and GitHub's budget, after the
- * look that started them has already given up and the drive's next tick has moved on. `taskkill /T` ends the named
- * process and everything it is still a parent of; elsewhere, ending the one process is enough, since nothing here
- * spawns a shell to wrap it.
- */
-function killTree(pid, platform, run = execFileSync) {
-  if (!pid) return;
-  if (platform === 'win32') { try { run('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ } return; }
-  try { process.kill(pid); } catch { /* already gone */ }
-}
-
-/** Runs a command without holding up the connection: the heartbeat goes on while a look runs. */
-/** Git and its sign-in helper never open a window and wait: a missing sign-in fails at once (#3506). */
-const noPrompt = (env) => ({ ...(env || process.env), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
-
-const exec = (cmd, args, { cwd, timeoutMs = 5 * 60000, env, shell = false, withErrors = false, platform = process.platform } = {}) => new Promise((resolve) => {
-  let out = '';
-  let child;
-  try {
-    child = spawn(cmd, args, { cwd, env: noPrompt(env), shell, stdio: ['ignore', 'pipe', withErrors ? 'pipe' : 'ignore'], windowsHide: true });
-    if (withErrors) child.stderr.on('data', (d) => { if (out.length < 1e6) out += d; });
-  } catch {
-    resolve({ status: -1, stdout: '' });
-    return;
-  }
-  const timer = setTimeout(() => { killTree(child.pid, platform); }, timeoutMs);
-  child.stdout.on('data', (d) => { if (out.length < 1e6) out += d; });
-  child.on('error', () => { clearTimeout(timer); resolve({ status: -1, stdout: out }); });
-  child.on('close', (code) => { clearTimeout(timer); resolve({ status: code === null ? -1 : code, stdout: out }); });
-});
 
 const alivePid = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === 'EPERM'; }
@@ -262,7 +227,11 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // the look's name (#3364); with no gh to wrap, it is measured around as before.
   const hm = hermes ? await hermes.before() : null; if (hm && hm.result) return hm.result; // a Hermes turn first, only when the saved workflow names one
   const counting = await countingEnv({ root, plugin, run, env, kind, platform });
-  const r = await run('claude', ['-p', PROMPT, ...lookAllowedTools(plugin, platform)], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', withErrors: true, env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
+  // A switch rule needs Claude's usage (spec 044): only then is the run printed line by line, and read back into its words.
+  const usageRead = Boolean(hermes && hermes.readsUsage && hermes.readsUsage());
+  const printed = await run('claude', ['-p', PROMPT, ...lookAllowedTools(plugin, platform), ...(usageRead ? ['--output-format', 'stream-json', '--verbose'] : [])], { cwd: root, timeoutMs: TICK_MAX_MS, shell: platform === 'win32', withErrors: true, ...(usageRead ? { keep: require('./usage-words.js').runLine } : {}), env: { ...env, ...counting, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', SIPNSHIP_WAKE_KIND: kind } });
+  // A run that said something and left no words is still one that started.
+  const r = usageRead ? { ...printed, stdout: hermes.read(printed.stdout) || (printed.stdout ? '\n' : '') } : printed;
   keepAnswer(root, kind, r.status, r.stdout);
   const why = plainWhy(r.stdout);
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.

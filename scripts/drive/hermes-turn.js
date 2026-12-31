@@ -21,6 +21,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX, WAIT_BEFORE_SECOND_MS } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
+const { switchWhy, readRun, keptReading, readsUsage } = require('../../console/usage-words.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
 const paidMonth = require('../../console/paid-month.js');
@@ -40,6 +41,10 @@ const atWords = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeri
 const readUsage = (root) => readJson(scratch(root, 'claude-usage.json'));
 const keepUsage = (root, u) => writeJson(scratch(root, 'claude-usage.json'), { words: u.words, resetAt: u.resetAt, retryAt: u.retryAt });
 function clearUsage(root) { try { fs.unlinkSync(scratch(root, 'claude-usage.json')); } catch { /* none kept */ } }
+
+/** The switch rules Maya chose, as the project last answered them, and Claude's usage as its own runs last reported it. */
+const readRules = (root) => readJson(scratch(root, 'switch-rules.json'));
+const readWeekly = (root) => readJson(scratch(root, 'claude-weekly.json'));
 
 /**
  * Ends a Hermes agent a tick that ended left behind: a job not ended and older than its own time allows. Only a process
@@ -171,8 +176,14 @@ const real = {
     const file = scratch(root, 'paid-spending.json');
     const report = paidMonth.reportOf(file, now);
     const r = spawnSync('sh', [sh(paidScript)], { cwd: root, input: JSON.stringify(report), encoding: 'utf8', timeout: 20000 });
-    return r.status === 0 && paidMonth.answered(file, report, r.stdout);
+    if (r.status !== 0 || !paidMonth.answered(file, report, r.stdout)) return false;
+    // The same answer carries the switch rules (spec 044, rules 1 and 4); unreachable, the last ones told stand.
+    const { rules } = JSON.parse(r.stdout);
+    if (rules && typeof rules === 'object') writeJson(scratch(root, 'switch-rules.json'), rules);
+    return true;
   },
+  rules: (root) => readRules(root),
+  weekly: (root) => readWeekly(root),
   readIssue: (root, n) => round.realIssue(root, n),
   comments: (root, n) => { const r = gh(root, ['api', `repos/{owner}/{repo}/issues/${n}/comments?per_page=100`, '--jq', '[.[].body]']); try { return JSON.parse(r.stdout); } catch { return []; } },
   postNote: (root, n, body) => {
@@ -226,17 +237,19 @@ async function hermesTurn(root, opts = {}, d = {}) {
   // A paid provider takes a job only when Maya allowed it and the month's spending leaves room. With no allowance kept, none is
   // allowed: a copy of the saved choice made before the allowance existed may still name a paid model nobody allowed.
   const allowed = x.allowed(root) || {};
-  if (Object.keys(allowed).length) x.paidSync(root, now);
+  x.paidSync(root, now);
+  const moveOff = switchWhy(x.rules(root), x.weekly(root), now);
   const paidWhy = (c) => paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now));
   // A local job keeps to this computer's limits (spec 045): it waits for room, and goes to the second choice after five minutes.
   const local = await x.local(root, now, line);
-  const turnOn = (own) => turnFor(own, KIND, { outOfUsage, machine, paidWhy, ...(local ? { local } : {}) });
+  const turnOn = (own, to) => turnFor(own, KIND, { outOfUsage, machine, paidWhy, ...(local ? { local } : {}), ...(to === 'claude' ? {} : { moveOff }) });
   // The saved workflow's turn (null when nothing is saved), and each issue's own, which is another only when it was sent.
   const turn = turnOn(line);
   const turnOf = (issue) => {
     const to = sentTo(issue.labels);
     const own = to ? sentLine(line, KIND, to, paidWhy) : line;
-    return { line: own, turn: own === line ? turn : turnOn(own) };
+    // An issue sent to Claude is Claude's, whatever the switch rules say.
+    return { line: own, turn: own === line && to !== 'claude' ? turn : turnOn(own, to) };
   };
   // The job the round would have started, while this computer has no room for it.
   const waitingFor = turn && turn.waiting ? approved.flatMap((n) => { try { const i = x.readIssue(root, n); return i ? [i] : []; } catch { return []; } }) : [];
@@ -339,6 +352,14 @@ function stepFor(root, d = {}) {
   return {
     turn,
     clear: () => clearUsage(root),
+    // Whether a switch rule asks for Claude's usage, so this run is printed in the form that reports it.
+    readsUsage: () => readsUsage(readRules(root)),
+    // A run printed that way: its usage is kept, and its words are given back as a plain run would have printed them.
+    read: (raw, now = Date.now()) => {
+      const run = readRun(raw, now);
+      if (run.weekly || run.credits) writeJson(scratch(root, 'claude-weekly.json'), keptReading(readWeekly(root), run, now));
+      return run.text;
+    },
     // Before Claude: { result } when this round was Hermes' (or nobody's); { before } words to carry beside Claude's outcome otherwise.
     before: async () => {
       const h = await turn({});
