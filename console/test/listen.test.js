@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -13,6 +14,8 @@ const { ask } = require('../ask');
 const { briefBody } = require('../brief-send');
 
 const scratch = path.resolve(__dirname, '..', '..', '..', '.scratch');
+// A folder with no remote of its own, where a named repository is taken to be the one that is meant.
+const plain = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sns-plain-'));
 const home = () => { fs.mkdirSync(scratch, { recursive: true }); return fs.mkdtempSync(path.join(scratch, 'sns-listen-')); };
 const sink = () => { const o = { text: '', write: (s) => { o.text += s; } }; return o; };
 const TOKEN = 'sns_repo_' + 'a'.repeat(43);
@@ -33,11 +36,12 @@ test('it is off until the person turns it on here, and the brief says nothing of
 test('turning it on needs a connected repository, remembers its folder, and off stops it', () => {
   const env = { SIPNSHIP_HOME: home() };
   const out = sink();
-  assert.strictEqual(listen.turn(true, { env, out, cwd: scratch, repo: 'maya/rooftop-garden', register: () => false }), 2);
+  const folder = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sns-folder-'));
+  assert.strictEqual(listen.turn(true, { env, out, cwd: folder, repo: 'maya/rooftop-garden', register: () => false }), 2);
   tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
-  assert.strictEqual(listen.turn(true, { env, out, cwd: scratch, repo: 'maya/rooftop-garden', register: () => true }), 0);
+  assert.strictEqual(listen.turn(true, { env, out, cwd: folder, repo: 'maya/rooftop-garden', register: () => true }), 0);
   assert.strictEqual(listen.readState(env).on, true);
-  assert.strictEqual(listen.readState(env).roots['4242'], scratch);
+  assert.strictEqual(listen.readState(env).roots['4242'], folder);
   assert.strictEqual(listen.turn(false, { env, out, register: () => true }), 0);
   assert.strictEqual(listen.readState(env).on, false);
 });
@@ -457,7 +461,7 @@ test('the window going up and its answer are both kept, and a Yes leaves it to t
   const env = { SIPNSHIP_HOME: home() };
   tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
   const out = sink();
-  const of = (over) => ({ env, out, cwd: scratch, repo: 'maya/rooftop-garden', now: () => NOW, ...over });
+  const of = (over) => ({ env, out, cwd: plain, repo: 'maya/rooftop-garden', now: () => NOW, ...over });
   assert.strictEqual(await listen.offerOn(of({ window: () => false })), false);
   assert.deepStrictEqual(listen.askOf(4242, env, NOW), { window: 'no', at: new Date(NOW).toISOString() });
   assert.strictEqual(await listen.offerOn(of({ window: () => true, register: () => true })), true);
@@ -506,7 +510,7 @@ test('a Yes starts the listener at once and the line names a command that works 
   tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
   const out = sink();
   let started = 0;
-  assert.strictEqual(await listen.offerOn({ env, out, cwd: scratch, repo: 'maya/rooftop-garden', ask: async () => 'yes', register: () => true, start: () => { started += 1; return true; } }), true);
+  assert.strictEqual(await listen.offerOn({ env, out, cwd: plain, repo: 'maya/rooftop-garden', ask: async () => 'yes', register: () => true, start: () => { started += 1; return true; } }), true);
   assert.strictEqual(started, 1);
   assert.match(out.text, /It is starting now, and starts again whenever you sign in\./);
   assert.doesNotMatch(out.text, /npx sipnship listen\n/);
@@ -518,7 +522,7 @@ test('when it cannot be started the line gives the command that works on a machi
   const env = { SIPNSHIP_HOME: home() };
   tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
   const out = sink();
-  listen.turn(true, { env, out, cwd: scratch, repo: 'maya/rooftop-garden', register: () => true, start: () => false });
+  listen.turn(true, { env, out, cwd: plain, repo: 'maya/rooftop-garden', register: () => true, start: () => false });
   assert.ok(out.text.includes(`Start it now with: ${listen.startLine()}`));
   assert.ok(listen.startLine().includes(process.execPath));
 });
@@ -682,7 +686,7 @@ test('the listener notes when it first could not move, tells the brief, and forg
 test('a restart asked through the connection moves the listener once, answers first, then ends the old copy', async () => {
   const env = { SIPNSHIP_HOME: home() };
   tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
-  listen.turn(true, { env, out: sink(), cwd: scratch, repo: 'maya/rooftop-garden', register: () => true });
+  listen.turn(true, { env, out: sink(), cwd: plain, repo: 'maya/rooftop-garden', register: () => true });
   const svc = await service('r-9\trestart-listener\t\tmaya\tmaya\t2026-11-02T22:10:00Z\n');
   let moves = 0;
   try {
@@ -730,4 +734,37 @@ test('keeping what Maya allowed to spend on sets one repository value with that 
   const refused = recorder();
   refused.ctx.exec = () => ({ status: 1, stdout: '' });
   assert.strictEqual((await perform('set-paid-providers', LINE, refused.ctx)).outcome, 'failed');
+});
+
+test('turning it on by name from another repository says what is missing and remembers no wrong folder', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const out = sink();
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  // scratch sits inside this repository, whose own remote is not Maya's.
+  assert.strictEqual(listen.turn(true, { env, out, cwd: scratch, repo: 'maya/rooftop-garden', register: () => true }), 2);
+  assert.match(out.text, /does not know which folder holds maya\/rooftop-garden/);
+  assert.strictEqual(listen.readState(env).on, false);
+});
+
+test('an offer by name for a repository not connected says so before any window goes up, and a No says why', async () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const out = sink();
+  let asked = 0;
+  assert.strictEqual(await listen.offerOn({ env, out, repo: 'maya/rooftop-garden', ask: async () => { asked += 1; return 'yes'; } }), false);
+  assert.strictEqual(asked, 0);
+  assert.match(out.text, /not connected to maya\/rooftop-garden/);
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  const out2 = sink();
+  assert.strictEqual(await listen.offerOn({ env, out: out2, repo: 'maya/rooftop-garden', ask: async () => 'no' }), false);
+  assert.match(out2.text, /The answer was No, so nothing was turned on/);
+});
+
+test('status names the repositories the listener holds, as wake status does', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  tokens.put({ repoId: 4242, fullName: 'maya/rooftop-garden', token: TOKEN, machine: 'maya-desktop' }, env);
+  const folder = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sns-folder-'));
+  listen.turn(true, { env, out: sink(), cwd: folder, repo: 'maya/rooftop-garden', register: () => true });
+  const out = sink();
+  listen.status({ env, out, platform: 'linux' });
+  assert.match(out.text, /It listens for: maya\/rooftop-garden\./);
 });

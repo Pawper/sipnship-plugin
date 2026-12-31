@@ -13,7 +13,7 @@ const T = 'sns_repo_' + 'Q'.repeat(43);
 const T2 = 'sns_repo_' + 'R'.repeat(43);
 
 // A fake SipNShip with the device flow and the connect route.
-function fake({ pending = 1, connectStatus = 200, answer } = {}) {
+function fake({ pending = 1, connectStatus = 200, answer, installed } = {}) {
   let reads = 0;
   const seen = [];
   let polls = 0;
@@ -22,6 +22,7 @@ function fake({ pending = 1, connectStatus = 200, answer } = {}) {
     req.on('data', (d) => (body += d)).on('end', () => {
       seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, body });
       const reply = (status, obj) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(obj ? JSON.stringify(obj) : ''); };
+      if (req.url === '/v1/repos/acme/shop/app-sees' && installed !== undefined) return reply(200, installed ? { installed: true } : { installed: false, say: 'Before anything else, install the SipNShip app on this repository, so it can see it: https://github.com/apps/sipnship/installations/new Then run the connect again and approve the code it shows.' });
       if (req.url === '/v1/device/code') return reply(200, { deviceCode: 'dc1', userCode: 'WXYZ-1234', verificationUri: 'https://github.com/login/device', interval: 1, expiresIn: 60, say: 'Open https://github.com/login/device and enter the code WXYZ-1234.' });
       if (req.url === '/v1/device/token') {
         polls++;
@@ -55,15 +56,15 @@ test('connect runs the device flow, then the connect route, and keeps the token 
     const env = envAt(f.url); const out = sink();
     const code = await connect({ repo: 'acme/shop', env, out, machine: 'desk', pollMs: 5, offer: async () => 'no' });
     assert.strictEqual(code, 0);
-    assert.deepStrictEqual(f.seen.map((s) => s.url), ['/v1/device/code', '/v1/device/token', '/v1/device/token', '/v1/repos/acme/shop/connect', '/v1/repos/acme/shop/setup/machine/pending', '/v1/repos/acme/shop/setup']);
-    const c = f.seen[3];
+    assert.deepStrictEqual(f.seen.map((s) => s.url), ['/v1/repos/acme/shop/app-sees', '/v1/device/code', '/v1/device/token', '/v1/device/token', '/v1/repos/acme/shop/connect', '/v1/repos/acme/shop/setup/machine/pending', '/v1/repos/acme/shop/setup']);
+    const c = f.seen[4];
     assert.strictEqual(c.auth, 'Bearer gho_person');
     assert.deepStrictEqual(JSON.parse(c.body), { machine: 'desk' });
     assert.match(out.text, /enter the code WXYZ-1234/);
     assert.match(out.text, /Connected: desk\./);
     assert.doesNotMatch(out.text, /sns_repo_/);
     // Connecting ends by reading the checklist itself, with the machine's own new token, and saying what is next.
-    const setupRead = f.seen[5];
+    const setupRead = f.seen[6];
     assert.strictEqual(setupRead.auth, `Bearer ${T}`);
     assert.match(out.text, /Setup: 1 of 3 done\. Next, yours: Approve the machine on the dashboard\./);
     const kept = tokens.find('acme/shop', env);
@@ -188,4 +189,15 @@ test('the CLI accepts the rotate command exactly as the dashboard shows it', () 
   const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'cli.js'), 'connect', '--repo', '--token', T2], { cwd: repo, env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.match(out, /Installed the new token for acme\/shop/);
   assert.strictEqual(tokens.find(42, env).token, T2);
+});
+
+test('connect names installing the app first, and asks for no code, when the app cannot see the repository', async () => {
+  const f = await fake({ installed: false });
+  try {
+    const env = envAt(f.url); const out = sink();
+    assert.strictEqual(await connect({ repo: 'acme/shop', env, out, machine: 'desk', pollMs: 5, offer: async () => 'no' }), 1);
+    assert.match(out.text, /install the SipNShip app on this repository/);
+    assert.deepStrictEqual(f.seen.map((s) => s.url), ['/v1/repos/acme/shop/app-sees']);
+    assert.strictEqual(out.text.includes('WXYZ-1234'), false);
+  } finally { f.server.closeAllConnections?.(); f.server.close(); }
 });

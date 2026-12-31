@@ -105,6 +105,12 @@ async function connect({ repo, token, env = process.env, out = process.stdout, c
     out.write(`Installed the new token for ${fullName}. The old one has already stopped working.\n`);
     return 0;
   }
+  // The first step is the app on the repository: say so before a code is spent (#7095). Not knowing never stops a connect.
+  const sees = await call(`${url}/v1/repos/${fullName}/app-sees`).catch(() => undefined);
+  if (sees && sees.status === 200 && sees.body && sees.body.installed === false) {
+    out.write(`${sees.body.say || `Install the SipNShip app on ${fullName} first, then run the connect again.`}\n`);
+    return 1;
+  }
   let start;
   try {
     start = await call(`${url}/v1/device/code`, { method: 'POST' });

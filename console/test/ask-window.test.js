@@ -1,7 +1,9 @@
 'use strict';
+require('./own-temp');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { askWindow, rawRaiseRefusal, hasScreen, windowCommand, titleFor, SENTENCE } = require('../ask-window');
 const tokens = require('../tokens');
@@ -49,10 +51,12 @@ test('the connect question and listen on turn the listener on only after a Yes i
     tokens.put({ repoId: 42, fullName: 'maya/rooftop-garden', token: T, machine: "Maya's desktop" }, env);
     const out = sink();
     let seen;
-    assert.strictEqual(await listen.offerOn({ env, out, repo: 'maya/rooftop-garden', window: (o) => { seen = o.machine; return false; } }), false);
+    // A folder with no remote of its own, where the named repository is taken to be the one that is meant (#7093).
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'sns-garden-'));
+    assert.strictEqual(await listen.offerOn({ env, out, cwd, repo: 'maya/rooftop-garden', window: (o) => { seen = o.machine; return false; } }), false);
     assert.strictEqual(seen, "Maya's desktop");
     assert.strictEqual(listen.readState(env).on, false);
-    assert.strictEqual(await listen.offerOn({ env, out, repo: 'maya/rooftop-garden', cwd: process.cwd(), register: () => false, window: () => true }), true);
+    assert.strictEqual(await listen.offerOn({ env, out, repo: 'maya/rooftop-garden', cwd, register: () => false, window: () => true }), true);
     assert.strictEqual(listen.readState(env).on, true);
   } finally {
     fs.rmSync(env.SIPNSHIP_HOME, { recursive: true, force: true });

@@ -239,20 +239,32 @@ function startApart(env = process.env, cli = path.join(__dirname, 'cli.js'), { e
 // The command that starts it by hand, as it works on a machine that has only the plugin: this very node and this very file.
 const startLine = (cli = path.join(__dirname, 'cli.js')) => `"${process.execPath}" "${cli}" listen`;
 
+// The folder to remember for a repository named on the command line: this one when it is that repository's own,
+// else the one already kept for it. Undefined when neither is known, which is said, never guessed (#7093).
+function rootFor(entry, cwd, s, named) {
+  const here = require('./connect').remoteRepo(cwd);
+  if (!named || !here || here.toLowerCase() === entry.fullName.toLowerCase()) return cwd;
+  return s.roots[String(entry.repoId)];
+}
+
 function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd(), repo, register = registerTask, start } = {}) {
   const s = readState(env);
   if (on) {
     const { remoteRepo } = require('./connect');
     const entry = tokens.find(repo || remoteRepo(cwd), env);
-    if (!entry) { out.write('This machine is not connected to a repository yet. Run npx sipnship connect --repo first.\n'); return 2; }
-    s.roots[String(entry.repoId)] = cwd;
+    if (!entry) { out.write(repo ? `This machine is not connected to ${repo} yet. Run npx sipnship connect --repo ${repo} first.\n` : 'This machine is not connected to a repository yet. Run npx sipnship connect --repo first.\n'); return 2; }
+    const root = rootFor(entry, cwd, s, !!repo);
+    if (!root) { out.write(`This machine does not know which folder holds ${entry.fullName}. Run npx sipnship listen on from inside that folder.\n`); return 2; }
+    s.roots[String(entry.repoId)] = root;
     s.on = true;
     writeState(s, env);
     const task = register(true, { env });
+    const before = task ? undefined : stopped.taskLine({ dir: path.join(__dirname, '..') });
     out.write(`This machine now carries out what you ask from the dashboard for ${entry.fullName}, once you approve it there. Windows still asks you before anything runs as administrator.\n`);
     let started = false;
     if (start) { try { started = start(env) === true; } catch { started = false; } }
     if (started) out.write(task ? 'It is starting now, and starts again whenever you sign in.\n' : 'It is starting now (it could not be set to start at sign-in here).\n');
+    if (!task && before) out.write(`The sign-in task is not set to a release that exists. ${before}\n`);
     else out.write(task ? `It starts when you sign in. Start it now with: ${startLine()}\n` : `Start it with: ${startLine()} (it could not be set to start at sign-in here).\n`);
     return 0;
   }
@@ -275,6 +287,10 @@ function status({ env = process.env, out = process.stdout, run, platform } = {})
   const task = stopped.taskLine({ dir: path.join(__dirname, '..'), run, platform });
   if (task) out.write(`${task}\n`);
   for (const x of olderCopy.stuck(env)) out.write(`${olderCopy.words(x)}\n`);
+  if (s.on) {
+    const held = Object.keys(s.roots || {}).map((id) => (tokens.find(id, env) || {}).fullName).filter(Boolean);
+    out.write(held.length ? `It listens for: ${held.join(', ')}.\n` : 'It listens for no repository yet.\n');
+  }
   out.write('What this machine did for you:\n');
   const rows = requestLog.recent(20, env);
   if (!rows.length) out.write('  Nothing yet.\n');
@@ -288,6 +304,7 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   // A Yes starts the listener at once, unless a caller supplied its own pieces (a test), which then start nothing.
   if (start === undefined && !ask && !register) start = startApart;
   const entry = tokens.find(repo || require('./connect').remoteRepo(cwd), env);
+  if (repo && !entry) { out.write(`This machine is not connected to ${repo} yet. Run npx sipnship connect --repo ${repo} first.\n`); return false; }
   // The window goes up here and is answered here; the dashboard is told where it stands, never asked to answer it.
   if (entry) markAsk(entry.repoId, 'open', env, now());
   const got = ask ? await ask() : show({ machine: entry && entry.machine, env });
@@ -296,7 +313,10 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   // a Yes is told by the listener itself from then on.
   const said = yes ? 'on' : got && got.failed ? 'failed' : got === 'closed' ? 'closed' : 'no';
   if (entry) markAsk(entry.repoId, said, env, now(), got && got.failed);
-  if (!yes) return false;
+  if (!yes) {
+    out.write(said === 'failed' ? 'The question could not be shown on this screen, so nothing was turned on.\n' : said === 'closed' ? 'The question was closed without an answer, so nothing was turned on.\n' : 'The answer was No, so nothing was turned on.\n');
+    return false;
+  }
   return turn(true, { env, out, cwd, repo, register, start }) === 0;
 }
 
