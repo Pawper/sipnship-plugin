@@ -19,7 +19,7 @@ STUB
 chmod +x "$tw_dir/bin/git" "$tw_dir/bin/gh"
 tw_do() { : > "$tw_dir/calls"; TW_CALLS="$tw_dir/calls" PATH="$tw_dir/bin:$PATH" sh "$root/templates/scripts/worktrees.sh" prune --apply --branch "$1" 2>&1 | grep -E '^(removed|skipped)'; }
 eq "its worktree goes, read with one call for that branch" "removed /w/watering 1 1" \
-  "$(tw_do watering) $(grep -c . "$tw_dir/calls") $(grep -c 'pulls?state=closed&head={owner}:watering&per_page=100' "$tw_dir/calls")"
+  "$(tw_do watering) $(grep -c . "$tw_dir/calls") $(grep -c 'pulls?state=all&head={owner}:watering&per_page=100' "$tw_dir/calls")"
 eq "a branch with no worktree here, as on a build machine: nothing is asked and nothing removed" " 0" \
   "$(tw_do seedlings) $(grep -c . "$tw_dir/calls")"
 rm -rf "$tw_dir"

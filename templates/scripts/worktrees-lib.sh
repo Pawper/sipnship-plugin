@@ -46,18 +46,36 @@ worktree_places() {
     END { for (p in c) printf "%d\t%s\n", c[p], p }' | sort -rn
 }
 
-# leftover_folders PATH_BRANCH
-# Folders beside the registered worktrees that no worktree owns: no .git
-# inside, and not in the list. They are what a removal that stopped on an
-# installed node_modules leaves behind; git no longer lists them.
+# is_worktrees_folder DIR [MAIN]
+# True for a folder that is for worktrees: it, or the folder it is in, is
+# named for worktrees, and the main checkout is not inside it. A batch folder
+# or a hand-made worktree beside the main checkout registers the folder that
+# holds every project, and nothing in that one is ever a leftover.
+is_worktrees_folder() {
+  case "${2:-}/" in "$1"/*) return 1 ;; esac
+  wf_up=${1%/*}
+  case "${1##*/}/${wf_up##*/}" in *[Ww]orktrees*) return 0 ;; esac
+  return 1
+}
+
+# leftover_folders PATH_BRANCH [MAIN]
+# What a removal that stopped on an installed node_modules leaves behind,
+# which git no longer lists. Only a worktrees folder is looked in, and a
+# folder there is one only when it has something in it, is no checkout and
+# holds none (another project's worktrees folder does), holds no registered
+# worktree and is not where ended ones were moved aside.
 leftover_folders() {
-  printf '%s\n' "$1" | tr '\\' '/' | awk -F'\t' 'NF >= 1 && $1 != "" { p = $1; sub(/\/[^\/]*$/, "", p); print p }' | sort -u | while IFS= read -r dir; do
-    [ -d "$dir" ] || continue
+  lv_pairs=$(printf '%s\n' "$1" | tr '\\' '/')
+  lv_main=$(printf '%s' "${2:-}" | tr '\\' '/')
+  printf '%s\n' "$lv_pairs" | awk -F'\t' 'NF >= 1 && $1 != "" { p = $1; sub(/\/[^\/]*$/, "", p); print p }' | sort -u | while IFS= read -r dir; do
+    [ -d "$dir" ] && is_worktrees_folder "$dir" "$lv_main" || continue
     for f in "$dir"/*/; do
       f=${f%/}
-      [ -d "$f" ] || continue
-      [ ! -e "$f/.git" ] || continue
-      printf '%s\n' "$1" | tr '\\' '/' | awk -F'\t' -v f="$f" '$1 == f { found = 1 } END { exit !found }' || printf '%s\n' "$f"
+      [ -d "$f" ] && [ ! -e "$f/.git" ] || continue
+      case "$f" in *-ended) continue ;; esac
+      [ -n "$(ls -A "$f" 2>/dev/null)" ] || continue
+      for g in "$f"/*/.git "$f"/*/*/.git; do [ ! -e "$g" ] || continue 2; done
+      printf '%s\n' "$lv_pairs" | awk -F'\t' -v f="$f/" 'index($1 "/", f) == 1 { found = 1 } END { exit !found }' || printf '%s\n' "$f"
     done
   done
 }
@@ -103,6 +121,15 @@ dirty_non_scratch() {
 # request. Print the branch names of KIND (merged or closed), one per line.
 pr_ends() {
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v k="$2" '$1 == k && $2 != "" { print $2 }'
+}
+
+# without_names NAMES DROP
+# NAMES (one branch per line) without the ones in DROP (one per line): a
+# branch with an open pull request has not ended, whatever an older one did.
+without_names() {
+  printf '%s\n' "$1" | tr -d '\r' | awk -v drop="$2" '
+    BEGIN { n = split(drop, d, "\n"); for (i = 1; i <= n; i++) { b = d[i]; gsub(/\r/, "", b); if (b != "") out[b] = 1 } }
+    $0 != "" && !($0 in out)'
 }
 
 # unmatched_branches PATH_BRANCH ENDS OPEN_HEADS DEFAULT

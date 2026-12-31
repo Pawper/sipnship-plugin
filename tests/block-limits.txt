@@ -45,3 +45,5 @@
 60 a filing that timed out is looked for twice before it is filed again
 # a question about a change that is over: the whole plan run twice, 48 to 64 s on 2026-12-25.
 120 a question about a change that has landed or closed is over (drive, #6102)
+# two real queue runs in a sandbox, a failed batch and a landing: 164 s measured on 2026-12-31.
+250 a queue run moves no folder it did not name (7072)

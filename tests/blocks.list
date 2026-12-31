@@ -431,3 +431,4 @@
 . "$root/tests/blocks/a-placeholder-design-path-is-never-read-as-an-area-7067.sh"
 . "$root/tests/blocks/an-update-says-what-a-project-owes-to-have-rounds-7070.sh"
 . "$root/tests/blocks/a-batch-of-only-first-pieces-passes-the-closes-check-7073.sh"
+. "$root/tests/blocks/a-queue-run-moves-no-folder-it-did-not-name-7072.sh"

@@ -17,6 +17,8 @@
 #       branches; with --closed also those of closed pull requests, after
 #       tagging each branch as closed/NAME; with --branches also merged
 #       local branches that have no worktree. Prints only, unless --apply.
+#       With --branch only that branch is looked at: no other folder is
+#       moved or removed (the merge queue tidies this way).
 #   sh scripts/worktrees.sh close PR "why, or what replaced it"
 #       give a pull request its ending: comment, close, tag the branch as
 #       closed/NAME, remove its worktree and its local branch.
@@ -59,13 +61,15 @@ pairs=$(without_paths "$pairs" "$(locked_worktrees "$porcelain")
 $own")
 
 # One call for every ended pull request: merged or closed, with its branch.
-ends=""
+ends=""; open_all=""
+main_top=$(printf '%s\n' "$porcelain" | sed -n '1s/^worktree //p' | tr -d '\r')
 if [ "$cmd" = prune ] && [ -n "$only" ] && [ "$branches" != yes ]; then
   # One branch asked for (the queue, after each landing): ten pages of ended pull requests for each landed change
   # was most of a landing's calls (#6172). It is asked for by its own name, and not at all with no worktree here.
   if [ -n "$(worktree_for_branch "$pairs" "$only")" ] && command -v gh >/dev/null 2>&1; then
-    ends=$(gh api "repos/{owner}/{repo}/pulls?state=closed&head={owner}:$only&per_page=100" \
-      --jq '.[] | [(if .merged_at then "merged" else "closed" end), .head.ref] | @tsv' 2>/dev/null || true)
+    ends=$(gh api "repos/{owner}/{repo}/pulls?state=all&head={owner}:$only&per_page=100" \
+      --jq '.[] | [(if .state == "open" then "open" elif .merged_at then "merged" else "closed" end), .head.ref] | @tsv' 2>/dev/null || true)
+    open_all=$(pr_ends "$ends" open)
   fi
 elif command -v gh >/dev/null 2>&1; then
   # REST, ten pages of a hundred (the newest thousand ended pull requests): gh pr list would spend GraphQL points.
@@ -108,9 +112,9 @@ $b
 "*) continue ;; esac
   if has_own_commit "$(git reflog show --format=%gs "refs/heads/$b" 2>/dev/null)"; then printf '%s\n' "$b"; fi
 done)
-merged="$gh_merged
-$git_merged"
-closed_heads=$(pr_ends "$ends" closed)
+merged=$(without_names "$gh_merged
+$git_merged" "$open_all")
+closed_heads=$(without_names "$(pr_ends "$ends" closed)" "$open_all")
 
 # remove_one PATH: the Windows-safe removal. Returns non-zero when git
 # would not remove it.
@@ -189,7 +193,7 @@ case "$cmd" in
     echo "$count worktrees besides the main checkout: $m of merged branches, $c of closed pull requests, $d detached."
     worktree_places "$pairs" | awk -F'\t' '{ printf "  %s in %s\n", $1, $2 }'
     [ $((m + c + d)) -eq 0 ] || echo "Run: sh scripts/worktrees.sh audit   to name them, then prune."
-    lo=$(leftover_folders "$all_pairs" | sed '/^$/d' | wc -l | tr -d ' ')
+    lo=$(leftover_folders "$all_pairs" "$main_top" | sed '/^$/d' | wc -l | tr -d ' ')
     [ "$lo" -eq 0 ] || echo "$lo leftover folders are no worktree any more (git does not list them); sh scripts/worktrees.sh audit names them, and they are moved aside, never deleted."
     exit 0
     ;;
@@ -200,7 +204,7 @@ case "$cmd" in
     dates=$(git for-each-ref --format='%(refname:short)%09%(committerdate:unix)' refs/heads 2>/dev/null)
     found=0
     for p in $(detached_worktrees "$pairs"); do echo "detached: $p (commits here are on no branch; make one with git -C PATH switch -c NAME)"; found=1; done
-    leftover_folders "$all_pairs" | sed '/^$/d' | sed 's/^/leftover: /'
+    leftover_folders "$all_pairs" "$main_top" | sed '/^$/d' | sed 's/^/leftover: /'
     prunable_worktrees "$pairs" "$merged" | sed '/^$/d' | sed 's/^/merged: /'
     prunable_worktrees "$pairs" "$closed_heads" | sed '/^$/d' | sed 's/^/closed: /'
     printf '%s\n' "$pairs" | awk -F'\t' -v heads="$open_heads" -v dates="$dates" -v now="$now" -v days="$days" -v ended="$merged
@@ -227,12 +231,17 @@ $closed_heads" '
       done
     fi
     # Folders earlier runs left behind (git no longer lists them): named, and with --apply moved aside, never deleted.
-    for lf in $(leftover_folders "$all_pairs"); do
-      if [ "$apply" = yes ]; then
-        if moved=$(move_aside "$lf"); then echo "leftover $lf moved aside to $moved"; else echo "leftover $lf could not be moved aside"; fi
-      else echo "leftover $lf is no worktree any more; with --apply it is moved aside, never deleted"; fi
-    done
-    if [ "$apply" = yes ]; then git worktree prune; echo "Done."; else echo "Nothing was removed; add --apply to do it."; fi
+    # Only when the whole list is asked for: one branch's tidy touches that branch and nothing else.
+    if [ -z "$only" ]; then
+      leftover_folders "$all_pairs" "$main_top" | while IFS= read -r lf; do
+        [ -n "$lf" ] || continue
+        if [ "$apply" = yes ]; then
+          if moved=$(move_aside "$lf"); then echo "leftover $lf moved aside to $moved"; else echo "leftover $lf could not be moved aside"; fi
+        else echo "leftover $lf is no worktree any more; with --apply it is moved aside, never deleted"; fi
+      done
+      [ "$apply" != yes ] || git worktree prune
+    fi
+    if [ "$apply" = yes ]; then echo "Done."; else echo "Nothing was removed; add --apply to do it."; fi
     ;;
   close)
     [ -n "$pr" ] && [ -n "$reason" ] || { echo 'Usage: sh scripts/worktrees.sh close PR "why, or what replaced it"' >&2; exit 2; }

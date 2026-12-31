@@ -14,18 +14,21 @@ eq "a worktree older than the newest ended pull requests is looked up by its bra
 eq "no ended pull requests read at all: every branch but the default is looked up, once" "beds
 old-watering
 shed" "$(unmatched_branches "$um_pairs" '' '' main)"
-lf_dir=$(mktemp -d)
-mkdir -p "$lf_dir/beds" "$lf_dir/old-bed" "$lf_dir/linked"
-: > "$lf_dir/linked/.git"
-eq "a folder beside the worktrees that no worktree owns is a leftover; a registered one and one with a link are not" "$lf_dir/old-bed" "$(leftover_folders "$(printf '%s/beds\tbeds\n' "$lf_dir")")"
+lf_top=$(mktemp -d); lf_dir="$lf_top/worktrees/rooftop"
+mkdir -p "$lf_dir/beds" "$lf_dir/old-bed" "$lf_dir/linked" "$lf_dir/empty" "$lf_top/worktrees/seedlings/sprout" "$lf_top/notes" "$lf_top/app"
+: > "$lf_dir/linked/.git"; : > "$lf_dir/old-bed/left"; : > "$lf_top/worktrees/seedlings/sprout/.git"; : > "$lf_top/notes/list"
+eq "a folder in a worktrees folder that no worktree owns is a leftover; a registered one, a checkout and an empty one are not" "$lf_dir/old-bed" "$(leftover_folders "$(printf '%s/beds\tbeds\n' "$lf_dir")" "$lf_top/app")"
+eq "a worktree beside the main checkout makes nothing there a leftover" "" "$(leftover_folders "$(printf '%s/app-wt-batch\tbatch\n' "$lf_top")" "$lf_top/app")"
+eq "a worktree straight in the shared folder leaves another project's worktrees folder alone" "" "$(leftover_folders "$(printf '%s/worktrees/hand\thand\n' "$lf_top")" "$lf_top/app")"
+eq "a branch with an open pull request has not ended" "gone" "$(without_names "$(printf 'retries\ngone\n')" retries)"
 eq "an aside place is a sibling of the worktrees folder, numbered when taken" "$lf_dir-ended/old-bed $lf_dir-ended/old-bed-2" "$(aside_place "$lf_dir/old-bed") $(mkdir -p "$lf_dir-ended/old-bed" && aside_place "$lf_dir/old-bed")"
 rm -rf "$lf_dir-ended"
 : > "$lf_dir/old-bed/node-file"
 moved_to=$(move_aside "$lf_dir/old-bed")
 eq "a folder git let go of is moved aside whole, and is no leftover afterwards" "$lf_dir-ended/old-bed yes no" "$moved_to $([ -f "$moved_to/node-file" ] && echo yes) $([ -e "$lf_dir/old-bed" ] && echo yes || echo no)"
 eq "a move that fails says so" "failed" "$(move_aside "$lf_dir/not-here" >/dev/null && echo moved || echo failed)"
-eq "remove_one moves a dropped folder aside, and prune moves earlier leftovers" "1 1" "$(grep -c 'move_aside "\$1"' "$root/templates/scripts/worktrees.sh") $(grep -c 'leftover_folders "\$all_pairs"); do' "$root/templates/scripts/worktrees.sh")"
-rm -rf "$lf_dir-ended"
+eq "remove_one moves a dropped folder aside, and prune moves earlier leftovers" "1 1" "$(grep -c 'move_aside "\$1"' "$root/templates/scripts/worktrees.sh") $(grep -c 'leftover_folders "\$all_pairs" "\$main_top" | while' "$root/templates/scripts/worktrees.sh")"
+rm -rf "$lf_top"
 eq "worktrees.sh names leftover folders on list, audit and prune" "3" "$(grep -c 'leftover_folders "\$all_pairs"' "$root/templates/scripts/worktrees.sh")"
 eq "worktrees.sh looks the unmatched ones up on audit and prune, over REST" "1 0" "$(grep -c 'unmatched_branches "\$pairs"' "$root/templates/scripts/worktrees.sh") $(grep -c '^ *[a-z_]*=\$(gh pr \|  gh pr ' "$root/templates/scripts/worktrees.sh")"
 eq "merged local branches with no worktree" "old-fix" "$(mergeable_local_branches 'main
