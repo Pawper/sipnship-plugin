@@ -50,7 +50,7 @@ rm -rf "$lp_d"
 eq "the update instructions send no session to run the queue" "1" "$(grep -c 'never run `merge-queue.sh` from a session as the normal path' "$root/skills/project-bootstrap/SKILL.md")"
 
 # A project already on the current release still hears about its queue (#7023).
-eq "the update reaches the queue check when there is nothing else to update" "1" "$(grep -c 'report_landing; exit 0' "$root/scripts/sync/sync-templates.sh")"
+eq "the update reaches the queue check when there is nothing else to update" "1" "$(grep -c 'report_landing; report_rounds; exit 0' "$root/scripts/sync/sync-templates.sh")"
 lp_new wake
 lp_out=$(lp_run none "" no)
 eq "a current project is told once what stops its queue landing" "1" "$(printf '%s\n' "$lp_out" | grep -c 'landing:.*no sign-in of its own')"

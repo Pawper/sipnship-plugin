@@ -96,6 +96,7 @@ default scripts/ci/shared-paths.txt
 default scripts/ci/hotspots.txt
 default scripts/ci/cross-cutting.txt
 default scripts/ci/task-files.txt
+default .claude/project-drive.json
 feature queue
 scripts/ci/merge-queue.sh
 scripts/ci/batch-lib.sh

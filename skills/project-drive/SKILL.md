@@ -15,6 +15,10 @@ a status report.
 One invocation is one tick: do the next step, then end. No wait loops. A tick either proposes or pursues an
 approved proposal, decided in step a.
 
+## Asked whether rounds are running
+
+Rounds belong to SipNShip and are switched on from the dashboard of a connected project; they are never a timer on the builder's computer. When someone asks whether a drive is running, answer from the drive issue and the connection: no drive settings file, no drive issue or no connection means the project has no rounds yet, and connecting comes first. Never offer to make a scheduled task on their computer. The template sync names what is still owed (`rounds:` lines) and, with `--apply`, adds the settings and files the drive issue.
+
 ## Rounds of units
 
 The drive works the ready list in rounds, so many issues land in little time without overwhelming the queue.

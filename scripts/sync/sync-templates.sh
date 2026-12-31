@@ -51,7 +51,7 @@
 # commits them, so every change is a reviewable diff in a pull request and
 # the old versions stay in git. It does not push.
 here=$(dirname "$0")
-. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; . "$here/sync-landing.sh"; . "$here/sync-runs-on.sh"; . "$here/sync-refusal.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
+. "$here/sync-lib.sh"; . "$here/sync-steps-lib.sh"; . "$here/sync-deps.sh"; . "$here/known-lib.sh"; . "$here/sync-shipped.sh"; . "$here/sync-applies.sh"; . "$here/sync-calls.sh"; . "$here/sync-family.sh"; . "$here/sync-report.sh"; . "$here/sync-landing.sh"; . "$here/sync-rounds.sh"; . "$here/../drive/auto-lib.sh"; . "$here/sync-runs-on.sh"; . "$here/sync-refusal.sh"; [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"; type git_bounded >/dev/null 2>&1 || git_bounded() { gb_s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout -k 5 "$gb_s" git "$@"; else git "$@"; fi; }
 plugin=$(cd "$here/../.." && pwd)
 tpl="$plugin/templates"
 apply=no; force=no; only=""; no_commit=no; take=""
@@ -275,12 +275,12 @@ record=""; was=$(release_recorded)
 [ -n "$only" ] || [ -z "$version" ] || [ "$was" = "$version" ] || record=$release_file
 
 work=$(printf '%s%s%s%s%s' "$changed" "$missing" "$defaults" "$newfiles" "$carry$page" | tr -d ' ')
-[ -n "$work" ] || echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."
+find_rounds_owed; [ -n "$work" ] || [ -n "$rounds_owed" ] || echo "Everything the plugin owns is current${kept_family:+, apart from the families kept at your generation above}."
 [ -z "$record" ] || echo "  release:  $record records ${was:-no release}; --apply records $version"
-[ -n "$work$record" ] || { report_landing; exit 0; } # already current: the queue check reads the repository, not the files (#7023)
+[ -n "$work$record" ] || { report_landing; report_rounds; exit 0; } # already current: the queue check reads the repository, not the files (#7023)
 report_deploy_hints
 report_variables
-report_landing
+report_landing; report_rounds
 if [ "$apply" = no ]; then echo "Nothing was changed. To write these on a branch: $self --apply${only:+ --only $(printf '%s' "$only" | tr ' ' ',')}"; exit 0; fi
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "The working tree has uncommitted changes; commit or move them aside first." >&2; exit 1; }

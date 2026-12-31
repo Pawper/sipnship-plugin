@@ -28,6 +28,10 @@ If a tool says you are signed out, tell the builder in the tool's own words and
 stop. A machine's connection does not expire on a timer, so do not connect again
 on your own.
 
+## Asked whether rounds are running
+
+Rounds belong to SipNShip and are switched on from the dashboard of a connected project; they are never a timer on the builder's computer. When someone asks whether a drive is running, answer from the drive issue and the connection: no drive settings file, no drive issue or no connection means the project has no rounds yet, and connecting comes first. Never offer to make a scheduled task on their computer. The template sync names what is still owed (`rounds:` lines) and, with `--apply`, adds the settings and files the drive issue.
+
 ## Step 1: Read the state
 
 Call `board`, `work`, `asks` and `requests`.
