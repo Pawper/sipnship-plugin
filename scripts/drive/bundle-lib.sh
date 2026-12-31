@@ -26,6 +26,7 @@ BUNDLE_AWK='
       if (t ~ /:\/\// || t ~ /^#/ || t ~ /^\// || t !~ /\//) continue
       if (t ~ /\/\//) continue
       sub(/[.:!?]+$/, "", t)
+      if (t ~ /^specs\/[A-Za-z]+-[A-Za-z0-9_-]*(\/|$)/) continue
       if (t ~ /^specs\/[0-9]+-[A-Za-z0-9_-]+$/) t = t "/"
       if (t ~ /\/$/ || t ~ /\.[A-Za-z0-9]+$/ || t ~ /^(specs|packages|plugin|scripts|docs|design|src|status)\//) {
         if (t ~ /^[A-Za-z0-9_.*\/-]+$/ && !(t in seen)) { seen[t] = 1; P[++c] = t }
