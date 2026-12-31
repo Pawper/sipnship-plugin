@@ -434,3 +434,4 @@
 . "$root/tests/blocks/a-queue-run-moves-no-folder-it-did-not-name-7072.sh"
 . "$root/tests/blocks/a-block-that-names-files-with-a-wildcard-is-chosen-by-a-change-to-one-7111.sh"
 . "$root/tests/blocks/a-slow-look-reads-the-work-in-flight-first-and-drops-no-start-7121.sh"
+. "$root/tests/blocks/every-proposed-unit-starts-or-says-why-not-7147.sh"

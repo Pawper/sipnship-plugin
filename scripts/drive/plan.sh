@@ -99,8 +99,9 @@ plan_record facts "$facts"; facts=$(facts_without_closed "$facts"); issue_reads_
 # the drive issue's comments, read once (the started round's units and the time it started), and the pull requests of
 # each branch a Ready issue is named for (claim-lib.sh).
 drive_line=$(drive_issue_line)
+. "$here/round-said-lib.sh"
 drive_comments=$(read_drive_comments "$drive_line"); plan_drive_read=$(plan_drive_read_word "$drive_line" "$drive_comments"); [ "$plan_drive_read" = yes ] || drive_comments=$(printf '%s\n' "$drive_comments" | grep -vx "$DRIVE_UNREAD_MARK")  # not read is never read as no comments (#3876)
-BRANCH_PRS_AHEAD=$(branch_prs_ahead "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)")
+BRANCH_PRS_AHEAD=$(branch_prs_ahead "$facts" "$(gitb for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null)"); drive_comments=$(units_in_review "$drive_comments" "$here")
 
 rules=""
 [ -f scripts/ci/classes.txt ] && [ -f scripts/ci/lib.sh ] && rules=$(cat scripts/ci/classes.txt)

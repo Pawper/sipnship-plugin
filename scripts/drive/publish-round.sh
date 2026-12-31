@@ -62,7 +62,7 @@ here=$(dirname "$0")
 . "$here/round-lib.sh"
 . "$here/areas-lib.sh"; . "$here/unlisted-lib.sh"
 . "$here/join-round-lib.sh"
-. "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"
+. "$here/publish-round-lib.sh"; . "$here/wake-lib.sh"; . "$here/round-said-lib.sh"
 . "$here/rollover-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"
 
@@ -102,7 +102,7 @@ if [ -n "$issue" ]; then
   [ -n "$count" ] || count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')
   rows=$(round_rows "$issue" "$count" "$list")
   # Each comment's id, a tab, then its body on one line; the bodies alone for the running round.
-  bodies=$(printf '%s' "$rows" | sed 's/^[0-9][0-9]*	//')
+  bodies=$(printf '%s' "$rows" | sed 's/^[0-9][0-9]*	//'); bodies=$(units_in_review "$bodies" "$here")
   if printf '%s' "$bodies" | grep -qF 'sipnship-proposal {"status":"started"'; then
     inprog=$(gh api "repos/{owner}/{repo}/issues?state=open&labels=state:in-progress&per_page=100" --jq '.[].number' 2>/dev/null)
     inprog="$inprog
@@ -115,7 +115,7 @@ fi
 err=$(publish_problem "$round" "$running" "$started" "$ever")
 if [ -n "$err" ]; then echo "The round was not published: $err." >&2; exit 1; fi
 given=$round
-[ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)
+[ -z "${running_pr:-}" ] || ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(keep_running_units "$round" "$running_pr"); ! printf '%s\n' "$round" | grep -qE '^[ 	]*status:[ 	]*started' || round=$(unstarted_holds "$round" "${bodies:-}" "$here")  # a started round added while another runs keeps the running units beside the new ones: one round, one batch (#2122)
 
 # A carried-over unit may have an open pull request that closes its issue; one read for the whole note (#5019).
 open_prs=""; ! printf '%s\n' "$round" | grep -qE '^[ \t]*unit:' || open_prs=$(open_pr_closes)
@@ -219,7 +219,7 @@ json=$(printf '%s\n' "$out" | sed -n 's/^json\t//p')
 status=$(printf '%s\n' "$out" | sed -n 's/^status\t//p')
 count=$(printf '%s\n' "$out" | sed -n 's/^count\t//p'); waiting=$(printf '%s' "$count" | cut -f2); count=$(printf '%s' "$count" | cut -f1)
 open=$(printf '%s\n' "$out" | sed -n 's/^open\t//p')
-list=$(printf '%s\n' "$out" | sed -n '/^lines\t/,$p' | sed '1s/^lines\t//')
+list=$(printf '%s\n' "$out" | sed -n '/^lines\t/,$p' | sed '1s/^lines\t//'); list=$(unstarted_note "$list" "$status" "$round" "${bodies:-}" "$json" "$here")
 if [ "$status" = started ] && [ "$labels" = yes ] && [ -n "$open" ]; then open=$(without_idle_carried "$open" "$given" "$round" "$open_prs" "$here"); fi
 
 nheld=$(printf '%s\n' "$out" | sed -n 's/^held\t//p'); round_head "$status" "$count" "${waiting:-0}" "$nheld" "$(printf '%s\n' "$out" | sed -n 's/^stall\t//p')"

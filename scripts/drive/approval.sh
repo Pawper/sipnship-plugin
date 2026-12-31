@@ -68,7 +68,7 @@ for page in $(comment_pages "$count"); do
 "
 done
 comments=$(without_bare_path_comments "$(printf '%s\n' "$comments" | sed '/^$/d')")  # a body that is only a file name is no reply
-comments=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$comments")  # a sample round a test run posted is read past (#5850)
+comments=$(without_sample_rounds "$(areas_read .claude/areas.txt)" "$comments"); . "$here/round-said-lib.sh"; comments=$(units_in_review "$comments" "$here")  # a sample round a test run posted is read past (#5850)
 narrow_running "$(areas_read .claude/areas.txt)" "$comments"  # a wide running unit is compared as the plan compared it (#6784)
 ap_cut_gate; [ -n "$comments" ] || { echo "nothing: no proposal on issue $issue yet"; exit 0; }
 ap_stage "comments read"
@@ -291,7 +291,7 @@ ap_stage "fitted"; ap_cut_gate "$approved"; approved=$(drop_moved_fixes "$approv
   approved=$(hold_no_worktree "$approved" "$(sh "$here/worktree-access.sh")")
 fi
 ap_stage "worktree checked"; approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)
-ap_stage "commands checked"; if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then
+ap_stage "commands checked"; held_kept "$approved"; if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then
   printf '%s\n' "$approved" | sed 's/^held: /nothing: /'
   exit 0
 fi
