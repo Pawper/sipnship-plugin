@@ -77,6 +77,9 @@ function listenerAlive(env = process.env, now = Date.now()) {
   return s.on === true && !Number.isNaN(t) && now - t < LISTENER_ALIVE_MS;
 }
 
+/** Whether the listener the builder turned on is running and holds this project, so it looks with no session open. */
+const listening = (env, repoId, now) => listenerAlive(env, now) && !!(listenerState(env).roots || {})[String(repoId)];
+
 /** Whether a session was seen recently enough to keep the connection. */
 function sessionsAlive(env = process.env, now = Date.now()) {
   try { return now - fs.statSync(file(env, SEEN)).mtimeMs < LIVE_MS; } catch { return false; }
@@ -262,6 +265,8 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   const done = new Promise((r) => { finish = r; });
   const say = (fact) => { if (open && ws) { try { ws.send(JSON.stringify(fact)); } catch { /* the next connection says it */ } } };
   const theLock = lockPath(root);
+  // Each heartbeat says whether the listener holds this project, so Work never says a computer looks on its own when it does not (#7273).
+  const beatNow = () => say({ beat: true, listening: listening(env, repoId, now()) });
   const looks = ticker({ tick: tick || ((kind, { press }) => measuredTick({ root, plugin, env, press, hermes: hermesStep(root), look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
 
   // A lock naming a process that no longer exists: the look it held was lost when that process ended, with no
@@ -307,7 +312,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
     ws = s;
     let opened = false;
     s.onopen = () => {
-      opened = true; open = true; tries = 0; note('connected'); say({ beat: true });
+      opened = true; open = true; tries = 0; note('connected'); beatNow();
       if (lost) { say(lost); lost = null; looks.wake(); }
       askInstructions('connected');
     };
@@ -361,7 +366,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   const beat = timers.setInterval(async () => {
     if (!alive() && !looks.running) { end('no session'); return; }
     touchAlive(env, now());
-    say({ beat: true });
+    beatNow();
     looks.retry();
     if (open) localModels({ env, repoId, root, fetchFn, now: now() }); // the card and local models, their own call, at most once a minute (./local-models)
     if (open && beats % 4 === 3) askInstructions('looked');

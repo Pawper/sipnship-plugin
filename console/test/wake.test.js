@@ -184,9 +184,9 @@ test('the connection hears a wake for its repository, ignores one for another, a
   ws.onmessage({ data: WAKE });
   await settle();
   assert.strictEqual(looks, 1);
-  assert.deepStrictEqual(ws.sent, [{ beat: true }, { taken: true }, { done: true }]);
+  assert.deepStrictEqual(ws.sent, [{ beat: true, listening: false }, { taken: true }, { done: true }]);
   await t.beat();
-  assert.deepStrictEqual(ws.sent.at(-1), { beat: true });
+  assert.deepStrictEqual(ws.sent.at(-1), { beat: true, listening: false });
   conn.stop();
   assert.strictEqual(await conn, 'stopped');
 });
@@ -330,13 +330,13 @@ test('a wake that finds a lock naming a process that is gone says the look was l
   assert.ok(wake.readLog(env, 50).some((l) => /look ended: lost, the process that held it ended at about /.test(l)));
   const ws = made[0];
   ws.onopen();
-  assert.deepStrictEqual(ws.sent, [{ beat: true }, { failed: true, why: 'the process running it ended without finishing' }, { taken: true }]);
+  assert.deepStrictEqual(ws.sent, [{ beat: true, listening: false }, { failed: true, why: 'the process running it ended without finishing' }, { taken: true }]);
   assert.strictEqual(looks, 1, 'the press is taken again by itself');
   await settle();
   assert.deepStrictEqual(ws.sent.at(-1), { done: true });
   // Said only once: a second open (a reconnect) never repeats the lost report or takes the press again on its own.
   ws.onopen();
-  assert.deepStrictEqual(ws.sent.at(-1), { beat: true });
+  assert.deepStrictEqual(ws.sent.at(-1), { beat: true, listening: false });
   conn.stop();
   assert.strictEqual(await conn, 'stopped');
 });
@@ -651,24 +651,26 @@ test('no pid, nothing to end; a taskkill that fails (already gone) is never thro
 
 // The real end-to-end case, Windows only (the repository's own runners): a command spawns a grandchild of its own
 // (as the coding agent's own background shell calls do) and then hangs; once exec() gives up on it, the
-// grandchild must stop too, not keep running unseen.
-test('exec() actually ends a hung command\'s grandchild when it times out (#3434)', { skip: process.platform !== 'win32', timeout: 20000 }, async () => {
+// grandchild must stop too, not keep running unseen. The limit is long enough for both to have started on a busy
+// machine: a kill ends the processes that exist when the tree is read, never one born while it is being read (#7127).
+test('exec() actually ends a hung command\'s grandchild when it times out (#3434)', { skip: process.platform !== 'win32', timeout: 40000 }, async () => {
   const { exec } = require('../wake-tick');
   const root = home();
-  const beatFile = path.join(root, 'beat.txt');
+  const pidFile = path.join(root, 'grandchild.pid');
   const grandchildScript = path.join(root, 'grandchild.js');
   const middleScript = path.join(root, 'middle.js');
-  fs.writeFileSync(grandchildScript, `let n = 0; setInterval(() => require('fs').writeFileSync(${JSON.stringify(beatFile)}, String(n++)), 50);\n`);
+  // It ends by itself after a minute, so a failing run leaves nothing behind.
+  fs.writeFileSync(grandchildScript, `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60000);\n`);
   // The middle script (standing in for the coding agent) starts its own detached child, unrelated to any process
   // group exec() itself knows about, then just hangs: ending it alone must never be enough.
   fs.writeFileSync(middleScript, `require('child_process').spawn(process.execPath, [${JSON.stringify(grandchildScript)}], { detached: true, stdio: 'ignore', windowsHide: true }).unref();\nsetInterval(() => {}, 1000);\n`);
-  await exec(process.execPath, [middleScript], { timeoutMs: 300 });
-  // A heartbeat still moving a little after the kill is the write already in flight; give it a moment to settle.
-  await new Promise((r) => setTimeout(r, 400));
-  const first = fs.readFileSync(beatFile, 'utf8');
-  await new Promise((r) => setTimeout(r, 400));
-  const second = fs.readFileSync(beatFile, 'utf8');
-  assert.strictEqual(first, second, 'the grandchild is no longer running once exec() has given up on the command');
+  await exec(process.execPath, [middleScript], { timeoutMs: 5000 });
+  assert.ok(fs.existsSync(pidFile), 'the grandchild had started before exec() gave up');
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  const running = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  // The kill is asked for before exec() returns; the end itself may take a moment longer.
+  for (let waited = 0; running() && waited < 20000; waited += 100) await new Promise((r) => setTimeout(r, 100));
+  assert.strictEqual(running(), false, 'the grandchild has ended once exec() has given up on the command');
 });
 
 test("the runner wake that is busy is named by its run; a run still waiting for a runner and the scheduled quick look are not counted (#6958)", async () => {

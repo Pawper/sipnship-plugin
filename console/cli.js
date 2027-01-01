@@ -29,7 +29,8 @@ function usage() {
   sipnship setup [--repo OWNER/NAME]   how setting up this project is going, and whose turn each item is
   sipnship queue-identity [--repo OWNER/NAME] [--org ORG]   give the merge queue its own GitHub App (two clicks)
   sipnship deploy-key [--repo OWNER/NAME] [--host cloudflare|vercel] [--terminal]   open a page on this machine that takes the hosting key once and sets the deploy secrets (--terminal: a hidden prompt instead, for a machine with no screen)
-  sipnship listen [on|off|status]  carry out what you approve on the dashboard (off until turned on here)
+  sipnship keys --request FILE     open a page on this computer that takes the passwords or keys the file names and saves them in the project's .env; the file holds names, never values
+  sipnship listen [on|off|status]carry out what you approve on the dashboard (off until turned on here)
   sipnship join-all [on --folder PATH ...|folders --folder PATH ...|off|status|join OWNER/NAME|undo OWNER/NAME]   join the projects you added to SipNShip that are in those folders, and fetch new ones (off until turned on here)
   sipnship project-names [on --folder PATH ...|off|status]   tell SipNShip the names of your projects set up but not added, from those folders (off until turned on here)
   sipnship instruction say ID working|answered|stopped [--asks]   tell the dashboard what you are doing, or your answer, for an instruction it sent (your words on standard input)
@@ -208,6 +209,12 @@ async function main() {
     const plain = rest.filter((a, j) => a !== '--repo' && !(i >= 0 && j === i + 1));
     const deploy = args.command === 'deploy-now';
     process.exitCode = await require('./queue-request').request({ kind: args.command, pr: deploy ? undefined : plain[0], reason: (deploy ? plain : plain.slice(1)).join(' '), repo });
+    return;
+  }
+  if (args.command === 'keys') {
+    const rest = process.argv.slice(3);
+    const i = rest.indexOf('--request');
+    process.exitCode = await require('./keys-page').keys({ request: i >= 0 ? rest[i + 1] : undefined });
     return;
   }
   if (args.command === 'permissions') { process.exitCode = await require('./permissions').run(args.root); return; }
