@@ -359,10 +359,39 @@ function ruleSwitchPathReason(p) {
   return f.replace(/.*\//, '') === 'rules-off.txt' ? f : '';
 }
 
+// tidyRuns: tidy_runs in worktree-lib.sh, as [name, lib] pairs.
+function tidyRuns(command) {
+  const full = (p) => /^(\/|[A-Za-z]:)/.test(p);
+  const runs = [];
+  let dir = '';
+  for (const raw of splitCommands(command)) {
+    const [t, n] = words(unquote(raw));
+    if (t[1] === 'cd') {
+      const d = t[2].replace(/\\/g, '/');
+      dir = full(d) || dir === '' ? d : dir + '/' + d;
+      continue;
+    }
+    const i = /^(sh|bash|dash)$/.test(t[1]) ? 2 : 1;
+    const p = t[i].replace(/\\/g, '/');
+    const name = p.replace(/^.*\//, '');
+    const at = p.includes('/') ? p.replace(/\/[^/]*$/, '') : '.';
+    let lib;
+    if (name === 'merge-queue.sh') lib = at + '/../worktrees-lib.sh';
+    else if (name === 'worktrees.sh') {
+      const args = t.slice(i + 1, n + 1);
+      if (!args.includes('prune') || !args.includes('--apply')) continue;
+      lib = at + '/worktrees-lib.sh';
+    } else continue;
+    if (!full(lib) && dir !== '') lib = dir + '/' + lib;
+    runs.push([name, lib]);
+  }
+  return runs;
+}
+
 const { branchMoveReason } = require('./branch-move');
 
 module.exports = {
-  branchMoveReason,
+  branchMoveReason, tidyRuns,
   deleteReason, forcePushReason, fullSweepReason, longCommandReason, prCloseReason, stdinWaitReason,
   worktreeAddReason, daemonStopReason, directMergeReason, batchMergeReason, ghGraphqlReason,
   stateLabelReason, projectFlagReason, waitingOnOwnerIssue, holdingPull, ruleSwitchReason, ruleSwitchPathReason,

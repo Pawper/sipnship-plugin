@@ -116,6 +116,46 @@ worktree_add_reason() {
     }'
 }
 
+# tidy_runs COMMAND
+# For each run in the command that tidies worktrees (the merge queue, or
+# worktrees.sh prune --apply), print "NAME<TAB>LIB": the script, and the
+# worktrees-lib.sh its checkout would tidy with, as the command names it (after
+# any cd before it; still relative when the command names no full path).
+tidy_runs() {
+  split_commands "$1" | tr -d "\"'" | awk '
+    function full(p) { return p ~ /^\// || p ~ /^[A-Za-z]:/ }
+    {
+      n = split($0, t, /[ \t]+/)
+      if (t[1] == "cd") { d = t[2]; gsub(/\\/, "/", d); dir = (full(d) || dir == "") ? d : dir "/" d; next }
+      i = (t[1] ~ /^(sh|bash|dash)$/) ? 2 : 1
+      p = t[i]; gsub(/\\/, "/", p)
+      name = p; sub(/^.*\//, "", name)
+      at = p; if (!sub(/\/[^\/]*$/, "", at)) at = "."
+      if (name == "merge-queue.sh") lib = at "/../worktrees-lib.sh"
+      else if (name == "worktrees.sh") {
+        prune = 0; apply = 0
+        for (j = i + 1; j <= n; j++) { if (t[j] == "prune") prune = 1; if (t[j] == "--apply") apply = 1 }
+        if (!prune || !apply) next
+        lib = at "/worktrees-lib.sh"
+      } else next
+      if (!full(lib) && dir != "") lib = dir "/" lib
+      print name "\t" lib
+    }'
+}
+
+# older_tidy COMMAND CWD
+# Print the script a command would run whose checkout still has the tidy that
+# took any plain folder beside a worktree for a leftover, or nothing.
+older_tidy() {
+  ot_cwd=$(printf '%s' "$2" | tr '\\' '/')
+  tidy_runs "$1" | while IFS='	' read -r ot_name ot_lib; do
+    case "$ot_lib" in /*|[A-Za-z]:*) ;; *) ot_lib="${ot_cwd:-.}/$ot_lib" ;; esac
+    [ -f "$ot_lib" ] && grep -q '^leftover_folders()' "$ot_lib" && ! grep -q '^record_worktrees()' "$ot_lib" || continue
+    printf '%s\n' "$ot_name"
+    break
+  done
+}
+
 # stale_worktrees PAIRS OPEN_HEADS DATES NOW DAYS
 # PAIRS is "path<TAB>branch" per worktree. OPEN_HEADS is one branch per
 # line with an open pull request. DATES is "branch<TAB>epoch" of each

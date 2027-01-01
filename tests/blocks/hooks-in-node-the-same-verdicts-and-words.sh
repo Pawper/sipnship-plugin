@@ -3,6 +3,10 @@ section 'hooks in node: the same verdicts and words'
 . "$root/tests/hooks-node-lib.sh"
 eq "every fixture was fed to both versions, and both kinds of verdict are among them" "yes" "$([ "$hn_cases" -ge 200 ] && [ "$hn_refused" -ge 60 ] && [ "$hn_allowed" -ge 60 ] && echo yes || echo "cases $hn_cases, refused $hn_refused, allowed $hn_allowed")"
 printf 'info  %s cases fed to both versions: %s refused, %s let through\n' "$hn_cases" "$hn_refused" "$hn_allowed"
+# A tidy from a checkout with the older worktree script is refused; the newer one, and a run that moves nothing, go.
+hn_tidy=$(hn_project tidy-verdicts)
+hn_tidy_rc() { printf '{"cwd":"%s","tool_input":{"command":"cd %s && sh scripts/ci/merge-queue.sh --drain","description":"Land what is green"}}' "$hn_tidy" "$1" | HOOK_LOG=0 CLAUDE_PROJECT_DIR=$hn_tidy node "$root/hooks/node/run.js" pre-bash --only block-loose-ends >/dev/null 2>&1; printf '%s' "$?"; }
+eq "a queue run from a checkout with the older tidy is refused, from the newer one let through" "2 0" "$(hn_tidy_rc old) $(hn_tidy_rc new)"
 # The same records: the refusal log, the pending list and the timing record, as the shell wrote them.
 hn_lg="$hn_base/logged"; mkdir -p "$hn_lg/.git"; mark_set_up "$hn_lg"
 hn_rm='{"session_id":"maya-session","cwd":".","tool_input":{"command":"rm -rf beds","description":"Clear the beds"}}'

@@ -215,7 +215,8 @@ requests_tick_body() {
         fi
         requests_answer "$rq_id" release "$rq_pr" "$rq_out" ;;
       drop)
-        if [ -f "$here/../worktrees.sh" ] && sh "$here/../worktrees.sh" close "$rq_pr" "Taken out of the queue at the request of $rq_by: $rq_why" >/dev/null 2>&1; then
+        if [ -f "$here/../worktrees.sh" ] && rq_closed=$(sh "$here/../worktrees.sh" close "$rq_pr" "Taken out of the queue at the request of $rq_by: $rq_why" 2>/dev/null); then
+          printf '%s\n' "$rq_closed" | grep -E '^(removed|git let go)' || true
           requests_answer "$rq_id" drop "$rq_pr" dropped
         fi ;;
       land-next|land-now)

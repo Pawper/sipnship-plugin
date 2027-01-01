@@ -47,4 +47,13 @@ q7_out=$(QUEUE_IN_DRAIN=1 pos_queue "$q7072" --batch 40 42)
 eq "the batch landed" "yes yes" "$(pos_landed "$q7072" 40) $(pos_landed "$q7072" 42)"
 eq "each landed worktree is removed and named" "2 gone gone" "$(printf '%s\n' "$q7_out" | grep -c '^removed .*/worktrees/rooftop/pr-4[02]$') $([ -e "$q7_wt/pr-40" ] || echo gone) $([ -e "$q7_wt/pr-42" ] || echo gone)"
 eq "the worktree in use, with work not pushed, and every other folder are untouched" "" "$(q7_there)"
+# A whole tidy: a session's own folder beside its worktrees stays; one a worktree left behind is moved and named.
+mkdir -p "$q7_wt/session"; echo plan > "$q7_wt/session/plan"
+q7_tidy() { ( cd "$q7072/work" && PATH="$q7072/bin:$PATH" POS_DIR="$q7072" sh scripts/worktrees.sh prune --apply 2>&1 ) | grep '^leftover' || true; }
+eq "a folder no worktree of this project ever was is left where it is" "" "$(q7_tidy)$(q7_there "$q7_wt/session/plan")"
+git -C "$q7072/work" worktree add -q -b maya/trellis "$q7_wt/trellis" origin/main
+( cd "$q7072/work" && PATH="$q7072/bin:$PATH" POS_DIR="$q7072" sh scripts/worktrees.sh list >/dev/null 2>&1 )
+echo left > "$q7_wt/trellis/left"; mv "$q7_wt/trellis/.git" "$q7072/trellis-git"; git -C "$q7072/work" worktree prune
+q7_out=$(q7_tidy)
+eq "a folder a worktree of this project left behind is moved aside and named" "1 gone kept" "$(printf '%s\n' "$q7_out" | grep -c 'worktrees/rooftop/trellis moved aside to') $([ -e "$q7_wt/trellis" ] || echo gone) $([ -f "$q7_wt/session/plan" ] && echo kept)"
 rm -rf "${q7072%/projects}"

@@ -5,6 +5,7 @@
 # code) and the words a person sees (standard error) must match line for line.
 # Sourced by tests/run.sh; uses its eq. The slug's first word picks the setup:
 #   queue-*   a project that has the queue script
+#   tidy-*    checkouts whose worktree tidy is older (old/) or newer (new/)
 #   budget-*  a fresh budget reading: low-* 120 left, plenty-* 4,120, warn-* 1,200
 #   local-*   a repository on branch task with quick checks that pass, fail or
 #             run out of time (pass-, fail-, late-), none (nochecks-), or on main
@@ -21,6 +22,10 @@ hn_project() {
   hp_d="$hn_base/p$$-$(printf '%s' "$1" | cksum | cut -d ' ' -f 1)"
   mkdir -p "$hp_d/.scratch" "$hp_d/.claude"
   case "$1" in
+    tidy-*)
+      mkdir -p "$hp_d/old/scripts/ci" "$hp_d/new/scripts/ci"
+      printf 'leftover_folders() {\n  :\n}\n' > "$hp_d/old/scripts/worktrees-lib.sh"
+      printf 'record_worktrees() {\n  :\n}\nleftover_folders() {\n  :\n}\n' > "$hp_d/new/scripts/worktrees-lib.sh" ;;
     queue-*) mkdir -p "$hp_d/scripts/ci"; : > "$hp_d/scripts/ci/merge-queue.sh" ;;
     budget-*)
       hp_left=4120

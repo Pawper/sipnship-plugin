@@ -1,5 +1,6 @@
 #!/bin/sh
-# PreToolUse hook for Bash: refuses two ways of leaving work with no ending.
+# PreToolUse hook for Bash: refuses two ways of leaving work with no ending,
+# and a tidy from a checkout old enough to move folders that are not its own.
 #   - gh pr close with no comment: a closed pull request must say why, or
 #     what replaced it.
 #   - git worktree add --detach: commits made on a detached HEAD are
@@ -48,6 +49,12 @@ fi
 daemon_hit=$(daemon_stop_reason "$cmd")
 if [ -n "$daemon_hit" ]; then
   printf '%s\n' "Blocked \`$daemon_hit\` because the build daemon is shared by every build on this machine, including a self-hosted runner's job in flight, which fails with \"daemon has been stopped\". Let it idle out; stopping what you started means your own servers and watchers, not the daemon. If no runner runs on this machine, prefix the command with DAEMON_STOP_OK=1." >&2
+  exit 2
+fi
+tidy_hit=$(older_tidy "$cmd" "$(json_field "$input" cwd)")
+if [ -n "$tidy_hit" ] && ! rule_on work-has-ending; then rule_off_note work-has-ending; tidy_hit=""; fi
+if [ -n "$tidy_hit" ]; then
+  printf '%s\n' "Blocked \`$tidy_hit\` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. Run it from a checkout that has the newer tidy: merge the default branch there once the plugin update has landed, or run the update's sync first." >&2
   exit 2
 fi
 # A comment or an issue written with gh itself, in a project connected to SipNShip, which posts it as SipNShip.

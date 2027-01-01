@@ -11,7 +11,9 @@
 #   sh scripts/worktrees.sh audit [--days 3]
 #       name the worktrees that are detached, whose pull request merged or
 #       closed, or that have no open pull request and no commit in N days,
-#       and the leftover folders no worktree owns (move those aside, never delete)
+#       and the leftover folders: ones this project had as a worktree that
+#       git no longer lists (move those aside, never delete). A folder this
+#       script never saw as a worktree of this project is never moved.
 #   sh scripts/worktrees.sh prune [--apply] [--closed] [--branches] [--branch NAME]
 #       remove the clean worktrees of merged branches and their local
 #       branches; with --closed also those of closed pull requests, after
@@ -54,6 +56,12 @@ step="listing worktrees"
 porcelain=$(git worktree list --porcelain)
 pairs=$(worktree_branches "$porcelain")
 all_pairs=$pairs
+# Every folder this project has had as a worktree: the only ones that can ever be called its leftovers.
+seen=$(git rev-parse --git-common-dir 2>/dev/null || true); seen=${seen:+$seen/sipnship-worktrees}
+record_worktrees "$seen" "$all_pairs"
+# forget_gone: drop from the record what this run removed or moved, so a later folder of the same name is not taken for it.
+forget_gone() { record_worktrees "$seen" "$(worktree_branches "$(git worktree list --porcelain)")"; }
+left_here() { leftover_folders "$(cat "$seen" 2>/dev/null)" "$all_pairs" "$main_top"; }
 count=$(printf '%s\n' "$pairs" | sed '/^$/d' | wc -l | tr -d ' ')
 # A locked worktree (a running agent's) and the one this script runs in are never cleared or named.
 own=$(git rev-parse --show-toplevel 2>/dev/null || true)
@@ -193,7 +201,7 @@ case "$cmd" in
     echo "$count worktrees besides the main checkout: $m of merged branches, $c of closed pull requests, $d detached."
     worktree_places "$pairs" | awk -F'\t' '{ printf "  %s in %s\n", $1, $2 }'
     [ $((m + c + d)) -eq 0 ] || echo "Run: sh scripts/worktrees.sh audit   to name them, then prune."
-    lo=$(leftover_folders "$all_pairs" "$main_top" | sed '/^$/d' | wc -l | tr -d ' ')
+    lo=$(left_here | sed '/^$/d' | wc -l | tr -d ' ')
     [ "$lo" -eq 0 ] || echo "$lo leftover folders are no worktree any more (git does not list them); sh scripts/worktrees.sh audit names them, and they are moved aside, never deleted."
     exit 0
     ;;
@@ -204,7 +212,7 @@ case "$cmd" in
     dates=$(git for-each-ref --format='%(refname:short)%09%(committerdate:unix)' refs/heads 2>/dev/null)
     found=0
     for p in $(detached_worktrees "$pairs"); do echo "detached: $p (commits here are on no branch; make one with git -C PATH switch -c NAME)"; found=1; done
-    leftover_folders "$all_pairs" "$main_top" | sed '/^$/d' | sed 's/^/leftover: /'
+    left_here | sed '/^$/d' | sed 's/^/leftover: /'
     prunable_worktrees "$pairs" "$merged" | sed '/^$/d' | sed 's/^/merged: /'
     prunable_worktrees "$pairs" "$closed_heads" | sed '/^$/d' | sed 's/^/closed: /'
     printf '%s\n' "$pairs" | awk -F'\t' -v heads="$open_heads" -v dates="$dates" -v now="$now" -v days="$days" -v ended="$merged
@@ -233,7 +241,7 @@ $closed_heads" '
     # Folders earlier runs left behind (git no longer lists them): named, and with --apply moved aside, never deleted.
     # Only when the whole list is asked for: one branch's tidy touches that branch and nothing else.
     if [ -z "$only" ]; then
-      leftover_folders "$all_pairs" "$main_top" | while IFS= read -r lf; do
+      left_here | while IFS= read -r lf; do
         [ -n "$lf" ] || continue
         if [ "$apply" = yes ]; then
           if moved=$(move_aside "$lf"); then echo "leftover $lf moved aside to $moved"; else echo "leftover $lf could not be moved aside"; fi
@@ -241,6 +249,7 @@ $closed_heads" '
       done
       [ "$apply" != yes ] || git worktree prune
     fi
+    [ "$apply" != yes ] || forget_gone
     if [ "$apply" = yes ]; then echo "Done."; else echo "Nothing was removed; add --apply to do it."; fi
     ;;
   close)
@@ -274,6 +283,7 @@ $closed_heads" '
     fi
     step="removing its worktree and branch"
     if [ -n "$path" ]; then remove_one "$path" && echo "removed $path" || echo "could not remove $path; run prune later"; fi
+    forget_gone
     if [ "$merged_pr" = true ]; then drop_branch "$branch" merged; else drop_branch "$branch" closed; fi
     ;;
   *)

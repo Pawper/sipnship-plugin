@@ -39,6 +39,20 @@ function currentBranch(root) {
   return shellValue((r.stdout || '').replace(/\r/g, ''));
 }
 
+// older_tidy in worktree-lib.sh: the script a command would run whose checkout
+// still has the tidy that took any plain folder beside a worktree for a leftover.
+function olderTidy(command, cwd) {
+  const base = cwd.replace(/\\/g, '/') || '.';
+  for (const [name, named] of R.tidyRuns(command)) {
+    let lib = /^(\/|[A-Za-z]:)/.test(named) ? named : base + '/' + named;
+    if (process.platform === 'win32') lib = lib.replace(/^\/([A-Za-z])\//, '$1:/');
+    let text;
+    try { text = fs.readFileSync(lib, 'utf8'); } catch (e) { continue; }
+    if (/^leftover_folders\(\)/m.test(text) && !/^record_worktrees\(\)/m.test(text)) return name;
+  }
+  return '';
+}
+
 function looseEnds(ctx) {
   if (!ctx.cmd) return null;
   const desc = shellValue(jsonField(ctx.input, 'description'));
@@ -72,6 +86,11 @@ function looseEnds(ctx) {
   hit = R.daemonStopReason(ctx.cmd);
   if (hit) {
     return 'Blocked `' + hit + '` because the build daemon is shared by every build on this machine, including a self-hosted runner\'s job in flight, which fails with "daemon has been stopped". Let it idle out; stopping what you started means your own servers and watchers, not the daemon. If no runner runs on this machine, prefix the command with DAEMON_STOP_OK=1.';
+  }
+  hit = olderTidy(ctx.cmd, shellValue(jsonField(ctx.input, 'cwd')));
+  if (hit && !ruleOn('work-has-ending')) { ruleOffNote(ctx.name, 'work-has-ending', ctx.session); hit = ''; }
+  if (hit) {
+    return 'Blocked `' + hit + "` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. Run it from a checkout that has the newer tidy: merge the default branch there once the plugin update has landed, or run the update's sync first.";
   }
   hit = DP.reason(ctx.cmd);
   if (hit && DP.connected(ctx.root)) return DP.said(hit);

@@ -58,25 +58,36 @@ is_worktrees_folder() {
   return 1
 }
 
-# leftover_folders PATH_BRANCH [MAIN]
+# record_worktrees RECORD PATH_BRANCH
+# RECORD is the file that remembers, one path per line, every folder this
+# project has had as a worktree and that is still on disk. Add the ones in
+# PATH_BRANCH and forget the ones that are gone.
+record_worktrees() {
+  [ -n "$1" ] || return 0
+  rw_all=$({ cat "$1" 2>/dev/null || true; printf '%s\n' "$2" | awk -F'\t' '{ print $1 }'; } | tr -d '\r' | tr '\\' '/' | sort -u | while IFS= read -r rw_p; do
+    [ -z "$rw_p" ] || [ ! -d "$rw_p" ] || printf '%s\n' "$rw_p"
+  done)
+  printf '%s\n' "$rw_all" 2>/dev/null > "$1.$$" && mv -f "$1.$$" "$1" 2>/dev/null || true
+}
+
+# leftover_folders RECORDED PATH_BRANCH [MAIN]
 # What a removal that stopped on an installed node_modules leaves behind,
-# which git no longer lists. Only a worktrees folder is looked in, and a
-# folder there is one only when it has something in it, is no checkout and
-# holds none (another project's worktrees folder does), holds no registered
-# worktree and is not where ended ones were moved aside.
+# which git no longer lists. Only a folder in RECORDED, one this project had
+# as a worktree, can be one: any other folder, whoever made it, is left
+# where it is. It also has to sit in a worktrees folder, have something in
+# it, be no checkout and hold none, hold no registered worktree and not be
+# where ended ones were moved aside.
 leftover_folders() {
-  lv_pairs=$(printf '%s\n' "$1" | tr '\\' '/')
-  lv_main=$(printf '%s' "${2:-}" | tr '\\' '/')
-  printf '%s\n' "$lv_pairs" | awk -F'\t' 'NF >= 1 && $1 != "" { p = $1; sub(/\/[^\/]*$/, "", p); print p }' | sort -u | while IFS= read -r dir; do
-    [ -d "$dir" ] && is_worktrees_folder "$dir" "$lv_main" || continue
-    for f in "$dir"/*/; do
-      f=${f%/}
-      [ -d "$f" ] && [ ! -e "$f/.git" ] || continue
-      case "$f" in *-ended) continue ;; esac
-      [ -n "$(ls -A "$f" 2>/dev/null)" ] || continue
-      for g in "$f"/*/.git "$f"/*/*/.git; do [ ! -e "$g" ] || continue 2; done
-      printf '%s\n' "$lv_pairs" | awk -F'\t' -v f="$f/" 'index($1 "/", f) == 1 { found = 1 } END { exit !found }' || printf '%s\n' "$f"
-    done
+  lv_pairs=$(printf '%s\n' "$2" | tr '\\' '/')
+  lv_main=$(printf '%s' "${3:-}" | tr '\\' '/')
+  printf '%s\n' "$1" | tr -d '\r' | tr '\\' '/' | sort -u | while IFS= read -r f; do
+    [ -n "$f" ] && [ -d "$f" ] && [ ! -e "$f/.git" ] || continue
+    is_worktrees_folder "${f%/*}" "$lv_main" || continue
+    case "$f" in *-ended) continue ;; esac
+    case "$lv_main/" in "$f"/*) continue ;; esac
+    [ -n "$(ls -A "$f" 2>/dev/null)" ] || continue
+    for g in "$f"/*/.git "$f"/*/*/.git; do [ ! -e "$g" ] || continue 2; done
+    printf '%s\n' "$lv_pairs" | awk -F'\t' -v f="$f/" 'index($1 "/", f) == 1 { found = 1 } END { exit !found }' || printf '%s\n' "$f"
   done
 }
 
