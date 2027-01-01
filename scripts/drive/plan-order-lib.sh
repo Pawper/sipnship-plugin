@@ -35,16 +35,23 @@ plan_ready_order() {
     }'
 }
 
+# plan_unread_verb: what this look did not do with the work in flight. A read cut because the plan was out of time
+# did not fail, and is never said as one that did (#7250).
+plan_unread_verb() {
+  if command -v plan_late_now >/dev/null 2>&1 && [ "$(plan_late_now "$(plan_elapsed)")" = yes ]; then echo "ran short of time before it read"; else echo "could not read"; fi
+}
+
 # plan_unread_sized: the round's "sized" line when the work in flight could not be read (the drive issue's notes or the
 # list of open pull requests): nothing is started, and the line that reaches the person says why, never a count of
 # units the limit held back (#3876).
 plan_unread_sized() {
-  printf 'the notes of the work in flight could not be read, so nothing starts this time\n'
+  if [ "$(plan_unread_verb)" = "could not read" ]; then printf 'the notes of the work in flight could not be read, so nothing starts this time\n'
+  else printf 'this look ran short of time before it read the work in flight, so nothing starts this time\n'; fi
 }
 
 # plan_unread_stall: the note's first line when the work in flight could not be read.
 plan_unread_stall() {
-  printf 'stall: this look could not read what is already being worked on, so it starts nothing; the next look tries again\n'
+  printf 'stall: this look %s what is already being worked on, so it starts nothing; the next look tries again\n' "$(plan_unread_verb)"
 }
 
 # plan_drive_read_word DRIVE_LINE COMMENTS: "yes" when the drive issue and its comments were read (or there is no drive
@@ -80,10 +87,10 @@ plan_settle_note() {
 plan_keep_looked() {
   pkl=$1
   if [ "${2:-yes}" != yes ]; then
-    pkl=$(printf '%s\n' "$pkl" | awk -F'\t' '
+    pkl=$(printf '%s\n' "$pkl" | awk -F'\t' -v verb="$(plan_unread_verb)" '
       !/^dispatch [0-9]/ { print; next }
       { n = $1; sub(/^dispatch /, "", n); k = split(n, id, " "); m = split($2, t, " \\| ")
-        for (i = 1; i <= k; i++) printf "hold %s\t%s\tNot started: this look could not read what is already being worked on; the next look tries again\n", id[i], (m == k ? t[i] : $2) }')
+        for (i = 1; i <= k; i++) printf "hold %s\t%s\tNot started: this look %s what is already being worked on; the next look tries again\n", id[i], (m == k ? t[i] : $2), verb }')
     pkl=$(add_release "$pkl" "note: $(plan_unread_sized)")
   fi
   printf '%s\n' "$pkl"

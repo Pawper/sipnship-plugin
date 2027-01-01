@@ -143,9 +143,18 @@ skip_for_newer_look() {
   [ "$2" = proposed ] && [ -n "$1" ] || return 1
   if newer_look_posted "$1" "$(look_version "$5")"; then rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands, approves nothing from its own plan, and the next look on the newer copy acts."
     standing_round_keep "$1" "${6:-}" "$5"; own_plan_set_aside "${6:-}"
+  elif unread_over_standing "$1" "${6:-}"; then rm -f "$3"; echo "This look did not read the work in flight, so it starts nothing of its own; the round proposed minutes ago on #$4 stands as it is."
+    standing_round_keep "$1" "${6:-}" "$5"; own_plan_set_aside "${6:-}"
   elif partial_look_posted "$1" "$(date +%s)" && ! standing_unit_waits "$1" "${6:-}"; then rm -f "$3"; echo "This look ran short of time and planned only part of the board; the whole round proposed minutes ago on #$4 stands as it is."
     standing_round_keep "$1" "${6:-}" "$5"
   else return 1; fi
+}
+
+# unread_over_standing ROWS ROUNDFILE: this look starts nothing because it read nothing of the work in flight, and a
+# round that starts something was proposed minutes ago: that one stands, so its free units still start (#7250).
+unread_over_standing() {
+  grep -qE 'this look (could not read|ran short of time before it read) what is already' "$2" 2>/dev/null && ! grep -q '^unit:' "$2" || return 1
+  printf '%s\n' "$1" | grep -F 'sipnship-proposal {"status":' | tail -n 1 | grep -q '"units":\[{' && PLAN_PARTIAL=yes partial_look_posted "$1" "$(date +%s)"
 }
 
 # standing_unit_waits ROWS ROUNDFILE: succeeds when this look holds, behind a change not landed yet, an issue the latest
