@@ -470,6 +470,7 @@ scripts/ci/ask-lib.sh 0a85d2d4fdf06e6510dfd10918eff131e12346b6
 scripts/ci/ask-lib.sh 0b29b024b3e69559150f82f5791c2c6e834292da
 scripts/ci/ask-lib.sh 0c7bbe7bb6253ecd3ceb4b09fadd1210a3775793
 scripts/ci/ask-lib.sh 26e4e363ca6d4e88f4a40124312b6b18fb6de29a
+scripts/ci/ask-lib.sh 2e11cd0a60144a3919b10fcfe6e7f9f5a266e0a1
 scripts/ci/ask-lib.sh 366910657643abfae0d303c97d656c470ef98d63
 scripts/ci/ask-lib.sh 3e2db4d1283b0c40c2ec51502725cfad3d76aad1
 scripts/ci/ask-lib.sh 6a9ba6e71d1b589c4945c678221ce1cb19f713a2
@@ -481,6 +482,7 @@ scripts/ci/ask-lib.sh b97654b6847fba5407bff46cd01e78dc5c88d1fa
 scripts/ci/ask-lib.sh cb7ed0b525627e28e7323f3c5576e7d75a365e37
 scripts/ci/ask-lib.sh d2e864980e4018dd43d7e45860fd347fe1155787
 scripts/ci/ask-lib.sh d590ebe16e130f0cd4ee7c6b813f2b88692b8a0b
+scripts/ci/ask-lib.sh d9c53b36d450edd1c53f3d3af5db9f1ab1d42e3e
 scripts/ci/ask-lib.sh ec8df8edffa9ef1a0ba845b0902bcd7c61153f9b
 scripts/ci/ask-lib.sh fecd990390a6259080a6460f6184c94148214353
 scripts/ci/batch-lib.sh 04e0a0b65fbbabe00cefd734a79aabb45fb70934
@@ -2596,6 +2598,7 @@ scripts/state.sh f3231f3a8121ffd2c3d7a1da8dd306867da9fd36
 scripts/state.sh f335ac7653b2b9e6bcb552787999015f5f0e71ac
 scripts/state.sh fbb1ffdfd977161455789ebf6203024e29c4a90a
 scripts/state.sh fc8ddd29be6db27be63ed71a65612e77db5de24c
+scripts/supabase-create.sh 1f3be993b5bcf99f10ae32ffbc4b827fd5f383c0
 scripts/supabase-create.sh cfdf32c347e57d06249ede71a3581c3a2e50e125
 scripts/worktrees-lib.sh 2edc37a2e53afe4933745c93c155bc8c4fa1b782
 scripts/worktrees-lib.sh 2f92981056ff92e2fec9a354b45a95a836700c07
