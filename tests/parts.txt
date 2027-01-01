@@ -448,5 +448,6 @@ shell-5 a block that names files with a wildcard is chosen by a change to one of
 shell-1 a slow look reads the work in flight first and drops no start (#7121)
 shell-1 every proposed unit starts or says why not, and a change in review takes no place (#7147)
 shell-6 a closes pass that could not read the open changes says it could not check (#7204)
+shell-6 a push that would move main is refused in every form (#7223)
 queue main is called red only when its own checks failed
 shell-6 a slow look still reads what a start cannot be made without (#7215)

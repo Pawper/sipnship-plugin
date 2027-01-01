@@ -91,7 +91,7 @@ For each unit:
    Stop on a `taken` line. Release it at the end with `claim.sh ISSUE release TOKEN`.
 
 2. **Make a worktree** named for the unit under the project's worktrees folder
-   (`git worktree add PATH -b issue-N origin/main`), and install its packages
+   (`git worktree add --no-track PATH -b issue-N origin/main`), and install its packages
    there. Never link node_modules.
 
 3. **Delegate to a worker.** The worker's model is chosen apart from this
