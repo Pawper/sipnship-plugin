@@ -142,6 +142,7 @@ hv_main=$(
   batch_line() { echo "line $1 $2"; }
   serial_one() { echo "serial $1"; }
   main_red_issue() { echo 77; }
+  batch_body_failed() { return 1; } # queue/red.sh's; unstubbed, a shell says "line N: ... not found" and the check below reads "line"
   base=main; b_begin=x
   ( batch_red batch-test "$(printf '41\ta\n42\tb\n')" "" ) 2>&1 | tr '\n' '|'
 )
