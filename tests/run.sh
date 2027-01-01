@@ -101,7 +101,10 @@ unset SUITE_BLOCKS SUITE_DEALT_PART TOUCHED_OWN TEST_TOUCHED_FILES
 # block's own, and the counts the closing checks start from. Taken here, so that no suite a block starts reads them.
 suite_shared=${SUITE_SHARED:-}; suite_result=${SUITE_RESULT_FILE:-}
 suite_block_tmp=${SUITE_BLOCK_TMP:-}; suite_totals=${SUITE_TOTALS_FILE:-}
-unset SUITE_SHARED SUITE_RESULT_FILE SUITE_BLOCK_TMP SUITE_TOTALS_FILE
+# Which run started a process (#7136): the shells of a part share one name, and a suite started inside another makes its
+# own, so it never ends the outer run's processes though it shares that run's list.
+suite_run=${SUITE_RUN:-$$.$suite_start}
+unset SUITE_SHARED SUITE_RESULT_FILE SUITE_BLOCK_TMP SUITE_TOTALS_FILE SUITE_RUN
 
 # One temp root for the whole run, inside the project's ignored scratch
 # area (which a machine's antivirus exclusions cover), never the system
@@ -200,22 +203,23 @@ spawn_id() {
 }
 
 # spawn_note PID COMMAND: write a process this suite started down as
-# "pid TAB start-and-name TAB the command it was started with".
+# "pid TAB start-and-name TAB run TAB the command it was started with".
 spawn_note() {
-  printf '%s\t%s\t%s\n' "$1" "$(spawn_id "$1")" "$2" >> "$SUITE_TMP_ROOT/.spawned"
+  printf '%s\t%s\t%s\t%s\n' "$1" "$(spawn_id "$1")" "$suite_run" "$2" >> "$SUITE_TMP_ROOT/.spawned"
 }
 
 # spawned_alive: the processes this suite started that are still running, one
 # line each: the pid, the process as ps names it, and what started it. Read by
 # one Node program (tests/suite-guard.mjs, #6838), which holds the rules: only a
-# process still the one written down is named, and ended as it is named; a
+# process this run wrote down, still the one written down, is named, and ended as
+# it is named; a
 # number that now belongs to another process (another job on the machine, the
 # shell running this check, the shell that started it) is never ours, and is
 # never ended; one on its way out is given a bounded moment (three seconds)
 # before it is called left behind.
 spawned_alive() {
   [ -f "$SUITE_TMP_ROOT/.spawned" ] || return 0
-  node "$root/tests/suite-guard.mjs" alive "$SUITE_TMP_ROOT/.spawned" "$$" "$PPID"
+  node "$root/tests/suite-guard.mjs" alive "$SUITE_TMP_ROOT/.spawned" "$$" "$PPID" "$suite_run"
 }
 if [ -n "$touching" ] && [ -z "$RUN_PART" ]; then
   # (one Node program, tests/run.mjs, #6838: it picks the parts and runs each, timed)
@@ -242,8 +246,8 @@ if [ -n "$part" ] && [ -z "$RUN_PART" ]; then
   (
     [ -z "$suite_pick_set" ] || { SUITE_BLOCKS=$suite_pick; export SUITE_BLOCKS; }
     [ -z "$suite_dealt_set" ] || { SUITE_DEALT_PART=$suite_dealt; export SUITE_DEALT_PART; }
-    SUITE_SHARED=$guard_file; SUITE_START=$suite_start
-    export SUITE_SHARED SUITE_START
+    SUITE_SHARED=$guard_file; SUITE_START=$suite_start; SUITE_RUN=$suite_run
+    export SUITE_SHARED SUITE_START SUITE_RUN
     exec node "$root/tests/run.mjs" part "$root" "$(parts_file)" "$part" "$ff"
   )
   exit $?

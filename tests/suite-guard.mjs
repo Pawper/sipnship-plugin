@@ -61,9 +61,11 @@ export const sentLine = (file) =>
   existsSync(file) ? readFileSync(file, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean).join(' ') : '';
 
 // The processes a run started and left running (the "nothing left running" check, #6838). FILE holds a line a process,
-// "pid TAB start-and-name TAB the command it was started with", written by the suite's spawn_note. Only a process still
-// the one written down is named, and ended as it is named: a number now belonging to another process, to SELF (the shell
-// running the check) or to PARENT (the shell that started it) is never ours. One on its way out is given a bounded moment
+// "pid TAB start-and-name TAB run TAB the command it was started with", written by the suite's spawn_note. Only a process
+// still the one written down is named, and ended as it is named: a line with no identity (its process had already ended
+// when it was written), a line another run wrote (a suite started inside another shares its folder, #7136), a number now
+// belonging to another process, to SELF (the shell running the check) or to PARENT (the shell that started it) is never
+// ours. One on its way out is given a bounded moment
 // (WAIT_STEPS of 500 ms, six: three seconds) before it is called left behind. `run` holds the four things asked of the
 // machine, so a test can stand in for it.
 const squeeze = (text) => text.replace(/\r?\n$/, '').replace(/[ \t]+/g, ' ').trim();
@@ -92,17 +94,17 @@ export const machine = {
   wait: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500),
 };
 
-export const spawnedAlive = (text, self, parent, run = machine) => {
+export const spawnedAlive = (text, self, parent, run = machine, suite = process.env.SUITE_RUN ?? '') => {
   const out = [];
   for (const line of text.split('\n')) {
-    const [pid = '', written = '', command = ''] = line.replace(/\r$/, '').split('\t');
+    const [pid = '', written = '', owner = '', command = ''] = line.replace(/\r$/, '').split('\t');
     if (pid === '' || !/^[0-9]+$/.test(pid) || pid === self || pid === parent) continue;
-    if (!run.isAlive(pid)) continue;
+    if (written === '' || owner !== suite || !run.isAlive(pid)) continue;
     const now = run.idOf(pid);
-    if (written !== '' && now !== written) continue;
+    if (now !== written) continue;
     for (let n = 0; n < WAIT_STEPS && run.isAlive(pid); n++) run.wait();
     if (!run.isAlive(pid)) continue;
-    out.push(`${pid} ${now || 'unknown'} (started as: ${command || 'unknown'})`);
+    out.push(`${pid} ${now} (started as: ${command || 'unknown'})`);
     run.end(pid);
   }
   return out;
@@ -112,7 +114,7 @@ const queueDir = (root) => `${git(root, ['rev-parse', '--show-toplevel']).trim()
 const settingsOf = (root) => settingLines(git(root, ['config', '--local', '--list']));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [mode, root, file, sent] = process.argv.slice(2);
+  const [mode, root, file, sent, suite] = process.argv.slice(2);
   if (mode === 'take' && file) {
     writeFileSync(file, JSON.stringify({ queue: queuePicture(queueDir(root)), settings: settingsOf(root) }));
   } else if (mode === 'check' && file) {
@@ -120,11 +122,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const now = before.queue === 'skipped' ? 'skipped' : queuePicture(queueDir(root));
     process.stdout.write(`${before.queue}\n${now}\n${changedNames(before.settings, settingsOf(root)).join(' ')}\n${sent ? `${sentLine(sent)}\n` : ''}`);
   } else if (mode === 'alive' && file) {
-    // alive FILE SELF PARENT: here ROOT is the file of started processes, FILE the check's own shell, SENT its parent.
+    // alive FILE SELF PARENT RUN: here ROOT is the file of started processes, FILE the check's own shell, SENT its parent.
     const text = existsSync(root) ? readFileSync(root, 'utf8') : '';
-    for (const row of spawnedAlive(text, file, sent)) process.stdout.write(`${row}\n`);
+    for (const row of spawnedAlive(text, file, sent, machine, suite)) process.stdout.write(`${row}\n`);
   } else {
-    process.stderr.write('suite-guard.mjs: take|check ROOT FILE | alive SPAWNED SELF PARENT\n');
+    process.stderr.write('suite-guard.mjs: take|check ROOT FILE | alive SPAWNED SELF PARENT RUN\n');
     process.exit(2);
   }
 }

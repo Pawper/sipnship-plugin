@@ -35,17 +35,26 @@ tt_pid=$(sleep 3 >/dev/null 2>&1 & echo $!)
 spawn_note "$tt_pid" "sleep 3"
 eq "a process on its way out is waited for a bounded moment before it is called left behind" "" "$(spawned_alive)"
 tt_pid=$(sleep 120 >/dev/null 2>&1 & echo $!)
-printf '%s\t%s\t%s\n' "$tt_pid" "Thu Jan  1 00:00:00 1970 not-this-one" "a process that ended long ago" >> "$SUITE_TMP_ROOT/.spawned"
+printf '%s\t%s\t%s\t%s\n' "$tt_pid" "Thu Jan  1 00:00:00 1970 not-this-one" "$suite_run" "a process that ended long ago" >> "$SUITE_TMP_ROOT/.spawned"
 eq "a number that now belongs to another process is not ours to name" "" "$(spawned_alive)"
 eq "and the other process is left running, never ended" "yes" "$(kill -0 "$tt_pid" 2>/dev/null && echo yes)"
 kill -9 "$tt_pid" 2>/dev/null
-# These two go in a list of their own, never the run's: a line with no written identity matches any live process of
-# that number, and a suite a later block starts reads the run's list and would end the part's own runner (exit 137).
+# Each on a process this block starts itself, in a list of its own (#7136).
 tt_list=$(mktemp -d)
-printf '%s\t%s\t%s\n' "$$" "" "this shell" >> "$tt_list/.spawned"
-printf '%s\t%s\t%s\n' "$PPID" "" "the shell that started this one" >> "$tt_list/.spawned"
+tt_pid=$(sleep 120 >/dev/null 2>&1 & echo $!)
+printf '%s\t%s\t%s\t%s\n' "$tt_pid" "" "$suite_run" "a process that had ended when it was written down" > "$tt_list/.spawned"
+eq "a line with no written identity names nothing" "" "$(SUITE_TMP_ROOT=$tt_list; spawned_alive)"
+eq "and never ends the process that has its number" "yes" "$(kill -0 "$tt_pid" 2>/dev/null && echo yes)"
+: > "$tt_list/.spawned"
+(SUITE_TMP_ROOT=$tt_list; spawn_note "$tt_pid" "the outer run's work")
+eq "a suite started inside another names nothing of the outer run's" "" "$(SUITE_TMP_ROOT=$tt_list; suite_run=inner.$suite_run; spawned_alive)"
+eq "and leaves the outer run's process running" "yes" "$(kill -0 "$tt_pid" 2>/dev/null && echo yes)"
+eq "no suite a block starts is handed this run's name" "" "${SUITE_RUN:-}"
+eq "while the run that wrote it down still names it" "$tt_pid" "$(SUITE_TMP_ROOT=$tt_list; spawned_alive | awk '{ print $1 }')"
+printf '%s\t%s\t%s\t%s\n' "$$" "$(spawn_id "$$")" "$suite_run" "this shell" > "$tt_list/.spawned"
+printf '%s\t%s\t%s\t%s\n' "$PPID" "$(spawn_id "$PPID")" "$suite_run" "the shell that started this one" >> "$tt_list/.spawned"
 eq "the shell running the check and the one that started it are never named or ended" "" "$(SUITE_TMP_ROOT=$tt_list; spawned_alive)"
-eq "and the run's own list holds neither, so no later suite can end them" "0" "$(awk -F '\t' -v a="$$" -v b="$PPID" '($1 == a || $1 == b) && $2 == ""' "$SUITE_TMP_ROOT/.spawned" | grep -c .)"
+kill -9 "$tt_pid" 2>/dev/null
 # Node reads TEMP and TMP, never TMPDIR, on Windows (#6445).
 if command -v node >/dev/null 2>&1; then
   eq "a folder Node makes in its temp folder is inside the run's own root" "yes" "$(case "$(node -e 'const fs=require("fs"),os=require("os"),p=require("path");process.stdout.write(fs.mkdtempSync(p.join(os.tmpdir(),"tt-node-")))' | tr '\\' '/')" in */.scratch/tests-tmp/run-*/tt-node-*) echo yes ;; *) echo no ;; esac)"

@@ -37,9 +37,13 @@ sg_alive() { node --input-type=module -e "
 const { pathToFileURL } = await import('node:url'); const { spawnedAlive } = await import(pathToFileURL(process.argv[2]).href);
 const up = new Set(['11', '12', '13']);
 const run = { isAlive: (p) => up.has(p), idOf: (p) => (p === '12' ? 'other 1970' : 'sleep Thu 1'), end: (p) => up.delete(p), wait: () => up.delete('13') };
-process.stdout.write(spawnedAlive(process.argv[1].replace(/@/g, '\t').replace(/;/g, '\n'), '99', '98', run).join('|'));
-" "$1" "$parts_lib_root/tests/suite-guard.mjs"; }
-eq "a process still the one written down is named with what started it" "11 sleep Thu 1 (started as: watering check)" "$(sg_alive '11@sleep Thu 1@watering check')"
-eq "a number that now belongs to another process is not named" "" "$(sg_alive '12@sleep Thu 1@watering check')"
-eq "the check's own shell and its parent are never named" "" "$(sg_alive '99@@this shell;98@@its parent')"
-eq "a process that ends within the moment given is not named" "" "$(sg_alive '13@sleep Thu 1@soil probe')"
+if (process.argv[3]) run.end = () => process.stdout.write('ended ');
+process.stdout.write(spawnedAlive(process.argv[1].replace(/@/g, '\t').replace(/;/g, '\n'), '99', '98', run, 'roof.1').join('|'));
+" "$1" "$parts_lib_root/tests/suite-guard.mjs" ${2:-}; }
+eq "a process still the one written down is named with what started it" "11 sleep Thu 1 (started as: watering check)" "$(sg_alive '11@sleep Thu 1@roof.1@watering check')"
+eq "a number that now belongs to another process is not named" "" "$(sg_alive '12@sleep Thu 1@roof.1@watering check')"
+eq "the check's own shell and its parent are never named" "" "$(sg_alive '99@sleep Thu 1@roof.1@this shell;98@sleep Thu 1@roof.1@its parent')"
+eq "a process that ends within the moment given is not named" "" "$(sg_alive '13@sleep Thu 1@roof.1@soil probe')"
+eq "a line with no written identity ends nothing" "" "$(sg_alive '11@@roof.1@watering check' watch)"
+eq "a process another run wrote down is never ended" "" "$(sg_alive '11@sleep Thu 1@shed.2@watering check' watch)"
+eq "and the run's own is" "ended 11 sleep Thu 1 (started as: watering check)" "$(sg_alive '11@sleep Thu 1@roof.1@watering check' watch)"
