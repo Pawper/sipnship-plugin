@@ -1797,6 +1797,7 @@ scripts/ci/queue/requests.sh 3962a8a7aa70becd4ac06062cb605c902421f155
 scripts/ci/queue/requests.sh 3963df89443a70880addf9ff6c36515f2bf3cf33
 scripts/ci/queue/requests.sh 3da09ef743037dc72f6ef0b083353bff4eec7b8d
 scripts/ci/queue/requests.sh 4241a13344887f0352ae5a9d3c0434808f30a317
+scripts/ci/queue/requests.sh 439c5d9e3e872eb3c6e5537ab19d93c4fd18625d
 scripts/ci/queue/requests.sh 4d1c13acba2de3c6a004a626893016b8730d0876
 scripts/ci/queue/requests.sh 4d99187830cbdf9d052ab43d72bec2e1538c360a
 scripts/ci/queue/requests.sh 51fbc705558b6fcf1c2ed7f0c10860cb01e66ecd
@@ -2106,6 +2107,7 @@ scripts/ci/queue/serial.sh 159e69a2a5392f92b0395fdf4b404ba41f23011c
 scripts/ci/queue/serial.sh 1ab3a210092c5164e314b5e732987edb1638d5fc
 scripts/ci/queue/serial.sh 1ee828fb724d3dba46c31811106cc20af86522f5
 scripts/ci/queue/serial.sh 20b80e9e48c37e58782c98ff4661b2a2b9dcff73
+scripts/ci/queue/serial.sh 22acbbf52d0aa84d4ba801169d1fc1f0fb1d1a41
 scripts/ci/queue/serial.sh 2cba7be1de3b1d8f19b56e4cd227ff4383482545
 scripts/ci/queue/serial.sh 2e3eba26de23eef5365d127b9643d1eb073c2ca7
 scripts/ci/queue/serial.sh 2e47383e2edafc0631f266197e7f89c55025624c
@@ -2597,16 +2599,20 @@ scripts/worktrees-lib.sh 6106020955e15a4a92ac5046e2d628c85f28ce5d
 scripts/worktrees-lib.sh 8717b11abe05949ca44fc2a6a7f330891e9f3ef8
 scripts/worktrees-lib.sh 94bf8a9314ef035cdd8c290bc15af2338d39767e
 scripts/worktrees-lib.sh 951310ae65895b32a5ac84d030882345baa83ea1
+scripts/worktrees-lib.sh c214162c43d9529c9d7b2169e9d63f80361190fa
 scripts/worktrees-lib.sh d370bb05913bbcc8a5508af3ac6c1574a73e45c6
 scripts/worktrees-lib.sh d506af30c9510759582ff6f72892ba67c2e3c7de
 scripts/worktrees-lib.sh ef6542de5b0cc077e3fddd575dd65e0fd95e3356
+scripts/worktrees-lib.sh f3ce29ec291aa1e1a947a4ef877aa66fe5c751a8
 scripts/worktrees.sh 580b813c94d8c8914ffb89235370e9648f1d2b86
 scripts/worktrees.sh 5ec1b4ff6229b725c89527f67f2295abcf22d47f
 scripts/worktrees.sh 758c87808a012bd36e9ff90223e97f19d975193a
+scripts/worktrees.sh 7752412fa63091c3f4023626d77219386c742823
 scripts/worktrees.sh 7b7a3beb2a4205897b96ad57bdf51a70d545ec42
 scripts/worktrees.sh 7f2f0ad634664068d91d5b061b06213e0db74639
 scripts/worktrees.sh 854b3609fd7201a7784e3a354b0e7b6604b53174
 scripts/worktrees.sh 9767ccb35bb2afe95eb0864020b60a60ab4082d9
+scripts/worktrees.sh 9d3a75bb5137ecce188b51db7ee9f8d99a8d1ad8
 scripts/worktrees.sh 9eadedbd9ba4febf0cbcf989fb7715569687b2ac
 scripts/worktrees.sh b3901c9b316272c63d007f7981c4dc28db80193e
 scripts/worktrees.sh c090643a8382f65e8190640e77c645b317fa51b9
