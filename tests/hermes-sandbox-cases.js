@@ -25,6 +25,10 @@ if (process.argv[3] === 'names') { process.stdout.write(names.map((n) => `${n}=o
 
 const say = (name, ok, detail) => process.stdout.write(`${name}=${ok ? 'ok' : JSON.stringify(detail).slice(0, 900)}\n`);
 
+// The process the slow stand-in leaves behind is looked for across the whole computer, so its command line is this run's
+// own: two runs of this block at once on one computer (two build runners) must not find each other's.
+const LEFT = `61.${process.pid}`;
+
 const STAND_IN = `import fs from 'fs'; import net from 'net'; import path from 'path'; import { spawn } from 'child_process';
 const out = process.argv.find((a) => a.startsWith('--outputFile=')).slice(13);
 const res = {};
@@ -41,7 +45,7 @@ if (fs.existsSync('plant.json')) {
   fs.writeFileSync('probe.json', JSON.stringify(res));
 }
 if (fs.existsSync('src/broke.js')) { fs.writeFileSync(out, '{ not json'); process.exit(1); }
-if (fs.existsSync('src/slow.js')) { fs.writeFileSync(out, '{ half a report');  spawn('sleep', ['61.321'], { detached: true, stdio: 'ignore' }).unref(); await new Promise((r) => setTimeout(r, 120000)); }
+if (fs.existsSync('src/slow.js')) { fs.writeFileSync(out, '{ half a report');  spawn('sleep', ['${LEFT}'], { detached: true, stdio: 'ignore' }).unref(); await new Promise((r) => setTimeout(r, 120000)); }
 const ok = fs.existsSync('src/feature.js') || !fs.existsSync('test/feature.test.js');
 fs.writeFileSync(out, JSON.stringify({ numPassedTests: ok ? 1 : 0, numFailedTests: ok ? 0 : 1, numTotalTests: 1,
   testResults: [{ name: path.resolve('test/' + (fs.existsSync('test/feature.test.js') ? 'feature' : 'a') + '.test.js'), assertionResults: [{ fullName: 'it waters the beds', status: ok ? 'passed' : 'failed' }] }] }));
@@ -119,7 +123,7 @@ const planted = { GITHUB_TOKEN: 'planted-token-value', GH_TOKEN: 'planted-token-
     const took = (Date.now() - started) / 1000;
     say('the-time-limit-holds', late.verdict === 'timeout' && took < 30 && late.sentence.includes('3 seconds'), { late, took });
     say('a-broken-or-late-run-leaves-no-report', brokeResult.verdict === 'broke' && !fs.existsSync(path.join(broken, '.sipnship-report.json')) && !fs.existsSync(path.join(slow, '.sipnship-report.json')), { brokeResult, broken: fs.readdirSync(broken), slow: fs.readdirSync(slow) });
-    const left = spawnSync('pgrep', ['-f', '[s]leep 61.321'], { encoding: 'utf8' });
+    const left = spawnSync('pgrep', ['-f', `[s]leep ${LEFT.replace('.', '\\.')}$`], { encoding: 'utf8' });
     say('nothing-outlives-the-run', left.status === 1, left.stdout);
 
     const front = project('front', null);
