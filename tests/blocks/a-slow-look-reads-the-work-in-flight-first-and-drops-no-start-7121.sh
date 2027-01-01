@@ -36,12 +36,13 @@ eq "each branch is asked about once" "2" "$(grep -c 'pulls?head=' "$sl_dir/calls
 
 # The whole plan, as a look runs it: the notes and the branches are read before the open pull requests.
 sl_w=$(mktemp -d); mkdir -p "$sl_w/bin" "$sl_w/home"
-( cd "$sl_w" && git init -q . && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base && git update-ref refs/remotes/origin/main HEAD && git branch issue-11-beds )
+( cd "$sl_w" && git init -q . && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base && git update-ref refs/remotes/origin/main HEAD && git branch issue-11-beds "$(git -c user.name=t -c user.email=t@example.com commit-tree -p HEAD -m work "HEAD^{tree}")" )
 printf 'issue\t11\tShow the bed map\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/beds.ts\tsrc/beds.ts\nissue\t12\tSeed list\tstate:ready\t2026-12-04T09:00:00Z\tb\tsrc/seeds.ts\tsrc/seeds.ts\n' > "$sl_w/facts.tsv"
 printf '#!/bin/sh\necho "$*" >> "%s/calls"\ncase "$*" in *labels=drive*) printf "7\\tdrive\\t1\\n" ;; *issues/7/comments*) [ -z "${SL_NO_NOTES:-}" ] || exit 1 ;; esac\nexit 0\n' "$sl_w" > "$sl_w/bin/gh"; chmod +x "$sl_w/bin/gh"
 sl_plan() { (cd "$sl_w" && PATH="$sl_w/bin:$PATH" SIPNSHIP_HOME="$sl_w/home" PLAN_SECONDS=150 PLAN_SOFT_SECONDS=100000 PLAN_LATE_SECONDS=100000 PLAN_PUBLISH=no timeout 120 sh "$root/scripts/drive/plan.sh" --fast --dry-run --facts "$sl_w/facts.tsv" 2>/dev/null); }
 sl_plan >/dev/null
 sl_at() { grep -n -- "$1" "$sl_w/calls" | head -n 1 | cut -d: -f1; }
 eq "the drive issue's notes and the branch are read before the open pull requests" "yes yes" "$([ "$(sl_at 'issues/7/comments')" -lt "$(sl_at 'pulls?state=open')" ] && echo yes) $([ "$(sl_at 'pulls?head=')" -lt "$(sl_at 'pulls?state=open')" ] && echo yes)"
+git -C "$sl_w" branch -f issue-11-beds HEAD  # back in main, so no branch hold stands in front of the unread one
 sl_out=$(SL_NO_NOTES=1; export SL_NO_NOTES; sl_plan)
 eq "notes that cannot be read: nothing starts, every ready issue is held with why, and the stall says it" "0 2 1" "$(printf '%s\n' "$sl_out" | grep -c '^[0-9]*\. *dispatch') $(printf '%s\n' "$sl_out" | grep -c '^hold 1[12].*could not read what is already being worked on') $(printf '%s\n' "$sl_out" | grep -c '^stall: this look could not read')"

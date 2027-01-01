@@ -453,4 +453,5 @@ queue main is called red only when its own checks failed
 shell-6 a slow look still reads what a start cannot be made without (#7215)
 shell-6 a round starts what nothing holds, and an unread look leaves the round standing (#7250)
 shell-6 each agent of a tick works in its own worktree (#7237)
+shell-6 a look asks about every branch once, and reads no pull request for one already in main (#7187)
 queue a batch that fails what main itself fails blames no change (#7236)

@@ -207,11 +207,20 @@ branch_prs() {
   printf '%s\n' "$bp_out" | tr -d '\r' | sed '/^$/d'
 }
 
-# branch_prs_ahead FACTS REFS: that read for every branch a Ready issue of FACTS is named for, made at the start of a
-# look so a slow one never holds an issue unread (#7121): "BRANCH<TAB>read" for each branch that answered, then
+# branches_ahead: the names of the branches, here or on origin, holding work main lacks, one a line, from one read: asking
+# git branch by branch was most of the step (#7187). "*", every branch, when it cannot be read.
+branches_ahead() {
+  ba_out=$(gitb for-each-ref --no-merged=refs/remotes/origin/main --format='%(refname)' refs/heads refs/remotes/origin 2>/dev/null) || { echo '*'; return 0; }
+  printf '%s\n' "$ba_out" | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; /^$/d'
+}
+
+# branch_prs_ahead FACTS REFS: that read for every branch with work that a Ready issue of FACTS is named for, made at the
+# start of a look so a slow one never holds an issue unread (#7121; a branch already in main holds nothing, #7187): "BRANCH<TAB>read" for each branch that answered, then
 # "BRANCH<TAB>REF<TAB>STATE<TAB>CARRIES" for each of its pull requests.
 branch_prs_ahead() {
   bpa_refs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | sort -u)
+  bpa_work=$(branches_ahead)
+  [ "$bpa_work" = '*' ] || bpa_refs=$(printf '%s\n//end\n%s\n' "$bpa_work" "$bpa_refs" | awk '$0 == "//end" { two = 1; next } !two { w[$0] = 1; next } ($0 in w)')
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v refs="$bpa_refs" 'BEGIN { m = split(refs, r, "\n") } $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { n = $2; for (i = 1; i <= m; i++) if (r[i] == "issue-" n || index(r[i], "issue-" n "-") == 1 || r[i] == "fix-" n) print r[i] }' | while IFS= read -r bpa_b; do
     bpa_prs=$(branch_prs "$bpa_b") || continue
     printf '%s\tread\n' "$bpa_b"
@@ -228,6 +237,9 @@ branch_prs_ahead() {
 branch_ready_holds() {
   # Only a Ready issue some branch is named for is read further: one pass over the board's lines and the branch names, not a few
   # processes for each of the issues that have none (#5993).
+  brh_work="
+$(branches_ahead)
+"
   printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v refs="$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##')" 'BEGIN { m = split(refs, r, "\n") } $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { n = $2; for (i = 1; i <= m; i++) if (r[i] == "issue-" n || index(r[i], "issue-" n "-") == 1 || r[i] == "fix-" n) { print n "\t" $3; break } }' | while IFS='	' read -r brh_n brh_title; do
     [ -n "$brh_n" ] || continue
     brh_bs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | awk -v n="$brh_n" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n' | sort -u)
@@ -240,13 +252,11 @@ branch_ready_holds() {
       mkdir -p "$(dirname "$BRANCH_UNREAD_FILE")" 2>/dev/null; { awk -F'\t' -v n="$brh_n" '$1 != n && NF' "$BRANCH_UNREAD_FILE" 2>/dev/null; [ "$brh_seen" -eq 0 ] || printf '%s\t%s\n' "$brh_n" "$brh_seen"; } > "$BRANCH_UNREAD_FILE.tmp" 2>/dev/null && mv "$BRANCH_UNREAD_FILE.tmp" "$BRANCH_UNREAD_FILE"
     fi
     for brh_b in $brh_bs; do
-      brh_own=""
-      for brh_ref in "refs/heads/$brh_b" "refs/remotes/origin/$brh_b"; do
-        gitb rev-parse -q --verify "$brh_ref" >/dev/null 2>&1 || continue
-        brh_c=$(gitb rev-list --count "refs/remotes/origin/main..$brh_ref" 2>/dev/null | tr -d '\r')
-        case "$brh_c" in 0) ;; *) brh_own=yes ;; esac
-      done
-      [ -n "$brh_own" ] || continue
+      case "$brh_work" in *"
+*
+"*|*"
+$brh_b
+"*) ;; *) continue ;; esac
       brh_pr=""
       if printf '%s\n' "${BRANCH_PRS_AHEAD:-}" | grep -qx "$brh_b	read"; then brh_pr=$(printf '%s\n' "$BRANCH_PRS_AHEAD" | awk -F'\t' -v b="$brh_b" '$1 == b && $2 != "read" { sub(/^[^\t]*\t/, ""); print }')
       elif [ -z "$brh_unread" ]; then brh_pr=$(branch_prs "$brh_b")

@@ -444,4 +444,5 @@
 . "$root/tests/blocks/a-slow-look-still-reads-what-a-start-needs-7215.sh"
 . "$root/tests/blocks/a-round-starts-what-nothing-holds-7250.sh"
 . "$root/tests/blocks/each-agent-of-a-tick-works-in-its-own-worktree-7237.sh"
+. "$root/tests/blocks/a-look-asks-about-branches-once-7187.sh"
 . "$root/tests/blocks/a-batch-on-a-red-main-blames-no-one-7236.sh"
