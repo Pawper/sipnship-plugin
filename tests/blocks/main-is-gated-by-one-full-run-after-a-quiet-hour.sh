@@ -206,7 +206,19 @@ cat > "$mri_dir/bin/gh" <<'MRIGH'
 #!/bin/sh
 case "$*" in
   *"issues?labels=ci-red&state=open"*) printf '%s\n' "${MRI_ISSUE:-}" ;;
-  *"runs?head_sha=${MRI_SHA:-c0ffee1}"*) printf '%s\n' "${MRI_GREEN:-false}" ;;
+  *"runs?head_sha=${MRI_SHA:-c0ffee1}"*)
+    # #7259: GitHub answers with an object, { total_count, workflow_runs }; the queue's own filter is run by jq when it is installed.
+    if command -v jq >/dev/null 2>&1; then
+      # The filter is the argument after --jq. MRI_GREEN=true with no answer given is one passed run.
+      filter=""
+      while [ $# -gt 1 ]; do [ "$1" != --jq ] || filter=$2; shift; done
+      runs=${MRI_RUNS:-}
+      if [ -z "$runs" ]; then
+        runs='{"total_count":0,"workflow_runs":[]}'
+        [ "${MRI_GREEN:-false}" != true ] || runs='{"total_count":1,"workflow_runs":[{"status":"completed","conclusion":"success","created_at":"2027-01-01T01:00:00Z"}]}'
+      fi
+      printf '%s\n' "$runs" | jq -r "$filter"
+    else printf '%s\n' "${MRI_GREEN:-false}"; fi ;;
 esac
 MRIGH
 chmod +x "$mri_dir/bin/gh"
@@ -214,6 +226,17 @@ mri_run() { ( . "$root/templates/scripts/ci/queue/halve.sh"; base=main; PATH="$m
 eq "no open issue: not red" "" "$(MRI_ISSUE= mri_run)"
 eq "an open issue, and the newest commit's newest full check has not passed: still red" "88" "$(MRI_ISSUE=88 MRI_GREEN=false mri_run)"
 eq "an open issue, but the newest commit already has a passing full check: not red, though the label is still open" "" "$(MRI_ISSUE=88 MRI_GREEN=true mri_run)"
+mri_ok='{"total_count":2,"workflow_runs":[{"status":"completed","conclusion":"failure","created_at":"2027-01-01T01:00:00Z"},{"status":"completed","conclusion":"success","created_at":"2027-01-01T01:05:00Z"}]}'
+mri_bad='{"total_count":2,"workflow_runs":[{"status":"completed","conclusion":"success","created_at":"2027-01-01T01:00:00Z"},{"status":"completed","conclusion":"failure","created_at":"2027-01-01T01:05:00Z"}]}'
+mri_wait='{"total_count":1,"workflow_runs":[{"status":"in_progress","conclusion":null,"created_at":"2027-01-01T01:05:00Z"}]}'
+eq "the filter reads workflow_runs, not the answer as a list" "1 0" "$(grep -c 'jq .\[\.workflow_runs\[\]' "$root/templates/scripts/ci/queue/halve.sh") $(grep -c '\[\.\[\] | select' "$root/templates/scripts/ci/queue/halve.sh")"
+eq "the project's queue and the plugin's copy read it the same way" "same" "$(cmp -s "$root/templates/scripts/ci/queue/halve.sh" "$root/../scripts/ci/queue/halve.sh" && echo same || echo differ)"
+if command -v jq >/dev/null 2>&1; then
+  eq "GitHub's own shape, newest finished run passed after an older red one: not red" "" "$(MRI_ISSUE=88 MRI_RUNS="$mri_ok" mri_run)"
+  eq "GitHub's own shape, newest finished run red after an older green one: still red" "88" "$(MRI_ISSUE=88 MRI_RUNS="$mri_bad" mri_run)"
+  eq "GitHub's own shape, the only run still going: still red" "88" "$(MRI_ISSUE=88 MRI_RUNS="$mri_wait" mri_run)"
+  eq "GitHub's own shape, no run on the commit: still red" "88" "$(MRI_ISSUE=88 mri_run)"
+fi
 rm -rf "$mri_dir"
 eq "the plugin's template copies of the gate match the project's" "same same" "$(cmp -s "$root/templates/scripts/ci/gate-lib.sh" "$root/../scripts/ci/gate-lib.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/gate.sh" "$root/../scripts/ci/gate.sh" && echo same || echo differ)"
 
