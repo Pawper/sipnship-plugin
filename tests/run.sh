@@ -170,6 +170,8 @@ SIPNSHIP_HERMES_ROUNDS_HOME="$SUITE_TMP_ROOT/no-hermes-rounds"; export SIPNSHIP_
 # A block runs headless (#4503): no session bus and no display, so nothing it starts (a browser, gh) can ask the
 # desktop keyring for a key and draw a prompt over a person screen; gh looks for its sign-in in the run own folder.
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
+# A suite run by a tick's own agent is not itself a tick: a block that means one says so (#7237).
+unset SIPNSHIP_RUNNER_WAKE
 GH_CONFIG_DIR="$SUITE_TMP_ROOT/no-gh-config"; export GH_CONFIG_DIR
 
 # The queue is one main script and a library a step (templates/scripts/ci/queue/).

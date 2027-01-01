@@ -488,7 +488,7 @@ The goal lines and what each means:
   such a pull request is proposed as `merge-main` once main is right). Stop fixing it: one comment on its issue naming the cause in plain words, set the issue
   to `state:blocked`, and the unit leaves the round, so the round can land without it.
 - **`merge-main N TITLE`.** The pull request conflicts with main and the queue does not hold it. Dispatch one
-  agent (isolation, `dispatchModel`) to its branch's worktree: merge origin/main, keep both sides, regenerate
+  agent (`dispatchModel`) to its branch's worktree (`unit-worktree.sh ISSUE --branch BRANCH`): merge origin/main, keep both sides, regenerate
   any generated files, re-run the touched tests per file, and push. Never a second agent on a pull request
   that already has one; a unit's own pull request goes to that unit's agent. The agent's first step is the fix
   agent's claim (`claim.sh ISSUE claim TOKEN fix PR`, above), and it stops when that says `taken`.
@@ -537,7 +537,8 @@ The goal lines and what each means:
   any agent whose whole step is merging one commit into a change's branch (`merge-main`, `fix-conflict`,
   `bring-ahead`), run `commands-access.sh merge` and send none on `held:`.
 - **`dispatch N`.** (A `First: why` field on the line says the project's priorities put it first; keep it in
-  the posted proposal: "First: it unblocks your reviews".) Start an agent for the issue with isolation (a worktree), the model `dispatchModel`
+  the posted proposal: "First: it unblocks your reviews".) Make the agent's worktree first (below, "Every agent gets its own worktree"), then start an agent for the issue
+  in it, with the model `dispatchModel`
   names (or, when it is empty, the model the plugin's agent-model hook allows for its tier; and the effort `dispatchEffort`
   names, when the plan's `rounds:` line says one, as the agent's own effort setting), and a brief that
   names the issue, the files it may touch, the rules in CLAUDE.md or AGENTS.md (install right after the
@@ -561,12 +562,17 @@ The goal lines and what each means:
   Before that first push, write the pull request's description to `.scratch/body.md` with the lines it will need
   (`Closes #N`, or `Part of #N: ...`, and `Spec:`): the quick checks before a push read it there, and refuse a push
   with no description. Change it as the work changes, up to the moment the pull request opens (#6798).
-  The brief also says where to work (#6355). Make your worktree in the project's worktrees folder (`worktreesDir`,
-  else where the project's worktrees already live). An agent started with isolation may already be in a folder the
-  runtime made under `.claude/worktrees` and be refused one anywhere else: then work in that folder, and do not try
-  another road. There, make a branch for the unit (`git switch -c issue-N-WORDS`) and push it under that same name,
-  never from a detached commit or the runtime's branch to another name, so the cleanup can tell when its change has
-  landed. Say in the final report which folder was used.
+  **Every agent gets its own worktree, made before it starts (#7237).** After the claim and before the agent, run
+  `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/unit-worktree.sh" N WORDS` for a new unit, or
+  `sh "$CLAUDE_PLUGIN_ROOT/scripts/drive/unit-worktree.sh" N --branch BRANCH` for an agent sent to an open change. It
+  makes the worktree in the folder the access check probed, on a branch that does not follow main, and installs its
+  packages. On `held:`, start no agent and say the line. Start the agent without isolation, and say in the brief:
+  work only in the folder printed on the `worktree:` line, on its branch, with `cd PATH && ...` or `git -C PATH`;
+  use that folder even where the project's instructions name another, which this run's account may not reach; push
+  under that same branch name; when the `install:` line says failed, install there before the first test. Never
+  edit, commit or switch branches in the main checkout: every agent of the round shares it, and in a tick the hooks
+  refuse it. Only where the runtime puts every agent in a folder of its own and refuses any other does the agent
+  work there instead, on a branch named `issue-N-WORDS`. Say in the final report which folder was used.
   A session shows on an issue only when it works that issue (it holds the claim, or is in a worktree or on a branch
   for it): the drive's own session, which plans and starts agents, is the drive on the round, never an agent on
   each issue it only read, and two runs at once report under their own identities side by side (#2633).

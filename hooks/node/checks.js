@@ -11,6 +11,7 @@ const { jsonField, shellValue, splitCommands, words } = require('./text');
 const R = require('./reasons');
 const DP = require('./direct-post');
 const MP = require('./main-push');
+const TC = require('./tick-checkout');
 const { budgetRead, budgetLine, budgetLow } = require('./budget');
 const { ruleOn, ruleOffNote, scratchDir } = require('./logs');
 
@@ -195,6 +196,8 @@ function batchMerge(ctx) {
   if (!cwd || !MP.isDir(cwd)) cwd = process.cwd();
   const moved = MP.mainPushReason(cwd, ctx.cmd);
   if (moved) return gate(ctx, 'land-through-queue') ? MP.mainPushWords(moved) : null;
+  const shared = TC.tickReason(cwd, ctx.root || cwd, ctx.cmd);
+  if (shared) return gate(ctx, 'land-through-queue') ? TC.tickWords(shared) : null;
   const hit = R.batchMergeReason(ctx.cmd);
   if (!hit || !gate(ctx, 'land-through-queue')) return null;
   return 'Blocked merging ' + hit + ' pull requests one at a time because merging must not take longer than the development did; run `merge-queue.sh --batch PR...` to merge them in one integration run, `--drain` to merge everything green, or `--serial` if these must land alone.';

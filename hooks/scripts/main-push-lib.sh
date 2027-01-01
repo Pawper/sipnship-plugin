@@ -2,11 +2,12 @@
 # it is refused in every form (named, refspec, upstream, HEAD, from any folder), and so is a new worktree whose branch
 # would follow it. node/main-push.js holds the same rules in the same words. Needs lib.sh (split_commands).
 
-# main_push_calls COMMAND: one line for each "git push", "checkout", "switch" and "worktree" in the command, fields
+# main_push_calls COMMAND [SUBCOMMANDS]: one line for each "git push", "checkout", "switch" and "worktree" in the
+# command (or for each of the subcommands named, an alternation), fields
 # split by the unit separator: the subcommand, the folder it runs in (empty: the call's own), a "-c push.default"
 # value, and the words after the subcommand.
 main_push_calls() {
-  split_commands "$1" | awk '
+  split_commands "$1" | awk -v subs="^(${2:-push|checkout|switch|worktree})\$" '
     function abs(p) { return p ~ /^(\/|~|[A-Za-z]:)/ }
     {
       line = $0; gsub(/["'\'']/, "", line)
@@ -20,7 +21,7 @@ main_push_calls() {
         if (t[i] == "-c" && i < n) { if (t[i + 1] ~ /^push\.default=/) { pd = t[i + 1]; sub(/^[^=]*=/, "", pd) } i += 2; continue }
         i++
       }
-      if (t[i] !~ /^(push|checkout|switch|worktree)$/) next
+      if (t[i] !~ subs) next
       rest = ""; for (j = i + 1; j <= n; j++) rest = rest (rest == "" ? "" : " ") t[j]
       printf "%s\037%s\037%s\037%s\n", t[i], d, pd, rest
     }'

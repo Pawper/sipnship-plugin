@@ -442,3 +442,4 @@
 . "$root/tests/blocks/a-closes-pass-that-cannot-read-the-changes-says-so-7204.sh"
 . "$root/tests/blocks/a-push-that-would-move-main-is-refused-in-every-form-7223.sh"
 . "$root/tests/blocks/a-slow-look-still-reads-what-a-start-needs-7215.sh"
+. "$root/tests/blocks/each-agent-of-a-tick-works-in-its-own-worktree-7237.sh"

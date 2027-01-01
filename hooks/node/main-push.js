@@ -12,8 +12,9 @@ const native = (p) => (process.platform === 'win32' && /^\/[a-zA-Z]\//.test(p) ?
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch (e) { return false; } };
 const isAbs = (p) => /^(\/|~|[A-Za-z]:)/.test(p);
 
-// The command's push, checkout, switch and worktree calls, each with the folder it runs in.
-function calls(command) {
+// The command's git calls of the subcommands wanted (push, checkout, switch and worktree by default), each with the
+// folder it runs in.
+function calls(command, wanted = /^(push|checkout|switch|worktree)$/) {
   const out = [];
   let dir = '';
   for (const line of splitCommands(command)) {
@@ -27,7 +28,7 @@ function calls(command) {
       if (t[i] === '-c' && i < n) { if (t[i + 1].startsWith('push.default=')) pd = t[i + 1].slice('push.default='.length); i += 2; continue; }
       i++;
     }
-    if (!/^(push|checkout|switch|worktree)$/.test(t[i])) continue;
+    if (i > n || !wanted.test(t[i])) continue;
     out.push({ sub: t[i], d, pd, rest: t.slice(i + 1, n + 1).filter((a) => a !== '') });
   }
   return out;
@@ -130,4 +131,4 @@ function mainPushWords({ kind, call }) {
   return 'Blocked `' + call + '` because it would move main directly, and nothing reaches main except through the queue, which runs the checks first; commit on a branch of your own, push it with `git push -u origin HEAD` from that branch, and open a pull request.';
 }
 
-module.exports = { mainPushReason, mainPushWords, native, isDir };
+module.exports = { mainPushReason, mainPushWords, calls, native, isDir };

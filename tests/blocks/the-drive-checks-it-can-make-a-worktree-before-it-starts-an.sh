@@ -78,8 +78,9 @@ worktree C:/b/x
 worktree C:/c/y")"
 eq "the script says ok when the check is off" "ok" "$(WORKTREE_ACCESS_CHECK=off sh "$root/scripts/drive/worktree-access.sh")"
 eq "approval.sh holds the dispatches through the check" "1" "$(grep -c 'hold_no_worktree "$approved"' "$root/scripts/drive/approval.sh")"
-# An isolated agent may be kept in the folder its runtime gave it (#6355): the skill says so, and its cleanup covers it.
-eq "the skill says where an isolated agent works when refused the project's folder" "1 1" "$(grep -c 'The brief also says where to work (#6355)' "$root/skills/project-drive/SKILL.md") $(grep -c 'another road. There, make a branch for the unit' "$root/skills/project-drive/SKILL.md")"
+# Each agent's worktree is made before it starts (#7237); a runtime that keeps an agent in its own folder is still
+# named (#6355), and its cleanup covers that folder.
+eq "the skill says where an agent works, and what to do where the runtime keeps it in its own folder" "1 1" "$(grep -c 'Every agent gets its own worktree, made before it starts' "$root/skills/project-drive/SKILL.md") $(grep -c 'work there instead, on a branch named' "$root/skills/project-drive/SKILL.md")"
 eq "the skill tidies the runtime's agent folders too" "1" "$(grep -c 'more than ten made for dispatched agents in `.claude/worktrees`' "$root/skills/project-drive/SKILL.md")"
 wa_agent_pairs=$(printf 'C:/Maya/garden/.claude/worktrees/agent-1\tissue-4-beds\n')
 eq "a landed change's agent folder is one the cleanup removes" "C:/Maya/garden/.claude/worktrees/agent-1" "$(. "$root/templates/scripts/worktrees-lib.sh"; prunable_worktrees "$wa_agent_pairs" 'issue-4-beds')"
