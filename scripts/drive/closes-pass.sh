@@ -21,7 +21,7 @@ if raw=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] |
   echo "closes: could not read the open pull requests, so the pass could not check them."; exit 0
 fi
 list=$(printf '%s
-' "$raw" | tr -d '')
+' "$raw" | tr -d '\r')
 missing=$(closes_missing "$list")
 [ -n "$missing" ] || { echo "closes: every open pull request names an issue it closes."; exit 0; }
 for n in $missing; do
