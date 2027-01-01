@@ -1043,6 +1043,8 @@ var IN_RUNNERS_WORDS = {
 var NOT_IN_RUNNERS_WORDS = "A job waiting for a machine. Its change has no job on your runners yet.";
 var IN_LINE_WORDS = "Work waiting its turn in SipNShip's line. It has not been given a machine yet; the most urgent goes first, and nothing is asked of you.";
 var LONG_IN_LINE_WORDS = "This one has waited more than half an hour and none of its checks have started. It stays in SipNShip's line and gets the next machine that can take it; nothing is asked of you.";
+var MAIN_FIX_WHY = "main is red and this change fixes it";
+var MAIN_FIX_WORDS = `First among the changes, because ${MAIN_FIX_WHY}. It takes the next machine that opens; nothing is asked of you.`;
 var HELD_TURN_EXPLAIN = {
   working: "An agent has this change and is working on the fix. Its other checks wait here, and run again as the fix needs.",
   waiting: "The fix is an agent's to make and none has this change yet; you can ask yours to. Its other checks wait here meanwhile."
@@ -1060,12 +1062,12 @@ function lineView(running, waiting, order, held = {}, kept2 = []) {
   );
   const sentIn = shown.filter((r) => r.inRunners).map((r) => ({ sent: r }));
   const sentRest = shown.filter((r) => !r.inRunners).map((r) => ({ sent: r }));
-  const combined = order === "on" ? [...sentIn, ...chips.filter((c) => c.k.entered).map((chip) => ({ chip })), ...sentRest, ...chips.filter((c) => !c.k.entered).map((chip) => ({ chip }))] : shown.map((sent) => ({ sent }));
+  const combined = order === "on" ? [...sentIn, ...chips.filter((c) => c.k.fix).map((chip) => ({ chip })), ...chips.filter((c) => c.k.entered && !c.k.fix).map((chip) => ({ chip })), ...sentRest, ...chips.filter((c) => !c.k.entered && !c.k.fix).map((chip) => ({ chip }))] : shown.map((sent) => ({ sent }));
   const waitingOut = [];
   const unsent = [];
   combined.forEach((c, i) => {
     if ("sent" in c) waitingOut.push({ id: c.sent.j.id, place: i + 1, inRunners: c.sent.inRunners, words: words2(c.sent.inRunners) });
-    else unsent.push({ pull: c.chip.k.id, title: c.chip.k.title, part: c.chip.part, place: i + 1, inRunners: c.chip.k.entered, kind: c.chip.k.kind === "batch" ? "batch" : "change", words: c.chip.k.entered ? IN_RUNNERS_WORDS.on : c.chip.k.long ? LONG_IN_LINE_WORDS : IN_LINE_WORDS, after: c.chip.after, since: c.chip.k.arrived, turn: TURN_WORDS.agent });
+    else unsent.push({ pull: c.chip.k.id, title: c.chip.k.title, part: c.chip.part, place: i + 1, inRunners: c.chip.k.entered, kind: c.chip.k.kind === "batch" ? "batch" : "change", ...c.chip.k.fix ? { fix: true } : {}, words: c.chip.k.fix ? MAIN_FIX_WORDS : c.chip.k.entered ? IN_RUNNERS_WORDS.on : c.chip.k.long ? LONG_IN_LINE_WORDS : IN_LINE_WORDS, after: c.chip.after, since: c.chip.k.arrived, turn: TURN_WORDS.agent });
   });
   const queueOwn = waiting.filter((j) => j.workflow === QUEUE_RUN_WORKFLOW).length;
   return {
