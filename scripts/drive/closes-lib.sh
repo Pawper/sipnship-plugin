@@ -73,10 +73,12 @@ closes_builder_words() {
 }
 
 # closes_part_prs PR_LIST: the open pull requests that say "Part of #N: <what is still to build>", which pass the check
-# with no Closes line. Read over REST only when a pull request of PR_LIST closes nothing.
+# with no Closes line. Read over REST only when a pull request of PR_LIST closes nothing. A read that fails or is stopped
+# for time says "unread", never an empty answer, which would mean no change has such a line.
 closes_part_prs() {
   [ -n "$(closes_missing "$(closes_rows "$1")")" ] || return 0
-  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | test("(?i)(^|\n)[ \t]*part of #[0-9]+:[ \t]*[^ \t\r\n]")) | .number' 2>/dev/null | tr -d '\r'
+  cpp_out=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | test("(?i)(^|\n)[ \t]*part of #[0-9]+:[ \t]*[^ \t\r\n]")) | .number' 2>/dev/null) || { echo unread; return 0; }
+  printf '%s\n' "$cpp_out" | tr -d '\r'
 }
 
 # closes_rows PR_LIST: the plan's pull lines as closes_missing reads them.
@@ -85,8 +87,13 @@ closes_rows() {
 }
 
 # closes_notes FACTS PR_LIST [PARTS]: one plain line for each open pull request the closes check would fail, so it is seen before
-# the owner approves it. PARTS are closes_part_prs' numbers, which pass. PR_LIST are the plan's pull lines (unit separator between number, branch, head sha, labels, hold, closes).
+# the owner approves it. PARTS are closes_part_prs' numbers, which pass; "unread" says so in one line and
+# names no change. PR_LIST are the plan's pull lines (unit separator between number, branch, head sha, labels, hold, closes).
 closes_notes() {
+  if [ "${3:-}" = unread ]; then
+    echo "closes: could not check which open pull requests say they are part of an issue, so none is called missing one; the next look reads them again."
+    return 0
+  fi
   for cn_n in $(closes_missing "$(closes_rows "$2")"); do
     ! printf '%s\n' "${3:-}" | grep -qx "$cn_n" || continue
     cn_title=$(printf '%s\n' "$1" | awk -F'\t' -v n="$cn_n" '$1 == "pr" && $2 == n { print $3; exit }')

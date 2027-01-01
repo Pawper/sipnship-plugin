@@ -99,6 +99,11 @@ unset ISSUE_CLOSED_CMD PR_OPENED_AT
 unset ISSUE_STATE_CMD ISSUE_TITLE_CMD ISSUE_BODY_CMD
 cl_prs="201${cl_us}spec-bed-map${cl_us}${cl_us}y${cl_us}${cl_us}"
 eq "the plan says a change the check would fail, before the owner meets it" "closes: pull request #201 “Show the bed map” would fail the closes check: it names no issue it closes. The closes pass gives it one, or asks you which issue it closes." "$(closes_notes "$(printf 'pr\t201\tShow the bed map\tSUCCESS\tMERGEABLE\tspec-bed-map\t\t\n')" "$cl_prs")"
+cl_unread=$( gh() { printf '201\n'; return 124; }; closes_part_prs "$cl_prs" )
+eq "a read of the Part of lines that did not finish is unread, never an empty or half answer" "unread" "$cl_unread"
+cl_n=$(closes_notes "$(printf 'pr\t201\tShow the bed map\n')" "$cl_prs" "$cl_unread")
+eq "the plan then calls no change missing an issue, it says it could not check" "0 1" "$(printf '%s\n' "$cl_n" | grep -c 'would fail the closes check') $(printf '%s\n' "$cl_n" | grep -c '^closes: could not check')"
+eq "a read that finds no Part of line is still an empty answer" "" "$( gh() { :; }; closes_part_prs "$cl_prs" )"
 eq "none is said when every change closes one" "" "$(closes_notes "$(printf 'pr\t202\tWater\n')" "202${cl_us}issue-5${cl_us}${cl_us}x${cl_us}${cl_us}5")"
 # A hold reads only Closes: a held change that says Part of holds nothing.
 eq "a held change that only says Part of holds no issue" "" "$(held_only_issues "$(printf '201\tyes\t\t31\n')")"
