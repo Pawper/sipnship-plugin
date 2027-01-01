@@ -156,7 +156,7 @@ $p
   fi
   if [ ! -f "$p" ]; then missing="$missing $p"; continue; fi
   case "$p" in
-    .github/workflows/*.yml) want=$(filled_text "$(cat "$tpl/$p")" "$(workflow_runs_on "$p" "$runs_on")" "$run_shell") ;;
+    .github/workflows/*.yml) want=$(filled_text "$(cat "$tpl/$p")" "$(workflow_runs_on "$p" "$runs_on")" "$(workflow_shell "$p" "$runs_on" "$run_shell")") ;;
     *) want=$(cat "$tpl/$p") ;;
   esac
   if [ "$(same_text "$(cat "$p")" "$want")" = yes ]; then current=$((current + 1)); else changed="$changed $p"; fi
@@ -315,12 +315,12 @@ for p in $changed $missing $defaults $newfiles; do
   case "$p" in
     .github/workflows/*.yml)
       case " $refused " in *" $p "*) continue ;; esac
-      w_runs=$(workflow_runs_on "$p" "$runs_on")
-      w_text=$(filled_text "$(cat "$tpl/$p")" "$w_runs" "$run_shell")
+      w_runs=$(workflow_runs_on "$p" "$runs_on"); w_shell=$(workflow_shell "$p" "$runs_on" "$run_shell")
+      w_text=$(filled_text "$(cat "$tpl/$p")" "$w_runs" "$w_shell")
       w_was=""; [ ! -f "$p" ] || w_was=$(ci_runs_on "$(cat "$p")")
       dir_of "$p"; [ -d "$do_d" ] || mkdir -p "$do_d"
       printf '%s\n' "$w_text" > "$p"
-      report_written "$p" "$tpl/$p" "$w_runs" "$runs_on" "$w_was" "$w_text" "$run_shell" ;;
+      report_written "$p" "$tpl/$p" "$w_runs" "$runs_on" "$w_was" "$w_text" "$w_shell" ;;
     *)
       # A copy that cannot be made stops the sync and says so. It used to
       # be unchecked, and a sync that could not write a helper went on to
@@ -340,7 +340,7 @@ for p in $changed $missing $defaults $newfiles; do
   esac
   written="$written $p"
 done
-[ -z "$w_exec" ] || chmod +x $w_exec 2>/dev/null || true
+[ -z "$w_exec" ] || chmod +x $w_exec 2>/dev/null || true; design_regenerate "$written"
 # Forced, since it is the sync's own file and a project may ignore .claude/.
 if [ -n "$record" ]; then
   { mkdir -p .claude && printf '%s\n' "$version" > "$record" && git add -f -- "$record"; } || { echo "The sync could not record the release in $record, so it stops here. Check that the path is writable, then run it again." >&2; exit 1; }

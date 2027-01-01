@@ -8,7 +8,7 @@
 # manual (scripts/ci/setup-paths.txt, "manual PATH") unless it still has
 # the shipped name.
 step_template() {
-  st_t=$(filled_text "$(cat "$tpl/$1")" "$(workflow_runs_on "$1" "$runs_on")" "$run_shell")
+  st_t=$(filled_text "$(cat "$tpl/$1")" "$(workflow_runs_on "$1" "$runs_on")" "$(workflow_shell "$1" "$runs_on" "$run_shell")")
   st_m=$(awk '$1 == "manual" && NF >= 2 { sub(/\r$/, "", $2); print $2; exit }' scripts/ci/setup-paths.txt 2>/dev/null)
   if [ -n "$st_m" ] && [ "$st_m" != SETUP.md ] && ! grep -q 'name: Fail when a setup file changed without SETUP\.md' "$1"; then
     printf '%s\n' "$st_t" | sed "s#\(name: Fail when a setup file changed without \)SETUP\.md#\1$st_m#"

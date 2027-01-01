@@ -35,6 +35,7 @@ AN_EOF
 applies_declared() {
   cat <<'AD_EOF'
 .github/workflows/deploy.yml	.claude/deploy.json
+.github/workflows/mock-pictures.yml	scripts/ci/mocks.txt
 AD_EOF
 }
 

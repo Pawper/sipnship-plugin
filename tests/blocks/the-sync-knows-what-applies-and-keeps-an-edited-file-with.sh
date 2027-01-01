@@ -144,4 +144,20 @@ cp "$fa_tpl/scripts/design/design-lib.sh" "$fa_d/scripts/design/"
 git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
 fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1)
 eq "a mock check left out is not switched on by the same run" "1 no no" "$(printf '%s\n' "$fa_out" | grep -c 'left out: scripts/ci/mock-check.sh') $([ -f "$fa_d/scripts/ci/mocks.txt" ] && echo yes || echo no) $([ -f "$fa_d/scripts/ci/mock-check.sh" ] && echo yes || echo no)"
+eq "and the mock pictures workflow goes with its script, so the project's system-changes check has nothing new to refuse" "0 1" "$([ -f "$fa_d/.github/workflows/mock-pictures.yml" ] && echo 1 || echo 0) $(printf '%s\n' "$fa_out" | grep -c 'left out: .github/workflows/mock-pictures.yml')"
+
+# Maya's rooftop-garden app keeps its audit on GitHub's machines: the shell is one that runs there, not the Git Bash path of its own runner.
+fa_d=$(fa_new); mkdir -p "$fa_d/.claude"
+printf 'jobs:\n  checks:\n    runs-on: [self-hosted, windows]\n    defaults:\n      run:\n        shell: '"'"'C:/Program Files/Git/bin/bash.exe'"'"' --noprofile --norc -eo pipefail {0}\n' > "$fa_d/.github/workflows/ci.yml"
+printf 'runs-on audit.yml ubuntu-latest\n' > "$fa_d/.claude/declined-steps.txt"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit --only board 2>&1)
+eq "a workflow kept on a hosted machine is filled with a shell that runs there" "3 0 ubuntu-latest" "$(grep -c '^ *shell: bash$' "$fa_d/.github/workflows/audit.yml") $(grep -c 'Program Files' "$fa_d/.github/workflows/audit.yml") $(ci_runs_on "$(cat "$fa_d/.github/workflows/audit.yml")")"
+
+# A design file the sync adds makes the generated design files stale: they are built in the same run, or the command is named.
+fa_d=$(fa_new); mkdir -p "$fa_d/scripts/design" "$fa_d/design"; printf '{}\n' > "$fa_d/design/tokens.json"
+cp "$fa_tpl/scripts/design/design-lib.sh" "$fa_d/scripts/design/"
+git -C "$fa_d" add -A; git -C "$fa_d" commit -q -m "a rooftop-garden app"
+fa_out=$(cd "$fa_d" && sh "$root/scripts/sync/sync-templates.sh" --apply --no-commit 2>&1)
+eq "a sync that adds the icon list builds the generated design files or names the command" "1" "$(printf '%s\n' "$fa_out" | grep -c '  generated: the design files were built again\|  generate: the sync changed a file the design files are built from')"
 rm -rf "$cl_d"

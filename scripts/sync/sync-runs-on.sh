@@ -11,6 +11,18 @@ workflow_runs_on() {
   printf '%s\n' "${wr_v:-$2}"
 }
 
+# workflow_shell PATH RUNS_ON SHELL
+# The shell filled into one workflow. SHELL is the one ci.yml uses, right only on the machine ci.yml runs on: a
+# workflow kept on one of GitHub's own machines (runs-on in .claude/declined-steps.txt) gets bash, which runs
+# there, and not a Git Bash path that exists only on the project's Windows runner.
+workflow_shell() {
+  ws_r=$(workflow_runs_on "$1" "")
+  case "$ws_r" in
+    ubuntu-*|macos-*|windows-latest|windows-20*) [ "$ws_r" = "$2" ] || { echo bash; return 0; } ;;
+  esac
+  printf '%s\n' "$3"
+}
+
 # runner_moved OLD NEW FILE
 # One plain sentence when a workflow's machines changed, nothing when they did not or either is unknown.
 runner_moved() {
