@@ -12,7 +12,8 @@
 # names the newest one. An open update whose checks failed an hour ago or more gets them one more try.
 #   ACTIONS_TOKEN       the workflow's own token, which may run failed checks again; GH_TOKEN when unset
 # It works in a folder of its own beside the checkout, so the drain's checkout is never moved. The sync writes only what
-# it always writes: a file the project changed is never replaced. Every way out says why and ends green.
+# it always writes: a file the project changed is never replaced, and is asked about once (update-ask.sh). Every way
+# out says why and ends green.
 
 # update_older A B: succeeds when release A is older than release B.
 update_older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]; }
@@ -156,9 +157,11 @@ update_main() {
       if [ "$base" != "origin/$default" ] && ! git merge -q --no-edit "origin/$default"; then
         git merge --abort; echo "The update's branch and $default changed the same lines, so nothing was added to it."; exit 1
       fi
-      sh "$plugin/scripts/sync/sync-templates.sh" --apply </dev/null ); then
-    echo "The update to $newer could not be made; what the sync said is above."; return 0
+      sh "$plugin/scripts/sync/sync-templates.sh" --apply </dev/null ) > "$up_tmp/sync.log" 2>&1; then
+    cat "$up_tmp/sync.log"; echo "The update to $newer could not be made; what the sync said is above."; return 0
   fi
+  cat "$up_tmp/sync.log"
+  if [ -f "$(dirname "$0")/update-ask.sh" ]; then . "$(dirname "$0")/update-ask.sh"; update_ask "$repo" "$up_tmp/sync.log" "$up_tmp/copy"; fi
   if git_bounded 120 diff --quiet "origin/$default" "refs/heads/$branch"; then echo "Release $newer changes nothing this project takes."; return 0; fi
   git_bounded 300 push -q origin "refs/heads/$branch:refs/heads/$branch" || { echo "The update to $newer could not be pushed: the queue's sign-in was not accepted for it."; return 0; }
   title="Update SipNShip to release $newer"

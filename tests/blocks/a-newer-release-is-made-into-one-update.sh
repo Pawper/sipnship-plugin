@@ -38,6 +38,7 @@ case "$*" in
   *"pulls/12 --jq .head.sha"*) echo abc123 ;;
   *"actions/runs?head_sha=abc123"*) cat "$MU_CHECKS" 2>/dev/null ;;
   *rerun-failed-jobs*) printf 'token %s\n' "$GH_TOKEN" >> "$MU_LOG" ;;
+  *"issues?labels=update-ask"*) cat "${MU_ASKED:-/dev/null}" ;;
   *"-X POST"*) echo 12 ;;
   *"-X PATCH"*) echo 12 ;;
   *"actions/runs?status=in_progress"*) cat "$MU_RUNS" 2>/dev/null ;;
@@ -80,6 +81,32 @@ eq "a later release is added to the open change" "Release 1.3.0 was added to cha
 eq "as another commit, never a replacement" "1.3.0 yes" "$(git -C "$mu/origin.git" show template-sync-1.2.0:.claude/sipnship-release.txt) $(git -C "$mu/origin.git" merge-base --is-ancestor "$mu_before" template-sync-1.2.0 && echo yes)"
 printf '1.2.0\n' > "$mu/fix"; printf 'main\nfix-the-beds\n' > "$mu/runs"; : > "$mu/pulls"
 eq "a fix does not wait for the builder's own work" "Release 1.2.0 fixes something broken, so this update does not wait.|Change 12 brings this project to release 1.4.0." "$(mu_run 1.4.0 | grep -e 'does not wait' -e 'brings this project' | paste -sd '|' -)"
+
+# A file the builder changed is left as it is and asked about once (update-ask.sh).
+. "$root/templates/scripts/ci/queue/update-ask.sh"
+mkdir -p "$mu/project/scripts/ci"
+printf 'Plugin 1.4.0. Plugin-owned files here: 3\n  differs:  scripts/a.sh (edited here since it was synced; kept unless --force)\n  differs:  scripts/b.sh\n  differs:  scripts/c.sh (edited here since it was synced; kept unless --force)\n' > "$mu/sync.log"
+printf '# kept\nscripts/c.sh | the roof has no tap | 4\n' > "$mu/project/scripts/ci/template-exceptions.txt"
+eq "only a changed file with no written reason to differ is asked about" "scripts/a.sh" "$(update_ask_files "$mu/sync.log" "$mu/project")"
+. "$root/templates/scripts/ci/ask-lib.sh"
+eq "the ask keeps the ask rule: short names, plain words, one recommended" "one" "$(update_ask_text scripts/a.sh | ask_check)"
+rm -f "$mu/project/scripts/ci/template-exceptions.txt"
+cat > "$mu/plugin/scripts/sync/sync-templates.sh" <<'FX'
+#!/bin/sh
+cat "$MU_SYNC_SAYS"
+mkdir -p .claude && printf '%s\n' "$NEWER" > .claude/sipnship-release.txt
+git add -A && git commit -q -m "Sync to $NEWER"
+FX
+printf '  differs:  scripts/a.sh (edited here since it was synced; kept unless --force)\n' > "$mu/sync.log"
+: > "$mu/pulls"; : > "$mu/log"; : > "$mu/runs"; : > "$mu/asked"
+export MU_SYNC_SAYS="$mu/sync.log" MU_ASKED="$mu/asked"
+mu_said=$(mu_run 1.5.0)
+eq "the update asks, and goes on" "1 1" "$(printf '%s\n' "$mu_said" | grep -c '^Issue 12 asks what to do with your own changes.$') $(printf '%s\n' "$mu_said" | grep -c '^Change 12 brings this project to release 1.5.0.$')"
+eq "the ask is posted before the issue is set to waiting" "comments labels" "$(grep -o 'issues/12/[a-z]*' "$mu/log" | sed 's#.*/##' | paste -sd ' ' -)"
+printf '<!-- sipnship-update-ask scripts/a.sh -->\n' > "$mu/asked"; : > "$mu/log"
+mu_run 1.6.0 >/dev/null
+eq "the same file is not asked about again" "0" "$(grep -c -- '-X POST repos/maya/rooftop-garden/issues ' "$mu/log")"
+unset MU_SYNC_SAYS MU_ASKED
 rm -rf "$mu"
 
 # A release is marked as a fix by the change it carries saying so, never by hand at release time.
