@@ -424,7 +424,7 @@ test('the connection stays while the listener runs, with no session seen, and lo
   let looks = 0;
   const conn = wake.run({ env, repoId: 6161, root: roots['6161'], Socket, timers: t, tick: async () => { looks++; return { outcome: 'nothing to start', model: false }; } });
   made[0].onopen();
-  for (let i = 0; i < 40; i++) await t.beat();
+  for (let i = 0; i < 10; i++) await t.beat();
   await settle();
   assert.strictEqual(looks, 1);
   conn.stop();
@@ -445,7 +445,7 @@ test('status says what is true when the listener holds the project and the conne
   const o = sink();
   wake.status({ env, cwd: '.', out: o, repoOf: () => 'maya/market-stall' });
   assert.ok(!/not listening now/.test(o.text));
-  assert.ok(/connecting|starts your drive here/.test(o.text));
+  assert.ok(/listening for maya\/market-stall/.test(o.text));
 });
 
 test('a look is its own message, for its own repository, and never a wake', () => {

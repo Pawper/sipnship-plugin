@@ -62,8 +62,8 @@ const touchAlive = (env = process.env, now = Date.now()) => touch(env, 'alive', 
 
 /** How long the listener's last sign of life counts: as listen.js reads it for the brief. */
 const LISTENER_ALIVE_MS = 6 * 60000;
-/** Heartbeats between two looks the connection makes on its own while the listener holds it: twenty minutes, the timed drive's beat. */
-const LOOK_EVERY = 40;
+/** Heartbeats between two looks the connection makes on its own while the listener holds it: five minutes (#7181). The gate in front of each look is free and skips it when nothing changed, so a ready issue or a landing starts a round within minutes. */
+const LOOK_EVERY = 10;
 
 /** The listener's state on this machine: whether the person said Yes to it, and the projects it holds with their folders. */
 function listenerState(env = process.env) {
@@ -382,14 +382,9 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   if (refused && refused.connectedAt === entry.connectedAt) { out.write(`${NOT_CONNECTED}\n`); return 0; }
   const pid = readPid(env, entry.repoId);
   const state = pid ? older.pidState(pid) : 'gone';
-  const holds = listenerAlive(env) && !!listenerState(env).roots[String(entry.repoId)];
   const lines = readLog(env, 200).filter((l) => l.includes(`[${entry.repoId}]`)).slice(-8);
   const said = lines.length ? `Last things it did:\n${lines.map((l) => `  ${l}`).join('\n')}\n` : 'It has not done anything yet.\n';
-  out.write(state === 'running'
-    ? `This machine is listening for ${entry.fullName}: a press on the dashboard starts your drive here.\n`
-    : holds
-      ? `This machine is connecting for ${entry.fullName}: a press on the dashboard starts your drive here within a minute.\n`
-      : `This machine is not listening for ${entry.fullName} now. Turn the listener on here (npx sipnship listen on) and a press starts your drive here, with no session open; until then a press waits for your drive's next look.\n`);
+  out.write(`${require('./listen-answer').answer({ env, entry, connection: state === 'running' }).line}\n`);
   out.write(said);
   // A process this account may not signal is said as that, with the one step that ends it, never as running (#3390).
   if (state === 'unreachable') out.write(`The connection recorded for this project (process ${pid}) is running at a level this account cannot read or end. ${older.stepToEnd(pid)}\n`);
@@ -397,4 +392,4 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   return 0;
 }
 
-module.exports = { start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, lockPath, lockedBy, BEAT_MS, LIVE_MS, NOT_CONNECTED };
+module.exports = { listenerState, start, startAll, joinListener, listenerAlive, run, status, readWake, readLook, writeLog, readLog, retryMs, touchSeen, sessionsAlive, mainRoot, launchRun, lockPath, lockedBy, BEAT_MS, LIVE_MS, NOT_CONNECTED };

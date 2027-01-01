@@ -280,7 +280,7 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
 // The plugin release this copy of the listener was started from, or undefined when it cannot be read.
 function ownRelease() { return require('./plugin-versions').versionOf(path.join(__dirname, '..', '.claude-plugin', 'plugin.json')); }
 
-function status({ env = process.env, out = process.stdout, run, platform } = {}) {
+function status({ env = process.env, out = process.stdout, run, platform, cwd = process.cwd() } = {}) {
   const s = readState(env);
   out.write(`The listener is ${s.on ? 'on' : 'off'}${s.on && briefCan(env) ? ' and running' : s.on ? ', but not running now' : ''}.\n`);
   if (s.on && s.release) out.write(`It is running release ${s.release}${s.since ? ` since ${s.since}` : ''}.\n`);
@@ -292,6 +292,10 @@ function status({ env = process.env, out = process.stdout, run, platform } = {})
     const held = Object.keys(s.roots || {}).map((id) => (tokens.find(id, env) || {}).fullName).filter(Boolean);
     out.write(held.length ? `It listens for: ${held.join(', ')}.\n` : 'It listens for no repository yet.\n');
   }
+  // The same answer `wake status` gives for the project this folder is in, in the same words (#7189).
+  let here;
+  try { here = tokens.find(require('./connect').remoteRepo(cwd), env); } catch { here = undefined; }
+  if (here) out.write(`${require('./listen-answer').answer({ env, entry: here }).line}\n`);
   out.write('What this machine did for you:\n');
   const rows = requestLog.recent(20, env);
   if (!rows.length) out.write('  Nothing yet.\n');
@@ -315,7 +319,10 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   const said = yes ? 'on' : got && got.failed ? 'failed' : got === 'closed' ? 'closed' : 'no';
   if (entry) markAsk(entry.repoId, said, env, now(), got && got.failed);
   if (!yes) {
-    out.write(said === 'failed' ? 'The question could not be shown on this screen, so nothing was turned on.\n' : said === 'closed' ? 'The question was closed without an answer, so nothing was turned on.\n' : 'The answer was No, so nothing was turned on.\n');
+    // The reason is said here, with what to do, never left in a file (#7189).
+    const main = said === 'failed' ? require('./wake').mainRoot(cwd) : undefined;
+    const fromMain = main && path.resolve(main) !== path.resolve(cwd) ? ` This is a side copy of the project; run npx sipnship listen on from the project's main folder, ${main}.` : '';
+    out.write(said === 'failed' ? `The question could not be shown on this screen${got.failed ? `: ${got.failed}` : ''}, so nothing was turned on.${fromMain}\n` :said === 'closed' ? 'The question was closed without an answer, so nothing was turned on.\n' : 'The answer was No, so nothing was turned on.\n');
     return false;
   }
   return turn(true, { env, out, cwd, repo, register, start }) === 0;
