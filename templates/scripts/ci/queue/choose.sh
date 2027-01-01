@@ -56,28 +56,25 @@ fetch_pr_head() {
 }
 
 migration_blocks() {
-  [ -f .claude/numbering.txt ] || return 0
-  mb_glob=$(numbering_glob "$(cat .claude/numbering.txt)" migration)
-  [ -n "$mb_glob" ] || return 0
+  # No numbering line used to end the gate here and let unrun migrations through (#7211); now added files under migrations/ are held.
+  mb_glob=""
+  [ ! -f .claude/numbering.txt ] || mb_glob=$(numbering_glob "$(cat .claude/numbering.txt)" migration)
   mb_manual=SETUP.md
   [ -f "$here/setup-paths.txt" ] && mb_manual=$(setup_manual "$(cat "$here/setup-paths.txt")")
   # A gate that cannot look must block, not pass: a fetch that failed once
   # let two unrun migrations onto main.
-  # Fetch the pull request into a ref of its own and read that. Fetching
-  # main and the pull request together and then reading FETCH_HEAD names
-  # main, the first ref fetched: the gate compared main with itself, saw
-  # no migration added, and let three unrun migrations through.
+  # Fetch the pull request into a ref of its own: FETCH_HEAD named main, so the gate compared main with itself and let three unrun migrations through.
   gitb fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" 2>/dev/null || { echo "its migrations could not be checked (fetching $base failed); it waits for the next round"; return 0; }
-  # The head as the pull request reports it, from its pull ref or, when
-  # GitHub's pull ref lags, its branch.
   mb_head=$(fetch_pr_head "$1") || { echo "its migrations could not be checked yet: $fph_why"; return 0; }
   mb_added=$(gitb diff --name-only --diff-filter=A "origin/$base...$mb_head" 2>/dev/null)
-  # Files added under a migrations folder that the glob does not match
-  # mean the glob is wrong, and the gate would see nothing; say so.
+  # Files under a migrations folder the glob misses mean the glob is wrong; say so.
   mb_stray=$(printf '%s\n' "$mb_added" | tr '\\' '/' | awk '/(^|\/)migrations\//' | while IFS= read -r mb_f; do
     [ -n "$mb_f" ] || continue
+    [ -n "$mb_glob" ] || { printf '%s\n' "$mb_f"; continue; }
     set -f; case "$mb_f" in $mb_glob) ;; *) printf '%s\n' "$mb_f" ;; esac; set +f
   done | head -n 1)
+  if [ -n "$mb_stray" ] && [ -z "$mb_glob" ]; then echo "it adds $mb_stray under a migrations folder that the migration glob in .claude/numbering.txt (none is set) does not match; add a migration line there so the gate can see it"; return 0; fi
+  [ -n "$mb_glob" ] || return 0
   if [ -n "$mb_stray" ]; then echo "it adds $mb_stray under a migrations folder that the migration glob in .claude/numbering.txt ($mb_glob) does not match; fix the glob so the gate can see it"; return 0; fi
   mb_pending=$(pending_migrations "$(gitb show "$mb_head:$mb_manual" 2>/dev/null)" "$mb_added" "$mb_glob")
   [ -n "$mb_pending" ] || return 0

@@ -61,3 +61,23 @@ eq "no migration added, nothing" "" "$(pending_migrations "$manual" 'src/a.ts' '
 eq "a manual line without the extension still counts, and still blocks when not yet run" "0002_profiles.sql	not yet run" "$(pending_migrations '| 0002_profiles | Not yet run |' 'supabase/migrations/0002_profiles.sql' 'supabase/migrations/*.sql')"
 eq "a manual line without the extension marked done passes" "" "$(pending_migrations '| 0002_profiles | Done 2026-10-10 |' 'supabase/migrations/0002_profiles.sql' 'supabase/migrations/*.sql')"
 
+
+# The queue's gate itself, on a real repository: a green change that adds an
+# unrun database change is left in line with its reason, in every project,
+# including one with no numbering file or a glob that misses its folder (#7211).
+. "$root/templates/scripts/ci/git-bounded-lib.sh"
+. "$root/templates/scripts/ci/queue/choose.sh"
+mq=$(mktemp -d); git init -q -b main "$mq/origin"
+(cd "$mq/origin" && git config user.email t@t && git config user.name t && git config core.autocrlf false &&
+  printf '| 0001_plots.sql | Done 2026-12-01 |\n' > SETUP.md && git add -A && git commit -qm base &&
+  git checkout -q -b pr && mkdir -p db/migrations && echo 'select 1;' > db/migrations/0002_beds.sql && git add -A && git commit -qm add && git checkout -q main)
+git clone -q "$mq/origin" "$mq/work"; (cd "$mq/work" && git fetch -q origin pr:refs/remotes/origin/pr)
+base=main; here="$mq/none"
+pr_field() { echo pr; }
+fetch_pr_head() { git rev-parse refs/remotes/origin/pr; }
+mq_run() { (cd "$mq/work" && migration_blocks 7); }
+eq "no numbering file: an added database change still waits" "it adds db/migrations/0002_beds.sql under a migrations folder that the migration glob in .claude/numbering.txt (none is set) does not match; add a migration line there so the gate can see it" "$(mq_run)"
+mkdir -p "$mq/work/.claude"; printf 'migration db/migrations/*.sql\n' > "$mq/work/.claude/numbering.txt"
+eq "a glob that fits: an unrun database change waits and says so" "it adds migration 0002_beds.sql, which is not in the manual in SETUP.md; run it, mark it Done in the manual on this branch, then queue it again" "$(mq_run)"
+printf 'migration other/*.sql\n' > "$mq/work/.claude/numbering.txt"
+eq "a glob that misses its folder waits" wait "$(case "$(mq_run)" in *"does not match"*) echo wait ;; *) echo passed ;; esac)"
