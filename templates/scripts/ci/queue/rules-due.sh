@@ -21,7 +21,7 @@
 #   GREEN   how many open changes the published state calls green
 #   SINCE   seconds since the state was last published
 #   NOW     the epoch now
-#   STUCK   how many open changes are green on every check and not held for
+#   STUCK   how many open changes are green on every check and not held (for
 #           over QUEUE_DUE_STUCK_MINUTES (default 10), read per change from
 #           its own check runs by green-stuck-audit.sh; 0 or nothing when
 #           none (#2406).
@@ -49,6 +49,14 @@ drain_due_reason() {
       if (stuck > 0) { printf "%d change(s) have been green and unheld for over %d minutes and did not land\n", stuck, stuckmin; exit }
       if (green > 0 && hold <= now && since >= greenmin * 60) { printf "%d change(s) have been green for %d minutes with nothing running\n", green, int(since / 60); exit }
     }'
+}
+
+# drain_due_none ACTIVE MODE STUCK LEFT: why nothing is owed, in one plain
+# line. LEFT names the open changes not counted and why, empty when none.
+drain_due_none() {
+  if [ "${1:-0}" -gt 0 ]; then echo "a queue run is already going or waiting to start"
+  elif [ "${3:-0}" -gt 0 ] && { [ "$2" = drain ] || [ "$2" = draining ]; }; then echo "the queue's page says a run is going"
+  else echo "no open change is ready and waiting${4:+ ($4)}"; fi
 }
 
 # drain_due_hold BODY: the latest end of a published hold, as the epoch, 0

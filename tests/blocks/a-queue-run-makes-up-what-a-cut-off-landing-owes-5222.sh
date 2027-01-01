@@ -93,7 +93,7 @@ chmod +x "$ow/bin/gh"
 ow_due() { (cd "$ow/p" && PATH="$ow/bin:$PATH" OW_OWED=$1 OW_TAGS=$2 GH_REPO=maya/garden DUE_FREQUENT=yes GITHUB_OUTPUT=/dev/null sh "$ow_q/due.sh" 2>/dev/null); }
 eq "a turned-away run that nothing followed owes a drain" "A drain is owed: a queue run was turned away and none has followed it." "$(ow_due yes refs/tags/plugin-v1.0.2)"
 eq "a new version with no tag owes a drain" "A drain is owed: main's version has no release tag yet (plugin-v1.0.2)." "$(ow_due no refs/tags/plugin-v1.0.0)"
-eq "tagged and nothing asked: none owed" "No drain is owed; ending here." "$(ow_due no refs/tags/plugin-v1.0.2)"
+eq "tagged and nothing asked: none owed" "No drain is owed: no open change is ready and waiting; ending here." "$(ow_due no refs/tags/plugin-v1.0.2)"
 eq "the scripts and their plugin copies are the same" "" "$(for f in queue/owed.sh queue/deploy.sh queue/lock.sh queue/due.sh queue/rules-deploy.sh merge-queue.sh; do [ ! -d "$root/../scripts/ci" ] || cmp -s "$root/templates/scripts/ci/$f" "$root/../scripts/ci/$f" || echo "$f differs"; done)"
 eq "the plugin owns the new file" "1" "$(grep -cx 'scripts/ci/queue/owed.sh' "$root/templates/OWNED.txt")"
 mv "$ow" "$ow.done" 2>/dev/null || true

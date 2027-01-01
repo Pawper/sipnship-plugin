@@ -35,7 +35,9 @@ since=0
 [ -z "$stamp" ] || since=$(( now - $(date -u -d "$stamp" +%s 2>/dev/null || echo "$now") ))
 
 # Green and unheld per change, from each one's own check runs, so a state that is rewritten often cannot hide it.
-stuck=$(GREEN_STUCK_MINUTES="${QUEUE_DUE_STUCK_MINUTES:-10}" sh "$here/../green-stuck-audit.sh" 2>/dev/null | grep -c . || true)
+audit=$(GREEN_SAY_LEFT=yes GREEN_STUCK_MINUTES="${QUEUE_DUE_STUCK_MINUTES:-10}" sh "$here/../green-stuck-audit.sh" 2>/dev/null | tr -d '\r')
+stuck=$(printf '%s\n' "$audit" | grep -c '^#' || true)
+left=$(printf '%s\n' "$audit" | sed -n 's/^left //p' | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')
 
 # A batch whose sign-off check has finished: its run ended, and the drain that asked for it is gone (queue/wake-batch.sh).
 bdone=0
@@ -75,7 +77,7 @@ fi
 if [ -n "$why" ]; then
   echo "A drain is owed: $why."
 else
-  echo "No drain is owed; ending here."
+  echo "No drain is owed: $(drain_due_none "$active" "$mode" "${stuck:-0}" "$left"); ending here."
   echo "skip=yes" >> "$out"
 fi
 exit 0

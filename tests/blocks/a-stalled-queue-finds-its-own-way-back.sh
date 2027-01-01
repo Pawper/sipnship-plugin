@@ -108,3 +108,37 @@ eq "a change whose only unfinished check is another job is not green" "0" "$(wo_
 eq "a paused change is never counted as waiting" "0" "$(wo_run now "$wo_two" "$(printf '934\n')" "$(printf 'in_progress\t\t\ttests\n')" "$wo_green")"
 eq "a paused change beside a ready one still starts one drain, for the ready one" "1" "$(wo_run now "$wo_two" "$(printf '934\n')" "$wo_green" "$wo_green")"
 rm -rf "$wo_dir"
+
+# A hold taken off by hand, with no other event to hear: the scheduled pass itself owes the drain (due.sh with a stand-in gh).
+ho=$(mktemp -d); mkdir -p "$ho/bin" "$ho/p"
+cat > "$ho/bin/gh" <<'HOEOF'
+#!/bin/sh
+case "$*" in
+  *git/ref/queue/*) exit 1 ;;
+  *is_batch*) ;;
+  *'title == "Merge queue"'*) cat "$HO/body" ;;
+  *labels=queue:paused*) ;;
+  *"/pulls?"*) cat "$HO/pulls" ;;
+  *"/pulls/7"*) echo sha7 ;;
+  *sha7/check-runs*) cat "$HO/checks" ;;
+esac
+exit 0
+HOEOF
+chmod +x "$ho/bin/gh"
+ho_due() { # MODE PULLS CHECKS: the scheduled pass's own line
+  printf '{"mode":"%s","holds":[],"open":[]}' "$1" > "$ho/body"; printf '%s\n' "$2" > "$ho/pulls"; printf '%s\n' "$3" > "$ho/checks"
+  (cd "$ho/p" && PATH="$ho/bin:$PATH" HO=$ho GH_REPO=maya/garden DUE_FREQUENT=yes GITHUB_OUTPUT=/dev/null sh "$root/templates/scripts/ci/queue/due.sh" 2>/dev/null)
+}
+ho_old=$(date -u -d '-55 minutes' +%Y-%m-%dT%H:%M:%SZ); ho_now=$(date -u -d '-5 seconds' +%Y-%m-%dT%H:%M:%SZ)
+ho_free=$(printf '7\tfree\tCloses #1')
+ho_green=$(printf 'completed\tsuccess\t%s\tCI passed' "$ho_old")
+ho_owed="A drain is owed: 1 change(s) have been green and unheld for over 10 minutes and did not land."
+ho_none="No drain is owed: no open change is ready and waiting"
+eq "a green change whose hold came off is owed a drain at the next pass" "$ho_owed" "$(ho_due idle "$ho_free" "$ho_green")"
+eq "one whose checks only just finished waits for their own run, and the line says so" "$ho_none (#7 turned green only minutes ago); ending here." "$(ho_due idle "$ho_free" "$(printf 'completed\tsuccess\t%s\tCI passed' "$ho_now")")"
+eq "a cancelled run left behind beside a passed summary does not hide it" "$ho_owed" "$(ho_due idle "$ho_free" "$(printf '%s\ncompleted\tcancelled\t%s\ttests' "$ho_green" "$ho_old")")"
+eq "a page saying a run is going is named as the reason" "No drain is owed: the queue's page says a run is going; ending here." "$(ho_due draining "$ho_free" "$ho_green")"
+eq "a held change is not owed, and the line says so" "$ho_none (#7 is held); ending here." "$(ho_due idle "$(printf '7\theld\tCloses #1')" "$ho_green")"
+eq "a failed check is not owed, and the line says so" "$ho_none (#7 has a check that has not passed); ending here." "$(ho_due idle "$ho_free" "$(printf '%s\ncompleted\tfailure\t%s\ttests' "$ho_green" "$ho_old")")"
+eq "with nothing open the line still says why" "$ho_none; ending here." "$(ho_due idle '' '')"
+mv "$ho" "$ho.done" 2>/dev/null || true
