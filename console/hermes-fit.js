@@ -31,6 +31,7 @@ const SAY = {
   'set-aside': "A Hermes agent worked on it twice, but the project's own folder changed while it worked, so SipNShip could not be sure the work was only the agent's and set it aside both times.",
   'not-started': 'A Hermes agent could not be started for it twice, so it is left for Claude.',
   failed: 'A Hermes agent tried it and could not finish, so it will not be tried again until the words change.',
+  'local-failed': 'The local model on your computer could not finish this one, so it goes to the next helper on the list. The next job tries the local model again.',
 };
 
 /** The files named by the first Touches line near the top of the body, or null when there is none. */
@@ -73,6 +74,8 @@ const marker = (reason) => `<!-- sipnship:left-for-claude ${reason} -->`;
 
 /** The note an issue gets when it is left for Claude: plain words, no number, the hidden mark so it is said once. */
 function leftNote(reason, kept) {
+  // A job the local model could not finish is not Claude's yet: it moves along the list (spec 044, rule 3).
+  if (reason === 'local-failed') return { reason, body: `${SAY[reason]}${keptWords(kept)} Nothing is wrong.\n${marker(reason)}` };
   return { reason, body: `SipNShip left this one for Claude. ${SAY[reason] || ''}${reason === 'failed' ? keptWords(kept) : ''} Nothing is wrong; a Hermes agent only takes small, clearly named changes.\n${marker(reason)}` };
 }
 

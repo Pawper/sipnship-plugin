@@ -100,16 +100,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  */
 function unpaidLine(line) {
   // Read here, not at the top: workflow-rules reads PAID from this file, so a top-level read would be a circle.
-  const { workflowParam } = require('./workflow-rules.js');
+  const { workflowParam, listOf } = require('./workflow-rules.js');
   const canon = workflowParam(line);
   if (!canon) return undefined;
   const ok = (c) => !has(PAID, c.provider);
   const kinds = {};
   for (const [kind, k] of Object.entries(JSON.parse(canon).kinds)) {
-    const left = [k.first, k.second, USUAL[kind].first, USUAL[kind].second].filter(ok);
-    const first = left[0];
-    const second = left.find((c) => !same(c, first));
-    kinds[kind] = ok(k.first) && ok(k.second) ? k : first && second ? { first, second } : USUAL[kind];
+    if (listOf(k).every(ok)) { kinds[kind] = k; continue; }
+    const left = listOf(k).filter(ok);
+    // The recommended setup only fills a list that is left with fewer than two.
+    for (const c of listOf(USUAL[kind])) if (left.length < 2 && ok(c) && !left.some((b) => same(b, c))) left.push(c);
+    const [first, second, ...then] = left;
+    kinds[kind] = left.length >= 2 ? { first, second, ...(then.length ? { then } : {}) } : USUAL[kind];
   }
   const clean = JSON.stringify({ v: 1, kinds });
   return clean === canon ? undefined : clean;

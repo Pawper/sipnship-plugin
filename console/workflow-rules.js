@@ -28,6 +28,12 @@ function choiceOk(c) {
 
 const sameChoice = (a, b) => a.harness === b.harness && a.provider === b.provider && a.model === b.model && a.effort === b.effort && a.thinking === b.thinking;
 
+// A kind's whole list in the order it is tried: the first two places, then those after them (spec 044), up to four.
+const LIST_MAX = 4;
+const PLACES = ['first', 'second', 'third', 'fourth'];
+const listOf = (k) => [k.first, k.second, ...(k.then || [])];
+const settingOf = ([first, second, ...then]) => ({ first, second, ...(then.length ? { then } : {}) });
+
 function out(c) {
   const o = { harness: c.harness, provider: c.provider, model: c.model };
   if (c.effort !== undefined) o.effort = c.effort;
@@ -44,19 +50,20 @@ function workflowParam(s) {
   const kinds = {};
   for (const kind of CATALOGUE.kinds) {
     const k = o.kinds[kind];
-    if (!isObject(k) || Object.keys(k).some((n) => n !== 'first' && n !== 'second')) return undefined;
-    if (!choiceOk(k.first) || !choiceOk(k.second) || sameChoice(k.first, k.second)) return undefined;
-    if (kind === 'large-change' && (k.first.harness === 'hermes' || k.second.harness === 'hermes')) return undefined;
-    kinds[kind] = { first: out(k.first), second: out(k.second) };
+    if (!isObject(k) || Object.keys(k).some((n) => n !== 'first' && n !== 'second' && n !== 'then')) return undefined;
+    if (k.then !== undefined && (!Array.isArray(k.then) || !k.then.length)) return undefined;
+    const list = listOf(k);
+    if (list.length > LIST_MAX || !list.every(choiceOk) || list.some((c, i) => list.slice(0, i).some((b) => sameChoice(b, c)))) return undefined;
+    if (kind === 'large-change' && list.some((c) => c.harness === 'hermes')) return undefined;
+    kinds[kind] = settingOf(list.map(out));
   }
   if (Object.keys(o.kinds).some((k) => !CATALOGUE.kinds.includes(k))) return undefined;
   return JSON.stringify({ v: 1, kinds });
 }
 
-// What the drive can act on: the first Claude choice of a kind, first before second, as its model and effort.
+// What the drive can act on: the first Claude choice of a kind, in the list's order, as its model and effort.
 function claudeFor(kinds, kind) {
-  const k = kinds[kind];
-  return [k.first, k.second].find((c) => c.harness === 'claude');
+  return listOf(kinds[kind]).find((c) => c.harness === 'claude');
 }
 
 function driveChoices(line) {
@@ -75,13 +82,13 @@ function hermesChoice(line, kind) {
   return k && k.first.harness === 'hermes' ? k.first : undefined;
 }
 
-// The saved choice of a kind of work, first or second, that is a Hermes agent and is the very choice given; else
+// The saved choice of a kind of work, anywhere on its list, that is a Hermes agent and is the very choice given; else
 // undefined. A round started for a choice the saved workflow does not name is refused.
 function hermesNamed(line, kind, given) {
   const canon = workflowParam(line);
   const k = canon && JSON.parse(canon).kinds[kind];
   if (!k || !given) return undefined;
-  return [k.first, k.second].find((c) => c.harness === 'hermes' && c.provider === given.provider && c.model === given.model && c.effort === given.effort && c.thinking === given.thinking);
+  return listOf(k).find((c) => c.harness === 'hermes' && c.provider === given.provider && c.model === given.model && c.effort === given.effort && c.thinking === given.thinking);
 }
 
 // Maya's "Send to" on one issue (spec 037) is kept as a label on the issue, `send:claude` or `send:hermes`: only someone
@@ -116,12 +123,13 @@ function sentLine(line, kind, harness, paidWhy = () => '') {
   const kinds = canon ? JSON.parse(canon).kinds : JSON.parse(JSON.stringify(USUAL));
   const setting = kinds[kind];
   if (!setting || setting.first.harness === harness) return line;
-  const own = [setting.first, setting.second, USUAL[kind].first, USUAL[kind].second];
+  const own = [...listOf(setting), USUAL[kind].first, USUAL[kind].second];
   const plain = CATALOGUE.models.filter((m) => !Object.prototype.hasOwnProperty.call(PAID, m.provider)).map((m) => ({ harness: m.harness, provider: m.provider, model: m.model }));
   const first = [...own, ...plain].find((c) => c.harness === harness && !paidWhy(c));
   if (!first) return line;
   const taken = setting.second.harness === first.harness && setting.second.model === first.model;
-  kinds[kind] = { first, second: taken ? setting.first : setting.second };
+  const then = (setting.then || []).filter((c) => !(c.harness === first.harness && c.model === first.model));
+  kinds[kind] = { first, second: taken ? setting.first : setting.second, ...(then.length ? { then } : {}) };
   return workflowParam(JSON.stringify({ v: 1, kinds })) || line;
 }
 
@@ -182,14 +190,15 @@ function localBusy(r) {
 }
 
 /**
- * Who takes a round of this kind of work, from the saved workflow: { who: 'first' | 'second' | 'none', choice, hermes,
- * why }, or null when the project saved nothing (a recommended setup counts for nothing: a hosted model costs money, so
- * starting one is the builder's choice). `hermes` says the choice is a Hermes agent. The second takes the work when
- * Claude is out of usage or the computer is busy. A busy computer matters for a local model, which it would slow and be
- * slowed by; a hosted one does not wait for it, because the model work is elsewhere and a busy computer is the very
- * reason the second choice exists. A computer whose busyness cannot be read starts no Hermes agent at all.
+ * Who takes a round of this kind of work, from the saved workflow: { who: 'first' | 'second' | 'third' | 'fourth' |
+ * 'none', choice, hermes, why }, or null when the project saved nothing (a recommended setup counts for nothing: a hosted
+ * model costs money, so starting one is the builder's choice). `hermes` says the choice is a Hermes agent. The list is read
+ * from the top, and a later place takes the work when Claude is out of usage or the computer is busy. A busy computer
+ * matters for a local model, which it would slow and be slowed by; a hosted one does not wait for it, because the model
+ * work is elsewhere and a busy computer is the very reason a later place exists. A computer whose busyness cannot be read
+ * starts no Hermes agent at all. `localFailed` says the local model already could not do this job (spec 044, rule 3).
  */
-function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '', local, moveOff = '' } = {}) {
+function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy = () => '', local, moveOff = '', localFailed = false } = {}) {
   const canon = workflowParam(line);
   const k = canon && JSON.parse(canon).kinds[kind];
   if (!k) return null;
@@ -198,29 +207,31 @@ function turnFor(line, kind, { outOfUsage = false, machine = 'unknown', paidWhy 
   // one needs the computer free, since the model runs on it.
   const can = (c) => {
     if (c.harness === 'claude') return outOfUsage ? 'Claude is out of usage' : '';
+    if (localFailed && c.provider === 'local') return 'the local model could not finish this job';
     // A paid provider takes a job only when Maya allowed it and this month's spending leaves room under her limit.
     const paid = paidWhy(c);
     if (paid) return paid;
-    // A local job on a computer whose limits are read keeps to them: it waits for room, and goes to the second choice only after five minutes.
+    // A local job on a computer whose limits are read keeps to them: it waits for room, and goes to the next choice only after five minutes.
     if (local && c.provider === 'local') return local.busy || '';
     if (machine !== 'free' && machine !== 'busy') return 'how busy this computer is could not be read, so no Hermes agent was started';
     return machine === 'busy' && c.provider === 'local' ? 'this computer is busy and the model runs on it, so the job waits' : '';
   };
-  const answer = (who, why) => ({ who, choice: k[who], hermes: k[who].harness === 'hermes', why });
-  const blocked = { first: can(k.first), second: can(k.second) };
-  // A busy computer sends Claude's work to the second choice, but only when the second can take it.
-  if (!blocked.first && !blocked.second && k.first.harness === 'claude' && machine === 'busy') return answer('second', 'this computer is busy');
+  const list = listOf(k);
+  const answer = (i, why) => ({ who: PLACES[i], choice: list[i], hermes: list[i].harness === 'hermes', why });
+  const blocked = list.map(can);
+  const open = list.map((c, i) => i).filter((i) => !blocked[i]);
+  // A busy computer sends Claude's work to a later choice, but only when one can take it.
+  if (!blocked[0] && open.length > 1 && list[0].harness === 'claude' && machine === 'busy') return answer(open[1], 'this computer is busy');
   // The first choice is local and waiting for room: the job waits, nothing is retried, until five minutes have passed.
-  if (local && local.busy && k.first.provider === 'local' && !(local.waitedMs >= WAIT_BEFORE_SECOND_MS)) return { who: 'none', choice: undefined, hermes: false, waiting: true, why: local.busy };
-  // A switch rule (spec 044, rules 1 and 4) moves the job off Claude only when the row's other helper is not Claude and can
-  // take it now; a row that is Claude only, or whose other helper cannot, stays where it was.
-  if (moveOff) {
-    const to = ['first', 'second'].find((w, i, both) => k[w].harness !== 'claude' && !blocked[w] && k[both[1 - i]].harness === 'claude');
-    if (to) return answer(to, moveOff);
+  if (local && local.busy && !localFailed && list[0].provider === 'local' && !(local.waitedMs >= WAIT_BEFORE_SECOND_MS)) return { who: 'none', choice: undefined, hermes: false, waiting: true, why: local.busy };
+  // A switch rule (spec 044, rules 1 and 4) moves the job off Claude only when the row has Claude and another helper that
+  // is not Claude and can take it now; a row that is Claude only, or whose other helpers cannot, stays where it was.
+  if (moveOff && list.some((c) => c.harness === 'claude')) {
+    const to = open.find((i) => list[i].harness !== 'claude');
+    if (to !== undefined) return answer(to, moveOff);
   }
-  if (!blocked.first) return answer('first', 'first choice');
-  if (!blocked.second) return answer('second', blocked.first);
-  return { who: 'none', choice: undefined, hermes: false, why: `${blocked.first}; ${blocked.second}` };
+  if (open.length) return answer(open[0], open[0] === 0 ? 'first choice' : blocked[0]);
+  return { who: 'none', choice: undefined, hermes: false, why: [...new Set(blocked)].join('; ') };
 }
 
-module.exports = { workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, WAIT_BEFORE_SECOND_MS, sentTo, sentLine, SEND_PREFIX };
+module.exports = { listOf, workflowParam, driveChoices, hermesChoice, hermesNamed, turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, WAIT_BEFORE_SECOND_MS, sentTo, sentLine, SEND_PREFIX };

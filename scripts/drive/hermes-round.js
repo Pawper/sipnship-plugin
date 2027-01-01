@@ -347,7 +347,7 @@ async function runRoundMarked(root, number, { kind = 'small-change', ...d } = {}
   if (state.stopped) return said2('Stopped. Nothing was sent to GitHub.', { stopped: true, copy });
   // The runner's own word: what it checked before the model was called, and what it counted after.
   const run = (d.readRun || readRun)(resultFile);
-  if (run.started === false) return said(`The runner could not show that the fence and the model are as chosen (${run.why || 'no answer'}), so no model was called and nothing was started. The job is left for Claude.`, { copy, ledger });
+  if (run.started === false) return said(`The runner could not show that the fence and the model are as chosen (${run.why || 'no answer'}), so no model was called and nothing was started. The job is left for Claude.`, { copy, ledger, noStart: true });
   // The runner names how the turn ended; this reads that name and nothing else (not the exit code, not a guess from a flag).
   //   finished: go on.  unfinished: a job that ran and did not get an answer (steps or time used up, an error): a failed job, tried again as one.
   //   mismatch, network: the record or the guard says the round is not as chosen: set aside, never tried again on the same words.

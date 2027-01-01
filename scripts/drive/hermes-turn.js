@@ -19,13 +19,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('../../console/child');
-const { turnFor, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX, WAIT_BEFORE_SECOND_MS } = require('../../console/workflow-rules.js');
+const { turnFor, listOf, machineReading, localBusy, localHelpers, cardWorkedByAnother, workflowParam, sentTo, sentLine, SEND_PREFIX, WAIT_BEFORE_SECOND_MS } = require('../../console/workflow-rules.js');
 const { pickJob, leftNote, alreadyNoted } = require('../../console/hermes-fit.js');
-const { switchWhy, readRun, keptReading, readsUsage, HOUR } = require('../../console/usage-words.js');
+const { switchWhy, readRun, keptReading, readsUsage } = require('../../console/usage-words.js');
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
 const paidMonth = require('../../console/paid-month.js');
-const identity = require('./process-identity.js');
+const { heldUntil, holdLimit, providerName, hasNext } = require('./hermes-moves.js');
+const { sweep, localWorking } = require('./hermes-records.js');
 const { gh: ghProgram } = require('./gh-program.js');
 
 const KIND = 'small-change';
@@ -46,41 +47,6 @@ function clearUsage(root) { try { fs.unlinkSync(scratch(root, 'claude-usage.json
 const readRules = (root) => readJson(scratch(root, 'switch-rules.json'));
 const readWeekly = (root) => readJson(scratch(root, 'claude-weekly.json'));
 
-/**
- * A hosted provider that refused a job for its limit is not asked again until the time it gave, an hour at most, and an hour
- * when it gave none (spec 044, rule 2 and "Switching back").
- */
-const limitsFile = (root) => scratch(root, 'provider-limits.json');
-const heldUntil = (root, provider, now) => { const at = (readJson(limitsFile(root)) || {})[provider]; return typeof at === 'number' && at > now && at <= now + HOUR ? at : 0; };
-function holdLimit(root, provider, resetsAt, now) {
-  const until = typeof resetsAt === 'number' && resetsAt > now ? Math.min(resetsAt, now + HOUR) : now + HOUR;
-  writeJson(limitsFile(root), { ...(readJson(limitsFile(root)) || {}), [provider]: until });
-  return until;
-}
-const providerName = (provider) => paidMonth.PAID[provider] || 'The provider';
-
-/**
- * Ends a Hermes agent a tick that ended left behind: a job not ended and older than its own time allows. Only a process
- * that is still the one that was started (same start time and program) is ended; a number another program now holds, or one
- * the system will not name, is left alone and written down as left. Returns what it left alone, as { file, why }.
- */
-function sweep(dir, now = Date.now(), kill = round.killTree, who = identity.read) {
-  const left = [];
-  let files = [];
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return left; }
-  for (const f of files) {
-    const file = path.join(dir, f);
-    const s = readJson(file);
-    if (!s || s.ended || !s.pid || !Number.isFinite(Date.parse(s.started))) continue;
-    if (now - Date.parse(s.started) <= ((Number(s.budget) || round.BUDGET_SECONDS) + 120) * 1000) continue;
-    let result;
-    try { result = identity.endIfOurs(s, kill, who); } catch { result = 'unreadable'; }
-    if (result === 'ended' || result === 'gone') writeJson(file, { ...s, ended: true });
-    else { writeJson(file, { ...s, ended: true, left: result }); left.push({ file, why: identity.LEFT_ALONE[result] }); }
-  }
-  return left;
-}
-
 const sh = (p) => p.replace(/\\/g, '/');
 const gh = (root, args) => ghProgram(root, args);
 const claimScript = path.join(__dirname, 'claim.sh');
@@ -95,22 +61,6 @@ function checksBuilding() {
   const r = win ? spawnSync('tasklist', ['/FI', 'IMAGENAME eq Runner.Worker.exe', '/NH'], { encoding: 'utf8', timeout: 5000 }) : spawnSync('pgrep', ['-fc', 'Runner.Worker'], { encoding: 'utf8', timeout: 5000 });
   if (r.error) return 0;
   return win ? (r.stdout.match(/Runner\.Worker\.exe/gi) || []).length : Number(String(r.stdout).trim()) || 0;
-}
-
-/**
- * How many jobs on this computer's own model are working now, from every project's job records. A record counts while it is
- * not ended, within its own time, and its process is not known to be gone or to be another program's.
- */
-function localWorking(dir, now = Date.now(), who = identity.read) {
-  let files = [];
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return 0; }
-  return files.filter((f) => {
-    const s = readJson(path.join(dir, f));
-    if (!s || !s.local || s.ended || !s.pid || !(now - Date.parse(s.started) <= ((Number(s.budget) || round.BUDGET_SECONDS) + 120) * 1000)) return false;
-    const is = who(s.pid);
-    if (is.gone) return false;
-    return Boolean(is.unreadable || !s.identity || identity.same(is, s.identity));
-  }).length;
 }
 
 /** The outside world of a turn; a test hands in stand-ins for all of it. */
@@ -133,7 +83,7 @@ const real = {
   local: async (root, now, line) => {
     const canon = workflowParam(line);
     const k = canon && JSON.parse(canon).kinds[KIND];
-    if (!k || ![k.first, k.second].some((c) => c.provider === 'local')) return undefined;
+    if (!k || !listOf(k).some((c) => c.provider === 'local')) return undefined;
     const r = await require('../../console/local-models.js').read({ busy: undefined });
     if (!r) return undefined;
     const file = scratch(root, 'local-wait.json');
@@ -214,11 +164,11 @@ const real = {
   sweep: () => sweep(path.join(os.tmpdir(), 'sipnship-rounds')),
 };
 
-/** The kinds the saved workflow gives small changes to, when either choice is a Hermes agent; else undefined. */
+/** The kinds the saved workflow gives small changes to, when a choice on the list is a Hermes agent; else undefined. */
 function hermesKind(line) {
   const canon = workflowParam(line);
   const k = canon && JSON.parse(canon).kinds[KIND];
-  return k && (k.first.harness === 'hermes' || k.second.harness === 'hermes') ? k : undefined;
+  return k && listOf(k).some((c) => c.harness === 'hermes') ? k : undefined;
 }
 
 /**
@@ -257,14 +207,18 @@ async function hermesTurn(root, opts = {}, d = {}) {
   const paidWhy = (c) => (heldUntil(root, c.provider, now) ? `${providerName(c.provider)}'s limit is reached` : paidMonth.paidWhy(c.provider, allowed, x.spent(root, c.provider, now)));
   // A local job keeps to this computer's limits (spec 045): it waits for room, and goes to the second choice after five minutes.
   const local = await x.local(root, now, line);
-  const turnOn = (own, to) => turnFor(own, KIND, { outOfUsage, machine, paidWhy, ...(local ? { local } : {}), ...(to === 'claude' ? {} : { moveOff }) });
+  const turnOn = (own, to, localFailed) => turnFor(own, KIND, { outOfUsage, machine, paidWhy, ...(local ? { local } : {}), ...(to === 'claude' ? {} : { moveOff }), localFailed });
   // The saved workflow's turn (null when nothing is saved), and each issue's own, which is another only when it was sent.
   const turn = turnOn(line);
+  // A job the local model already failed takes the entry after it (spec 044, rule 3); the next job tries the local model again.
+  const tries = readJson(scratch(root, 'hermes-tries.json')) || {};
+  const failedHere = (issue) => Boolean(tries[issue.number] && tries[issue.number].words === wordsHash(issue) && tries[issue.number].localFailed);
   const turnOf = (issue) => {
     const to = sentTo(issue.labels);
     const own = to ? sentLine(line, KIND, to, paidWhy) : line;
+    const localFailed = failedHere(issue);
     // An issue sent to Claude is Claude's, whatever the switch rules say.
-    return { line: own, turn: own === line && to !== 'claude' ? turn : turnOn(own, to) };
+    return { line: own, turn: own === line && to !== 'claude' && !localFailed ? turn : turnOn(own, to, localFailed) };
   };
   // The job the round would have started, while this computer has no room for it.
   const waitingFor = turn && turn.waiting ? approved.flatMap((n) => { try { const i = x.readIssue(root, n); return i ? [i] : []; } catch { return []; } }) : [];
@@ -280,15 +234,21 @@ async function hermesTurn(root, opts = {}, d = {}) {
   for (const n of approved) { try { const i = x.readIssue(root, n); if (i) issues.push(i); } catch { /* an issue that cannot be read is not a job */ } }
   const theirs = issues.filter((i) => { const t = turnOf(i).turn; return t && t.hermes; });
   if (!theirs.length && !(turn && turn.hermes)) return noHermes();
+  // Only jobs the local model failed are left, and no later entry can take one yet: Claude's turn if it can work, else it waits.
+  if (!theirs.length && issues.some(failedHere)) {
+    const held = issues.filter(failedHere).map((i) => turnOf(i).turn).find((t) => t && t.who === 'none');
+    if (!outOfUsage) return { handled: false };
+    if (held) return { handled: true, outcome: `Nothing could take this round now: ${held.why}.${again}` };
+  }
   const swept = x.sweep() || [];
-  const r = await hermesJob(root, { issues: theirs, turnOf }, { x, now, again, claudeCan: !outOfUsage });
+  const r = await hermesJob(root, { issues: theirs, turnOf, paidWhy }, { x, now, again, claudeCan: !outOfUsage });
   // A left-behind process the sweep would not end (it is no longer ours, or could not be named) is said, never ended.
   const leftWords = swept.map((l) => l.why).filter(Boolean)[0];
   if (leftWords) { if (r.outcome) r.outcome += ` ${leftWords}`; else r.said = `${r.said || ''} ${leftWords}`.trim(); }
   return r;
 }
 
-async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan }) {
+async function hermesJob(root, { issues, turnOf, paidWhy }, { x, now, again, claudeCan }) {
   // The round is Hermes' only when Claude cannot work: when it can, the tick goes on to Claude after the job and what the
   // job said travels beside it, so one job never uses up the round.
   const said = (outcome) => (claudeCan ? { handled: false, said: outcome } : { handled: true, outcome });
@@ -328,7 +288,7 @@ async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan })
     result = await x.runRound(root, job, { choice: turn.choice, ...(sentTo(issue.labels) ? { choiceLine: () => line } : {}) });
   } catch (e) {
     ending();
-    result = { done: false, started: true, sentence: 'The Hermes round stopped before it finished, so nothing was sent to GitHub.' };
+    result = { done: false, started: true, unfinished: 'ended', sentence: 'The Hermes round stopped before it finished, so nothing was sent to GitHub.' };
   } finally {
     process.removeListener('exit', ending);
     x.release(root, job, jobToken, result && result.done ? 'done' : 'the Hermes job did not finish');
@@ -346,8 +306,15 @@ async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan })
   const e = entry(issue);
   const earlier = e.copies.slice();
   if (result.copy) e.copies.push(result.copy);
+  // Rule 3 (spec 044): a local model that cannot start or does not finish a job moves that job to the next entry on the list, when
+  // there is one. A job set aside, stopped by a person or whose change could not be sent is not the model failing to do it.
+  const movesOn = !result.done && !result.stopped && !result.setAside && Boolean(result.unready || result.noStart || result.unfinished) && hasNext(line, KIND, turn.choice, paidWhy);
   if (result.done) delete tries[job];
-  else {
+  else if (movesOn) {
+    e.localFailed = true;
+    if (!result.unready && !result.noStart && !alreadyNoted(x.comments(root, job), 'local-failed')) x.postNote(root, job, leftNote('local-failed', result.kept).body);
+    tries[job] = e;
+  } else {
     if (result.stopped || result.unready || held) { /* a person stopped it, this machine could not name the model or key or take the profile, or the provider's limit is reached: nothing is counted against the job */ } else if (result.setAside) e.setAside += 1;
     else if (!result.started) e.notStarted += 1;
     else {
@@ -359,7 +326,7 @@ async function hermesJob(root, { issues, turnOf }, { x, now, again, claudeCan })
   }
   writeJson(triesFile, tries);
   const kept = !result.done && earlier.length ? ` Earlier tries are kept in ${earlier.join(', ')}.` : '';
-  const later = held ? ` ${providerName(turn.choice.provider)} is not asked again until ${atWords(held)}.` : '';
+  const later = held ? ` ${providerName(turn.choice.provider)} is not asked again until ${atWords(held)}.` : movesOn ? ' This job goes to the next helper on its list; the next job tries the local model again.' : '';
   return said(`${result.sentence}${kept}${later}`);
 }
 
