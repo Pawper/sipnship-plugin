@@ -416,7 +416,7 @@ issues_without_state() {
   printf '%s\n' "$1" | tr -d '\r' | awk '
     NF >= 1 {
       labels = (NF >= 2) ? $2 : ""
-      if ("," tolower(labels) "," !~ /,state:/) print $1
+      if ("," tolower(labels) "," !~ /,state:/ && "," tolower(labels) "," !~ /,(drive|audit|queue|standing),/) print $1
     }'
 }
 

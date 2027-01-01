@@ -60,6 +60,7 @@ case "$path" in
   *issues\?labels=drive*)
     case "$jq" in *labels*) printf '900\tdrive\t150\n' ;; *) printf '900\t150\n' ;; esac ;;
   user) echo maya ;;
+  *issues/5/comments*) case "$jq" in *Claim*) echo 1 ;; esac ;;  # an agent of the drive once claimed issue 5 (#7184)
   *issues\?state=open\&per_page=100) case "$jq" in *.comments*) printf '21\t2\n41\t2\n42\t2\n47\t2\n' ;; esac ;;
   *issues\?state=all\&sort=updated*) echo "30 2026-12-04T09:00:00Z" ;;
   */commits/main) echo shamain ;;

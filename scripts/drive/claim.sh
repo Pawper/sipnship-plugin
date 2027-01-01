@@ -96,7 +96,9 @@ CLAIM_HELD_TRIES=${CLAIM_HELD_TRIES:-3}
 # comments could not be read (#6803), 1 when the service's own claims could not.
 claim_comments() {
   cc_rc=0
-  gh api "repos/{owner}/{repo}/issues/$issue/comments?$(comments_page $issue)" --jq 'reverse | [.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null || cc_rc=2  # an unread note is never no note (#6803)
+  cc_read() { gh api "repos/{owner}/{repo}/issues/$issue/comments?$(comments_page $issue)" --jq 'reverse | [.[] | select((.body | test("^Claim(: | released: )")) or '"$TAKEN_NOTE_JQ"')] | reverse | .[] | [.id, (.created_at | fromdateiso8601), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null; }
+  cc_out=$(cc_read) || cc_out=$(cc_read) || cc_rc=2  # a read that failed is tried once more before it is an unread note, which is never no note (#6803, #7190)
+  [ -z "$cc_out" ] || printf '%s\n' "$cc_out"
   claim_held_lines "$issue" || { [ "$cc_rc" -ne 0 ] || cc_rc=1; }  # claims the service keeps without a comment (#4930)
   return $cc_rc
 }

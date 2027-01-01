@@ -13,7 +13,7 @@ fi
 # list lands, read the map yourself rather than taking a pull request's word for it (sipnship#2354, after
 # a coordinator session told the owner the tab was fixed without having read it).
 if has screens; then
-  add "After a change to the Design tab, the specs' stories or scripts/ci/mocks.txt lands: npx sipnship design flow [--repo owner/name] reads the map in the same words as the app."
+  add "After a change to the Design tab, the specs' stories or scripts/ci/mocks.txt lands: the design_flow tool reads the map in the same words as the app."
 fi
 
 # Built screens due a look beside their mock: only the screens with an

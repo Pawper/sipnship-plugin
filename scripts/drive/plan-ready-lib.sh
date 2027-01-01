@@ -149,7 +149,7 @@ PLAN_READY_MAIN='
       # #6502), with the one the status note names on its "Waits on: #N" line (#6204).
       if (read) {
         nr = split(left_waits(notes) " " status_wait_ref(status_note(notes)), Q, " ")
-        for (i = 1; i <= nr; i++) if (Q[i] != num && (Q[i] in openissue) && !index("," noted, ",A" Q[i] ",")) noted = noted "A" Q[i] ","
+        for (i = 1; i <= nr; i++) if (Q[i] != num && ((Q[i] in openissue) || (Q[i] in openpull)) &&!index("," noted, ",A" Q[i] ",")) noted = noted "A" Q[i] ","
       }
       if (read) print "W\t" num "\t" noted
       if (!among(ENVIRON["PR_SENT_BACK"], num)) {

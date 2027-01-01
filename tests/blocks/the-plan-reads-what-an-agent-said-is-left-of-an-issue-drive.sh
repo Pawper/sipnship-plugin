@@ -47,6 +47,12 @@ lw_scase() { lw_said=$lw_status; lw_case 41 "$1"; }
 eq "a status note that waits on an open issue holds it, in those words" "1" "$(lw_scase "$lw_facts_ready" | grep -c 'Waits for "How often may beds be watered?" to land (after: 52)')"
 eq "the hold ends when that issue is closed" "0" "$(lw_scase '' | grep -c 'after: 52')"
 
+# #7174: the same wait said in a sentence holds the issue too, and is never proposed while what it waits on is open.
+eq "a status note saying it waits on #N holds the issue while #N is open" "1" "$(lw_said='<!-- sipnship-status -->\nNothing built. It waits on #52.'; lw_case 41 "$lw_facts_ready" | grep -c 'after: 52')"
+eq "the hold ends when that issue is closed, and the issue is a unit again" "0" "$(lw_said='<!-- sipnship-status -->\nNothing built. It waits on #52.'; lw_case 41 '' | grep -c 'after: 52')"
+eq "a status note that says it no longer waits holds nothing" "0" "$(lw_said='<!-- sipnship-status -->\nIt no longer waits on #52.'; lw_case 41 "$lw_facts_ready" | grep -c 'after: 52')"
+eq "a status note saying the fix is an open change waiting to land holds the issue while that change is open" "1" "$(lw_said='<!-- sipnship-status -->\nThe fix is an open change, #77, waiting to land.'; plan_case "$(prc_row 41 'Bed counts' 'Counts.')" "$(printf '77\037feature\037abc\037\037\0373\037')" "$lw_said" | grep -c 'Waits for change 77 to land')"
+
 # An issue the owner just answered leads the next round by itself, with no second press (#2079).
 eq "an issue with no comments, or none that answered, leads nothing" "no|no" "$(answer_leads '')|$(answer_leads 'Started on the rooftop sensors')"
 eq "a question with no answer yet leads nothing" "no" "$(answer_leads "Keep a year of watering history, or ninety days?\\n1. A year. Recommended.
@@ -67,3 +73,15 @@ eq "a status note's Left entry that is the older of two comments' notes still lo
 Left: the bed labels")"
 eq "a status note with no entries is read as it stands" "" "$(left_comments_say '<!-- sipnship-status -->\nWatered the beds.')"
 eq "a wait named in an older entry of a status note is still kept" "12 " "$(LC_SAID='<!-- sipnship-status -->\n<!-- sipnship-entry Dec 3, 6:29 AM -->\nBuilt the page.\n\n<!-- sipnship-entry Dec 2, 9:00 AM -->\n**Dec 2, 9:00 AM**\n\nLeft: the planter map, waits on #12 | areas: plugin' awk "$LEFT_AWK"'BEGIN { print left_waits(ENVIRON["LC_SAID"]) }')"
+
+# #7184: a standing issue is never planned, and an In progress issue no agent of the drive ever claimed is never reset.
+# Maya's rooftop-garden app: a register of open questions, and an epic for the whole watering feature.
+. "$root/scripts/drive/standing-lib.sh"
+sd_facts=$(printf 'issue\t10\tWatering register\tstate:in-progress,standing\t2026-01-01\t\t\t\nissue\t11\tBed counts\tstate:ready\t2026-01-01\t\t\t\n')
+eq "an issue labelled standing is left out of the board the plan reads" "11" "$(facts_without_standing "$sd_facts" | cut -f2 | tr '\n' ' ' | sed 's/ $//')"
+sd_stale=$(printf 'stale\t20\tready\t\tWatering epic\nstale\t21\tready\t\tBed counts\nstale\t22\twaiting\t5\tPump page\nstale\t23\tready\t\tSensor page\tlanded\n')
+sd_gh() { gh() { case "$*" in *issues/20/*) echo 0 ;; *issues/21/*) echo 1 ;; *issues/24/*) return 1 ;; esac; }; }
+eq "an In progress issue no agent ever claimed is left as it is, and said so" "left|21 22 23" "$(sd_gh; o=$(stale_only_drive_work "$sd_stale" ''); printf '%s|%s' "$(printf '%s\n' "$o" | awk -F'\t' '$1 == "left" { print "left" }' | head -1)" "$(printf '%s\n' "$o" | awk -F'\t' '$1 == "stale" { printf "%s ", $2 }' | sed 's/ $//')")"
+eq "a line for an issue a started unit holds is kept whatever its comments say" "20" "$(sd_gh; stale_only_drive_work "$sd_stale" "$(printf '7\t20 25')" | awk -F'\t' '$1 == "stale" && $2 == 20 { print $2 }')"
+eq "comments that could not be read are never read as no claim, so the issue is left" "left" "$(sd_gh; stale_only_drive_work "$(printf 'stale\t24\tready\t\tX')" '' | cut -f1)"
+unset -f gh sd_gh

@@ -29,7 +29,7 @@ here=$(dirname "$0")
 . "$here/../../hooks/scripts/session-brief-versions.sh"
 [ -f "$here/../../templates/scripts/ci/git-bounded-lib.sh" ] && . "$here/../../templates/scripts/ci/git-bounded-lib.sh"
 . "$here/drive-lib.sh"
-. "$here/labels-lib.sh"
+. "$here/labels-lib.sh"; . "$here/standing-lib.sh"
 . "$here/auto-lib.sh"
 . "$here/bundle-lib.sh"; . "$here/guess-lib.sh"; . "$here/reads-held-lib.sh"; . "$here/hold-reasons-lib.sh"
 . "$here/round-lib.sh"
@@ -94,7 +94,7 @@ if [ -z "$facts" ]; then
 fi
 grep -q "can't read check results" "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null && plan_say "this token can't read check results; the checks are read from the Actions runs and commit statuses instead"
 rm -f "${TMPDIR:-/tmp}/board-now.$$.err" 2>/dev/null
-plan_record facts "$facts"; facts=$(facts_without_closed "$facts"); issue_reads_start "$facts" .scratch/drive/issue-reads; plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
+plan_record facts "$facts"; facts=$(facts_without_standing "$(facts_without_closed "$facts")"); issue_reads_start "$facts" .scratch/drive/issue-reads; plan_say "read the board: $(printf '%s\n' "$facts" | grep -c '^issue') issues, $(printf '%s\n' "$facts" | grep -c '^pr') pull requests"
 # What the rest of the look cannot do without is read first, before any step long enough to pass the late mark (#7121):
 # the drive issue's comments, read once (the started round's units and the time it started), and the pull requests of
 # each branch a Ready issue is named for (claim-lib.sh).
@@ -162,6 +162,7 @@ drive_started_at=$(started_at "$drive_comments"); stale=$(stale_lines "$facts" "
 # An issue In progress with no claim, no branch, no open pull request and no unit of the round, past a short grace, has nobody on it: it is set to Ready and planned as ready work in this same run, so the drive never says "no ready work" with it waiting (#2365).
 stale=$(idle_freed "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(started_units "$drive_comments")" "$stale" "$drive_started_at")
 [ -z "$stale" ] || [ "$(plan_may_settle "$plan_drive_read")" = yes ] || { plan_settle_note; stale=""; }  # a claim or a round not read is never no claim (#3876)
+stale_out=$(stale_only_drive_work "$stale" "$(started_units "$drive_comments")"); stale=$(printf '%s\n' "$stale_out" | grep -v '^left'); stale_said=$(stale_left_say "$(printf '%s\n' "$stale_out" | grep '^left')"); [ -z "$stale_said" ] || printf '%s\n' "$stale_said"  # an In progress issue no agent of the drive ever claimed is the builder's, never reset (standing-lib.sh, #7184)
 # A change the builder approved whose issue a look that began before the approval put back to waiting is put right here, so it lands (#4748).
 stale_back=$(stale_approved_lines "$facts" "$pull_links"); [ -z "$stale_back" ] || stale="${stale:+$stale
 }$stale_back"

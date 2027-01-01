@@ -261,13 +261,20 @@ HELD_AWK="$NAMED_AWK"'
     for (i = 1; i <= n; i++) {
       s = tolower(L[i])
       if (s ~ /^[ \t>*_-]*waits on:/ && match(s, /#[0-9]+/)) return substr(s, RSTART + 1, RLENGTH - 1)
+      # The same said in a sentence: "It waits on #N", or a fix that is an open change waiting to land (#7174). A line
+      # saying the wait is over ends the look: the newest entry comes first.
+      if (s ~ /(no longer|not) (waits|waiting|blocked)|wait (is|has) (now )?(over|ended)/) return ""
+      if (match(s, /(waits|waiting|blocked)( (on|for|by))?:? [^#.;]*#[0-9]+/) || match(s, /open (change|pull request)[^#.;]*#[0-9]+/) || match(s, /#[0-9]+[^.;#]* waiting to land/)) {
+        s = substr(s, RSTART, RLENGTH); match(s, /#[0-9]+/); return substr(s, RSTART + 1, RLENGTH - 1)
+      }
     }
     return ""
   }
   # The open issue a left note says its remainder waits on holds the issue, in the words a wait in the body gets, until it
   # closes (#6019).
   function left_wait_why(num, ref) {
-    if (ref == "" || ref == num || !(ref in openissue)) return ""
+    if (ref == "" || ref == num || !((ref in openissue) || (ref in openpull))) return ""
+    if (!(ref in openissue)) return "Waits for change " ref " to land (after: " ref ")"
     if (ref in waiting) return "Waits on your answer on \"" openissue[ref] "\" (after: " ref ")"
     if ((ref in closer) && (closer[ref] in isheld)) return "Waits on your read of \"" openissue[ref] "\" (after: " ref ")"
     return "Waits for \"" openissue[ref] "\" to land (after: " ref ")"

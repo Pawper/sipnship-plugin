@@ -27,3 +27,8 @@ Open issues with no State label:
 eq "red only" "Main is red and the issue is still open:
 - #77" "$(audit_comment '' '' '77')"
 
+eq "the drive's own issue, and the audit, queue and standing ones, are never a finding (#7190)" "30" "$(issues_without_state '20 drive
+21 audit,task
+22 queue
+23 standing
+30 task')"

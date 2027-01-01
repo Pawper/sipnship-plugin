@@ -98,12 +98,12 @@ commands_record() {
   printf '%s\t%s\t%s\t%s\n' "$(date +%s)" "$(commands_session_kind)" "$1" "${2:-}" >> "$cr_f" 2>/dev/null || true
 }
 
-# commands_agents_state: "ok", "build", "merge" or "unknown" for this kind of session, from the lines of the last four
-# hours (COMMANDS_REFUSED_TTL seconds). An "ok" clears what came before it; "merge" outweighs "build".
+# commands_agents_state: "ok", "build", "merge" or "unknown" for this kind of session, from the lines of the last day
+# day (COMMANDS_REFUSED_TTL seconds). An "ok" clears what came before it; "merge" outweighs "build".
 commands_agents_state() {
   cas_f=$(commands_record_file)
   [ -f "$cas_f" ] || { echo unknown; return 0; }
-  awk -F'\t' -v k="$(commands_session_kind)" -v now="$(date +%s)" -v ttl="${COMMANDS_REFUSED_TTL:-14400}" '
+  awk -F'\t' -v k="$(commands_session_kind)" -v now="$(date +%s)" -v ttl="${COMMANDS_REFUSED_TTL:-86400}" '
     $2 == k && now - $1 < ttl { if ($3 == "ok") s = "ok"; else if (s != "merge") s = $3 }
     END { print s == "" ? "unknown" : s }' "$cas_f"
 }
