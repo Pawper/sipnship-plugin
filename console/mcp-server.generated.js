@@ -2176,6 +2176,20 @@ function kindOfPart(p) {
   return /^(machine|unconnected|hosted|place-)/.test(p.key) ? "Build machine" : "Other service";
 }
 
+// packages/core/src/workflow-moved.ts
+var KEPT_MS = 30 * 864e5;
+var CLOCK_AHEAD_MS = 5 * 6e4;
+function helpersLines(h) {
+  return [
+    "Who does each kind of work:",
+    ...h.kinds.map((k) => `  ${k.name}: ${k.list.join(", then ")}. Does it now: ${k.now}.${k.why ? ` Why: ${k.why}.` : ""}${k.until ? ` Until: ${k.until}.` : ""}`),
+    "When to switch:",
+    ...h.rules.map((r) => `  ${r.label}: ${r.value}`),
+    "Paid providers:",
+    ...h.paid.map((p) => `  ${p.name}: ${p.allowed ? `allowed, ${p.limit} a month` : "not allowed"}, ${p.spent} spent this month`)
+  ];
+}
+
 // packages/core/src/system-say.ts
 var ACT = { adds: "Adds", changes: "Changes", removes: "Removes" };
 function partLines(p, names) {
@@ -2201,7 +2215,8 @@ function systemLinesSay(r) {
   return [
     ...r.say ? [r.say] : [],
     ...r.parts.flatMap((p) => partLines(p, names)),
-    ...(r.proposals ?? []).flatMap(proposalLines)
+    ...(r.proposals ?? []).flatMap(proposalLines),
+    ...r.helpers ? helpersLines(r.helpers) : []
   ];
 }
 async function readSystem(fetchFn, base, repo, token) {

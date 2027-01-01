@@ -25,7 +25,7 @@ const { switchWhy, readRun, keptReading, readsUsage } = require('../../console/u
 const round = require('./hermes-round.js');
 const hold = require('./hermes-hold.js');
 const paidMonth = require('../../console/paid-month.js');
-const { heldUntil, holdLimit, providerName, hasNext } = require('./hermes-moves.js');
+const { heldUntil, holdLimit, providerName, hasNext, codeOf, whoOf, movedFrom, noteMoved, movedReport } = require('./hermes-moves.js');
 const { sweep, localWorking } = require('./hermes-records.js');
 const { gh: ghProgram } = require('./gh-program.js');
 
@@ -139,7 +139,9 @@ const real = {
     const file = scratch(root, 'paid-spending.json');
     // Claude's last reported weekly usage goes with it, for Settings to show (spec 044, "Where the usage number comes from").
     const { weekly } = readWeekly(root) || {};
-    const report = { ...paidMonth.reportOf(file, now), ...(weekly ? { usage: weekly } : {}) };
+    // What moved along a list and why goes with it too (spec 044, step 4), as codes the project says in words.
+    const moved = movedReport(root);
+    const report = { ...paidMonth.reportOf(file, now), ...(weekly ? { usage: weekly } : {}), ...(moved ? { moved } : {}) };
     const r = spawnSync('sh', [sh(paidScript)], { cwd: root, input: JSON.stringify(report), encoding: 'utf8', timeout: 20000 });
     if (r.status !== 0 || !paidMonth.answered(file, report, r.stdout)) return false;
     // The same answer carries the switch rules (spec 044, rules 1 and 4); unreachable, the last ones told stand.
@@ -147,6 +149,7 @@ const real = {
     if (rules && typeof rules === 'object') writeJson(scratch(root, 'switch-rules.json'), rules);
     return true;
   },
+  moved: (root, what, now) => noteMoved(root, what, now),
   rules: (root) => readRules(root),
   weekly: (root) => readWeekly(root),
   readIssue: (root, n) => round.realIssue(root, n),
@@ -220,6 +223,9 @@ async function hermesTurn(root, opts = {}, d = {}) {
     // An issue sent to Claude is Claude's, whatever the switch rules say.
     return { line: own, turn: own === line && to !== 'claude' && !localFailed ? turn : turnOn(own, to, localFailed) };
   };
+  // Whether the first helper on the row has the work, or why not, for the project to show.
+  const row = movedFrom(root, turn, { usage, weekly: x.weekly(root), now });
+  if (row !== undefined && x.moved(root, { kind: KIND, row }, now)) x.paidSync(root, now);
   // The job the round would have started, while this computer has no room for it.
   const waitingFor = turn && turn.waiting ? approved.flatMap((n) => { try { const i = x.readIssue(root, n); return i ? [i] : []; } catch { return []; } }) : [];
   const picked = waitingFor.length ? pickJob(waitingFor, { approved, comments: {} }).pick : undefined;
@@ -241,14 +247,14 @@ async function hermesTurn(root, opts = {}, d = {}) {
     if (held) return { handled: true, outcome: `Nothing could take this round now: ${held.why}.${again}` };
   }
   const swept = x.sweep() || [];
-  const r = await hermesJob(root, { issues: theirs, turnOf, paidWhy }, { x, now, again, claudeCan: !outOfUsage });
+  const r = await hermesJob(root, { issues: theirs, turnOf, paidWhy, afterLocal: (own, to) => turnOn(own, to, true) }, { x, now, again, claudeCan: !outOfUsage });
   // A left-behind process the sweep would not end (it is no longer ours, or could not be named) is said, never ended.
   const leftWords = swept.map((l) => l.why).filter(Boolean)[0];
   if (leftWords) { if (r.outcome) r.outcome += ` ${leftWords}`; else r.said = `${r.said || ''} ${leftWords}`.trim(); }
   return r;
 }
 
-async function hermesJob(root, { issues, turnOf, paidWhy }, { x, now, again, claudeCan }) {
+async function hermesJob(root, { issues, turnOf, paidWhy, afterLocal }, { x, now, again, claudeCan }) {
   // The round is Hermes' only when Claude cannot work: when it can, the tick goes on to Claude after the job and what the
   // job said travels beside it, so one job never uses up the round.
   const said = (outcome) => (claudeCan ? { handled: false, said: outcome } : { handled: true, outcome });
@@ -282,6 +288,10 @@ async function hermesJob(root, { issues, turnOf, paidWhy }, { x, now, again, cla
   const ending = () => { try { x.stop(root, job); } catch { /* nothing running */ } };
   process.once('exit', ending);
   const { line, turn } = turnOf(issue);
+  // A job given to a later helper says why on its own row; one the builder sent somewhere is their choice, not a move.
+  const tell = (job2) => { if (x.moved(root, { kind: KIND, job: job2 }, now)) x.paidSync(root, now); };
+  const passed = turn.who !== 'first' && !sentTo(issue.labels) ? codeOf(turn.why) : undefined;
+  if (passed) tell({ job, ...passed, who: whoOf(turn.choice), until: null });
   let result;
   try {
     // The round checks its choice against a workflow line: the sent issue's own, which is the saved one for every other.
@@ -312,6 +322,7 @@ async function hermesJob(root, { issues, turnOf, paidWhy }, { x, now, again, cla
   if (result.done) delete tries[job];
   else if (movesOn) {
     e.localFailed = true;
+    tell({ job, code: 'local-no-answer', who: whoOf(afterLocal(line, sentTo(issue.labels)).choice), until: null });
     if (!result.unready && !result.noStart && !alreadyNoted(x.comments(root, job), 'local-failed')) x.postNote(root, job, leftNote('local-failed', result.kept).body);
     tries[job] = e;
   } else {
