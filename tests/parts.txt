@@ -429,6 +429,7 @@ shell-6 the old run folders are cleared and the queue texts merged by one Node p
 shell-5 a wide Touches line is said at filing and stops holding by area (6784)
 shell-6 a later wait still holds, a failure wait survives the drive own writes, and a folder or a held design holds nobody (drive)
 shell-6 a unit the newest look holds is not started from a kept round (drive, #6835)
+shell-6 a refused unit carries its reason, and a short look does not keep a round it would refuse (#7164)
 shell-6 an approved start is held when its issue has left Ready since the round was published (drive, #6899)
 shell-6 narrowing the running units reads the open changes (6844)
 queue a red that is the change itself is not brought up to main again, and its fix is owed (#6867)

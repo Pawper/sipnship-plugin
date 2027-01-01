@@ -1,6 +1,6 @@
 section 'a claim needs a worktree git can make, and a short look keeps the round that stands (drive, #5680, #5697)'
 . "$root/scripts/drive/worktree-access-lib.sh"
-. "$root/scripts/drive/publish-round-lib.sh"
+. "$root/scripts/drive/publish-round-lib.sh"; . "$root/scripts/drive/round-said-lib.sh"  # marker_units (#7164)
 wg_dir=$(mktemp -d)
 git init -q "$wg_dir/garden"
 git -C "$wg_dir/garden" -c user.name=maya -c user.email=maya@example.test commit -q --allow-empty -m start

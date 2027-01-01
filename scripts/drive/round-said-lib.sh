@@ -102,6 +102,7 @@ unstarted_note() {
     [ "$un_k" -ge 3 ] || continue
     un_why=$(start_why "$un_n" "$un_dir")
     [ -n "$un_why" ] || un_why=$(printf '%s\n' "$2" | grep -F 'sipnship-proposal {"status":"started"' | grep -oE "\{\"issues\":\[$un_n\],\"waitsOn\":\[[0-9,]*\],\"areas\":\[[^]]*\],\"why\":\"Not started: ([^\"\\\\]|\\\\.)*" | tail -n 1 | sed 's/.*"why":"Not started: //; s/\\\(.\)/\1/g')
+    [ -n "$un_why" ] || un_why=$(printf '%s\n' "$2" | grep -F "never started: #$un_n. " | sed "s/.*never started: #$un_n\. //; s/ - Proposed .*//; s/ <!--.*//; s/ - #.*//" | grep -v '^No start has recorded why' | tail -n 1)
     printf -- '- Proposed %s looks running and never started: #%s. %s\n' "$un_k" "$un_n" "${un_why:-No start has recorded why}"
   done
   [ -z "$un_count" ] || printf '<!-- sipnship-unstarted looked=%s%s -->\n' "$un_looked_now" "$un_count"

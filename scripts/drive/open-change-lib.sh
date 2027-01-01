@@ -254,7 +254,13 @@ approval_left_out() {
         case "$alo_run" in ''|0|*[!0-9]*) printf '%s\n' "$alo_l" ;; *) echo "held: the deploy is left out: one is already running" ;; esac ;;
       *) printf '%s\n' "$alo_l" ;;
     esac
-  done
+  done | refusals_kept
+}
+
+# refusals_kept: passes the lines on, keeping the "held:" ones for the round's note, however the approval then ends (#7164).
+refusals_kept() {
+  rk_all=$(cat); [ -n "$rk_all" ] || return 0; printf '%s\n' "$rk_all"
+  [ ! -d .scratch/drive ] || printf '%s\n' "$rk_all" | grep '^held: ' > .scratch/drive/approval-held.txt || :
 }
 
 # notes_read N...: the comments of those issues in ONE call (#6785), kept in NOTES_READ for nothing_left_to_build: a

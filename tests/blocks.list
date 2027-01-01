@@ -419,6 +419,7 @@
 . "$root/tests/blocks/a-wide-touches-line-is-said-at-filing-and-stops-holding-by-area-6784.sh"
 . "$root/tests/blocks/a-finished-wait-a-failure-wait-and-a-folder-line-6929-6954-6967.sh"
 . "$root/tests/blocks/a-unit-the-newest-look-holds-is-not-started-from-a-kept-round-6835.sh"
+. "$root/tests/blocks/a-round-starts-what-it-proposes-or-says-why-not-7164.sh"
 . "$root/tests/blocks/an-approved-start-is-held-when-its-issue-has-left-ready-6899.sh"
 . "$root/tests/blocks/narrowing-the-running-units-reads-the-open-changes-6844.sh"
 . "$root/tests/blocks/a-red-that-is-a-changes-own-is-not-brought-up-again-6867.sh"

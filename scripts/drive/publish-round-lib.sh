@@ -143,9 +143,20 @@ skip_for_newer_look() {
   [ "$2" = proposed ] && [ -n "$1" ] || return 1
   if newer_look_posted "$1" "$(look_version "$5")"; then rm -f "$3"; echo "A look made by a newer plugin version already proposed the round on #$4; this older look leaves it as it stands, approves nothing from its own plan, and the next look on the newer copy acts."
     standing_round_keep "$1" "${6:-}" "$5"; own_plan_set_aside "${6:-}"
-  elif partial_look_posted "$1" "$(date +%s)"; then rm -f "$3"; echo "This look ran short of time and planned only part of the board; the whole round proposed minutes ago on #$4 stands as it is."
+  elif partial_look_posted "$1" "$(date +%s)" && ! standing_unit_waits "$1" "${6:-}"; then rm -f "$3"; echo "This look ran short of time and planned only part of the board; the whole round proposed minutes ago on #$4 stands as it is."
     standing_round_keep "$1" "${6:-}" "$5"
   else return 1; fi
+}
+
+# standing_unit_waits ROWS ROUNDFILE: succeeds when this look holds, behind a change not landed yet, an issue the latest
+# proposed round names as a unit. The approval would refuse that unit, so the round does not stand: this look's own
+# replaces it (#7164). A hold for what the look could not read says nothing of the unit and leaves the round.
+standing_unit_waits() {
+  sw_held=" $(tr -d '\r' < "$2" 2>/dev/null | grep -E '^hold:[^|]*\|[[:blank:]]*why: After: ' | sed 's/^hold://; s/|.*//' | tr ',#\n' '   ') "
+  for sw_n in $(marker_units "$1" proposed | cut -f1 | tr ',' ' '); do
+    case "$sw_held" in *" $sw_n "*) return 0 ;; esac
+  done
+  return 1
 }
 
 # own_plan_set_aside ROUNDFILE: after a look refused as older (#7046), nothing its own plan kept is left for the approval:
