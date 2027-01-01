@@ -449,3 +449,4 @@ shell-1 a slow look reads the work in flight first and drops no start (#7121)
 shell-1 every proposed unit starts or says why not, and a change in review takes no place (#7147)
 shell-6 a closes pass that could not read the open changes says it could not check (#7204)
 queue main is called red only when its own checks failed
+shell-6 a slow look still reads what a start cannot be made without (#7215)

@@ -80,7 +80,7 @@ recent_since() {
 # copy kept, every Ready issue no note is known for is held, saying the read failed; when one issue's notes fail, that
 # one is. claim.sh reads the issue's own notes again before any start.
 taken_ready_holds() {
-  ir_late_at=  # read past the plan's late mark too (#6803); every caller takes this in its own subshell
+  ir_late_at=; ir_must=yes  # read past the plan's late mark too (#6803); every caller takes this in its own subshell
   trh_ttl=${TAKEN_TTL:-86400}; trh_now=$(date +%s); trh_since=$(recent_since "$trh_now")
   [ -n "$trh_since" ] || return 0
   trh_ok=yes; trh_old=yes; trh_miss=" "
@@ -144,7 +144,7 @@ taken_kept_holds() {
 # read for the window, one search for the notes that do not run out, a call each for the issues it names. Returns 1 when
 # any of them failed (#6803): the caller then sends nobody on the strength of notes it did not read.
 taken_board_standing() {
-  ir_late_at=  # as taken_ready_holds (#6803)
+  ir_late_at=; ir_must=yes  # as taken_ready_holds (#6803)
   tbs_ttl=${TAKEN_TTL:-86400}; tbs_now=$(date +%s); tbs_since=$(recent_since "$tbs_now")
   [ -n "$tbs_since" ] || return 0
   tbs_jq=".[] | select($TAKEN_NOTE_JQ) | [(.issue_url | split(\"/\") | last), (.created_at | fromdateiso8601), $TAKEN_FIRST_JQ] | @tsv"

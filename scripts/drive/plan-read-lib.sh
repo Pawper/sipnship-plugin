@@ -80,6 +80,7 @@ audit_unless_part_of() {
 # only whether it changed, since this is the one read a look most often
 # repeats from the look before it.
 read_drive_comments() {
+  ir_late_at=; ir_must=yes  # as drive_issue_line (#7215)
   rdc_n=$(printf '%s\n' "$1" | head -n 1 | cut -f1)
   case "$rdc_n" in ""|*[!0-9]*) return 0 ;; esac
   rdc_all=""; rdc_bad=no

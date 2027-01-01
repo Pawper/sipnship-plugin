@@ -10,7 +10,7 @@
 # label or edit moves it), and for at most IR_KEEP_SECONDS (1800) whatever the board says, so nothing read
 # here is older than half an hour. Anything else goes to GitHub as before.
 
-ir_dir=""; ir_map=""; ir_now=0; ir_late_at=""
+ir_dir=""; ir_map=""; ir_now=0; ir_late_at=""; ir_must=""
 
 # plan_gh_run ARGS...: the real gh, stopped after PLAN_GH_SECONDS (120) and named on the error stream when it
 # is, so a read that hangs is read as not known; and never past ten seconds before the plan's own bound
@@ -28,7 +28,7 @@ plan_gh_run() {
     pgr_read=${PLAN_READ_SECONDS:-15}; case " $* " in *" --paginate "*) [ "$pgr_read" -ge 30 ] || pgr_read=30 ;; esac  # many pages, many calls
     [ "${1:-}" != api ] || ir_is_write "$@" || [ "$pgr_t" -le "$pgr_read" ] || pgr_t=$pgr_read
     case "${PLAN_SECONDS:-}" in ''|*[!0-9]*) ;; *)
-      if command -v plan_tick >/dev/null 2>&1; then
+      if [ -z "${ir_must:-}" ] && command -v plan_tick >/dev/null 2>&1; then  # a read a start needs keeps its ordinary time (#7215)
         plan_tick; pgr_left=$((PLAN_SECONDS - plan_el - 10)); [ "$pgr_left" -ge 5 ] || pgr_left=5; [ "$pgr_left" -ge "$pgr_t" ] || pgr_t=$pgr_left
       fi ;;
     esac

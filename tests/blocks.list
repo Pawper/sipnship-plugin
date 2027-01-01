@@ -440,3 +440,4 @@
 . "$root/tests/blocks/a-slow-look-reads-the-work-in-flight-first-and-drops-no-start-7121.sh"
 . "$root/tests/blocks/every-proposed-unit-starts-or-says-why-not-7147.sh"
 . "$root/tests/blocks/a-closes-pass-that-cannot-read-the-changes-says-so-7204.sh"
+. "$root/tests/blocks/a-slow-look-still-reads-what-a-start-needs-7215.sh"

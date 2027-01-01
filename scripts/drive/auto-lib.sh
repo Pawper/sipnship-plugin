@@ -26,6 +26,7 @@ auto_drive_state() {
 # single word "lookup-failed" when the call itself failed, which auto_drive_state
 # reads as "failed": a failed lookup is never taken for "there is no drive issue".
 drive_issue_line() {
+  ir_late_at=; ir_must=yes  # a start needs it: read however late the plan is (#7215); every caller takes this in its own subshell
   di_out=$(gh api "$AUTO_DRIVE_QUERY" --jq "$AUTO_DRIVE_JQ" 2>/dev/null) || { echo lookup-failed; return 0; }
   printf '%s\n' "$di_out" | tr -d '\r'
 }
