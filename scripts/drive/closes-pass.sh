@@ -15,7 +15,13 @@ apply=no; [ "${1:-}" = --apply ] && apply=yes
 command -v gh >/dev/null 2>&1 || { echo "gh is not available; the pass has nothing to read."; exit 0; }
 scratch=${CLOSES_PASS_SCRATCH:-.scratch/closes-pass}; mkdir -p "$scratch"
 tab=$(printf '\t')
-list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.ref, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null | tr -d '\r')
+# The list is read with its own status, so a read that failed is told from an empty list: a pass that could not read the
+# changes says it could not check, never that every one names an issue (#7204).
+if raw=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq '.[] | [(.number | tostring), .head.ref, ((.body // "") | [scan("(?i)(?:closes|fixes|resolves) #([0-9]+)") | .[0]] | join(","))] | @tsv' 2>/dev/null); then :; else
+  echo "closes: could not read the open pull requests, so the pass could not check them."; exit 0
+fi
+list=$(printf '%s
+' "$raw" | tr -d '')
 missing=$(closes_missing "$list")
 [ -n "$missing" ] || { echo "closes: every open pull request names an issue it closes."; exit 0; }
 for n in $missing; do
