@@ -14,8 +14,8 @@
 # nothing ready ends in seconds and starts nothing. Never fatal.
 #
 # First, a drain left waiting QUEUE_LANDING_STUCK_MINUTES (default 5) for the landing place (a runner carrying only the
-# mark "landing" or "linux-landing", which is then off or gone) is asked for again on any machine and its waiting run stopped, so the queue
-# is never queued for good for a place nothing offers.
+# mark "landing" or "linux-landing", which is then off or gone) is asked for again on any machine (Windows, where the
+# queue had been moved to "linux-landing") and its waiting run stopped, so the queue is never queued for good for a place nothing offers.
 #
 # Usage: sh scripts/ci/queue/wake.sh now|notice   (GH_TOKEN, GH_REPO, REF)
 here=$(cd "$(dirname "$0")" && pwd)

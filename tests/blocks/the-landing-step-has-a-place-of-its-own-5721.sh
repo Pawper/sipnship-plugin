@@ -13,6 +13,11 @@ eq "a Linux queue takes the Linux place only while its setting is on" "[linux-la
 eq "asked for anywhere, a Linux queue keeps its label" "linux-build" "$(lp_lin CI_LINUX_LANDING=on inputs.anywhere=true)"
 eq "a Linux queue is never the Windows job's" "false" "$(node "$root/tests/runs-on-eval.js" "$lp_w" drain-windows if x inputs.runs_on= QUEUE_RUNS_ON=linux-build CI_LANDING_RUNNER=on CI_LINUX_LANDING=on | tr -d ' ')"
 unset -f lp_lin
+# Moved to the Linux place itself and left waiting there: asked for anywhere, it runs on Windows.
+lp_moved() { node "$root/tests/runs-on-eval.js" "$lp_w" "$1" "$2" x inputs.runs_on= QUEUE_RUNS_ON=linux-landing CI_LINUX_LANDING=on "inputs.anywhere=$3" | tr -d ' "'; }
+eq "a queue moved to the Linux place waits there while nothing asks otherwise" "true false" "$(lp_moved drain if false) $(lp_moved drain-windows if false)"
+eq "asked for anywhere, it runs on a Windows machine" "false true [self-hosted,windows]" "$(lp_moved drain if true) $(lp_moved drain-windows if true) $(lp_moved drain-windows runs-on true)"
+unset -f lp_moved
 
 # The place is never counted as a build machine, with or without a sign-off place.
 lp_runners=$(printf '1\tgarden-1\tonline\tself-hosted,windows\n2\tgarden-landing\tonline\tlanding\n3\tgarden-linux-landing\toffline\tlinux-landing\n')
