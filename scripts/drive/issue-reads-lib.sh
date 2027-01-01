@@ -56,6 +56,7 @@ if [ -n "$plan_gh_bin" ]; then
     # publishes what it has inside its bound (#3876). A write always goes.
     [ -z "$ir_late_at" ] || plan_tick
     if [ -n "$ir_late_at" ] && [ "$plan_el" -ge "$ir_late_at" ] && ! ir_is_write "$@"; then : > "$ir_dir/late.$$" 2>/dev/null; return 1; fi
+    ! ir_shared_list "$@" || set -- "$@" --cache 60s
     if [ -z "$ir_key" ]; then issue_reads_forget "$@"; plan_gh_run "$@"; return $?; fi
     # This process's own file, so two plans in one folder never hand each other a half-written answer.
     ir_tmp="$ir_f.new.$$"
@@ -113,11 +114,27 @@ ir_is_write() {
   [ "$irf_w" = yes ]
 }
 
+# ir_shared_list ARGS...: success for a plain read of a whole list that several steps of one plan each filter their own
+# way: the comments since a time, the open pull requests, the open issues. It is asked once and gh filters its kept
+# answer for the others (#7187), until the plan writes something. Starts no process.
+ir_shared_list() {
+  [ -n "$ir_dir" ] && [ "${1:-}" = api ] && [ ! -f "$ir_dir/wrote.$$" ] || return 1
+  isl=no
+  for isl_a in "$@"; do
+    case "$isl_a" in
+      -X|--method|-f|-F|--field|--raw-field|--input|-i|--include|-H|--header|--cache|"repos/"*"sort="*) return 1 ;;
+      "repos/{owner}/{repo}/issues/comments?since="*"&per_page=100"|"repos/{owner}/{repo}/pulls?state=open&per_page=100"|"repos/{owner}/{repo}/issues?state=open&per_page=100") isl=yes ;;
+    esac
+  done
+  [ "$isl" = yes ]
+}
+
 # issue_reads_forget ARGS...: a call that writes to one issue (a comment, a label) drops what is kept of it, so a read
 # later in the same look asks GitHub again.
 issue_reads_forget() {
   [ -n "$ir_dir" ] && [ "${1:-}" = api ] || return 0
   ir_is_write "$@" || return 0
+  : > "$ir_dir/wrote.$$" 2>/dev/null  # after a write, this look's lists are asked again
   case "$irf_u" in "repos/{owner}/{repo}/issues/"[0-9]*) ;; *) return 0 ;; esac
   irf_n=${irf_u#"repos/{owner}/{repo}/issues/"}; irf_n=${irf_n%%/*}
   case "$irf_n" in ''|*[!0-9]*) return 0 ;; esac
@@ -133,7 +150,7 @@ issue_reads_start() {
   ir_dir=$2; ir_now=$(date +%s)
   ir_map=$(printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' '$1 == "issue" && $5 != "" { printf "\n%s\t%s", $2, $5 } END { print "" }')
   find "$ir_dir" -type f -mtime +1 -exec rm -f {} + 2>/dev/null
-  rm -f "$ir_dir/late.$$" 2>/dev/null  # this plan's own marker: two plans in one folder never read each other's
+  rm -f "$ir_dir/late.$$" "$ir_dir/wrote.$$" 2>/dev/null  # this plan's own marker: two plans in one folder never read each other's
   ir_late_at=""; ! command -v plan_late_at >/dev/null 2>&1 || ir_late_at=$(plan_late_at)  # the late mark, plan-bound-lib.sh
   return 0
 }

@@ -141,7 +141,7 @@ sl_open=$(pull_link_row "$sl_list")
 sl_two=$(printf 'issue\t1022\tWatering follows the season\tstate:in-progress\t%s\tbody\nissue\t1069\tBed photos in the list\tstate:in-progress\t%s\tbody\n' "$sl_old" "$sl_old")
 eq "so the issues of those open pull requests are not stale" "" "$(stale_lines "$sl_two" "$sl_open" '' "$sl_now" 2)"
 eq "and read through the old tab-collapsing way they were" "stale	1022	ready		Watering follows the season" "$(stale_lines "$sl_two" "$(printf '1201\tno\t\n')" '' "$sl_now" 2 | head -n 1)"
-eq "plan.sh reads the list (and the one read's check runs) with a separator that is not whitespace" "2 1 0" "$(grep -c 'join("\\u001f")' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'pull_link_row "\$pr_list"' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'IFS="\$tab" read -r p_num' "$root/scripts/drive/pr-read-lib.sh")"
+eq "plan.sh reads the list (and the one read's check runs) with a separator that is not whitespace" "3 1 0" "$(grep -c 'join("\\u001f")' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'pull_link_row "\$pr_list"' "$root/scripts/drive/pr-read-lib.sh") $(grep -c 'IFS="\$tab" read -r p_num' "$root/scripts/drive/pr-read-lib.sh")"
 # A Ready issue an open pull request already closes is never started again.
 sl_ready=$(printf 'issue\t1022\tWatering follows the season\tstate:ready\t%s\tbody\nissue\t1069\tBed photos in the list\tstate:ready\t%s\tbody\nissue\t1110\tFrost alerts\tstate:ready\t%s\tbody\nissue\t1112\tCompost reminders\tstate:ready\t%s\tbody\n' "$sl_old" "$sl_old" "$sl_old" "$sl_old")
 sl_carried=$(carried_holds "$sl_ready" "$sl_open")

@@ -66,12 +66,13 @@ cancelled_step_failed() {
 # the same name (#5178): the job's ended line is left out and the newest status said in its place, as a line named
 # "the line": a failure is a failed check, a pending one still runs, and so does an error (the run ended with no verdict
 # and the line starts it again, so it is never red). Unchanged for any other commit, with no status yet or with one that
-# cannot be read. One more REST read, only for a commit handed over.
+# cannot be read. One more REST read, only for a commit handed over and only when STATE, the newest "CI passed"
+# status a caller already read, is not given.
 line_checks() {
   lc_tab=$(printf '\t'); lc_state=""
   case "$1" in
     *"completed${lc_tab}skipped${lc_tab}classify"*|*"completed${lc_tab}skipped${lc_tab}checks"*)
-      lc_state=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | .state' 2>/dev/null | tr -d '\r' | head -n 1) ;;
+      lc_state=${3:-}; [ -n "$lc_state" ] || lc_state=$(gh api "repos/{owner}/{repo}/commits/$2/statuses?per_page=100" --jq '.[] | select(.context == "CI passed") | .state' 2>/dev/null | tr -d '\r' | head -n 1) ;;
   esac
   case "$lc_state" in
     success) lc_word="completed${lc_tab}success" ;;

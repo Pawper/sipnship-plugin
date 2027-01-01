@@ -240,7 +240,10 @@ branch_ready_holds() {
   brh_work="
 $(branches_ahead)
 "
-  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v refs="$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##')" 'BEGIN { m = split(refs, r, "\n") } $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { n = $2; for (i = 1; i <= m; i++) if (r[i] == "issue-" n || index(r[i], "issue-" n "-") == 1 || r[i] == "fix-" n) { print n "\t" $3; break } }' | while IFS='	' read -r brh_n brh_title; do
+  brh_only=$2; case "$brh_work" in *"
+*
+"*) ;; *) brh_only=$brh_work ;; esac  # a branch already in main costs its issue no processes (#7187)
+  printf '%s\n' "$1" | tr -d '\r' | awk -F'\t' -v refs="$(printf '%s\n' "$brh_only" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##')" 'BEGIN { m = split(refs, r, "\n") } $1 == "issue" && ("," $4 ",") ~ /,(state: ?)?ready,/ { n = $2; for (i = 1; i <= m; i++) if (r[i] == "issue-" n || index(r[i], "issue-" n "-") == 1 || r[i] == "fix-" n) { print n "\t" $3; break } }' | while IFS='	' read -r brh_n brh_title; do
     [ -n "$brh_n" ] || continue
     brh_bs=$(printf '%s\n' "$2" | tr -d '\r' | sed 's#^refs/heads/##; s#^refs/remotes/origin/##; s#^origin/##' | awk -v n="$brh_n" '$0 == "issue-" n || index($0, "issue-" n "-") == 1 || $0 == "fix-" n' | sort -u)
     [ -n "$brh_bs" ] || continue

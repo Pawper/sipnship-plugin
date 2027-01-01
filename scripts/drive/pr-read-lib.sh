@@ -29,23 +29,26 @@ pr_heads_read() {
   gh api graphql -F owner='{owner}' -F name='{repo}' -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
   pullRequests(states:OPEN,first:100){nodes{
     number headRefOid mergeStateStatus isDraft
-    commits(last:1){nodes{commit{oid committedDate statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl}}}}}}}
+    commits(last:1){nodes{commit{oid committedDate statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state}}}}}}}
   }}}}' --jq '.data.repository.pullRequests.nodes[] | . as $p | ($p.commits.nodes[0].commit // {}) as $c
     | (($c.oid // "") == ($p.headRefOid // "-")) as $same
     | (["PR", ($p.number | tostring), ($p.headRefOid // ""), (($p.mergeStateStatus // "") | ascii_downcase),
         (if $same then (($c.committedDate // "") | if . == "" then "" else (fromdateiso8601 | tostring) end) else "" end), (if $p.isDraft then "draft" else "" end)] | @tsv),
       ((if $same then ($c.statusCheckRollup.contexts.nodes // [])[] else empty end) | select(.__typename == "CheckRun")
         | ["CK", ($p.number | tostring), $p.headRefOid, ((.status // "") | ascii_downcase), ((.conclusion // "") | ascii_downcase),
-           (.name // ""), ([(.detailsUrl // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | join("\u001f"))' 2>/dev/null | tr -d '\r'
+           (.name // ""), ([(.detailsUrl // "") | match("/runs/([0-9]+)").captures[0].string] | .[0] // "")] | join("\u001f")),
+      ((if $same then ($c.statusCheckRollup.contexts.nodes // [])[] else empty end) | select(.__typename == "StatusContext" and .context == "CI passed")
+        | ["ST", ($p.number | tostring), $p.headRefOid, ((.state // "") | ascii_downcase)] | join("\u001f"))' 2>/dev/null | tr -d '\r'
 }
 
 # pr_head_jobs N SHA: phj_lines, the check runs pr_heads_read gave for pull request N at head SHA ("STATUS<TAB>CONCLUSION
 # <TAB>NAME<TAB>RUN" a line, as head_check_lines prints them), and phj_found=yes when it gave any; no process started.
 # Its lines are split by \037, so a check still running (no conclusion yet) keeps its fields in place.
 pr_head_jobs() {
-  phj_lines=""; phj_found=no
+  phj_lines=""; phj_found=no; phj_said=""
   while IFS="$us" read -r phj_k phj_n phj_s phj_st phj_c phj_nm phj_r; do
-    [ "$phj_k" = CK ] && [ "$phj_n" = "$1" ] && [ "$phj_s" = "$2" ] || continue
+    [ "$phj_n" = "$1" ] && [ "$phj_s" = "$2" ] || continue
+    case "$phj_k" in ST) phj_said=$phj_st; continue ;; CK) ;; *) continue ;; esac
     phj_lines="${phj_lines}${phj_st}${tab}${phj_c}${tab}${phj_nm}${tab}${phj_r}
 "; phj_found=yes
   done <<EOF_HEAD_JOBS
@@ -129,7 +132,7 @@ read_open_pull_requests() {
     p_paused=no; case ",$p_labels," in *,[Qq][Uu][Ee][Uu][Ee]:[Pp][Aa][Uu][Ss][Ee][Dd],*) p_paused=yes ;; esac
     [ "$p_paused" = yes ] || case "$p_ci" in pending|red)
       pr_head_jobs "$p_num" "$p_sha"  # GraphQL's lines carry no commit status: the line's word is put in (#5178)
-      if [ "$phj_found" != yes ]; then phj_lines=$(head_check_lines "$p_sha"); else case "$phj_lines" in *skipped*) phj_lines=$(line_checks "$phj_lines" "$p_sha") ;; esac; fi
+      if [ "$phj_found" != yes ]; then phj_lines=$(head_check_lines "$p_sha"); else case "$phj_lines" in *skipped*) phj_lines=$(line_checks "$phj_lines" "$p_sha" "$phj_said") ;; esac; fi
       case "$phj_lines" in *"	cancelled"*) phj_lines=$(check_lines_steps "$phj_lines") ;; esac
       p_say=$(checks_say "$phj_lines") ;;
     esac
