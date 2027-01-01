@@ -20,7 +20,7 @@ lr_heads() {
 }
 # lr_do CODE: CODE in the queue's own functions with GitHub stubbed; a note posted is what the next read of notes gives.
 lr_do() {
-  ( . "$lr_t/lib.sh"; . "$lr_t/run-lib.sh"; . "$lr_q/rules-cause.sh"; . "$lr_q/line-batch.sh"; . "$lr_q/batch-land.sh"
+  ( . "$lr_t/lib.sh"; . "$lr_t/reach-lib.sh"; . "$lr_t/run-lib.sh"; . "$lr_q/rules-cause.sh"; . "$lr_q/line-batch.sh"; . "$lr_q/batch-land.sh"
     MACHINE_FAULTS_FILE="$lr_t/machine-faults.txt"; batch_pr=900; rules=$lr_rules; carried=$(printf '40\tWater the beds\n42\tShade the seedlings\n')
     say() { echo "$*"; }
     queue_note_post() { printf '%s\n' "$2" > "$lr_dir/note"; }

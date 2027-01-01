@@ -13,7 +13,7 @@ eq "an exit code is said in words" "it ran out of its time bound (exit 124)|the 
 eq "a part with a failing test names the test and no other cause" "0" "$(failure_lines "$(printf 'FAIL  watering.test.ts > waters the north bed\n1 passed, 1 failed\n')" "x" | grep -c 'No test failed')"
 eq "a part that ended with a test failure (exit 1) and names no test says nothing of the kind" "" "$(no_failing_test_say "$(printf 'Part shell-5 ended with exit code 1: a test failed (exit 1).\n')")"
 nf_dir=$(mktemp -d)
-cp "$root/templates/scripts/ci/test-parts.sh" "$root/templates/scripts/ci/lib.sh" "$root/templates/scripts/ci/failure-lib.sh" "$root/templates/scripts/ci/run-lib.sh" "$nf_dir/"
+cp "$root/templates/scripts/ci/test-parts.sh" "$root/templates/scripts/ci/lib.sh" "$root/templates/scripts/ci/reach-lib.sh" "$root/templates/scripts/ci/failure-lib.sh" "$root/templates/scripts/ci/run-lib.sh" "$nf_dir/"
 printf '!parts all water=exit 137\n' > "$nf_dir/classes.txt"
 nf_run=$(sh "$nf_dir/test-parts.sh" run water 2>&1); nf_rc=$?
 eq "test-parts.sh run ends with the part's own exit code" "137" "$nf_rc"

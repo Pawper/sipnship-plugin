@@ -63,15 +63,16 @@ part_carried="Carried over from "
 # the change that has one is a success that ran (or was itself carried), from
 # a run of this repository (RUNS), proved against a commit the base holds; and
 # the fix (what differs between that commit merged with that base and this
-# merge) brings the part in by no class of its files, holds no change to the
+# merge) brings the part in by no class of its files or of the packages that
+# use them (package_classes), holds no change to the
 # checks themselves (class "ci") and no file of no class. Never carried: the
 # quick checks, the app and the screens (no file lists), a part none of whose
 # classes lists files, and anything in a full run. Whatever cannot be read
 # carries nothing. Prints nothing when nothing is carried.
 part_carry() {
-  [ "${full:-yes}" = no ] && [ -f "$here/lib.sh" ] && [ -f "$here/classes.txt" ] || return 0
+  [ "${full:-yes}" = no ] && [ -f "$here/lib.sh" ] && [ -f "$here/classes.txt" ] && [ -f "$here/reach-lib.sh" ] || return 0
   (
-    . "$here/lib.sh"
+    . "$here/lib.sh"; . "$here/reach-lib.sh"
     pc_rules=$(tr -d '\r' < "$here/classes.txt")
     # The test parts with files to tell a fix by.
     pc_left=""
@@ -105,6 +106,8 @@ part_carry() {
         pc_changed=$(git -c core.quotePath=false diff --name-only --no-renames "$pc_tree" HEAD 2>/dev/null) || continue
         pc_classes=$(classify_paths "$pc_changed" "$pc_rules")
         case " $pc_classes " in *" ci "*|*" other "*|*" all "*) continue ;; esac
+        # A part is also brought in by a package that uses one the fix touched.
+        pc_classes="$pc_classes $(package_classes "$pc_changed")"
         if class_parts "$pc_classes" "$pc_rules" | cut -f1 | grep -qxF "$pc_part"; then continue; fi
         printf '%s\t%s\t%s%s: it passed there, and the fix changed none of its files.\n' "$pc_part" "$pc_commit" "$part_carried" "$(printf '%s' "$pc_commit" | cut -c1-9)"
       done

@@ -34,7 +34,7 @@ second_try_choice() {
   [ -n "$1" ] && [ -n "$2" ] || { echo no; return 0; }
   stc_cls=$(classify_paths "$2" "$3")
   case " $stc_cls " in *" other "*) echo no; return 0 ;; esac
-  if printf '%s\n' "$2" | grep -qE '^packages/(web|core)/'; then stc_cls="$stc_cls own-web"; fi
+  stc_cls="$stc_cls $(package_classes "$2")"
   stc_mine=$(class_parts "$stc_cls" "$3")
   stc_all=$(class_parts all "$3")
   printf '%s\n' "$1" | tr -d '\r' | STC_MINE="$stc_mine" STC_ALL="$stc_all" STC_CLS=" $stc_cls " awk -F'\t' '

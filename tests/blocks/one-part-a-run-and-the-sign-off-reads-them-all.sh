@@ -233,7 +233,7 @@ done
 # After a fix (spec 009 rule 2): a test part that passed on the commit before
 # and whose files the fix did not change is carried over, not run again. Read
 # from the trusted copy's own classes.txt and lib.sh.
-cp "$root/templates/scripts/ci/lib.sh" "$pb_dir/line-ci/lib.sh"
+cp "$root/templates/scripts/ci/lib.sh" "$root/templates/scripts/ci/reach-lib.sh" "$pb_dir/line-ci/"
 printf 'ci scripts/ci/*\nbeds beds/*\ndocs docs/*\n!parts beds,ci beds=true\n!parts gates gate=true\n' > "$pb_dir/line-ci/classes.txt"
 # pb_fix PATH: the change gets one more commit that writes PATH, on top of what it had.
 pb_fix() {

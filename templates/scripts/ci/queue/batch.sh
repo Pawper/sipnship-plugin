@@ -7,7 +7,7 @@
 
 # Every package the checkout needs (ensure_modules, ensure_workspace, and
 # their linking and hashing helpers) is its own unit of change, sourced here.
-. "$here/queue/gather.sh"; . "$here/queue/batch-land.sh"
+. "$here/queue/gather.sh"; . "$here/queue/batch-land.sh"; . "$here/reach-lib.sh"
 . "$here/queue/checkout.sh"; . "$here/queue/open-batches.sh"; . "$here/queue/wake-batch.sh" # a look at the open batches before cutting and opening (#3908)
 
 # close_pr and cancel_branch_runs (an earlier batch superseded, a red batch closed, its run) live in queue/old-batch.sh.

@@ -11,6 +11,7 @@
 #       set so a runner that stops at its first red runs everything
 here=$(dirname "$0")
 . "$here/lib.sh"
+. "$here/reach-lib.sh"
 . "$here/failure-lib.sh"
 rules=$(cat "$here/classes.txt")
 # machine_probe: how long 40 starts of sh and 40 starts of git take, in milliseconds each; "unknown" when it cannot be timed.
@@ -109,9 +110,9 @@ parts_with_blocks() {
   done
   return 0
 }
-# own_trim CMD: a change's own run (TOUCHED_OWN=yes, #4989) runs the tests of the packages whose files it touched and
-# no others. A step "sh scripts/ci/part-step.sh PKG-types|PKG-tests ..." of a part's command stays when a touched file
-# is under packages/PKG/, or when a touched file is outside packages/ and outside docs, specs, plugin, scripts, status,
+# own_trim CMD: a change's own run (TOUCHED_OWN=yes, #4989) runs the tests of the packages whose files it touched, of
+# every package that uses one of them (packages_reached, reach-lib.sh) and no others. A step
+# "sh scripts/ci/part-step.sh PKG-types|PKG-tests ..." of a part's command stays when PKG is one of those, or when a touched file is outside packages/ and outside docs, specs, plugin, scripts, status,
 # design, .github and the markdown files (a root file such as a lockfile may reach every package). Every other command
 # is unchanged. Prints an empty line when no step is left. The files are TEST_TOUCHED_FILES.
 # The path reaches awk through the environment, never -v: awk reads backslashes in a -v value as escapes, so a Windows
@@ -120,17 +121,18 @@ parts_with_blocks() {
 own_trim() {
   if [ "${TOUCHED_OWN:-}" != yes ] || [ -z "${TEST_TOUCHED_FILES:-}" ] || [ ! -f "$TEST_TOUCHED_FILES" ]; then printf '%s\n' "$1"; return 0; fi
   case "$1" in *"scripts/ci/part-step.sh "*) ;; *) printf '%s\n' "$1"; return 0 ;; esac
-  printf '%s\n' "$1" | OWN_LIST="$TEST_TOUCHED_FILES" awk '
+  ot_reached=$(packages_reached "$(cat "$TEST_TOUCHED_FILES")")
+  printf '%s\n' "$1" | OWN_LIST="$TEST_TOUCHED_FILES" OWN_REACHED="$ot_reached" awk '
     BEGIN {
       list = ENVIRON["OWN_LIST"]
       while ((getline f < list) > 0) {
         sub(/\r$/, "", f); if (f == "") continue
         seen = 1
-        if (f ~ /^packages\/[^\/]+\//) { split(f, a, "/"); hit[a[2]] = 1 }
+        if (f ~ /^packages\/[^\/]+\//) continue
         else if (f !~ /^(docs|specs|plugin|scripts|status|design|\.github)\// && f !~ /\.md$/) all = 1
       }
       if (!seen) all = 1   # a list that cannot be read keeps every step: never fewer tests than the change needs
-      if ("core" in hit) hit["web"] = 1   # the web package reads the types of core (#5359)
+      n = split(ENVIRON["OWN_REACHED"], r, " "); for (i = 1; i <= n; i++) hit[r[i]] = 1
     }
     {
       n = split($0, ps, / && /); out = ""; steps = 0
@@ -175,9 +177,11 @@ case "$1" in
   matrix)
     # A change's own run (TOUCHED_OWN) is not a full run, so no "app" job type-checks the web package: it carries the web part
     # itself, trimmed by own_trim to a change that touched what the web reads (#5359).
-    # Only when a file of the web package or of core was touched: a root file reaches the web only through a package it already runs.
+    # An own run also carries the classes of every package that uses a touched one (package_classes, reach-lib.sh): a change to
+    # the web that a service test reads runs the packages part, and a change the web reads runs the web part. A root file
+    # reaches the web only through a package it already runs.
     mx_classes=$2
-    if [ "${TOUCHED_OWN:-}" = yes ] && [ -f "${TEST_TOUCHED_FILES:-}" ] && tr -d '\r' < "$TEST_TOUCHED_FILES" | grep -q '^packages/\(web\|core\)/'; then mx_classes="$mx_classes own-web"; fi
+    if [ "${TOUCHED_OWN:-}" = yes ] && [ -f "${TEST_TOUCHED_FILES:-}" ]; then mx_classes="$mx_classes $(package_classes "$(cat "$TEST_TOUCHED_FILES")")"; fi
     parts_matrix "$(own_parts "$(parts_with_blocks "$(class_parts "$mx_classes" "$rules")")")" ;;
   skipped)
     # The parts a change of CLASSES leaves out, and why, one plain line each:

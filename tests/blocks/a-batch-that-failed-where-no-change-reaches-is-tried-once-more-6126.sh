@@ -3,7 +3,7 @@ section 'a batch that failed only where no change reaches is tried once more (61
 # seedlings", both scripts; its "app" job fails on one test that timed out.
 st_t="$root/templates/scripts/ci"; st_q="$st_t/queue"; st_dir=$(mktemp -d)
 st_rules=$(printf '%s\n' '!parts scripts,ci packages=sh check.sh' '!parts plugin shell-1=sh tests/run.sh --part shell-1; shell-2=sh tests/run.sh --part shell-2' 'plugin plugin/*' 'ci scripts/ci/*' 'scripts scripts/*' 'app packages/*')
-st_choice() { ( . "$st_t/lib.sh"; . "$st_q/batch-land.sh"; second_try_choice "$(printf "$1")" "$(printf "$2")" "$st_rules" ); }
+st_choice() { ( . "$st_t/lib.sh"; . "$st_t/reach-lib.sh"; . "$st_q/batch-land.sh"; second_try_choice "$(printf "$1")" "$(printf "$2")" "$st_rules" ); }
 st_app='app\tTests for this class\t7'
 
 eq "a timed-out test in a part no change reaches is tried again" "yes" "$(st_choice "$st_app" 'scripts/water.sh\nscripts/ci/shade.sh')"
@@ -16,7 +16,7 @@ eq "a rule check, a step that is no test, a lost machine, an unknown part or fil
 
 # The drain that wakes to a red batch, with GitHub stubbed: the run's attempt, its failed jobs, each change's files.
 st_stub() {
-  . "$st_t/lib.sh"; . "$st_t/run-lib.sh"; . "$st_q/batch-land.sh"; . "$st_q/rules-batch.sh"; . "$st_q/wake-batch.sh"
+  . "$st_t/lib.sh"; . "$st_t/reach-lib.sh"; . "$st_t/run-lib.sh"; . "$st_q/batch-land.sh"; . "$st_q/rules-batch.sh"; . "$st_q/wake-batch.sh"
   flaky_dir=$st_dir/q; mkdir -p "$flaky_dir"; round=1; settled=""; members=""; in_run=""; rules=$st_rules
   say() { echo "$*"; }
   queue_note_post() { printf '%s\n' "$2" >> "$st_dir/notes"; }
