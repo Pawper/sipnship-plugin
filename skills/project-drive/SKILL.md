@@ -248,9 +248,11 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/drive/auto-ask.sh"
 `ask N` means the question is owed on drive issue N. In a session, ask it with the question tool, as one decision
 with two choices and one recommended: "Start by themselves: each round starts as soon as the one before it has
 landed. Recommended. Your project keeps moving while you are away." and "Wait for me: each round waits for your
-reply." Say with it that "on" also needs something that wakes the drive on a timer (a computer that is on and
-connected, or a scheduled session) and changes that may land by themselves once their checks pass, and say which
-of the two this project has. Record their answer with `auto-ask.sh on` or `auto-ask.sh off`. With nobody there,
+reply." Say with it that "on" also needs something that starts the rounds (a computer that is on with its
+listener turned on, or a session left working on the project) and changes that may land by themselves once their checks pass, and say which
+of the two this project has. Record their answer with `auto-ask.sh on` or `auto-ask.sh off`. `on` also prints a
+`starts:` line, what starts a round from this computer: tell the builder that line in your own reply, and carry on
+with this look so the first round starts now rather than at the next one. With nobody there,
 run `auto-ask.sh round`: it puts the same question on the drive issue, once, and a later look reads the reply
 `auto on` or `auto off` (the wake does this itself when the proposal has no reply). Any other line it prints means
 there is nothing to ask. Never turn Auto Drive on without the builder's own answer.

@@ -17,7 +17,7 @@ FAKE
 printf '#!/bin/sh\necho "$2" >> "$AA_DIR/posted"\n' > "$aa_dir/bin/post"
 chmod +x "$aa_dir/bin/gh" "$aa_dir/bin/post"
 aa_reset() { printf 'drive\n' > "$aa_dir/labels"; : > "$aa_dir/posted"; AA_REPLY=; AA_EVENTS=; }
-aa_run() { (cd "$aa_dir" && AA_DIR="$aa_dir" AA_REPLY="$AA_REPLY" AA_EVENTS="$AA_EVENTS" AUTO_ASK_POST="$aa_dir/bin/post" PATH="$aa_dir/bin:$PATH" sh "$root/scripts/drive/auto-ask.sh" "$@" 2>&1); }
+aa_run() { (cd "$aa_dir" && SIPNSHIP_HOME="$aa_dir/home" AA_DIR="$aa_dir" AA_REPLY="$AA_REPLY" AA_EVENTS="$AA_EVENTS" AUTO_ASK_POST="$aa_dir/bin/post" PATH="$aa_dir/bin:$PATH" sh "$root/scripts/drive/auto-ask.sh" "$@" 2>&1); }
 aa_labels() { tr '\n' ' ' < "$aa_dir/labels" | sed 's/ $//'; }
 aa_posts() { grep -c 'Should your rounds of work start by themselves' "$aa_dir/posted"; }
 
@@ -26,7 +26,7 @@ eq "a project never asked owes the question" "ask 99" "$(aa_run)"
 eq "looking does not ask or mark anything" "drive 0" "$(aa_labels) $(aa_posts)"
 aa_run round > /dev/null
 eq "a look with nobody there puts the question once and marks it" "drive drive:auto-asked 1" "$(aa_labels) $(aa_posts)"
-eq "the question recommends one choice and names what else a round needs" "1 1 1" "$(grep -c 'Recommended\.' "$aa_dir/posted") $(grep -c 'wakes your drive on a timer' "$aa_dir/posted") $(grep -c 'land by themselves' "$aa_dir/posted")"
+eq "the question recommends one choice and names what else a round needs" "1 1 1" "$(grep -c 'Recommended\.' "$aa_dir/posted") $(grep -c 'its listener turned on' "$aa_dir/posted") $(grep -c 'land by themselves' "$aa_dir/posted")"
 aa_run round > /dev/null
 eq "the next look does not ask again" "1" "$(aa_posts)"
 AA_REPLY='Auto off.'; aa_run round > /dev/null
@@ -38,7 +38,8 @@ aa_reset; aa_run round > /dev/null; AA_REPLY='auto on'; aa_run round > /dev/null
 eq "a reply of auto on turns it on" "drive drive:auto drive:auto-answered" "$(aa_labels)"
 aa_reset; aa_run round > /dev/null; AA_REPLY='2'; aa_run round > /dev/null
 eq "a number is a reply to the proposal, never to this question" "drive drive:auto-asked" "$(aa_labels)"
-aa_reset; aa_run on > /dev/null
+aa_reset; aa_said=$(aa_run on)
+eq "turning it on says what starts a round from this computer" "1" "$(printf '%s\n' "$aa_said" | grep -c '^starts: This machine is not connected')"
 eq "the answer given in a session is recorded" "drive drive:auto drive:auto-answered" "$(aa_labels)"
 aa_run off > /dev/null
 eq "and can be taken back" "drive drive:auto-answered" "$(aa_labels)"

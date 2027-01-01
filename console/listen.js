@@ -262,6 +262,7 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
     writeState(s, env);
     const task = register(true, { env });
     out.write(`This machine now carries out what you ask from the dashboard for ${entry.fullName}, once you approve it there. Windows still asks you before anything runs as administrator.\n`);
+    out.write('With Auto Drive on, a ready issue or a landing also starts a round here within minutes while no session is open, with nothing to press.\n');
     let started = false;
     if (start) { try { started = start(env) === true; } catch { started = false; } }
     const stops = 'It could not be set to start at sign-in here, so listening stops at the next restart.';

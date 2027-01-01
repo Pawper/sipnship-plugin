@@ -7,7 +7,8 @@
 #   status  (the default) "ask N" when the question is owed on drive issue N, else one line saying why not
 #   round   a look with nobody there: puts the question on the drive issue when owed, or applies a reply whose
 #           first line is "auto on" or "auto off" from someone who works on the project
-#   on|off  records the answer the builder gave in a session, never one an agent chose for them
+#   on|off  records the answer the builder gave in a session, never one an agent chose for them; on also says
+#           "starts: ...", what starts a round from this computer, in `wake status`'s words (#7181)
 # AUTO_ASK_POST names another poster for the question (the suite's stand-in).
 here=$(dirname "$0")
 . "$here/auto-lib.sh"
@@ -66,9 +67,18 @@ Your project can start each round of work by itself, or wait for your reply ever
 
 Reply with the words \`auto on\` or \`auto off\`. A number alone is read as approving work in the latest proposal. The Auto Drive switch in the app does the same.
 
-For rounds to move with nobody there, two other things are needed too: something that wakes your drive on a timer (a computer of yours that is on and connected, or a scheduled session), and changes that may land by themselves once their checks pass. Your agent can tell you whether both are set up."
+For rounds to move with nobody there, two other things are needed too: something that starts them (a computer of yours that is on with its listener turned on, which starts one within minutes of an issue being ready or a change landing, or a session left working on the project), and changes that may land by themselves once their checks pass. Your agent can tell you whether both are set up."
 
-if [ "$mode" = on ] || [ "$mode" = off ]; then record "$mode"; exit $?; fi
+# What starts a round from this computer, as `sipnship wake status` says it; nothing when it cannot be said.
+starts_line() { node "$here/../../console/cli.js" wake status 2>/dev/null | head -n 1; }
+
+if [ "$mode" = on ] || [ "$mode" = off ]; then
+  record "$mode" || exit $?
+  [ "$mode" = on ] || exit 0
+  said=$(starts_line)
+  [ -z "$said" ] || printf 'starts: %s\n' "$said"
+  exit 0
+fi
 
 if [ "$auto" = on ] || has "$answered"; then
   # Switched on in the app while the question waited: that was the answer.
