@@ -137,8 +137,8 @@ batch_red() {
   [ -n "$br_why" ] || br_why=$(red_failed_checks "$(check_lines "${batch_sha:-}" 2>/dev/null)" "${QUEUE_SUMMARY_CHECK:-CI passed}") # a run whose log cannot be read still names the checks that failed
   [ -n "$br_why" ] || ! command -v line_failed_why >/dev/null 2>&1 || br_why=$(line_failed_why "$(line_statuses "${batch_sha:-}")") # and on the line, the parts (#4846)
   ! batch_body_failed "$1" || exit 1; ! command -v red_batch_mark >/dev/null 2>&1 || red_batch_mark "$br_members" # a body rule failing on the batch's own text is not main or a member (#7073); else what failed is run once more for whoever is held (#5470)
-  br_main=$(main_red_issue); [ -n "$br_main" ] || [ "$(red_blames "$br_why")" != yes ] || red_streak_note # counted for the stop after three red batches in a row (#4373)
-  if [ -n "$br_main" ] && [ "$br_n" -eq 1 ] && [ "$(prove_once_on "$rules")" = yes ]; then br_one=$(echo $br_members)
+  main_same=""; ! command -v main_red_check >/dev/null 2>&1 || main_red_check "$1"; br_main=$(main_red_issue); [ -n "$br_main" ] || [ "$(red_blames "$br_why")" != yes ] || red_streak_note # counted for the stop after three red batches in a row (#4373)
+  if [ -n "$br_main" ] && [ "$br_n" -eq 1 ] && [ -z "$main_same" ] && [ "$(prove_once_on "$rules")" = yes ]; then br_one=$(echo $br_members)
     # A batch of one on a red main is the fix for it, or a change pressed to land now (#3863): it is recorded and told
     # once, so it is not tried again until a new push.
     echo "The batch run is not green while main is red (issue #$br_main); nothing merged."
@@ -230,7 +230,7 @@ redmain_found() {
   [ -n "$2" ] || return 0
   rf_run=$({ gh api "repos/{owner}/{repo}/issues/$1" --jq '.body' 2>/dev/null; gh api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --jq '.[].body' 2>/dev/null; } | tr -d '\r' | grep -o '/actions/runs/[0-9]*' | grep -o '[0-9]*$' | sort -n | tail -n 1) || true
   [ -n "$rf_run" ] || return 0
-  rf_failed=$(failed_tests_from_log "$(gh run view "$rf_run" --log-failed 2>/dev/null)")
+  rf_failed=$(failed_tests_from_log "$(gh run view "$rf_run" --log-failed 2>/dev/null)"; gh api "repos/{owner}/{repo}/issues/$1" --jq '.body' 2>/dev/null | tr -d '\r' | sed -n '/^What main says:/,$p')
   [ -n "$rf_failed" ] || return 0
   for rf_pr in $2; do
     printf '%s\t%s\n' "$rf_pr" "$(gh api "repos/{owner}/{repo}/pulls/$rf_pr/files?per_page=100" --jq '[.[].filename] | join(" ")' 2>/dev/null | tr -d '\r')"

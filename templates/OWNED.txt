@@ -150,6 +150,7 @@ scripts/ci/queue/own-runs.sh
 scripts/ci/queue/open-batches.sh
 scripts/ci/queue/gather.sh
 scripts/ci/queue/halve.sh
+scripts/ci/queue/main-check.sh
 scripts/ci/queue/red.sh
 scripts/ci/queue/red-with.sh
 scripts/ci/queue/rules-red.sh

@@ -452,3 +452,4 @@ shell-6 a push that would move main is refused in every form (#7223)
 queue main is called red only when its own checks failed
 shell-6 a slow look still reads what a start cannot be made without (#7215)
 shell-6 each agent of a tick works in its own worktree (#7237)
+queue a batch that fails what main itself fails blames no change (#7236)
