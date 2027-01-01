@@ -8,6 +8,8 @@
 #       started (GitHub did not start the jobs); nothing otherwise
 #   sh scripts/ci/gate.sh early-red       the line for a gate that failed before its
 #       tests started (nothing when none did); early-red-count: how many in a row
+#   sh scripts/ci/gate.sh close-misread
+#                                         close a red-main note that misread a green main
 #   sh scripts/ci/gate.sh failing         the last gate's failing tests, when it
 #       failed: "part: test" per line, at most five, read from the failed
 #       jobs' annotations; nothing when it passed or named none
@@ -50,7 +52,7 @@ runs_tsv() {
   if [ -z "$only" ] && [ -n "${GATE_RUNS_FILE:-}" ] && [ -s "$GATE_RUNS_FILE" ]; then tr -d '\r' < "$GATE_RUNS_FILE"; return 0; fi
   rt_page=1; rt_read=0; rt_end=
   while [ -z "$rt_end" ] && [ "$rt_page" -le 10 ]; do
-    rt_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=100&page=$rt_page" \
+    rt_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=100&page=$rt_page${GATE_BEFORE:+&created=%3C%3D$GATE_BEFORE}" \
       --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at, (if ((.display_title // "") | test("^dispatched \\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
     [ -n "$rt_rows" ] || break
     while IFS="	" read -r id sha conc at kind; do
@@ -58,11 +60,13 @@ runs_tsv() {
       [ -z "$only" ] || [ "$sha" = "$only" ] || { rt_end=yes; break; }
       [ "$rt_read" -lt 50 ] || { rt_end=yes; break; }
       rt_read=$((rt_read + 1))
-      ran=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select(.name | startswith(env.TESTS_JOB)) | select(.conclusion != "skipped")] | length) > 0 then "yes" else "no" end' 2>/dev/null </dev/null | tr -d '\r')
+      # "yes": a test job or main's "full" job ran. "other": neither, but another job of the checks ran and ended as the run did (a
+      # project that names its jobs its own way): checks that started, never "red before its tests" nor a gate that skipped.
+      ran=$(CONC="$conc" gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select((.name | startswith(env.TESTS_JOB)) or .name == "full") | select(.conclusion != "skipped")] | length) > 0 then "yes" elif ([.jobs[] | select(.name != "gate" and (.name | startswith("report-") | not)) | select(.conclusion == env.CONC)] | length) > 0 then "other" else "no" end' 2>/dev/null </dev/null | tr -d '\r')
       [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
       [ "$conc" != failure ] || [ "$lost_lib" != yes ] || [ "$(lost_run "$id" </dev/null)" != yes ] || conc=cancelled
       printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
-      [ "$ran" != yes ] || [ "$conc" = cancelled ] || { rt_end=yes; break; }
+      case "$ran:$conc" in yes:cancelled) ;; yes:*|other:success|other:failure) rt_end=yes; break ;; esac
     done <<RT_ROWS
 $rt_rows
 RT_ROWS
@@ -157,6 +161,22 @@ case "$1" in
         for (i = 1; i <= NR; i++) { if (sha[i] == f) break; print subj[i] "\t" ttl[i] "\t" ((sha[i] in on) ? 1 : "") }
       }')" ;;
   runs) runs_tsv ;;
+  close-misread)
+    # A red-main note raised about a gate that never started, while main's last check before it had passed, is a
+    # misreading: closed with one plain line once main reads green. Prints "closed #N" for each one.
+    rows=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=20" --jq '.[] | select((.body // "") | test("ended red before its tests started|could not start its jobs")) | [.number, .created_at, ((.body | capture("/actions/runs/(?<r>[0-9]+)") | .r) // "")] | @tsv' 2>/dev/null | tr -d '\r')
+    [ -n "$rows" ] || exit 0
+    [ "$(last_gated "$(runs_tsv)" | cut -f2)" = success ] || exit 0
+    [ ! -f "$here/ci-note.sh" ] || . "$here/ci-note.sh"
+    command -v ci_note >/dev/null 2>&1 || ci_note() { gh api "repos/{owner}/{repo}/issues/$1/comments" -f body="$2"; }
+    printf '%s\n' "$rows" | while IFS="	" read -r n at run; do
+      # The run the note names must have ended, or it is not yet among the runs read.
+      [ -z "$run" ] || [ "$(gh api "repos/{owner}/{repo}/actions/runs/$run" --jq .status 2>/dev/null </dev/null | tr -d '\r')" = completed ] || continue
+      [ "$(last_gated "$(GATE_BEFORE=$at; GATE_RUNS_FILE=; runs_tsv)" | cut -f2)" = success ] || continue
+      gh api -X PATCH "repos/{owner}/{repo}/issues/$n" -f state=closed >/dev/null 2>&1 </dev/null || continue
+      ci_note "$n" "This was a misreading: main had not failed, so nothing here was broken. Closed by CI." >/dev/null 2>&1 </dev/null || true
+      echo "closed #$n"
+    done ;;
   last) last_gated "$(runs_tsv)" ;;
   why) gate_last_why "$(runs_tsv)" ;;
   early-red) gate_early_red_line "$(runs_tsv)" ;;
@@ -193,5 +213,5 @@ case "$1" in
     d=$(gate_decide "${head%%	*}" "$(printf '%s' "$gated" | cut -f1)" "$(to_epoch "${head#*	}")" "$(date +%s)" "$quiet" "${2:-}")
     if [ "$d" = run ] && [ "$landing" = yes ]; then d=$(cover); fi
     echo "$d" ;;
-  *) echo "usage: gate.sh decide [EVENT] | last | early-red | early-red-count | failing | why | inflight | landings" >&2; exit 2 ;;
+  *) echo "usage: gate.sh decide [EVENT] | last | early-red | early-red-count | failing | why | inflight | landings | close-misread" >&2; exit 2 ;;
 esac

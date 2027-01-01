@@ -81,6 +81,8 @@ say() {
   lands=; ! command -v red_landings_note >/dev/null || lands=$(red_landings_note "$(sh "$here/gate.sh" landings "$3" 2>/dev/null)")
   [ -z "$lands" ] || note=$(printf '%s\n%s' "$note" "$lands")
   open=$(gh api "repos/$repo/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')
+  # A run that did not finish failed nothing: it is added to an open note, and never opens one.
+  if [ -z "$open" ] && [ "$1" = unfinished ]; then echo "Run $2 did not finish: nothing failed, so main is not called red."; return; fi
   if [ -z "$open" ]; then
     self_issue_say main-red "main is red" "$note" ci-red state:ready >/dev/null
     run_again "$1" "$3" "$(gh api "repos/$repo/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')"

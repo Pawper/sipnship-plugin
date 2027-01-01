@@ -35,7 +35,7 @@ gate_skip_early() {
 # step for it, and main was not checked. A run that only lost a machine
 # arrives here as cancelled (gate.sh) and is passed over.
 last_gated() {
-  printf '%s\n' "$1" | awk -F '\t' '($4 == "yes" && ($2 == "success" || $2 == "failure")) || ($4 == "no" && $2 == "failure") { print $1 "\t" $2 "\t" $3; exit }'
+  printf '%s\n' "$1" | awk -F '\t' '(($4 == "yes" || $4 == "other") && ($2 == "success" || $2 == "failure")) || ($4 == "no" && $2 == "failure") { print $1 "\t" $2 "\t" $3; exit }'
 }
 
 # gate_last_why RUNS: "nostart" when the gate last_gated names failed with no
@@ -43,7 +43,7 @@ last_gated() {
 # (the Main card says the check could not start its jobs, and it is the
 # machines' turn); nothing otherwise.
 gate_last_why() {
-  printf '%s\n' "$1" | awk -F '\t' '($4 == "yes" && ($2 == "success" || $2 == "failure")) || ($4 == "no" && $2 == "failure") { if ($4 == "no") print "nostart"; exit }'
+  printf '%s\n' "$1" | awk -F '\t' '(($4 == "yes" || $4 == "other") && ($2 == "success" || $2 == "failure")) || ($4 == "no" && $2 == "failure") { if ($4 == "no") print "nostart"; exit }'
 }
 
 # last_gated_ran RUNS: as last_gated, but only a gate whose tests ran. The
@@ -229,7 +229,7 @@ gate_failing_tests() {
 # last_gated_run RUNS: the run id of the newest gate that ran its tests, from
 # the same lines as last_gated with the run id as a fifth field.
 last_gated_run() {
-  printf '%s\n' "$1" | awk -F '\t' '$4 == "yes" && ($2 == "success" || $2 == "failure") { print $5; exit }'
+  printf '%s\n' "$1" | awk -F '\t' '($4 == "yes" || $4 == "other") && ($2 == "success" || $2 == "failure") { print $5; exit }'
 }
 
 # full_run_decide HEAD_REF LABELS CLASSES [RULES] [BODY]

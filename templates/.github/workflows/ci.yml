@@ -969,6 +969,7 @@ jobs:
     runs-on: RUNS_ON
     permissions:
       contents: read
+      actions: read # a note that misread a green main is told by the runs before it
       issues: write
     steps:
       - uses: actions/checkout@v4

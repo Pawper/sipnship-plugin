@@ -3,7 +3,7 @@ section 'work an open change already covers is owed no agent (drive, #5600, #558
 # (change 62) is red only because of that test.
 . "$root/hooks/scripts/board-checks-lib.sh"; . "$root/scripts/drive/plan-green-lib.sh"
 . "$root/scripts/drive/drive-lib.sh"; . "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"
-. "$root/scripts/drive/open-change-lib.sh"
+. "$root/scripts/drive/open-change-lib.sh"; . "$root/scripts/drive/waiting-change-lib.sh"
 oc_t=$(printf '\t'); oc_us=$(printf '\037')
 oc_dir=$SUITE_TMP_ROOT/open-change; mkdir -p "$oc_dir/bin" "$oc_dir/work"
 cat > "$oc_dir/bin/gh" <<'OCGH'
@@ -64,10 +64,10 @@ printf '62\037def456\037\037\0379\n' > "$oc_dir/pulls"
 printf 'completed\tfailure\tchecks\t71\n' > "$oc_dir/checks"
 eq "no fix agent for a change waiting on an open one" "" "$(oc sh "$root/scripts/drive/fix-owed.sh")"
 oc_snap="pr${oc_t}62${oc_t}Frost alerts${oc_t}red${oc_t}blocked${oc_t}app"
-oc_line=$(propose_round "$(oc sh -c '. "$0/scripts/drive/open-change-lib.sh"; pr_shas="62	def456"; plan_red_waits "$1"' "$root" "$oc_snap")" 4 4 2 | grep '^busy 62')
+oc_line=$(propose_round "$(oc sh -c '. "$0/scripts/drive/waiting-change-lib.sh"; pr_shas="62	def456"; plan_red_waits "$1"' "$root" "$oc_snap")" 4 4 2 | grep '^busy 62')
 eq "the round says what it waits on" "busy 62${oc_t}Frost alerts${oc_t}it waits on the fix in “Mend the watering test” (change #61), so no agent is sent until that one lands" "$oc_line"
 printf 'closed\t2000\tMend the watering test\n' > "$oc_dir/named"
-oc_line=$(propose_round "$(oc sh -c '. "$0/scripts/drive/open-change-lib.sh"; pr_shas="62	def456"; plan_red_waits "$1"' "$root" "$oc_snap")" 4 4 2 | grep ' 62' | cut -f1)
+oc_line=$(propose_round "$(oc sh -c '. "$0/scripts/drive/waiting-change-lib.sh"; pr_shas="62	def456"; plan_red_waits "$1"' "$root" "$oc_snap")" 4 4 2 | grep ' 62' | cut -f1)
 eq "once it lands, main is merged in before any fix" "merge-main 62|" "$oc_line|$(oc sh "$root/scripts/drive/fix-owed.sh")"
 printf 'closed\t500\tMend the watering test\n' > "$oc_dir/named"
 eq "a failure newer than that landing is its own and is fixed" "fix-agent 62" "$(oc sh "$root/scripts/drive/fix-owed.sh")"

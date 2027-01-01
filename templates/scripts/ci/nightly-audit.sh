@@ -28,6 +28,7 @@ printf '%s\n' "$merged" | while IFS= read -r line; do
 done > stale.txt
 stale=$(cat stale.txt)
 
+[ ! -f scripts/ci/gate.sh ] || sh scripts/ci/gate.sh close-misread >/dev/null 2>&1 || true # a note that misread a green main is closed before it is counted
 red=$(gh issue list --label ci-red --state open --limit 20 --json number --jq '.[].number')
 
 # Branches left on the remote after their pull request ended. The

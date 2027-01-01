@@ -46,7 +46,7 @@ only=${1:-}
 . "$here/refused-lib.sh"
 . "$here/comments-page-lib.sh"
 . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"
-. "$here/open-change-lib.sh"
+. "$here/open-change-lib.sh"; . "$here/waiting-change-lib.sh"
 . "$here/claim-worktrees-lib.sh"
 . "$here/own-push-lib.sh"
 type gitb >/dev/null 2>&1 || gitb() { if command -v timeout >/dev/null 2>&1; then timeout -k 5 "${GIT_BOUND_SECONDS:-30}" git "$@"; else git "$@"; fi; }

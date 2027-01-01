@@ -24,6 +24,8 @@ issue=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1"
 [ -n "$issue" ] || exit 0
 n=$(printf '%s' "$issue" | cut -f1)
 opened=$(printf '%s' "$issue" | cut -f2)
+# A note that misread a green main is closed here, and asks for no agent.
+[ ! -f scripts/ci/gate.sh ] || ! sh scripts/ci/gate.sh close-misread </dev/null 2>/dev/null | grep -qx "closed #$n" || exit 0
 # A claim the service keeps with no comment is somebody on it too (#4930), and claims that cannot be read are never
 # "nobody holds it": nothing is owed then, and the next look reads them again.
 comments=$(gh api "repos/{owner}/{repo}/issues/$n/comments?per_page=100" --jq '.[] | select((.body | test("^(Taken by |No longer taken)") | not) or '"$TAKEN_NOTE_JQ"') | [(.id | tostring), (.created_at | fromdateiso8601 | tostring), '"$TAKEN_FIRST_JQ"', ((.body | capture("(?m)^Run: (?<r>[0-9]+)$")?.r) // "")] | @tsv' 2>/dev/null) || exit 0

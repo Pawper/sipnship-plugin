@@ -23,6 +23,9 @@ run_id=$1; sha=${2:-}
 url="$server/$repo/actions/runs/$run_id"
 rg_err=$(mktemp "${TMPDIR:-/tmp}/report-green.XXXXXX" 2>/dev/null) || rg_err="${TMPDIR:-/tmp}/report-green.err.$$"
 
+# A note that misread a green main is closed saying so, before the rest are closed as fixed.
+[ ! -f "$here/gate.sh" ] || sh "$here/gate.sh" close-misread || true
+
 rg_tries=0
 while :; do
   if open=$(gh api "repos/$repo/issues?labels=ci-red&state=open&per_page=20" --jq '.[].number' 2>"$rg_err"); then break; fi
