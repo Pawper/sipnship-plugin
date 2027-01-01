@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('./child');
 const { versionOf } = require('./plugin-versions');
+const { readState } = require('./listen-state');
 
 const exec = (cmd, args, { cwd, timeoutMs = 60000 } = {}) => {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
@@ -90,10 +91,23 @@ function launcherSource(dir) {
     '}',
     'const found = newest(path.dirname(fallback)) || (fs.existsSync(path.join(fallback, \'console\', \'cli.js\')) ? { dir: fallback } : undefined);',
     'const dir = found ? found.dir : fallback;',
-    'try {',
+    'function start() { try {',
     '  const child = spawn(process.execPath, [path.join(dir, \'console\', \'cli.js\'), \'listen\'], { detached: true, stdio: \'ignore\', windowsHide: true });',
     '  if (child && typeof child.unref === \'function\') child.unref();',
-    '} catch { /* nothing left to try */ }',
+    '} catch { /* nothing left to try */ } }',
+    '// Beside a sign-in task that still works, this one waits and starts nothing when a listener has just started.',
+    'function justStarted(since) {',
+    '  try {',
+    '    const file = path.join(__dirname, \'listener.pid\');',
+    '    if (fs.statSync(file).mtimeMs < since - 120000) return false;',
+    '    try { process.kill(JSON.parse(fs.readFileSync(file, \'utf8\')).pid, 0); } catch (e) { return e.code === \'EPERM\'; }',
+    '    return true;',
+    '  } catch { return false; }',
+    '}',
+    'if (process.argv.includes(\'--after-sign-in\')) {',
+    '  const since = Date.now();',
+    '  setTimeout(() => { if (!justStarted(since)) start(); }, Number(process.env.SIPNSHIP_SIGNIN_WAIT_MS || 45000));',
+    '} else start();',
     '',
   ].join('\n');
 }
@@ -111,18 +125,47 @@ const TASK = 'SipNShip listener';
 // A console host that draws nothing, so signing in opens no window (#7034).
 const headlessHost = (env) => `${env.SystemRoot || 'C:\\Windows'}\\System32\\conhost.exe`;
 
+// Where this account's own sign-in starts live: no administrator is needed to write here, or to change it.
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+
+// What stands in for the task when Windows would not set it: 'run' (the account's own sign-in entry), 'none'
+// (nothing starts the listener after a restart); undefined when the task itself does.
+const signInFile = (env) => path.join(require('./tokens').home(env), 'sign-in.json');
+const signInKind = (env = process.env) => { try { const k = JSON.parse(fs.readFileSync(signInFile(env), 'utf8')).kind; return k === 'run' || k === 'none' ? k : undefined; } catch { return undefined; } };
+function setSignIn(env, kind) {
+  try {
+    if (!kind) { fs.unlinkSync(signInFile(env)); return; }
+    fs.mkdirSync(path.dirname(signInFile(env)), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(signInFile(env), JSON.stringify({ kind }));
+  } catch { /* none was kept */ }
+}
+// The entry is removed only where this put one.
+function dropRunEntry(run, env) {
+  if (signInKind(env) === 'run') run('reg', ['delete', RUN_KEY, '/v', TASK, '/f']);
+  setSignIn(env);
+}
+
 /**
- * A task that starts the listener at sign-in (Windows only; elsewhere the person starts it, and the line says
- * so). Its line never names a release (#3459): it starts the launcher above, kept outside every release folder,
- * so the task never goes stale again, under a console host that shows no window (#7034).
+ * The listener started at sign-in (Windows only; elsewhere the person starts it, and the line says so). The line
+ * never names a release (#3459): it starts the launcher above, kept outside every release folder, under a console
+ * host that shows no window (#7034). Where Windows will not set the task (it takes an administrator, or an older
+ * one was made by one), the account's own sign-in entry carries the same line, so a restart still starts it.
+ * Returns whether something will start it at the next sign-in.
  */
-function registerTask(on, { cli = path.join(__dirname, 'cli.js'), run = exec, platform = process.platform, env = process.env, write = writeLauncher } = {}) {
+function registerTask(on, { cli = path.join(__dirname, 'cli.js'), run = exec, platform = process.platform, env = process.env, write = writeLauncher, fallback = true } = {}) {
   if (platform !== 'win32') return false;
-  if (!on) { const r = run('schtasks', ['/Delete', '/TN', TASK, '/F']); return r.status === 0; }
+  if (!on) { dropRunEntry(run, env); const r = run('schtasks', ['/Delete', '/TN', TASK, '/F']); return r.status === 0; }
   const dir = path.dirname(path.dirname(cli));
   const file = write({ env, dir });
-  const r = run('schtasks', ['/Create', '/TN', TASK, '/TR', `"${headlessHost(env)}" --headless "${process.execPath}" "${file}"`, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']);
-  return r.status === 0;
+  const line = `"${headlessHost(env)}" --headless "${process.execPath}" "${file}"`;
+  if (run('schtasks', ['/Create', '/TN', TASK, '/TR', line, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']).status === 0) { dropRunEntry(run, env); return true; }
+  if (!fallback) return false;
+  // A task that cannot be changed but already starts the launcher with no window needs nothing beside it.
+  const now = queryTask(run);
+  if (now && now.includes(path.basename(file)) && !taskIsStale(now) && !taskIsVisible(now)) { dropRunEntry(run, env); return true; }
+  const added = run('reg', ['add', RUN_KEY, '/v', TASK, '/t', 'REG_SZ', '/d', `${line} --after-sign-in`, '/f']).status === 0;
+  setSignIn(env, added ? 'run' : 'none');
+  return added;
 }
 
 // The registered task's own "Task To Run" line, or undefined when it cannot be read (no task yet, not Windows).
@@ -154,17 +197,26 @@ function keepRefused(env, record) {
 /**
  * Puts a stale or visible sign-in task right on its own, with no step for the builder (#3459, #7034): called at
  * the listener's own startup, never on every poll, so a task already right is never rewritten again. A task made
- * with administrator rights refuses the change; that is kept, to be said once and put right by `withTaskFix`.
+ * with administrator rights refuses the change: a stale one is then stood in for by the account's own sign-in
+ * entry, and the refusal is kept for `withTaskFix`. With no task at all, a listener that is on is given its start.
+ * Returns true when something was newly put right.
  */
 function fixStaleTask({ run = exec, platform = process.platform, env = process.env, cli = path.join(__dirname, 'cli.js'), register = registerTask } = {}) {
   if (platform !== 'win32') return false;
   const line = queryTask(run);
-  if (line === undefined) return false;
-  if (!taskIsStale(line) && !taskIsVisible(line)) { forgetRefused(env); return false; }
-  if (register(true, { cli, run, platform, env })) { forgetRefused(env); return true; }
+  if (line === undefined) {
+    if (readState(env).on) register(true, { cli, run, platform, env });
+    return false;
+  }
+  const stale = taskIsStale(line);
+  if (!stale && !taskIsVisible(line)) { forgetRefused(env); dropRunEntry(run, env); return false; }
+  const before = signInKind(env);
+  const done = register(true, { cli, run, platform, env, fallback: stale });
+  const kind = signInKind(env);
+  if (done && !kind) { forgetRefused(env); return true; }
   const kept = readRefused(env);
-  if (!kept || kept.line !== line) keepRefused(env, { line, said: false });
-  return false;
+  if (!kept || kept.line !== line || (kind === 'run' && !kept.said)) keepRefused(env, { line, said: kind === 'run' });
+  return done && before !== 'run';
 }
 
 /** The sentence for a refused correction, the first time it is asked for; '' after that, or with nothing refused. */
@@ -172,7 +224,8 @@ function sayRefused(env = process.env) {
   const kept = readRefused(env);
   if (!kept || kept.said) return '';
   keepRefused(env, { ...kept, said: true });
-  return 'SipNShip: Windows would not let the task that starts the listener when you sign in be updated from here. There is nothing for you to do: it is updated the next time you approve a Windows prompt for SipNShip.';
+  const means = taskIsStale(kept.line) ? ' Listening stops at the next restart, until your agent is opened here again.' : '';
+  return `SipNShip: Windows would not let the task that starts the listener when you sign in be updated from here.${means} There is nothing for you to do: it is updated the next time you approve a Windows prompt for SipNShip.`;
 }
 
 const FIXER = path.join(__dirname, '..', 'scripts', 'machine', 'listener-task.ps1');
@@ -186,4 +239,4 @@ function withTaskFix(elevated, { env = process.env, platform = process.platform 
   };
 }
 
-module.exports = { installedReleases, newestInstalled, taskRelease, launcherFile, launcherSource, writeLauncher, TASK, registerTask, queryTask, taskIsStale, taskIsVisible, fixStaleTask, sayRefused, withTaskFix, FIXER };
+module.exports = { installedReleases, newestInstalled, taskRelease, launcherFile, launcherSource, writeLauncher, TASK, RUN_KEY, signInKind, registerTask, queryTask, taskIsStale, taskIsVisible, fixStaleTask, sayRefused, withTaskFix, FIXER };

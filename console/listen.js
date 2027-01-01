@@ -55,6 +55,8 @@ function briefListener(env = process.env, now = Date.now()) {
   // own release, since a newer one can have arrived since this copy started.
   const task = launcher.taskRelease(path.join(__dirname, '..'));
   if (task) out.taskRelease = task;
+  // Only when nothing will start it after a restart: the listener's screen says what that means.
+  if (launcher.signInKind(env) === 'none') out.signIn = false;
   return out;
 }
 
@@ -230,7 +232,7 @@ function startApart(env = process.env, cli = path.join(__dirname, 'cli.js'), { e
   // ordinary window of the same account can then read or end it, and the plugin's own check could not tell it from a
   // healthy one (#3390). Started from an elevated window, the listener is started through its own sign-in task instead,
   // which runs at the account's ordinary level.
-  if (platform === 'win32' && isUp(run)) { if (run('schtasks', ['/Run', '/TN', TASK]).status === 0) return true; }
+  if (platform === 'win32' && isUp(run) && !launcher.signInKind(env)) { if (run('schtasks', ['/Run', '/TN', TASK]).status === 0) return true; }
   const child = spawn(process.execPath, [cli, 'listen'], { env, detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   return true;
@@ -259,13 +261,12 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
     s.on = true;
     writeState(s, env);
     const task = register(true, { env });
-    const before = task ? undefined : stopped.taskLine({ dir: path.join(__dirname, '..') });
     out.write(`This machine now carries out what you ask from the dashboard for ${entry.fullName}, once you approve it there. Windows still asks you before anything runs as administrator.\n`);
     let started = false;
     if (start) { try { started = start(env) === true; } catch { started = false; } }
-    if (started) out.write(task ? 'It is starting now, and starts again whenever you sign in.\n' : 'It is starting now (it could not be set to start at sign-in here).\n');
-    if (!task && before) out.write(`The sign-in task is not set to a release that exists. ${before}\n`);
-    else out.write(task ? `It starts when you sign in. Start it now with: ${startLine()}\n` : `Start it with: ${startLine()} (it could not be set to start at sign-in here).\n`);
+    const stops = 'It could not be set to start at sign-in here, so listening stops at the next restart.';
+    if (started) out.write(task ? 'It is starting now, and starts again whenever you sign in.\n' : `It is starting now. ${stops}\n`);
+    out.write(task ? `It starts when you sign in. Start it now with: ${startLine()}\n` : `Start it with: ${startLine()}\n${started ? '' : `${stops}\n`}`);
     return 0;
   }
   s.on = false;
@@ -284,7 +285,7 @@ function status({ env = process.env, out = process.stdout, run, platform } = {})
   out.write(`The listener is ${s.on ? 'on' : 'off'}${s.on && briefCan(env) ? ' and running' : s.on ? ', but not running now' : ''}.\n`);
   if (s.on && s.release) out.write(`It is running release ${s.release}${s.since ? ` since ${s.since}` : ''}.\n`);
   // Which release the sign-in task would actually start right now (#3459), read from the task's own action.
-  const task = stopped.taskLine({ dir: path.join(__dirname, '..'), run, platform });
+  const task = stopped.taskLine({ dir: path.join(__dirname, '..'), run, platform, env });
   if (task) out.write(`${task}\n`);
   for (const x of olderCopy.stuck(env)) out.write(`${olderCopy.words(x)}\n`);
   if (s.on) {

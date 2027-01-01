@@ -56,7 +56,7 @@ function briefAsk(repo, env = process.env, now = Date.now()) {
   const s = readState(env);
   const alive = Date.parse(s.aliveAt || '');
   if (s.on && s.roots[String(entry.repoId)] && !(now - alive < ALIVE_MS)) {
-    return { window: 'stopped', ...(s.aliveAt ? { at: s.aliveAt } : {}), why: require('./listen-stopped').why() };
+    return { window: 'stopped', ...(s.aliveAt ? { at: s.aliveAt } : {}), why: require('./listen-stopped').why({ env }) };
   }
   return asked;
 }

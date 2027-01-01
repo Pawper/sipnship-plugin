@@ -151,3 +151,74 @@ test('the fix script runs the approved job and passes its answer on, even when t
   assert.match(r.stdout, /ran 2/);
   assert.strictEqual(r.status, 3);
 });
+
+// Maya's computer: the sign-in task was made by an administrator and points at a release that is gone, and a second
+// project turns listening on. Windows refuses the task; a stand-in takes the account's own sign-in entry.
+test('a second project on a computer with a stale task still gets a start at sign-in, and both are listened for', () => {
+  const listen = require('../listen');
+  const tokens = require('../tokens');
+  const env = { SIPNSHIP_HOME: home(), SystemRoot: 'C:\\Windows' };
+  tokens.put({ repoId: 1, fullName: 'maya/rooftop-garden', token: 'sns_repo_' + 'a'.repeat(43), machine: 'maya-desktop' }, env);
+  tokens.put({ repoId: 2, fullName: 'maya/seed-swap', token: 'sns_repo_' + 'b'.repeat(43), machine: 'maya-desktop' }, env);
+  listen.writeState({ on: true, roots: { 1: home() }, can: [] }, env);
+  const reg = {};
+  const run = (cmd, args) => {
+    if (cmd === 'reg') { if (args[0] === 'add') reg.line = args[args.indexOf('/d') + 1]; else delete reg.line; return { status: 0 }; }
+    return args[0] === '/Query' ? { status: 0, stdout: `Task To Run: ${OLD}\n` } : { status: 1, stdout: '' };
+  };
+  const out = { text: '', write: (s) => { out.text += s; } };
+  const register = (on, o) => launcher.registerTask(on, { ...o, run, platform: 'win32' });
+  assert.strictEqual(listen.turn(true, { env, out, cwd: require('os').tmpdir(), repo: 'maya/seed-swap', register, start: () => true }), 0);
+  assert.match(out.text, /starts again whenever you sign in/);
+  assert.deepStrictEqual(Object.keys(listen.readState(env).roots), ['1', '2']);
+  assert.match(reg.line, /--headless ".+" ".+listen-launch\.js" --after-sign-in$/);
+  assert.ok(!/\d+\.\d+\.\d+[\\/]console/.test(reg.line), 'names no release folder');
+  assert.strictEqual(launcher.signInKind(env), 'run');
+  // Listening turned off takes the entry with it.
+  listen.turn(false, { env, out, register });
+  assert.strictEqual(reg.line, undefined);
+  assert.strictEqual(launcher.signInKind(env), undefined);
+});
+
+test('a stale task that refuses is stood in for at the listener\'s own start, and the entry goes once the task is right', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const calls = [];
+  let line = OLD;
+  const run = (cmd, args) => {
+    calls.push([cmd, args[0]]);
+    if (cmd === 'reg') return { status: 0 };
+    return args[0] === '/Query' ? { status: 0, stdout: `Task To Run: ${line}\n` } : { status: 1, stdout: '' };
+  };
+  const fix = () => launcher.fixStaleTask({ run, platform: 'win32', env });
+  assert.strictEqual(fix(), true);
+  assert.strictEqual(fix(), false);
+  assert.strictEqual(launcher.sayRefused(env), '');
+  line = 'conhost.exe --headless "node" "listen-launch.js"';
+  assert.strictEqual(fix(), false);
+  assert.deepStrictEqual(calls.at(-1), ['reg', 'delete']);
+  assert.strictEqual(launcher.signInKind(env), undefined);
+});
+
+test('when nothing can be set, the listener says it stops at the next restart', () => {
+  const env = { SIPNSHIP_HOME: home() };
+  const run = () => ({ status: 1, stdout: '' });
+  assert.strictEqual(launcher.registerTask(true, { run, platform: 'win32', env }), false);
+  assert.strictEqual(launcher.signInKind(env), 'none');
+  assert.match(require('../listen-stopped').taskLine({ dir: __dirname, run, platform: 'win32', env }), /stops at the next restart/);
+});
+
+test('the sign-in entry starts nothing beside a listener that has just started, and starts one when there is none', async () => {
+  const root = home();
+  const dir = release(root, '0.43.121', { runnable: true });
+  const env = { SIPNSHIP_HOME: home() };
+  const file = launcher.writeLauncher({ env, dir });
+  const marker = path.join(root, 'started.json');
+  const go = () => spawnSync(process.execPath, [file, '--after-sign-in'], { env: { ...process.env, LAUNCH_MARKER: marker, SIPNSHIP_SIGNIN_WAIT_MS: '10' }, timeout: 10000 });
+  fs.writeFileSync(path.join(env.SIPNSHIP_HOME, 'listener.pid'), JSON.stringify({ pid: process.pid }));
+  assert.strictEqual(go().status, 0);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.strictEqual(fs.existsSync(marker), false);
+  fs.writeFileSync(path.join(env.SIPNSHIP_HOME, 'listener.pid'), JSON.stringify({ pid: 999999999 }));
+  go();
+  await waitFor(marker);
+});

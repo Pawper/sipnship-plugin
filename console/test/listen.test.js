@@ -552,7 +552,7 @@ test('a stale task is rewritten once; a task already fixed is left alone on the 
 test('fixStaleTask only ever runs on Windows, and never when no task is registered at all', () => {
   assert.strictEqual(listen.fixStaleTask({ platform: 'darwin' }), false);
   const run = () => ({ status: 1, stdout: '' }); // schtasks: no such task
-  assert.strictEqual(listen.fixStaleTask({ run, platform: 'win32' }), false);
+  assert.strictEqual(listen.fixStaleTask({ run, platform: 'win32', env: { SIPNSHIP_HOME: home() } }), false);
 });
 
 test('only the real listen CLI command ever touches the machine\'s own task; a look never does without saying so (#3459)', async () => {

@@ -20,15 +20,17 @@ const namedIn = (line) => {
 };
 
 /** Why it is not running, in plain words. */
-function why({ run, platform = process.platform } = {}) {
-  const old = platform === 'win32' ? namedIn(launcher.queryTask(run)) : undefined;
+function why({ run, platform = process.platform, env = process.env } = {}) {
+  const old = platform === 'win32' && !launcher.signInKind(env) ? namedIn(launcher.queryTask(run)) : undefined;
   if (old && old.gone) return 'its sign-in task points at a release of the plugin that is no longer there';
   return 'it has not checked in since it last ran';
 }
 
 /** What `listen status` says of the sign-in task: the release its own action starts, never one it only might. */
-function taskLine({ dir, run, platform = process.platform } = {}) {
-  const old = platform === 'win32' ? namedIn(launcher.queryTask(run)) : undefined;
+function taskLine({ dir, run, platform = process.platform, env = process.env } = {}) {
+  const kind = launcher.signInKind(env);
+  if (kind === 'none') return 'Nothing starts the listener when you sign in here, so listening stops at the next restart.';
+  const old = platform === 'win32' && !kind ? namedIn(launcher.queryTask(run)) : undefined;
   if (old) return `The sign-in task starts release ${old.release}${old.gone ? ', which is no longer on this computer' : ''}.`;
   const release = launcher.taskRelease(dir);
   return release ? `The sign-in task starts release ${release}.` : undefined;
