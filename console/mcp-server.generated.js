@@ -1712,15 +1712,21 @@ async function sendFeedbackWords(fetchFn, base, repo, token, i) {
   const f = read.feedback;
   const shown = previewLines(f);
   if (i.dryRun) return { ok: true, text: ["This is what would be sent. Nothing was sent.", ...shown].join("\n"), sent: false };
-  const r = await call(fetchFn, base, repo, token, "POST", "feedback", f);
-  if (!r.ok) return { ok: false, text: [...shown, "", r.text].join("\n"), sent: false };
+  let status;
+  const watched = async (u, init) => {
+    const res = await fetchFn(u, init);
+    status = res.status;
+    return res;
+  };
+  const r = await call(watched, base, repo, token, "POST", "feedback", f);
+  if (!r.ok) return { ok: false, text: [...shown, "", r.text].join("\n"), sent: false, ...status === 400 || status === 413 ? {} : { keep: f } };
   return { ok: true, text: ["Sent:", ...shown, "", String(r.body?.say ?? "Received.")].join("\n"), sent: true };
 }
 
 // packages/mcp/src/feedback.ts
 var feedbackTool = {
   name: "feedback",
-  description: "Sends feedback about SipNShip itself from this project, filed as feedback and never as work. Say what went wrong or what you wish it did, in your own words. Include the plugin's version and the name of the script or hook that refused or failed, when there is one. File contents, keys and paths under the home folder are taken out, and the project's name goes only when with_project is true. Returns what was sent and whether it was received.",
+  description: "Sends feedback about SipNShip itself from this project, filed as feedback and never as work. Say what went wrong or what you wish it did, in your own words. Include the plugin's version and the name of the script or hook that refused or failed, when there is one. File contents, keys and paths under the home folder are taken out, and the project's name goes only when with_project is true. Returns what was sent and whether it was received; what cannot be sent now is kept on this computer and sent later by itself.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1740,6 +1746,9 @@ async function callFeedback(args, c = {}) {
   if (!repo) return { isError: true, content: [{ type: "text", text: "Say which repository, as owner/name." }] };
   const s = (v) => typeof v === "string" ? v : void 0;
   const a = await sendFeedbackWords(c.fetchFn ?? ((u, i) => fetch(u, i)), c.base ?? "https://sipnship.dev", repo, c.token, { words: s(args.words), version: s(args.version), failed: s(args.failed), withProject: args.with_project === true, dryRun: args.dry_run === true });
+  if (a.keep && c.keepFeedback?.(repo, a.keep)) return { content: [{ type: "text", text: `Not sent yet. It is kept on this computer and will be sent later by itself, so there is no need to send it again.
+
+${a.text}` }], structuredContent: { sent: false, kept: true } };
   return a.ok ? { content: [{ type: "text", text: a.text }], structuredContent: { sent: a.sent } } : { isError: true, content: [{ type: "text", text: a.text }] };
 }
 
