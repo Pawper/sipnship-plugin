@@ -37,7 +37,7 @@ eq "a choice that starts with another word is not reading" "one" "$(printf 'Shou
 # The words of an ask in the shape, held to what a builder who is not technical can answer (Maya's rooftop-garden app).
 ap_fx="$fx/ask-plain"
 ap_cases=$(grep -v '^#' "$ap_fx/checks.txt" | tr -d '\r')
-eq "the plain-words list has its cases" "12" "$(printf '%s\n' "$ap_cases" | grep -c .)"
+eq "the plain-words list has its cases" "18" "$(printf '%s\n' "$ap_cases" | grep -c .)"
 printf '%s\n' "$ap_cases" | while read -r ap_name ap_want; do
   [ -n "$ap_name" ] || continue
   eq "the plain-words case $ap_name reads $ap_want" "$ap_want" "$(ask_check < "$ap_fx/$ap_name.md")"
@@ -114,6 +114,7 @@ eq "no comments at all is refused the same way, in all three forms" "2 2 2" "$(:
 eq "an Instructions comment goes through" "0" "$(ak_hook "$ak_fx/instructions.md" "$ak_set")"
 eq "an ask whose choice is cut off on the card is refused" "2" "$(ak_hook "$fx/ask-plain/bad-technical.md" "$ak_set")"
 eq "the plain rewrite goes through" "0" "$(ak_hook "$fx/ask-plain/rewritten.md" "$ak_set")"
+eq "an Instructions comment that tells the builder to type a command is refused at the hook" "2 2 0" "$(ak_hook "$fx/ask-plain/instructions-terminal.md" "$ak_set") $(ak_hook "$fx/ask-plain/choice-command.md" "$ak_set") $(ak_hook "$fx/ask-plain/instructions-page-only.md" "$ak_set")"
 eq "GitHub not answering never refuses" "0" "$(ak_hook "$ak_dir/missing.md" "$ak_set")"
 eq "the state script form is refused too" "2" "$(ak_hook "$ak_fx/two-unrecommended.md" 'sh scripts/state.sh 3 maya 207 \"Waiting on owner\"')"
 # The hold itself (#5897): a well-formed ask or none at all lets it on, in the shell hook and in Node.

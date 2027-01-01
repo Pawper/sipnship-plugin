@@ -50,7 +50,7 @@ Many agents work here at once. Each kind of thing has one home, every rule has s
 - Merge only through the queue: `sh scripts/ci/merge-queue.sh --drain` merges everything green, `--serial PR` one pull request. A direct `gh pr merge` is refused.
 - A decision is one file in `docs/decisions/`, made with `sh scripts/decisions.sh new "what was decided"`, never a row appended to a table in the brief; `sh scripts/decisions.sh list` prints them all. A brief that still holds a decisions table is moved once with `sh scripts/decisions.sh split`.
 - Never take a running number in a shared place. A task, a setup step or a note is named by its issue number ("#123"), which never collides. A file that must keep its order, such as a migration, takes its number from `sh scripts/next-number.sh migration`, which checks main and every open pull request.
-- A change that adds a migration merges after the migration has run: run it, mark its line Done in the manual on the same branch, then queue it.
+- A change that adds a migration merges after the migration has run: run it yourself with the database company's tool signed in on this computer (look for one first; a change that only adds needs no yes, one that removes or changes does), mark its line Done in the manual on the same branch, then queue it. Never ask the builder to run a command or paste a password.
 - To act in another folder, use `git -C PATH ...` rather than `cd PATH && git ...`; a `cd` inside a chained command asks for approval every time.
 - Worktrees live in one folder, WORKTREE_DIR, and go when their pull request merges. The merge queue removes them; `sh scripts/worktrees.sh prune --apply` clears a backlog. It is the one cleanup allowed, because the branch keeps the work.
 

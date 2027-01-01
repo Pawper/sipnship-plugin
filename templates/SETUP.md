@@ -24,11 +24,13 @@ Every value comes from the environment. List the name, what it is for, and where
 
 1. Clone the repository and install the dependencies with `INSTALL_COMMAND`.
 2. Copy `.env.example` to `.env` and fill in the names above.
-3. Run the migrations with `MIGRATE_COMMAND`.
+3. Your agent runs the migrations (`MIGRATE_COMMAND`) after looking for a database tool already signed in on this computer. A person never types it, and no password goes in a command.
 4. Start the app with `START_COMMAND`.
 5. Add the agent's permissions yourself: use the dashboard's Choose handle when the project is connected; without the service, run `node console/cli.js permissions` from the plugin in a terminal (the agent is not allowed to grant itself permissions). It writes `.claude/settings.json`, opens the pull request, and asks you to restart the session.
 
 ## Migrations run
+
+How a database change is run: your agent runs it with the database company's tool signed in on this computer. It adds on its own and asks you before anything is removed or changed. You are not asked to type a command or paste a password; when nothing is signed in, you are asked to sign in in your browser.
 
 One line per migration, in order, with the date it ran in production. The newest line is at the bottom.
 

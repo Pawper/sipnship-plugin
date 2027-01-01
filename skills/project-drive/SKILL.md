@@ -1082,16 +1082,31 @@ Both are fixtures of the check (the plugin's `tests/fixtures/ask-plain/`). The s
 - Comment and set the State together: a comment more than ten minutes older than the State is not read as its
   reason, and a later ask on the issue replaces an earlier one. To put an issue in front of the builder for an
   ask left earlier, post it again (rewritten in this shape when it is not), then set the State.
-- A step the owner does outside the app (add a secret, bring a runner online, run a command) is Instructions,
+- **A held change that adds a migration is run by the drive, not asked for (spec 050, open decision answered
+  "on its own").** Before writing any ask about it, find out what can already run: the database company's
+  tool installed, signed in, able to see this project's database (read-only checks that take no typed input).
+  With one, run the dry run, apply once, confirm from the database, mark the manual's line Done with the date on
+  the change's branch, and say on the change in plain words what was added. A change that only adds (a new
+  table with row access rules, a new column with a fixed default, a new index, type, comment) needs no yes;
+  one that removes, renames or changes anything, or changes stored rows, always waits for the builder's own
+  yes, asked as a decision with the count of what would be lost. With no way in, ask only for a sign-in in the
+  browser, never a command and never a password in a command. The script that does all of this is built in a
+  later piece of #7182; until it lands, run the provider's tool yourself by the same steps.
+- A step the owner does outside the app (add a secret, bring a runner online) is Instructions,
   never a decision, and the last resort: before writing one, say on the issue why the app, the service or a
   runner cannot do it; a step the app could do with a button becomes an issue for that button instead. Start
   the comment's first line with the word `Instructions:` and a short title. Then one or two plain sentences:
   what this turns on for the builder and why it cannot be done for them. Then the steps as a numbered list,
-  each one action; a step with a command says in plain words what the command does before the command, and
-  the command is shown whole. Never ask a person to make a secret by a command: the app or the tool makes
-  it, or one button does. The last step says how to tell it worked. No choices and no "Recommended.". The
-  card shows the steps with Done, and the hook refuses Instructions with no opening sentence or with a
-  command that has no words of its own:
+  each one action. **Never a command to type (spec 050):** no step, question or choice tells the builder to
+  run a command, show a fenced block or a code span that starts with a program and what to do with it, or send
+  them to a terminal, a command prompt or PowerShell. Look for what you can already run first: see whether the
+  tool is installed and signed in, and run it yourself; when it needs a sign-in, ask for that in the browser;
+  when the step really is theirs, say which page to open and what to press. Never ask a person to make a
+  secret by a command: the app or the tool makes it, or one button does. The one exception is the step that
+  grants the agent its permissions on a computer with no service. The last step says how to tell it worked. No
+  choices and no "Recommended.". The card shows the steps with Done, and the hook, `comment.sh` and the
+  nightly audit refuse Instructions with no opening sentence, with a step that is only a name in code, or with
+  any command for the builder to type:
 
   ```
   Instructions: Set up the sensor hub for the herb beds
@@ -1100,7 +1115,7 @@ Both are fixtures of the check (the plugin's `tests/fixtures/ask-plain/`). The s
   belongs to your repository and the hub runs on your rooftop network.
 
   1. Add a repository secret named `FROST_SENDER_KEY` in the repository's settings, under Secrets, so the alert may send messages for you.
-  2. Install the hub on the rooftop network by running this in a terminal in your project folder, which connects the soil sensors to the alert: `npx sensor-hub install --bed herbs`
+  2. Open the hub's setup page on your rooftop network and press Connect, which links the soil sensors to the alert.
   3. To tell it worked, open the herb bed page: the hub shows as connected within a minute.
   ```
 

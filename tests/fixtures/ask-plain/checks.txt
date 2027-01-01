@@ -13,3 +13,9 @@ instructions-no-reason noreason
 instructions-bare-command barecommand
 folded-count folded
 one-issue-own-question one
+instructions-terminal command
+instructions-command-block command
+instructions-command-span command
+choice-command command
+instructions-grants-permissions instructions
+instructions-page-only instructions

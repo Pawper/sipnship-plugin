@@ -43,4 +43,4 @@ printf '%s\n' "$text" > "$env_file"
 chmod 600 "$env_file" 2>/dev/null || true
 
 echo "Created the Supabase project $name${ref:+ ($ref)} in $region. Its database password and reference are in $env_file and nowhere else."
-echo "Next: set DATABASE_URL from the project's connection string (Settings, Database) in $env_file, and add the line to SETUP.md."
+echo "Next: your agent reads the database address from the signed-in supabase tool and puts it in $env_file as DATABASE_URL, then adds the line to SETUP.md; nobody types it."

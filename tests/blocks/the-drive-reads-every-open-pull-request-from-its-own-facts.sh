@@ -122,8 +122,9 @@ eq "the drive's comment script refuses to post such a step, in the builder's wor
 # Instructions say why first and never leave a command without words (Maya's rooftop-garden app).
 cm_ip=$(mktemp -d); mkdir -p "$cm_ip/scripts/ci"; cp "$root/templates/scripts/ci/ask-lib.sh" "$cm_ip/scripts/ci/"
 eq "Instructions with no opening sentence are refused, with the reason in plain words" "yes" "$(cd "$cm_ip" && comment_refusal "$fx/ask-plain/instructions-no-reason.md" | grep -q 'no plain sentence saying what this turns on' && echo yes)"
-eq "Instructions with a command that has no words of its own are refused" "yes" "$(cd "$cm_ip" && comment_refusal "$fx/ask-plain/instructions-bare-command.md" | grep -q 'command with no words of its own' && echo yes)"
+eq "Instructions that hold only a name in code, with no words of their own, are refused" "yes" "$(cd "$cm_ip" && comment_refusal "$fx/ask-plain/instructions-bare-command.md" | grep -q 'command with no words of its own' && echo yes)"
 eq "Instructions with an opening sentence and a worded command are posted" "" "$(cd "$cm_ip" && comment_refusal "$fx/ask/instructions.md")"
+eq "an ask that hands the builder a command is refused when posted, with what to do instead" "yes yes" "$(cd "$cm_ip" && comment_refusal "$fx/ask-plain/instructions-command-block.md" | grep -q "Look for what you can already run" && echo yes) $(cd "$cm_ip" && comment_refusal "$fx/ask-plain/instructions-page-only.md" | grep -q . || echo yes)"
 # An ask with choices is read by the deployed service as a builder who is not yet technical would, before it is
 # posted (#1752); an Instructions comment keeps its own rule above and is never sent to the service.
 cm_pl=$(mktemp -d); mkdir -p "$cm_pl/bin"
@@ -153,7 +154,7 @@ eq "signed in and the model says it reads plainly: nothing is refused" "" "$(CM_
 eq "signed in and the model returns it: refused, in the model's own words" "yes" "$(CM_PL_SIGNED_IN=yes CM_PL_REPLY='{"passes":false,"unclear":["Beds-red is the agents own word, not Mayas"]}' cm_pl_run | grep -q 'Beds-red is the agents own word' && echo yes)"
 cp "$fx/ask/instructions.md" "$cm_pl/body.md"
 eq "an Instructions comment is never sent to the service, whatever it would have said" "0" "$(CM_PL_SIGNED_IN=yes CM_PL_REPLY='{"passes":false,"unclear":["should never be seen"]}' cm_pl_run >/dev/null; wc -l < "$cm_pl/log" | tr -d ' ')"
-eq "a long command in its own block is not a bare command" "instructions" "$(printf 'Instructions: Start the hub\n\nThis starts the soil sensors so the frost alert can warn you tonight.\n\n1. Run this in a terminal in your project folder, which connects every bed to the hub:\n\n```\nnpx sensor-hub install --bed herbs --network rooftop --alert frost --notify phone --retries 5 --quiet\n```\n\n2. To tell it worked, open the herb bed page and look for Connected.\n' | ask_check)"
+eq "a long command in its own block is still a command the builder would type" "command" "$(printf 'Instructions: Start the hub\n\nThis starts the soil sensors so the frost alert can warn you tonight.\n\n1. Run this in a terminal in your project folder, which connects every bed to the hub:\n\n```\nnpx sensor-hub install --bed herbs --network rooftop --alert frost --notify phone --retries 5 --quiet\n```\n\n2. To tell it worked, open the herb bed page and look for Connected.\n' | ask_check)"
 eq "a back-to-Ready note after the ask means no question is open" "yes" "$(ask_answered '- q r')"
 eq "an ask after a back-to-Ready note is open again" "no" "$(ask_answered 'q r q')"
 eq "plan reads the back-to-Ready note in the answered reading" "1" "$(grep -c 'Bb\]ack to Ready' "$root/scripts/drive/ask-gate-lib.sh")"

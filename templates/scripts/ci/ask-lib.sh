@@ -6,28 +6,22 @@
 #     choices; without numbered choices, the last such line is the question;
 #   - the choices are a numbered list starting at 1, right after it;
 #   - a choice is recommended when its line says "Recommended" (and not
-#     "not recommended");
-#   - quoted lines, code and HTML comments are never read;
+#     "not recommended"); quoted lines, code and HTML comments are never read;
 #   - a comment whose first line starts "Instructions:" is steps the owner
-#     does outside the app, not a decision: it needs no choices and no
-#     "Recommended.";
+#     does outside the app, not a decision: no choices, no "Recommended.";
 #   - two choices that are an action and a deferral ("Lift it and add the
 #     secret" / "Set it aside") are an owner action dressed as a decision:
-#     they are to be written as Instructions.
-#   - a choice that reads the thing, or decides later ("Read it first", "Read it
-#     and let it land", "Decide later"), decides nothing: reading is never a
-#     choice, so an ask about something to read names it and offers the outcomes
-#     that follow the read (approve it, ask for changes).
+#     they are to be written as Instructions;
+#   - a choice that reads the thing, or decides later, decides nothing: an ask
+#     about something to read names it and offers the outcomes that follow.
 # The dashboard's reader keeps the same definition in TypeScript; both are
-# tested against the same fixtures, one comment per case, in the plugin's
-# tests/fixtures/ask/, so the two never drift.
+# tested against the same fixtures (tests/fixtures/ask/), so they never drift.
 # ask_check reads the same ask and, when its shape keeps the rule, holds its
 # words to what a builder who is not technical can answer (fixtures in
 # tests/fixtures/ask-plain/): every choice has a short name the card shows
 # whole, the recommendation's reason is a benefit and not a pointer to where
 # something is written, and the question and the choices' names carry no
-# script, file, label or path. Whether the words read plainly beyond that is a
-# reader's judgement, not this file's.
+# script, file, label or path. Beyond that it is a reader's judgement.
 # Sourced by the state-label hook, the nightly audit, the drive's plan and the
 # queue. Pure.
 
@@ -54,15 +48,13 @@ ask_verdict() { ask_read 0; }
 #   pointer    the recommendation's reason points at an issue's section, a file or a number
 #   jargon     the question or a choice's name carries a script, file, label or path
 #   folded     one question stands for several decisions (it names a count of them, or asks to approve them all)
+#   command    (Instructions too) it tells the builder to type a command: spec 050, awk function typed
 ask_check() { ask_read 1; }
 
 # ask_signature < COMMENTS
 # The newest ask's question and choice names, normalized (Markdown stripped,
-# lowercased, joined by "|"), so one issue's ask can be compared against
-# another's: the same text written once and posted on two issues is caught
-# by matching signatures, never by reading the words again (an ask is about
-# the one issue it is posted on). "none" when the newest comment with an ask
-# has no choices to read (Instructions, a bare question, nothing).
+# lowercased, joined by "|"), so the same text posted on two issues is caught
+# by matching signatures. "none" when the newest ask has no choices to read.
 ask_signature() { ask_read 2; }
 
 # The one reader behind both; CHECK is 1 for ask_check.
@@ -99,8 +91,7 @@ ask_read() {
       }
       return out s
     }
-    # A choice line down to its short name: the words before a colon or a
-    # full stop, lowercased.
+    # A choice line down to its short name: the words before a colon or a full stop.
     function cname(l,   s) {
       s = tolower(plain(l)); sub(/^[0-9][0-9]?[.)][ \t]+/, "", s)
       sub(/[:.].*$/, "", s); sub(/[ 	]+$/, "", s)
@@ -118,9 +109,7 @@ ask_read() {
     }
     function confirm_kind(l,   s) { s = tolower(plain(l)); sub(/^[0-9][0-9]?[.)][ \t]+/, "", s); sub(/[ \t]*\(.*$/, "", s); sub(/[ \t]+[—-][ \t].*$/, "", s); sub(/[:.!,].*$/, "", s); s = trim(s)
       return s ~ /^(done|it works|it is working|works|looks good|it looks good|fixed|it is fixed|confirmed|yes|yes it works|yes it does|it is right)$/ ? 1 : s ~ /^(not right yet|not right|not yet|still wrong|still broken|still not right|not fixed|no|no it does not|it does not work|it is not right|not working)$/ ? 2 : s ~ /^(try again|try it again|retry|keep trying|try once more|have your agent try again)$/ ? 3 : s ~ /^(set it aside|put it aside|give up|drop it|abandon it|stop trying)$/ ? 4 : 0 }
-    # A choice split as the card splits it (choiceOf in the core reader): the
-    # word "Recommended" taken out, then the words before a colon within 60
-    # characters, else the first sentence. Sets NAME and REASON.
+    # A choice split as the card splits it (choiceOf in the core reader): sets NAME and REASON.
     function split_choice(l,   s, low, p, before, after, body, c) {
       s = plain(l); sub(/^[0-9][0-9]?[.)][ \t]+/, "", s)
       low = tolower(s); gsub(/not[ \t]+recommended/, "not xecommended", low)
@@ -167,14 +156,23 @@ ask_read() {
       }
       return rec
     }
+    # A command the builder would type (spec 050); only the permissions step is let by.
+    function typed(s,   t, inner, bare, prog) {
+      t = tolower(s); prog = "(supabase|npx|npm|pnpm|wrangler|psql|docker|powershell|pwsh|git|gh|sh|bash)[ \t]+[^ \t]"
+      if (t ~ /(^|[^a-z])(terminal|command prompt|command line|powershell|pwsh)([^a-z]|$)/) return 1
+      while (match(t, /`[^`]+`/)) {
+        inner = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, 1, RSTART - 1) " " substr(t, RSTART + RLENGTH)
+        inner = trim(inner)
+        if (inner ~ "^(sudo )?(node|yarn|python3?|pip|curl|cd|brew|winget|scoop|cmd|export)[ \t]+[^ \t]" || inner ~ ("^(sudo )?" prog) || inner ~ /^\$ /) return 1
+      }
+      bare = trim(s); sub(/^[0-9][0-9]?[.)][ \t]+/, "", bare)
+      return bare ~ ("^" prog) || bare ~ /^\$ /
+    }
+    function grants_permissions(s) { return tolower(s) ~ /node [^ `]*console\/cli\.js permissions/ }
     # Inline code and fenced code out of a step, to count only its own words.
     function sans_code(s) { s = cut(s, "```", "```"); return cut(s, "`", "`") }
     function wordcount(s,   t) { t = trim(s); gsub(/[^A-Za-z0-9 \t]+/, " ", t); t = trim(t); return t == "" ? 0 : split(t, W, /[ \t]+/) }
-    # What an Instructions comment lacks for a builder who is not technical:
-    # "noreason" when no plain sentence or two says what it turns on and why
-    # (between its first line and its first step), "barecommand" when a step
-    # holds a command with no words of its own. Works on the raw text, since
-    # the shape reader above drops code.
+    # What Instructions lack: "noreason" (no plain sentence saying why), "barecommand" (a step only code).
     function instr_check(raw,   n, k, first, open, step, stext, bare, S) {
       n = split(raw, S, "\n"); first = 0; open = 0; step = 0; stext = ""; bare = 0
       for (k = 1; k <= n; k++) {
@@ -192,6 +190,17 @@ ask_read() {
       if (!open) return "noreason"
       return bare ? "barecommand" : "instructions"
     }
+    # An Instructions comment that tells the builder to type a command: a fenced block, or any line that does.
+    function instr_command(raw,   n, k, S) {
+      if (grants_permissions(raw)) return 0; if (index(raw, "```") > 0) return 1
+      n = split(raw, S, "\n")
+      for (k = 1; k <= n; k++) if (substr(trim(S[k]), 1, 1) != ">" && typed(S[k])) return 1
+      return 0 }
+    function ask_command(L, before, at, n,   k) {
+      if (typed(L[before])) return 1
+      for (k = at; k <= n && (L[k] == "" || is_choice(L[k])); k++) if (typed(L[k])) return 1
+      return 0
+    }
     function verdict(text,   raw, n, k, m, L, at, before, items, recs, num, q, c1, c2, w, orig) {
       orig = text
       text = cut(text, "<!--", "-->")
@@ -203,7 +212,7 @@ ask_read() {
         L[++n] = R[k]
       }
       for (k = 1; k <= n; k++) if (L[k] != "") break
-      if (k <= n && tolower(L[k]) ~ /^(\*\*)?[ \t]*instructions[ \t]*(\*\*)?[ \t]*:/) return check == 1 ? instr_check(orig) : (check == 2 ? "none" : "instructions")
+      if (k <= n && tolower(L[k]) ~ /^(\*\*)?[ \t]*instructions[ \t]*(\*\*)?[ \t]*:/) return check == 1 ? (instr_command(orig) ? "command" : instr_check(orig)) : (check == 2 ? "none" : "instructions")
       for (at = 1; at <= n; at++) {
         if (!is_choice(L[at])) continue
         num = L[at]; sub(/[.)].*/, "", num)
@@ -234,6 +243,7 @@ ask_read() {
           if ((is_go(c1) && has_action(c1) && is_defer(c2)) || (is_go(c2) && has_action(c2) && is_defer(c1))) return "actiondefer"
         }
         if (cyes > 0 && cno > 0 && cyes + cno == items) return "confirmation"; if (lretry > 0 && ldrop > 0) return "looseend"; if (offs > 0) return "putoff"
+        if (check == 1 && !grants_permissions(orig) && ask_command(L, before, at, n)) return "command"
         if (recs == 1 && check == 1 && (w = wording(L, L[before], at, n)) != "") return w
         return recs == 1 ? "one" : recs == 0 ? "unrecommended" : "several"
       }
@@ -268,6 +278,7 @@ ask_fix() {
     longname) printf '%s\n' 'a choice has no short name, so the card cuts it off mid-sentence. Start every choice with a name of a few words (80 characters at most), then a colon, then what it means for them, such as "2. Ask for changes: say what to change, and your agent makes it before anything lands."' ;;
     noreason) printf '%s\n' 'its Instructions open with no plain sentence saying what this turns on for the builder and why the app cannot do it for them. After the first line, add one or two sentences such as "This lets the frost alert reach your phone. Only you can do it, because the key belongs to your account.", then the numbered steps; the last step says how to tell it worked' ;;
     barecommand) printf '%s\n' 'a step of its Instructions holds a command with no words of its own. Say in plain words what the command does before it, such as "2. Start the sensor hub on your rooftop network (this connects the soil sensors): " and then the command, shown whole; never ask a person to make a secret by a command' ;;
+    command) printf '%s\n' 'it asks the builder to type a command (a command in the steps, the question or a choice, or words that send them to a terminal, a command prompt or PowerShell). Look for what you can already run: see whether the tool is installed and signed in, and run it yourself. If it needs a sign-in, ask for that in the browser. If the step really is theirs, say which page to open and what to press' ;;
     pointer) printf '%s\n' 'the reason after "Recommended" points at where something is written (a section of an issue, a file, a number) instead of saying what the builder gets. Give it as their benefit, such as "Recommended, so the frost alert reaches your phone before tonight."' ;;
     jargon) printf '%s\n' 'its question or the name of a choice carries one of our working words: a script or file name, a label name or a path. Say it as a decision about their project, such as "Should the watering reminders wait for your read?", and keep the working words out of it (a term such as pull request is fine, said plainly)' ;;
     folded) printf '%s
@@ -284,8 +295,6 @@ ask_fix() {
   esac
 }
 
-# held_ask, held_ask_mark and held_reason_category: what a script leaves on
-# the issue a held pull request closes (needs $ASK_NEXT, above). Split out to
-# the sibling held-ask-lib.sh, because this file had reached its line limit
-# (scripts/ci/hotspots.txt); its two callers (the drive's stale-lib.sh, by
-# way of plan.sh, and the queue's settle.sh) source it themselves.
+# held_ask, held_ask_mark and held_reason_category (what a script leaves on a held
+# change's issue) are in the sibling held-ask-lib.sh, for this file's line limit;
+# its two callers (stale-lib.sh by way of plan.sh, and settle.sh) source it.

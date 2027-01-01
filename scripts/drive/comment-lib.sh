@@ -81,7 +81,7 @@ comment_refusal() {
   # Instructions open with why, and a command always has words of its own (ask_check, scripts/ci/ask-lib.sh).
   if [ -f scripts/ci/ask-lib.sh ] && printf '%s\n' "$cr_body" | head -n 1 | grep -qiE '^[ 	*_]*Instructions:'; then
     cr_word=$( . scripts/ci/ask-lib.sh; printf '%s\n' "$cr_body" | ask_check )
-    case "$cr_word" in noreason|barecommand) cr_say=$( . scripts/ci/ask-lib.sh; ask_fix "$cr_word" ); echo "The Instructions would stop a builder who is not technical: $cr_say."; return 0 ;; esac
+    case "$cr_word" in noreason|barecommand|command) cr_say=$( . scripts/ci/ask-lib.sh; ask_fix "$cr_word" ); echo "The Instructions would stop a builder who is not technical: $cr_say."; return 0 ;; esac
   # An ask with choices (never Instructions, which keeps the rule above) is read by the service as a builder who is
   # not yet technical would read it, when that read can be had at all (ask_plain_verdict).
   elif [ -f scripts/ci/ask-lib.sh ] && [ "$( . scripts/ci/ask-lib.sh; printf '%s\n' "$cr_body" | ask_verdict )" = one ]; then
