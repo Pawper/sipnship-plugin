@@ -30,7 +30,9 @@ lp_run() {
 eq "connected: the line goes through the service and names the drive's issue" "https://github.com/maya/rooftop/issues/7" "$(LP_SIGNED_IN=yes LP_REPLY='{"issue":7}
 201' lp_run)"
 eq "connected: the service gets the kind and the line, and the builder's own sign-in is not used" "1 0" "$(grep -c '/v1/repos/77/log-comment' "$lp_d/log") $(grep -c 'issues/3/comments' "$lp_d/log")"
-eq "connected: nothing is said, the line simply went" "" "$(cat "$lp_d/err")"
+eq "connected: a log that moved is said in one line" "The drive log now lives on #7, not #3; the line was posted there." "$(cat "$lp_d/err")"
+eq "connected: on the issue named, nothing is said, the line simply went" "" "$(LP_SIGNED_IN=yes LP_REPLY='{"issue":3}
+201' lp_run >/dev/null; cat "$lp_d/err")"
 eq "not connected: the line is posted as before, with the builder's sign-in" "https://github.com/maya/rooftop/issues/3#issuecomment-9" "$(LP_SIGNED_IN=no LP_REPLY='' lp_run)"
 eq "not connected: no call reached the service, and nothing is said" "0 0" "$(grep -c 'log-comment' "$lp_d/log") $(wc -c < "$lp_d/err" | tr -d ' ')"
 eq "the service refuses: the line is not lost, it is posted as the builder" "https://github.com/maya/rooftop/issues/3#issuecomment-9" "$(LP_SIGNED_IN=yes LP_REPLY='{"code":"comment_refused"}

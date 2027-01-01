@@ -640,7 +640,9 @@ The goal lines and what each means:
   original's State), and write `Closes #N` and `Leftover: #M`. **Only a first piece is built** (#2399, #6088): write
   `Part of #N: <what is still to build>` in place of `Closes #N`, and no closing word for #N in the body or a commit.
   The issue stays open; file no leftover for the rest, since that only repeats the ask under a new number. Add a
-  `Built #N: <line>` line for each line of "What done looks like" the piece finishes whole, comment on the issue with
+  `Built #N: <line>` line for each line of "What done looks like" the piece finishes whole, and only when the
+  issue has such lines: the closes check fails a `Built` line that matches none (#7190), so the brief asks for one
+  only after reading the issue's own lines, and for an issue with none it asks for no `Built` line at all; comment on the issue with
   the `Left:` line set out below, and release the claim
   (`claim.sh N release TOKEN`). The issue stays In progress while that pull request is open and goes back to Ready
   when it lands, planned from the `Left:` line. Closed always means the whole ask landed. A `Leftover:` line is for

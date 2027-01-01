@@ -30,6 +30,8 @@ log_post() {
   if lp_via_service "$lp_kind" "$lp_post"; then
     ! command -v app_note_done >/dev/null 2>&1 || app_note_done "$lp_post" yes
     echo "https://github.com/$(lp_repo)/issues/$lp_via_issue"
+    # The service keeps a log on the issue now carrying it; a line that landed on another one than was named says so (#7190).
+    [ "$lp_via_issue" = "$lp_issue" ] || echo "The $lp_kind log now lives on #$lp_via_issue, not #$lp_issue; the line was posted there." >&2
     return 0
   fi
   # A call that timed out may have been taken: look before posting it again (#4795).

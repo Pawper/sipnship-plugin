@@ -71,3 +71,7 @@ eq "the areas a round names are read from a published round and from a round fil
 printf '%s\n' "$dc_file" > "$dc_dir/round.txt"
 eq "publishing accepts the round" "0" "$(cd "$dc_dir" && PATH="$dc_dir/bin:$PATH" sh "$root/scripts/drive/publish-round.sh" --dry-run round.txt >/dev/null 2>&1; echo $?)"
 eq "the look reads the list with the files it names" "1" "$(grep -c 'areas_own "$areas_text"' "$root/scripts/drive/plan.sh")"
+
+# #7190: a path that does not exist is said to be missing, never only "not an area".
+eq "a path that does not exist is said so, not only called no area" "1" "$(round_areas "$dc_list" 'unit: 7 | areas: garden/zz-none/beds.txt' | grep -c 'does not exist in this project')"
+eq "a name that is no area and no path keeps the older wording" "1" "$(round_areas "$dc_list" 'unit: 7 | areas: zzbeds' | grep -c 'is not an area')"

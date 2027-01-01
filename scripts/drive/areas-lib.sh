@@ -110,6 +110,7 @@ round_areas() {
         for (i = 1; i <= m; i++) {
           if (trim(vs[i]) == "") continue
           r = resolve(vs[i])
+          if (r == "" && index(trim(vs[i]), "/") > 0 && trim(vs[i]) !~ /[\047"`$ ]/ && system("test -e \047" trim(vs[i]) "\047") != 0) bad(trim(vs[i]) " does not exist in this project, so it names no area; name one of the areas on the list in " where ", or a path that exists")
           if (r == "") bad(trim(vs[i]) " is not an area on the list in " where "; name one of its areas, or a path inside one")
           c = split(r, rs, ",")
           for (j = 1; j <= c; j++) if (!(rs[j] in got)) { got[rs[j]] = 1; names = names (names == "" ? "" : ", ") rs[j] }
