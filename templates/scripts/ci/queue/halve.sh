@@ -104,19 +104,20 @@ red_batch_main_cause() {
 # main_red_issue: the number of the open issue labeled ci-red, or nothing. A
 # batch that goes red while main is already red is red for main's reasons: no
 # member is blamed and none is landed on its pull request checks, which do not
-# run the tests. Stale even with an open issue: the newest finished full check
-# of the newest commit on main passed (the ci workflow's newest completed run
-# on that sha, read from the answer's workflow_runs, #7259), whatever the label
-# says; none finished yet is still red. Two full checks for one commit, a
-# minute apart, once finished in either order: the newest finished one decides,
-# even while the older, slower twin's failure is the only thing reported (#3117).
+# run the tests. Stale even with an open issue: main's own check of the newest
+# commit passed, whatever the label says (#7259). Only main's own check
+# answers (#7313): the line starts every change's parts on main, so their runs
+# carry main's commit too. The gate's scan of that commit passes them over and
+# reads back past them; its newest row that ran something and ended in success
+# or failure decides. Two full checks for one commit can finish in either order,
+# so the newest decides (#3117). None found is not known, and still red.
 main_red_issue() {
   mri_issue=$(gh api "repos/{owner}/{repo}/issues?labels=ci-red&state=open&per_page=1" --jq '.[0].number // ""' 2>/dev/null | tr -d '\r')
   [ -n "$mri_issue" ] || { echo ""; return 0; }
   mri_sha=$(git rev-parse -q --verify "origin/${base:-main}" 2>/dev/null) || mri_sha=""
   if [ -n "$mri_sha" ]; then
-    mri_passed=$(gh api "repos/{owner}/{repo}/actions/workflows/${QUEUE_CI_WORKFLOW:-ci.yml}/runs?head_sha=$mri_sha&per_page=10" --jq '[.workflow_runs[] | select(.status == "completed")] | sort_by(.created_at) | last | .conclusion == "success"' 2>/dev/null | tr -d '\r')
-    [ "$mri_passed" != true ] || { echo ""; return 0; }
+    mri_passed=$(sh "$here/gate.sh" runs "$mri_sha" 2>/dev/null | tr -d '\r' | awk -F'\t' '$4 != "no" && ($2 == "success" || $2 == "failure") { print $2; exit }')
+    [ "$mri_passed" != success ] || { echo ""; return 0; }
   fi
   echo "$mri_issue"
 }

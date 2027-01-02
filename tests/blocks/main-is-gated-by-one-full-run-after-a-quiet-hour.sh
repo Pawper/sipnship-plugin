@@ -188,55 +188,45 @@ tests (web)${bc_tab}cancelled
 CI passed${bc_tab}failure")
 eq "a batch whose checks were only stopped is never called not green" "yes" "$(printf '%s' "$bc_stopped" | grep -q 'were stopped' && ! printf '%s' "$bc_stopped" | grep -qi 'not green' && echo yes)"
 eq "the queue loads the halving module and the batch's red path calls it" "1 1" "$(grep -c 'queue/halve.sh' "$root/templates/scripts/ci/merge-queue.sh") $(grep -c 'batch_red "\$branch" "\$carried" "\$dropped"' "$root/templates/scripts/ci/queue/batch.sh")"
-# #3117: the queue's real main_red_issue (not the mocks above) does not
-# treat main as red when the newest commit's newest finished full check
-# already passed, even while an open ci-red issue still names it: two full
-# checks of one commit finished in either order, and the one that opened
-# the issue was not always the one that finished last.
+# #3117: the queue's real main_red_issue (not the mocks above) does not treat main as red when main's own check of
+# the newest commit already passed, even while an open ci-red issue still names it.
+# #7313: the line starts every change's parts on main, so their runs carry main's commit. Only main's own check answers.
 mri_dir=$(mktemp -d); mkdir -p "$mri_dir/bin"
 cat > "$mri_dir/bin/git" <<'MRIGIT'
 #!/bin/sh
 case "$*" in
-  *"rev-parse -q --verify origin/main"*) echo "${MRI_SHA:-c0ffee1}" ;;
+  *"rev-parse -q --verify origin/main"*) echo c0ffee1 ;;
   *) exit 1 ;;
 esac
 MRIGIT
-chmod +x "$mri_dir/bin/git"
+# The run list, a hundred to a page, as the gate's filter prints it: "line" is a run titled for one change. MRI_LINES of
+# those, each ending MRI_PART, come before main's own run (MRI_OWN; empty: there is none, MRI_RUNNING says it is unfinished).
 cat > "$mri_dir/bin/gh" <<'MRIGH'
 #!/bin/sh
 case "$*" in
   *"issues?labels=ci-red&state=open"*) printf '%s\n' "${MRI_ISSUE:-}" ;;
-  *"runs?head_sha=${MRI_SHA:-c0ffee1}"*)
-    # #7259: GitHub answers with an object, { total_count, workflow_runs }; the queue's own filter is run by jq when it is installed.
-    if command -v jq >/dev/null 2>&1; then
-      # The filter is the argument after --jq. MRI_GREEN=true with no answer given is one passed run.
-      filter=""
-      while [ $# -gt 1 ]; do [ "$1" != --jq ] || filter=$2; shift; done
-      runs=${MRI_RUNS:-}
-      if [ -z "$runs" ]; then
-        runs='{"total_count":0,"workflow_runs":[]}'
-        [ "${MRI_GREEN:-false}" != true ] || runs='{"total_count":1,"workflow_runs":[{"status":"completed","conclusion":"success","created_at":"2027-01-01T01:00:00Z"}]}'
-      fi
-      printf '%s\n' "$runs" | jq -r "$filter"
-    else printf '%s\n' "${MRI_GREEN:-false}"; fi ;;
+  *"/runs?"*)
+    page=$(printf '%s' "$2" | sed -n 's/.*[?&]page=\([0-9]*\).*/\1/p')
+    awk -v n="${MRI_LINES:-3}" -v part="${MRI_PART:-success}" -v own="${MRI_OWN:-}" -v kind="${MRI_KIND:-line}" -v page="${page:-1}" 'BEGIN {
+      for (i = 1; i <= n; i++) row[++m] = (2000 + i) "\tc0ffee1\t" part "\t2027-01-01T03:00:00Z\t" kind
+      if (own != "") row[++m] = "902\tc0ffee1\t" own "\t2027-01-01T02:00:00Z\tmain"
+      row[++m] = "901\tbeds000\tsuccess\t2027-01-01T01:00:00Z\tmain"
+      for (i = (page - 1) * 100 + 1; i <= m && i <= page * 100; i++) print row[i]
+    }' ;;
+  */runs/902/jobs*|*/runs/901/jobs*) echo yes ;;
+  */runs/2*/jobs*) echo line ;;
 esac
 MRIGH
-chmod +x "$mri_dir/bin/gh"
-mri_run() { ( . "$root/templates/scripts/ci/queue/halve.sh"; base=main; PATH="$mri_dir/bin:$PATH" main_red_issue ); }
+chmod +x "$mri_dir/bin/git" "$mri_dir/bin/gh"
+mri_run() { ( here=$root/templates/scripts/ci; . "$here/queue/halve.sh"; base=main; PATH="$mri_dir/bin:$PATH" main_red_issue ); }
 eq "no open issue: not red" "" "$(MRI_ISSUE= mri_run)"
-eq "an open issue, and the newest commit's newest full check has not passed: still red" "88" "$(MRI_ISSUE=88 MRI_GREEN=false mri_run)"
-eq "an open issue, but the newest commit already has a passing full check: not red, though the label is still open" "" "$(MRI_ISSUE=88 MRI_GREEN=true mri_run)"
-mri_ok='{"total_count":2,"workflow_runs":[{"status":"completed","conclusion":"failure","created_at":"2027-01-01T01:00:00Z"},{"status":"completed","conclusion":"success","created_at":"2027-01-01T01:05:00Z"}]}'
-mri_bad='{"total_count":2,"workflow_runs":[{"status":"completed","conclusion":"success","created_at":"2027-01-01T01:00:00Z"},{"status":"completed","conclusion":"failure","created_at":"2027-01-01T01:05:00Z"}]}'
-mri_wait='{"total_count":1,"workflow_runs":[{"status":"in_progress","conclusion":null,"created_at":"2027-01-01T01:05:00Z"}]}'
-eq "the filter reads workflow_runs, not the answer as a list" "1 0" "$(grep -c 'jq .\[\.workflow_runs\[\]' "$root/templates/scripts/ci/queue/halve.sh") $(grep -c '\[\.\[\] | select' "$root/templates/scripts/ci/queue/halve.sh")"
-eq "the project's queue and the plugin's copy read it the same way" "same" "$(cmp -s "$root/templates/scripts/ci/queue/halve.sh" "$root/../scripts/ci/queue/halve.sh" && echo same || echo differ)"
-if command -v jq >/dev/null 2>&1; then
-  eq "GitHub's own shape, newest finished run passed after an older red one: not red" "" "$(MRI_ISSUE=88 MRI_RUNS="$mri_ok" mri_run)"
-  eq "GitHub's own shape, newest finished run red after an older green one: still red" "88" "$(MRI_ISSUE=88 MRI_RUNS="$mri_bad" mri_run)"
-  eq "GitHub's own shape, the only run still going: still red" "88" "$(MRI_ISSUE=88 MRI_RUNS="$mri_wait" mri_run)"
-  eq "GitHub's own shape, no run on the commit: still red" "88" "$(MRI_ISSUE=88 mri_run)"
-fi
+eq "main's own check red, a newer part of a change green on the same commit: still red" "88" "$(MRI_ISSUE=88 MRI_OWN=failure MRI_PART=success mri_run)"
+eq "main's own check green, a newer part of a change red on the same commit: not red" "" "$(MRI_ISSUE=88 MRI_OWN=success MRI_PART=failure mri_run)"
+eq "a line run told only by its jobs is passed over too" "88" "$(MRI_ISSUE=88 MRI_OWN=failure MRI_KIND=main mri_run)"
+eq "main's own green check is found behind more than a page of the line's runs" "" "$(MRI_ISSUE=88 MRI_OWN=success MRI_LINES=130 MRI_PART=failure mri_run)"
+eq "only the line's runs on the commit, more than a page, all green: not known, so still red" "88" "$(MRI_ISSUE=88 MRI_LINES=130 mri_run)"
+eq "no run at all on the commit: still red" "88" "$(MRI_ISSUE=88 MRI_LINES=0 mri_run)"
+eq "the project's queue and gate and the plugin's copies read it the same way" "same same" "$(cmp -s "$root/templates/scripts/ci/queue/halve.sh" "$root/../scripts/ci/queue/halve.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/gate.sh" "$root/../scripts/ci/gate.sh" && echo same || echo differ)"
 rm -rf "$mri_dir"
 eq "the plugin's template copies of the gate match the project's" "same same" "$(cmp -s "$root/templates/scripts/ci/gate-lib.sh" "$root/../scripts/ci/gate-lib.sh" && echo same || echo differ) $(cmp -s "$root/templates/scripts/ci/gate.sh" "$root/../scripts/ci/gate.sh" && echo same || echo differ)"
 

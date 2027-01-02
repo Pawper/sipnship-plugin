@@ -160,7 +160,7 @@ case "$1" in
         c = sha[1]; while (c != "" && (c in at) && !(c in on)) { on[c] = 1; c = par[at[c]] }
         for (i = 1; i <= NR; i++) { if (sha[i] == f) break; print subj[i] "\t" ttl[i] "\t" ((sha[i] in on) ? 1 : "") }
       }')" ;;
-  runs) runs_tsv ;;
+  runs) runs_tsv "${2:-}" ;; # with a commit, main's own runs of that commit alone (queue/halve.sh, #7313)
   close-misread)
     # A red-main note raised about a gate that never started, while main's last check before it had passed, is a
     # misreading: closed with one plain line once main reads green. Prints "closed #N" for each one.
