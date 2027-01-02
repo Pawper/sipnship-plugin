@@ -157,11 +157,11 @@ unread_over_standing() {
   printf '%s\n' "$1" | grep -F 'sipnship-proposal {"status":' | tail -n 1 | grep -q '"units":\[{' && PLAN_PARTIAL=yes partial_look_posted "$1" "$(date +%s)"
 }
 
-# standing_unit_waits ROWS ROUNDFILE: succeeds when this look holds, behind a change not landed yet, an issue the latest
-# proposed round names as a unit. The approval would refuse that unit, so the round does not stand: this look's own
-# replaces it (#7164). A hold for what the look could not read says nothing of the unit and leaves the round.
+# standing_unit_waits ROWS ROUNDFILE: succeeds when this look's round file holds, for a wait, a mark or a pause, an
+# issue the latest proposed round names as a unit. The approval would refuse that unit, so the round does not stand: this
+# look's own replaces it (#7164). A hold for what the look could not read says nothing of the unit and leaves the round.
 standing_unit_waits() {
-  sw_held=" $(tr -d '\r' < "$2" 2>/dev/null | grep -E '^hold:[^|]*\|[[:blank:]]*why: After: ' | sed 's/^hold://; s/|.*//' | tr ',#\n' '   ') "
+  sw_held=" $(tr -d '\r' < "$2" 2>/dev/null | grep -E '^hold:[^|]*\|[[:blank:]]*why: (Waits for |Waits on your |Marked as taken: |Paused on purpose|After: )' | sed 's/^hold://; s/|.*//' | tr ',#\n' '   ') "
   for sw_n in $(marker_units "$1" proposed | cut -f1 | tr ',' ' '); do
     case "$sw_held" in *" $sw_n "*) return 0 ;; esac
   done

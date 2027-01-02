@@ -22,8 +22,30 @@ rs_nl='
 '
 rs_at=$(date +%s)
 rs_rows="902	Proposed <!-- sipnship-proposal {\"status\":\"proposed\",\"units\":[{\"issues\":[41],\"areas\":[\"beds\"]}],\"looked\":\"$(date -u -d "@$((rs_at - 60))" +%Y-%m-%dT%H:%M:%SZ)\",\"held\":[]} -->"
-rs_waits() { printf 'status: proposed\nhold: 41 | why: %s\n' "$1" > "$rs_w/round.txt"; standing_unit_waits "$rs_rows" "$rs_w/round.txt" && echo yes || echo no; }
+# The round file words a hold its own way ("Waits for ..."), so each case goes through the writer the plan uses.
+. "$root/scripts/drive/propose-lib.sh"
+rs_file() { round_file "$(printf 'hold %s\tSoil sensors\t%s\n' "$1" "$2")" "" "" "$1" "1 ready" "" > "$rs_w/round.txt"; }
+rs_waits() { rs_file "${2:-41}" "$1"; standing_unit_waits "$rs_rows" "$rs_w/round.txt" && echo yes || echo no; }
+eq "the writer rewords a wait" "1" "$(rs_file 41 "$rs_why"; grep -c '^hold: 41 | why: Waits for ' "$rs_w/round.txt")"
 eq "a round whose unit now waits behind a change does not stand" "yes" "$(rs_waits "$rs_why")"
+eq "nor one whose unit another session has taken" "yes" "$(rs_waits 'Marked as taken: "Taken by another session"')"
 eq "one the look only could not read about stands as before" "no" "$(rs_waits 'Its notes could not be read')"
-eq "and so does one whose units this look does not hold" "no" "$(printf 'status: proposed\nhold: 44 | why: %s\n' "$rs_why" > "$rs_w/round.txt"; standing_unit_waits "$rs_rows" "$rs_w/round.txt" && echo yes || echo no)"
+eq "and so does one whose units this look does not hold" "no" "$(rs_waits "$rs_why" 44)"
 rm -rf "$rs_w"
+
+# A look past its late mark reads no more, but a change whose files it did not read is compared by area only, and the
+# approval, which reads them, refuses what the plan proposed. The files are read however late the plan is.
+cf_w=$(mktemp -d)
+cat > "$cf_w/gh" <<'EOF_CF'
+#!/bin/sh
+case "$*" in *pulls/81/files*) printf 'beds/soil.md\n' ;; esac
+EOF_CF
+chmod +x "$cf_w/gh"
+cf_late() ( # 140 seconds into a plan of 150
+  PATH="$cf_w:$PATH"; export SIPNSHIP_HOME="$cf_w/home"
+  . "$root/scripts/drive/plan-bound-lib.sh"; . "$root/scripts/drive/issue-reads-lib.sh"; . "$root/scripts/drive/area-plan-lib.sh"; . "$root/scripts/drive/running-files-lib.sh"; . "$root/scripts/drive/clash-lib.sh"
+  PLAN_SECONDS=150; SECONDS=140; ir_dir=$cf_w; ir_late_at=$(plan_late_at)
+  change_clash "" "" "$(change_files "$(printf '81\t40\tbeds')")" "$(printf '41\tsensors\tbeds/soil.md\tyes')"
+)
+eq "a late plan still compares the files of an open change" "$(printf '41\t81\t40\tshares beds/soil.md')" "$(cf_late)"
+rm -rf "$cf_w"

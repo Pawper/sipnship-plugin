@@ -84,8 +84,10 @@ narrow_running() {
 # column, comma separated. One REST read a change, all at once (one after another
 # they held the approval 11 s for three, #6049), printed in the lines' order; a
 # read that fails leaves the column empty, and the areas still count. With no
-# folder to gather them in, they are read in turn.
+# folder to gather them in, they are read in turn. Read however late the plan is:
+# the approval reads them, so a plan that did not would propose what it refuses (#7164).
 change_files() (  # a subshell of its own, so its wait is for its own reads alone
+  ir_late_at=; ir_must=yes
   cf_dir=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null) || cf_dir=""
   cf_i=0
   while IFS= read -r cf_line; do
