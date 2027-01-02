@@ -48,7 +48,7 @@ main_rerun_own() {
   printf '%s\n' "$1" | tr -d '\r' | while IFS= read -r mo_row; do
     [ -n "$mo_row" ] || continue
     mo_id=${mo_row%%"$mo_tab"*}
-    if [ "$(gh api "repos/{owner}/{repo}/actions/runs/$mo_id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched (")))] | length' 2>/dev/null | tr -d '\r')" = 0 ]; then printf '%s\n' "$mo_row"; fi
+    if [ "$(gh api "repos/{owner}/{repo}/actions/runs/$mo_id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ")))] | length' 2>/dev/null | tr -d '\r')" = 0 ]; then printf '%s\n' "$mo_row"; fi
   done
 }
 

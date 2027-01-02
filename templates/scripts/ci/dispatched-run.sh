@@ -72,7 +72,7 @@ unset SECRETS_JSON VARS_JSON
 # What the sending names (ci.yml hands it to this step), read once and kept
 # from every part: a part is given what its job has in the change's own run.
 want_head=${HEAD:-}; base=${BASE:-}
-unset PR PARTS PART HEAD BASE RUN_URL
+measure=${MEASURE:-}; unset PR PARTS PART HEAD BASE RUN_URL MEASURE
 ended=0; one=""
 while :; do
   case "${1:-}" in
@@ -96,7 +96,6 @@ mkdir -p "$state" || exit 1
 # Where the word goes: "CI passed", or a part's own name when the run is one part's.
 context="CI passed"; inall=""
 case "$one" in ''|signoff) ;; *) context="CI part: $one" ;; esac
-
 # Said where the run's page shows it, beside the log.
 say() {
   echo "dispatched-run: $1" >&2
@@ -106,6 +105,7 @@ say() {
 # post STATE DESCRIPTION: returns gh's own code, so a status that never
 # reached GitHub never ends the job green.
 post() {
+  [ -z "$measure" ] || return 0  # a run that only measures says nothing on the commit (#7198)
   desc=$(printf '%s' "$2" | cut -c1-140)
   if [ -n "$run_url" ]; then
     gh api "repos/{owner}/{repo}/statuses/$sha" -f state="$1" -f context="$context" -f description="$desc" -f target_url="$run_url" >/dev/null

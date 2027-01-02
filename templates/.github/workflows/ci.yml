@@ -41,7 +41,7 @@ name: CI
 # A run dispatched for one change says which in its title from the moment GitHub creates it ("dispatched (PART) for
 # #N", or "(needed)" for one run of every needed part): the line knows a waiting part is not lost, and the queue can
 # stop a run nothing will read once its change lands. Any other run gets the usual title.
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('dispatched ({0}) for #{1}', inputs.part || 'needed', inputs.pr) || '' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('dispatched {2}({0}) for #{1}', inputs.part || 'needed', inputs.pr, inputs.measure != '' && 'measure ' || '') || '' }}"
 
 on:
   pull_request:
@@ -58,6 +58,10 @@ on:
     inputs:
       pr:
         description: 'A pull request number: run only its named parts and report "CI passed" on its commit as a status. Empty: the gate of main.'
+        required: false
+        default: ''
+      measure:
+        description: 'With a part: the run only learns how long the part takes on Windows. The number is the most minutes it may take. It reports nothing on the commit, and nothing waits for it.'
         required: false
         default: ''
       parts:
@@ -109,7 +113,7 @@ permissions:
 # default one (a batch's or a rush's own branch) is replaced by a newer one
 # on that branch, so no machine works on a commit a newer one replaced (#3659).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '') || github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch && format('ref-{0}', github.ref_name) || (github.event_name == 'workflow_dispatch' || github.event.schedule == '15 */2 * * *') && 'gate-main' || 'gate' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && inputs.pr != '' && format('line-{0}{1}{2}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '', inputs.measure != '' && '-measure' || '') || github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch && format('ref-{0}', github.ref_name) || (github.event_name == 'workflow_dispatch' || github.event.schedule == '15 */2 * * *') && 'gate-main' || 'gate' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.pr != '' || github.ref_name != github.event.repository.default_branch)) }}
 
 # RUN_SHELL is the shell every step here runs in. On hosted runners it is
@@ -876,9 +880,9 @@ jobs:
     # parts' job events apart. Every part of one sending joins the change
     # with the same commit of the base (inputs.base), and none of the
     # sending's settings reaches a part's own steps.
-    name: "${{ inputs.part != '' && format('dispatched ({0}) for #{1}', inputs.part, inputs.pr) || 'dispatched' }}"
+    name: "${{ inputs.part != '' && format('dispatched {2}({0}) for #{1}', inputs.part, inputs.pr, inputs.measure != '' && 'measure ' || '') || 'dispatched' }}"
     if: github.event_name == 'workflow_dispatch' && inputs.pr != ''
-    timeout-minutes: 180
+    timeout-minutes: ${{ fromJSON(inputs.measure || '180') }}
     runs-on: RUNS_ON
     permissions:
       contents: read
@@ -898,6 +902,7 @@ jobs:
           PR: ${{ inputs.pr }}
           PARTS: ${{ inputs.parts }}
           PART: ${{ inputs.part }}
+          MEASURE: ${{ inputs.measure }}
           HEAD: ${{ inputs.head }}
           BASE: ${{ inputs.base }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -916,6 +921,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
           PART: ${{ inputs.part }}
+          MEASURE: ${{ inputs.measure }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -f "$RUNNER_TEMP/line-ci/dispatched-run.sh" ] || exit 0

@@ -53,7 +53,7 @@ runs_tsv() {
   rt_page=1; rt_read=0; rt_end=
   while [ -z "$rt_end" ] && [ "$rt_page" -le 10 ]; do
     rt_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=completed&per_page=100&page=$rt_page${GATE_BEFORE:+&created=%3C%3D$GATE_BEFORE}" \
-      --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at, (if ((.display_title // "") | test("^dispatched \\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
+      --jq '.workflow_runs[] | [.id, .head_sha, (.conclusion // ""), .created_at, (if ((.display_title // "") | test("^dispatched (measure )?\\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
     [ -n "$rt_rows" ] || break
     while IFS="	" read -r id sha conc at kind; do
       [ "$kind" != line ] || continue
@@ -62,7 +62,7 @@ runs_tsv() {
       rt_read=$((rt_read + 1))
       # "yes": a test job or main's "full" job ran. "other": neither, but another job of the checks ran and ended as the run did (a
       # project that names its jobs its own way): checks that started, never "red before its tests" nor a gate that skipped.
-      ran=$(CONC="$conc" gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched ("))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select((.name | startswith(env.TESTS_JOB)) or .name == "full") | select(.conclusion != "skipped")] | length) > 0 then "yes" elif ([.jobs[] | select(.name != "gate" and (.name | startswith("report-") | not)) | select(.conclusion == env.CONC)] | length) > 0 then "other" else "no" end' 2>/dev/null </dev/null | tr -d '\r')
+      ran=$(CONC="$conc" gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq 'if ([.jobs[] | select(.name == "dispatched" or (.name | startswith("dispatched "))) | select(.conclusion != "skipped")] | length) > 0 then "line" elif ([.jobs[] | select((.name | startswith(env.TESTS_JOB)) or .name == "full") | select(.conclusion != "skipped")] | length) > 0 then "yes" elif ([.jobs[] | select(.name != "gate" and (.name | startswith("report-") | not)) | select(.conclusion == env.CONC)] | length) > 0 then "other" else "no" end' 2>/dev/null </dev/null | tr -d '\r')
       [ "$ran" != line ] || continue # a run the line started for one change is never main's own check
       [ "$conc" != failure ] || [ "$lost_lib" != yes ] || [ "$(lost_run "$id" </dev/null)" != yes ] || conc=cancelled
       printf '%s\t%s\t%s\t%s\t%s\n' "$sha" "$conc" "$(to_epoch "$at")" "${ran:-no}" "$id"
@@ -127,7 +127,7 @@ case "$1" in
         lg_rp=1; lg_n=0
         while [ "$lg_rp" -le 10 ] && [ "$lg_n" -lt 10 ]; do
           lg_rows=$(gh api "repos/{owner}/{repo}/actions/workflows/$wf/runs?branch=main&status=success&per_page=100&page=$lg_rp" \
-            --jq '.workflow_runs[] | [.id, .head_sha, (if ((.display_title // "") | test("^dispatched \\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
+            --jq '.workflow_runs[] | [.id, .head_sha, (if ((.display_title // "") | test("^dispatched (measure )?\\(.*\\) for #[0-9]+$")) then "line" else "main" end)] | @tsv' 2>/dev/null | tr -d '\r')
           [ -n "$lg_rows" ] || break
           lg_runs=$(printf '%s\n%s\n' "$lg_runs" "$lg_rows" | awk -F '\t' 'NF && $3 != "line" && n++ < 50')
           lg_n=$(printf '%s\n' "$lg_runs" | grep -c .)

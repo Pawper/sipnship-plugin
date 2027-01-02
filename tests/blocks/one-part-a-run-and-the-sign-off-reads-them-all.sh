@@ -225,10 +225,10 @@ for pb_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$
   [ -f "$pb_ci" ] || continue
   pb_job=$(awk '/^  dispatched:/{on=1; next} on && /^  [a-z]/{exit} on' "$pb_ci")
   eq "the dispatched job's name carries the part and the change, and both steps pass the part on ($pb_label)" "1 2 2" \
-    "$(printf '%s\n' "$pb_job" | grep -cF "format('dispatched ({0}) for #{1}', inputs.part, inputs.pr)") $(printf '%s\n' "$pb_job" | grep -cF 'PART: ${{ inputs.part }}') $(printf '%s\n' "$pb_job" | grep -cF '${PART:+--part "$PART"}')"
+    "$(printf '%s\n' "$pb_job" | grep -cF "format('dispatched {2}({0}) for #{1}', inputs.part, inputs.pr, inputs.measure != '' && 'measure ' || '')") $(printf '%s\n' "$pb_job" | grep -cF 'PART: ${{ inputs.part }}') $(printf '%s\n' "$pb_job" | grep -cF '${PART:+--part "$PART"}')"
   eq "a dispatch names the base every part joins, and the run is handed it ($pb_label)" "1 1" \
     "$(awk '/^  workflow_dispatch:/{on=1} on && /^      base:$/{n++} /^env:/{on=0} END{print n+0}' "$pb_ci") $(printf '%s\n' "$pb_job" | grep -cF 'BASE: ${{ inputs.base }}')"
-  eq "a run of one part is replaced only by a newer one of the same part ($pb_label)" "1" "$(grep -cF "format('line-{0}{1}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '')" "$pb_ci")"
+  eq "a run of one part is replaced only by a newer one of the same part ($pb_label)" "1" "$(grep -cF "format('line-{0}{1}{2}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '', inputs.measure != '' && '-measure' || '')" "$pb_ci")"
 done
 # After a fix (spec 009 rule 2): a test part that passed on the commit before
 # and whose files the fix did not change is carried over, not run again. Read
@@ -270,3 +270,7 @@ eq "the sign-off names what it carried over" \
   "$(pb_run --part signoff 7 none "$pb_url" -- 'PB_MATRIX=["beds"]' "PB_STATES=CI part: checks${pb_tab}success${pb_tab}${pb_runs}900
 CI part: beds${pb_tab}success${pb_tab}${pb_runs}901${pb_tab}Carried over from abc123456: it passed there, and the fix changed none of its files.")"
 mv "$pb_dir" "$pb_dir.done"
+
+# A run that only measures has a name of its own, so no result is read from it and no landing stops it, and it posts
+# nothing on the commit (#7198).
+eq "a measuring run reports nothing, in both copies" "1 1" "$(grep -cF '[ -z "$measure" ] || return 0' "$root/../scripts/ci/dispatched-run.sh") $(grep -cF '[ -z "$measure" ] || return 0' "$root/templates/scripts/ci/dispatched-run.sh")"
