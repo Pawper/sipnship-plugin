@@ -46,6 +46,16 @@ eq "a note opened on a red main is not called a misreading" "" "$(mr_close)"
 mr_rows 46 success yes > "$mr_dir/before"; mr_rows 49 failure yes > "$mr_dir/runs"
 eq "and nothing is closed while main reads red" "" "$(mr_close)"
 
+# A queue run closes a false report itself, says so once, and stays out of the way of a real one.
+. "$root/templates/scripts/ci/queue/main-run.sh"
+mr_queue() { : > "$mr_dir/closed"; ( export MR="$mr_dir" PATH="$mr_dir/bin:$PATH"; here="$root/templates/scripts/ci"; QUEUE_IN_DRAIN=$1; say() { echo "$*"; }; misread_note_close ); }
+mr_rows 46 success yes > "$mr_dir/before"; mr_rows 49 success yes > "$mr_dir/runs"
+eq "a queue run closes a report that misread a green main, and says so" "1 1" "$(mr_queue '' | grep -c 'was a misreading of a green main') $(grep -c . "$mr_dir/closed" || true)"
+eq "the batch a drain starts does not ask again" "" "$(mr_queue yes)"
+mr_rows 47 failure no > "$mr_dir/before"
+eq "a queue run leaves a real red report open" "0" "$(mr_queue '' >/dev/null; grep -c . "$mr_dir/closed" || true)"
+eq "and the queue asks as it starts, before it picks anything" "1" "$(grep -c '^take_lock; owed_at_start; misread_note_close' "$root/templates/scripts/ci/merge-queue.sh")"
+
 # A run that did not finish never opens the note; a failed test still does.
 mr_result() { : > "$mr_dir/filed"; MR="$mr_dir" PATH="$mr_dir/bin:$PATH" GITHUB_REF=refs/heads/main GH_REPO=maya/rooftop sh "$root/templates/scripts/ci/report-red.sh" result success success "$1" 501 abc123 2>&1; }
 eq "a cancelled run opens no red-main issue and says why" "yes 0" "$(mr_result cancelled | grep -q 'did not finish: nothing failed' && echo yes) $(grep -c . "$mr_dir/filed" || true)"

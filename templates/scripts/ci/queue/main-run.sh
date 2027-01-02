@@ -2,6 +2,15 @@
 # Main's own check after a landing: whether it runs, waiting on it, and starting it once. Sourced by
 # scripts/ci/merge-queue.sh beside queue/state.sh (ci_dispatch); functions only.
 
+# misread_note_close: a report that main is red which misread a green main is closed as the queue starts, so no
+# session has to close it by hand and what is green lands (gate.sh close-misread says which report is one).
+# Asked once a queue run: the batch a drain starts itself does not ask again. Never stops the run.
+misread_note_close() {
+  [ -z "${QUEUE_IN_DRAIN:-}" ] && [ -f "$here/gate.sh" ] || return 0
+  mnc=$(sh "$here/gate.sh" close-misread </dev/null 2>/dev/null) || return 0
+  [ -z "$mnc" ] || say "The report that main was red was a misreading of a green main, so it is closed."
+}
+
 # main_run_mark: main's check for this landing has started, so main_gate_now starts no other.
 main_run_mark() { [ -z "${flaky_dir:-}" ] || { mkdir -p "$flaky_dir" 2>/dev/null || true; : > "$flaky_dir/main-dispatched" 2>/dev/null || true; }; }
 

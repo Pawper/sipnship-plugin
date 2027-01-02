@@ -193,7 +193,7 @@ queue_step="starting"; queue_check_can_land # a run that could not land takes no
 # green); a change still in its checks is the next drain's, and the drain ends
 # rather than wait for it where a finished check starts one (queue/wait.sh). It
 # stops when nothing is left, after --rounds (six) or QUEUE_DRAIN_MINUTES.
-take_lock; owed_at_start # what a cut-off run left undone (queue/owed.sh)
+take_lock; owed_at_start; misread_note_close # what a cut-off run left undone (queue/owed.sh); a false red-main report (queue/main-run.sh)
 if [ "$mode" = drain ]; then
   rounds=${rounds:-6}
   drain_minutes=${QUEUE_DRAIN_MINUTES:-90}; hold_minutes=${QUEUE_HOLD_MINUTES:-0}
