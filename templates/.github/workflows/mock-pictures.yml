@@ -27,6 +27,10 @@ concurrency:
   group: mock-pictures
   cancel-in-progress: false
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   pictures:
     if: github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch

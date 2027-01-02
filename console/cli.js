@@ -18,7 +18,7 @@ const { serve } = require('./index');
 const config = require('./config');
 
 function usage() {
-  process.stdout.write(`Usage:
+  process.stdout.write(`Usage (SipNShip's command is not on npm: where a line says "sipnship", run node "${__filename}"):
   sipnship console [--port N] [--root <project>]
   sipnship console --check [--root <project>]
   sipnship queue-demo [--out <file>]

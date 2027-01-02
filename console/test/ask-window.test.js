@@ -66,7 +66,8 @@ test('the connect question and listen on turn the listener on only after a Yes i
 test('the sentence says SipNShip is asking, where the dashboard is, and how to change the answer', () => {
   assert.match(SENTENCE, /^SipNShip wants to know:/);
   assert.match(SENTENCE, /sipnship\.dev/);
-  assert.match(SENTENCE, /listen off/);
+  assert.match(SENTENCE, /listener off/);
+  assert.doesNotMatch(SENTENCE, /npx/);
   assert.match(titleFor('desk'), /^SipNShip: may desk carry out what you ask\?$/);
 });
 

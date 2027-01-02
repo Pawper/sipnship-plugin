@@ -26,6 +26,7 @@ const { readState, writeState, askOf, briefAsk, markAsk, briefCan, ALIVE_MS, ASK
 const stopped = require('./listen-stopped');
 const olderCopy = require('./older-copy');
 const launcher = require('./listen-launch');
+const { command } = require('./command');
 
 const POLL_MS = 2 * 60000;
 const SLOW_POLL_MS = 10 * 60000;
@@ -129,7 +130,7 @@ const servedOf = (env, s) => Object.entries(tokens.read(env).repos).map(([id, e]
 // listen({ env, once }): the loop. With `once`, one poll of every repository and back (tests, and a person checking by hand).
 async function listen({ env = process.env, out = process.stdout, once = false, io = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const state = readState(env);
-  if (!state.on) { out.write('The listener is off. Turn it on here, on this machine: npx sipnship listen on\n'); return 1; }
+  if (!state.on) { out.write(`The listener is off. Turn it on here, on this machine: ${command('listen on')}\n`); return 1; }
   const say = (s) => out.write(`${s}\n`);
   // A copy that is not the published release does not start unless the person's exemption stands (spec 012), and
   // then its first line says so; with nothing to check against it starts.
@@ -262,9 +263,9 @@ function turn(on, { env = process.env, out = process.stdout, cwd = process.cwd()
   if (on) {
     const { remoteRepo } = require('./connect');
     const entry = tokens.find(repo || remoteRepo(cwd), env);
-    if (!entry) { out.write(repo ? `This machine is not connected to ${repo} yet. Run npx sipnship connect --repo ${repo} first.\n` : 'This machine is not connected to a repository yet. Run npx sipnship connect --repo first.\n'); return 2; }
+    if (!entry) { out.write(repo ? `This machine is not connected to ${repo} yet. Run ${command(`connect --repo ${repo}`)} first.\n` : `This machine is not connected to a repository yet. Run ${command('connect --repo')} first.\n`); return 2; }
     const root = rootFor(entry, cwd, s, !!repo);
-    if (!root) { out.write(`This machine does not know which folder holds ${entry.fullName}. Run npx sipnship listen on from inside that folder.\n`); return 2; }
+    if (!root) { out.write(`This machine does not know which folder holds ${entry.fullName}. Run ${command('listen on')} from inside that folder.\n`); return 2; }
     s.roots[String(entry.repoId)] = root;
     s.on = true;
     writeState(s, env);
@@ -318,7 +319,7 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   // A Yes starts the listener at once, unless a caller supplied its own pieces (a test), which then start nothing.
   if (start === undefined && !ask && !register) start = startApart;
   const entry = tokens.find(repo || require('./connect').remoteRepo(cwd), env);
-  if (repo && !entry) { out.write(`This machine is not connected to ${repo} yet. Run npx sipnship connect --repo ${repo} first.\n`); return false; }
+  if (repo && !entry) { out.write(`This machine is not connected to ${repo} yet. Run ${command(`connect --repo ${repo}`)} first.\n`); return false; }
   // The window goes up here and is answered here; the dashboard is told where it stands, never asked to answer it.
   if (entry) markAsk(entry.repoId, 'open', env, now());
   const got = ask ? await ask() : show({ machine: entry && entry.machine, env });
@@ -330,7 +331,7 @@ async function offerOn({ env = process.env, out = process.stdout, cwd = process.
   if (!yes) {
     // The reason is said here, with what to do, never left in a file (#7189).
     const main = said === 'failed' ? require('./wake').mainRoot(cwd) : undefined;
-    const fromMain = main && path.resolve(main) !== path.resolve(cwd) ? ` This is a side copy of the project; run npx sipnship listen on from the project's main folder, ${main}.` : '';
+    const fromMain = main && path.resolve(main) !== path.resolve(cwd) ? ` This is a side copy of the project; run ${command('listen on')} from the project's main folder, ${main}.` : '';
     out.write(said === 'failed' ? `The question could not be shown on this screen${got.failed ? `: ${got.failed}` : ''}, so nothing was turned on.${fromMain}\n` :said === 'closed' ? 'The question was closed without an answer, so nothing was turned on.\n' : 'The answer was No, so nothing was turned on.\n');
     return false;
   }

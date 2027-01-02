@@ -14,7 +14,7 @@ const path = require('path');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 
-const SENTENCE = 'SipNShip wants to know: let this machine carry out what you ask from the dashboard at sipnship.dev? It only does what you approve there, one thing at a time. Say No and nothing runs. You can change this later by running npx sipnship listen off.';
+const SENTENCE = 'SipNShip wants to know: let this machine carry out what you ask from the dashboard at sipnship.dev? It only does what you approve there, one thing at a time. Say No and nothing runs. You can change this later: ask your agent to turn the SipNShip listener off.';
 
 function titleFor(machine) {
   return `SipNShip: may ${machine || 'this machine'} carry out what you ask?`;

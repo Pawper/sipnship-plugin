@@ -17,6 +17,7 @@ scripts/ci/lib.sh
 scripts/ci/reach-lib.sh
 scripts/ci/self-issue-lib.sh
 scripts/ci/git-bounded-lib.sh
+scripts/ci/job-tmp.sh
 scripts/ci/classify.sh
 scripts/ci/test-parts.sh
 scripts/ci/block-files.mjs

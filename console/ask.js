@@ -17,6 +17,7 @@ const { base } = require('./brief-send');
 const { remoteRepo } = require('./connect');
 const tokens = require('./tokens');
 const { paramRule } = require('./request-rules');
+const { command } = require('./command');
 
 const ASKS = { 'add-runner': 'add-runner', 'remove-runner': 'remove-runner', migrate: 'run-migration', deploy: 'deploy', 'scan-skip': 'scan-skip', 'scan-again': 'scan-again', 'record-antivirus': 'record-antivirus' };
 
@@ -30,7 +31,7 @@ async function ask({ what, param, reason = '', repo, env = process.env, out = pr
   if (p === undefined) { out.write(`That is not a valid ${kind === 'run-migration' ? 'branch (main, or a pull request number)' : kind.endsWith('runner') ? 'runner name (lowercase letters, numbers and dashes, like garden-4)' : 'value for this request'}.\n`); return 2; }
   const fullName = repo || remoteRepo(cwd);
   const entry = fullName ? tokens.find(fullName, env) : undefined;
-  if (!entry) { out.write('This machine is not connected to SipNShip for that repository. Run npx sipnship connect --repo first.\n'); return 2; }
+  if (!entry) { out.write(`This machine is not connected to SipNShip for that repository. Run ${command('connect --repo')} first.\n`); return 2; }
   let token = '';
   try { token = run('gh', ['auth', 'token']).trim(); } catch { /* not signed in */ }
   if (!token) { out.write('Sign in to GitHub first with gh auth login; the request is made in your name.\n'); return 2; }

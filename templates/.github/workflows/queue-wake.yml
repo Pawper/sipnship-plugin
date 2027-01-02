@@ -45,6 +45,10 @@ permissions:
   pull-requests: read
   checks: read
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   wake:
     if: >-

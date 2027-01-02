@@ -27,6 +27,10 @@ concurrency:
   group: state-label-${{ github.event.issue.number }}
   cancel-in-progress: true
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   label:
     runs-on: RUNS_ON

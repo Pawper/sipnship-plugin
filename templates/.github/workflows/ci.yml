@@ -82,6 +82,8 @@ on:
         default: ''
 
 env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
   # How long main must go without a landing before the gate runs on it.
   GATE_QUIET_MINUTES: 60
   # The schedule line above that is the two-hourly backstop (a test holds the two equal).

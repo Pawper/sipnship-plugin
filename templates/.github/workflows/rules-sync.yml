@@ -23,6 +23,10 @@ concurrency:
   group: rules-sync
   cancel-in-progress: false
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   sync:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'rules:sync' }}

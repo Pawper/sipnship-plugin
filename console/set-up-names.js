@@ -15,6 +15,7 @@ const path = require('path');
 const tokens = require('./tokens');
 const joinAll = require('./join-all');
 const { base } = require('./brief-send');
+const { command } = require('./command');
 
 const EVERY_MS = 60 * 60000;
 const MAX_NAMES = 100;
@@ -91,14 +92,14 @@ async function maybePass({ env = process.env, now = Date.now(), io, every = EVER
 /** Turn it on: only a Yes pressed in the window on this machine's own screen, for folders the builder named. */
 function turnOn({ env = process.env, out = process.stdout, folders = [], machine = os.hostname(), window, io = {} } = {}) {
   const named = [...new Set(folders.map((f) => path.resolve(f)))];
-  if (!named.length) { out.write('Name the folders that hold your projects: npx sipnship project-names on --folder PATH\n'); return false; }
+  if (!named.length) { out.write(`Name the folders that hold your projects: ${command('project-names on --folder PATH')}\n`); return false; }
   for (const f of named) {
     if (joinAll.folderRefusal(f, { env, io })) { out.write(`${f} cannot be used. Name a folder that holds projects.\n`); return false; }
   }
   const show = window || require('./ask-window').askWindow;
   const yes = show({ machine, env, sentence: `${SENTENCE}\n\nIt would look in: ${named.join(', ')}.`, title: titleFor(machine) }) === true;
   writeState({ ...readState(env), asked: true, ...(yes ? { on: true, folders: named, tried: 0 } : {}) }, env);
-  out.write(yes ? `This computer will send those project names. It looks in ${named.join(', ')}. To stop: npx sipnship project-names off\n` : 'Nothing was turned on. This computer sends no project names.\n');
+  out.write(yes ? `This computer will send those project names. It looks in ${named.join(', ')}. To stop: ${command('project-names off')}\n` : 'Nothing was turned on. This computer sends no project names.\n');
   return yes;
 }
 

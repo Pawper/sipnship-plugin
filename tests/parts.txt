@@ -466,3 +466,5 @@ shell-2 a queue run keeps its own copy of its scripts, and one that loses it fai
 shell-6 a release that waits for a count or a day is held until met (#7386)
 shell-6 the ready-placing scripts are checked by what they do, not by their text (#7363)
 shell-6 what only a person can do starts no agent (drive, #7298)
+shell-6 the small faults of a connected project's rounds stay mended (#7294)
+shell-6 a job's temporary files stay in its own runner's folder (#7344)

@@ -29,7 +29,7 @@ const wakeHeld = require('./wake-held');
 const { lockPath, lockedBy, takeOverLost } = require('./wake-lock');
 const older = require('./older-copy');
 const instructions = require('./instructions');
-const { versionOf } = require('./plugin-versions');
+const { versionOf } = require('./plugin-versions'); const { command } = require('./command');
 
 const BEAT_MS = 30000;
 /** How long after the last sign of a session the connection is kept: a little over the timed drive's twenty minutes. */
@@ -381,7 +381,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
 /** What this machine's connection is doing, for a person asking. */
 function status({ env = process.env, cwd = process.cwd(), out = process.stdout, repoOf = (d) => require('./connect').remoteRepo(d) } = {}) {
   const entry = tokens.find(repoOf(cwd), env);
-  if (!entry) { out.write('This machine is not connected to a repository yet. Run npx sipnship connect --repo first.\n'); return 2; }
+  if (!entry) { out.write(`This machine is not connected to a repository yet. Run ${command('connect --repo')} first.\n`); return 2; }
   const refused = readRefused(env, entry.repoId);
   if (refused && refused.connectedAt === entry.connectedAt) { out.write(`${NOT_CONNECTED}\n`); return 0; }
   const pid = readPid(env, entry.repoId);

@@ -67,6 +67,10 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   deploy:
     # One job from the look to the deploy (spec 005, "Which runs are deploys"):

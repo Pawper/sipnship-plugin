@@ -3,7 +3,7 @@ eq "every block's temp folder is inside the run's own root" "yes" "$(case "$TMPD
 . "$root/templates/scripts/ci/machine-offline-lib.sh"
 tt_probe=$(mktemp -d)
 eq "mktemp lands in the run's root" "$TMPDIR" "$(dirname "$tt_probe")"
-tt_system_tmp() { (cd "$1" && grep -rn '/tmp' --include='*.sh' hooks scripts templates 2>/dev/null | grep -v 'TMPDIR:-/tmp' | grep -v '^[^:]*:[0-9]*:[ 	]*#' | grep -v -e '^\(scripts/checks\|templates/scripts/ci\)/box\.sh:[0-9]*:.*--tmpfs /tmp --tmpfs /home/agent' -e '^\(scripts/checks\|templates/scripts/ci\)/box\.sh:[0-9]*:.*--setenv TMPDIR /tmp --setenv' | head -n 5); }
+tt_system_tmp() { (cd "$1" && grep -rn '/tmp' --include='*.sh' hooks scripts templates 2>/dev/null | grep -v 'TMPDIR:-/tmp' | grep -v '^[^:]*:[0-9]*:[ 	]*#' | grep -v -e '^\(scripts/checks\|templates/scripts/ci\)/box\.sh:[0-9]*:.*--tmpfs /tmp --tmpfs /home/agent' -e '^\(scripts/checks\|templates/scripts/ci\)/box\.sh:[0-9]*:.*--setenv TMPDIR /tmp --setenv' -e '^templates/scripts/ci/job-tmp\.sh:[0-9]*: */tmp|/tmp/)' | head -n 5); }
 eq "no script the suite runs writes to the system Temp folder, only through TMPDIR" "" "$(tt_system_tmp "$root")"
 tt_fake=$(mktemp -d)
 mkdir -p "$tt_fake/scripts/checks" "$tt_fake/hooks" "$tt_fake/templates"

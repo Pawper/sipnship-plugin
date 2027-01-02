@@ -29,7 +29,7 @@ test('it is off until the person turns it on here, and the brief says nothing of
   assert.strictEqual(listen.briefCan(env), undefined);
   const out = sink();
   assert.strictEqual(await listen.listen({ env, out, once: true }), 1);
-  assert.match(out.text, /The listener is off\. Turn it on here, on this machine: npx sipnship listen on/);
+  assert.match(out.text, /The listener is off\. Turn it on here, on this machine: node ".*cli\.js" listen on/);
   assert.strictEqual('can' in briefBody('Main: green', { now: new Date(NOW) }), false);
 });
 

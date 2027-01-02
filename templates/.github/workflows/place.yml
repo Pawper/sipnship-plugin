@@ -52,6 +52,10 @@ on:
         description: "Each job's place, as JSON keyed by the job's name"
         value: ${{ jobs.place.outputs.where }}
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   place:
     runs-on: ${{ vars.SIPNSHIP_PLACE_RUNS_ON || 'ubuntu-latest' }}

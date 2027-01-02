@@ -26,6 +26,10 @@ permissions:
   # token (#2319), no secret, the same road queue-drain.yml uses.
   id-token: write
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   audit:
     runs-on: RUNS_ON

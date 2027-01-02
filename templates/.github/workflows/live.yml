@@ -27,6 +27,10 @@ concurrency:
   group: live-look
   cancel-in-progress: false
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   live:
     runs-on: RUNS_ON

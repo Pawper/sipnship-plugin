@@ -20,6 +20,7 @@ const path = require('path');
 const { spawnSync } = require('./child');
 const tokens = require('./tokens');
 const { base } = require('./brief-send');
+const { command } = require('./command');
 
 const DAILY_LIMIT = 10;
 const SAID_KEPT = 50;
@@ -28,7 +29,7 @@ const FULL_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 const FOLDER_WHY = { 'not-absolute': 'it is not a full path', 'whole-disk': 'that is the whole disk', home: 'that is your whole home folder', 'not-a-folder': 'it is not a folder' };
-const SENTENCE = 'SipNShip wants to know: let this machine connect every project of yours that is on SipNShip, and fetch new ones, so you do not do it again for each? It only ever uses your own GitHub sign-in, and it runs nothing from a project until you or your agent opens it. Say No and nothing changes. You can turn it off later by running npx sipnship join-all off.';
+const SENTENCE = 'SipNShip wants to know: let this machine connect every project of yours that is on SipNShip, and fetch new ones, so you do not do it again for each? It only ever uses your own GitHub sign-in, and it runs nothing from a project until you or your agent opens it. Say No and nothing changes. You can turn it off later: ask your agent to turn join-all off.';
 const titleFor = (machine) => `SipNShip: may ${machine || 'this machine'} join all your projects?`;
 
 const stateFile = (env = process.env) => path.join(tokens.home(env), 'join-all.json');
@@ -212,7 +213,7 @@ async function undo({ repo, env = process.env, out = process.stdout, now = Date.
 /** Turn it on: only a Yes pressed in the window on this machine's own screen, with folders the builder named. */
 function turnOn({ env = process.env, out = process.stdout, folders = [], projects, machine = os.hostname(), window, io = {} } = {}) {
   const named = [...new Set(folders.map((f) => path.resolve(f)))];
-  if (!named.length) { out.write('Name the folders that hold your projects: npx sipnship join-all on --folder PATH\n'); return false; }
+  if (!named.length) { out.write(`Name the folders that hold your projects: ${command('join-all on --folder PATH')}\n`); return false; }
   for (const f of named) {
     const why = folderRefusal(f, { env, io });
     if (why) { out.write(`${f} cannot be used: ${{ 'not-absolute': 'it is not a full path', 'whole-disk': 'that is the whole disk', home: 'that is your whole home folder', 'not-a-folder': 'it is not a folder' }[why]}. Name a folder that holds projects.\n`); return false; }
@@ -301,7 +302,7 @@ async function request(kind, param, { env = process.env, io = realIo(), machine 
  */
 function setFolders({ env = process.env, out = process.stdout, folders = [], projects, machine = os.hostname(), window, io = {} } = {}) {
   const named = [...new Set(folders.map((f) => path.resolve(f)))];
-  if (!named.length) { out.write('Name the folders that hold your projects: npx sipnship join-all folders --folder PATH\n'); return false; }
+  if (!named.length) { out.write(`Name the folders that hold your projects: ${command('join-all folders --folder PATH')}\n`); return false; }
   for (const f of named) {
     const why = folderRefusal(f, { env, io });
     if (why) { out.write(`${f} cannot be used: ${FOLDER_WHY[why]}. Name a folder that holds projects.\n`); return false; }
@@ -335,7 +336,7 @@ function status({ env = process.env, out = process.stdout } = {}) {
   out.write(`Join all my projects is ${s.on ? 'on' : 'off'}.\n`);
   if (s.on) out.write(`It looks in ${s.folders.join(', ')} and fetches new projects into ${s.projects}. At most ${s.limit} a day; ${s.count} so far today.\n`);
   for (const j of Object.values(s.joins)) out.write(`  ${j.fullName}: ${j.how} in ${j.folder}\n`);
-  for (const o of s.offered) out.write(`  ${o}: not yet joined; join it with: npx sipnship join-all join ${o}\n`);
+  for (const o of s.offered) out.write(`  ${o}: not yet joined; join it with: ${command(`join-all join ${o}`)}\n`);
   return 0;
 }
 

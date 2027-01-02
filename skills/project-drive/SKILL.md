@@ -281,8 +281,8 @@ waits on, so the dashboard's waiting line ends; a request still printed on the n
 it then. A request nobody answers tells the person it did not happen: a start after a day, a hold after an hour
 (`send-agent` too, within the hour).
 
-**Rushing a change through the queue.** There are three ways, asked with `npx sipnship land-next N` or
-`npx sipnship land-now N`, and the dashboard's buttons say the same words in their tips. Pick the gentlest one that
+**Rushing a change through the queue.** There are three ways, asked with `node "$CLAUDE_PLUGIN_ROOT/console/cli.js" land-next N` or
+`node "$CLAUDE_PLUGIN_ROOT/console/cli.js" land-now N`, and the dashboard's buttons say the same words in their tips. Pick the gentlest one that
 does the job: Land next for a change that should be in the next landing, Land now only when it must not wait for
 anything (an agent's machine token may ask Land next; Land now needs the builder's own sign-in, so propose it to
 them). A Land next on a change still in its checks is kept and goes in once its checks pass.

@@ -457,3 +457,5 @@
 . "$root/tests/blocks/a-release-that-waits-for-a-count-or-a-day-is-held-until-met-7386.sh"
 . "$root/tests/blocks/the-ready-placing-scripts-are-checked-by-what-they-do-7363.sh"
 . "$root/tests/blocks/what-only-a-person-can-do-starts-no-agent-7298.sh"
+. "$root/tests/blocks/the-small-faults-of-a-connected-projects-rounds-7294.sh"
+. "$root/tests/blocks/a-jobs-temporary-files-stay-in-its-own-runners-folder-7344.sh"

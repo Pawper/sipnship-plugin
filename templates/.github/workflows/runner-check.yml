@@ -31,6 +31,10 @@ name: Runner check
 on:
   workflow_dispatch:
 
+env:
+  # Each job keeps its temporary files in its own runner's folder (scripts/ci/job-tmp.sh).
+  BASH_ENV: scripts/ci/job-tmp.sh
+
 jobs:
   windows:
     runs-on: [self-hosted, windows]
