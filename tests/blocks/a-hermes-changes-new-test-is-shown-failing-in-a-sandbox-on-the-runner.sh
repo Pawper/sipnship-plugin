@@ -98,12 +98,13 @@ else
   echo planted > "$bx_home/planted"; echo planted > "$bx_home/bin/planted"
   eq "a node program in a home folder's bin still runs, and nothing beside it is there to read" "ran gone gone" "$(HOME="$bx_home" PATH="$bx_home/bin:$PATH" sh "$hp" box "$bx_work" "" node -e 'const f=require("fs");console.log("ran",f.existsSync(process.argv[1])?"seen":"gone",f.existsSync(process.argv[2])?"seen":"gone")' "$bx_home/planted" "$bx_home/bin/planted" 2>&1 | tail -n 1)"
 
-  # A time limit, and no process that outlives the step.
-  PROOF_SECONDS=2 sh "$hp" box "$bx_work" "" sh -c 'sleep 41713' >/dev/null 2>&1; bx_rc=$?
+  # A time limit, and no process that outlives the step. The sleeps carry this run's own process number, and only those are
+  # counted: the build machines of one computer share one Linux, so another run's sleeps show in the same list (#7458).
+  PROOF_SECONDS=2 sh "$hp" box "$bx_work" "" sh -c "sleep 41713.$$" >/dev/null 2>&1; bx_rc=$?
   eq "a step that never ends is stopped at its limit" "124" "$bx_rc"
-  sh "$hp" box "$bx_work" "" sh -c '(sleep 41714 &) ; (setsid sleep 41715 &) ; nohup sleep 41716 >/dev/null 2>&1 & exit 0' >/dev/null 2>&1
+  sh "$hp" box "$bx_work" "" sh -c "(sleep 41714.$$ &) ; (setsid sleep 41715.$$ &) ; nohup sleep 41716.$$ >/dev/null 2>&1 & exit 0" >/dev/null 2>&1
   sleep 1
-  eq "what it started in the background ends with the step" "0" "$(ps -eo args | grep -c '[s]leep 4171[3-6]')"
+  eq "what it started in the background ends with the step" "0" "$(ps -eo args | grep -c "[s]leep 4171[3-6]\.$$\([^0-9]\|\$\)")"
 
   # The proof itself, with a stand-in for the test runner: it passes when the file fix.js has the word "fixed", fails otherwise.
   bx_base="$hp_dir/base"; bx_rt="$hp_dir/rt"; mkdir -p "$bx_base/node_modules/vitest" "$bx_base/.git" "$bx_rt"
