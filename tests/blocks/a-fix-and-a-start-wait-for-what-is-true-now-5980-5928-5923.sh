@@ -66,4 +66,13 @@ ww_two=$(ww_look)
 eq "the next look carries on: no second plan, and the approval gets longer and is read" "1 1 1" "$(printf '%s\n' "$ww_two" | grep -c '^carrying on: ') $(wc -l < "$ww_w/planned" | tr -d ' ') $(printf '%s\n' "$ww_two" | grep -c 'given 200')"
 ww_look >/dev/null; ww_look >/dev/null
 eq "looks that keep being cut short are said, with since when" "1" "$(ww_look | grep -c '^stall: this computer has been too busy .*since ')"
+# A CI runner's checkout removes .scratch/ before the next look (#7366): what the cut look read is taken up from outside it.
+ww_w="$ww_dir/runner"; mkdir -p "$ww_w"; git -C "$ww_w" init -q && git -C "$ww_w" remote add origin https://github.com/maya/rooftop-garden.git
+printf '#!/bin/sh\necho planned >> "%s/planned"\necho "proposal for Friday"\necho "published: Published the round on #99: 1 agent, proposed."\n' "$ww_w" > "$ww_dir/plan.sh"
+SIPNSHIP_HOME_WAS=$SIPNSHIP_HOME; export SIPNSHIP_HOME="$ww_dir/home"
+ww_look >/dev/null; rm -rf "$ww_w/.scratch"
+ww_two=$(ww_look)
+eq "a fresh checkout carries on from the cut look: one plan, and the longer approval is read" "1 1 1" "$(printf '%s\n' "$ww_two" | grep -c '^carrying on: ') $(wc -l < "$ww_w/planned" | tr -d ' ') $(printf '%s\n' "$ww_two" | grep -c 'given 200')"
+eq "a look that finished leaves nothing behind for the next" "0" "$(ls "$ww_dir"/home/look-carry/*/ 2>/dev/null | grep -c .)"
+export SIPNSHIP_HOME=$SIPNSHIP_HOME_WAS
 block_end

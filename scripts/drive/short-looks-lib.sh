@@ -18,9 +18,34 @@ short_looks_next() {
     }'
 }
 
+# What a cut look read is also left outside the checkout (#7366): a CI runner's checkout removes .scratch/ before the
+# next look, which then started over every time. Kept by repository under the plugin's home folder, for half an hour.
+short_looks_carry_dir() {
+  sc_url=$(git config --get remote.origin.url 2>/dev/null); [ -n "$sc_url" ] || return 1
+  sc_key=$(printf '%s' "$sc_url" | cksum)
+  printf '%s/look-carry/%s' "${SIPNSHIP_HOME:-${HOME:-.}/.sipnship}" "${sc_key%% *}"
+}
+
+# short_looks_carry_save: keeps the state and the finished plan while the next look is to catch up; else drops them.
+short_looks_carry_save() {
+  sc_d=$(short_looks_carry_dir) || return 0
+  if [ "$(cut -f3 "$SHORT_LOOKS_FILE" 2>/dev/null | head -n 1)" = catch ] && [ -s .scratch/drive/plan-last.txt ]; then
+    mkdir -p "$sc_d" && cp .scratch/drive/plan-last.txt "$sc_d/plan-last.txt" && cp "$SHORT_LOOKS_FILE" "$sc_d/short-looks.tsv"
+  else rm -f "$sc_d/short-looks.tsv" "$sc_d/plan-last.txt"; fi 2>/dev/null || :
+}
+
+# short_looks_carry_take: puts them back where this checkout has none, or only an older one.
+short_looks_carry_take() {
+  sc_d=$(short_looks_carry_dir) || return 0
+  [ -n "$(find "$sc_d/short-looks.tsv" -mmin "-${CARRY_LOOK_MINUTES:-30}" 2>/dev/null)" ] && [ -s "$sc_d/plan-last.txt" ] || return 0
+  [ ! -f "$SHORT_LOOKS_FILE" ] || [ "$sc_d/short-looks.tsv" -nt "$SHORT_LOOKS_FILE" ] || return 0
+  mkdir -p .scratch/drive && cp "$sc_d/plan-last.txt" .scratch/drive/plan-last.txt && cp "$sc_d/short-looks.tsv" "$SHORT_LOOKS_FILE"
+}
+
 # short_looks_catch_up: "yes" when this look carries on from the last one: its approval was cut, and a finished plan
 # is kept to stand in for planning again.
 short_looks_catch_up() {
+  short_looks_carry_take 2>/dev/null
   if [ "$(cut -f3 "$SHORT_LOOKS_FILE" 2>/dev/null | head -n 1)" = catch ] && [ -s .scratch/drive/plan-last.txt ]; then echo yes; else echo no; fi
 }
 
@@ -40,6 +65,7 @@ short_looks_record() {
   mkdir -p .scratch/drive 2>/dev/null
   sl_state=$(short_looks_next "$(cat "$SHORT_LOOKS_FILE" 2>/dev/null)" "$1" "$2" "$3" "$(date +%s)")
   printf '%s\n' "$sl_state" > "$SHORT_LOOKS_FILE" 2>/dev/null || true
+  short_looks_carry_save
   sl_words=$(short_looks_words "$sl_state")
   [ -n "$sl_words" ] || return 0
   [ "$1" = yes ] || [ "$2" = yes ] || return 0
