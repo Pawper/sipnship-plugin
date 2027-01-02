@@ -1028,8 +1028,9 @@ function freshnessSay(part, f) {
 }
 
 // packages/core/src/runner-line-parts.ts
-function heldSay(failed, n) {
-  return n ? `Its ${failed} check failed, so its other ${n === 1 ? "check was" : `${n} checks were`} moved to the back of the line and ${n === 1 ? "waits" : "wait"} here until the fix is pushed.` : `Its ${failed} check failed. Its other checks had already started, so they finish.`;
+function heldSay(failed, n, others = []) {
+  const which = n === 1 && others.length === 1 ? `job, ${others[0]}, was` : n === 1 ? "job was" : `${n} jobs were`;
+  return n ? `Its ${failed} job failed, so its other ${which} moved to the back of the line and ${n === 1 ? "waits" : "wait"} here until the fix is pushed.` : `Its ${failed} job failed. Its other jobs had already started, so they finish.`;
 }
 
 // packages/core/src/runner-line-view.ts
@@ -1075,7 +1076,7 @@ function lineView(running, waiting, order, held = {}, kept2 = []) {
     unsent,
     count: combined.length,
     waiting: waitingOut,
-    held: Object.entries(held).sort(([a], [b]) => Number(a) - Number(b)).map(([pull, h]) => ({ pull, title: h.title, say: heldSay(h.failed, h.jobs.length), turn: TURN_WORDS[h.agent === "on-it" ? "working" : "waiting"], turnKind: h.agent === "on-it" ? "working" : "waiting", turnExplain: HELD_TURN_EXPLAIN[h.agent === "on-it" ? "working" : "waiting"], jobs: h.jobs }))
+    held: Object.entries(held).sort(([a], [b]) => Number(a) - Number(b)).map(([pull, h]) => ({ pull, title: h.title, say: heldSay(h.failed, h.jobs.length, h.jobs), turn: TURN_WORDS[h.agent === "on-it" ? "working" : "waiting"], turnKind: h.agent === "on-it" ? "working" : "waiting", turnExplain: HELD_TURN_EXPLAIN[h.agent === "on-it" ? "working" : "waiting"], jobs: h.jobs }))
   };
 }
 
