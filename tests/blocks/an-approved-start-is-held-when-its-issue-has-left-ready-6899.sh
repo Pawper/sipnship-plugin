@@ -48,7 +48,15 @@ us_kept=$( cd "$us_d/proj" && mkdir -p .scratch/drive && export US_DIR="$us_d" P
   && unready_left_out 'dispatch 42 44' >/dev/null && ap_counts && printf '%s|%s|%s' "$(unit_files 42)" "$(unit_files '42 44')" "$COMMENT_COUNTS" )
 eq "a unit's files come from the first line already read, and a count near a page's end is not kept" "src/water/timer.ts||42	12" "$us_kept"
 eq "neither issue was asked for again" "0" "$(cat "$us_d/asked" 2>/dev/null | wc -l | tr -d ' ')"
-: > "$us_d/proj/.scratch/drive/approval-unfinished.txt"; rm -f "$us_d/proj/.scratch/drive/approval-held.txt"
+. "$root/scripts/drive/short-looks-lib.sh"; rm -f "$us_d/proj/.scratch/drive/approval-held.txt"
+( cd "$us_d/proj" && unstarted_why_keep "the start check ran out of time before it could send an agent; the next look tries again" )
 eq "a round note says the start check ran out of time, never that no reason was recorded" "the start check ran out of time before it could send an agent; the next look tries again" \
   "$( cd "$us_d/proj" && US_DIR="$us_d" PATH="$us_d/bin:$PATH" start_why 42 "$root/scripts/drive" )"
+# A CI runner's checkout removes .scratch/ before the next look writes the note: the reason is kept outside it too.
+mkdir -p "$us_d/run" && git -C "$us_d/run" init -q && git -C "$us_d/run" remote add origin https://github.com/maya/rooftop-garden.git
+us_home=$SIPNSHIP_HOME; export SIPNSHIP_HOME="$us_d/home"
+( cd "$us_d/run" && unstarted_why_keep "the last look was stopped | before it finished" && rm -rf .scratch )
+eq "a fresh checkout still says why the last look sent nobody" "the last look was stopped / before it finished" "$(cd "$us_d/run" && unstarted_why_read)"
+eq "a reason dropped is said no more" "" "$(cd "$us_d/run" && unstarted_why_keep "" && unstarted_why_read)"
+export SIPNSHIP_HOME=$us_home
 rm -rf "$us_d"

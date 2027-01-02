@@ -42,6 +42,23 @@ short_looks_carry_take() {
   mkdir -p .scratch/drive && cp "$sc_d/plan-last.txt" .scratch/drive/plan-last.txt && cp "$sc_d/short-looks.tsv" "$SHORT_LOOKS_FILE"
 }
 
+# unstarted_why_keep WHY: why this look sent no agent, for the next round's note to say (#7364's looks said nothing): in
+# the checkout and outside it, since a runner's checkout removes .scratch/ before the look that says it. Empty drops it.
+unstarted_why_keep() {
+  uk_d=$(short_looks_carry_dir) || uk_d=""
+  for uk_f in .scratch/drive/unstarted-why.txt ${uk_d:+"$uk_d/unstarted-why.txt"}; do
+    if [ -n "$1" ]; then mkdir -p "${uk_f%/*}" && printf '%s\n' "$1" | tr '|\r\n' '/  ' > "$uk_f"; else rm -f "$uk_f"; fi 2>/dev/null || :
+  done
+}
+
+# unstarted_why_read: what the last look kept, no older than two hours; empty with none.
+unstarted_why_read() {
+  uk_d=$(short_looks_carry_dir) || uk_d=""
+  for uk_f in .scratch/drive/unstarted-why.txt ${uk_d:+"$uk_d/unstarted-why.txt"}; do
+    [ -z "$(find "$uk_f" -mmin -120 2>/dev/null)" ] || { sed 's/ *$//' "$uk_f" | head -n 1; return 0; }
+  done
+}
+
 # short_looks_catch_up: "yes" when this look carries on from the last one: its approval was cut, and a finished plan
 # is kept to stand in for planning again.
 short_looks_catch_up() {

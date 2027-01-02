@@ -64,7 +64,7 @@ start_why() {
   sy=$(grep -E "#$1([^0-9]|\$)" .scratch/drive/approval-held.txt 2>/dev/null | head -n 1 \
     | sed -E "s/^held: //; s/^dispatch #[0-9]+(, #[0-9]+)* //; s/^issue #$1 is not started: //" | tr '|\r' '/ ')
   [ -n "$sy" ] || [ -z "$(sh "$2/claim.sh" "$1" holder 2>/dev/null | head -n 1)" ] || sy="another starter holds its claim"
-  [ -n "$sy" ] || [ ! -f .scratch/drive/approval-unfinished.txt ] || sy="the start check ran out of time before it could send an agent; the next look tries again"
+  [ -n "$sy" ] || sy=$( . "$2/short-looks-lib.sh" && unstarted_why_read )
   printf '%s' "$sy"
 }
 
@@ -131,6 +131,7 @@ unstarted_note() {
     [ -n "$un_why" ] || { un_old=yes; un_why=$(printf '%s\n' "$2" | grep -F 'sipnship-proposal {"status":"started"' | grep -oE "\{\"issues\":\[$un_n\],\"waitsOn\":\[[0-9,]*\],\"areas\":\[[^]]*\],\"why\":\"Not started: ([^\"\\\\]|\\\\.)*" | tail -n 1 | sed 's/.*"why":"Not started: //; s/\\\(.\)/\1/g'); }
     [ -n "$un_why" ] || un_why=$(printf '%s\n' "$2" | grep -F "never started: #$un_n. " | sed "s/.*never started: #$un_n\. //; s/ - Proposed .*//; s/ <!--.*//; s/ - #.*//" | grep -v '^No start has recorded why' | tail -n 1)
     [ -z "$un_old" ] || un_why=$(still_true "$un_why")
+    case "$un_why" in *"recorded no reason"*) un_why="" ;; esac  # the words for having none are never carried on as one
     printf -- '- Proposed %s looks running and never started: #%s. %s\n' "$un_k" "$un_n" "${un_why:-No start has recorded why}"
   done
   [ -z "$un_count" ] || printf '<!-- sipnship-unstarted looked=%s%s -->\n' "$un_looked_now" "$un_count"

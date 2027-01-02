@@ -33,6 +33,7 @@ $or_prev")"
 eq "a change whose state cannot be read is not given as a reason" "$(or_line 'No start has recorded why')" "$(or_note "$(or_old 99)
 $or_prev")"
 eq "the reason carried on an earlier note is read the same way" "$(or_line 'An earlier look held it behind change #81, which has since landed')" "$(or_note "- Proposed 2 looks running and never started: #41. $(or_why 81) <!-- sipnship-unstarted looked=T2 41=2 --> - #41")"
+eq "the words for having no reason are never carried on as one" "$(or_line 'No start has recorded why')" "$(or_note "- Proposed 2 looks running and never started: #41. the start step did not send an agent and recorded no reason; the next look tries again <!-- sipnship-unstarted looked=T2 41=2 --> - #41")"
 
 # The plan's own rule, the look after the batch merged: the open list no longer has #81, so nothing holds the issue.
 or_unit=$(printf '41\t\tbeds/plan.ts\tyes')

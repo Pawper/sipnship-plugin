@@ -73,6 +73,6 @@ SIPNSHIP_HOME_WAS=$SIPNSHIP_HOME; export SIPNSHIP_HOME="$ww_dir/home"
 ww_look >/dev/null; rm -rf "$ww_w/.scratch"
 ww_two=$(ww_look)
 eq "a fresh checkout carries on from the cut look: one plan, and the longer approval is read" "1 1 1" "$(printf '%s\n' "$ww_two" | grep -c '^carrying on: ') $(wc -l < "$ww_w/planned" | tr -d ' ') $(printf '%s\n' "$ww_two" | grep -c 'given 200')"
-eq "a look that finished leaves nothing behind for the next" "0" "$(ls "$ww_dir"/home/look-carry/*/ 2>/dev/null | grep -c .)"
+eq "a look that finished leaves nothing behind to carry on from" "0" "$(ls "$ww_dir"/home/look-carry/*/ 2>/dev/null | grep -cE 'short-looks|plan-last')"
 export SIPNSHIP_HOME=$SIPNSHIP_HOME_WAS
 block_end

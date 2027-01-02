@@ -204,7 +204,7 @@ fi
 # leaves a tick with no line either. WAKE_APPROVAL_SECONDS sets the share it may take.
 wc_appr_secs=${WAKE_APPROVAL_SECONDS:-120}
 [ "$wc_catch" != yes ] || { wc_appr_secs=${WAKE_CATCHUP_SECONDS:-240}; APPROVAL_SECONDS=$((wc_appr_secs > 60 ? wc_appr_secs - 40 : wc_appr_secs)); export APPROVAL_SECONDS; }
-echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null
+echo "reading the approval (allowed $wc_appr_secs seconds)" > .scratch/drive/wake-step.txt 2>/dev/null; unstarted_why_keep "the last look was stopped before it finished checking what was approved, most likely by its time limit; the next look tries again"
 rm -f .scratch/drive/approval-steps.txt 2>/dev/null
 wc_at=$(date +%s); plan_bound_run --errs "$wc_appr_secs" .scratch/drive/approval.txt "${WAKE_APPROVAL:-$here/approval.sh}"; wc_appr_rc=$?; look_mark "the approval" "$wc_at"
 out=$(cat .scratch/drive/approval.txt 2>/dev/null)
@@ -213,7 +213,7 @@ wc_appr_cut=$(plan_bound_stopped "$wc_appr_rc"); case "$out" in *"ran out of tim
 wc_plan_cut=no; [ "$wc_catch" = yes ] || { wc_plan_cut=$(plan_bound_stopped "$wc_plan_rc"); [ "$wc_unfinished" != yes ] || wc_plan_cut=yes; }
 short_looks_record "$wc_appr_cut" "$wc_plan_cut" "$wc_catch"
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
-  : > .scratch/drive/started-goals.txt 2>/dev/null || true; : > .scratch/drive/approval-unfinished.txt  # nothing started this look; the next round note says why (#7366)
+  : > .scratch/drive/started-goals.txt 2>/dev/null || true; unstarted_why_keep "the start check ran out of time before it could send an agent; the next look tries again"  # (#7366)
   wc_step=$(sed -n 's/^approval: step \(.*\), [0-9]*s in$/\1/p' .scratch/drive/approval-steps.txt 2>/dev/null | tail -n 1)
   echo "nothing: the approval did not finish in $wc_appr_secs seconds${wc_step:+ (the last step it finished was \"$wc_step\")}, so no goal is started this look"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=the approval did not finish in $wc_appr_secs seconds" >> "$GITHUB_OUTPUT"; fi
@@ -264,7 +264,7 @@ why=$(printf '%s' "$d" | cut -f2)
 wc_unread=$(board_unread_of "$(cat .scratch/drive/plan.txt 2>/dev/null)")
 [ "$kind" = start ] || [ -z "$wc_unread" ] || why="the board could not be read: $wc_unread"
 [ "$kind" = start ] || why=$(plan_unpublished_why "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$why")
-if [ "$kind" = start ]; then echo "start: $why"; else echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
+if [ "$kind" = start ]; then unstarted_why_keep "the last look asked for a start, and no agent was sent for this one; the next look tries again"; echo "start: $why"; else unstarted_why_keep "the last look started nothing: $why"; echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
 # A round proposed again and again without starting is named as a stall, carrying the wake's own reason, once
 # three wakes running have found the same round and started nothing (specs/023-drive-on-work, "A round
 # proposed again and again without starting shows as a stall", #2342). The count lives on the drive issue
