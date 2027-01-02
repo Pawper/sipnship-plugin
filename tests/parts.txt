@@ -461,3 +461,5 @@ shell-3 a look asks about every branch once, and reads no pull request for one a
 shell-3 a look reads each shared list once, and starts no process for a branch in main (#7187)
 shell-1 a batch that fails what main itself fails blames no change (#7236)
 shell-2 a queue run keeps its own copy of its scripts, and one that loses it fails the run (#7326)
+shell-6 a release that waits for a count or a day is held until met (#7386)
+shell-6 the ready-placing scripts are checked by what they do, not by their text (#7363)

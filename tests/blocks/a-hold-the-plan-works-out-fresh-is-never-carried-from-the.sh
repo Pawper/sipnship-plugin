@@ -46,7 +46,6 @@ printf '%s\n' "$(round_file "$uc_round" "" "" "$(printf '60\n')" "")" > "$uc_dir
 uc_pub=$(sh "$root/scripts/drive/publish-round.sh" --dry-run --areas "$uc_dir/areas.txt" "$uc_dir/round.txt")
 eq "the comment's plain line keeps the title's accented letter, curly mark and em dash whole" "- Waiting: #60: Waits on your answer on \"${uc_title}\"" "$(printf '%s\n' "$uc_pub" | grep '^- Waiting')"
 eq "the JSON marker posted to the issue keeps them whole too" "1" "$(printf '%s\n' "$uc_pub" | grep -cF "\"why\":\"Waits on your answer on \\\"${uc_title}\\\"\"")"
-eq "the plan hands the running unit's issue number on" "1" "$(grep -cF 'print "U\t" title "\t" g "\t" num' "$root/scripts/drive/plan-ready-lib.sh")"
 # An issue that says it is not to start before a day is held until that day (#5310).
 . "$root/scripts/drive/plan-holds-lib.sh"
 nb_facts=$(printf 'issue\t70\tOrder the frost cloth\tstate:ready\t\t\nissue\t71\tPaint the planters\tstate:ready\t\t\nissue\t72\tPlan the spring beds\tstate:in-progress\t\t\n')
@@ -56,7 +55,6 @@ eq "on the day itself it is planned like any other" "" "$(not_before_holds "$nb_
 eq "the plan reads the hold from the issues' own text, on this machine's day" "hold 70" "$(gh() { printf '70\t2999-01-04\tFriday 2999-01-04\n'; }; not_before_ready_holds "$nb_facts" | awk -F'\t' '{ print $1, $2 }')"
 eq "a read that fails holds nothing" "" "$(gh() { return 1; }; not_before_ready_holds "$nb_facts")"
 eq "a hold on a date is never carried into a later round" "" "$(published_holds "2026-11-21T12:23:01Z${fh_t}sipnship[bot]${fh_t}"'<!-- sipnship-proposal {"status":"proposed","units":[],"held":[{"issues":[3000],"waitsOn":[],"areas":[],"why":"Not to start before Monday 2026-12-28, as the issue says"}]} -->' "$fh_facts" '' '1' '')"
-eq "the plan asks for it with every other hold" "1" "$(grep -c 'not_before_ready_holds "$facts"' "$root/scripts/drive/plan-reasons-lib.sh")"
 # The date an agent gave as it released holds the issue too, and a look short of time still holds (#6189).
 eq "a date from a release note holds, and says who said it" "hold${fh_t}71${fh_t}Paint the planters${fh_t}Not to start before 2026-12-28, as the agent that was started on it said" "$(not_before_holds "$nb_facts" "$(printf '71\t2026-12-28\t2026-12-28\tnote\n')" 2026-12-27)"
 nb_stub() { case "$*" in *search/issues*) printf '71\n' ;; *issues/71/comments*) printf '71\t2999-02-01\t2999-02-01\tnote\n' ;; *) return 0 ;; esac; }
@@ -81,8 +79,6 @@ sg_comments_out='2026-12-23T01:00:00Z\t402\t80\tclear\t\n2026-12-22T01:00:00Z\t4
 eq "read newest first, a later line that it was seen puts the issue back, whatever order the lines came in" "" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts")"
 sg_rc_out=1
 eq "a read that fails for any other reason holds nothing" "" "$(gh() { sg_stub "$@"; }; sighting_ready_holds "$sg_facts")"
-eq "the read asks for the newest comments first" "1" "$(grep -c 'sort=updated&direction=desc' "$root/scripts/drive/plan-holds-lib.sh")"
-eq "the plan asks for it with every other hold" "1" "$(grep -c 'sighting_ready_holds "$facts"' "$root/scripts/drive/plan-reasons-lib.sh")"
 # What was read is kept with the time its read began, so the next look reads only what was written or edited since (#5702).
 sg_cache=$(mktemp -d)/marks.tsv; sg_asked=$(mktemp)
 sg_kept_stub() { case "$*" in *issues/comments*) printf '%s\n' "$*" | sed -n 's/.*since=\([^&]*\)&.*/\1/p' > "$sg_asked"; printf '%b' "$sg_comments_out"; return "$sg_rc_out" ;; *) return 0 ;; esac; }
@@ -105,7 +101,6 @@ eq "a read that fails holds from what was kept" "hold 81" "$(sg_look)"
 sg_rc_out=124
 eq "a later read cut short still holds what was kept" "hold 81" "$(sg_look)"
 eq "and does not move the time on, so what it missed is read again" "$sg_now" "$(awk -F'\t' 'NR == 1 { print $2 }' "$sg_cache")"
-eq "the plan keeps the marks between looks" "1" "$(grep -c 'PLAN_SIGHTING_CACHE=.scratch/drive/sighting-marks.tsv' "$root/scripts/drive/plan-reasons-lib.sh")"
 # A dispatch already recorded done is held while its issue is unchanged, and forgotten once it changes (#5272).
 dh_facts=$(printf 'issue\t90\tWater the rooftop beds\tstate:ready\t2026-12-21T09:00:00Z\tTouches: src/water.ts\nissue\t91\tShade the seedlings\tstate:ready\t2026-12-21T09:00:00Z\t\nissue\t92\tOrder the frost cloth\tstate:in-progress\t2026-12-21T09:00:00Z\t\n')
 dh_done=$(printf 'dispatch 90 Water the rooftop beds\ndispatch 91\tShade the seedlings\ndispatch 92\nmerge 400\n')
@@ -125,7 +120,6 @@ rm -rf "$dh_dir"
 dh_dir=$(mktemp -d); (cd "$dh_dir" && sh "$root/scripts/drive/goal-done.sh" "$(printf 'dispatch 90 91 Water 3 beds')" >/dev/null)
 eq "goal-done.sh records when, for each issue of a dispatch and no title word" "90 91" "$(cut -f1 "$dh_dir/.scratch/drive/done-at.tsv" | tr '\n' ' ' | sed 's/ $//')"
 rm -rf "$dh_dir"
-eq "the plan asks for it with every other hold" "1" "$(grep -c 'done_ready_holds "$facts"' "$root/scripts/drive/plan-reasons-lib.sh")"
 # A look short of time holds what it could not read: claims, and the wait to be seen live (#6814).
 . "$root/scripts/drive/claimed-lib.sh"; . "$root/scripts/drive/taken-lib.sh"
 lt_dir=$(mktemp -d); lt_now=$(date +%s)
@@ -140,7 +134,6 @@ eq "a look short of time holds an issue kept as waiting to be seen live" "hold 9
 printf '@\t2026-12-01T00:00:00Z\n2026-12-02T00:00:00Z\t9\t90\tclear\t\n' > "$lt_dir/cache.tsv"
 eq "a kept later mark that it was seen puts it back" "" "$(PLAN_SIGHTING_BODY_KEPT=$lt_dir/bodies.tsv; PLAN_SIGHTING_CACHE=$lt_dir/cache.tsv; sighting_kept_holds "$lt_facts")"
 eq "a read of the bodies that fails holds from what was kept" "hold 90" "$(gh() { return 1; }; PLAN_SIGHTING_BODY_KEPT=$lt_dir/bodies.tsv; PLAN_SIGHTING_CACHE=$lt_dir/none-cache.tsv; sighting_ready_holds "$lt_facts" | awk -F'\t' '{ print $1, $2 }')"
-eq "the plan takes the kept claims, the kept sightings and the unread branches when it is short of time" "3" "$(grep -o 'claimed_kept_holds\|sighting_kept_holds\|BRANCH_HOLD_UNREAD=yes' "$root/scripts/drive/plan-reasons-lib.sh" | wc -l | tr -d ' ')"
 rm -rf "$lt_dir"
 # Publishing reads the drive issue afresh (#7381): another look may have posted a round while this one planned, and
 # editing an older comment left the approval reading the other look's round and refusing every goal of this one.

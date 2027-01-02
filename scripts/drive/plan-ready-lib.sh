@@ -1,7 +1,7 @@
 #!/bin/sh
 # The plan's ready and in-progress issues, placed by one program over the whole board (#3955). Sourced by plan.sh
 # after bundle-lib.sh, guess-lib.sh, reads-held-lib.sh, area-plan-lib.sh, left-lib.sh, asked-lib.sh, labels-lib.sh
-# (labels_awk) and held-running-lib.sh, whose awk functions it runs.
+# (labels_awk) and held-running-lib.sh, whose awk functions it runs, and with landing-wait-lib.sh, sourced here.
 #
 # Why one program: placing an issue in the shell started a few small tools each (its files, whether it is held for a
 # read, its areas, its design), about two thousand starts on a board of 74 ready issues, and on a busy Windows
@@ -18,7 +18,9 @@
 #   R  a number whose change will be held for the builder's read
 #   P  a number whose first line lists its files
 #   F  number, stamp          the release note and the issue text a wait for a new failure was held on, or "" (#6954)
+#   C  number, wait           a count of landings a release waits for, kept as F is (#7386)
 # No apostrophe may appear in it.
+. "${here:-$root/scripts/drive}/landing-wait-lib.sh"
 PLAN_READY_MAIN='
   function slurp(path,   l, s, first) {
     if (path == "") return ""
@@ -105,6 +107,8 @@ PLAN_READY_MAIN='
       for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) kept[wf[1]] = wf[2]
       nw = split(slurp(ENVIRON["PR_FAILS"]), W, "\n")
       for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) failed[wf[1]] = wf[2]
+      nw = split(slurp(ENVIRON["PR_LANDS"]), W, "\n")
+      for (i = 1; i <= nw; i++) if (split(W[i], wf, "\t") == 2) landing[wf[1]] = wf[2]
     }
     nf = split(facts, F, "\n")
     for (x = 1; x <= nf; x++) {
@@ -142,11 +146,9 @@ PLAN_READY_MAIN='
       title = left_title(title, say)
       # An issue asked for whose notes could not be read is held, never proposed from its whole text with a note unseen (#3876).
       if (must && !read) { hold(num, title, "Its notes could not be read this look, so it waits for the next rather than start from its whole text"); continue }
-      # A held design holds the build, and so does a read the issue, or an agent that built nothing on it, says it waits
-      # for (#5179). What the note said is kept, so a look that does not read the comments holds it just the same.
+      # A held design, or a read the issue or a note waits for, holds (#5179), kept for a look that reads no comments.
       noted = read ? read_waits(nothing_built(notes)) read_waits(status_note(notes)) land_waits(nothing_built(notes), text) land_waits(status_note(notes), text) : kept[num]
-      # Each open issue a left note has said the remainder waits on, kept the same way, as "A" and its number (#6019,
-      # #6502), with the one the status note names on its "Waits on: #N" line (#6204).
+      # Each open issue a left or status note says the remainder waits on, kept the same way as "A" and its number (#6019, #6204, #6502).
       if (read) {
         nr = split(left_waits(notes) " " status_wait_ref(status_note(notes)), Q, " ")
         for (i = 1; i <= nr; i++) if (Q[i] != num && ((Q[i] in openissue) || (Q[i] in openpull)) &&!index("," noted, ",A" Q[i] ",")) noted = noted "A" Q[i] ","
@@ -163,13 +165,12 @@ PLAN_READY_MAIN='
       if (why != "") { hold(num, title, why); continue }
       # Its newest ask has no answer, so no second agent is started to find nothing to build (#5016).
       if (read && ask_open(notes)) { hold(num, title, "Waits on your answer: its last question has no answer yet"); continue }
-      # An agent built nothing and named no next piece: no other is sent until the issue or its files change (#3791,
-      # #5212). Two in a row hold it until someone writes on it, next piece or not (#6502). A note that names a read it
-      # waits for is the read hold s, and ends when that lands.
+      # Built nothing and named no next piece: held until the issue or its files change (#3791, #5212); two in a row until
+      # someone writes on it (#6502). A note that names a read it waits for is the read hold s, and ends when that lands.
       nb = read && !must && noted == "" ? built_nothing(notes) : ""
-      # The issue own text, never its updated time, which the drive own status note and labels move (#6954). A look that
-      # did not read the comments holds what an earlier one held, while the text is the same.
+      # The issue own text, never its updated time, which the drive own notes and labels move (#6954, #7386).
       stamp = text_stamp(c[3] "\n" body "\n" paths "\n" touches); waiting_why = "It waits for the next failure: nothing is left to do until one happens, so no agent is started on it; it is proposed again when one is recorded here or the issue changes"
+      if (!must) { why = landing_wait(num, read, notes, stamp, landing[num]); if (why != "") { hold(num, title, why); continue } if (cond_met) nb = "" }
       if (!read && !must && (num in failed)) { split(failed[num], fw, "|"); if (fw[2] == stamp) { hold(num, title, waiting_why); continue } }
       # What is left is only design calls: held until the issue or its files change, or the design it names lands (#6593).
       if (nb != "" && (left_design_only(left_words(say)) || note_design_only(nbfull))) {
@@ -202,9 +203,9 @@ PLAN_READY_MAIN='
   }
 '
 
-# plan_ready_program FILE: the whole program, written to FILE, since it is too long to pass on a command line.
+# plan_ready_program FILE: the whole program, in FILE, since it is too long for a command line.
 plan_ready_program() {
-  printf '%s\n' "$(labels_awk)" "$BUNDLE_AWK" "$GUESS_AWK" "$READS_AWK" "$AREA_AWK" "$LEFT_AWK" "$ASKED_AWK" "$HELD_AWK" "$PLAN_READY_MAIN" > "$1"
+  printf '%s\n' "$(labels_awk)" "$BUNDLE_AWK" "$GUESS_AWK" "$READS_AWK" "$AREA_AWK" "$LEFT_AWK" "$ASKED_AWK" "$HELD_AWK" "$LANDING_AWK" "$PLAN_READY_MAIN" > "$1"
 }
 
 # plan_ready_read DIR NUMBER MUST: NUMBER's comments, oldest first, one a line, into DIR/NUMBER, with DIR/NUMBER.ok
@@ -235,9 +236,8 @@ plan_read_waits_keep() {
 }
 
 # plan_ready_failed RC ERRFILE PLACEDFILE: a placing program that failed (a nonzero code, or words on its error stream
-# with nothing placed) is said, with the awk that ran it and what it said, on the plan's error stream and as one line of
-# the proposal. Before this a failed program read as "0 ready units": the look exited 0 and proposed nothing, with the
-# board read in full, when run in a Linux whose awk (mawk) is not the one the program was written against (#6281).
+# with nothing placed) is said, with the awk that ran it, on the plan's error stream and as one line of the proposal,
+# never read as "0 ready units" (a Linux whose awk is mawk, #6281).
 plan_ready_failed() {
   prf_err=$(tr -d '\r' < "$2" 2>/dev/null | head -n 3 | tr '\n' ' ')
   { [ "$1" -ne 0 ] || { [ -n "$prf_err" ] && [ ! -s "$3" ]; }; } || return 0
@@ -268,13 +268,14 @@ plan_ready() {
   ! command -v held_over_ready >/dev/null 2>&1 || held_over_ready "$pr_dir"  # a question about a change that has landed or closed holds nothing (held-over-lib.sh, #6102)
   : > "$pr_dir/moved"  # what main changed lately, read only when a note says an agent built nothing
   ! grep -qs '<built-at ' "$pr_dir"/[0-9]* || gitb log -n 500 --name-only --format='@@ %ct' origin/main > "$pr_dir/moved" 2>/dev/null || :
+  landing_times_read "$pr_dir"
   printf '%s\n' "$mocks_text" > "$pr_dir/mocks"; printf '%s\n' "$past" > "$pr_dir/past"; printf '%s\n' "$areas_text" > "$pr_dir/areas"
   printf '%s' "$hr_rows" > "$pr_dir/rows"; printf '%s\n' "${pr_list:-}" > "$pr_dir/prs"
   PR_FACTS="$pr_dir/facts" PR_REASONS="$pr_dir/reasons" PR_MOCKS="$pr_dir/mocks" PR_PAST="$pr_dir/past" PR_AREAS="$pr_dir/areas" \
   PR_ROWS="$pr_dir/rows" PR_MOVED="$pr_dir/moved" PR_PRS="$pr_dir/prs" PR_NOTES=$pr_dir PR_FIRST=$plan_first PR_OWNER_ASKS=$plan_owner_asks PR_SENT_BACK=$sent_back \
-  PR_WAITS=.scratch/drive/read-waits.tsv PR_FAILS=.scratch/drive/failure-waits.tsv PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed" 2> "$pr_dir/placed.err"; pr_rc=$?
+  PR_WAITS=.scratch/drive/read-waits.tsv PR_FAILS=.scratch/drive/failure-waits.tsv PR_LANDS=.scratch/drive/landing-waits.tsv PR_LANDED="$pr_dir/landed" PR_LANDING_WORDS=$LANDING_WORDS PR_TODAY=$(date +%Y-%m-%d) PR_ASKED=$asked PR_HELD_ONLY=$held_only PR_IDLE=$idle awk -f "$pr_dir/program.awk" > "$pr_dir/placed" 2> "$pr_dir/placed.err"; pr_rc=$?
   plan_ready_failed "$pr_rc" "$pr_dir/placed.err" "$pr_dir/placed"
-  plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv; plan_read_waits_keep "$pr_dir/placed" .scratch/drive/failure-waits.tsv F
+  plan_read_waits_keep "$pr_dir/placed" .scratch/drive/read-waits.tsv; plan_read_waits_keep "$pr_dir/placed" .scratch/drive/failure-waits.tsv F; plan_read_waits_keep "$pr_dir/placed" .scratch/drive/landing-waits.tsv C
   pr_holds=""
   while IFS= read -r pr_line; do
     pr_rest=${pr_line#??}

@@ -22,7 +22,7 @@ ci              scripts/ .github/
 design-system   design/tokens.json'
 eq "a note's areas become the first path of each area" "plugin/,scripts/" "$(left_areas_files "left${lf_tab}x${lf_tab}Plugin, CI" "$lf_areas")"
 eq "a note with no areas places nothing" "" "$(left_areas_files "left${lf_tab}x${lf_tab}" "$lf_areas")"
-eq "the plan reads the note once per ready issue, and the skill tells agents to leave it" "1 1 1" "$(grep -c 'say = left_say(notes)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'Left: <what is still to build> | areas: <area names>' "$root/skills/project-drive/SKILL.md") $(grep -c 'plan_stage "board read"' "$root/scripts/drive/plan.sh")"
+eq "the skill tells agents to leave a note, and the plan times its board read" "1 1" "$(grep -c 'Left: <what is still to build> | areas: <area names>' "$root/skills/project-drive/SKILL.md") $(grep -c 'plan_stage "board read"' "$root/scripts/drive/plan.sh")"
 
 # #3290: a note that says what is left can also say that part waits on another issue; an agent started on it
 # would build against a design nobody has approved. Maya's rooftop-garden app: the bed-count page's note says
@@ -62,7 +62,7 @@ maya answered on the dashboard: A year.\\nBuilder answer: #214 choice 1 by maya"
 eq "one of many decisions, the last answered, still leads" "yes" "$(answer_leads "maya answered decision 3 on the dashboard: Yes.\\nBuilder answer: #230 choice 2 by maya ask 123 decision 3")"
 eq "a later comment with no answer of its own closes the lead" "no" "$(answer_leads "maya answered on the dashboard: A year.\\nBuilder answer: #214 choice 1 by maya
 An agent started on this now.")"
-eq "an answered ready issue is wired to lead the next round like an asked one, with no second press" "1 1 1" "$(grep -c '^answer_leads()' "$root/scripts/drive/left-lib.sh") $(grep -c 'read && answer_leads(notes)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'answer_led_notes' "$root/scripts/drive/plan.sh")"
+eq "plan.sh says the lines of an answered issue that leads the round" "1" "$(grep -c 'answer_led_notes' "$root/scripts/drive/plan.sh" | awk '{ print ($1 > 0) }')"
 
 
 # #5754: a Left note folded into the issue's status note is read as its entry, and the newest entry wins even

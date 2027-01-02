@@ -122,7 +122,7 @@ eq "a stall counts holds behind one unit together, whatever each shares" "stall:
 # listed_of FACTS: the plan's own guesses for FACTS, and the numbers it counts as listed.
 . "$root/tests/plan-ready-case.sh"; tab_t=$(printf '\t')
 listed_of() ( gh() { :; }; reasons=""; plan_first=""; plan_owner_asks=" "; sent_back=""; asked=""; held_only=""; idle=""; mocks_text=""; areas_text=""; past=""; pr_list=""; plan_soft=""; left_reads=0; plan_ready "$1"; printf '%s|%s' "$(printf '%s' "$guesses")" "$plan_listed" )
-eq "the board carries an issue's Touches line as its own field, and the plan reads it" "1 2 1" "$(grep -c 'TOUCHES(its first line' "$root/hooks/scripts/board-now.sh") $(grep -c 'g = guess_files(text, mocks, past)' "$root/scripts/drive/plan-ready-lib.sh") $(grep -c 'PLAN_LISTED=' "$root/scripts/drive/plan.sh")"
+eq "the board carries an issue's Touches line as its own field, and the plan hands on what is listed" "1 1" "$(grep -c 'TOUCHES(its first line' "$root/hooks/scripts/board-now.sh") $(grep -c 'PLAN_LISTED=' "$root/scripts/drive/plan.sh" | awk '{ print ($1 > 0) }')"
 eq "the plan puts an issue's Touches column first and counts it as listed" "7${tab_t}Beds${tab_t}src/beds/card.ts| 7" "$(listed_of "$(prc_row 7 Beds x src/beds/card.ts)")"
 eq "an issue with no Touches column is not listed" "7${tab_t}Beds${tab_t}src/sun.ts|" "$(listed_of "$(prc_row 7 Beds src/sun.ts)")"
 # A Touches line just added can still read back empty through bodyText, GitHub's

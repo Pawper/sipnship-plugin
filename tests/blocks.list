@@ -452,3 +452,5 @@
 . "$root/tests/blocks/a-look-asks-about-branches-once-7187.sh"
 . "$root/tests/blocks/a-look-reads-each-shared-list-once-7187.sh"
 . "$root/tests/blocks/a-batch-on-a-red-main-blames-no-one-7236.sh"
+. "$root/tests/blocks/a-release-that-waits-for-a-count-or-a-day-is-held-until-met-7386.sh"
+. "$root/tests/blocks/the-ready-placing-scripts-are-checked-by-what-they-do-7363.sh"

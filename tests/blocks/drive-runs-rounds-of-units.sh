@@ -389,7 +389,7 @@ eq "the plan holds every issue of a unit whose pull request is open, one unnumbe
 hold	302	Tint the beds	Its pull request (#531) is still open and its unit is running; no agent is started on it
 hold	303		Its pull request (#531) is still open and its unit is running; no agent is started on it" "$(started_pr_holds "$sr_comments" "$(printf '531\n')" "$(printf '301\tWater the beds\n302\tTint the beds\n')")"
 eq "a unit whose pull request is not open holds nothing" "" "$(started_pr_holds "$sr_comments" "$(printf '540\n')" '')"
-eq "plan.sh reads the started round and holds those issues out of dispatch" "1 1" "$(grep -c 'read_drive_comments "$drive_line"' "$root/scripts/drive/plan.sh") $(grep -c 'started_ready_holds "$drive_comments"' "$root/scripts/drive/plan-reasons-lib.sh")"
+eq "plan.sh reads the started round" "1" "$(grep -c 'read_drive_comments "$drive_line"' "$root/scripts/drive/plan.sh")"
 # A set-aside already done is not proposed again (#2029): the pull request's issue is blocked and names the cause after its last red run.
 . "$root/scripts/drive/set-aside-lib.sh"
 sa_round=$(printf 'merge 40\nset-aside 2018\tHarvest chart\t(red 2 times)\nset-aside 2019\tSeed packets\t(red 3 times)\nstop: round ready\n')
@@ -486,7 +486,7 @@ defer 2 unit(s): the limit of 1 agent a round is reached (#302, #303)"
 eq "the defer line says held issues took no slot, and still ends in its issue list" "dispatch 305${hr_t}Seed order
 defer 2 unit(s): the limit of 1 agent a round is reached; the 1 issue held since the last round takes no slot (#302, #303)" "$(defer_note "$hr_plan" 1)"
 eq "the defer line is unchanged when nothing was held" "$hr_plan" "$(defer_note "$hr_plan" 0)"
-eq "plan.sh keeps the last round's holds out of the slots and says so" "1 1" "$(grep -c 'published_holds "$drive_comments"' "$root/scripts/drive/plan-reasons-lib.sh") $(grep -c 'defer_note "$round"' "$root/scripts/drive/plan.sh")"
+eq "plan.sh says what it kept out of the slots" "1" "$(grep -c 'defer_note "$round"' "$root/scripts/drive/plan.sh")"
 # A landed round is no running round, and a reason is written and read back whole (#2104).
 . "$root/scripts/drive/round-state-lib.sh"; . "$root/scripts/drive/held-running-lib.sh"; . "$root/scripts/drive/areas-lib.sh"
 hl_run="2026-11-20T23:43:00Z${hr_t}sipnship[bot]${hr_t}"'<!-- sipnship-proposal {"status":"proposed","units":[],"held":[{"issues":[301],"waitsOn":[],"areas":[],"why":"Waits on the running round (#1434) to land"},{"issues":[303],"waitsOn":[],"areas":[],"pr":9,"why":"Waits on the seed order"}]} -->'
@@ -612,7 +612,6 @@ eq "pull request rows: checks word, merge state and class, as the rules read the
 rm_cls=$( . "$root/templates/scripts/ci/lib.sh"; for rm_p in 'specs/x/spec.md docs/a.md' 'src/app.ts' 'README.md packages/core/x.ts' 'testx/a.sh' 'packages/web/a.ts'; do classify_paths "$(printf '%s\n' $rm_p)" "$rm_rules"; printf '|'; done)
 eq "and classify_paths itself agrees, path by path" "docs specs|other|docs other|tests|web|" "$rm_cls"
 eq "the snapshot starts one process for the whole board" "1" "$( . "$root/scripts/drive/owner-lib.sh"; . "$root/scripts/drive/snapshot-rows-lib.sh"; rm_f=$(mktemp); awk() { echo awk >> "$rm_f"; cat >/dev/null; }; snapshot_rows "$rm_facts$(printf '\n')$rm_prs" "$rm_rules" 'prices' >/dev/null; wc -l < "$rm_f" | tr -d ' ')"
-eq "the plan's pass over ready issues passes over a ci-red one too" "1" "$(grep -c 'if (standing || red) continue' "$root/scripts/drive/plan-ready-lib.sh")"
 eq "the red main's goal leads every other, and the stop line stays last" "fix-main 90
 merge 41
 dispatch 91${rm_t}Show the next watering

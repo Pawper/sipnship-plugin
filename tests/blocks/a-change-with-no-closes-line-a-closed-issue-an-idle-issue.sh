@@ -353,12 +353,12 @@ printf '2026-11-21T08:00:00Z\tmaya-drive\t<!-- sipnship-proposal {"status":"star
 eq "an issue reopened since the round began is never read for a note to close it by" "0" "$(grep -c 'issues/32/comments.*gsub' "$sr_dir/log")"
 sr_iso=$(grep -o 'sipnship-settled [^ ]* -->' "$sr_dir/log" | head -n 1)
 eq "the step that reads a Settled note back looks for the round's hidden mark, inside any comment" "yes" "$([ -n "$sr_iso" ] && grep -q 'issues/34/comments.*contains.*sipnship-settled' "$sr_dir/log" && echo yes || echo no)"
-bn_fn=$(awk '/^  function built_nothing\(/ { p = 1 } p { print } p && /^  }$/ { exit }' "$root/scripts/drive/plan-ready-lib.sh")
-bn_read() { BN_NOTES=$(printf "$1") awk "$LEFT_AWK
-$bn_fn"'
-BEGIN { print built_nothing(ENVIRON["BN_NOTES"]) }'; }
-eq "the plan passes over the status note, a claim and a settled note when it reads for rounds that built nothing" "Nothing was built here: the beds are done" "$(. "$root/scripts/drive/left-lib.sh"; bn_read 'Nothing was built here: the beds are done\n<!-- sipnship-status -->\nClaim: 9-1\nSettled: the beds')"
-eq "and a person's word after the round ends the run" "" "$(. "$root/scripts/drive/left-lib.sh"; bn_read 'Nothing was built here: the beds are done\nCan you also water the herbs?\nClaim: 9-1')"
+. "$root/tests/plan-ready-case.sh"
+bn_row=$(prc_row 58 'Water the herbs' 'The herb bed.')
+# bn_read NOTES: "held" when the plan holds the issue for what those notes say of rounds that built nothing, else "placed".
+bn_read() { bn_out=$(plan_case "$bn_row" '' "$(printf "$1")"); case "$bn_out" in *"it said: the beds are done"*) echo held ;; 58*) echo placed ;; *) echo "$bn_out" ;; esac; }
+eq "the plan passes over the status note, a claim and a settled note when it reads for rounds that built nothing" "held" "$(bn_read 'Nothing was built here: the beds are done\n<!-- sipnship-status -->\nClaim: 9-1\nSettled: the beds')"
+eq "and a person's word after the round ends the run" "placed" "$(bn_read 'Nothing was built here: the beds are done\nCan you also water the herbs?\nClaim: 9-1')"
 eq "an issue nobody reopened is settled as before" "1" "$(grep -c 'issues/34/comments.*gsub' "$sr_dir/log")"
 eq "and nothing closes the reopened one" "0" "$(grep -c 'issues/32.*state=closed' "$sr_dir/log")"
 # What is left of Maya's "Water the dry beds" (51) is filed with its Touches line, and the note on 51 names only the new issue (#6603).

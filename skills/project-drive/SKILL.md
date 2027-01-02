@@ -592,6 +592,12 @@ The goal lines and what each means:
   One where all that is left is design calls says so, or writes a `Left:` line naming only those, and the plan holds N
   until N or its files change, or the design it names lands (#6593).
   An agent whose issue has nothing left to do until a check fails again says so (`claim.sh N release TOKEN "waits for a new failure"`), and the plan holds N, saying what it waits for on the Work tab, until the issue changes (#6413).
+  One that waits for a number of landed changes or for a day says it in those words, first (`"waits for 20 landings"`,
+  the number still to come, in digits; or `"not before 2027-01-05"`), and the plan holds N, saying what it waits for,
+  until the condition is met or the issue changes (#7386).
+  The brief also says: when the issue's first line names no files (`Touches:`), write it once you know them
+  (`scripts/drive/name-files.sh`, with the issue and its files), so the next look can place what is left of
+  it (#7362).
   **A release that prints `start-again N`** means the agent could not run commands: a fault of the start, not of
   the issue, and no round of it. Claim N again and start an agent in this same tick, once (a release for refused
   commands prints no such line, and that kind of session starts no other: #6148); a second such fault is said in the tick's report and left for the next look.
