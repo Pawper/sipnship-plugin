@@ -10,6 +10,7 @@ const { spawnSync } = require('child_process');
 const { jsonField, shellValue, splitCommands, words } = require('./text');
 const R = require('./reasons');
 const DP = require('./direct-post');
+const G = require('./guards');
 const MP = require('./main-push');
 const TC = require('./tick-checkout');
 const { budgetRead, budgetLine, budgetLow } = require('./budget');
@@ -101,6 +102,8 @@ function looseEnds(ctx) {
       : 'run `sh ' + q + plugin + '/templates/scripts/worktrees.sh' + q + ' prune --apply`, the plugin\'s newer tidy.';
     return 'Blocked `' + hit + "` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. No update or pull request is needed first: in that same checkout, " + run;
   }
+  const guarded = G.refusal(ctx.cmd);
+  if (guarded) return guarded;
   hit = DP.reason(ctx.cmd);
   if (hit && DP.connected(ctx.root)) return DP.said(hit);
   return null;

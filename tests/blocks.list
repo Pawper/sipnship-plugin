@@ -39,6 +39,7 @@
 . "$root/tests/blocks/clean-endings-hook-library.sh"
 . "$root/tests/blocks/long-command-reason.sh"
 . "$root/tests/blocks/daemon-stop-reason.sh"
+. "$root/tests/blocks/a-download-of-a-program-or-a-read-of-the-keys-is-refused.sh"
 . "$root/tests/blocks/worktrees.sh"
 . "$root/tests/blocks/shared-code-and-ended-branches.sh"
 . "$root/tests/blocks/project-drive.sh"

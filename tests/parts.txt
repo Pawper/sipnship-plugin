@@ -92,6 +92,7 @@ shell-3 board digest
 shell-3 clean endings (hook library)
 shell-3 long_command_reason
 shell-3 daemon_stop_reason
+shell-3 a download of a program or a read of the keys is refused
 queue worktrees
 shell-3 shared code and ended branches
 shell-5 project drive

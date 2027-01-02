@@ -5,6 +5,7 @@
 #     what replaced it.
 #   - git worktree add --detach: commits made on a detached HEAD are
 #     reachable only from that folder; always create a branch.
+# It also refuses a program downloaded without the builder's yes, and an agent reading the builder's keys.
 here=$(dirname "$0")
 . "$here/lib.sh"
 . "$here/refusal-log.sh"
@@ -64,6 +65,12 @@ if [ -n "$tidy_hit" ]; then
   esac
   printf '%s\n' "Blocked \`$tidy_hit\` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. No update or pull request is needed first: in that same checkout, $tidy_run" >&2
   exit 2
+fi
+# A program downloaded without the builder's yes, or the builder's keys read by an agent: the same reader, and the
+# same words, as the node hook (hooks/node/guards.js). Without Node neither hook runs it.
+if command -v node >/dev/null 2>&1; then
+  printf '%s' "$cmd" | node "$here/../node/guards.js"
+  [ $? -eq 2 ] && exit 2
 fi
 # A comment or an issue written with gh itself, in a project connected to SipNShip, which posts it as SipNShip.
 post_hit=$(direct_post_reason "$cmd")

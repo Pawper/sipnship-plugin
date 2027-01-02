@@ -180,6 +180,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   };
   let down = false;
   const neighbours = io.neighbours || require('./listen-neighbours').joiner();
+  const sayMissing = io.sayMissing || require('./listen-missing').reporter();
   // A restart the builder asked for tries the move at once; the listener then ends after its answer is sent (spec 012).
   let movedTo;
   const moveNow = () => {
@@ -193,6 +194,8 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
     if (!s.on) { say('The listener was turned off, so it stopped.'); return 0; }
     // A connected project whose folder sits beside one already listened to joins by itself (./listen-neighbours).
     if (!once && !io.noJoin) { try { for (const name of neighbours({ env })) say(`Now listening for ${name} too, in its folder on this computer.`); } catch { /* the next look tries again */ } }
+    // A project with a sign-in here and no folder found is said, so the System tab can name it (./listen-missing).
+    if (!once && !io.noJoin) { try { await sayMissing({ env, url: base(env) }); } catch { /* the next look tries again */ } }
     const entries = servedOf(env, readState(env));
     let reachedAny = !entries.length;
     let can = [];
