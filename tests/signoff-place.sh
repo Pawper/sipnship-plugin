@@ -65,8 +65,8 @@ eq "with two marks named, a runner carrying only one never turns the switch on; 
 eq "a runner registered as the guide says, with the one mark and no default ones, turns it on; build machines alone never do" "on|off" \
   "$(signoff_runner_var "$so_place_on" off signoff)|$(signoff_runner_var "$(printf '1\tgarden-1\tonline\tself-hosted,windows,pr')" on signoff)"
 if [ -f "$root/../.github/workflows/ci.yml" ]; then
-  eq "this project's sign-off job asks for the one mark alone while the switch is on, and any machine otherwise" "signoff|1" \
-    "$(signoff_marks "$root/../.github/workflows/ci.yml")|$(awk '$0 == "  ci-passed:" {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$root/../.github/workflows/ci.yml" | grep -c "vars.CI_SIGNOFF_RUNNER == 'on' && '\[\"signoff\"\]' || '\[\"self-hosted\",\"windows\"\]'")"
+  eq "this project's sign-off job names no place and takes whichever machine is free" "|1" \
+    "$(signoff_marks "$root/../.github/workflows/ci.yml")|$(awk '$0 == "  ci-passed:" {f=1; next} /^  [a-z-]*:$/ {f=0} f && /^    runs-on:/' "$root/../.github/workflows/ci.yml" | grep -c 'runs-on: \[self-hosted\]')"
 fi
 
 # 2. The helpers ship with the queue, and a queue without them keeps working.
@@ -221,7 +221,7 @@ so_takers() { # FILES...: the jobs with a set of labels the place carries all of
 eq "in Maya's workflow only the sign-off job could take the place" "ci.yml ci-passed" "$(so_takers "$so_dir/.github/workflows/ci.yml")"
 eq "every job of every shipped workflow, the queue's drain among them, asks for a mark the place does not carry" "" "$(so_takers "$root"/templates/.github/workflows/*.yml)"
 if [ -d "$root/../.github/workflows" ]; then
-  eq "and of this project's own workflows, only its sign-off job could take the place" "ci.yml ci-passed" "$(so_takers "$root"/../.github/workflows/*.yml)"
+  eq "and of this project's own workflows, no job could take such a place" "" "$(so_takers "$root"/../.github/workflows/*.yml)"
   eq "every job of this project's workflows was read, the queue's drain and the drive's among them" "yes yes yes" \
     "$(so_alts "$root/../.github/workflows/queue-drain.yml" | grep -q '^drain	self-hosted$' && echo yes) $(so_alts "$root/../.github/workflows/drive-wake.yml" | grep -q '	drive$' && echo yes) $(so_alts "$root/../.github/workflows/ci.yml" | grep -q '^tests	self-hosted,windows,pr$' && echo yes)"
 fi
