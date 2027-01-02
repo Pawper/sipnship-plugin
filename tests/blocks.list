@@ -95,6 +95,7 @@
 . "$root/tests/blocks/the-queue-holds-no-machine-while-a-batch-is-in-its-run.sh"
 . "$root/tests/blocks/a-batch-that-failed-where-no-change-reaches-is-tried-once-more-6126.sh"
 . "$root/tests/blocks/a-landing-a-drain-starts-never-ends-without-a-word-and-a.sh"
+. "$root/tests/blocks/a-queue-run-keeps-its-own-copy-of-its-scripts-7326.sh"
 . "$root/tests/blocks/the-queue-signs-in-as-its-own-app-or-with-the-workflow-token.sh"
 . "$root/tests/blocks/a-queue-that-cannot-land-takes-no-lock-and-an-unchecked-main-is-not-red-7055.sh"
 . "$root/tests/blocks/the-drain-reads-with-its-own-token-and-merges-with-the-queue.sh"

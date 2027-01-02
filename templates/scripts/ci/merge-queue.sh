@@ -49,16 +49,9 @@
 # branch protection; this script is the queue. See scripts/ci/QUEUE.md.
 set -e
 here=$(dirname "$0")
-# Run from a copy. sh reads a script as it goes, so an agent switching the
-# checkout to another branch mid-drain could change the queue under itself.
-# The copy holds scripts/ci and the worktree scripts it calls.
-if [ -z "$QUEUE_FROM_COPY" ]; then
-  qc=$(mktemp -d "${TMPDIR:-/tmp}/sipnship.XXXXXX" 2>/dev/null || echo "${TMPDIR:-/tmp}/queue-$$")
-  mkdir -p "$qc/ci/queue" && { for f in "$here"/* "$here"/queue/*; do if [ -f "$f" ]; then case "$f" in "$here"/queue/*) cp "$f" "$qc/ci/queue/" 2>/dev/null || true ;; *) cp "$f" "$qc/ci/" 2>/dev/null || true ;; esac; fi; done; }
-  for f in worktrees.sh worktrees-lib.sh; do if [ -f "$here/../$f" ]; then cp "$here/../$f" "$qc/"; fi; done
-  QUEUE_FROM_COPY=1; export QUEUE_FROM_COPY
-  exec sh "$qc/ci/merge-queue.sh" "$@"
-fi
+# Run from a copy, so a checkout that changes mid-drain cannot change the queue under itself.
+[ -n "$QUEUE_FROM_COPY" ] || . "$here/queue/run-copy.sh"
+queue_copy=$here # from here on this is the copy; queue_scripts_here looks at it
 . "$here/lib.sh"; . "$here/git-bounded-lib.sh"
 . "$here/batch-lib.sh"
 . "$here/numbering-lib.sh"
@@ -213,6 +206,7 @@ if [ "$mode" = drain ]; then
   d_begin=$(gitb ls-remote origin "refs/heads/$base" 2>/dev/null | cut -f1); d_seen=$d_begin
   while [ "$round" -lt "$rounds" ]; do
     round=$((round + 1)); reads_end; gather_lap_reset
+    queue_scripts_here || exit 1 # with the copy gone nothing can land; the exit trap says so (queue/state.sh)
     renew_window
     queue_step="drain round $round: reading the open pull requests"
     rate_guard; stop_ended_runs # no machine works for a change that has ended (queue/own-runs.sh, #5215)

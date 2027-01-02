@@ -106,6 +106,7 @@ scripts/ci/batch-lib.sh
 scripts/ci/queue/answer.sh
 scripts/ci/queue/approve.sh
 scripts/ci/queue/state.sh
+scripts/ci/queue/run-copy.sh
 scripts/ci/queue/main-run.sh
 scripts/ci/queue/landed.sh
 scripts/ci/queue/log-post.sh

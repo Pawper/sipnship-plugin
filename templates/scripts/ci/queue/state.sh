@@ -142,8 +142,16 @@ drain_retry_once() {
 }
 
 queue_pipe_exit() { [ -z "${qe_in:-}${q_saying:-}" ] || return 0; printf 'closed pipe during: %s\n' "${queue_step:-starting}" > "$flaky_dir/pipe.step" 2>/dev/null || true; exit 141; } # this shell wrote to a pipe nobody reads: it keeps its step and ends as before (141), through the exit trap, which names it; inside the exit trap, or in say (the line is in the log too), it only fails the write
+# queue_scripts_here: whether the copy of the queue's scripts this run reads from is still there (#7326).
+queue_scripts_here() { [ -z "${queue_copy:-}" ] || { [ -f "$queue_copy/merge-queue.sh" ] && [ -f "$queue_copy/queue/state.sh" ]; }; }
 queue_exit() {
   qe_rc=$?; qe_in=yes # in the exit trap a write nobody reads fails and the shell leaves with its own status (queue_pipe_exit)
+  # A landing that found no script says nothing of any change: the run says so itself, and never ends green.
+  qe_gone=no
+  if [ -n "${queue_copy:-}" ] && ! queue_scripts_here; then
+    qe_gone=yes; [ "$qe_rc" -ne 0 ] || qe_rc=1
+    echo "The queue's copy of its own scripts is gone, so nothing more could land. Nothing is wrong with the waiting changes; the next run makes a new copy." || true
+  fi
   # A batch ends with the run: nothing stale is drawn after it.
   : > "$flaky_dir/batch.state" 2>/dev/null || true
   # The last word on the issue: idle, with what landed.
@@ -166,6 +174,7 @@ queue_exit() {
   # The retry comes after the lock is gone: nothing it does can leave the
   # lock behind, and the drain it starts finds the lock free.
   if [ "${mode:-}" = drain ] && { [ "$qe_rc" -ne 0 ] || [ -f "$flaky_dir/requests.failed" ]; }; then drain_retry_once || true; fi
+  [ "$qe_gone" = no ] || exit "$qe_rc"
 }
 take_lock() {
   [ -z "$QUEUE_LOCKED" ] || { trap queue_child_exit EXIT; trap queue_pipe_exit PIPE; return 0; } # a landing a drain started: no lock to release, but its end is still said (#3153)
