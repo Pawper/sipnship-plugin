@@ -15,6 +15,7 @@ const EXPIRED = 'API Error: 401 OAuth session expired. Please run /login\n';
 test('signed out is told apart from every other failure, by the agent words and a failing exit', () => {
   assert.strictEqual(signedOutOf(EXPIRED, 1), true);
   assert.strictEqual(signedOutOf('Not logged in. Please run /login', 1), true);
+  assert.strictEqual(signedOutOf('Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again', 1), true);
   assert.strictEqual(signedOutOf(EXPIRED, 0), false);
   assert.strictEqual(signedOutOf('the drive ran out of time', 1), false);
   assert.strictEqual(signedOutOf('', -1), false);

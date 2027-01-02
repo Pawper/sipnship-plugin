@@ -170,7 +170,7 @@ const SIGNED_OUT_RETRY_MS = 10 * 60000;
  */
 function signedOutOf(text, status) {
   if (status === 0) return false;
-  return /OAuth (session|token)[^\n]{0,40}expired|session (has )?expired|run \/login|not (logged|signed) in|invalid authentication credentials|authentication_error|Invalid API key/i.test(String(text || ''));
+  return /OAuth (session|token)[^\n]{0,40}expired|session (has )?expired|run \/login|not (logged|signed) in|invalid authentication credentials|authentication_error|Invalid API key|Failed to authenticate|login reached its time limit/i.test(String(text || ''));
 }
 
 /** The agent's last words as one plain line: no marks, no command, short. Empty when it said nothing. */
