@@ -54,7 +54,15 @@ fi
 tidy_hit=$(older_tidy "$cmd" "$(json_field "$input" cwd)")
 if [ -n "$tidy_hit" ] && ! rule_on work-has-ending; then rule_off_note work-has-ending; tidy_hit=""; fi
 if [ -n "$tidy_hit" ]; then
-  printf '%s\n' "Blocked \`$tidy_hit\` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. Run it from a checkout that has the newer tidy: merge the default branch there once the plugin update has landed, or run the update's sync first." >&2
+  # The plugin's own copy is the newer tidy, so the run does not wait for the project to take the release.
+  tidy_plugin=$(cd "$here/../.." && { pwd -W 2>/dev/null || pwd; })
+  # Quoted only where it must be: the rules about a queue command read it past the quotes only when bare.
+  tidy_q=""; case "$tidy_plugin" in *[!A-Za-z0-9_./:~-]*) tidy_q='"' ;; esac
+  case "$tidy_hit" in
+    merge-queue.sh) tidy_run="run \`sh $tidy_q$tidy_plugin/scripts/sync/newer-tidy/merge-queue.sh$tidy_q\` with the same options, which runs this project's own queue with the plugin's newer tidy." ;;
+    *) tidy_run="run \`sh $tidy_q$tidy_plugin/templates/scripts/worktrees.sh$tidy_q prune --apply\`, the plugin's newer tidy." ;;
+  esac
+  printf '%s\n' "Blocked \`$tidy_hit\` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. No update or pull request is needed first: in that same checkout, $tidy_run" >&2
   exit 2
 fi
 # A comment or an issue written with gh itself, in a project connected to SipNShip, which posts it as SipNShip.

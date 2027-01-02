@@ -92,7 +92,14 @@ function looseEnds(ctx) {
   hit = olderTidy(ctx.cmd, shellValue(jsonField(ctx.input, 'cwd')));
   if (hit && !ruleOn('work-has-ending')) { ruleOffNote(ctx.name, 'work-has-ending', ctx.session); hit = ''; }
   if (hit) {
-    return 'Blocked `' + hit + "` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. Run it from a checkout that has the newer tidy: merge the default branch there once the plugin update has landed, or run the update's sync first.";
+    // The plugin's own copy is the newer tidy, so the run does not wait for the project to take the release.
+    const plugin = path.resolve(__dirname, '..', '..').replace(/\\/g, '/');
+    // Quoted only where it must be: the rules about a queue command read it past the quotes only when bare.
+    const q = /[^A-Za-z0-9_./:~-]/.test(plugin) ? '"' : '';
+    const run = hit === 'merge-queue.sh'
+      ? 'run `sh ' + q + plugin + '/scripts/sync/newer-tidy/merge-queue.sh' + q + '` with the same options, which runs this project\'s own queue with the plugin\'s newer tidy.'
+      : 'run `sh ' + q + plugin + '/templates/scripts/worktrees.sh' + q + ' prune --apply`, the plugin\'s newer tidy.';
+    return 'Blocked `' + hit + "` because the worktree tidy in that checkout is an older one, which can move folders that are not this project's own, other projects' worktrees among them. No update or pull request is needed first: in that same checkout, " + run;
   }
   hit = DP.reason(ctx.cmd);
   if (hit && DP.connected(ctx.root)) return DP.said(hit);
