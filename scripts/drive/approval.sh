@@ -213,7 +213,7 @@ if [ -z "$approved" ]; then
   fi
   exit 0
 fi
-ap_stage "goals read"; approved=$(unready_left_out "$approved"); approval_leave_out  # an issue that left Ready (#6899), what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
+ap_stage "goals read"; approved=$(unready_left_out "$approved"); ap_counts; approval_leave_out; ap_probes_start "$approved" "$here"  # an issue that left Ready (#6899), what the same look did, or an open change carries, is left out, saying why (#5515, #5565)
 # One round at a time: while the latest started round still has issues in
 # progress, its dispatches wait (one more REST call). "Start this round"
 # starts it now, since the drive planned it against the running files.
@@ -287,8 +287,8 @@ elif [ -n "$started_by" ]; then fit_pressed; fi  # a pressed start waits for no 
 [ -z "$left_out" ] || approved=$(printf '%s\n%s\n' "$approved" "$left_out")
 # An agent needs a worktree: when this run cannot make one (a scheduled run
 # under an account with no access to the worktrees folder), start none.
-ap_stage "fitted"; ap_cut_gate "$approved"; approved=$(drop_moved_fixes "$approved" held); if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
-  approved=$(hold_no_worktree "$approved" "$(sh "$here/worktree-access.sh")")
+ap_probes_wait; ap_stage "fitted"; ap_cut_gate "$approved"; approved=$(drop_moved_fixes "$approved" held); if printf '%s\n' "$approved" | grep -qE '^(dispatch|merge-main|fix|start-next|start-now) '; then
+  approved=$(hold_no_worktree "$approved" "$(ap_probe_of worktree-access "$here")")
 fi
 ap_stage "worktree checked"; approved=$(hold_no_commands_for_builds "$approved" "$here")  # an agent that builds needs a session that can run commands (#5347)
 ap_stage "commands checked"; held_kept "$approved"; if [ -z "$(printf '%s\n' "$approved" | grep -v '^held: ')" ]; then

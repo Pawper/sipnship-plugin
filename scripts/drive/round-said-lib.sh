@@ -64,6 +64,7 @@ start_why() {
   sy=$(grep -E "#$1([^0-9]|\$)" .scratch/drive/approval-held.txt 2>/dev/null | head -n 1 \
     | sed -E "s/^held: //; s/^dispatch #[0-9]+(, #[0-9]+)* //; s/^issue #$1 is not started: //" | tr '|\r' '/ ')
   [ -n "$sy" ] || [ -z "$(sh "$2/claim.sh" "$1" holder 2>/dev/null | head -n 1)" ] || sy="another starter holds its claim"
+  [ -n "$sy" ] || [ ! -f .scratch/drive/approval-unfinished.txt ] || sy="the start check ran out of time before it could send an agent; the next look tries again"
   printf '%s' "$sy"
 }
 

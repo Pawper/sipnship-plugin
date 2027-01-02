@@ -213,7 +213,7 @@ wc_appr_cut=$(plan_bound_stopped "$wc_appr_rc"); case "$out" in *"ran out of tim
 wc_plan_cut=no; [ "$wc_catch" = yes ] || { wc_plan_cut=$(plan_bound_stopped "$wc_plan_rc"); [ "$wc_unfinished" != yes ] || wc_plan_cut=yes; }
 short_looks_record "$wc_appr_cut" "$wc_plan_cut" "$wc_catch"
 if [ "$(plan_bound_stopped "$wc_appr_rc")" = yes ]; then
-  : > .scratch/drive/started-goals.txt 2>/dev/null || true  # nothing started this look, so nothing is asked about after it
+  : > .scratch/drive/started-goals.txt 2>/dev/null || true; : > .scratch/drive/approval-unfinished.txt  # nothing started this look; the next round note says why (#7366)
   wc_step=$(sed -n 's/^approval: step \(.*\), [0-9]*s in$/\1/p' .scratch/drive/approval-steps.txt 2>/dev/null | tail -n 1)
   echo "nothing: the approval did not finish in $wc_appr_secs seconds${wc_step:+ (the last step it finished was \"$wc_step\")}, so no goal is started this look"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "start=no" >> "$GITHUB_OUTPUT"; echo "why=the approval did not finish in $wc_appr_secs seconds" >> "$GITHUB_OUTPUT"; fi

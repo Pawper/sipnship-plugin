@@ -35,4 +35,20 @@ esac
 FAKE
 eq "a bundle keeps the issues that still take a start" "held: issue #41 is not started: it is now parked
 dispatch 42: Watering page" "$(PATH="$us_d/bin:$PATH" unready_left_out 'dispatch 41 42: Watering page' 2>/dev/null)"
+# What the look already read is not asked for again (#7366): the first line and the comment count come with that call.
+cat > "$us_d/bin/gh" <<'FAKE'
+#!/bin/sh
+case "$*" in
+  *graphql*) printf '42\tOPEN\tstate:ready\t12\tTouches: src/water/timer.ts\n44\tOPEN\tstate:ready\t95\t\n' ;;
+  *) echo "$*" >> "$US_DIR/asked" ;;
+esac
+FAKE
+. "$root/scripts/drive/approval-time-lib.sh"; . "$root/scripts/drive/bundle-lib.sh"; . "$root/scripts/drive/guess-lib.sh"; . "$root/scripts/drive/fit-lib.sh"; . "$root/scripts/drive/round-said-lib.sh"
+us_kept=$( cd "$us_d/proj" && mkdir -p .scratch/drive && export US_DIR="$us_d" PATH="$us_d/bin:$PATH" && UNIT_LINES=.scratch/drive/issue-lines.tsv \
+  && unready_left_out 'dispatch 42 44' >/dev/null && ap_counts && printf '%s|%s|%s' "$(unit_files 42)" "$(unit_files '42 44')" "$COMMENT_COUNTS" )
+eq "a unit's files come from the first line already read, and a count near a page's end is not kept" "src/water/timer.ts||42	12" "$us_kept"
+eq "neither issue was asked for again" "0" "$(cat "$us_d/asked" 2>/dev/null | wc -l | tr -d ' ')"
+: > "$us_d/proj/.scratch/drive/approval-unfinished.txt"; rm -f "$us_d/proj/.scratch/drive/approval-held.txt"
+eq "a round note says the start check ran out of time, never that no reason was recorded" "the start check ran out of time before it could send an agent; the next look tries again" \
+  "$( cd "$us_d/proj" && US_DIR="$us_d" PATH="$us_d/bin:$PATH" start_why 42 "$root/scripts/drive" )"
 rm -rf "$us_d"

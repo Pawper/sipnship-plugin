@@ -133,10 +133,11 @@ hold_no_commands() {
 # The approval's one call: when a goal builds (dispatch, start-next, start-now), probe the session once (HERE's
 # commands-access.sh) and hold those goals if it cannot run a build's commands; nothing is probed otherwise. A goal
 # whose step is a merge is held too where an agent of this kind of session was refused its claim or merge (#6148).
+command -v ap_probe_of >/dev/null 2>&1 || ap_probe_of() { sh "$2/$1.sh"; }  # approval-time-lib.sh's runs beside the fitting (#7366)
 hold_no_commands_for_builds() {
   hnb=$1
   if printf '%s\n' "$hnb" | grep -qE '^(dispatch|start-next|start-now|fix|fix-pr) '; then
-    hnb=$(hold_no_commands "$hnb" "$(sh "$2/commands-access.sh")")
+    hnb=$(hold_no_commands "$hnb" "$(ap_probe_of commands-access "$2")")
   fi
   # A fix agent re-runs tests, so where agents of this kind of session were refused them it waits too (#6476).
   if printf '%s\n' "$hnb" | grep -qE '^(fix|fix-pr) ' && commands_agents_held build; then

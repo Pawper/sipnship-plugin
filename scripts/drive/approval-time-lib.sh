@@ -2,7 +2,32 @@
 # What the approval check says of its own time, and the units it carries from look to look (#5840). Sourced by approval.sh.
 
 # ap_begin: the check's clock starts; the steps of the last check are forgotten.
-ap_begin() { ap_t0=$(date +%s); rm -f .scratch/drive/approval-steps.txt 2>/dev/null; ap_bound_reads; }
+ap_begin() {
+  ap_t0=$(date +%s); mkdir -p .scratch/drive 2>/dev/null; rm -f .scratch/drive/approval-steps.txt .scratch/drive/approval-unfinished.txt 2>/dev/null
+  UNIT_LINES=.scratch/drive/issue-lines.tsv; : > "$UNIT_LINES" 2>/dev/null; AP_PROBED=""; ap_bound_reads
+}
+
+# ap_counts (#7366): the comment counts unready_left_out read, for comments_page here and in claim.sh, so a holder read
+# does not ask for its issue's count first. An issue near a page's end (over 90) is asked about as before.
+ap_counts() {
+  COMMENT_COUNTS=$(awk -F'\t' '$2 ~ /^[0-9]+$/ && $2 + 0 <= 90 { print $1 "\t" $2 }' "$UNIT_LINES" 2>/dev/null); export COMMENT_COUNTS
+}
+
+# ap_probes_start GOALS HERE (#7366): where a goal needs an agent, the worktree check and the commands check run beside
+# the fitting, not after it. ap_probes_wait waits for them; ap_probe_of NAME HERE prints what one said, running it
+# itself where none was started or it said nothing.
+ap_probes_start() {
+  printf '%s\n' "$1" | grep -qE '^(dispatch|start-next|start-now|fix|fix-pr) ' || return 0
+  AP_PROBED=1
+  sh "$2/worktree-access.sh" > .scratch/drive/approval-worktree-access.txt 2>/dev/null &
+  ap_probe_one=$!
+  sh "$2/commands-access.sh" > .scratch/drive/approval-commands-access.txt 2>/dev/null &
+  ap_probe_two=$!
+}
+ap_probes_wait() { [ -z "${AP_PROBED:-}" ] || wait "$ap_probe_one" "$ap_probe_two" 2>/dev/null || :; }
+ap_probe_of() {
+  if [ -n "${AP_PROBED:-}" ] && [ -s ".scratch/drive/approval-$1.txt" ]; then cat ".scratch/drive/approval-$1.txt"; else sh "$2/$1.sh"; fi
+}
 
 # ap_stage NAME: say the step just finished and the seconds so far, in .scratch/drive/approval-steps.txt (and on stderr with
 # APPROVAL_SHOW set, so no caller that reads both streams sees them). Past APPROVAL_SECONDS the check ends with the step and
@@ -12,7 +37,7 @@ ap_begin() { ap_t0=$(date +%s); rm -f .scratch/drive/approval-steps.txt 2>/dev/n
 ap_stage() {
   ap_el=$(( $(date +%s) - ap_t0 )); mkdir -p .scratch/drive 2>/dev/null; echo "approval: step $1, ${ap_el}s in" >> .scratch/drive/approval-steps.txt 2>/dev/null; [ -z "${APPROVAL_SHOW:-}" ] || echo "approval: step $1, ${ap_el}s in" >&2
   case "$1" in "round settled"|"units fitted"|fitted|"worktree checked"|"commands checked") return 0 ;; esac
-  [ "$ap_el" -lt "${APPROVAL_SECONDS:-90}" ] || { echo "nothing: the approval check ran out of time after ${ap_el}s, in the step \"$1\" (its limit is ${APPROVAL_SECONDS:-90}s); the proposal stays approved and the next tick reads it again"; exit 0; }
+  [ "$ap_el" -lt "${APPROVAL_SECONDS:-90}" ] || { echo "nothing: the approval check ran out of time after ${ap_el}s, in the step \"$1\" (its limit is ${APPROVAL_SECONDS:-90}s); the proposal stays approved and the next tick reads it again"; : > .scratch/drive/approval-unfinished.txt 2>/dev/null; exit 0; }
 }
 
 # carry_cutoff: the oldest time a proposal can have and still be carried (CARRY_SECONDS, ninety minutes unless set).

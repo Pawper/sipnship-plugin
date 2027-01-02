@@ -17,11 +17,12 @@ unready_why() {
   esac
 }
 
-# unready_read N...: "N<TAB>STATE<TAB>LABELS" for each issue GitHub answered, in one GraphQL read; nothing when it fails.
+# unready_read N...: "N<TAB>STATE<TAB>LABELS<TAB>COMMENTS<TAB>FIRST LINE" for each issue GitHub answered, in one GraphQL
+# read; nothing when it fails. The count and the first line spare the look a read an issue later on (#7366).
 unready_read() {
-  ur_q=""; for ur_n in "$@"; do ur_q="$ur_q i$ur_n: issueOrPullRequest(number: $ur_n) { ... on Issue { number state labels(first: 50) { nodes { name } } } }"; done
+  ur_q=""; for ur_n in "$@"; do ur_q="$ur_q i$ur_n: issueOrPullRequest(number: $ur_n) { ... on Issue { number state body comments { totalCount } labels(first: 50) { nodes { name } } } }"; done
   gh api graphql -F owner='{owner}' -F name='{repo}' -f query="query(\$owner:String!,\$name:String!){repository(owner:\$owner,name:\$name){$ur_q}}" \
-    --jq '.data.repository | to_entries[] | .value | select(. != null and .number != null) | [(.number | tostring), .state, ([.labels.nodes[].name] | join(","))] | @tsv' 2>/dev/null | tr -d '\r'
+    --jq '.data.repository | to_entries[] | .value | select(. != null and .number != null) | [(.number | tostring), .state, ([.labels.nodes[].name] | join(",")), (.comments.totalCount // "" | tostring), ((.body // "") | split("\n")[0] // "" | gsub("[\r\t]"; " "))] | @tsv' 2>/dev/null | tr -d '\r'
 }
 
 # unready_left_out GOALS: GOALS with each issue that takes no start taken out of its dispatch and said in one "held:"
@@ -30,6 +31,8 @@ unready_left_out() {
   ul_nums=$(printf '%s\n' "$1" | awk -F'\t' '$1 ~ /^dispatch / { n = split(substr($1, 10), a, " "); for (i = 1; i <= n; i++) { sub(/:$/, "", a[i]); if (a[i] ~ /^[0-9]+$/) print a[i] } }')
   [ -n "$ul_nums" ] || { printf '%s\n' "$1"; return 0; }
   ul_read=$(unready_read $ul_nums)
+  # Kept for the rest of this look (approval-time-lib.sh's issue_lines): NUMBER, comment count, first line.
+  [ -z "${UNIT_LINES:-}" ] || printf '%s\n' "$ul_read" | awk -F'\t' -v OFS='\t' 'NF >= 5 { print $1, $4, $5 }' > "$UNIT_LINES" 2>/dev/null
   printf '%s\n' "$1" | while IFS= read -r ul_l; do
     ul_head=${ul_l%%	*}; ul_rest=${ul_l#"$ul_head"}
     case "$ul_head" in

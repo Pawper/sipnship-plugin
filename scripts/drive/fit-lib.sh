@@ -45,7 +45,10 @@ round_changes() {
 unit_files() {
   uf_all=""
   for uf_n in $1; do
-    uf_f=$(listed_files "$(gh api "repos/{owner}/{repo}/issues/$uf_n" --jq '.body // ""' 2>/dev/null | tr -d '\r')")
+    # A first line this look already read (UNIT_LINES, unready-lib.sh) is not asked for again (#7366).
+    uf_b=$(awk -F'\t' -v n="$uf_n" '$1 == n { sub(/^[^\t]*\t[^\t]*\t/, ""); print "+" $0; exit }' "${UNIT_LINES:-/dev/null}" 2>/dev/null)
+    case "$uf_b" in +*) uf_b=${uf_b#+} ;; *) uf_b=$(gh api "repos/{owner}/{repo}/issues/$uf_n" --jq '.body // ""' 2>/dev/null | tr -d '\r') ;; esac
+    uf_f=$(listed_files "$uf_b")
     [ -n "$uf_f" ] || return 0
     uf_all="${uf_all:+$uf_all,}$uf_f"
   done
