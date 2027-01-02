@@ -17,7 +17,7 @@ approved proposal, decided in step a.
 
 ## Asked whether rounds are running
 
-Rounds belong to SipNShip and are switched on from the dashboard of a connected project; they are never a timer on the builder's computer. When someone asks whether a drive is running, answer from the drive issue and the connection: no drive settings file, no drive issue or no connection means the project has no rounds yet, and connecting comes first. Never offer to make a scheduled task on their computer. The template sync names what is still owed (`rounds:` lines) and, with `--apply`, adds the settings and files the drive issue.
+Rounds belong to SipNShip and are switched on from the dashboard of a connected project; they are never a timer on the builder's computer. When someone asks whether a drive is running, answer from the drive issue and the connection: no drive settings file, no drive issue or no connection means the project has no rounds yet, and connecting comes first. With Auto Drive on, SipNShip wakes the rounds itself: a round's last change landing, ready work appearing, a press or an answer wakes the builder's own listener; so when a round did not start, never offer an hourly or scheduled task on their computer, and say instead that the product wakes rounds and what the drive issue and connection show. Never offer to make a scheduled task on their computer. The template sync names what is still owed (`rounds:` lines) and, with `--apply`, adds the settings and files the drive issue.
 
 ## Rounds of units
 
