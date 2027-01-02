@@ -129,7 +129,7 @@ if [ -f "$wk_yml" ]; then
   wk_drain="$root/../.github/workflows/queue-drain.yml"; wk_tmpl="$root/templates/.github/workflows/queue-drain.yml"
   eq "the drain dispatches the drive's wake itself, once, only when it ran the queue, whatever way it ended, never failing the drain; the template says the same" "1 1 1 1 1" "$(grep -c 'event_type=drive-wake' "$wk_drain") $(grep -c "if: always() && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'" "$wk_drain") $(grep -c 'event_type=drive-wake .*|| true' "$wk_drain") $(grep -c 'event_type=drive-wake' "$wk_tmpl") $(cmp -s "$wk_drain" "$wk_tmpl" && echo 1)"
   eq "the model step runs only when something is approved, in a job of its own that a look never waits for (#2443)" "1 1 2" "$(grep -c "if: \${{ needs.look.outputs.start == 'yes' }}" "$wk_yml") $(sed -n '/^concurrency:/,/^jobs:/p' "$wk_yml" | grep -c "&& 'drive-look' ||") $(grep -cE '^  (look|drive):' "$wk_yml")"
-  eq "the look never takes the drive's runner, and the work has no place in line with the look (#2443)" "1 0" "$(grep -c 'runs-on: \[self-hosted, windows\]' "$wk_yml") $(grep -c 'group: drive-wake' "$wk_yml")"
+  eq "the look never takes the drive's runner, and the work has no place in line with the look (#2443)" "1 0" "$(grep -c 'runs-on: .*QUEUE_RUNS_ON.*linux-build.*"self-hosted","windows"' "$wk_yml") $(grep -c 'group: drive-wake' "$wk_yml")"
 fi
 
 # #2342: a round proposed again and again without starting shows as a stall, on the Work tab and in the
