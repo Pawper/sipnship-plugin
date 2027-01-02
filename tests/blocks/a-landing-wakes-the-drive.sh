@@ -122,6 +122,7 @@ eq "a round younger than its grace, or of an unknown start, frees nothing" "" "$
 eq "wake-check.sh does not let a plan that ran out of time take a goal back, and says it put it right" "1 1" "$(grep -c 'plan_bound_stopped "\$wc_plan_rc")" = yes \] || \[ "\$wc_heal" = yes' "$root/scripts/drive/wake-check.sh") $(grep -c 'put right:' "$root/scripts/drive/wake-check.sh")"
 eq "the tick says how many agents it left running" "Left running when this tick ended: no agents.|Left running when this tick ended: 1 agent.|Left running when this tick ended: 3 agents." "$(wake_agents_left 0)|$(wake_agents_left 1)|$(wake_agents_left 3)"
 wk_yml="$root/../.github/workflows/drive-wake.yml"
+[ ! -f "$wk_yml" ] || eq "the work step runs the tick and takes up later starts beside it (#7446)" "1" "$(grep -c 'sh plugin/scripts/drive/work-ticks.sh' "$wk_yml")"
 if [ -f "$wk_yml" ]; then
   eq "the wake runs on the drive's own runner, never a hosted one" "1 0" "$(grep -c 'runs-on: \[drive\]' "$wk_yml") $(grep -cE 'runs-on:.*(ubuntu|macos|windows-latest)' "$wk_yml")"
   eq "the wake is started by a dispatch, the service's dispatch and a comment, never by a drain run that ended (#5821)" "3 0" "$(grep -cE '^  (workflow_dispatch|repository_dispatch|issue_comment):' "$wk_yml") $(grep -cE '^  workflow_run:' "$wk_yml")"

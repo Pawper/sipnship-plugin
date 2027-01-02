@@ -24,7 +24,7 @@ here=$(dirname "$0")
 . "$here/plan-bound-lib.sh"
 . "$here/commands-access-lib.sh"; . "$here/look-steps-lib.sh"  # every other step bounded and timed (#5378)
 . "$here/short-looks-lib.sh"  # a look after one cut short carries on, and cut looks are said (#5923)
-. "$here/publish-round-lib.sh"  # plugin_update_step and refused_as_older (#7046)
+. "$here/publish-round-lib.sh"; . "$here/work-ticks-lib.sh"  # plugin_update_step, refused_as_older (#7046); a tick beside a running round (#7446)
 # A token of the drive's own, when the owner has set one up (as the queue
 # does, QUEUE_MERGE_TOKEN), so this tick and every script it runs sign in
 # under it instead of the owner's (#2863).
@@ -108,10 +108,10 @@ PLAN_PUBLISH_GRACE=$(plan_publish_grace "$wc_plan_secs" "$PLAN_SECONDS"); export
 PLAN_CHECKOUT_SAID=$wc_sync; export PLAN_CHECKOUT_SAID  # a copy that cannot catch up is said on the Work tab too (#5185)
 PLAN_STAGE_FILE=.scratch/drive/plan-stage.txt; export PLAN_STAGE_FILE; : > "$PLAN_STAGE_FILE" 2>/dev/null || true
 echo "planning the round (allowed $wc_plan_secs seconds); its own step is in plan-stage.txt" > .scratch/drive/wake-step.txt 2>/dev/null  # a look cut off from outside leaves the step it was in on disk (#5369)
-wc_catch=$(short_looks_catch_up)
+wc_join=$(work_join); wc_catch=$(short_looks_catch_up); [ -z "$wc_join" ] || wc_catch=yes  # a tick beside a running round does not plan
 if [ "$wc_catch" = yes ]; then  # the last look's approval was cut: this one does not plan, and reads the approval of the round already proposed
   : > .scratch/drive/plan.txt; wc_plan_rc=124
-  echo "carrying on: the last look ran out of time reading the approval, so this one does not plan again and gives the approval that time"
+  echo "${wc_join:-carrying on: the last look ran out of time reading the approval, so this one does not plan again and gives the approval that time}"
 else wc_at=$(date +%s); plan_bound_run "$wc_plan_secs" .scratch/drive/plan.txt "${WAKE_PLAN:-$here/plan.sh}" --fast; wc_plan_rc=$?; look_mark "the plan" "$wc_at"; fi
 look_cache_drop all  # the plan may have posted its round through the service, which no gh call here saw: the approval reads the drive issue afresh
 # One line always, whatever the plan did: its own published line, or that it ran out of the seconds allowed.
@@ -264,7 +264,7 @@ why=$(printf '%s' "$d" | cut -f2)
 wc_unread=$(board_unread_of "$(cat .scratch/drive/plan.txt 2>/dev/null)")
 [ "$kind" = start ] || [ -z "$wc_unread" ] || why="the board could not be read: $wc_unread"
 [ "$kind" = start ] || why=$(plan_unpublished_why "$(cat .scratch/drive/plan.txt 2>/dev/null)" "$why")
-if [ "$kind" = start ]; then unstarted_why_keep "the last look asked for a start, and no agent was sent for this one; the next look tries again"; echo "start: $why"; else unstarted_why_keep "the last look started nothing: $why"; echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
+if [ "$kind" = start ]; then unstarted_why_keep "$(work_start_why)"; echo "start: $why"; else unstarted_why_keep "the last look started nothing: $why"; echo "nothing: $why${wc_ranout:+; this look ran out of time before its plan finished}"; fi
 # A round proposed again and again without starting is named as a stall, carrying the wake's own reason, once
 # three wakes running have found the same round and started nothing (specs/023-drive-on-work, "A round
 # proposed again and again without starting shows as a stall", #2342). The count lives on the drive issue
