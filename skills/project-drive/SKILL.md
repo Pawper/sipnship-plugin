@@ -103,6 +103,8 @@ The drive works the ready list in rounds, so many issues land in little time wit
   to Ready, or to Waiting on you when its pull request is held, with the hold's ask on it (one question,
   numbered choices, exactly one recommended). The queue does the same at a merge: an issue a merged pull request
   left In progress returns to Ready. Never leave an issue In progress with nobody on it.
+  A project's first look moves none of them: it lists the moves in one question on the drive issue, and they stay
+  unmade until the person writes "move them" there. Never answer that question for them or make the moves by hand.
   A round has landed when every unit's pull request has merged or closed, whatever its issues show: an issue
   of such a unit that the pull request did not name (found already done, or left in part, with a closing note)
   does not hold the next round, and the plan sets it back to Ready on that tick with a `stale:` line, not two

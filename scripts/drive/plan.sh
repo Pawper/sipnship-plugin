@@ -163,6 +163,8 @@ drive_started_at=$(started_at "$drive_comments"); stale=$(stale_lines "$facts" "
 stale=$(idle_freed "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(started_units "$drive_comments")" "$stale" "$drive_started_at")
 [ -z "$stale" ] || [ "$(plan_may_settle "$plan_drive_read")" = yes ] || { plan_settle_note; stale=""; }  # a claim or a round not read is never no claim (#3876)
 stale_out=$(stale_only_drive_work "$stale" "$(started_units "$drive_comments")"); stale=$(printf '%s\n' "$stale_out" | grep -v '^left'); stale_said=$(stale_left_say "$(printf '%s\n' "$stale_out" | grep '^left')"); [ -z "$stale_said" ] || printf '%s\n' "$stale_said"  # an In progress issue no agent of the drive ever claimed is the builder's, never reset (standing-lib.sh, #7184)
+stale_pre_look=$stale  # a dry run writes nothing, so it still says what a look would set right (#7291)
+first_look_gate "$drive_comments" "$drive_line"; [ "${PLAN_PUBLISH:-yes}" != no ] || stale=$stale_pre_look  # a project's first look moves no issue before the builder has seen what it would move (standing-lib.sh, #7291)
 # A change the builder approved whose issue a look that began before the approval put back to waiting is put right here, so it lands (#4748).
 stale_back=$(stale_approved_lines "$facts" "$pull_links"); [ -z "$stale_back" ] || stale="${stale:+$stale
 }$stale_back"

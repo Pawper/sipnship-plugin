@@ -155,7 +155,7 @@ state=$(printf '%s\n' "$comments" | awk -F'\t' -v me="$me" -v auto="$auto" -v cu
     # The round-wide Start now (no issue number, with or without words) starts the round as Start this round does; the work it was pressed for is kept.
     if (proposal != "" && $2 != me && (body ~ /^Queue request: start-now( #0)? by / || body ~ /^Queue request: start-round( #0)? by /)) { first = body; sub(/\n.*/, "", first); reply = first; by = $2; pressed = mk ? mknamed : pissues; rat = $1; next }
     # The other requests and answers left here are not a reply to the proposal (work-requests.sh reads them).
-    if (body ~ /^Queue ahead: #/ || tolower(body) ~ /^[ \t]*auto (on|off)[ \t]*[.!]?[ \t]*(\n|$)/) next  # "auto on" answers auto-ask.sh, not the proposal
+    if (body ~ /^Queue ahead: #/ || tolower(body) ~ /^[ \t]*(auto (on|off)|move them)[ \t]*[.!]*[ \t]*(\n|$)/) next  # "auto on" answers auto-ask.sh and "move them" the first look (standing-lib.sh), not the proposal
     if (body ~ /^Queue (request: (start-next|start-now|hold-agent|send-agent|land-next|land-now|deploy-now) ?|answer: )/) next
     if (proposal != "" && $2 != me) { first = body; sub(/\n.*/, "", first); if (canon(first) == "" && ours(body)) next; reply = first; by = $2; pressed = ""; rat = $1 }
   }

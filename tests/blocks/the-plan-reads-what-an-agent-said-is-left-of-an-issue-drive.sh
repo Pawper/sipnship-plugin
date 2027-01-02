@@ -85,3 +85,27 @@ eq "an In progress issue no agent ever claimed is left as it is, and said so" "l
 eq "a line for an issue a started unit holds is kept whatever its comments say" "20" "$(sd_gh; stale_only_drive_work "$sd_stale" "$(printf '7\t20 25')" | awk -F'\t' '$1 == "stale" && $2 == 20 { print $2 }')"
 eq "comments that could not be read are never read as no claim, so the issue is left" "left" "$(sd_gh; stale_only_drive_work "$(printf 'stale\t24\tready\t\tX')" '' | cut -f1)"
 unset -f gh sd_gh
+
+# #7291: a project's first look moves nothing before the builder has seen what it would move, and asks once.
+# Maya's rooftop-garden app: no round was ever started, and two issues look ready to be moved.
+fl_out=$(mktemp "${TMPDIR:-/tmp}/first-look.XXXXXX")
+fl_look() {  # COMMENTS [PUBLISH [DRIVE_LINE]]: one look's gate; says which issues are left to move, and what was posted
+  ( app_post_note_text() { printf 'post %s\n' "$1"; printf '%s\n' "$2" | head -n 1; }
+    stale=$(printf 'stale\t21\tready\t\tBed counts\nstale\t22\twaiting\t5\tPump page\n'); PLAN_PUBLISH=${2:-yes}
+    first_look_gate "$1" "${3-$(printf '7\tdrive\t0')}" > "$fl_out"
+    printf '%s|%s' "$(printf '%s\n' "$stale" | cut -f2 | tr '\n' ' ' | sed 's/ $//')" "$(grep -E '^(post|<!--)' "$fl_out" | tr '\n' ' ' | sed 's/ $//')" )
+}
+fl_asked=$(printf '2026-03-01T10:00:00Z\tsipnship[bot]\t<!-- sipnship-first-look 21 22 -->\\nThis is my first look')
+eq "the first look moves nothing and asks once, naming the issues" "|post 7 <!-- sipnship-first-look 21 22 -->" "$(fl_look '')"
+eq "a round only proposed is still the first look" "|post 7 <!-- sipnship-first-look 21 22 -->" "$(fl_look 'sipnship-proposal {"status":"proposed"}')"
+eq "the moves are listed by their titles" "2" "$(fl_look '' >/dev/null; grep -c '^- [A-Z][a-z ]* (#[0-9]*): from ' "$fl_out")"
+eq "a dry run lists them and posts nothing" "|" "$(fl_look '' no)"
+eq "with no drive issue to ask on, they are listed and nothing moves" "|" "$(fl_look '' yes '')"
+eq "asked and not answered: they stay, and it is not asked again" "|" "$(fl_look "$fl_asked")"
+eq "the builder's words move them, on the next look" "21 22|" "$(fl_look "$(printf '%s\n2026-03-01T11:00:00Z\tmaya\tMove them.' "$fl_asked")")"
+eq "other talk is no such word" "|" "$(fl_look "$(printf '%s\n2026-03-01T11:00:00Z\tmaya\tDo not move them yet' "$fl_asked")")"
+eq "a project whose rounds have started is set right as before" "21 22|" "$(fl_look 'sipnship-proposal {"status":"started","units":[]}')"
+eq "an issue not asked about moves while the asked one stays" "22|" "$(fl_look "$(printf '2026-03-01T10:00:00Z\tsipnship[bot]\t<!-- sipnship-first-look 21 -->')")"
+eq "the plan asks before it writes any of the moves" "1" "$(awk '/^first_look_gate / { a = NR } /stale_apply "\$stale"/ { b = NR } END { print (a && a < b) ? 1 : 0 }' "$root/scripts/drive/plan.sh")"
+eq "the builder's words are not read as a reply to a proposal" "1" "$(grep -c '|move them).*next  #' "$root/scripts/drive/approval.sh")"
+unset -f fl_look; rm -f "$fl_out"
