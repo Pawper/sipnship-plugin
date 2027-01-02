@@ -894,7 +894,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          # A sign-off only reads results and merges the change, so it takes the dispatched ref's history alone: a
+          # depth past its first commit is all of it, leaves no shallow mark, and skips every other branch and tag.
+          # The run's own script fetches the change and its base. Any other run takes everything.
+          fetch-depth: ${{ inputs.part == 'signoff' && 1000000 || 0 }}
       - name: Run the named parts and report "CI passed" on the commit
         env:
           GH_TOKEN: ${{ github.token }}

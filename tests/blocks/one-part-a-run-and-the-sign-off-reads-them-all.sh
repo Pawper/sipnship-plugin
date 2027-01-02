@@ -228,6 +228,8 @@ for pb_pair in "template:$root/templates/.github/workflows/ci.yml" "repository:$
     "$(printf '%s\n' "$pb_job" | grep -cF "format('dispatched {2}({0}) for #{1}', inputs.part, inputs.pr, inputs.measure != '' && 'measure ' || '')") $(printf '%s\n' "$pb_job" | grep -cF 'PART: ${{ inputs.part }}') $(printf '%s\n' "$pb_job" | grep -cF '${PART:+--part "$PART"}')"
   eq "a dispatch names the base every part joins, and the run is handed it ($pb_label)" "1 1" \
     "$(awk '/^  workflow_dispatch:/{on=1} on && /^      base:$/{n++} /^env:/{on=0} END{print n+0}' "$pb_ci") $(printf '%s\n' "$pb_job" | grep -cF 'BASE: ${{ inputs.base }}')"
+  eq "a sign-off fetches the dispatched ref's history alone, and any other run everything ($pb_label)" "1" \
+    "$(printf '%s\n' "$pb_job" | grep -cF "fetch-depth: \${{ inputs.part == 'signoff' && 1000000 || 0 }}")"
   eq "a run of one part is replaced only by a newer one of the same part ($pb_label)" "1" "$(grep -cF "format('line-{0}{1}{2}', inputs.pr, inputs.part != '' && format('-{0}', inputs.part) || '', inputs.measure != '' && '-measure' || '')" "$pb_ci")"
 done
 # After a fix (spec 009 rule 2): a test part that passed on the commit before
