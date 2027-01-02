@@ -59,7 +59,7 @@ here=$(dirname "$0")
 . "$here/comments-page-lib.sh"; . "$here/claim-lib.sh"; . "$here/taken-lib.sh"; . "$here/claimed-lib.sh"; . "$here/closed-lib.sh"; . "$here/closes-lib.sh"; . "$here/idle-lib.sh"; . "$here/pr-read-lib.sh"; . "$here/landing-unread-lib.sh"; . "$here/left-lib.sh"; . "$here/asked-lib.sh"; . "$here/set-aside-lib.sh"; . "$here/round-bound-lib.sh"; . "$here/propose-lib.sh"; . "$here/red-wait-lib.sh"
 . "$here/plan-leftovers-lib.sh"; . "$here/fix-side-lib.sh"; . "$here/app-post-lib.sh"; . "$here/twin-changes-lib.sh"; . "$here/fix-head-lib.sh"
 . "$here/folder-lib.sh"; . "$here/open-change-lib.sh"; . "$here/waiting-change-lib.sh"; . "$here/held-over-lib.sh"  # work an open change already covers is owed no agent; a question whose change is over is withdrawn
-. "$here/plan-ready-lib.sh"; . "$here/plan-reasons-lib.sh"  # every ready issue placed by one program (#3955), with what holds each back
+. "$here/add-only-lib.sh"; . "$here/plan-ready-lib.sh"; . "$here/plan-reasons-lib.sh"  # every ready issue placed by one program (#3955), with what holds each back
 
 # No GitHub call waits for ever (#1794): a call that has not answered in PLAN_GH_SECONDS (120) is stopped, the plan
 # names it on its error stream, and reads what that call would have told as not known, as for any failed call. A read
@@ -195,14 +195,14 @@ round=$(drop_settled_set_asides "$round" "$pr_list" "$snapshot")
 # issue touching files a running issue touches is held, naming it.
 plan_stage "round proposed"
 mocks_text=""; [ -f scripts/ci/mocks.txt ] && mocks_text=$(cat scripts/ci/mocks.txt)
-areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(areas_read .claude/areas.txt); PLAN_ADD_ONLY="";[ -f .claude/add-only.txt ] && PLAN_ADD_ONLY=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r' | tr -s ' \t\n' ' '); export PLAN_ADD_ONLY  # the paths this project's changes only add to, named in its own file (bundle-lib.sh, #4922)
+areas_text=""; [ -f .claude/areas.txt ] && areas_text=$(areas_read .claude/areas.txt); PLAN_ADD_ONLY=$(add_only_paths); export PLAN_ADD_ONLY  # the paths this project's changes only add to (add-only-lib.sh, #4922, #7376)
 past=$(past_spec_files "$(gitb log -n 300 --name-only --format='@@ %s' main 2>/dev/null || gitb log -n 300 --name-only --format='@@ %s' 2>/dev/null)")
 asked=$(asked_cancelled "$drive_comments" "$(asked_kept "$drive_comments" .scratch/drive/asked.tsv)"); ASKED_ISSUES=$asked; export ASKED_ISSUES; asked_notes=""  # issues the builder asked for by name keep their place until done (asked-lib.sh, #1930)
 held_only=$(held_only_building "$pull_links" "$pull_parts" "$(started_units "$drive_comments")" | tr "
 " " "); idle=$(idle_in_progress "$facts" "$pull_links" "$(gitb for-each-ref --format='%(committerdate:unix)%09%(refname:short)' refs/heads refs/remotes 2>/dev/null)" "$(date +%s)" "$(started_units "$drive_comments")" "" "$drive_started_at" | tr "\n" " "); plan_soft=$(plan_soft_deadline); left_reads=0; plan_left_until=$(( $(plan_elapsed) + ${PLAN_LEFT_SECONDS:-90} ))
 plan_ready_hold_reasons  # what holds each ready issue back, and why (plan-reasons-lib.sh)
 plan_owner_asks=" $(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "issue" && $5 == "yes" { printf "%s ", $2 }')"; plan_reasons0=$reasons; plan_first="$asked ${RUSH_ISSUES:-} $(asked_now "$drive_comments")"  # read once, not once an issue; the issues asked for first lead a short look and are never cut (#3876)
-plan_ready "$facts"  # one program over the whole board, however many issues are ready (plan-ready-lib.sh, #3955)
+plan_ready "$facts"; guesses=$(without_add_only "$guesses" "$PLAN_ADD_ONLY")  # one program over the whole board (plan-ready-lib.sh, #3955); a shared list is no shared file (#7376)
 folder_said=$(folder_note "$guesses" "$running" "$plan_listed" "$(issue_titles_from_facts "$facts")"); running=$(holding_rows "$running" "$plan_listed" "$pull_links
 $pull_parts")  # a whole folder holds nothing: the files named and the open change's own do (folder-lib.sh, #6967)
 # A paused change sent back with findings is work that can move; one mended and pushed is told to whoever paused it (#5160).

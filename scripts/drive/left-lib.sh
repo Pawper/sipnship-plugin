@@ -105,6 +105,30 @@ LEFT_AWK='
     }
     return seen + 0
   }
+  # 1 when every part of W, the words of what is left, says a person has to do it, so there is nothing for an agent to
+  # build (#7298). A part that starts with a word for building or changing something is work an agent can do.
+  function left_person_only(w,   s, P, n, i, p, seen) {
+    s = tolower(w); gsub(/;|[.] |, (and|plus|then) | then /, "\n", s)
+    n = split(s, P, "\n")
+    for (i = 1; i <= n; i++) {
+      p = P[i]; gsub(/^[ \t]+|[ \t.]+$/, "", p); if (p == "") continue
+      if (p ~ /^(build|implement|add|wire|apply|fix|make|write|test|ship|finish|hold|say|show|ask|tell|put|keep|stop|teach|let|detect)([^a-z]|$)/) return 0
+      if (p !~ /(needs?|needing|requires?|requiring|waits? (for|on)|waiting (for|on)) (a |the )?(real )?person($|[,):]| (at|to|with|in front) )/ &&
+          p !~ /^((a|an|the) ([a-z]+ )?(step|run|check|recording) )?(that )?only (a|the) (person|owner|builder) can/) return 0
+      seen = 1
+    }
+    return seen + 0
+  }
+  # Why nothing is started on TITLE whose newest note is SAY: nothing is left to build, or what is left is a person s to
+  # do (the note s words, else the "(left: ...)" of the title). "" when an agent has something to build.
+  function say_stop_why(title, say,   w) {
+    w = left_words(say)
+    if (left_nothing(w)) return "Its last note says nothing is left to build, so nothing is started; close it, or write a note saying what is left"
+    if (w == "" && match(title, /\(left: .*\)$/)) w = substr(title, RSTART + 7, RLENGTH - 8)
+    if (!left_person_only(w)) return ""
+    if (length(w) > 160) w = substr(w, 1, 157) "..."
+    return "What is left is a step only a person can take (" w "), so no agent is started on it; its steps are yours, as Instructions on it"
+  }
   # 1 when a release note itself says that all that is left needs a design call (#6593).
   function note_design_only(t) {
     return tolower(t) ~ /(everything|all|each|what)[^.;]{0,30}(left|remain[a-z]*)[^.;]{0,30}(needs?|waits? (for|on)|is|are) (only )?(a |an |the )?design (call|decision|choice)/

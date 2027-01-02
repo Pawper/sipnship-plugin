@@ -156,8 +156,8 @@ plan_units() {
     # An issue whose change will be held for the builder read (READ_ISSUES, from reads_held) is never bundled with one that is not.
     function reads(i) { return index(" " ENVIRON["READ_ISSUES"] " ", " " num[i] " ") > 0 }
     # Plugin and CI work shares one test suite, so it always goes together:
-    # any path under plugin/, scripts/ci/ or .github/ also carries "@tooling".
-    function tooling(f) { return (("," f) ~ /,(plugin|scripts\/ci|\.github)\//) ? f ",@tooling" : f }
+    # any path under plugin/, scripts/ci/ or .github/ also carries "@tooling", but for a list changes only add to (#7376).
+    function tooling(f,   t, m, i) { m = split(f, t, ","); for (i = 1; i <= m; i++) if (t[i] ~ /^(plugin|scripts\/ci|\.github)\// && !addonly(t[i])) return f ",@tooling"; return f }
     $1 == "G" && $2 != "" { n++; num[n] = $2; title[n] = $3; files[n] = tooling($4); par[n] = n; sz[n] = 1 }
     $1 == "R" && $2 != "" { r++; rtitle[r] = $2; rfiles[r] = tooling($3); rnum[r] = $4 }
     END {

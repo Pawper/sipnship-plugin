@@ -37,5 +37,17 @@ sed 's/printf .Held because this build waits[^;]*;/printf "<!-- sipnship-design-
 : > "$fd_dir/notes"; : > "$fd_dir/said"; printf '302\n' > "$fd_dir/labelled"
 FD_STATE=merged fd_run
 eq "a note whose words were dropped is still freed by its mark" "1" "$(grep -c '^302|No longer held' "$fd_dir/notes")"
-eq "the hold note puts the label on the build" "1" "$(grep -c "labels\[\]=queue:design-held" "$root/templates/scripts/ci/queue/held.sh")"
+# Holding the design change 71, whose body leaves the build 302 over, runs the queue's own step (specs/046, step 14).
+: > "$fd_dir/writes"
+(
+  . "$root/templates/scripts/ci/queue/held.sh"
+  gh() { case "$*" in *"pulls?state=open"*) echo '71:false' ;; *"pulls/71"*) echo 'Leftover: #302' ;; esac; }
+  pr_design_files() { printf 'specs/021-beds/spec.md\036'; }
+  design_change_why() { echo 'it changes the design of the beds'; }
+  pr_approval_state() { echo none; }
+  queue_note_post() { :; }; settle_held() { :; }; say() { :; }
+  gh_write() { printf '%s\n' "$*" >> "$fd_dir/writes"; }
+  here=$fd_dir hold_designs
+)
+eq "holding a design puts the label on the build left over from it" "1" "$(grep -c 'issues/302/labels -f labels\[\]=queue:design-held' "$fd_dir/writes")"
 rm -rf "$fd_dir"

@@ -23,5 +23,14 @@ eq "two changes to the same script are still one unit" "1" "$(printf '%s\n' "$ao
 ao_w1=$(PLAN_LISTED=" 1 10" plan_units "$(printf '1\tTell Maya when the hose is left on\tplugin/hermes/a.py,plugin/scripts/drive/plan.sh,plugin/scripts/drive/guess-lib.sh\n')" "$(printf 'Water the tomato bed by the weather\tplugin/scripts/drive/guess-lib.sh,plugin/scripts/drive/plan.sh\t10\n')" | grep -o 'shares: [^]]*')
 ao_w2=$(PLAN_LISTED=" 1 10" plan_units "$(printf '1\tTell Maya when the hose is left on\tplugin/scripts/drive/plan.sh,plugin/scripts/drive/guess-lib.sh\n')" "$(printf 'Water the tomato bed by the weather\tplugin/scripts/drive/plan.sh,plugin/scripts/drive/guess-lib.sh\t10\n')" | grep -o 'shares: [^]]*')
 eq "a hold names the first shared path by name, so two looks word it alike" "shares: plugin/scripts/drive/guess-lib.sh shares: plugin/scripts/drive/guess-lib.sh" "$ao_w1 $ao_w2"
-eq "the plan reads the project's own file and names no path itself" "1 0" "$(grep -c 'add-only.txt' "$root/scripts/drive/plan.sh") $(grep -c 'tests/blocks' "$root/scripts/drive/bundle-lib.sh")"
+eq "the plan reads the project's own file and names no path itself" "1 0" "$(grep -c 'PLAN_ADD_ONLY=$(add_only_paths)' "$root/scripts/drive/plan.sh") $(grep -c 'tests/blocks' "$root/scripts/drive/bundle-lib.sh")"
+# A list every change adds a line to is found from the history alone, with nothing for the project to set up (#7376).
+. "$root/scripts/drive/add-only-lib.sh"
+ao_log=$(printf '1\t0\tscripts/ci/mocks.txt\n5\t2\tsrc/beds.ts\n\n1\t0\tscripts/ci/mocks.txt\n3\t0\tsrc/hose.ts\n1\t1\tdesign/plants.txt\n\n2\t0\tscripts/ci/mocks.txt\n3\t0\tsrc/hose.ts\n1\t0\tdesign/plants.txt\n3\t0\tsrc/hose.ts\n1\t0\tdesign/plants.txt\n1\t0\tnotes.txt\n')
+eq "a list changed three times by added lines only is one; code, a list that loses lines and a new one are not" "scripts/ci/mocks.txt" "$(add_only_lists "$ao_log")"
+ao_four=$(printf '1\tShow the watering screen\tpackages/web/src/water.ts,scripts/ci/mocks.txt\n2\tCount the tomato plants\tplugin/hermes/checks.py,scripts/ci/mocks.txt\n3\tName the beds by their sun\tsrc/beds.ts,scripts/ci/mocks.txt\n4\tOnly add a screen to the list\tscripts/ci/mocks.txt\n')
+ao_bare=$(without_add_only "$ao_four" "scripts/ci/mocks.txt")
+eq "the list is left out of every issue that names other files, and kept by one that names only it" "1 1" "$(printf '%s\n' "$ao_bare" | grep -c 'mocks.txt') $(printf '%s\n' "$ao_bare" | grep -c '^4.*mocks.txt')"
+eq "four unrelated changes that share only a list are four agents" "4" "$(PLAN_ADD_ONLY="scripts/ci/mocks.txt" plan_units "$ao_bare" "" | grep -c '^unit')"
+eq "before: with the list read as a shared file they were one" "1" "$(plan_units "$ao_four" "" | grep -c '^unit')"
 unset -f ao_held

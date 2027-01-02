@@ -80,6 +80,6 @@ round_in_areas() {
 checked_round() {
   checked=$round
   [ "$nolist" = yes ] || return 0
-  cr_add=""; [ ! -f .claude/add-only.txt ] || cr_add=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r' | tr '\n' ' ')
+  cr_add=$(add_only_paths)
   checked=$(printf '%s\n' "$round" | no_list_shared "$cr_add"); running=$(printf '%s\n' "$running" | no_list_shared "$cr_add")
 }

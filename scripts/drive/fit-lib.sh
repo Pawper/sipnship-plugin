@@ -249,6 +249,6 @@ fit_dispatches() {
   claimed_dispatches  # an issue another starter holds is left out of its unit alone (#5522)
   printf '%s\n' "$approved" | grep -q '^dispatch ' || return 0
   ap_changes=$(change_files "$(round_changes "$comments" "$open_prs" "$pull_lines")"; unlanded_changes "$comments" "$inprog" "$pull_lines" "$ap_branches")  # work with no pull request yet keeps its files too (#5928)
-  ap_add=""; [ ! -f .claude/add-only.txt ] || ap_add=$(sed 's/#.*//' .claude/add-only.txt | tr -d '\r')
+  ap_add=$(add_only_paths)
   approved=$(approve_fit "$approved" "$ap_list" "$ap_add" "$ap_proposed" "$ap_changes" "$(publish_running "$comments")" "$(apart_lines "$comments")")
 }

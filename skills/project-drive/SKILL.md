@@ -591,6 +591,11 @@ The goal lines and what each means:
   whose remainder waits on another issue says `"remainder is X, which waits on #M"`, and N is held until M closes.
   One where all that is left is design calls says so, or writes a `Left:` line naming only those, and the plan holds N
   until N or its files change, or the design it names lands (#6593).
+  One where all that is left is a step only a person can take says so (`"remainder is X, which needs a person at the
+  machine"`), and posts the step as an `Instructions:` comment before it releases. The plan holds N and starts no agent
+  on it (#7298). When a hold line says that and the issue has no `Instructions:` comment, have one reader write it as in
+  "How to write an ask", post it with `comment.sh`, and set the issue to waiting on the owner. Once the step is done,
+  close the issue, or write a newer `Left:` line naming what an agent can build.
   An agent whose issue has nothing left to do until a check fails again says so (`claim.sh N release TOKEN "waits for a new failure"`), and the plan holds N, saying what it waits for on the Work tab, until the issue changes (#6413).
   One that waits for a number of landed changes or for a day says it in those words, first (`"waits for 20 landings"`,
   the number still to come, in digits; or `"not before 2027-01-05"`), and the plan holds N, saying what it waits for,

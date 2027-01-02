@@ -857,7 +857,7 @@ function clearRunnersTip() {
 var HOLD_KINDS = ["read", "wait"];
 
 // packages/core/src/queue-requests.ts
-var WORK_REQUEST_KINDS = ["start-round", "start-now", "start-next", "park", "hold-agent", "close-done", "send-agent", "look-now"];
+var WORK_REQUEST_KINDS = ["start-round", "start-now", "start-next", "park", "mark-standing", "hold-agent", "close-done", "send-agent", "look-now"];
 var isWorkRequest = (kind) => WORK_REQUEST_KINDS.includes(kind);
 var NO_NUMBER_KINDS = ["deploy-now", "clear-lock", "clear-runners", "start-round", "start-now", "look-now"];
 var namesNumber = (kind, pr) => !NO_NUMBER_KINDS.includes(kind) || (kind === "start-now" || kind === "clear-runners") && pr > 0;
@@ -879,6 +879,7 @@ var HANDLE_WORDS = {
   "start-now": "Start now",
   "start-next": "Start this next",
   park: "Park this",
+  "mark-standing": "Never start this",
   "hold-agent": "Hold it for me",
   "close-done": "Close, it is done",
   "send-agent": "Send an agent",
@@ -1837,12 +1838,13 @@ var HANDLE_TIPS = {
   hold: "Keeps this change out until it is released, for one you want to look at first. To only let other work go ahead, use Pause.",
   pause: "Sets this change aside so other work goes first. It joins no batch and does not land until you press Resume, and nobody is asked anything.",
   resume: "Takes the pause off, so this change goes on with the next round.",
+  "mark-standing": "For a list or a note you keep open on purpose: no round starts it and it leaves Work. It stays open on GitHub; remove its standing label there to bring it back.",
   "hold-agent": "Has the agent finish its step and stop, so you can look before it goes on. A pause is different: it only keeps the work from starting and asks nobody anything."
 };
 
 // packages/core/src/work-requests.ts
 var HOUR_MS = 60 * 60 * 1e3;
-var WAIT_MS = { "start-next": 24 * HOUR_MS, "start-now": 2 * HOUR_MS, "hold-agent": HOUR_MS, park: HOUR_MS, "close-done": HOUR_MS, "send-agent": HOUR_MS, "look-now": 10 * 60 * 1e3 };
+var WAIT_MS = { "start-next": 24 * HOUR_MS, "start-now": 2 * HOUR_MS, "hold-agent": HOUR_MS, park: HOUR_MS, "mark-standing": HOUR_MS, "close-done": HOUR_MS, "send-agent": HOUR_MS, "look-now": 10 * 60 * 1e3 };
 
 // packages/core/src/request-answer.ts
 var RESUME_AND_LAND = "Resume it and land it";
@@ -1879,7 +1881,7 @@ async function readRequests(fetchFn, base, repo, token) {
 var repoProp4 = { repo: { type: "string", description: "The repository, as owner/name." } };
 var queueRequestTool = {
   name: "queue_request",
-  description: "Make one of the dashboard's requests: clear-runners (stop what the machines are running, put the most urgent change on them first, and put what was stopped back in line; its words: " + clearRunnersTip() + "), land-next (the gentle landing of a green change), land-now (the rush), hold, release, drop, cancel and deploy-now on the queue, and start-next, start-round (Start next), start-now, park, hold-agent and close-done on Work. Answers with the line the dashboard's chip shows. An agent's machine token may ask for start-next, land-next, hold and clear-runners; the others need the builder's own sign-in.",
+  description: "Make one of the dashboard's requests: clear-runners (stop what the machines are running, put the most urgent change on them first, and put what was stopped back in line; its words: " + clearRunnersTip() + "), land-next (the gentle landing of a green change), land-now (the rush), hold, release, drop, cancel and deploy-now on the queue, and start-next, start-round (Start next), start-now, park, mark-standing, hold-agent and close-done on Work. Answers with the line the dashboard's chip shows. An agent's machine token may ask for start-next, land-next, hold and clear-runners; the others need the builder's own sign-in.",
   inputSchema: { type: "object", properties: { ...repoProp4, kind: { type: "string", enum: [...REQUEST_KINDS] }, number: { type: "integer", minimum: 1, description: "The pull request (queue kinds) or the issue (Work kinds); not needed for deploy-now and start-round; for start-now, the one issue to start now, or none for the whole round; for clear-runners, the one change to put on the machines first, or none for the most urgent." }, reason: { type: "string", maxLength: REASON_CAP, description: "Why, in a line; drop needs one." }, resume: { type: "boolean", description: "For land-next and land-now on a paused change: resume it first and land it, as one request." }, holdKind: { type: "string", enum: [...HOLD_KINDS], description: "For hold: read (for the builder to read, the default) or wait (only to wait its turn; the reason names each change it waits for, as #N, and it lets go by itself once they have landed)." } }, required: ["repo", "kind"], additionalProperties: false }
 };
 var requestsTool = {
