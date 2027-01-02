@@ -97,7 +97,7 @@ fi
 # (#3107, #3103); --issue (a caller or a test asking for one by number) is left alone.
 ri=$(rollover_if_due "$issue_given" "$issue" "$count" drive "$here"); issue=$(printf '%s' "$ri" | cut -f1); count=$(printf '%s' "$ri" | cut -f2)
 running=""; started=""; ever=""
-if [ -n "$issue" ]; then
+if [ -n "$issue" ]; then . "$here/look-cache-lib.sh"; look_cache_drop "issue-$issue"; [ $(( (${count:-0} + 99) % 100 )) -lt 79 ] || count=""  # its comments afresh, never a copy this look kept (#7381); the count again only near a new page
   [ -n "$count" ] || count=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.comments' 2>/dev/null | tr -d '\r')
   rows=$(round_rows "$issue" "$count" "$list")
   # Each comment's id, a tab, then its body on one line; the bodies alone for the running round.

@@ -85,12 +85,13 @@ eq "a comment posted is sent as it is" "api -X POST $op_u -f body=Hello" "$(op_s
 eq "one list gives each thread's comment count and the issues waiting on the builder" "43 |140" \
   "$( . "$root/scripts/drive/issue-reads-lib.sh"; . "$root/scripts/drive/comments-page-lib.sh"; gh() { printf '42\t12\t\n43\t140\twaiting\n'; }; plan_open_threads; printf '%s|' "$PLAN_WAITING"; printf '%s\n' "$COMMENT_COUNTS" | awk -F'\t' '$1 == 43 { print $2 }')"
 # One whole look, counted by script and by kind against the stand-in (tests/look-count.sh): measured 62 calls with
-# the shared reads off and 46 with them on, the drive issue's 15 reads down to 7.
+# the shared reads off and 46 with them on, the drive issue's 15 reads down to 7. Publishing reads the drive issue's two
+# pages afresh (#7381), since a round posted while the look ran must be the one it edits: 8, the newest page three times.
 lk_dir=$(mktemp -d)
 lk_out=$(timeout 900 sh "$root/tests/look-count.sh" "$lk_dir" 2>/dev/null)
 eq "a look answers repeated reads from its own folder" "yes" "$(printf '%s\n' "$lk_out" | sed -n 's/^calls: [0-9]* (answered from the look.s own reads: \([0-9]*\))$/\1/p' | awk '{ print ($1 > 0) ? "yes" : "no" }')"
-eq "...the drive issue's newest page is read twice, before the round is posted and after, not five times" "2" "$(awk -F'\t' '$3 ~ /issues\/900\/comments\?per_page=100&page=2$/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
-eq "...the drive issue and its comments are at most 7 calls of the look" "yes" "$(printf '%s\n' "$lk_out" | awk -F'\t' '$1 == "kind" && $2 == "the drive issue and its comments" { print ($3 <= 7) ? "yes" : "no" }')"
+eq "...the drive issue's newest page is read three times: by the look, afresh before the round is posted (#7381) and after, not five" "3" "$(awk -F'\t' '$3 ~ /issues\/900\/comments\?per_page=100&page=2$/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"
+eq "...the drive issue and its comments are at most 8 calls of the look" "yes" "$(printf '%s\n' "$lk_out" | awk -F'\t' '$1 == "kind" && $2 == "the drive issue and its comments" { print ($3 <= 8) ? "yes" : "no" }')"
 eq "...and the look still publishes its round and starts what was asked" "1 1" "$(grep -c '^published: Published the round on #900' "$lk_dir/out") $(grep -c '^start: 1 request' "$lk_dir/out")"
 eq "...and leaves no kept answer behind" "0" "$(find "$lk_dir/home/.sipnship/look-cache" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
 eq "...a red change's comments are read once by the fix-owed look, not once a question" "1" "$(awk -F'\t' '$1 == "fix-owed" && $3 ~ /issues\/42\/comments/ && $5 == "call"' "$lk_dir/log" | wc -l | tr -d ' ')"

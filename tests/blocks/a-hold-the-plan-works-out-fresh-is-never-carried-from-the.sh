@@ -142,3 +142,10 @@ eq "a kept later mark that it was seen puts it back" "" "$(PLAN_SIGHTING_BODY_KE
 eq "a read of the bodies that fails holds from what was kept" "hold 90" "$(gh() { return 1; }; PLAN_SIGHTING_BODY_KEPT=$lt_dir/bodies.tsv; PLAN_SIGHTING_CACHE=$lt_dir/none-cache.tsv; sighting_ready_holds "$lt_facts" | awk -F'\t' '{ print $1, $2 }')"
 eq "the plan takes the kept claims, the kept sightings and the unread branches when it is short of time" "3" "$(grep -o 'claimed_kept_holds\|sighting_kept_holds\|BRANCH_HOLD_UNREAD=yes' "$root/scripts/drive/plan-reasons-lib.sh" | wc -l | tr -d ' ')"
 rm -rf "$lt_dir"
+# Publishing reads the drive issue afresh (#7381): another look may have posted a round while this one planned, and
+# editing an older comment left the approval reading the other look's round and refusing every goal of this one.
+pf_dir=$(mktemp -d); mkdir -p "$pf_dir/cache/b-issue-99" "$pf_dir/cache/b-lists"
+printf 'status: proposed\n' > "$pf_dir/round.txt"; printf 'beds src/beds/\n' > "$pf_dir/areas.txt"
+( SIPNSHIP_LOOK_CACHE="$pf_dir/cache" sh "$root/scripts/drive/publish-round.sh" --dry-run --issue 99 --areas "$pf_dir/areas.txt" "$pf_dir/round.txt" >/dev/null 2>&1 )
+eq "publishing a round drops what the look kept of the drive issue, and only that" "b-lists" "$(ls "$pf_dir/cache" 2>/dev/null | grep '^b-' | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "$pf_dir"
