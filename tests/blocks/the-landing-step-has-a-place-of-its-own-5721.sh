@@ -1,11 +1,11 @@
 section 'the landing step has a place of its own, and is never left queued for one that has gone (#5721)'
-# The queue's run takes a runner carrying only the mark "landing" while CI_LANDING_RUNNER is on, and the project's
-# machines as before while it is off, unset, asked for with anywhere=true, or where QUEUE_RUNS_ON names another machine.
+# One pool (spec 009): the queue's run asks for the project's Windows machines and holds none aside, whatever a
+# leftover CI_LANDING_RUNNER says, and where QUEUE_RUNS_ON names another machine it keeps that one.
 lp_w="$root/templates/.github/workflows/queue-drain.yml"; lp_q="$root/templates/scripts/ci"
 lp_on() { node "$root/tests/runs-on-eval.js" "$lp_w" drain-windows runs-on x "$@" | tr -d ' "'; }
-eq "the run takes the landing place only while the setting is on" "[landing] [self-hosted,windows] [self-hosted,windows]" "$(lp_on CI_LANDING_RUNNER=on) $(lp_on CI_LANDING_RUNNER=off) $(lp_on UNRELATED=1)"
+eq "the run asks for any Windows machine, never a place of its own" "[self-hosted,windows] [self-hosted,windows] [self-hosted,windows]" "$(lp_on CI_LANDING_RUNNER=on) $(lp_on CI_LANDING_RUNNER=off) $(lp_on UNRELATED=1)"
 eq "a project that named another machine for the queue keeps it" "[self-hosted,shed]" "$(lp_on CI_LANDING_RUNNER=on 'QUEUE_RUNS_ON=["self-hosted","shed"]')"
-eq "the rescue's way back skips the place" "2" "$(grep -c "inputs.anywhere != 'true' &&" "$lp_w")"
+eq "the Linux place's way back is the one left that skips it" "1" "$(grep -c "inputs.anywhere != 'true' &&" "$lp_w")"
 
 # A Linux label (#6983) takes a Linux place of its own while that is on, and otherwise the label, never Windows.
 lp_lin() { node "$root/tests/runs-on-eval.js" "$lp_w" drain runs-on x inputs.runs_on= QUEUE_RUNS_ON=linux-build "$@" | tr -d ' "'; }
@@ -30,7 +30,7 @@ lp_keep() { # CURRENT RUNNERS: the variable's writes
   (cd "$lp_dir" && . "$lp_q/signoff-lib.sh" && say() { :; } && set_repo_var() { printf '%s=%s' "$1" "$2"; } && gh_write() { case "$*" in *CI_LINUX*) printf '%s\n' "$lp_lcur" ;; *) printf '%s\n' "$lp_cur" ;; esac; } && lp_cur=$1 && signoff_runner_keep yes "$2")
 }
 lp_gone=$(printf '1\tgarden-1\tonline\tself-hosted,windows\n2\tgarden-landing\toffline\tlanding\n')
-eq "the setting follows the place" "CI_LANDING_RUNNER=on CI_LANDING_RUNNER=off  " "$(lp_keep '' "$lp_runners") $(lp_keep on "$lp_gone") $(lp_keep on "$lp_runners") $(lp_keep '' "$lp_gone")"
+eq "the workflow no longer names the Windows place, so nothing keeps its setting" "   " "$(lp_keep '' "$lp_runners") $(lp_keep on "$lp_gone") $(lp_keep on "$lp_runners") $(lp_keep '' "$lp_gone")"
 lp_linux=$(printf '1\tgarden-7\tonline\tself-hosted,linux,linux-build\n2\tgarden-linux-landing\tonline\tlinux-landing\n')
 eq "the Linux setting follows the Linux place" "CI_LINUX_LANDING=on CI_LINUX_LANDING=off" "$(lp_keep '' "$lp_linux") $(lp_lcur=on; lp_keep '' "$lp_gone")"
 

@@ -414,12 +414,12 @@ jobs:
         if: always()
         run: git config --local --unset-all http.https://github.com/.extraheader || true
 
-  # Where the project has a landing place (a runner carrying only the mark "landing", added by add-runner.ps1 in its one
-  # administrator run) and the variable CI_LANDING_RUNNER is "on", the run takes that place, which no test part can, so
-  # it never waits behind one. Off or unset, or a run asked for with anywhere=true, takes the machines it did before.
+  # One pool (spec 009, "One pool of machines"): the run asks for any of the project's Windows machines, in GitHub's
+  # line like any other job, and holds none aside. It holds its machine only while it works: a drain that only waits
+  # ends (scripts/ci/queue/wait.sh) and the next finished check starts it again.
   drain-windows:
     if: ${{ !inputs.runs_on && (vars.QUEUE_RUNS_ON == '' || contains(vars.QUEUE_RUNS_ON, 'windows') || (inputs.anywhere == 'true' && vars.QUEUE_RUNS_ON == 'linux-landing')) && !inputs.rehearse && (github.event_name != 'workflow_run' || ((github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'batch-'))) && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || (startsWith(github.event.workflow_run.head_branch, 'batch-') && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)))) || (github.event.workflow_run.head_branch == github.event.repository.default_branch && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))) }}
-    runs-on: ${{ (vars.CI_LANDING_RUNNER == 'on' && inputs.anywhere != 'true' && (vars.QUEUE_RUNS_ON == '' || vars.QUEUE_RUNS_ON == 'windows') && fromJSON('["landing"]')) || startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON != 'linux-landing' && vars.QUEUE_RUNS_ON || 'windows')) }}
+    runs-on: ${{ startsWith(vars.QUEUE_RUNS_ON, '[') && fromJSON(vars.QUEUE_RUNS_ON) || fromJSON(format('["self-hosted","{0}"]', vars.QUEUE_RUNS_ON != 'linux-landing' && vars.QUEUE_RUNS_ON || 'windows')) }}
     timeout-minutes: 60
     defaults:
       run:

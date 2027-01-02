@@ -11,6 +11,9 @@ if [ -n "$al_ps" ]; then
   al_d=$(mktemp -d)
   mkdir -p "$al_d/.github/workflows" "$al_d/root"
   cp "$root/templates/.github/workflows/queue-drain.yml" "$al_d/.github/workflows/queue-drain.yml"
+  # The shipped queue no longer names a place (spec 009, one pool); a project set up before still does, so the copy says so.
+  printf '# runs-on: ${{ vars.CI_LANDING_RUNNER }}
+' >> "$al_d/.github/workflows/queue-drain.yml"
   cat > "$al_d/probe.ps1" <<'ALPROBE'
 param([string]$Script, [string]$Top)
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
