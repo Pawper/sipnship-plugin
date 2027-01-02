@@ -2021,6 +2021,9 @@ var LANDING_WORDS = {
   handle: "Add the landing place",
   copy: "Add only the queue's landing place for this project: run scripts/ci/add-runner.ps1 with -Landing from an elevated PowerShell. Windows asks me once.",
   done: "Landing has its own place, so a finished change never waits behind tests.",
+  /** A choice, never a step that is owed (spec 047). */
+  faster: (machine, onLinux) => `${onLinux ? "Your changes land on the same Linux machines your tests use, so one can wait behind tests. A small Linux machine just for landing" : "A faster place for landing"} is available on ${machine}. It is your choice: it is also added the next time you approve adding a machine.`,
+  fasterCopy: "Add the Linux landing place for this project: run scripts/ci/add-linux-runner.ps1 -Landing in an ordinary PowerShell. It needs no administrator.",
   missing: (machine) => `Landing has no place of its own yet, so a finished change can wait behind tests. Adding it takes one yes from you on ${machine}.`,
   offline: (machine) => `The landing place is offline, so landing waits for the same runners as your tests. Adding it again starts it, with one yes from you on ${machine}.`,
   asked: (machine) => `The landing place has been asked for on ${machine}. Windows asks for your yes there.`,

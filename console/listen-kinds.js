@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const permissions = require('./permissions');
 const claudeCode = require('./claude-code');
+const { addLinuxMachines } = require('./linux-machines');
 const { PERMISSION_IDS, SCAN_FOLDERS } = require('./request-rules');
 
 const PROMPT_WAIT_MS = 10 * 60000;
@@ -76,8 +77,9 @@ async function addRunner(ctx, param) {
     if (count) {
       // Which names the script picked is its own rule's; the new online ones are what to count.
       const online = rows.filter((x) => !before.has(x[0]) && !LANDING_NAME.test(x[0]) && x[1] === 'online').length;
-      if (online >= count) return { outcome: 'done', facts: {} };
+      if (online >= count) { addLinuxMachines(ctx); return { outcome: 'done', facts: {} }; }
     } else if (rows.some((x) => x[0] === param && x[1] === 'online')) {
+      addLinuxMachines(ctx);
       return { outcome: 'done', facts: { runner: param } };
     }
     if (ctx.now() >= until) return { outcome: 'not-online', facts: count ? {} : { runner: param } };
