@@ -19,3 +19,5 @@ instructions-command-span command
 choice-command command
 instructions-grants-permissions instructions
 instructions-page-only instructions
+instructions-nine-steps toomany
+instructions-eight-steps instructions

@@ -182,6 +182,7 @@
 . "$root/tests/blocks/builds-that-find-a-place-and-the-rescue-of-a-build-stuck-on.sh"
 . "$root/tests/blocks/a-part-of-mains-own-check-that-overruns-is-ended-and-tried.sh"
 . "$root/tests/blocks/an-ask-with-choices-recommends-one.sh"
+. "$root/tests/blocks/a-database-change-that-only-adds-runs-with-no-ask.sh"
 . "$root/tests/blocks/a-job-says-what-it-is-for.sh"
 . "$root/tests/blocks/a-dispatched-run-never-reports-a-false-green.sh"
 . "$root/tests/blocks/a-label-added-after-opening-is-read-live.sh"

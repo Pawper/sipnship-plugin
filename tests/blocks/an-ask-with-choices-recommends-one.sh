@@ -37,11 +37,12 @@ eq "a choice that starts with another word is not reading" "one" "$(printf 'Shou
 # The words of an ask in the shape, held to what a builder who is not technical can answer (Maya's rooftop-garden app).
 ap_fx="$fx/ask-plain"
 ap_cases=$(grep -v '^#' "$ap_fx/checks.txt" | tr -d '\r')
-eq "the plain-words list has its cases" "18" "$(printf '%s\n' "$ap_cases" | grep -c .)"
+eq "the plain-words list has its cases" "20" "$(printf '%s\n' "$ap_cases" | grep -c .)"
 printf '%s\n' "$ap_cases" | while read -r ap_name ap_want; do
   [ -n "$ap_name" ] || continue
   eq "the plain-words case $ap_name reads $ap_want" "$ap_want" "$(ask_check < "$ap_fx/$ap_name.md")"
 done
+eq "a list longer than the card keeps says the limit, and the drive's skill names it" "yes yes" "$(ask_fix toomany | grep -q 'more than eight steps, and the card shows eight' && echo yes) $(grep -q 'eight at most: the card keeps no more' "$root/skills/project-drive/SKILL.md" && echo yes)"
 eq "ask_verdict reads only the shape: the bad ask is still one" "one" "$(ask_verdict < "$ap_fx/bad-technical.md")"
 eq "each plain-words fault says how to fix it, with an example" "yes yes yes" "$(ask_fix longname | grep -q 'Start every choice with a name of a few words' && echo yes) $(ask_fix pointer | grep -q 'Give it as their benefit' && echo yes) $(ask_fix jargon | grep -q 'Say it as a decision about their project' && echo yes)"
 eq "the skill carries the bad ask and its rewrite, and both read as the check says" "2 longname one" "$(grep -c -e 'Should the watering job close both gaps at once?' -e 'Should every change to the watering schedule be tested before it is added?' "$root/skills/project-drive/SKILL.md") $(ask_check < "$ap_fx/bad-technical.md") $(ask_check < "$ap_fx/rewritten.md")"

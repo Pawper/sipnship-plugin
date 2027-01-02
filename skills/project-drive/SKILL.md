@@ -1093,21 +1093,26 @@ Both are fixtures of the check (the plugin's `tests/fixtures/ask-plain/`). The s
   reason, and a later ask on the issue replaces an earlier one. To put an issue in front of the builder for an
   ask left earlier, post it again (rewritten in this shape when it is not), then set the State.
 - **A held change that adds a migration is run by the drive, not asked for (spec 050, open decision answered
-  "on its own").** Before writing any ask about it, find out what can already run: the database company's
-  tool installed, signed in, able to see this project's database (read-only checks that take no typed input).
-  With one, run the dry run, apply once, confirm from the database, mark the manual's line Done with the date on
-  the change's branch, and say on the change in plain words what was added. A change that only adds (a new
-  table with row access rules, a new column with a fixed default, a new index, type, comment) needs no yes;
-  one that removes, renames or changes anything, or changes stored rows, always waits for the builder's own
-  yes, asked as a decision with the count of what would be lost. With no way in, ask only for a sign-in in the
-  browser, never a command and never a password in a command. The script that does all of this is built in a
-  later piece of #7182; until it lands, run the provider's tool yourself by the same steps.
+  "on its own").** Never write an ask about running it before trying. For a Supabase project, once the change's
+  checks pass and it is not held for the builder's read, run this one script from the project's folder and write
+  no database command of your own: `node "<the Plugin path>/scripts/migrate/run.js" PR`. It looks for the signed-in
+  command line, does a dry run, applies once, confirms from the database, says on the change what was added and
+  marks the manual's line with the date on the change's branch (update a worktree of that branch before you add
+  to it). It runs only files that only add. Its first words say what happened:
+  - `done:` nothing more to do; the change lands when its checks pass again.
+  - `held:` leave it held and say on the change why. When it needs the builder's yes (a file removes, renames or
+    changes something), ask it as a decision, saying what would be lost with a count read from the database; only
+    the builder's own answer counts, and the script never takes a yes.
+  - `no way in:` ask only for a sign-in in the browser, never a command and never a password in a command.
+  - `failed:` read why, fix the database file on the change; never run the database update by hand to get past it.
+  For another database company, find the signed-in tool (read-only checks that take no typed input), and by the
+  same rules run its dry run, apply once, confirm and mark the line.
 - A step the owner does outside the app (add a secret, bring a runner online) is Instructions,
   never a decision, and the last resort: before writing one, say on the issue why the app, the service or a
   runner cannot do it; a step the app could do with a button becomes an issue for that button instead. Start
   the comment's first line with the word `Instructions:` and a short title. Then one or two plain sentences:
   what this turns on for the builder and why it cannot be done for them. Then the steps as a numbered list,
-  each one action. **Never a command to type (spec 050):** no step, question or choice tells the builder to
+  each one action, and eight at most: the card keeps no more, so a longer list is refused. **Never a command to type (spec 050):** no step, question or choice tells the builder to
   run a command, show a fenced block or a code span that starts with a program and what to do with it, or send
   them to a terminal, a command prompt or PowerShell. Look for what you can already run first: see whether the
   tool is installed and signed in, and run it yourself; when it needs a sign-in, ask for that in the browser;

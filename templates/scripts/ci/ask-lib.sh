@@ -48,7 +48,7 @@ ask_verdict() { ask_read 0; }
 #   pointer    the recommendation's reason points at an issue's section, a file or a number
 #   jargon     the question or a choice's name carries a script, file, label or path
 #   folded     one question stands for several decisions (it names a count of them, or asks to approve them all)
-#   command    (Instructions too) it tells the builder to type a command: spec 050, awk function typed
+#   command    (Instructions too) it tells the builder to type a command: spec 050, awk function typed;  toomany: (Instructions) more steps than the card keeps, eight
 ask_check() { ask_read 1; }
 
 # ask_signature < COMMENTS
@@ -181,13 +181,13 @@ ask_read() {
         if (!first) { first = k; continue }
         if (is_choice(S[k])) {
           if (step && stext ~ /`/ && wordcount(sans_code(stext)) < 4) bare = 1
-          step = 1; stext = S[k]; continue
+          step++; stext = S[k]; continue
         }
         if (!step) { if (substr(S[k], 1, 3) != "```" && substr(S[k], 1, 1) != ">" && wordcount(S[k]) >= 5) open = 1; continue }
         stext = stext "\n" S[k]
       }
       if (step && stext ~ /`/ && wordcount(sans_code(stext)) < 4) bare = 1
-      if (!open) return "noreason"
+      if (!open) return "noreason"; if (step > 8) return "toomany"
       return bare ? "barecommand" : "instructions"
     }
     # An Instructions comment that tells the builder to type a command: a fenced block, or any line that does.
@@ -212,7 +212,7 @@ ask_read() {
         L[++n] = R[k]
       }
       for (k = 1; k <= n; k++) if (L[k] != "") break
-      if (k <= n && tolower(L[k]) ~ /^(\*\*)?[ \t]*instructions[ \t]*(\*\*)?[ \t]*:/) return check == 1 ? (instr_command(orig) ? "command" : instr_check(orig)) : (check == 2 ? "none" : "instructions")
+      if (k <= n && tolower(L[k]) ~ /^(\*\*)?[ \t]*instructions[ \t]*(\*\*)?[ \t]*:/) return check == 1 ? (instr_command(orig) ? "command" : instr_check(cut(orig, "<!--", "-->"))) : (check == 2 ? "none" : "instructions")
       for (at = 1; at <= n; at++) {
         if (!is_choice(L[at])) continue
         num = L[at]; sub(/[.)].*/, "", num)
@@ -276,13 +276,13 @@ ask_fix() {
   case "$1" in
     none) printf '%s\n' 'no ask or Instructions comment was left on it in the last ten minutes, so the builder would find nothing to answer. First leave one comment: what happened, in a plain sentence or two; the question, as a decision about their project; two to four choices, each a short name, a colon and what it means for them, one ending "Recommended." with how it helps them. For a step only they can do, start the comment with "Instructions:" and number the steps. An ask left earlier is not read as the reason for this wait, so post it again' ;;
     longname) printf '%s\n' 'a choice has no short name, so the card cuts it off mid-sentence. Start every choice with a name of a few words (80 characters at most), then a colon, then what it means for them, such as "2. Ask for changes: say what to change, and your agent makes it before anything lands."' ;;
+    toomany) printf '%s\n' 'its Instructions have more than eight steps, and the card shows eight, so the builder would follow a list with its ending missing. Keep it to eight steps or fewer: join what is done on one page into one step, or leave a second set of Instructions once the first is done' ;;
     noreason) printf '%s\n' 'its Instructions open with no plain sentence saying what this turns on for the builder and why the app cannot do it for them. After the first line, add one or two sentences such as "This lets the frost alert reach your phone. Only you can do it, because the key belongs to your account.", then the numbered steps; the last step says how to tell it worked' ;;
     barecommand) printf '%s\n' 'a step of its Instructions holds a command with no words of its own. Say in plain words what the command does before it, such as "2. Start the sensor hub on your rooftop network (this connects the soil sensors): " and then the command, shown whole; never ask a person to make a secret by a command' ;;
     command) printf '%s\n' 'it asks the builder to type a command (a command in the steps, the question or a choice, or words that send them to a terminal, a command prompt or PowerShell). Look for what you can already run: see whether the tool is installed and signed in, and run it yourself. If it needs a sign-in, ask for that in the browser. If the step really is theirs, say which page to open and what to press' ;;
     pointer) printf '%s\n' 'the reason after "Recommended" points at where something is written (a section of an issue, a file, a number) instead of saying what the builder gets. Give it as their benefit, such as "Recommended, so the frost alert reaches your phone before tonight."' ;;
     jargon) printf '%s\n' 'its question or the name of a choice carries one of our working words: a script or file name, a label name or a path. Say it as a decision about their project, such as "Should the watering reminders wait for your read?", and keep the working words out of it (a term such as pull request is fine, said plainly)' ;;
-    folded) printf '%s
-' 'its one question stands for several decisions, so the builder could only approve them all together. Write each decision as its own question with its own choices and exactly one recommendation, and name only that issue'"'"'s own work in it; the review then walks through them one step at a time' ;;
+    folded) printf '%s\n' 'its one question stands for several decisions, so the builder could only approve them all together. Write each decision as its own question with its own choices and exactly one recommendation, and name only that issue'"'"'s own work in it; the review then walks through them one step at a time' ;;
     other) printf '%s\n' 'its question names another issue, so the builder is asked about two pieces of work at once. An ask is about the one issue it is posted on: say only what to look at for this one, and give the other issue its own question, with its own choices and one recommendation' ;;
     twice) printf '%s\n' 'the same question was already posted on another issue in the last day. Each issue gets its own ask, saying what to look at for that issue alone, so the builder never reviews one change twice; write this one for this issue only' ;;
     question) printf '%s\n' 'its ask is a question with no choices. Turn it into choices: keep the question on its own line, then a numbered list of two to four, your best guess first, ending "Recommended." and a short reason why; for an open question, give a draft to say yes to and a last choice such as "I will write my own on the issue."' ;;

@@ -181,6 +181,7 @@ shell-1 the suite runs the parts a change touches, and says where it is
 shell-5 the suite split one file a block reads as the one script it was
 shell-5 a release builds only what is new since the published head (#3911)
 shell-6 an ask with choices recommends one
+shell-6 a database change that only adds runs with no ask
 shell-6 a job says what it is for
 shell-1 a dispatched run never reports a false green
 shell-6 the drive reads answers
