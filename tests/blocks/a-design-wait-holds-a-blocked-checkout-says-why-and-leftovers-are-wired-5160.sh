@@ -68,3 +68,10 @@ eq "two runs at once leave every moved-aside file in place" "6" "$mv_have"
 rm "$mv_g/clone/row3.txt"
 (cd "$mv_g/clone" && checkout_restore_moved "row3.txt" 2>/dev/null)
 eq "a moved-aside file found missing is brought back with main's content" "row 3" "$(cat "$mv_g/clone/row3.txt" 2>/dev/null)"
+# A Start this next on an issue that is set aside, with no note saying why, is answered in plain words (#7358).
+pl_bc=$(printf '2026-12-04T22:00:00Z\tmaya\tQueue request: start-next #72 by maya\n')
+pl_bf=$(printf 'issue\t72\tAdd the compost bin\tstate:blocked\tno\t\n')
+eq "a start asked for on a set-aside issue is found with a reason" "72${dw_t}it is set aside, and nothing on it says what it needs first" "$(plan_unstartable "$pl_bc" "$pl_bf")"
+eq "the answer is posted on the drive issue, with no issue number in its reason" "1" "$(pl_post 'on 5' "$pl_bc" "$pl_bf" "" "" | grep -cF 'log 5 Queue answer: start-next #72: not-started: it is set aside')"
+eq "once it is answered nothing more is said" "" "$(plan_unstartable "$(printf '%s\n2026-12-04T22:30:00Z\tsipnship[bot]\tQueue answer: start-next #72: not-started: x\n' "$pl_bc")" "$pl_bf")"
+eq "a ready issue is not answered" "" "$(plan_unstartable "$pl_bc" "$(printf 'issue\t72\tAdd the compost bin\tstate:ready\tno\t\n')")"

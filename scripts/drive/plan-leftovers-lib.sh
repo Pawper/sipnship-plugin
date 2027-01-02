@@ -68,6 +68,31 @@ plan_freed() {
     }'
 }
 
+# plan_unstartable COMMENTS FACTS: "N<TAB>WHY" for each issue a "Start this next" still waits on (no later answer) that is
+# open but set aside, parked or waiting, so no round can place it. WHY is plain words, with no number.
+plan_unstartable() {
+  printf '%s\n' "$1" | tr -d '\r' | PU_FACTS=$2 awk -F'\t' '
+    $3 ~ /^Queue answer: start-next #[0-9]+: / { n = $3; sub(/^[^#]*#/, "", n); sub(/:.*/, "", n); delete asked[n]; next }
+    $3 ~ /^Queue request: start-next #[1-9][0-9]* by [A-Za-z0-9][A-Za-z0-9-]*(: .*)?$/ {
+      split($3, w, " "); n = w[4]; who = w[6]; sub(/^#/, "", n); sub(/:$/, "", who)
+      if ($2 != who && $2 !~ /\[bot\]$/) next
+      if (!(n in asked)) order[++c] = n; asked[n] = 1
+    }
+    END {
+      m = split(ENVIRON["PU_FACTS"], L, "\n")
+      for (i = 1; i <= m; i++) { split(L[i], f, "\t"); if (f[1] == "issue") { open[f[2]] = 1; lab[f[2]] = tolower(f[4]) } }
+      for (i = 1; i <= c; i++) {
+        n = order[i]; if (!(n in asked) || !(n in open)) continue
+        l = "," lab[n] ","; gsub(/state: /, "state:", l); gsub(/ /, "-", l); why = ""
+        if (l ~ /,state:blocked,/) why = "it is set aside, and nothing on it says what it needs first"
+        else if (l ~ /,state:parked,/) why = "it is parked, so it is not in any round"
+        else if (l ~ /,state:waiting-on-(owner|you),/) why = "it is waiting on you for an answer"
+        else if (l ~ /,state:waiting-on-service,/) why = "it is waiting on an outside service"
+        if (why != "") print n "\t" why
+      }
+    }'
+}
+
 # plan_leftovers_post AUTO COMMENTS FACTS REASONS SAID: posts what is owed, each once, and prints one line for each.
 # AUTO is auto_drive_state's word and issue ("off 5"); SAID plan_findings_read's lines.
 plan_leftovers_post() {
@@ -79,6 +104,11 @@ plan_leftovers_post() {
     ! app_post_log_text "$pl_drive" "$pl_answer" || printf 'answered: %s\n' "$pl_answer"
   done
   pl_tab=$(printf '\t')
+  # A start asked for on an issue that is set aside, parked or waiting is answered in words, so the builder hears why it did not start.
+  plan_unstartable "$2" "$3" | while IFS="$pl_tab" read -r pl_n pl_why; do
+    pl_answer="Queue answer: start-next #$pl_n: not-started: $pl_why"
+    ! app_post_log_text "$pl_drive" "$pl_answer" || printf 'answered: %s\n' "$pl_answer"
+  done
   plan_freed "$2" "$3" "$4" | while IFS="$pl_tab" read -r pl_n pl_title pl_after; do
     pl_note=$(freed_note "$2" "$pl_n" "$pl_title" "$pl_after" "${1%% *}"); [ -n "$pl_note" ] || continue
     ! app_post_note_text "$pl_drive" "$pl_note" "the drive" || printf '%s\n' "$pl_note" | sed -n '1s/^/freed: /p'
