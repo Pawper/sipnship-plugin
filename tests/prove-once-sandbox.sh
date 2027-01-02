@@ -79,11 +79,12 @@ esac
 exit 0'
 
 # pos_queue DIR ARGS...: the queue run from DIR/work as it is run, under the set -e merge-queue.sh sets, with the
-# stand-in gh first on the PATH. Prints what it said, then "rc N". POS_TRACE=FILE traces the queue and every shell it starts (SHELLOPTS=xtrace, each line starts with its process number), stderr in FILE.
+# stand-in gh first on the PATH. Prints what it said, then "rc N". The timeout only ends a hung queue; a check never fails
+# on how long it took (#7332): a loaded Windows machine ran past the old 300 s and failed nine cases with rc 124. POS_TRACE=FILE traces the queue and every shell it starts (SHELLOPTS=xtrace, each line starts with its process number), stderr in FILE.
 pos_queue() {
   pos_d=$1; shift
   ( cd "$pos_d/work" && { [ -z "${POS_TRACE:-}" ] || { exec 2>"$POS_TRACE"; PS4='+$$ '; export PS4; }; } && PATH="$pos_d/bin:$PATH" POS_DIR=$pos_d QUEUE_WORKTREE="$pos_d/wt" QUEUE_WAIT_MINUTES=1 QUEUE_PROOF_RETRY_SECONDS=0 \
-      QUEUE_BATCH_WAKE=${QUEUE_BATCH_WAKE:-wait} QUEUE_GATHER_SLEEP=0 QUEUE_LOCK_BEAT=0 GH_TOKEN=test timeout 300 ${POS_TRACE:+env SHELLOPTS=xtrace} sh scripts/ci/merge-queue.sh "$@" ) 2>&1; echo "rc $?"
+      QUEUE_BATCH_WAKE=${QUEUE_BATCH_WAKE:-wait} QUEUE_GATHER_SLEEP=0 QUEUE_LOCK_BEAT=0 GH_TOKEN=test timeout "${POS_QUEUE_TIMEOUT:-1800}" ${POS_TRACE:+env SHELLOPTS=xtrace} sh scripts/ci/merge-queue.sh "$@" ) 2>&1; echo "rc $?"
 }
 # pos_landed DIR N: "yes" when origin's main holds pull request N's batch merge, else "no".
 pos_landed() { if git --git-dir="$1/origin.git" log --format=%s main | grep -q "^Merge PR #$2 into batch-"; then echo yes; else echo no; fi; }

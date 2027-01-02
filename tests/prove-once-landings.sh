@@ -90,12 +90,14 @@ po_l_woken_live() {
 
 # Side by side, a bounded number at a time; each waited for by its own process number, never "wait" for all.
 po_l_cases="refused lone landnow redfix last red ghfail redfix_red redfix_base base_stop in_run left woken woken_red woken_live"
+# Fewer at a time on Windows, where every process start is slow and a busy machine is shared with other checks (#7332).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) po_l_jobs=${PROVE_ONCE_JOBS:-4} ;; *) po_l_jobs=${PROVE_ONCE_JOBS:-10} ;; esac
 po_l_pids=""; po_l_n=0
 for po_l_c in $po_l_cases; do
   po_l_copy "$po_l_c"
   ( set +e; "po_l_$po_l_c" "$po_l_base/$po_l_c" ) > "$po_l_base/$po_l_c.log" 2>&1 &
   po_l_pids="$po_l_pids $!"; po_l_n=$((po_l_n + 1))
-  if [ "$po_l_n" -ge "${PROVE_ONCE_JOBS:-10}" ]; then for po_l_p in $po_l_pids; do wait "$po_l_p" || true; done; po_l_pids=""; po_l_n=0; fi
+  if [ "$po_l_n" -ge "$po_l_jobs" ]; then for po_l_p in $po_l_pids; do wait "$po_l_p" || true; done; po_l_pids=""; po_l_n=0; fi
 done
 for po_l_p in $po_l_pids; do wait "$po_l_p" || true; done
 po_l_got() { cat "$po_l_base/$1/$2" 2>/dev/null || echo "(no result: see $po_l_base/$1.log)"; }
