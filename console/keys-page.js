@@ -2,22 +2,32 @@
 // sipnship keys --request FILE
 //
 // The one page where a builder pastes a password or key, on their own computer (specs/049-secrets-once). The request
-// file names what is needed and never holds a value. The page shows a box for each name that shows nothing typed;
-// "Do these steps" does the steps, here only "save for this computer": the named value in the project's own .env,
-// refused while git would save that file with the code. A value is held in this process only while it is written:
-// it is never printed, logged, put on a command line or sent to SipNShip.
+// file names what is needed, where each goes, and never holds a value. The page shows a box for each name that shows
+// nothing typed; "Do these steps" does the fixed steps it lists: set at the hosting service and set for the checks
+// (keys-steps.js), and "save for this computer": the named value in the project's own .env, refused while git would
+// save that file with the code. A value is held in this process only while the steps run: it is never printed,
+// logged, put on a command line or sent to SipNShip.
 
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { execFileSync, spawn } = require('./child');
+const steps = require('./keys-steps');
 
 const NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const MOST_VALUES = 10;
 const VALUE_MAX = 4000;
 const BODY_MAX = 50000;
 const WAIT_MS = 15 * 60 * 1000;
+// Where a value can go, in the order the steps are done: the ones that can be refused first, saving here last.
+const PLACES = {
+  host: { step: 'Set at the hosting service', happens: 'Set at your hosting service.', done: 'Set at the hosting service' },
+  checks: { step: 'Set for the checks', happens: "Set as a secret for your project's checks on GitHub.", done: 'Set for the checks' },
+  computer: { step: 'Save for this computer', happens: "Saved in this project's private settings file on this computer.", done: 'Saved on this computer' },
+};
+const usesOf = (v) => v.use || ['computer'];
+const HOST_KEY = '__hosting_key';
 const NOT_IGNORED = "Git would save this project's .env file with the code, so nothing was saved. Ask your agent to add .env to .gitignore, then open this page again.";
 
 const defaultOpen = (url) => {
@@ -40,7 +50,8 @@ function readRequest(text) {
   if (!Array.isArray(r.values) || !r.values.length || r.values.length > MOST_VALUES) return { problem: `A request names between 1 and ${MOST_VALUES} values.` };
   const seen = new Set();
   for (const v of r.values) {
-    if (!only(v, ['name', 'what', 'where', 'find'])) return { problem: 'Each value holds "name", "what", "where" and "find", and never the value itself.' };
+    if (!only(v, ['name', 'what', 'where', 'find', 'use'])) return { problem: 'Each value holds "name", "what", "where", "find" and "use", and never the value itself.' };
+    if (v.use !== undefined && !(Array.isArray(v.use) && v.use.length && new Set(v.use).size === v.use.length && v.use.every((u) => Object.prototype.hasOwnProperty.call(PLACES, u)))) return { problem: '"use" lists where the value goes: "computer", "host", "checks".' };
     if (typeof v.name !== 'string' || !NAME.test(v.name) || seen.has(v.name)) return { problem: 'Each name is different, in capital letters, digits and underscores, such as DATABASE_URL.' };
     seen.add(v.name);
     if (!line(v.what, 300)) return { problem: `Say what ${v.name} is, in "what".` };
@@ -63,6 +74,15 @@ const lineOf = (name) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=\\s*(.*)$`)
 function savedNames(root, names) {
   const lines = readEnv(root).split(/\r?\n/);
   return names.filter((n) => lines.some((l) => { const m = lineOf(n).exec(l); return !!m && !['', '""', "''"].includes(m[1].trim()); }));
+}
+
+/** The saved value of a name, only where its line reads back exactly as this page writes one; else undefined. */
+function savedValue(root, name) {
+  const held = readEnv(root).split(/\r?\n/).map((l) => lineOf(name).exec(l)).filter(Boolean).pop();
+  if (!held) return undefined;
+  const raw = held[1].trim();
+  const value = /^'[^']*'$|^"[^"\\$`]*"$/.test(raw) ? raw.slice(1, -1) : raw;
+  return value && quoted(value) === raw ? value : undefined;
 }
 
 /** The value as a settings file holds it, or undefined when it cannot be held there safely. */
@@ -111,17 +131,22 @@ function page(title, body) {
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 16px">${body}</body>`;
 }
 
-function keysPage(request, saved, action) {
+function keysPage(request, saved, action, ready) {
   const boxes = request.values.map((v) => {
     const has = saved.includes(v.name);
     const where = v.where ? `<a href="${esc(v.where)}" target="_blank" rel="noopener noreferrer">Open the page it is on</a>. ` : '';
     return `<fieldset style="border:0;padding:0;margin:1.5rem 0"><label><strong>${esc(v.name)}</strong><br>${esc(v.what)}<br>${where}${v.find ? esc(v.find) : ''}
 <input type="password" name="${esc(v.name)}" autocomplete="off"${has ? '' : ' required'} placeholder="${has ? 'Already saved on this computer. Paste only to change it.' : 'Paste it here'}" style="font:inherit;padding:.5rem;width:100%;box-sizing:border-box"></label></fieldset>`;
   }).join('\n');
+  const asked = Object.keys(PLACES).filter((p) => request.values.some((v) => usesOf(v).includes(p)));
+  const hostKey = ready.needsHostKey ? `<fieldset style="border:0;padding:0;margin:1.5rem 0"><label><strong>Your ${esc(ready.host.label)} key</strong><br>${esc(ready.host.label)}'s tool is not signed in on this computer. This key signs it in for these steps only, and is not kept.
+<input type="password" name="${HOST_KEY}" autocomplete="off" required placeholder="Paste it here" style="font:inherit;padding:.5rem;width:100%;box-sizing:border-box"></label></fieldset>` : '';
+  const list = asked.map((p) => `<li>${esc(PLACES[p].step)}: ${esc(request.values.filter((v) => usesOf(v).includes(p)).map((v) => v.name).join(', '))}</li>`).join('');
+  const lead = asked.length === 1 && asked[0] === 'computer' ? 'These stay on this computer. SipNShip does not receive them' : 'These go only to the places listed below. SipNShip does not receive them';
   return page(`Add your keys for ${request.change}`, `<h1>Add your keys for ${esc(request.change)}</h1>
-<p>These stay on this computer. SipNShip does not receive them, and what you type here is not shown to your agent. They are saved in a file that other programs on this computer can open.</p>
-<form id="f">${boxes}
-<p>What happens: each value is saved in this project's private settings file on this computer.</p>
+<p>${lead}, and what you type here is not shown to your agent.${asked.includes('computer') ? ' A value saved on this computer is in a file that other programs on it can open.' : ''}</p>
+<form id="f">${boxes}${hostKey}
+<p>What happens when you press the button:</p><ol>${list}</ol>
 <p><button type="submit" style="${BUTTON}">Do these steps</button> <button type="button" id="later" style="${BUTTON}">Not now</button></p>
 </form>
 <script>
@@ -141,17 +166,52 @@ later.addEventListener('click', () => send({ later: true }));
 }
 
 /**
+ * Does the steps the request lists. Returns { lines } of what was done and, where a step failed, { wrong } naming it
+ * and what was left undone. A value is held only in the arguments here; no tool's output is read.
+ */
+function doSteps(root, request, typed, held, ready, tools) {
+  const lines = [];
+  const namesFor = (p) => request.values.filter((v) => usesOf(v).includes(p)).map((v) => v.name);
+  const asked = Object.keys(PLACES).filter((p) => namesFor(p).length);
+  for (const [i, place] of asked.entries()) {
+    const set = [];
+    let why = '';
+    if (place === 'computer') {
+      const save = Object.fromEntries(namesFor(place).filter((n) => n in typed).map((n) => [n, typed[n]]));
+      why = (Object.keys(save).length && saveForThisComputer(root, save)) || '';
+      if (!why) set.push(...namesFor(place));
+    } else {
+      for (const n of namesFor(place)) {
+        const ok = place === 'host' ? steps.setAtHost(ready, n, held[n], tools) : steps.setForChecks(ready, root, n, held[n], tools);
+        if (!ok) { why = `${place === 'host' ? `${ready.host.label}'s tool` : "GitHub's tool"} would not set ${n}. Check the value and that you are signed in to an account that can change this project, then open this page again.`; break; }
+        set.push(n);
+      }
+    }
+    if (set.length) lines.push(`${PLACES[place].done}: ${set.join(', ')}.`);
+    if (why) {
+      const left = asked.slice(i + 1).map((p) => PLACES[p].step.toLowerCase());
+      return { lines, wrong: `Not finished: ${why}${left.length ? ` Not done: ${left.join(', ')}.` : ''}` };
+    }
+  }
+  return { lines };
+}
+
+/**
  * Opens the page and waits for its one press. The address holds a word made for this run, and only this computer's
  * own page is answered. Resolves to the exit code: 0 done, 1 not saved, 2 nothing entered or no usable request.
  */
-async function keys({ request: file, root, out = process.stdout, cwd = process.cwd(), open = defaultOpen, timeoutMs = WAIT_MS, onListening } = {}) {
+async function keys({ request: file, root, out = process.stdout, cwd = process.cwd(), open = defaultOpen, timeoutMs = WAIT_MS, onListening, env = process.env, run, find } = {}) {
   if (!file) { out.write('Name the request: sipnship keys --request FILE\n'); return 2; }
   let text;
   try { text = fs.readFileSync(path.resolve(cwd, file), 'utf8'); } catch { out.write('The request file could not be read.\n'); return 2; }
   const { request, problem } = readRequest(text);
   if (problem) { out.write(`${problem}\n`); return 2; }
   const dir = root || require('./wake').mainRoot(cwd);
-  if (!envLeftOut(dir)) { out.write(`${NOT_IGNORED}\n`); return 1; }
+  const uses = new Set(request.values.flatMap(usesOf));
+  if (uses.has('computer') && !envLeftOut(dir)) { out.write(`${NOT_IGNORED}\n`); return 1; }
+  const tools = { env, ...(run && { run }), ...(find && { find }) };
+  const ready = steps.prepare(dir, uses, tools);
+  if (ready.problem) { out.write(`${ready.problem} Nothing was changed.\n`); return 1; }
   const names = request.values.map((v) => v.name);
   const action = `/${crypto.randomBytes(16).toString('hex')}`;
 
@@ -166,7 +226,7 @@ async function keys({ request: file, root, out = process.stdout, cwd = process.c
     };
     const own = `127.0.0.1:${port}`;
     if (req.headers.host !== own || req.url !== action || (req.headers.origin && req.headers.origin !== `http://${own}`)) return send(404, page('Not here', '<p>Nothing here.</p>'));
-    if (req.method === 'GET') return send(200, keysPage(request, savedNames(dir, names), action));
+    if (req.method === 'GET') return send(200, keysPage(request, savedNames(dir, names), action, ready));
     if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json' || pressed) return send(404, page('Not here', '<p>Nothing here.</p>'));
     let body = '';
     let got;
@@ -182,16 +242,23 @@ async function keys({ request: file, root, out = process.stdout, cwd = process.c
       if (v.length > VALUE_MAX) return send(400, `<p>The value for ${esc(name)} is too long. Nothing was saved.</p>`);
       if (v) values[name] = v;
     }
-    const missing = names.filter((n) => !(n in values) && !savedNames(dir, names).includes(n));
+    const hostKey = ready.needsHostKey && got && got.values && typeof got.values[HOST_KEY] === 'string' ? got.values[HOST_KEY].trim() : '';
+    const held = {};
+    for (const v of request.values) {
+      if (v.name in values) held[v.name] = values[v.name];
+      else if (usesOf(v).some((u) => u !== 'computer')) held[v.name] = savedValue(dir, v.name);
+    }
+    const missing = request.values.filter((v) => !held[v.name] && !(usesOf(v).join() === 'computer' && savedNames(dir, names).includes(v.name))).map((v) => v.name);
+    if (ready.needsHostKey && !hostKey) missing.push(`your ${ready.host.label} key`);
     pressed = true;
-    if (missing.length) {
-      const say = `Nothing was entered for ${missing.join(', ')}. Nothing was saved.`;
+    if (missing.length || hostKey.length > VALUE_MAX) {
+      const say = missing.length ? `Nothing was entered for ${missing.join(', ')}. Nothing was changed.` : 'That hosting key is too long. Nothing was changed.';
       return send(200, `<p>${esc(say)}</p>`, { code: 2, say });
     }
-    const wrong = Object.keys(values).length ? saveForThisComputer(dir, values) : undefined;
-    if (wrong) return send(200, `<p>${esc(wrong)}</p>`, { code: 1, say: wrong });
-    const say = `Saved on this computer: ${names.join(', ')}.`;
-    return send(200, `<h1>Done</h1><p>${esc(say)}</p><p>You can close this page. The values are not shown again.</p>`, { code: 0, say });
+    const done = doSteps(dir, request, values, held, ready, { ...tools, hostKey });
+    const lines = done.lines.map((l) => `<li>${esc(l)}</li>`).join('');
+    const say = [...done.lines, ...(done.wrong ? [done.wrong] : [])].join(' ');
+    return send(200, done.wrong ? `${lines ? `<p>Done:</p><ul>${lines}</ul>` : ''}<p>${esc(done.wrong)}</p>` : `<h1>Done</h1><ul>${lines}</ul><p>You can close this page. The values are not shown again.</p>`, { code: done.wrong ? 1 : 0, say });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   port = server.address().port;
