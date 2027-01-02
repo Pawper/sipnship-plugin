@@ -49,6 +49,16 @@ lp_wake() { : > "$lp_dir/posts"; LP_DIR=$lp_dir LP_SINCE=$(date -u -d "$1" +%Y-%
 eq "a run waiting ten minutes for the place starts again anywhere, and only then is stopped" "workflows/queue-drain.yml/dispatches -f inputs[anywhere]=true;runs/77/cancel;" "$(lp_wake '-10 minutes')"
 eq "a run that has just been asked for is left to wait" "" "$(lp_wake '-1 minute')"
 
+# With no check finishing and no change moving, GitHub's timer does the same, and nothing else.
+lp_tick() { : > "$lp_dir/posts"; LP_DIR=$lp_dir LP_SINCE=$(date -u -d "$1" +%Y-%m-%dT%H:%M:%SZ) PATH="$lp_dir/bin:$PATH" GH_REPO=o/r REF=main sh "$lp_q/queue/wake.sh" unstick 2>&1; }
+eq "the timer starts a run that waited for a gone place again" "1 2" "$(lp_tick '-10 minutes' | grep -c 'started again on any machine') $(grep -c . "$lp_dir/posts")"
+eq "a run just asked for is left, and the timer starts nothing of its own" "1 0" "$(lp_tick '-1 minute' | grep -c 'No drain has waited too long') $(grep -c . "$lp_dir/posts")"
+lp_wk="$root/templates/.github/workflows/queue-wake.yml"
+lp_due() { node "$root/tests/runs-on-eval.js" "$lp_wk" unstick if schedule "$@" | tr -d ' '; }
+eq "the timer takes a machine only where the queue lands on Linux" "true true false false false" \
+  "$(lp_due QUEUE_RUNS_ON=linux-landing) $(lp_due QUEUE_RUNS_ON=linux-build CI_LINUX_LANDING=on) $(lp_due QUEUE_RUNS_ON=linux-build) $(lp_due QUEUE_RUNS_ON=windows CI_LINUX_LANDING=on) $(lp_due UNRELATED=1)"
+unset lp_wk; unset -f lp_tick lp_due
+
 # The one administrator run adds the place with its one mark and no other, and turns the setting on.
 lp_ps1="$lp_q/add-runner.ps1"
 eq "the install gives the place its one mark and no default label, and turns the setting on" "1 1" "$(grep -c -F '@("--labels", "landing", "--no-default-labels")' "$lp_ps1") $(grep -c -F 'gh variable set CI_LANDING_RUNNER --repo $repo --body on' "$lp_ps1")"

@@ -5,7 +5,11 @@
 # lock, merges nothing on GitHub and pushes nothing: everything happens in a
 # copy of the checkout in a temporary folder, which goes when it ends.
 #
+# "place" asks the machine alone, after a landing step failed there (queue-drain.yml): main is fetched from GitHub
+# afresh and its packages installed, with no change merged in and no type-check, so a red says nothing of any change.
+#
 # Usage: sh scripts/ci/queue/rehearse.sh main
+#        sh scripts/ci/queue/rehearse.sh place        (REHEARSE_BRANCH, default main)
 #        sh scripts/ci/queue/rehearse.sh "12 15"   (open changes, merged in that order)
 # Needs GH_REPO and GH_TOKEN for named changes. The install and the type-check
 # are the queue's own (queue/checkout.sh, queue/tc-cache.sh).
@@ -15,7 +19,7 @@ say_fail() { echo "Rehearsal failed: $*"; exit 1; }
 what=$(printf '%s' "${1:-}" | tr ',#' '  ' | tr -s ' ' | sed 's/^ //; s/ $//')
 prs=""
 case "$what" in
-  main) ;;
+  main|place) ;;
   ''|*[!0-9\ ]*) say_fail "say \"main\", or the numbers of open changes to merge in (for example \"12 15\")." ;;
   *) prs=$what ;;
 esac
@@ -42,7 +46,13 @@ main_dir=$tmp/none # no packages to link from: every one is fetched
 # An empty manifest, so reading "main's" workspace members finds none instead of complaining that it is missing.
 mkdir -p "$main_dir" && : > "$main_dir/package.json" || say_fail "no temporary folder could be made."
 
-sha=$(git -C "$src" rev-parse HEAD) || say_fail "main's commit could not be read."
+# A drain that failed may have left the checkout on a batch's branch, so the place check takes GitHub's own main.
+at=HEAD
+if [ "$what" = place ]; then
+  gitb -C "$src" fetch -q origin "${REHEARSE_BRANCH:-main}" || say_fail "the code could not be fetched on this machine."
+  at=FETCH_HEAD
+fi
+sha=$(git -C "$src" rev-parse "$at") || say_fail "main's commit could not be read."
 git clone -q --no-checkout "$src" "$wt" && git -C "$wt" checkout -q -B rehearsal "$sha" || say_fail "the copy of main could not be made."
 echo "Rehearsing on main at $(printf '%s' "$sha" | cut -c1-8), on $(hostname 2>/dev/null) ($(uname -s 2>/dev/null)). Nothing is merged on GitHub or pushed."
 
@@ -118,6 +128,8 @@ prove_fetch() {
   done
 }
 prove_fetch
+
+[ "$what" != place ] || { echo "The place can fetch the code and install the packages."; exit 0; }
 
 typecheck=${QUEUE_TYPECHECK_COMMAND:-}
 ts_roots=$(git -C "$wt" ls-files -- tsconfig.json '*/tsconfig.json' | sed 's#/tsconfig\.json$##; s#^tsconfig\.json$#.#')

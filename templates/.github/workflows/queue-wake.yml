@@ -34,6 +34,9 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  # For the "unstick" job alone, which runs only where the queue lands on Linux; elsewhere the timer takes no machine.
+  schedule:
+    - cron: "8,18,28,38,48,58 * * * *"
 
 # The workflow's own token may dispatch a workflow, and nothing else here.
 permissions:
@@ -113,3 +116,43 @@ jobs:
           WAKE_MODE: ${{ ((github.event_name == 'pull_request_target' && github.event.action == 'unlabeled' && (github.event.label.name == 'queue:paused' || github.event.label.name == 'queue:hold')) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') || github.event_name == 'workflow_run') && 'now' || 'notice' }}
         shell: bash --noprofile --norc -eo pipefail {0}
         run: sh scripts/ci/queue/wake.sh "$WAKE_MODE"
+
+  # A drain left waiting for a Linux place that has gone is started again by the "notice" job when something happens.
+  # When nothing does (no check finishing, no change moving), this timer does it, with SipNShip unreachable too
+  # (spec 047). It runs on the project's other machines, since the place takes only its own mark.
+  unstick:
+    if: ${{ github.event_name == 'schedule' && contains(vars.QUEUE_RUNS_ON, 'linux') && (vars.QUEUE_RUNS_ON == 'linux-landing' || vars.CI_LINUX_LANDING == 'on') }}
+    runs-on: ${{ contains(fromJSON('RUNS_ON_JSON'), 'self-hosted') && fromJSON('["self-hosted"]') || fromJSON('RUNS_ON_JSON') }}
+    timeout-minutes: 5
+    concurrency:
+      group: queue-wake-unstick
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: sparse
+        shell: RUN_SHELL
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: ${{ runner.os != 'Windows' }}
+        with:
+          ref: ${{ github.ref_name }}
+          sparse-checkout: scripts/ci
+          path: sparse
+          fetch-depth: 1
+      - name: Start a drain again when one waits for a place that has gone
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        run: sh scripts/ci/queue/wake.sh unstick
+      # The same step for a machine that is not Windows; a failure there is a missed look the next one covers.
+      - name: Start a drain again when one waits for a place that has gone
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        shell: bash --noprofile --norc -eo pipefail {0}
+        run: sh scripts/ci/queue/wake.sh unstick

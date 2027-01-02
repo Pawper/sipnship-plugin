@@ -1,7 +1,8 @@
 #!/bin/sh
 # What a project's setup does once its first pull request is merged, so the
 # person is handed no command: bring the project folder up to date, add the
-# build machines (the one step Windows asks the person about), start the
+# build machines (the one step Windows asks the person about; where the
+# computer already has a Linux beside Windows, machines there too), start the
 # runner watch, make GitHub require the check on main and turn on the queue's
 # self-landing, so a green change lands with no command. It says what it
 # did, and is safe to run again: machines already added raise no prompt.
@@ -56,6 +57,18 @@ if [ "$runners" -gt 0 ]; then
     have=$(machines) || have=0
     [ "$have" -ge "$runners" ] || stop "Build machines: $have of $runners are added. Run this again and press Yes when Windows asks."
     echo "Build machines: $have added."
+    # The same one yes covers the faster place for the queue's run (spec 047), where this computer already has what it
+    # needs. This side is not the administrator's, as that script asks. A computer without it is told nothing.
+    linux=scripts/ci/add-linux-runner.ps1
+    if [ -f "$linux" ] && grep -qs 'vars.CI_LINUX_LANDING' .github/workflows/queue-drain.yml \
+      && ! gh api 'repos/{owner}/{repo}/actions/runners?per_page=100' --jq '.runners[].labels[].name' 2>/dev/null | tr -d '\r' | grep -qx linux-landing \
+      && "$ps" -NoProfile -ExecutionPolicy Bypass -File "$linux" -Check >/dev/null 2>&1; then
+      if "$ps" -NoProfile -ExecutionPolicy Bypass -File "$linux" >/dev/null 2>&1; then
+        echo "Faster place: added in the Linux this computer already has."
+      else
+        echo "Faster place: it could not be added, so everything runs on Windows as before."
+      fi
+    fi
   fi
   if "$ps" -NoProfile -ExecutionPolicy Bypass -File 'scripts/ci/runner-watch-install.ps1' >/dev/null 2>&1; then
     echo "Runner watch: started."

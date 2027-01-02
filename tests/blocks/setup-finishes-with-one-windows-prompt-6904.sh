@@ -72,6 +72,27 @@ mv "$sf_d/state/unread" "$sf_d/state/was-unread"; echo yes > "$sf_d/state/land"
 sf_rc=0; sf_run --runners 0 >/dev/null || sf_rc=$?
 eq "a project with no machines of its own gets no prompt and no watch" "0 protect" "$sf_rc $(tr '\n' ' ' < "$sf_d/state/did" | sed 's/ $//')"
 
+# Where this computer already has a Linux beside Windows, the same yes adds machines there too, the queue's place among them.
+cp "$root/templates/scripts/ci/add-linux-runner.ps1" "$sf_d/garden/scripts/ci/"
+cp "$sf_d/bin/powershell" "$sf_d/powershell.plain"
+cat > "$sf_d/bin/powershell" <<'SFLX'
+#!/bin/sh
+case "$*" in
+  *add-linux-runner*-Check*) [ ! -f "$SF_STATE/no-linux" ] ;;
+  *add-linux-runner*) echo linux >> "$SF_STATE/did" ;;
+  *) exec sh "$SF_STATE/../powershell.plain" "$@" ;;
+esac
+SFLX
+sf_linux() { echo 0 > "$sf_d/state/machines"; : > "$sf_d/state/did"; sf_out=$(sf_run --runners 2); sf_seen="$(grep -c '^linux$' "$sf_d/state/did") $(printf '%s\n' "$sf_out" | grep -c '^Faster place: added')"; }
+sf_linux
+eq "after the Windows yes, a computer with Linux gets the machines there" "1 1" "$sf_seen"
+: > "$sf_d/state/no-linux"; sf_linux
+eq "a computer without it is told nothing" "0 0 0" "$sf_seen $(printf '%s\n' "$sf_out" | grep -c 'Faster place')"
+mv "$sf_d/state/no-linux" "$sf_d/state/had-no-linux"; : > "$sf_d/state/did"
+sf_run --runners 2 >/dev/null
+eq "machines already added raise no prompt and add nothing in Linux" "0" "$(grep -c -e '^linux$' -e '^prompt$' "$sf_d/state/did")"
+cp "$sf_d/powershell.plain" "$sf_d/bin/powershell"
+
 (cd "$sf_d/garden" && git checkout -q -b side) >/dev/null 2>&1
 : > "$sf_d/state/did"
 sf_rc=0; sf_out=$(sf_run --runners 3) || sf_rc=$?

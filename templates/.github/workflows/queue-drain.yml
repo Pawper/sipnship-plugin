@@ -332,6 +332,7 @@ jobs:
             echo "::warning title=The rebuild runs on a hosted runner::scripts/ci/generated-paths.txt names a rebuild, and this drain runs on a hosted $RUNNER_OS runner. If the rebuild needs your machine (a JDK, Windows), set the repository variable QUEUE_RUNS_ON to that runner's label."
           fi
       - name: Drain the queue
+        id: drain
         if: steps.app.outputs.stop != 'yes' && steps.recent.outputs.skip != 'yes' && steps.due.outputs.skip != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -352,6 +353,19 @@ jobs:
           git config user.name "merge-queue"
           git config user.email "merge-queue@users.noreply.github.com"
           sh scripts/ci/merge-queue.sh --drain
+      # Spec 047, "How it moves", step 3: a landing step that failed on the Linux place may have failed because of the
+      # place. This asks the place alone, with no change merged in: can it fetch main and install its packages? This
+      # step failing is what sends the queue back to Windows; a change's own failure leaves it passing. SipNShip reads it
+      # by name (core's ./queue-place), so the two are renamed together.
+      - name: Check the faster place after the landing step failed
+        if: failure() && steps.drain.outcome == 'failure' && runner.os == 'Linux' && vars.QUEUE_RUNS_ON == 'linux-landing'
+        timeout-minutes: 15
+        env:
+          QUEUE_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+          REHEARSE_BRANCH: ${{ github.event.repository.default_branch || github.ref_name }}
+        run: |
+          [ -z "$QUEUE_PACKAGES_TOKEN" ] || export GH_PACKAGES_TOKEN="$QUEUE_PACKAGES_TOKEN"
+          sh scripts/ci/queue/rehearse.sh place
       # When no drain is owed, the machines kept for landing still follow the
       # need, at this schedule's ten-minute pace: all but one go back to pull
       # requests' checks while nothing waits green and no batch runs, and a

@@ -17,7 +17,10 @@
 # mark "landing" or "linux-landing", which is then off or gone) is asked for again on any machine (Windows, where the
 # queue had been moved to "linux-landing") and its waiting run stopped, so the queue is never queued for good for a place nothing offers.
 #
-# Usage: sh scripts/ci/queue/wake.sh now|notice   (GH_TOKEN, GH_REPO, REF)
+#   unstick  GitHub's timer (queue-wake.yml): the waiting-for-the-place check above and nothing else, for a run left
+#            waiting with no finished check or change activity to hear (spec 047)
+#
+# Usage: sh scripts/ci/queue/wake.sh now|notice|unstick   (GH_TOKEN, GH_REPO, REF)
 here=$(cd "$(dirname "$0")" && pwd)
 mode=${1:-notice}
 repo=${GH_REPO:?GH_REPO}
@@ -25,7 +28,7 @@ wf=${QUEUE_DRAIN_WORKFLOW_FILE:-queue-drain.yml}
 
 runs=$(gh api "repos/$repo/actions/workflows/$wf/runs?per_page=10" --jq '.workflow_runs[] | select(.display_title != "Queue rehearsal") | [.status, .updated_at] | @tsv' 2>/dev/null | tr -d '\r')
 queued=$(printf '%s\n' "$runs" | awk -F'\t' '$1 == "queued" || $1 == "waiting" || $1 == "pending" { n++ } END { print n + 0 }')
-if [ "$queued" -gt 0 ]; then
+if [ "$queued" -gt 0 ] || [ "$mode" = unstick ]; then
   for id in $(gh api "repos/$repo/actions/workflows/$wf/runs?status=queued&per_page=5" --jq '.workflow_runs[].id' 2>/dev/null | tr -d '\r' | grep -x '[0-9][0-9]*'); do
     since=$(gh api "repos/$repo/actions/runs/$id/jobs" --jq '.jobs[] | select(.status == "queued") | [.created_at, (.labels | join(","))] | @tsv' 2>/dev/null | tr -d '\r' | awk -F'\t' '$2 == "landing" || $2 == "linux-landing" { print $1; exit }')
     [ -n "$since" ] || continue
@@ -38,6 +41,7 @@ if [ "$queued" -gt 0 ]; then
       exit 0
     fi
   done
+  [ "$mode" != unstick ] || { echo "No drain has waited too long for the faster place."; exit 0; }
   echo "A drain is already waiting to start; it will read this change too."
   exit 0
 fi

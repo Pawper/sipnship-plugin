@@ -6,7 +6,7 @@ od_has() { sed '/^  rehearse:/,$d' "$od_f" | grep -cF -- "$1"; }
 eq "a start by hand takes the machine's label" "1" "$(od_has '      runs_on:')"
 eq "naming one runs that drain there and never the Windows job too" "1 1 1" \
   "$(od_has "(inputs.runs_on != '' || (vars.QUEUE_RUNS_ON != '' && !contains(vars.QUEUE_RUNS_ON, 'windows')))") $(od_has "runs-on: \${{ inputs.runs_on || startsWith(vars.QUEUE_RUNS_ON") $(od_has "if: \${{ !inputs.runs_on && (vars.QUEUE_RUNS_ON")"
-eq "the packages token is given to the drain's own step and to the rehearsal's, and no other place" "1 2" \
+eq "the packages token is given to the drain's own step, the check of the place and the rehearsal's, and no other place" "2 3" \
   "$(od_has 'QUEUE_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}') $(grep -cF 'secrets.GH_PACKAGES_TOKEN' "$od_f")"
 od_run=$(grep -F 'export GH_PACKAGES_TOKEN="$QUEUE_PACKAGES_TOKEN"' "$od_f" | sed 's/^ *//')
 eq "with no such secret the machine's own setting stays" "mine theirs" \
@@ -74,7 +74,19 @@ eq "a change from another repository, a closed one and a made-up word are refuse
   "$(od_re 8 | grep -c 'from another repository') $(od_re 9 | grep -c 'not an open change') $(od_re 'main; ls' | grep -c 'say "main"')"
 eq "nothing is pushed, no ref is left in the checkout, and its temporary folder is gone" "same 0 0" \
   "$([ "$(git -C "$od_dir/origin.git" for-each-ref)" = "$od_refs" ] && echo same) $(git -C "$od_dir/work" for-each-ref refs/rehearsal | grep -c .) $(ls -d "$od_dir"/rehearsal.* 2>/dev/null | grep -c .)"
+# The place alone, after a landing step failed there: GitHub's main whatever the checkout is on, and no type-check.
+od_g checkout -q change; : > "$od_dir/seen"; od_out=$(OD_RED=1; export OD_RED; od_re place); od_rc=$?; od_g checkout -q main
+eq "the place check installs main's packages, leaves a branch and the type-check out, and passes" "0 cache=npm token=none prompt=0; 1" \
+  "$od_rc $(tr '\n' ';' < "$od_dir/seen") $(printf '%s\n' "$od_out" | grep -c '^The place can fetch the code and install the packages')"
+od_out=$(OD_NO_PRIVATE=1; export OD_NO_PRIVATE; od_re place); od_rc=$?
+eq "a place that cannot install fails it" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c '^Rehearsal failed')"
+od_out=$(REHEARSE_BRANCH=gone; export REHEARSE_BRANCH; od_re place); od_rc=$?
+eq "a place that cannot fetch the code fails it" "1 1" "$od_rc $(printf '%s\n' "$od_out" | grep -c 'the code could not be fetched')"
+od_step=$(grep -A 2 -F 'name: Check the faster place after the landing step failed' "$od_f")
+eq "the drain asks the place only after its own landing step failed, on the Linux place it was moved to" "1 1" \
+  "$(printf '%s\n' "$od_step" | grep -cF "failure() && steps.drain.outcome == 'failure' && runner.os == 'Linux' && vars.QUEUE_RUNS_ON == 'linux-landing'") $(grep -cF 'rehearse.sh place' "$od_f")"
+eq "SipNShip reads that step by the name the workflow gives it" "1" "$(grep -cF 'PLACE_CHECK_STEP = "Check the faster place after the landing step failed"' "$root/../packages/core/src/queue-place.ts")"
 eq "the script and its copy here are the same" "same" "$(cmp -s "$root/templates/scripts/ci/queue/rehearse.sh" "$root/../scripts/ci/queue/rehearse.sh" && echo same)"
 rm -rf "$od_dir"
-unset od_dir od_jobs od_refs od_out od_rc
+unset od_dir od_jobs od_refs od_out od_rc od_step
 unset -f od_ev od_g od_re
