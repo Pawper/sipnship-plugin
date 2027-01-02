@@ -15,7 +15,7 @@
 # the round; it never lets an untested pair onto main. When the classes meet,
 # the round is left as it was and the batch refuses it as before.
 
-# lone_split ROWS FREE: ROWS one pick a line, "number<TAB>lone<TAB>classes",
+# lone_split ROWS FREE [ASKED]: ROWS one pick a line, "number<TAB>lone<TAB>classes",
 # lone "yes" or "no", classes separated by spaces; FREE the rerun-free
 # classes. Prints "alone N" then "rest N N..." when the first lone change goes
 # ahead of the rest, with "after" as a third line when its classes meet the
@@ -24,12 +24,17 @@
 # is built (#5063): it used to stay in the batch, which refused it, when the
 # classes met, and never got its turn while anything else was green. "rest"
 # is empty when nothing else is left. Another lone change is left for a later
-# pass, as the batch would refuse it. Pure.
+# pass, as the batch would refuse it. ASKED are the changes asked to land next: when the first of the pick is one of
+# them and is not lone, it keeps its place and every lone change waits a pass, "wait N..." and "rest N..." (#7464). Pure.
 lone_split() {
   ls_rows=$(printf '%s\n' "$1" | tr -d '\r' | sed '/^$/d')
   ls_lone=$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 == "yes" { print $1; exit }')
   [ -n "$ls_lone" ] || return 0
   ls_rest=$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 != "yes" && $1 != "" { printf "%s ", $1 }' | sed 's/ $//')
+  ls_first=$(printf '%s\n' "$ls_rows" | awk -F'\t' 'NR == 1 && $2 != "yes" { print $1 }')
+  case " $(printf '%s ' ${3:-}) " in *" ${ls_first:-none} "*)
+    printf 'wait %s\nrest %s\n' "$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 == "yes" { printf "%s ", $1 }' | sed 's/ $//')" "$ls_rest"; return 0 ;;
+  esac
   ls_lc=$(printf '%s\n' "$ls_rows" | awk -F'\t' -v l="$ls_lone" '$1 == l { print $3; exit }')
   ls_rc=$(printf '%s\n' "$ls_rows" | awk -F'\t' '$2 != "yes" { printf "%s ", $3 }')
   printf 'alone %s\nrest %s\n' "$ls_lone" "$ls_rest"
@@ -48,6 +53,14 @@ lone_split_said() {
   else
     printf '#%s changes which machines a build asks for, so it lands alone first; %s straight after it, without waiting for its checks, since they touch different parts.\n' "$1" "$lss_who"
   fi
+}
+
+# lone_asked: the changes asked to land next, in the order asked (queue/rush-levels.sh); none where there are no requests.
+lone_asked() { ! command -v rush_asked >/dev/null 2>&1 || rush_asked land-next; }
+
+# lone_waits_said WAITING ASKED: the drain's line for each lone change that waits a pass for one asked to land next.
+lone_waits_said() {
+  for lws_pr in $1; do printf '#%s changes which machines a build asks for, so it lands on its own; it waits one pass, since #%s was asked to land next.\n' "$lws_pr" "$2"; done
 }
 
 # alone_refused PRS WT: the changes among PRS (two or more) that a batch refuses
@@ -91,9 +104,17 @@ round_land() {
 # round_land_now N PICK: round_land for the pick that goes ahead.
 round_land_now() {
   rl_split=""; : > "$flaky_dir/child.status" 2>/dev/null || true
-  [ "$1" -lt 2 ] || rl_split=$(lone_split "$(lone_rows "$2")" "$(rerun_free_classes "$rules")")
+  [ "$1" -lt 2 ] || rl_split=$(lone_split "$(lone_rows "$2")" "$(rerun_free_classes "$rules")" "$(lone_asked)")
+  rl_wait=$(printf '%s\n' "$rl_split" | sed -n 's/^wait //p'); rl_said=""
+  if [ -n "$rl_wait" ]; then # what is left holds no lone change: it lands as any round does
+    rl_rest=$(printf '%s\n' "$rl_split" | sed -n 's/^rest //p'); rl_said=$(lone_waits_said "$rl_wait" "${rl_rest%% *}")
+    say "round ${round:-1}: $(printf '%s' "$rl_said" | tr '\n' ' ')"
+    printf '%s\n' $rl_wait >> "$flaky_dir/untried" 2>/dev/null || true
+    set -- "$(printf '%s\n' $rl_rest | grep -c .)" "$rl_rest"; rl_split=""
+  fi
   if [ -z "$rl_split" ]; then
     if [ "$1" -ge 2 ] || { command -v pressed_release_owed >/dev/null 2>&1 && pressed_release_owed "$2" >/dev/null; }; then round_out=$(land_child --batch --base "$base" $2) || true; else round_out=$(land_child --serial --base "$base" $2) || true; fi
+    [ -z "$rl_said" ] || round_out=$(printf '%s\n%s\n' "$round_out" "$rl_said")
     return 0
   fi
   rl_alone=$(printf '%s\n' "$rl_split" | sed -n 's/^alone //p'); rl_rest=$(printf '%s\n' "$rl_split" | sed -n 's/^rest //p')
@@ -198,7 +219,7 @@ lone_wait_pick() {
   lw_rows=$(lone_rows "$lw_pr $(printf '%s ' $pick)")
   lw_lc=$(printf '%s\n' "$lw_rows" | tr -d '\r' | awk -F'\t' -v l="$lw_pr" '$1 == l { print $3; exit }')
   lw_rest=$(printf '%s\n' "$lw_rows" | tr -d '\r' | awk -F'\t' -v l="$lw_pr" '$1 != l')
-  lw_hold=$(lone_wait_hold "$lw_rest" "$lw_lc" "$(rerun_free_classes "$rules")")
+  lw_hold=$(lone_wait_hold "$lw_rest" "$lw_lc" "$(rerun_free_classes "$rules")" | grep -vxF "$(printf '%s\n' $(lone_asked))") # one asked to land next is never held back for it (#7464)
   [ -n "$lw_hold" ] || return 0
   pick=$(printf '%s\n' $pick | grep -vxF "$lw_hold" || true)
   lone_wait_line=$(lone_wait_say "$lw_pr" "$(date -d "@$lw_at" '+%-I:%M %p' 2>/dev/null || date -r "$lw_at" '+%-I:%M %p' 2>/dev/null)"); say "round ${round:-1}: $lone_wait_line"

@@ -95,4 +95,24 @@ ls_roll=red
 eq "its run gone red: nothing is held" "71 72|" "$(ls_wait $((ls_now - 60)))"
 ls_roll=pending
 eq "its run past the time a batch's run is allowed: nothing is held" "71 72|" "$(ls_wait $((ls_now - 4000)))"
+# #7464: a change asked to land next is in the next batch, whatever lands alone.
+ls_asked() { (. "$ls_lib"; base=main; rules=""; log_file=$ls_log; flaky_dir=$SUITE_TMP_ROOT/lone-asked; mkdir -p "$flaky_dir"; round=3; say() { :; }; sh() { shift; printf '%s\n' "$*"; }; lone_rows() { printf '%s\n' "$ls_rows"; }; rush_asked() { printf '%s ' $ls_ask; }; round_land "$1" "$2"; printf '%s\n' "$round_out" | sed '/^$/d'); }
+ls_rows="71${ls_tab}no${ls_tab}ci
+70${ls_tab}yes${ls_tab}ci
+72${ls_tab}no${ls_tab}web"
+ls_ask="71"
+eq "the asked change lands in one batch with the other green one, and the change that lands alone waits a pass and is told why" "--batch --base main 71 72
+#70 changes which machines a build asks for, so it lands on its own; it waits one pass, since #71 was asked to land next." "$(ls_asked 3 "71
+70
+72")"
+eq "with only the asked change beside it, the asked one lands and the other waits" "--serial --base main 71" "$(ls_rows="71${ls_tab}no${ls_tab}ci
+70${ls_tab}yes${ls_tab}ci"; ls_asked 2 "71
+70" | head -n 1)"
+eq "a lone change that was itself asked first still goes first, alone" "--serial --base main --because must-land-alone 70" "$(ls_ask="70"; ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}ci"; ls_asked 2 "70
+71" | head -n 1)"
+eq "the wait for a lone change's re-run never holds the asked one" "71 72" "$(ls_rows="70${ls_tab}yes${ls_tab}ci
+71${ls_tab}no${ls_tab}ci web
+72${ls_tab}no${ls_tab}core"; ls_roll=pending; rush_asked() { echo 71; }; ls_wait $((ls_now - 60)) | cut -d'|' -f1)"
+unset -f rush_asked
 eq "the drain narrows its pick through lone_wait_pick" "1" "$(grep -c 'lone_wait_pick' "$root/templates/scripts/ci/merge-queue.sh")"
