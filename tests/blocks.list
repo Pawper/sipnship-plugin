@@ -115,6 +115,7 @@
 . "$root/tests/blocks/env-lib.sh"
 . "$root/tests/blocks/template-refresh.sh"
 . "$root/tests/blocks/template-refresh-the-sync-in-a-throwaway-project.sh"
+. "$root/tests/blocks/template-refresh-the-sync-report-on-files-a-project-owns.sh"
 . "$root/tests/blocks/the-sync-knows-what-applies-and-keeps-an-edited-file-with.sh"
 . "$root/tests/blocks/the-ci-template-is-three-jobs-on-a-pull-request-and-the.sh"
 . "$root/tests/blocks/set-e-never-swallows-a-return-code.sh"

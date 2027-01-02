@@ -8,252 +8,253 @@
 # on a neighbour stay together (tests/together.txt). A block named nowhere runs
 # in no part, and a test of the suite fails it. Slow blocks have their limits in
 # tests/block-limits.txt; every block prints its time at its end.
-console owner console (node)
-shell-6 batch_merge_reason
-shell-6 batch helpers
+shell-1 owner console (node)
+shell-3 batch_merge_reason
+shell-1 batch helpers
 shell-7 proven once: the landing rules, with gh and git stubbed
 shell-7 a list commit over a green head runs no test part
 shell-7 proven once: real landings through the queue, in a sandbox
-shell-6 timing lines of the drain
-shell-5 the queue runs a test file with its own runner
+shell-3 timing lines of the drain
+shell-3 the queue runs a test file with its own runner
 queue reading a run
-shell-6 the queue on the service road (spec 006)
-shell-1 requests never stop the drain (queue)
-shell-6 a pause is seen before anything lands (queue)
-queue a paused change says its waiting checks are paused (queue)
-shell-6 an off line says so and why in the queue log, a batch check line and the audit
-queue the drain files rule requests (spec 016)
+shell-3 the queue on the service road (spec 006)
+shell-3 requests never stop the drain (queue)
+shell-4 a pause is seen before anything lands (queue)
+shell-2 a paused change says its waiting checks are paused (queue)
+shell-3 an off line says so and why in the queue log, a batch check line and the audit
+shell-6 the drain files rule requests (spec 016)
 shell-1 the queue leaves no issue In progress behind
-shell-5 the queue counts the wait from ready to landed
-shell-6 a drain round reads each change once, in few processes (#5432)
-shell-6 a change to shared code joins the batch, and a failed batch names its culprit
-shell-6 the batch checks main once per state of main
-shell-6 a batch is gathered quickly and says what each step took
-shell-6 merging only through the queue
-shell-6 drain
-queue unsticking a pull request at a drain's end
-shell-1 held steps, recorded on the pull request
-shell-5 check-runs and mergeable_state through REST
-shell-5 a project that keeps no machine for landing
-shell-6 jobs waiting for machines that are gone start again once
-shell-6 a Linux machine takes parts only while it is online
-shell-6 diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)
-queue update_inflight_block/update_inflight_record (#2915: at most one update at a time)
-shell-1 behind_overlap, behind_main_blocks (#3701: a change behind main in files it touches is brought up to date and checked again before it joins a batch)
-shell-5 runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
-shell-6 lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)
-queue batches and the drain, sharing pull requests
-shell-1 a batch anchored on the earliest pull request
-shell-5 when a green pull request needs a second run
-shell-6 labels over REST, and waiting on a machine
-queue serial merges, enforced by the queue
-queue the API budget and one queue at a time
+shell-3 the queue counts the wait from ready to landed
+shell-3 a drain round reads each change once, in few processes (#5432)
+shell-3 a change to shared code joins the batch, and a failed batch names its culprit
+shell-3 the batch checks main once per state of main
+shell-3 a batch is gathered quickly and says what each step took
+shell-3 merging only through the queue
+shell-5 drain
+shell-6 unsticking a pull request at a drain's end
+console held steps, recorded on the pull request
+shell-6 check-runs and mergeable_state through REST
+shell-1 a project that keeps no machine for landing
+shell-1 jobs waiting for machines that are gone start again once
+shell-2 a Linux machine takes parts only while it is online
+shell-3 diff_names_quiet_filter (#2915: a plugin release never makes another green change read as stale)
+shell-3 update_inflight_block/update_inflight_record (#2915: at most one update at a time)
+shell-5 behind_overlap, behind_main_blocks (#3701: a change behind main in files it touches is brought up to date and checked again before it joins a batch)
+shell-3 runs_on_diff_changed (#2937: a change that moves which machines a build asks for)
+shell-3 lone_split (#2868: a change that lands alone goes first, and the rest do not wait for its checks)
+shell-3 batches and the drain, sharing pull requests
+shell-3 a batch anchored on the earliest pull request
+shell-3 when a green pull request needs a second run
+shell-3 labels over REST, and waiting on a machine
+shell-3 serial merges, enforced by the queue
+shell-5 the API budget and one queue at a time
 shell-1 the queue lock file has exactly one holder
-shell-6 waits for a runner and the machine line
-shell-5 a failed add of a build machine never looks finished
-shell-6 a green pull request starts the drain
-shell-6 the queue notices a newer release
+shell-3 waits for a runner and the machine line
+shell-3 a failed add of a build machine never looks finished
+shell-3 a green pull request starts the drain
+shell-3 the queue notices a newer release
 shell-6 a newer release is made into one update
-shell-6 a scheduled run with nothing to do ends green and quiet
-shell-5 the queue holds no machine while a batch is in its run
-shell-6 a landing a drain starts never ends without a word, and a finished check on main starts a drain
+shell-3 a scheduled run with nothing to do ends green and quiet
+shell-6 the queue holds no machine while a batch is in its run
+shell-2 a landing a drain starts never ends without a word, and a finished check on main starts a drain
 queue the queue signs in as its own App or with the workflow token
-shell-1 a queue that cannot land takes no lock, and an unchecked main is not a red one (queue)
-shell-6 the drain reads with its own token and merges with the queue token
-shell-6 builds that find a place, and the rescue of a build stuck on a machine that went offline
-shell-5 a part of main's own check that overruns is ended and tried again (#3092)
-shell-6 json_field
-queue split_commands
-shell-1 delete_reason
+shell-3 a queue that cannot land takes no lock, and an unchecked main is not a red one (queue)
+shell-3 the drain reads with its own token and merges with the queue token
+shell-3 builds that find a place, and the rescue of a build stuck on a machine that went offline
+shell-3 a part of main's own check that overruns is ended and tried again (#3092)
+shell-3 json_field
+shell-3 split_commands
+shell-3 delete_reason
 shell-5 a Hermes agent meets the same rules
-shell-6 a Hermes session shows on Work with no other agent
-queue a Hermes reply links what waits on the builder
-shell-1 a Hermes agent files an issue in the builder own words
-shell-5 a Hermes helper works on an existing issue from its own words
-shell-6 a Hermes helper is told what SipNShip will check
-queue every Hermes tool and hook is judged or refused or listed
+queue a Hermes session shows on Work with no other agent
+shell-1 a Hermes reply links what waits on the builder
+shell-3 a Hermes agent files an issue in the builder own words
+shell-3 a Hermes helper works on an existing issue from its own words
+shell-3 a Hermes helper is told what SipNShip will check
+shell-3 every Hermes tool and hook is judged or refused or listed
 shell-1 a round given to a Hermes agent runs one job and Stop ends it
-shell-5 a held Hermes change says first what it removed from the code that was there
-shell-6 a Hermes round runs in a process SipNShip starts, with no gateway
-queue SipNShip runs the tests a helper changed
-shell-1 a code change carries a test that fails without it
+shell-3 a held Hermes change says first what it removed from the code that was there
+shell-3 a Hermes round runs in a process SipNShip starts, with no gateway
+shell-2 SipNShip runs the tests a helper changed
+shell-3 a code change carries a test that fails without it
 shell-5 SipNShip opens the change for a helper
 shell-6 SipNShip sends the change of a background helper
-queue force_push_reason
-shell-1 full_sweep_reason
-shell-6 generated_page_reason
-shell-5 state_label_reason
-queue session brief
-shell-6 the brief does not call a change red for a cancelled job alone
-shell-6 the machine probe line in the brief
+shell-3 force_push_reason
+shell-3 full_sweep_reason
+shell-3 generated_page_reason
+shell-3 state_label_reason
+shell-1 session brief
+shell-3 the brief does not call a change red for a cancelled job alone
+shell-3 the machine probe line in the brief
 queue the session brief inside its start limit
-shell-6 runner doctor
-shell-6 board digest
-shell-6 clean endings (hook library)
-queue long_command_reason
-shell-1 daemon_stop_reason
-shell-5 worktrees
-shell-6 shared code and ended branches
+shell-3 runner doctor
+shell-3 board digest
+shell-3 clean endings (hook library)
+shell-3 long_command_reason
+shell-3 daemon_stop_reason
+queue worktrees
+shell-3 shared code and ended branches
 shell-5 project drive
-shell-6 task_tier and agent_model_reason
-queue the agent-model check judges the dispatch own fields
-shell-1 workflow_model_reason
-shell-5 status page
-shell-6 status check
-shell-6 classify_paths
-queue needs_rerun
-shell-1 state_label_from_body
-shell-6 spec_check_reason
-shell-6 rerun-free classes
-shell-5 board mappings
-shell-6 workflow_breaks
-shell-6 drain_late
-shell-6 audit helpers
-queue setup_check_reason and has_crlf
-shell-1 quoted text is text, and nothing waits on input
-shell-5 board calls refused for a rate limit
-shell-6 pull request bodies, stray closing keywords
-shell-6 decisions, one file each
-queue the package a file belongs to
-shell-6 numbering
-shell-1 decision numbers inside a file
-shell-5 env-lib
-shell-3 template refresh
-shell-2 template refresh, the sync in a throwaway project
-shell-6 the CI template is three jobs on a pull request, and the screens job where mocks have routes
-queue set -e never swallows a return code
-shell-6 what an agent did after a refusal
+shell-3 task_tier and agent_model_reason
+shell-1 the agent-model check judges the dispatch own fields
+shell-3 workflow_model_reason
+shell-3 status page
+shell-3 status check
+shell-2 classify_paths
+shell-3 needs_rerun
+shell-3 state_label_from_body
+shell-3 spec_check_reason
+shell-3 rerun-free classes
+shell-3 board mappings
+shell-3 workflow_breaks
+shell-3 drain_late
+shell-3 audit helpers
+shell-3 setup_check_reason and has_crlf
+shell-3 quoted text is text, and nothing waits on input
+shell-3 board calls refused for a rate limit
+shell-3 pull request bodies, stray closing keywords
+shell-3 decisions, one file each
+shell-3 the package a file belongs to
+shell-3 numbering
+shell-3 decision numbers inside a file
+shell-3 env-lib
+shell-2 template refresh
+shell-3 template refresh, the sync in a throwaway project
+shell-5 template refresh, the sync report on files a project owns
+shell-3 the CI template is three jobs on a pull request, and the screens job where mocks have routes
+shell-3 set -e never swallows a return code
+shell-3 what an agent did after a refusal
 shell-6 one design source for every platform
-shell-5 a screen and its mock change together
-shell-1 the mock check in node says what the shell says
-shell-5 the spec check in node says what the shell says
-shell-6 the numbering check in node says what the shell says
+shell-3 a screen and its mock change together
+shell-5 the mock check in node says what the shell says
+shell-6 the spec check in node says what the shell says
+shell-3 the numbering check in node says what the shell says
 shell-6 the closes check in node says what the shell says
 shell-1 the design check in node says what the shell says
 queue copy from the mocks
 shell-1 token names a stylesheet defines for itself
-shell-1 a screen beside its mock
-shell-5 a picture of every mock for the design map
-shell-5 runner watch
-shell-6 deploys: keeping the host's build CPU down
-queue a project with no areas list publishes its round (#7066)
+shell-3 a screen beside its mock
+shell-3 a picture of every mock for the design map
+shell-3 runner watch
+shell-3 deploys: keeping the host's build CPU down
+shell-2 a project with no areas list publishes its round (#7066)
 shell-7 setup lands its own first change (#6962)
-shell-6 drive skill scheduling
-shell-6 the hermes drive skill starts everything ready and asks only on a conflict
-shell-6 drive release goal
-queue drive bundles issues by the files they touch
-shell-6 drive publishes its rounds
-shell-1 drive reads Auto Drive
-shell-6 the builder is asked once about Auto Drive
-shell-1 drive sets right an In progress issue nobody works
-shell-5 an approved change is not put back to waiting by a look that began before the approval
-shell-1 drive runs rounds of units
-shell-6 hook counterparts
+shell-3 drive skill scheduling
+shell-3 the hermes drive skill starts everything ready and asks only on a conflict
+shell-1 drive release goal
+shell-3 drive bundles issues by the files they touch
+shell-1 drive publishes its rounds
+queue drive reads Auto Drive
+shell-3 the builder is asked once about Auto Drive
+shell-5 drive sets right an In progress issue nobody works
+shell-6 an approved change is not put back to waiting by a look that began before the approval
+shell-5 drive runs rounds of units
+shell-3 hook counterparts
 shell-6 rule switches in the hooks
 shell-6 block-rule-switch
 shell-6 rule switches in the checks
 shell-6 the rules guard
-queue the test parts are shared out by measured seconds
-shell-6 one list of rules builds the table
-shell-1 a rule switch reaches the repository
-shell-5 the delete check
-shell-6 workspace install
+shell-3 the test parts are shared out by measured seconds
+shell-3 one list of rules builds the table
+shell-3 a rule switch reaches the repository
+shell-3 the delete check
+shell-3 workspace install
 queue a draft tokens file seeded from the mocks
-shell-1 deploy targets
-shell-5 a deploy that met a brief provider outage tries again
-shell-1 test parts: only for the classes touched, side by side, stopping at the first red
-shell-6 the plugin-only email notice, while the project is not connected (#2116)
-shell-6 a failing job says what failed, and a failed check cancels the run
-queue main is gated by one full run after a quiet hour
-shell-1 main is checked once a landing, and a replaced run is not read as red (queue)
-shell-5 full runs of main stand aside only when safe
-shell-6 the red main notice is not filed for a lost machine or a passed commit
-queue a hook that runs out of time is named, bounded and logged
-shell-6 the brief says when the installed plugin lags
-queue every unattended git is bound in time and ends with its caller
-queue no test fails on how long something took
+shell-3 deploy targets
+shell-3 a deploy that met a brief provider outage tries again
+queue test parts: only for the classes touched, side by side, stopping at the first red
+shell-3 the plugin-only email notice, while the project is not connected (#2116)
+shell-1 a failing job says what failed, and a failed check cancels the run
+shell-2 main is gated by one full run after a quiet hour
+shell-3 main is checked once a landing, and a replaced run is not read as red (queue)
+shell-1 full runs of main stand aside only when safe
+shell-3 the red main notice is not filed for a lost machine or a passed commit
+shell-2 a hook that runs out of time is named, bounded and logged
+shell-3 the brief says when the installed plugin lags
+shell-6 every unattended git is bound in time and ends with its caller
+shell-5 no test fails on how long something took
 queue temp files stay in the run, and nothing it starts outlives it
 shell-6 old temporary files are cleared without the builder
-shell-6 hotspots: size limits, overlaps and job time
-shell-1 quick checks before a push
-queue quick checks side by side in CI
-shell-1 the suite runs the parts a change touches, and says where it is
-shell-5 the suite split one file a block reads as the one script it was
-shell-5 a release builds only what is new since the published head (#3911)
-shell-6 an ask with choices recommends one
-shell-6 a database change that only adds runs with no ask
-shell-6 a job says what it is for
-shell-1 a dispatched run never reports a false green
-shell-6 the drive reads answers
-shell-6 a timed round runs on a model that fits it
+shell-3 hotspots: size limits, overlaps and job time
+queue quick checks before a push
+shell-1 quick checks side by side in CI
+queue the suite runs the parts a change touches, and says where it is
+shell-1 the suite split one file a block reads as the one script it was
+shell-6 a release builds only what is new since the published head (#3911)
+shell-3 an ask with choices recommends one
+queue a database change that only adds runs with no ask
+shell-3 a job says what it is for
+shell-5 a dispatched run never reports a false green
+shell-3 the drive reads answers
+shell-3 a timed round runs on a model that fits it
 shell-1 a landing wakes the drive
 queue a change behind a landing is brought up to date ahead of it
-queue a press wakes the drive on the builder machine
-queue the computer reads its graphics card and local models
-shell-1 wake-report-lib: which word started each round, and how long it ran (#2957)
-shell-1 the look bounds the plan and says when it ran out of time (#3541)
-queue the release is prepared beside the plan 5796
+shell-1 a press wakes the drive on the builder machine
+shell-2 the computer reads its graphics card and local models
+shell-3 wake-report-lib: which word started each round, and how long it ran (#2957)
+shell-6 the look bounds the plan and says when it ran out of time (#3541)
+shell-2 the release is prepared beside the plan 5796
 shell-5 nothing connected
 shell-6 the drive checks it can make a worktree before it starts an agent (drive)
-shell-6 the worktrees and batch folders stay out of the Windows search index (drive)
+shell-3 the worktrees and batch folders stay out of the Windows search index (drive)
 shell-5 the plan reads areas like publish-round, and no second release (drive)
-shell-6 a drain is not proposed again after its batches went red on the same commits (drive)
-shell-6 a placing program that fails is said, never read as nothing ready (#6281)
-queue the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)
-shell-6 the plan names a release already underway and asks nothing the issue itself settles (drive)
-shell-1 the drive reads every open pull request from its own facts (drive)
-shell-6 the drive posts a file by its contents and ignores a bare file name (drive)
-shell-6 the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)
-shell-5 the plan reads what an agent said is left of an issue (drive)
+shell-3 a drain is not proposed again after its batches went red on the same commits (drive)
+queue a placing program that fails is said, never read as nothing ready (#6281)
+shell-1 the drive reads a red pull request nobody works, a stale main, and a release already underway (drive)
+shell-3 the plan names a release already underway and asks nothing the issue itself settles (drive)
+shell-6 the drive reads every open pull request from its own facts (drive)
+shell-3 the drive posts a file by its contents and ignores a bare file name (drive)
+shell-3 the drive puts priority work first and keeps a hopeless ask-fix quiet (drive)
+shell-2 the plan reads what an agent said is left of an issue (drive)
 queue hooks in node: the same verdicts and words
-shell-6 a branch is moved only from inside its own worktree
-shell-6 a stalled queue finds its own way back
-queue releases land in order (queue)
-shell-6 an issue never waits behind one whose pull request is held for the owner (drive)
-shell-1 a round is sized by its work, never by free runners (drive)
-shell-6 the round limit counts agents at work, a follow-up waits, a release gets no agent (drive, #5849 #5865 #5775 #5563)
-queue one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
+queue a branch is moved only from inside its own worktree
+shell-3 a stalled queue finds its own way back
+shell-5 releases land in order (queue)
+shell-3 an issue never waits behind one whose pull request is held for the owner (drive)
+shell-3 a round is sized by its work, never by free runners (drive)
+shell-3 the round limit counts agents at work, a follow-up waits, a release gets no agent (drive, #5849 #5865 #5775 #5563)
+shell-5 one issue has one agent: a claim before the start, and a check as the agent's first step (drive)
 shell-5 an issue In progress with no live agent and a claim from an ended run is freed, not reported as nothing to do (#2328)
-shell-6 the plan publishes its own proposal, and what starts is what it proposed (drive)
-shell-6 a change dropped from a batch is mended, and every spec folder has an area (drive)
-queue a hold the plan works out fresh is never carried from the last round (drive)
-shell-1 a change with no closes line, a closed issue, an idle issue and a refused fix push are all read as they are (drive)
-shell-1 a part red with no failing test says why, and a red the next run clears is recorded as a flake
-shell-5 a draft held for the builder's read is never bundled with fixes that need no read (drive)
-shell-6 a build that waits for its design is never started, and an issue naming its files is planned by them (#5567, #5658, #5569)
-queue a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
-shell-1 the runner watch posts its note as the app when connected
-shell-5 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
-shell-6 a note goes out as SipNShip from any folder and every fallback is written down (drive)
+shell-5 the plan publishes its own proposal, and what starts is what it proposed (drive)
+shell-1 a change dropped from a batch is mended, and every spec folder has an area (drive)
+shell-6 a hold the plan works out fresh is never carried from the last round (drive)
+queue a change with no closes line, a closed issue, an idle issue and a refused fix push are all read as they are (drive)
+queue a part red with no failing test says why, and a red the next run clears is recorded as a flake
+shell-1 a draft held for the builder's read is never bundled with fixes that need no read (drive)
+shell-2 a build that waits for its design is never started, and an issue naming its files is planned by them (#5567, #5658, #5569)
+shell-2 a log line is posted as the app when the project is connected, and as the builder when it is not (drive)
+shell-3 the runner watch posts its note as the app when connected
+shell-3 a note on an ordinary issue is posted as the app when the project is connected, and as the builder when it is not (drive)
+shell-5 a note goes out as SipNShip from any folder and every fallback is written down (drive)
 shell-6 a red change that ready work waits on is looked after first, and its waiting cards say so (#2445)
-shell-6 a red change whose closing issue carries a live claim is shown as worked on, with no fix goal (#5834)
-shell-6 a red change an agent was asked for, and one that carries another change, get no second agent (#6219, #6227)
-shell-6 a red or conflicting change whose closing issue carries a plain taken note gets no fix or merge-main goal (#5847)
-shell-5 an agent the claim would turn away is not owed, unsent work of an ended one is sent, and a slow search lists what it found (#5859, #5874, #5877, #5910)
+shell-3 a red change whose closing issue carries a live claim is shown as worked on, with no fix goal (#5834)
+shell-3 a red change an agent was asked for, and one that carries another change, get no second agent (#6219, #6227)
+shell-3 a red or conflicting change whose closing issue carries a plain taken note gets no fix or merge-main goal (#5847)
+shell-6 an agent the claim would turn away is not owed, unsent work of an ended one is sent, and a slow search lists what it found (#5859, #5874, #5877, #5910)
 queue an agent stays with its change until its checks end, and says plainly why when it cannot (#2445)
-shell-1 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
-shell-1 a change red only once the queue merged it gets one note for its head and is left alone until it or main moves (#7035)
-shell-6 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
-shell-6 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
-shell-6 a drive look reads each GitHub answer once (#2863)
-shell-6 a look never waits behind an agent's work, and two looks never start the same issue (#2443)
-shell-5 a project sends feedback about SipNShip, with the plugin version and what failed (#2702)
-shell-6 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
-shell-6 a run that never started is not a run in flight (#2772)
-shell-5 the sync knows what applies, and keeps an edited file with its whole family
-queue the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)
-shell-1 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
-shell-5 a test process that crashes is run again once, and never read as a failed test (#3664)
-shell-6 no machine works for something that has ended (#3659)
+shell-2 a change the queue will not land sends an agent with the queue's reason, or asks the builder (#3064)
+shell-3 a change red only once the queue merged it gets one note for its head and is left alone until it or main moves (#7035)
+shell-3 a damaged round is never published, checks wait in line, and a tick that built nothing frees its claims (#2540, #2559, #2561, #2565)
+shell-3 the three general scripts ship: deploy-here, part-step and loop-tail-check (#2566)
+queue a drive look reads each GitHub answer once (#2863)
+shell-3 a look never waits behind an agent's work, and two looks never start the same issue (#2443)
+shell-3 a project sends feedback about SipNShip, with the plugin version and what failed (#2702)
+shell-3 a standing issue rolls over before GitHub's 2,500-comment cap (#3107, #3103)
+shell-3 a run that never started is not a run in flight (#2772)
+shell-6 the sync knows what applies, and keeps an edited file with its whole family
+shell-3 the app posts the drive's notes, and a fallback is said on the next one (drive, #3320)
+shell-3 the claim comment itself, and the rolled-over issue, are posted by the app too (#3324)
+shell-3 a test process that crashes is run again once, and never read as a failed test (#3664)
+shell-3 no machine works for something that has ended (#3659)
 queue the line gives a batch its result and every skipped change its checks once
 shell-1 the queue reads a change the line checked by what the line says
-shell-5 a sign-off the line checked hands over and the line decides the merge
-shell-6 pr-checks gives the word of the line for a change it checked
-queue pr-checks keeps a pending reading a few minutes
-shell-1 pr-checks says pending until the required check reports
-shell-5 a change whose sign-off handed over lands on the line result
-shell-6 the line places a part on the kind of machine that can run it
-queue the suite tries a Linux beside Windows first, and the usual way judges
+shell-3 a sign-off the line checked hands over and the line decides the merge
+shell-2 pr-checks gives the word of the line for a change it checked
+shell-5 pr-checks keeps a pending reading a few minutes
+shell-3 pr-checks says pending until the required check reports
+shell-1 a change whose sign-off handed over lands on the line result
+shell-3 the line places a part on the kind of machine that can run it
+shell-5 the suite tries a Linux beside Windows first, and the usual way judges
 shell-7 the line lease gives the checks back to github
 shell-7 the line lease is looked at in a small run of its own
 shell-7 one part a run and the sign off reads them all
@@ -264,199 +265,199 @@ shell-7 quick checks name a long step
 shell-7 quick checks keep a pass by its files
 shell-7 quick checks that run out of time
 shell-7 the plan names the files of a held change once (drive)
-shell-1 a change to the rules gets a full run and every caller agrees
-shell-6 a change on a branch named like a batch is no batch, and a real batch on any branch is
-shell-6 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)
+shell-3 a change to the rules gets a full run and every caller agrees
+shell-3 a change on a branch named like a batch is no batch, and a real batch on any branch is
+shell-3 a change proven red alone is held back with what is stacked on it, and red batches in a row stop the queue (queue)
 shell-5 a red change is held at the head its batch tested, not one pushed since (queue)
 shell-6 a change proven red is not batched again until it is pushed (queue)
-queue a held change is freed when what failed passes on a second run (queue)
-shell-1 a batch never carries a change held for a read, is never held itself, and closes at the first failed check (queue)
-shell-1 a read that finds nothing never ends the queue pass: a ready issue with no design comment, under set -e (queue)
-queue a change runs only the blocks whose files it touched
-shell-6 a change runs the tests of what it touched before it may join a batch
-shell-6 the block-choice tool reads a project's own suite
-shell-5 a change drops the parts with no chosen block, a miss is named and the replay reads past red runs
-shell-6 the Linux build machine starts with no window and keeps a short log
-queue a test run asks the desktop keyring for nothing
-shell-4 a branch named like a batch is an ordinary change, and a batch is known by the queue mark, new or old (queue)
-shell-5 the rules apply only in a project that was set up
-shell-5 a lock between processes is exclusive where the code runs (4471)
+shell-6 a held change is freed when what failed passes on a second run (queue)
+queue a batch never carries a change held for a read, is never held itself, and closes at the first failed check (queue)
+shell-3 a read that finds nothing never ends the queue pass: a ready issue with no design comment, under set -e (queue)
+shell-5 a change runs only the blocks whose files it touched
+shell-1 a change runs the tests of what it touched before it may join a batch
+queue the block-choice tool reads a project's own suite
+queue a change drops the parts with no chosen block, a miss is named and the replay reads past red runs
+shell-3 the Linux build machine starts with no window and keeps a short log
+shell-1 a test run asks the desktop keyring for nothing
+shell-3 a branch named like a batch is an ordinary change, and a batch is known by the queue mark, new or old (queue)
+shell-6 the rules apply only in a project that was set up
+shell-1 a lock between processes is exclusive where the code runs (4471)
 shell-7 a label added after opening is read live
-shell-6 a release by the builder counts as their read
-shell-6 two changes that each add a line to a joined list never clash, and the queue tries the join itself
-queue a release works from a whole copy (4620)
-shell-1 release notes start from the last published release
-shell-5 release notes name each change in a batch
-shell-6 a failed release does not hold back its own repair (4629)
-shell-6 the count of changes waiting starts from the published release (4625, 4630)
-queue a release is not proposed while the last one is still publishing (3976)
-shell-1 the drive picks one fit job and says when it leaves one for Claude
-shell-5 the drive chooses who takes a round and reads out of usage from Claude's words
-shell-6 a helper's tests and a Hermes round start with no sign-in of any kind
-queue the drive gives a round to a Hermes agent when Claude cannot take it
-shell-1 nothing a Hermes agent wrote runs on this computer
-shell-5 a Hermes round's file tools stay inside its copy
-shell-6 a Hermes round is fenced and its git is not trusted
-queue a Hermes round's profile is made clean and names its model
-shell-1 a Hermes round on a hosted model can start
-shell-5 a Hermes round that runs out says what it finished
-shell-6 a Hermes job set aside for git settings holds the next one
-queue a helper's tests and a Hermes agent start with an empty home folder
-shell-6 a wake that stepped back for the project's own run is held and taken again
+shell-3 a release by the builder counts as their read
+shell-2 two changes that each add a line to a joined list never clash, and the queue tries the join itself
+shell-3 a release works from a whole copy (4620)
+shell-3 release notes start from the last published release
+shell-3 release notes name each change in a batch
+shell-3 a failed release does not hold back its own repair (4629)
+shell-5 the count of changes waiting starts from the published release (4625, 4630)
+shell-6 a release is not proposed while the last one is still publishing (3976)
+shell-3 the drive picks one fit job and says when it leaves one for Claude
+shell-3 the drive chooses who takes a round and reads out of usage from Claude's words
+shell-3 a helper's tests and a Hermes round start with no sign-in of any kind
+shell-3 the drive gives a round to a Hermes agent when Claude cannot take it
+queue nothing a Hermes agent wrote runs on this computer
+shell-2 a Hermes round's file tools stay inside its copy
+shell-1 a Hermes round is fenced and its git is not trusted
+shell-1 a Hermes round's profile is made clean and names its model
+shell-3 a Hermes round on a hosted model can start
+shell-3 a Hermes round that runs out says what it finished
+shell-3 a Hermes job set aside for git settings holds the next one
+shell-3 a helper's tests and a Hermes agent start with an empty home folder
+shell-5 a wake that stepped back for the project's own run is held and taken again
 shell-1 a test file that never ends is stopped and named
-shell-5 a process is known by its start and boot on Linux, not by its name
-shell-6 a release cut off halfway is finished on the next look
-shell-6 a change is held for a read only by words about itself (drive, #4729)
-shell-6 a look short of time proposes no landing, and a batch member is never landed by hand (drive, #4225)
-shell-6 a session that cannot run commands starts no build agent (drive, #5347)
-queue a kind of session whose agents were refused commands starts no more (drive, #6148)
-shell-6 a look short of time still starts what the standing round approved (drive, #5344)
-shell-6 a Hermes change new test is shown failing in a sandbox on the runner
-shell-1 a drain that only saw a batch in its run skips the unsticking tail (queue, #3879)
+shell-2 a process is known by its start and boot on Linux, not by its name
+queue a release cut off halfway is finished on the next look
+shell-3 a change is held for a read only by words about itself (drive, #4729)
+shell-3 a look short of time proposes no landing, and a batch member is never landed by hand (drive, #4225)
+shell-3 a session that cannot run commands starts no build agent (drive, #5347)
+shell-3 a kind of session whose agents were refused commands starts no more (drive, #6148)
+shell-3 a look short of time still starts what the standing round approved (drive, #5344)
+shell-1 a Hermes change new test is shown failing in a sandbox on the runner
+shell-3 a drain that only saw a batch in its run skips the unsticking tail (queue, #3879)
 shell-1 a note the drive wrote itself never approves a round
-shell-5 a release of only its own files lands on the proof main already has, with no second full run (#4805)
-shell-6 a change pressed Start this next to the released part is released by the batch that carries it (#5682)
-shell-6 the queue jobs ask for the project machines, and the scheduled run of main leaves the kept ones alone (#4844)
-queue the landing step has a place of its own, and is never left queued for one that has gone (#5721)
-shell-6 the landing place can be added alone
-shell-1 the queue's look tries the faster place by itself, and moves nothing (spec 047)
-shell-5 a build machine run makes the machine key
+shell-6 a release of only its own files lands on the proof main already has, with no second full run (#4805)
+shell-3 a change pressed Start this next to the released part is released by the batch that carries it (#5682)
+shell-3 the queue jobs ask for the project machines, and the scheduled run of main leaves the kept ones alone (#4844)
+shell-5 the landing step has a place of its own, and is never left queued for one that has gone (#5721)
+shell-3 the landing place can be added alone
+shell-3 the queue's look tries the faster place by itself, and moves nothing (spec 047)
+shell-3 a build machine run makes the machine key
 shell-6 the wake, the notice and the lease start on any of the project machines, with one step for Windows and one for the rest (#4871)
-shell-6 the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)
-shell-5 one release carries every plugin change landed since the last
+queue the line sends leave the kept machines to the queue run, and the pass records how long it waited (#5024)
+shell-3 one release carries every plugin change landed since the last
 queue a filing that timed out is looked for twice before it is filed again
 shell-1 a connected project opens its pull request as the app
-shell-5 a workflow file GitHub cannot read never lands
-shell-6 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)
-queue the wait for other changes to join a batch has its own lap (queue, #3879)
-shell-1 the batch window waits only for changes whose checks are running (queue, #3879)
-shell-5 the drain says where each stretch of a round goes (queue, #4811)
-shell-6 a helper's tests run in a sandbox where the machine has one
-queue a claim reads its own comment before it says who holds the issue (drive, #4861)
-shell-6 a comment the service posts is read by the look that posted it (drive, #4865)
+shell-2 a workflow file GitHub cannot read never lands
+shell-3 a change that is paused, held, a draft or conflicting is never proposed for landing (drive, #4180)
+shell-3 the wait for other changes to join a batch has its own lap (queue, #3879)
+shell-5 the batch window waits only for changes whose checks are running (queue, #3879)
+shell-3 the drain says where each stretch of a round goes (queue, #4811)
+shell-5 a helper's tests run in a sandbox where the machine has one
+shell-3 a claim reads its own comment before it says who holds the issue (drive, #4861)
+shell-1 a comment the service posts is read by the look that posted it (drive, #4865)
 shell-7 a change another batch has already landed is never put in a new batch (#4845)
 shell-7 a batch asks for its full run while its picture is still being sent, and a refused landing note is tried again (#6119)
 shell-7 a batch that failed on the line is closed with the failing part named, never as not finished in time (#4846)
-queue an older look leaves the round a newer look proposed as it stands (drive, #4217)
-shell-1 a look on an older copy starts nothing of its own (drive, #7046)
-shell-5 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
-shell-6 an issue asked for with start next stays first after its request is out of reach, and the round says it was asked for (drive, #5366)
-queue an issue two rounds built nothing on is named by the nightly audit, and the drive log says a round that built nothing (drive, #5364)
-shell-1 the wake edits its one hidden repeat count on the drive issue instead of adding a comment each time (drive, #5285)
-shell-5 a Hermes helper's work copy has its own git folder, so a hook or setting written in it never runs in the project (#4823)
-shell-6 a folder every change adds a file to never puts all the work in one line (drive, #4922)
+shell-3 an older look leaves the round a newer look proposed as it stands (drive, #4217)
+shell-2 a look on an older copy starts nothing of its own (drive, #7046)
+shell-3 a start the builder asked for and was answered not started still leads the next round (drive, #4130)
+shell-3 an issue asked for with start next stays first after its request is out of reach, and the round says it was asked for (drive, #5366)
+shell-3 an issue two rounds built nothing on is named by the nightly audit, and the drive log says a round that built nothing (drive, #5364)
+shell-3 the wake edits its one hidden repeat count on the drive issue instead of adding a comment each time (drive, #5285)
+shell-3 a Hermes helper's work copy has its own git folder, so a hook or setting written in it never runs in the project (#4823)
+shell-3 a folder every change adds a file to never puts all the work in one line (drive, #4922)
 shell-7 a claim is released by editing its own comment, so the builder gets no email (drive, #4905)
 shell-7 a claim is kept by the service with no comment of its own, and two looks racing for one issue cannot both start it (#4930)
-shell-6 a batch whose checks wait for the line is in its run, so no new batch replaces it (queue, #4962)
-queue a batch the line has not started is rung for once, by a note in its body no person sees (queue, #4982)
-shell-1 job tiers name the models and a trial says if a model fits
-shell-5 a model is tried at three jobs, judged by SipNShip, with thinking on and off apart
-shell-6 an issue the service refused is tried again and a fallback says so
-shell-6 a red batch costs what is said, and with proving once off every landing rule is as before (#4320)
+shell-3 a batch whose checks wait for the line is in its run, so no new batch replaces it (queue, #4962)
+shell-6 a batch the line has not started is rung for once, by a note in its body no person sees (queue, #4982)
+shell-3 job tiers name the models and a trial says if a model fits
+shell-6 a model is tried at three jobs, judged by SipNShip, with thinking on and off apart
+queue an issue the service refused is tried again and a fallback says so
+shell-3 a red batch costs what is said, and with proving once off every landing rule is as before (#4320)
 shell-7 a paused change sent back with findings is owed an agent, and a send that cannot happen says why (#4087)
 shell-7 a freed start is told once, a refusal names its change, findings lead the round, the pauser is told (#5121)
 shell-7 freeing a design build costs one call a pass, not one an issue (queue)
 shell-7 the nightly look names an issue still held for a design that has landed or closed (#5072)
 shell-7 every plugin block run by itself, on request, in a job of its own, without ever ending the audit (#3977)
-queue a half left in its run ends the pass, and a red half of one ends its chain (queue)
+shell-3 a half left in its run ends the pass, and a red half of one ends its chain (queue)
 shell-7 the queue picture reads the last gate of main once, not every round (#4830)
-shell-6 a change the line failed is owed a fix agent, and one the line still checks is not red (#5178)
+shell-3 a change the line failed is owed a fix agent, and one the line still checks is not red (#5178)
 shell-1 a queue run makes up what a cut-off landing owes (5222)
 shell-7 a design wait holds a build, a blocked checkout says why, and the plan uses the leftovers helpers (#5160, #5179, #5185)
-shell-1 a plain "Taken by" note holds an issue until it ends (drive, #5202)
-shell-5 every look reads the "Taken by" notes, and an unread one is never a free issue (drive, #6803)
-shell-6 a lone landing and a clash in the copy of the server are settled by rebuilding it (queue, #5252)
-queue a halving mark never names a change that has landed or closed (queue, #4964)
-shell-1 a closed batch still-green changes go into the next batch (queue, #4970)
-shell-5 a late CI passed is named with its cause (queue, #4869)
-shell-6 a green change the plan reads red is owed a fix agent; an issue whose branch exists is held (drive, #5224, #5181)
-queue a land request for a change a running batch carries changes nothing, and one unmet in its hour ends once (queue, #5092)
-shell-1 what the product files by itself is filed once (#3899)
-shell-5 a direct gh comment or issue by an agent is refused where SipNShip posts it
-shell-6 a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
-shell-6 an agent that built nothing names the next piece, and a start fault is started again (drive)
-shell-6 a kept round holds an issue whose newest release note says nothing is left to build (drive, #6704)
-shell-5 the drive starts only what fits beside open work
-shell-1 a fix and a start wait for what is true now (drive, #5980, #5928, #5923)
-queue a batch takes a change that turned green before its cut (#5459)
-shell-6 the drive leaves done work alone and approves every goal
-shell-1 a press starts the round shown, an issue nothing was built on waits, and the look is bounded (drive, #3564, #5212, #5231, #5378)
-shell-1 a refused call is said as refused, and a paused issue is started by nobody (drive, #5484, #3663, #3794)
-shell-6 one held issue leaves the rest of its unit to start (drive, #5522)
-shell-6 a second change closing the same issues says so on itself (drive, #5516)
-shell-5 work an open change already covers is owed no agent (drive, #5600, #5587, #5565, #5515)
-shell-6 a claim needs a worktree git can make, and a short look keeps the round that stands (drive, #5680, #5697)
-shell-6 a short look and the approval after it name the same round (drive, #5753)
-shell-6 an issue with over a hundred comments is read from its newest end, not its oldest (#5770)
-shell-6 no test run reaches the service, and a look reads past a sample round (#5850)
-queue one script of the working tree runs in the Linux beside Windows, from a copy of the tree as it stands
+shell-2 a plain "Taken by" note holds an issue until it ends (drive, #5202)
+shell-3 every look reads the "Taken by" notes, and an unread one is never a free issue (drive, #6803)
+queue a lone landing and a clash in the copy of the server are settled by rebuilding it (queue, #5252)
+shell-3 a halving mark never names a change that has landed or closed (queue, #4964)
+shell-3 a closed batch still-green changes go into the next batch (queue, #4970)
+shell-3 a late CI passed is named with its cause (queue, #4869)
+shell-5 a green change the plan reads red is owed a fix agent; an issue whose branch exists is held (drive, #5224, #5181)
+shell-5 a land request for a change a running batch carries changes nothing, and one unmet in its hour ends once (queue, #5092)
+shell-3 what the product files by itself is filed once (#3899)
+shell-6 a direct gh comment or issue by an agent is refused where SipNShip posts it
+queue a batch goes first after its review, and nothing is told after a batch that is gone (queue, #3913, #3715)
+shell-3 an agent that built nothing names the next piece, and a start fault is started again (drive)
+shell-3 a kept round holds an issue whose newest release note says nothing is left to build (drive, #6704)
+shell-6 the drive starts only what fits beside open work
+shell-6 a fix and a start wait for what is true now (drive, #5980, #5928, #5923)
+shell-6 a batch takes a change that turned green before its cut (#5459)
+queue the drive leaves done work alone and approves every goal
+queue a press starts the round shown, an issue nothing was built on waits, and the look is bounded (drive, #3564, #5212, #5231, #5378)
+shell-3 a refused call is said as refused, and a paused issue is started by nobody (drive, #5484, #3663, #3794)
+shell-3 one held issue leaves the rest of its unit to start (drive, #5522)
+shell-3 a second change closing the same issues says so on itself (drive, #5516)
+shell-1 work an open change already covers is owed no agent (drive, #5600, #5587, #5565, #5515)
+queue a claim needs a worktree git can make, and a short look keeps the round that stands (drive, #5680, #5697)
+shell-1 a short look and the approval after it name the same round (drive, #5753)
+shell-3 an issue with over a hundred comments is read from its newest end, not its oldest (#5770)
+shell-3 no test run reaches the service, and a look reads past a sample round (#5850)
+shell-3 one script of the working tree runs in the Linux beside Windows, from a copy of the tree as it stands
 shell-7 a red main held by a claim the service keeps with no comment is not owed a fix agent, nor is one whose claims cannot be read (#5906)
 shell-7 a red main with a standing "Taken by" note is not owed a fix agent, nor is a red change while the service claims cannot be read (#5914)
-shell-1 a proposed unit is published on its area, or the look says it could not work one out (drive, #5584)
+shell-3 a proposed unit is published on its area, or the look says it could not work one out (drive, #5584)
 shell-7 a red main has its failed jobs run again once, by the queue, before anything is held for it (#6022)
-shell-5 a failed board read says what failed, and says not signed in only when the sign-in check fails (drive, #5975)
-shell-6 a build waits for its design to land and a left note for what it names; the suite posts nothing and prints no false count (#5869, #6019, #5885, #6069)
-shell-6 a batch that failed only where no change reaches is tried once more (6126)
-queue a batch the line failed for a timed-out test waits for the second run, once (6126)
-shell-1 a batch the line failed where no change reaches is sent again once (6137)
-shell-5 a project that is not connected sends nothing from the audit or the rules sync (#6057)
-shell-6 a question about a change that has landed or closed is over (drive, #6102)
-shell-6 a slow read never leaves a look with nothing started (drive, #6010)
-queue an approval reads the round in one go, finishes past its limit once read, and a cut publish is made (drive, #6785)
-shell-1 the quick checks before a push try the Linux beside Windows first
-shell-5 a landing run gives way to the drain behind it, and a lap names its calls (6172)
-shell-6 a drain that landed looks once more, and reads on while its picture is sent (6156)
+shell-2 a failed board read says what failed, and says not signed in only when the sign-in check fails (drive, #5975)
+shell-3 a build waits for its design to land and a left note for what it names; the suite posts nothing and prints no false count (#5869, #6019, #5885, #6069)
+shell-2 a batch that failed only where no change reaches is tried once more (6126)
+shell-3 a batch the line failed for a timed-out test waits for the second run, once (6126)
+shell-3 a batch the line failed where no change reaches is sent again once (6137)
+shell-3 a project that is not connected sends nothing from the audit or the rules sync (#6057)
+shell-5 a question about a change that has landed or closed is over (drive, #6102)
+shell-5 a slow read never leaves a look with nothing started (drive, #6010)
+shell-5 an approval reads the round in one go, finishes past its limit once read, and a cut publish is made (drive, #6785)
+shell-6 the quick checks before a push try the Linux beside Windows first
+shell-3 a landing run gives way to the drain behind it, and a lap names its calls (6172)
+queue a drain that landed looks once more, and reads on while its picture is sent (6156)
 shell-7 one drain can be tried on another machine before the setting changes
 shell-7 held changes are worked out again only when something changed
-queue a landed change's worktree is tidied with one read of its own branch (6172)
+shell-3 a landed change's worktree is tidied with one read of its own branch (6172)
 shell-1 a landing reads a member, the open batch and its wake note once each (queue, #6229)
-shell-5 the parts a change touches are chosen by one Node program (6037)
+shell-3 the parts a change touches are chosen by one Node program (6037)
 shell-7 a change is read by another agent before it lands, by readers its size asks, and a finding stands only if it is not refuted (drive)
-shell-6 a change's files are read once for the batch check and the design hold (6229)
-shell-6 a block that calls a command that does not exist fails and names it (6402)
-shell-6 a look with everything held says so instead of naming an approval (6287)
-queue the script of a part or a block is put together by one Node program (6260)
-shell-1 an issue waiting for a new failure is held until it changes, and a first line of name prefixes places it (drive)
-shell-5 a left note that shortens its paths is placed from the first line, as the approval step reads it (drive)
-shell-6 a wait stays until it is over, and a note opening with a wait for a new failure holds (drive)
-queue an issue whose only remainder is a design call is held until it changes or the design lands (drive)
-shell-1 the limit of a block and its missing commands are read by one Node program (6430)
-shell-5 the suite is read back as one script by one Node program (6430)
-shell-6 nothing writes a sign-in header into a real checkout's git settings (#5895)
-shell-6 the reads of the remote in a look never wait at a sign-in question (drive, #6281)
+shell-3 a change's files are read once for the batch check and the design hold (6229)
+shell-3 a block that calls a command that does not exist fails and names it (6402)
+shell-2 a look with everything held says so instead of naming an approval (6287)
+shell-3 the script of a part or a block is put together by one Node program (6260)
+shell-3 an issue waiting for a new failure is held until it changes, and a first line of name prefixes places it (drive)
+shell-3 a left note that shortens its paths is placed from the first line, as the approval step reads it (drive)
+shell-3 a wait stays until it is over, and a note opening with a wait for a new failure holds (drive)
+shell-5 an issue whose only remainder is a design call is held until it changes or the design lands (drive)
+shell-3 the limit of a block and its missing commands are read by one Node program (6430)
+shell-6 the suite is read back as one script by one Node program (6430)
+shell-3 nothing writes a sign-in header into a real checkout's git settings (#5895)
+shell-3 the reads of the remote in a look never wait at a sign-in question (drive, #6281)
 queue the parts file and a crashed console run are read in node (6430)
 shell-1 the queue state and git settings a run must leave alone are read by one Node program (6520)
-shell-6 the old run folders are cleared and the queue texts merged by one Node program (6752)
-shell-5 a wide Touches line is said at filing and stops holding by area (6784)
-shell-6 a later wait still holds, a failure wait survives the drive own writes, and a folder or a held design holds nobody (drive)
-shell-6 a unit the newest look holds is not started from a kept round (drive, #6835)
-shell-6 a refused unit carries its reason, and a short look does not keep a round it would refuse (#7164)
-shell-6 a hold quoted from an earlier look lets go once the change it named has landed or closed (#7309)
-shell-6 an approved start is held when its issue has left Ready since the round was published (drive, #6899)
-shell-6 narrowing the running units reads the open changes (6844)
-queue a red that is the change itself is not brought up to main again, and its fix is owed (#6867)
-shell-1 a part of the suite runs each block in a shell of its own (6838)
-shell-5 setup finishes with one Windows prompt (6904)
-shell-6 a large board reads fewer calls, and work that loosens what an agent may do is held (6887, 6910)
-shell-6 an update reports a queue that cannot land by itself (6890)
-queue a project where the builder approves each landing (queue)
-shell-6 the plan reads its settings in Node and replays a recorded look (drive)
-shell-1 the listener starts no program with a visible window
-shell-5 a placeholder design path is never read as an area (drive, #7067)
-shell-6 an update says what a project owes to have rounds (7070)
-queue a batch of only first pieces passes the closes check, and a body rule is not main red (7073)
-shell-1 a queue run moves no folder it did not name (7072)
-shell-1 a checkout with an older tidy lands without a pull request first (7304)
-shell-5 a block that names files with a wildcard is chosen by a change to one of them (7111)
+shell-2 the old run folders are cleared and the queue texts merged by one Node program (6752)
+shell-3 a wide Touches line is said at filing and stops holding by area (6784)
+shell-3 a later wait still holds, a failure wait survives the drive own writes, and a folder or a held design holds nobody (drive)
+shell-3 a unit the newest look holds is not started from a kept round (drive, #6835)
+shell-3 a refused unit carries its reason, and a short look does not keep a round it would refuse (#7164)
+shell-3 a hold quoted from an earlier look lets go once the change it named has landed or closed (#7309)
+shell-5 an approved start is held when its issue has left Ready since the round was published (drive, #6899)
+shell-3 narrowing the running units reads the open changes (6844)
+shell-6 a red that is the change itself is not brought up to main again, and its fix is owed (#6867)
+queue a part of the suite runs each block in a shell of its own (6838)
+shell-3 setup finishes with one Windows prompt (6904)
+shell-3 a large board reads fewer calls, and work that loosens what an agent may do is held (6887, 6910)
+shell-3 an update reports a queue that cannot land by itself (6890)
+shell-1 a project where the builder approves each landing (queue)
+queue the plan reads its settings in Node and replays a recorded look (drive)
+shell-3 the listener starts no program with a visible window
+shell-3 a placeholder design path is never read as an area (drive, #7067)
+shell-3 an update says what a project owes to have rounds (7070)
+shell-3 a batch of only first pieces passes the closes check, and a body rule is not main red (7073)
+shell-6 a queue run moves no folder it did not name (7072)
+queue a checkout with an older tidy lands without a pull request first (7304)
+shell-2 a block that names files with a wildcard is chosen by a change to one of them (7111)
 shell-1 a slow look reads the work in flight first and drops no start (#7121)
-shell-1 every proposed unit starts or says why not, and a change in review takes no place (#7147)
-shell-6 a closes pass that could not read the open changes says it could not check (#7204)
-shell-6 a push that would move main is refused in every form (#7223)
-queue main is called red only when its own checks failed
+shell-3 every proposed unit starts or says why not, and a change in review takes no place (#7147)
+shell-3 a closes pass that could not read the open changes says it could not check (#7204)
+queue a push that would move main is refused in every form (#7223)
+shell-5 main is called red only when its own checks failed
 shell-6 a slow look still reads what a start cannot be made without (#7215)
-shell-6 a round starts what nothing holds, and an unread look leaves the round standing (#7250)
-shell-6 each agent of a tick works in its own worktree (#7237)
-shell-6 a look asks about every branch once, and reads no pull request for one already in main (#7187)
-shell-6 a look reads each shared list once, and starts no process for a branch in main (#7187)
-queue a batch that fails what main itself fails blames no change (#7236)
-shell-6 a queue run keeps its own copy of its scripts, and one that loses it fails the run (#7326)
+shell-3 a round starts what nothing holds, and an unread look leaves the round standing (#7250)
+queue each agent of a tick works in its own worktree (#7237)
+shell-3 a look asks about every branch once, and reads no pull request for one already in main (#7187)
+shell-3 a look reads each shared list once, and starts no process for a branch in main (#7187)
+shell-1 a batch that fails what main itself fails blames no change (#7236)
+shell-2 a queue run keeps its own copy of its scripts, and one that loses it fails the run (#7326)
