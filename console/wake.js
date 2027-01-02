@@ -122,15 +122,13 @@ function readLog(env, n = 8) {
   try { return fs.readFileSync(logFile(env), 'utf8').split('\n').filter(Boolean).slice(-n); } catch { return []; }
 }
 
-/** Whether the process exists and this account can signal it; one it may not signal is 'unreachable', never counted as fine (#3390). */
-const pidAlive = (pid) => older.pidState(pid) === 'running';
-
 /** The plugin release a connection runs, kept beside its process number so a newer copy knows whether to replace it. */
 const ownRelease = (plugin = path.resolve(__dirname, '..')) => versionOf(path.join(plugin, '.claude-plugin', 'plugin.json'));
 function readRelease(env, repoId) {
   try { return fs.readFileSync(file(env, `${repoId}.release`), 'utf8').trim() || undefined; } catch { return undefined; }
 }
 
+const pidMark = (env, repoId) => file(env, `${repoId}.pid`);
 function readPid(env, repoId) {
   try { return Number(fs.readFileSync(file(env, `${repoId}.pid`), 'utf8').trim()) || undefined; } catch { return undefined; }
 }
@@ -198,7 +196,7 @@ function open({ env, entry, root, out, launch, Socket }) {
   if (typeof Socket !== 'function') return 'none';
   const pid = readPid(env, entry.repoId);
   if (pid && pid === process.pid) return 'running';
-  if (pid && older.pidState(pid) !== 'gone') {
+  if (pid && older.stillOurs(pid, pidMark(env, entry.repoId))) {
     // One already runs. A copy of this release or a newer one keeps the connection; an older one (or one that never
     // wrote its release down) is ended where this account may, and the newer copy starts either way: the service gives
     // the connection to the newest release, so one that cannot be ended no longer keeps this one out (#3390).
@@ -365,7 +363,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   let beats = 0;
   const beat = timers.setInterval(async () => {
     if (!alive() && !looks.running) { end('no session'); return; }
-    touchAlive(env, now());
+    touchAlive(env, now()); older.touchMark(pidMark(env, repoId));
     beatNow();
     looks.retry();
     if (open) localModels({ env, repoId, root, fetchFn, now: now() }); // the card and local models, their own call, at most once a minute (./local-models)
@@ -386,7 +384,7 @@ function status({ env = process.env, cwd = process.cwd(), out = process.stdout, 
   const refused = readRefused(env, entry.repoId);
   if (refused && refused.connectedAt === entry.connectedAt) { out.write(`${NOT_CONNECTED}\n`); return 0; }
   const pid = readPid(env, entry.repoId);
-  const state = pid ? older.pidState(pid) : 'gone';
+  const state = pid && older.stillOurs(pid, pidMark(env, entry.repoId)) ? older.pidState(pid) : 'gone';
   const lines = readLog(env, 200).filter((l) => l.includes(`[${entry.repoId}]`)).slice(-8);
   const said = lines.length ? `Last things it did:\n${lines.map((l) => `  ${l}`).join('\n')}\n` : 'It has not done anything yet.\n';
   out.write(`${require('./listen-answer').answer({ env, entry, connection: state === 'running' }).line}\n`);

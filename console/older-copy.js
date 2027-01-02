@@ -5,13 +5,61 @@
 // running is read by asking the system about the process, never from "it could not be signalled": a process the
 // account may not signal is named as one it cannot reach, not counted as fine.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('./child');
 const tokens = require('./tokens');
 
 /** 'running' (it can be signalled), 'gone', or 'unreachable' (it exists, but this account may not signal it). */
 function pidState(pid, kill = process.kill.bind(process)) {
   if (!Number.isInteger(pid) || pid <= 0) return 'gone';
   try { kill(pid, 0); return 'running'; } catch (e) { return e && e.code === 'EPERM' ? 'unreachable' : 'gone'; }
+}
+
+// A process number is only a number: after a restart the system gives it out again, so a number kept on disk can
+// name a program that has nothing to do with us. Trusting it kept a project's connection from ever starting again,
+// and could end that other program (#7283).
+
+/** How long a mark its process keeps touching speaks for it, before the system is asked what holds the number. */
+const MARK_FRESH_MS = 6 * 60000;
+
+/** Whether a moment is before this computer last started, so no process noted then can still be running. */
+const beforeBoot = (at, now = Date.now(), uptime = os.uptime()) => at < now - uptime * 1000;
+
+/** The program under a process number, or undefined when the system does not say. */
+function imageOf(pid, platform = process.platform, run = spawnSync) {
+  const [cmd, args] = platform === 'win32' ? ['tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV']] : ['ps', ['-p', String(pid), '-o', 'command=']];
+  const r = run(cmd, args, { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  const out = String((r && r.stdout) || '').trim();
+  if (!r || r.status !== 0 || !out) return undefined;
+  if (platform !== 'win32') return out;
+  const m = /^"([^"]+)"/.exec(out);
+  return m ? m[1] : undefined;
+}
+
+/**
+ * Whether the process noted in `mark` (a file written, and for a connection touched, by that process) can still be
+ * the one under its number: not when the number is free, not when the mark is from before the computer started, and,
+ * once the mark has gone quiet (sleep, a shut down that keeps the start time, an older release), not when what holds
+ * the number is not Node.
+ */
+function stillOurs(pid, mark, { now = Date.now(), uptime = os.uptime(), image = imageOf } = {}) {
+  if (module.exports.pidState(pid) === 'gone') return false;
+  let at;
+  try { at = fs.statSync(mark).mtimeMs; } catch { return true; }
+  if (beforeBoot(at, now, uptime)) return false;
+  if (now - at < MARK_FRESH_MS) return true;
+  const name = image(pid);
+  return name === undefined || /node/i.test(name) || name.includes(path.basename(process.execPath));
+}
+
+/** The running process says its mark is still its own. */
+function touchMark(mark, pid = process.pid) {
+  try {
+    if (Number(fs.readFileSync(mark, 'utf8').trim()) !== pid) return;
+    const t = new Date();
+    fs.utimesSync(mark, t, t);
+  } catch { /* no mark to keep */ }
 }
 
 const parts = (v) => String(v).split('.').map(Number);
@@ -48,7 +96,7 @@ function remember({ kind, pid, release, repoId }, env = process.env, now = Date.
 /** The copies still running that could not be ended; those that have gone are forgotten as they are read. */
 function stuck(env = process.env, live = pidState) {
   const all = read(env);
-  const still = all.filter((x) => live(x.pid) !== 'gone');
+  const still = all.filter((x) => live(x.pid) !== 'gone' && !beforeBoot(Date.parse(x.since)));
   if (still.length !== all.length) write(still, env);
   return still;
 }
@@ -66,4 +114,4 @@ function words(x, platform = process.platform) {
   return `${what} is still running here (process ${x.pid}, release ${x.release || 'from before releases were written down'}, noticed ${x.since}). This account is not allowed to end it. ${stepToEnd(x.pid, platform)}`;
 }
 
-module.exports = { pidState, newer, endOlder, remember, stuck, stepToEnd, words, read };
+module.exports = { beforeBoot, imageOf, stillOurs, touchMark, pidState, newer, endOlder, remember, stuck, stepToEnd, words, read };

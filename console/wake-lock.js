@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { LOCK_STALE_MS } = require('./wake-tick');
+const { beforeBoot } = require('./older-copy');
 
 /** Where the project's own lock lives. */
 function lockPath(root) { return path.join(root, '.scratch', 'drive', 'wake.lock'); }
@@ -29,7 +30,7 @@ function lockedBy(root, pid, now = Date.now()) {
 }
 
 /**
- * A lock naming a process that no longer exists: the look it held was lost when that process ended, with no
+ * A lock naming a process that no longer exists, or one taken before this computer last started: the look it held was lost when that process ended, with no
  * "look ended" line ever written and no answer kept for it. Clears the lock, so it never holds a project's
  * later looks back, and returns the wake log's own words and the fact to tell the service; undefined when
  * the lock is fine (there is none, it is this very process's own, or its process is still there).
@@ -37,7 +38,7 @@ function lockedBy(root, pid, now = Date.now()) {
  */
 function takeOverLost(root, pidState, now = Date.now()) {
   const held = readLock(root);
-  if (!held || !held.pid || held.pid === process.pid || pidState(held.pid) !== 'gone') return undefined;
+  if (!held || !held.pid || held.pid === process.pid || (pidState(held.pid) !== 'gone' && !beforeBoot(Date.parse(held.at), now))) return undefined;
   try { fs.rmSync(lockPath(root), { force: true }); } catch { /* the next look's own takeLock clears it anyway */ }
   return {
     note: `look ended: lost, the process that held it ended at about ${new Date(now).toISOString()}`,

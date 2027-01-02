@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { killTree, exec } = require('./run-command.js'); const held = require('./wake-held');
+const { beforeBoot } = require('./older-copy'); const { killTree, exec } = require('./run-command.js'); const held = require('./wake-held');
 
 /** The longest a look may run, as the runner wake allows: its agents work for up to ninety minutes. */
 const TICK_MAX_MS = 100 * 60000;
@@ -63,7 +63,7 @@ function takeLock(lock, now = Date.now(), alive = alivePid) {
     let held = {};
     try { held = JSON.parse(fs.readFileSync(lock, 'utf8')); } catch { /* unreadable: taken over */ }
     const at = Date.parse(held.at || '');
-    if (held.pid && held.pid !== process.pid && alive(held.pid) && !Number.isNaN(at) && now - at < LOCK_STALE_MS) return false;
+    if (held.pid && held.pid !== process.pid && alive(held.pid) && !Number.isNaN(at) && now - at < LOCK_STALE_MS && !beforeBoot(at, now)) return false;
     fs.writeFileSync(lock, body);
     return true;
   }

@@ -38,8 +38,9 @@ function taskLine({ dir, run, platform = process.platform, env = process.env } =
 
 const listenerRuns = (env) => {
   try {
-    const x = JSON.parse(fs.readFileSync(path.join(tokens.home(env), 'listener.pid'), 'utf8'));
-    return Number.isInteger(x.pid) && olderCopy.pidState(x.pid) !== 'gone';
+    const mark = path.join(tokens.home(env), 'listener.pid');
+    const x = JSON.parse(fs.readFileSync(mark, 'utf8'));
+    return Number.isInteger(x.pid) && olderCopy.stillOurs(x.pid, mark);
   } catch { return false; }
 };
 

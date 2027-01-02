@@ -148,7 +148,7 @@ async function listen({ env = process.env, out = process.stdout, once = false, i
   // An older listener still running is ended by this one, where this account may; one that cannot be ended is named
   // by `listen status` and the machine's card with the step that ends it (#3390). Never this process itself.
   const prior = readListenerPid(env);
-  if (prior && prior.pid !== process.pid && olderCopy.pidState(prior.pid) !== 'gone' && (!own || olderCopy.newer(own, prior.release))) {
+  if (prior && prior.pid !== process.pid && olderCopy.stillOurs(prior.pid, pidFile(env)) && (!own || olderCopy.newer(own, prior.release))) {
     const ended = (io.endOlder || olderCopy.endOlder)(prior.pid);
     if (ended === 'ended') say(`Ended the older listener (process ${prior.pid}, release ${prior.release || 'unknown'}).`);
     else if (ended === 'stuck') { olderCopy.remember({ kind: 'listener', pid: prior.pid, release: prior.release }, env); say(olderCopy.words({ kind: 'listener', pid: prior.pid, release: prior.release, since: new Date().toISOString() })); }
