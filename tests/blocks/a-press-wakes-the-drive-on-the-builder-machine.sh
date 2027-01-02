@@ -8,6 +8,8 @@ node_cases "after a computer restart, a process number kept on disk that another
 node_cases "the project's own lock tells a look in progress from one left behind, and finds a lock naming a process that has gone (#3492)" "$root/console/test/wake-lock.test.js" 'readLock|lockedBy|takeOverLost'
 node_cases "a coding agent signed out is told apart from other failures, said in its own name, not tried again in a loop, and cleared by the next good look (#3466)" "$root/console/test/wake-signed-out.test.js" 'signed out'
 node_cases "a look says started only for the goals still working when it ends, and a press that started nothing is not counted as taken (#3404)" "$root/console/test/wake.test.js" 'still working|ended with it|names the ones|keeps the check|started nothing|agents finished'
+node_cases "the agent's sign-in is read before a look starts: a signed-out look starts no agent, says so, and stays said until the sign-in is back (#7378)" "$root/console/test/wake-sign-in.test.js" 'signed out|signed in again'
+node_cases "a connected project beside a listened one joins the listener by itself, and a listener that went with the agent app is started again by the session's connection (#7361)" "$root/console/test/listen-neighbours.test.js" 'joins by itself|gains no project|ten minutes|closed and opened'
 sc_dir=$(mktemp -d "${TMPDIR:-/tmp}/sc-XXXXXX"); mkdir -p "$sc_dir/p"
 printf '3404\n3396\n' > "$sc_dir/goals.txt"
 printf '#!/bin/sh\ncase "$1" in 3404) echo "taken: a live claim is held";; *) echo free;; esac\n' > "$sc_dir/claim.sh"

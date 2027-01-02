@@ -158,7 +158,7 @@ function keepAnswer(root, kind, status, text, now = Date.now()) {
 }
 
 /** The coding agent this look runs, in its own name: the row and the notice on Work say it by this name. */
-const AGENT_NAME = require('./claude-code').NAME;
+const { NAME: AGENT_NAME, signInState } = require('./claude-code');
 
 /** A look that found the agent signed out is tried again no sooner than this, so it never loops (#3466). */
 const SIGNED_OUT_RETRY_MS = 10 * 60000;
@@ -173,6 +173,14 @@ function signedOutOf(text, status) {
   return /OAuth (session|token)[^\n]{0,40}expired|session (has )?expired|run \/login|not (logged|signed) in|invalid authentication credentials|authentication_error|Invalid API key|Failed to authenticate|login reached its time limit/i.test(String(text || ''));
 }
 
+/** Whether the agent's own status says it is signed out; a status that cannot be read says nothing and the look goes on. */
+async function signedOutNow(run, { root, env, platform }) {
+  try {
+    const r = await run('claude', ['auth', 'status'], { cwd: root, timeoutMs: 20000, env, shell: platform === 'win32' });
+    return signInState(r && r.stdout) === 'out';
+  } catch { return false; }
+}
+
 /** The agent's last words as one plain line: no marks, no command, short. Empty when it said nothing. */
 function plainWhy(text) {
   const lines = String(text || '').replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.replace(/[`*_#>|]/g, '').replace(/\s+/g, ' ').trim()).filter((l) => l.length > 3);
@@ -184,7 +192,7 @@ function plainWhy(text) {
  * One look, in the project's main checkout. Returns { outcome, model } where model says whether Claude ran.
  * `run` stands in for spawnSync in tests; `plugin` is the plugin's root, where wake-check.sh lives.
  */
-async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null, hermes = null, press }) {
+async function runTick({ root, plugin, run = exec, env = process.env, platform = process.platform, look = false, machine = '', gate = null, hermes = null, press, checkSignIn = false }) {
   const kind = look ? 'look' : 'wake';
   // A start this computer heard and did not take is left on the drive issue, with why, so the wake report can
   // count it beside the starts (#3013, #3017). Recording it never holds up or changes the wake's own outcome.
@@ -194,7 +202,12 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
       return !!(r && r.status === 0);
     } catch { return false; }
   };
+  // The agent's sign-in is read first, at no cost (#7378): a signed-out look starts no agent, and one with nothing to
+  // do is said as signed out too, so it never clears the dashboard's row while the sign-in is still gone.
+  const out = checkSignIn && await signedOutNow(run, { root, env, platform });
+  const signedOut = async (model, counted) => ({ outcome: `${AGENT_NAME} is signed out on this computer; sign in again there and the next look carries on`, model, ...(counted === undefined ? {} : { counted }), failed: true, signedOut: true, agent: AGENT_NAME, ...(press ? { recorded: await passed('signed-out') } : {}) });
   const busyRun = look ? 0 : await runnerWakeBusy(root, run);
+  if (busyRun && out) return signedOut(false);
   if (busyRun) return { outcome: `the project's own wake (run ${busyRun}) is already working on it`, model: false, recorded: press !== false && await passed('runner-wake-busy'), held: { runId: busyRun, ended: () => held.runEnded(root, busyRun, run) } };
   // The gate (look-gate.sh, #3362): a look with nothing moved since the last quiet one, or with the hour's allowance
   // nearly spent, is not taken, and costs no more than a free reading; with the allowance low or the drive's share
@@ -202,6 +215,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   let quick = false;
   if (gate) {
     const g = await gate.check();
+    if (g.verdict === 'skip' && out) return signedOut(false);
     if (g.verdict === 'skip') return { outcome: `nothing to start: ${g.why}`, model: false, ...(press ? { recorded: await passed('held-back') } : {}) };
     quick = g.verdict === 'light';
   }
@@ -215,6 +229,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
     v = verdictOf(check.stdout);
     if (check.status === -1 && !v.start) return { outcome: 'the check could not run on this computer', model: false, failed: true, recorded: await passed('check-failed') };
     if (!v.start) {
+      if (out) return signedOut(false);
       if (gate) await gate.record();
       return { outcome: `nothing to start: ${v.why}`, model: false };
     }
@@ -226,6 +241,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   // The look's own gh goes first on its path, so each call the headless drive makes is counted as it is made, under
   // the look's name (#3364); with no gh to wrap, it is measured around as before.
   const hm = hermes ? await hermes.before() : null; if (hm && hm.result) return hm.result; // a Hermes turn first, only when the saved workflow names one
+  if (out) return signedOut(false);
   const counting = await countingEnv({ root, plugin, run, env, kind, platform });
   // A switch rule needs Claude's usage (spec 044): only then is the run printed line by line, and read back into its words.
   const usageRead = Boolean(hermes && hermes.readsUsage && hermes.readsUsage());
@@ -236,7 +252,7 @@ async function runTick({ root, plugin, run = exec, env = process.env, platform =
   const why = plainWhy(r.stdout);
   // The program could not be found or started at all (not a look that began and ended badly): the band says so.
   // Signed out is said apart from every other failure and is not tried again here: a look that succeeds later clears it.
-  if (signedOutOf(r.stdout, r.status)) return { outcome: `${AGENT_NAME} is signed out on this computer; sign in again there and the next look carries on`, model: true, counted: Object.keys(counting).length > 0, failed: true, signedOut: true, agent: AGENT_NAME, ...(press ? { recorded: await passed('signed-out') } : {}) };
+  if (signedOutOf(r.stdout, r.status)) return signedOut(true, Object.keys(counting).length > 0);
   const refused = hermes && await hermes.after(r, Object.keys(counting).length > 0); if (refused) return refused; // out of usage: asked again here
   if (r.status === -1 && !r.stdout) return { outcome: "the coding agent could not be started in the project folder; your drive's next look takes it", model: false, failed: true, recorded: await passed('agent-not-started') };
   const counted = Object.keys(counting).length > 0;

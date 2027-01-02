@@ -241,7 +241,7 @@ function launchRun({ env, repoId, root }) {
  * The connection itself. Everything it touches is handed in, so the suite runs it with a stand-in socket, clock
  * and drive look. Resolves when it ends: no session for a while, the token refused, or `stop()`.
  */
-function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {}, update = require('./listen-update'), localModels = require('./local-models').report } = {}) {
+function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname, '..'), Socket = globalThis.WebSocket, fetchFn = (u, i) => fetch(u, i), tick, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, now = Date.now, alive = () => sessionsAlive(env, now()) || listenerAlive(env, now()), log = () => {}, update = require('./listen-update'), localModels = require('./local-models').report, heal = require('./listen-stopped').heal } = {}) {
   const note = (line) => writeLog(env, `[${repoId}] ${line}`, now());
   const logTick = (r) => { note(`look ended: ${r && r.outcome ? r.outcome : 'no word'}${spentWords(r && r.github)}`); log(r); };
   const entry = tokens.find(String(repoId), env);
@@ -265,7 +265,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   const theLock = lockPath(root);
   // Each heartbeat says whether the listener holds this project, so Work never says a computer looks on its own when it does not (#7273).
   const beatNow = () => say({ beat: true, listening: listening(env, repoId, now()) });
-  const looks = ticker({ tick: tick || ((kind, { press }) => measuredTick({ root, plugin, env, press, hermes: hermesStep(root), look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
+  const looks = ticker({ tick: tick || ((kind, { press }) => measuredTick({ root, plugin, env, press, checkSignIn: true, hermes: hermesStep(root), look: kind === 'look', machine: entry.machine, gate: shellGate({ root, plugin, env }) })), report: say, lockPath: theLock, now, log: logTick, note });
 
   // A lock naming a process that no longer exists: the look it held was lost when that process ended, with no
   // "look ended" line ever written and no answer kept for it (#3492). Said once, cleared so it never holds a
@@ -362,6 +362,7 @@ function run({ env = process.env, repoId, root, plugin = path.resolve(__dirname,
   // Every ten minutes the token is checked once, so one rotated or disconnected on the dashboard ends it.
   let beats = 0;
   const beat = timers.setInterval(async () => {
+    try { heal({ env, now: now() }); } catch { /* next beat */ } // a gone listener is started again (#7361), before this may end below
     if (!alive() && !looks.running) { end('no session'); return; }
     touchAlive(env, now()); older.touchMark(pidMark(env, repoId));
     beatNow();

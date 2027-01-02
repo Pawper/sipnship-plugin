@@ -29,6 +29,18 @@ const SESSION_TOOLS = /^mcp__(ccd_session__(start_session|send_message)|ccd_sess
 const AGENT_TOOLS = /^(Agent|Task)$/;
 const WRITE_TOOL = 'Write';
 
+/**
+ * What `claude auth status` says of the sign-in: 'out', 'in', or undefined when it says nothing readable, which never
+ * holds a look back. A login past its own time limit is out even where the status still says logged in (#7378). Only
+ * these two fields are read; the rest of the answer, which names the account, is kept nowhere.
+ */
+function signInState(text, now = Date.now()) {
+  let s;
+  try { s = JSON.parse(String(text || '')); } catch { return undefined; }
+  if (!s || typeof s.loggedIn !== 'boolean') return undefined;
+  return !s.loggedIn || Date.parse(s.loginExpiresAt || '') < now ? 'out' : 'in';
+}
+
 // mergeSettings(existing, allow): the settings with every rule in allow
 // added once to permissions.allow; every other key and rule is kept.
 function mergeSettings(existing, allow) {
@@ -40,4 +52,4 @@ function mergeSettings(existing, allow) {
   return out;
 }
 
-module.exports = { SESSION_TOOLS, AGENT_TOOLS, WRITE_TOOL, NAME, HOOKS_FILE, SETTINGS_FILE, settingsPath, logsDir, logFolder, credentialsFile, mergeSettings };
+module.exports = { SESSION_TOOLS, AGENT_TOOLS, WRITE_TOOL, NAME, HOOKS_FILE, SETTINGS_FILE, settingsPath, logsDir, logFolder, credentialsFile, signInState, mergeSettings };
