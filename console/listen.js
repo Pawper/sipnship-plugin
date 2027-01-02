@@ -232,7 +232,9 @@ function startApart(env = process.env, cli = path.join(__dirname, 'cli.js'), { e
   // ordinary window of the same account can then read or end it, and the plugin's own check could not tell it from a
   // healthy one (#3390). Started from an elevated window, the listener is started through its own sign-in task instead,
   // which runs at the account's ordinary level.
-  if (platform === 'win32' && isUp(run) && !launcher.signInKind(env)) { if (run('schtasks', ['/Run', '/TN', TASK]).status === 0) return true; }
+  // Never a child of the agent app either (#7361): a run started from inside it ends when the app does. Wherever the sign-in
+  // task exists, it is the one that starts the listener, so closing or restarting the app leaves it running.
+  if (platform === 'win32' && !launcher.signInKind(env)) { try { if (run('schtasks', ['/Run', '/TN', TASK]).status === 0) return true; } catch { /* no task: a run of its own, below */ } }
   const child = spawn(process.execPath, [cli, 'listen'], { env, detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   return true;

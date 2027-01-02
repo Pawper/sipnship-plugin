@@ -636,6 +636,7 @@ The goal lines and what each means:
   Keep the brief in a file and the prompt short: name the issue, the worktree and the pull request to open, and
   point at the brief file ("read your brief first and follow it"). The agent-model hook reads such a prompt as a
   unit of work, never a lookup, so `dispatchModel` is allowed for it whatever its length.
+  The brief also says (#7319): download and run no program that is not already on the machine or installed by the project's own package install; if the work truly needs one, stop and say which, from where and why, so the coordinator can ask the owner. An auto mode refusal to install something refuses the whole goal, not only that one command, so no other road to the same program is taken. The final report ends with one fixed line, `Programs downloaded or started: <each, and where it came from>` or `none`, and the coordinator carries any that is not `none` to the owner.
   The brief also says how a pull request that does not do everything its issue asked names it, by one rule, the same
   one the closes check holds. **The main ask is built** (what "What done looks like" asks for, but for something
   small): file a new issue for what is left before the pull request opens (`sh scripts/issue-open.sh`, with the
